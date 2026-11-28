@@ -1,4 +1,6 @@
 """Actual normal database HTTP late-year preservation display: read-only, no posting."""
+from datetime import date
+
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
@@ -16,6 +18,15 @@ PASSWORD = 'Synthetic-LateYear-Only-1500!'
 
 def test_real_late_year_preservation_http_readonly(prior_year, monkeypatch):
     db, employee, kinds, args = prior_year
+    # Second synthetic employee: hired in the earning year with a service period
+    # but no register entries, so its row renders the blocked badge.
+    from app.models import Employee, EmployeeServicePeriod
+    blocked = Employee(code='SYN-LATEBLOCK', full_name='Synthetic blocked late',
+        department_id=employee.department_id, position='Synthetic',
+        hire_date=date(2025, 11, 10), status='active', basic_salary=1, daily_hours=8)
+    db.add(blocked); db.flush()
+    db.add(EmployeeServicePeriod(employee_id=blocked.id, start_date=blocked.hire_date))
+    db.flush()
     actor = db.get(__import__('app.models', fromlist=['AdminAccount']).AdminAccount, args['actor_id'])
     actor.password_hash = hash_password(PASSWORD)
     db.flush()
@@ -34,8 +45,22 @@ def test_real_late_year_preservation_http_readonly(prior_year, monkeypatch):
         assert page.status_code == 200, page.text[:250]
         assert page.headers['cache-control'] == 'no-store'
         assert employee.code in page.text and '2025' in page.text
-        assert 'colspan="6"' not in page.text  # complete confirmed register: no blocked rows
+        # Only the unrecorded employee blocks; the fixture row renders preserved.
+        assert page.text.count('colspan="6"') == 1
+        assert 'SYN-LATEBLOCK' in page.text
         assert 'يُحفظ تلقائيا' in page.text
+        # Unattributed usage (earning_year NULL) must flip the row to unresolved,
+        # never silently keep the automatic-preservation badge. Seeded here by
+        # the fixture, not over HTTP: the screen itself stays read-only.
+        from app.models import LeaveType
+        unattributed = LeaveBalanceTransaction(employee_id=employee.id,
+            leave_type_id=db.scalar(select(LeaveType.id).where(LeaveType.code == 'annual')),
+            transaction_type='leave_use', days_delta=-1,
+            reason='Synthetic unattributed usage', created_by='synthetic')
+        db.add(unattributed); db.commit()
+        flip = client.get('/leave/late-year-preservation', params={'year': '2025'})
+        assert flip.status_code == 200
+        assert 'أدلة غير محسومة' in flip.text
         # Current earning year is not evaluable before its Dec 31.
         current = client.get('/leave/late-year-preservation', params={'year': '2026'})
         assert current.status_code == 200
@@ -43,5 +68,5 @@ def test_real_late_year_preservation_http_readonly(prior_year, monkeypatch):
         assert client.get('/leave/late-year-preservation', params={'year': 'abcd'}).status_code == 400
         assert client.get('/leave/late-year-preservation', params={'year': '1999'}).status_code == 400
     with SessionLocal() as check:
-        # Read-only: the display posts nothing.
-        assert check.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == before
+        # Read-only: the only new ledger row is the one the fixture seeded.
+        assert check.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == before + 1

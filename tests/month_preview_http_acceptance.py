@@ -28,6 +28,20 @@ def test_real_month_preview_http_readonly(prior_year, monkeypatch):
         hire_date=date(2025, 12, 1), status='active', basic_salary=1, daily_hours=8)
     db.add(blocked); db.flush()
     db.add(EmployeeServicePeriod(employee_id=blocked.id, start_date=blocked.hire_date))
+    # Mid-month hire with a complete register from hire date: pins the hire-month
+    # service-year clamp (the row must render computed numbers, never block).
+    midmonth = Employee(code='SYN-MIDMONTH', full_name='Synthetic midmonth',
+        department_id=employee.department_id, position='Synthetic',
+        hire_date=date(2025, 12, 10), status='active', basic_salary=1, daily_hours=8)
+    db.add(midmonth); db.flush()
+    db.add(EmployeeServicePeriod(employee_id=midmonth.id, start_date=midmonth.hire_date))
+    from datetime import timedelta
+    from app.models import LeaveRegisterEntry
+    day = date(2025, 12, 10)
+    while day <= date(2025, 12, 31):
+        db.add(LeaveRegisterEntry(employee_id=midmonth.id, work_date=day, code='',
+            source='synthetic', recorded_by='synthetic'))
+        day += timedelta(days=1)
     db.flush()
     actor = db.get(__import__('app.models', fromlist=['AdminAccount']).AdminAccount, args['actor_id'])
     actor.password_hash = hash_password(PASSWORD)
@@ -52,6 +66,9 @@ def test_real_month_preview_http_readonly(prior_year, monkeypatch):
         assert 'SYN-BLOCKED' in page.text
         assert 'أيام غير محسومة أو أدلة ناقصة — تُحسم المراجعة أولًا' in page.text
         assert page.text.count('colspan="7"') == 1
+        # The mid-month hire renders computed numbers alongside: exactly one
+        # blocked row total, and the hire-month clamp keeps this row unblocked.
+        assert 'SYN-MIDMONTH' in page.text
         # The fixture employee carries no age/insurance evidence, so the annual-tier
         # warning badge is expected; computed numbers still render alongside it.
         assert 'شريحة السنوي بأدلة ناقصة' in page.text

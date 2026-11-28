@@ -195,8 +195,9 @@ def restore_gate_exempt(method: str, path: str) -> bool:
     # exclusive transaction gate; middleware must not hold a shared gate.
     if method == "GET" and re.fullmatch(r'/leave/month-review/reconciliation-approval/[0-9a-f]{64}',path):
         return True
-    # Termination evidence reads under its own bounded table locks (SHARE MODE);
-    # middleware must not hold a shared gate across them.
+    # Termination evidence reads under its own bounded table locks (SHARE MODE)
+    # and takes the exclusive advisory gate via _guard; middleware must not hold
+    # a shared gate across them, which is why this exemption is required.
     if method == "GET" and re.fullmatch(r'/leave/termination-evidence/[0-9a-f]{64}',path):
         return True
     if method == "POST" and any(pattern.fullmatch(path) for pattern in GATE_EXEMPT_POST_PATTERNS):
