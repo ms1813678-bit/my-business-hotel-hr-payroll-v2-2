@@ -296,6 +296,30 @@ class SyncReturnedSession(Base):
     cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SyncPairingSlot(Base):
+    """Stored pairing record for one pairing slot (item 6, pairing storage).
+
+    Holds ONLY the sync_pairing.PairingRecord fields (salted scrypt hash,
+    expiry, used flag, failure count, cost) serialized as JSON -- never the
+    code itself. ``version`` is an optimistic-concurrency counter; the store
+    additionally locks the row FOR UPDATE, as app/sync_pairing.py's
+    CONCURRENCY duty requires. One row per slot; issuing a new code replaces
+    the record, which invalidates every older code of the slot.
+    """
+
+    __tablename__ = "sync_pairing_slots"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_sync_pairing_slots_version"),
+        CheckConstraint("intended_role IN ('system_admin', 'finance', 'assistant_manager')",
+                        name="ck_sync_pairing_slots_role"),
+    )
+    slot: Mapped[str] = mapped_column(String(64), primary_key=True)
+    intended_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    record_json: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class AdminSession(Base):
     """Server-side record of one signed-in session so open sessions can be
     listed and individually terminated. The signed cookie carries this id;
