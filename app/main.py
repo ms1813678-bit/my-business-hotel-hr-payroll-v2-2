@@ -5273,6 +5273,8 @@ from app.leave_late_year_routes import late_year_router
 app.include_router(late_year_router(templates))
 from app.leave_termination_routes import termination_router
 app.include_router(termination_router(templates))
+from app.leave_legacy_import_routes import legacy_import_router
+app.include_router(legacy_import_router(templates))
 
 from app.leave_carry_consumption_routes import carry_consumption_router
 app.include_router(carry_consumption_router(templates))

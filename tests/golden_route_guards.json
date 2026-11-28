@@ -70,6 +70,9 @@
  "GET /leave/late-year-preservation": [
   "require_system_admin"
  ],
+ "GET /leave/legacy-import": [
+  "require_system_admin"
+ ],
  "GET /leave/month-preview": [
   "require_system_admin"
  ],
@@ -371,6 +374,10 @@
   "require_system_admin"
  ],
  "POST /leave/departments/return": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/legacy-import": [
   "csrf_protect",
   "require_system_admin"
  ],
