@@ -71,7 +71,7 @@ from app.telegram_alerts import (
     generate_bind_nonce as generate_telegram_bind_nonce,
     get_config as telegram_get_config,
     save_config as telegram_save_config,
-    send_login_event as send_telegram_login_event,
+    send_login_event_async as send_telegram_login_event,
     send_test_message as send_telegram_test_message,
     verify_token as verify_telegram_token,
 )

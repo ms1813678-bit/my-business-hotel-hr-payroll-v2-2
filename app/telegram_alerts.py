@@ -14,9 +14,13 @@ swallowed and reported as False.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import queue
 import secrets
+import threading
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -260,27 +264,105 @@ def send_message(token: str, chat_id: str, text: str) -> bool:
     return body is not None
 
 
-def send_login_event(event: str, username: str, *, failed_attempts: int | None = None,
-                     locked_minutes: int | None = None, app_name: str = "") -> bool:
-    """Send a login alert through Telegram when configured; never raises."""
+def _prepare_login_event(event: str, username: str, *, failed_attempts: int | None,
+                         locked_minutes: int | None, app_name: str) -> tuple[str, str, str] | None:
+    """Read config and build the text now (fast, local); None when nothing should be sent."""
     from app.db import SessionLocal
 
+    with SessionLocal() as db:
+        config = get_config(db)
+    if not config["enabled"] or not config["bot_token"] or not config["chat_id"]:
+        return None
+    text = build_alert(
+        event,
+        username,
+        config["language"],
+        failed_attempts=failed_attempts,
+        locked_minutes=locked_minutes,
+        app_name=app_name,
+    )
+    return config["bot_token"], config["chat_id"], text
+
+
+def send_login_event(event: str, username: str, *, failed_attempts: int | None = None,
+                     locked_minutes: int | None = None, app_name: str = "") -> bool:
+    """Send a login alert through Telegram when configured, waiting for the result; never raises."""
     try:
-        with SessionLocal() as db:
-            config = get_config(db)
-        if not config["enabled"] or not config["bot_token"] or not config["chat_id"]:
-            return False
-        text = build_alert(
-            event,
-            username,
-            config["language"],
-            failed_attempts=failed_attempts,
-            locked_minutes=locked_minutes,
-            app_name=app_name,
+        prepared = _prepare_login_event(
+            event, username, failed_attempts=failed_attempts,
+            locked_minutes=locked_minutes, app_name=app_name,
         )
-        return send_message(config["bot_token"], config["chat_id"], text)
+        if prepared is None:
+            return False
+        return send_message(*prepared)
     except Exception:
         return False
+
+
+# Technical default (not an owner decision): login never waits for the internet. The alert text is
+# built at the moment of the event, then one background worker delivers it. The queue is bounded so
+# a long outage cannot grow memory or threads; when it is full the newest alert is dropped.
+# The bot token and chat are captured when the alert is queued (a token changed afterwards does not
+# affect alerts already in the queue). At normal program exit (including the close-window stop) the
+# queue gets a short drain so a lockout alert queued just before is not lost; a hung network still
+# cannot hold the exit for more than _SHUTDOWN_DRAIN_SECONDS.
+_QUEUE_LIMIT = 50
+_SHUTDOWN_DRAIN_SECONDS = 2.0
+_outbox: queue.Queue[tuple[str, str, str]] = queue.Queue(maxsize=_QUEUE_LIMIT)
+_worker_lock = threading.Lock()
+_worker: threading.Thread | None = None
+
+
+def _worker_loop() -> None:
+    while True:
+        token, chat_id, text = _outbox.get()
+        try:
+            send_message(token, chat_id, text)
+        except Exception:  # noqa: BLE001, S112 - alerting must never kill the worker
+            continue
+        finally:
+            _outbox.task_done()
+
+
+def _ensure_worker() -> None:
+    global _worker
+    with _worker_lock:
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_worker_loop, name="telegram-alerts", daemon=True)
+            _worker.start()
+
+
+def send_login_event_async(event: str, username: str, *, failed_attempts: int | None = None,
+                           locked_minutes: int | None = None, app_name: str = "") -> bool:
+    """Queue a login alert for background delivery; never blocks on the network, never raises.
+
+    Returns True when the alert was queued (not when Telegram acknowledged it).
+    """
+    try:
+        prepared = _prepare_login_event(
+            event, username, failed_attempts=failed_attempts,
+            locked_minutes=locked_minutes, app_name=app_name,
+        )
+        if prepared is None:
+            return False
+        _ensure_worker()
+        _outbox.put_nowait(prepared)
+        return True
+    except Exception:
+        return False
+
+
+def wait_for_alerts(timeout: float = 10.0) -> bool:
+    """Block until queued alerts were attempted (tests and clean shutdown); True when drained."""
+    end = time.monotonic() + timeout
+    while _outbox.unfinished_tasks:
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+atexit.register(lambda: wait_for_alerts(_SHUTDOWN_DRAIN_SECONDS))
 
 
 def send_test_message(db: Session) -> bool:
