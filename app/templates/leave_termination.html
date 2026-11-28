@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% set active_nav='leave' %}
+{% block title %}أدلة إنهاء الخدمة{% endblock %}
+{% block content %}
+<header class="topbar"><div><h1>أدلة إنهاء الخدمة</h1><p>{{ employee.full_name }} — <bdi>{{ employee.code }}</bdi></p></div></header>
+<section class="notice"><p>عرض أدلة للقراءة فقط. لا يخصم ولا يسوي ولا يرحل أي مبلغ تلقائيا.</p></section>
+<section class="notice"><form method="get" action="/leave/termination-evidence/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date }}" required></label><span>يجب أن يطابق نهاية آخر فترة خدمة مسجلة</span><fieldset><legend>حد الستة أشهر — تحديد يدوي موثق</legend><label><input type="radio" name="under_six" value="on" {% if under_six=='on' %}checked{% endif %}> أقل من ستة أشهر</label><label><input type="radio" name="under_six" value="off" {% if under_six=='off' %}checked{% endif %}> ستة أشهر أو أكثر</label></fieldset><button class="primary">عرض</button></form></section>
+{% if mismatch %}<section class="notice"><p><span class="badge badge-warning">تاريخ نهاية العمل لا يطابق نهاية آخر فترة خدمة مسجلة</span></p></section>{% endif %}
+{% if evidence %}
+<section class="notice"><h2>الخدمة والسجل</h2><table><tbody>
+<tr><td>تاريخ التعيين الأصلي</td><td><bdi>{{ hire_date }}</bdi></td></tr>
+<tr><td>تاريخ نهاية العمل المسجل</td><td><bdi>{{ end_work_date }}</bdi></td></tr>
+<tr><td>أيام الخدمة منذ التعيين</td><td><bdi>{{ service_days }}</bdi></td></tr>
+<tr><td>سنوي مستخدم منذ التعيين</td><td>{% if annual_taken is none %}غير مكتمل — ليس صفرا{% else %}<bdi>{{ annual_taken }}</bdi>{% endif %}</td></tr>
+<tr><td>أيام غير معروفة في السجل</td><td><bdi>{{ unknown_days }}</bdi></td></tr>
+<tr><td>بصمة حزمة الأدلة</td><td><bdi>{{ evidence.evidence_sha256[:8] }}…{{ evidence.evidence_sha256[-4:] }}</bdi></td></tr>
+</tbody></table></section>
+<section class="notice"><h2>حد الستة أشهر {% if evidence.six_month_boundary_explicit is none %}<span class="badge badge-danger">بانتظار قرارك (س1)</span>{% endif %}</h2><p>الشاشة لا تفترض القاعدة: يختارها مدير الموارد البشرية يدويا لكل حالة حتى يصدر القرار.</p>{% if evidence.under_six_months is not none %}<p>{% if evidence.under_six_months %}<span class="badge badge-warning">أقل من ستة أشهر</span>{% else %}<span class="badge badge-muted">ستة أشهر أو أكثر</span>{% endif %}</p>{% endif %}</section>
+{% if alerts %}<section class="notice"><h2>تنبيهات تمنع الاعتماد التلقائي</h2><ul>{% for a in alerts %}<li>{{ a }}</li>{% endfor %}</ul></section>{% endif %}
+{% endif %}
+{% endblock %}

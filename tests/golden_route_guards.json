@@ -106,6 +106,9 @@
  "GET /leave/policies/impact": [
   "require_system_admin"
  ],
+ "GET /leave/termination-evidence/{selection_id}": [
+  "require_system_admin"
+ ],
  "GET /leave/workbench": [
   "require_leave_read"
  ],
