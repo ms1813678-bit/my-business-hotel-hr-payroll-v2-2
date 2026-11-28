@@ -5269,6 +5269,8 @@ from app.leave_carry_grant_routes import carry_grant_router
 app.include_router(carry_grant_router(templates))
 from app.leave_month_preview_routes import month_preview_router
 app.include_router(month_preview_router(templates))
+from app.leave_late_year_routes import late_year_router
+app.include_router(late_year_router(templates))
 
 from app.leave_carry_consumption_routes import carry_consumption_router
 app.include_router(carry_consumption_router(templates))

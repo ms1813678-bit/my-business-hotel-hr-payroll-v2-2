@@ -5423,6 +5423,50 @@ ZH.update({
     'تعذر حفظ المنح. راجع مصدر السنة والمدة والجلسة؛ لا يوجد منح جديد محفوظ.': '无法保存授予。请检查年度来源、窗口和会话；未保存新授予。',
 })
 
+# Late-year new-hire annual preservation screen (read-only)
+EN.update({
+    'حفظ رصيد المعينين في نوفمبر وديسمبر': 'Late-year hire annual preservation',
+    'مراجعة حفظ الرصيد السنوي للمعينين في نوفمبر وديسمبر': 'Annual preservation review for November and December hires',
+    'عرض للقراءة فقط لمن عُين في سنة الاستحقاق. الحفظ لا يسرع الإتاحة ولا ينشئ رصيدا قابلا للصرف ولا أي إجراء نقدي.': 'A read-only view for employees hired during the earning year. Preservation never accelerates release and creates no spendable credit and no cash action.',
+    'السنة': 'Year',
+    'يُقيم حفظ أواخر السنة بعد نهاية سنة الاستحقاق.': 'Late-year preservation is evaluated after the earning year ends.',
+    'الموظف': 'Employee',
+    'تاريخ التعيين': 'Hire date',
+    'المكتسب': 'Earned',
+    'المستخدم منه': 'Used from it',
+    'المحفوظ للسنة الجديدة': 'Preserved for the new year',
+    'متاح منه فورا': 'Immediately available',
+    'محجوز حتى الإتاحة': 'Held until release',
+    'أقرب تاريخ إتاحة': 'Earliest release date',
+    'الحالة': 'Status',
+    'يُحفظ تلقائيا': 'Preserved automatically',
+    'أدلة غير محسومة': 'Unresolved evidence',
+    'خارج الاستثناء — تسوية عادية': 'Outside the exception — ordinary settlement',
+    'من عُين في نوفمبر أو ديسمبر من سنة الاستحقاق يُحفظ كامل المتبقي السنوي تلقائيا للسنة الجديدة بلا صرف نقدي.': 'An employee hired in November or December of the earning year keeps the whole annual remainder automatically for the new year, with no cash payout.',
+    'تعذر عرض حفظ رصيد أواخر السنة. راجع السنة المحددة.': 'Could not show late-year preservation. Check the selected year.',
+})
+ZH.update({
+    'حفظ رصيد المعينين في نوفمبر وديسمبر': '11月/12月入职年假保留',
+    'مراجعة حفظ الرصيد السنوي للمعينين في نوفمبر وديسمبر': '11月和12月入职员工年假保留审核',
+    'عرض للقراءة فقط لمن عُين في سنة الاستحقاق. الحفظ لا يسرع الإتاحة ولا ينشئ رصيدا قابلا للصرف ولا أي إجراء نقدي.': '入职于应计年度员工的只读视图。保留不会加速释放，不产生可用额度，也不产生任何现金操作。',
+    'السنة': '年份',
+    'يُقيم حفظ أواخر السنة بعد نهاية سنة الاستحقاق.': '年末保留在应计年度结束后进行评估。',
+    'الموظف': '员工',
+    'تاريخ التعيين': '入职日期',
+    'المكتسب': '应得',
+    'المستخدم منه': '已使用',
+    'المحفوظ للسنة الجديدة': '保留至新年度',
+    'متاح منه فورا': '立即可用',
+    'محجوز حتى الإتاحة': '保留至释放',
+    'أقرب تاريخ إتاحة': '最早释放日期',
+    'الحالة': '状态',
+    'يُحفظ تلقائيا': '自动保留',
+    'أدلة غير محسومة': '证据未决',
+    'خارج الاستثناء — تسوية عادية': '不属于例外——按常规结算',
+    'من عُين في نوفمبر أو ديسمبر من سنة الاستحقاق يُحفظ كامل المتبقي السنوي تلقائيا للسنة الجديدة بلا صرف نقدي.': '在应计年度的11月或12月入职的员工，其全年年假剩余自动保留至新年度，不进行现金支付。',
+    'تعذر عرض حفظ رصيد أواخر السنة. راجع السنة المحددة.': '无法显示年末保留。请检查所选年份。',
+})
+
 # Leave month projection screen (read-only earned-balance preview)
 EN.update({
     'الإسقاط الشهري للأرصدة': 'Monthly balance projection',

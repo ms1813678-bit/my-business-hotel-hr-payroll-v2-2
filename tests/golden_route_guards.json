@@ -67,6 +67,9 @@
  "GET /leave/departments": [
   "require_system_admin"
  ],
+ "GET /leave/late-year-preservation": [
+  "require_system_admin"
+ ],
  "GET /leave/month-preview": [
   "require_system_admin"
  ],
