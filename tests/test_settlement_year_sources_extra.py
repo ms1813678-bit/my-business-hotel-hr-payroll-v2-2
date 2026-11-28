@@ -138,7 +138,8 @@ class SickLeaveYearSource(unittest.TestCase):
 
     def test_static_sick_month_source_and_no_threshold_consumer(self):
         """STATIC: monthly sick = code 'S' entries; holiday credit skipped for S days unless policy flag;
-        sick_alert_thresholds is not read by any other app module outside policy edit/store/routes/preview."""
+        sick_alert_thresholds is not read by any other app module outside policy edit/store/routes/preview
+        and the display-only leave page counter (leave_sick_counter_view.py, commit 3f74000)."""
         m = _read('app/leave_month_earning.py')
         self.assertIn("entries[d]['code']!='S'", m)
         self.assertIn("sick_days=counts['S']", m)
@@ -146,7 +147,8 @@ class SickLeaveYearSource(unittest.TestCase):
         for fn in sorted(os.listdir(os.path.join(ROOT, 'app'))):
             if fn.endswith('.py') and 'sick_alert_thresholds' in _read('app/' + fn):
                 consumers.append(fn)
-        allowed = {'leave_policy_preview.py', 'leave_policy_store.py', 'leave_policy_routes.py', 'leave_policy_edit.py'}
+        allowed = {'leave_policy_preview.py', 'leave_policy_store.py', 'leave_policy_routes.py', 'leave_policy_edit.py',
+                   'leave_sick_counter_view.py'}
         self.assertTrue(set(consumers) <= allowed | {'i18n.py'}, consumers)
 
 
