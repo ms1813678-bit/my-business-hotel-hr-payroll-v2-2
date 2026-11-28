@@ -119,6 +119,10 @@ HARNESS_TABLES_SQL = (
         status text NOT NULL DEFAULT 'pending',
         PRIMARY KEY (entity, uid)
     )""",
+    """CREATE TABLE IF NOT EXISTS harness_sync_plog (
+        seq bigint PRIMARY KEY,
+        rows_json text NOT NULL
+    )""",
     """CREATE TABLE IF NOT EXISTS harness_sync_session (
         session_id text PRIMARY KEY,
         device_id text NOT NULL,

@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--role-name", default="system_admin")
     parser.add_argument("--main-url", default="")
     parser.add_argument("--clock-offset-seconds", type=int, default=0)
-    parser.add_argument("--engine", default="auto", choices=("auto", "reference", "app"))
+    parser.add_argument("--engine", default="auto", choices=("auto", "reference", "product", "app"))
     parser.add_argument("--fault", default=None)
     return parser
 
@@ -203,8 +203,9 @@ def main(argv: list[str] | None = None) -> int:
 
         def pair(self, payload: dict) -> dict:
             with self.lock, self.engine.begin() as connection:
-                reference_engine.pair_device(connection, payload["device_id"], payload["role"],
-                                             epoch=reference_engine.read_epoch(connection))
+                pair = getattr(self.impl, "pair_device", None) or reference_engine.pair_device
+                pair(connection, device_id=payload["device_id"], role=payload["role"],
+                     epoch=reference_engine.read_epoch(connection))
             return {"ok": True, "device_id": payload["device_id"], "role": payload["role"]}
 
         def device_rebaseline(self, payload: dict) -> dict:

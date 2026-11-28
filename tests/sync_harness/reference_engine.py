@@ -294,6 +294,34 @@ def apply_session(connection: Connection, request: dict, *, session_id: str,
         contract.verify_chain(fresh, device["last_hash"] or "")
     except contract.ContractError as exc:
         return contract.refusal("refused_chain", f"The device's change history is not continuous: {exc}")
+
+    # Rule 6 (SYNC_DESIGN section 8): a change to a field the role may not see
+    # returns the WHOLE session with a warning naming it; nothing in it applies.
+    role = device["role"]
+    for change in fresh:
+        if change["entity"] not in SYNC_ENTITIES:
+            continue
+        hidden: list[str] = []
+        if change["op"] == "set":
+            column = change["field"][:-4] + "_id" if change["field"].endswith("_uid") \
+                else change["field"]
+            if change["field"] == "branch_name" or \
+                    column not in store.entity_table(change["entity"]).c or \
+                    column not in sync_visibility.visible_columns(change["entity"], role):
+                hidden = [change["field"]]
+        elif change["op"] == "create":
+            hidden = _reject_hidden_payload(change["entity"], dict(change.get("new") or {}), role)
+        if hidden:
+            _alert(connection, kind="hidden_field_edit", device_id=request["device_id"],
+                   entity=change["entity"], uid=change["uid"],
+                   field=",".join(sorted(hidden)),
+                   detail="a device sent a field its role may not see; the whole session "
+                          "was returned (rule 6)")
+            return contract.refusal(
+                "returned",
+                f"Sync stopped: this device sent {change['entity']}.{sorted(hidden)[0]}, which "
+                "its role may not change. The administrator who entered it must remove it "
+                "before sync can continue.")
     applied: list[int] = []
     duplicate: list[int] = []
     conflicts: list[dict] = []

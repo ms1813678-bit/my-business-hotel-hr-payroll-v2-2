@@ -2,6 +2,7 @@
 
     python -m tests.sync_harness.run                     # every scenario, reference engine
     python -m tests.sync_harness.run --scenario replay --seed 7 --keep
+    python -m tests.sync_harness.run --engine product    # the real app/sync_* modules
     python -m tests.sync_harness.run --engine app        # once app.sync_session exists
 
 Exit code 0 only when every check passed. The report (JSON) names the engine, the
@@ -31,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--list", action="store_true", help="print scenario names and exit")
     parser.add_argument("--seed", type=int, default=20261127, help="seed for randomized runs")
     parser.add_argument("--random-steps", type=int, default=18)
-    parser.add_argument("--engine", default="auto", choices=("auto", "reference", "app"))
+    parser.add_argument("--engine", default="auto", choices=("auto", "reference", "product", "app"))
     parser.add_argument("--work-dir", default=None)
     parser.add_argument("--keep", action="store_true", help="keep databases, logs and dumps")
     parser.add_argument("--pg-external", action="store_true",

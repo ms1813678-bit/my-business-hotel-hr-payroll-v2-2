@@ -53,7 +53,7 @@ def seed_main(engine: Engine) -> None:
                                 "SELECT id, 'Main Branch', true FROM departments WHERE sync_uid = :uid"),
                            {"uid": DEPT_OPS})
         store.insert_row(connection, "employees", E1, {
-            "code": "EMP-0001", "full_name": "Seed One", "national_id": "29001010101010",
+            "code": "MY-0001", "full_name": "Seed One", "national_id": "29001010101010",
             "nationality": "egyptian", "phone": "01000000001", "address": "Seed address one",
             "department_uid": DEPT_OPS, "position": "Clerk", "hire_date": "2024-01-01",
             "status": "active", "basic_salary": "5000.00", "daily_hours": "8",
@@ -62,14 +62,14 @@ def seed_main(engine: Engine) -> None:
         connection.execute(text("UPDATE employees SET branch_id = (SELECT id FROM branches LIMIT 1) "
                                 "WHERE sync_uid = :u"), {"u": E1})
         store.insert_row(connection, "employees", E2, {
-            "code": "EMP-0002", "full_name": "Seed Two", "national_id": "29001010101011",
+            "code": "MY-0002", "full_name": "Seed Two", "national_id": "29001010101011",
             "nationality": "egyptian", "phone": "01000000002", "address": "Seed address two",
             "department_uid": DEPT_FIN, "position": "Accountant", "hire_date": "2023-05-01",
             "status": "active", "basic_salary": "7000.00", "daily_hours": "8",
             "created_at": created,
         }, role=ROLE_ADMIN)
         store.insert_row(connection, "employees", E3, {
-            "code": "EMP-0003", "full_name": "Seed Three", "nationality": "egyptian",
+            "code": "MY-0003", "full_name": "Seed Three", "nationality": "egyptian",
             "phone": "01000000003", "address": "Seed address three", "department_uid": DEPT_OPS,
             "position": "Driver", "hire_date": "2025-02-01", "status": "active",
             "basic_salary": "4000.00", "daily_hours": "8", "created_at": created,
@@ -238,12 +238,6 @@ def forged_changes(device_id: str, entries: list[tuple], *, start_seq: int = 1,
     return changes
 
 
-def _head_of(ctx: Context, device_id: str) -> str:
-    with ctx.engine("A").connect() as connection:
-        return connection.execute(text(
-            "SELECT last_hash FROM harness_sync_device WHERE device_id = :d"), {"d": device_id}).scalar() or ""
-
-
 def bump_restore_epoch(engine: Engine) -> str:
     """What the product's restore finalization does: a new epoch after the restore."""
     epoch = uuid.uuid4().hex
@@ -366,14 +360,14 @@ def s_delete_vs_edit(ctx: Context, checks: Checks) -> None:
     checks.eq("delete held as a conflict", [c["kind"] for c in summary["conflicts"]],
               ["delete_vs_edit"])
     checks.check("record still exists on the main device",
-                 ctx.value("A", ROLE_ADMIN, "employees", E3, "code") == "EMP-0003")
+                 ctx.value("A", ROLE_ADMIN, "employees", E3, "code") == "MY-0003")
     checks.check("device deleted it locally before the decision",
                  ctx.value("B", ROLE_ASSISTANT, "employees", E3, "code") is None)
 
     ctx.client("A").resolve_conflict(ctx.conflicts()[0]["id"], "reject")
     sync(ctx, "B")
     checks.eq("rejected delete comes back on the device",
-              ctx.value("B", ROLE_ASSISTANT, "employees", E3, "code"), "EMP-0003")
+              ctx.value("B", ROLE_ASSISTANT, "employees", E3, "code"), "MY-0003")
     checks.eq("and it does not carry fields the role may not see",
               "basic_salary" in invariants.projection(ctx.engine("B"), ROLE_ASSISTANT)[("employees", E3)],
               False)
@@ -525,7 +519,7 @@ def s_duplicate_code(ctx: Context, checks: Checks) -> None:
     converge(ctx)
     uid_b = str(uuid.uuid4())
     uid_c = str(uuid.uuid4())
-    base = {"code": "EMP-0100", "department_uid": DEPT_OPS, "hire_date": "2026-01-05",
+    base = {"code": "MY-0100", "department_uid": DEPT_OPS, "hire_date": "2026-01-05",
             "status": "active", "nationality": "egyptian"}
     ctx.client("B").local_change(op="create", entity="employees", uid=uid_b,
                                  value=dict(base, full_name="Assistant Hire"))
@@ -535,14 +529,14 @@ def s_duplicate_code(ctx: Context, checks: Checks) -> None:
     c = sync(ctx, "C")
     checks.eq("first create applied", b["applied"], [1])
     checks.eq("second create corrected", [(x["old"], x["new"]) for x in c["code_corrections"]],
-              [("EMP-0100", "EMP-0101")])
+              [("MY-0100", "MY-0101")])
     converge(ctx)
     checks.eq("main kept the first code", ctx.value("A", ROLE_ADMIN, "employees", uid_b, "code"),
-              "EMP-0100")
+              "MY-0100")
     checks.eq("main gave the second device the next code",
-              ctx.value("A", ROLE_ADMIN, "employees", uid_c, "code"), "EMP-0101")
+              ctx.value("A", ROLE_ADMIN, "employees", uid_c, "code"), "MY-0101")
     checks.eq("the device corrected its own row",
-              ctx.value("C", ROLE_FINANCE, "employees", uid_c, "code"), "EMP-0101")
+              ctx.value("C", ROLE_FINANCE, "employees", uid_c, "code"), "MY-0101")
     with ctx.engine("A").connect() as connection:
         checks.eq("no duplicate codes", connection.execute(
             text("SELECT count(*) FROM (SELECT code FROM employees GROUP BY code HAVING count(*) > 1) d")
@@ -572,27 +566,57 @@ def s_role_visibility(ctx: Context, checks: Checks) -> None:
     checks.check("the finance device holds no assistant-only column",
                  not any("branch_name" in values for values in finance.values()))
 
+    # Wire-level proof: what the MAIN device returns to an assistant must already be
+    # role-filtered. The device-side filter is only a second net; without this check
+    # a disabled export filter survives (reviewer 2). A salary edit is logged first
+    # so a hidden-field row is actually on the wire path.
+    ctx.client("A").local_change(op="set", entity="employees", uid=E1, field="basic_salary",
+                                 value="5100.00")
+    wire = raw_session(ctx, device_id="device-b", role=ROLE_ASSISTANT, changes=[])
+    wire_text = json.dumps(wire.get("changes", []), sort_keys=True)
+    for hidden in sorted(hidden_for_assistant | {"branch_id"}):
+        checks.check(f"the wire to the assistant names no hidden field ({hidden})",
+                     f'"{hidden}"' not in wire_text, hidden)
+    checks.check("the wire to the assistant carries no salary value",
+                 "5100.00" not in wire_text, wire_text[:200])
+    wire_finance = raw_session(ctx, device_id="device-c", role=ROLE_FINANCE, changes=[])
+    checks.check("the same edit IS on the wire for finance",
+                 "5100.00" in json.dumps(wire_finance.get("changes", []), sort_keys=True),
+                 "finance wire lost a visible change")
+
+    # Rule 6 (SYNC_DESIGN section 8): a
+    # change to a field the role may not see RETURNS the whole session with a
+    # warning naming it; nothing in the session applies, not even the legitimate
+    # change, until the administrator who entered it removes it.
     ctx.client("A").pair("device-x", ROLE_ASSISTANT)
     forged = raw_session(ctx, device_id="device-x", role=ROLE_ASSISTANT, changes=forged_changes(
         "device-x",
-        [("set", "employees", E1, "basic_salary", "5000.00", "99999.00"),
+        [("set", "employees", E1, "basic_salary", "5100.00", "99999.00"),
          ("set", "employees", E1, "full_name", "Seed One", "Legit Edit")]))
-    checks.eq("the forged salary edit is rejected", forged["rejected"],
-              [{"seq": 1, "reason": "field_not_visible"}])
-    checks.eq("the legitimate change in the same session still applies", forged["applied"], [2])
+    checks.eq("the forged session is returned whole (rule 6)", forged["status"], "returned")
+    checks.check("the warning names the offending field",
+                 "basic_salary" in (forged["message"] or ""), forged["message"])
     checks.eq("salary did not move", ctx.value("A", ROLE_ADMIN, "employees", E1, "basic_salary"),
-              "5000.00")
+              "5100.00")
+    checks.eq("the legitimate change in the same session did not apply either",
+              ctx.value("A", ROLE_ADMIN, "employees", E1, "full_name"), "Seed One")
     checks.eq("the administrator is alerted", len(invariants.alerts(ctx.engine("A"),
                                                                     "hidden_field_edit")), 1)
-    forged_create = raw_session(ctx, device_id="device-x", role=ROLE_ASSISTANT, changes=forged_changes(
-        "device-x", start_seq=3, prev=_head_of(ctx, "device-x"), entries=[("create", "employees", str(uuid.uuid4()), "", None,
-                      {"code": "EMP-0200", "full_name": "Forged", "department_uid": DEPT_OPS,
+    ctx.client("A").pair("device-y", ROLE_ASSISTANT)
+    forged_create = raw_session(ctx, device_id="device-y", role=ROLE_ASSISTANT,
+                                changes=forged_changes(
+        "device-y", entries=[("create", "employees", str(uuid.uuid4()), "", None,
+                      {"code": "MY-0200", "full_name": "Forged", "department_uid": DEPT_OPS,
                        "hire_date": "2026-02-01", "status": "active", "basic_salary": "1.00"})]))
-    checks.eq("a create carrying a hidden field is rejected",
-              [r["reason"] for r in forged_create["rejected"]], ["field_not_visible"])
+    checks.eq("a create carrying a hidden field is returned whole", forged_create["status"],
+              "returned")
+    checks.check("the warning names the hidden payload field",
+                 "basic_salary" in (forged_create["message"] or ""), forged_create["message"])
     with ctx.engine("A").connect() as connection:
         checks.eq("nothing was created", connection.execute(
-            text("SELECT count(*) FROM employees WHERE code = 'EMP-0200'")).scalar(), 0)
+            text("SELECT count(*) FROM employees WHERE code = 'MY-0200'")).scalar(), 0)
+    checks.eq("both returns alerted", len(invariants.alerts(ctx.engine("A"),
+                                                            "hidden_field_edit")), 2)
 
 
 def s_restore_refusal(ctx: Context, checks: Checks) -> None:
@@ -730,7 +754,7 @@ def s_randomized(ctx: Context, checks: Checks) -> None:
                 alive.add(E3)
         elif choice < 0.75:
             uid = str(uuid.uuid4())
-            payload = {"code": f"EMP-{rng.randrange(100, 200):04d}", "department_uid": DEPT_OPS,
+            payload = {"code": f"MY-{rng.randrange(100, 200):04d}", "department_uid": DEPT_OPS,
                        "hire_date": "2026-03-01", "status": "active", "nationality": "egyptian",
                        "full_name": f"Random Hire {counter}"}
             if role in (ROLE_ADMIN, ROLE_FINANCE):
@@ -742,8 +766,12 @@ def s_randomized(ctx: Context, checks: Checks) -> None:
             pending = ctx.pending_conflicts()
             if pending:
                 conflict = rng.choice(pending)
-                ctx.client("A").resolve_conflict(conflict["id"],
-                                                 rng.choice(["accept", "reject"]))
+                # Accept exists only where a rule defines it (SYNC_DESIGN section 8):
+                # same_field and delete_vs_edit. edit_on_deleted / create_on_deleted
+                # have no undelete rule, and the product decision layer raises.
+                decision = rng.choice(["accept", "reject"]) \
+                    if conflict["kind"] in ("same_field", "delete_vs_edit") else "reject"
+                ctx.client("A").resolve_conflict(conflict["id"], decision)
         elif choice < 0.92:
             target = rng.choice(["B", "C"])
             ctx.supervisor.restart(target)

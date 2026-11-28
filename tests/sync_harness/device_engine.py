@@ -209,7 +209,12 @@ def apply_pull(connection: Connection, items: list[dict], *, role: str,
                 if key != "branch_name" and column not in sync_visibility.visible_columns(entity, role):
                     raise DeviceError(f"main device sent a hidden field {entity}.{key}")
             row = store.row_for_uid(connection, entity, item["uid"])
-            if row is None:
+            pending_delete = connection.execute(
+                text("""SELECT 1 FROM harness_sync_outbox
+                          WHERE state = 'conflict' AND op = 'delete' AND entity = :e AND uid = :u
+                          LIMIT 1"""),
+                {"e": entity, "u": item["uid"]}).first()
+            if row is None and pending_delete is None:
                 store.insert_row(connection, entity, item["uid"], payload, role=role)
             else:
                 for key, value in payload.items():

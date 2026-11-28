@@ -123,7 +123,11 @@ FAULT_POINTS = {
 }
 FAULT_EXIT_CODE = 17
 
-REFUSAL_STATUSES = ("refused_restore", "refused_role", "refused_chain", "refused_protocol")
+REFUSAL_STATUSES = ("refused_restore", "refused_role", "refused_chain", "refused_protocol",
+                    # Rule 6: the whole session stops on a change the role may not make
+                    # ("returned") and stays stopped until the administrator removes it
+                    # ("blocked"). Nothing is applied on either side.
+                    "returned", "blocked")
 
 
 class ContractError(ValueError):
