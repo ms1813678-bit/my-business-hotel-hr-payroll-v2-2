@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import app.advance_workflow as advance_workflow
 import app.open_month as open_month
 from app.advance_workflow import ADVANCE_CAP_RATE, create_advance
 from app.db import Base
@@ -39,6 +40,15 @@ def _freeze_utc(monkeypatch, year, month, day, hour, minute):
             return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
 
     monkeypatch.setattr(open_month, "datetime", FrozenDateTime)
+    # A server running on UTC would use this day. It must not decide anything.
+    utc_day = instant.date()
+
+    class UtcServerDate(date):
+        @classmethod
+        def today(cls):
+            return cls(utc_day.year, utc_day.month, utc_day.day)
+
+    monkeypatch.setattr(advance_workflow, "date", UtcServerDate)
 
 
 def _request(db, request_date):
@@ -67,3 +77,11 @@ def test_cairo_month_rollover_refuses_old_month(session, monkeypatch):
     _freeze_utc(monkeypatch, 2026, 11, 30, 22, 30)
     with pytest.raises(ValueError, match="current month"):
         _request(session, date(2026, 11, 20))
+
+
+def test_day_23_is_refused_and_day_22_accepted_on_that_day(session, monkeypatch):
+    # The window is day 15 to 22. On 23 Nov (Cairo) a request dated the 23rd is outside it.
+    _freeze_utc(monkeypatch, 2026, 11, 23, 10, 0)
+    with pytest.raises(ValueError, match="day 15 through day 22"):
+        _request(session, date(2026, 11, 23))
+    assert _request(session, date(2026, 11, 22)).request_date == date(2026, 11, 22)

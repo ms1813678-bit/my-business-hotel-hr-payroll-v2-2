@@ -86,6 +86,7 @@ def leave_client(monkeypatch):
     app.dependency_overrides[get_db] = override_get_db
     monkeypatch.setattr("app.main.SessionLocal", factory)
     monkeypatch.setattr("app.main.date", FixedAdvanceDate)
+    monkeypatch.setattr("app.main.today_cairo", FixedAdvanceDate.today)
     monkeypatch.setattr("app.advance_workflow.date", FixedAdvanceDate)
     monkeypatch.setattr("app.advance_workflow.today_cairo", FixedAdvanceDate.today)
     try:

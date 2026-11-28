@@ -60,6 +60,7 @@ def advance_client(monkeypatch):
     app.dependency_overrides[get_db] = override_get_db
     monkeypatch.setattr("app.main.SessionLocal", factory)
     monkeypatch.setattr("app.main.date", FixedDate)
+    monkeypatch.setattr("app.main.today_cairo", FixedDate.today)
     monkeypatch.setattr("app.advance_workflow.date", FixedDate)
     monkeypatch.setattr("app.advance_workflow.today_cairo", FixedDate.today)
     try:
@@ -475,3 +476,30 @@ def test_advances_page_limit_uses_same_cap_basis_as_enforcement(advance_client, 
         before = (_D(str(emp.basic_salary)) * _D("0.25")).quantize(_D("0.01"))
     after = client.get("/advances").text
     assert f"{expected:.2f}" in after and f"{before:.2f}" not in after.replace(f"{expected:.2f}", "")
+
+
+def test_dashboard_and_advances_page_use_the_cairo_day_not_the_server_day(advance_client, monkeypatch):
+    from datetime import datetime, timezone
+
+    import app.open_month as open_month
+
+    instant = datetime(2026, 11, 30, 22, 30, tzinfo=timezone.utc)  # already 1 Dec in Cairo
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    class ForbiddenServerDate(real_date):
+        @classmethod
+        def today(cls):
+            raise AssertionError("the server date must not be used")
+
+    monkeypatch.setattr(open_month, "datetime", FrozenDateTime)
+    monkeypatch.setattr("app.main.today_cairo", open_month.today_cairo)
+    monkeypatch.setattr("app.main.date", ForbiddenServerDate)
+    monkeypatch.setattr("app.advance_workflow.date", ForbiddenServerDate)
+    client = advance_client
+    login(client)
+    assert client.get("/advances").status_code == 200
+    assert client.get("/").status_code == 200

@@ -79,7 +79,7 @@ from app.security import _MIN_PASSWORD_LENGTH, hash_password, verify_password
 from app.employee_codes import allocate_employee_code
 from app.leave_workflow import add_balance_entry, cancel_leave, confirm_leave
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
-from app.advance_workflow import advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
+from app.advance_workflow import ADVANCE_CAP_RATE, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
 from app.models import AdvanceInstallment, CAIRO_TZ
 from app.ai_error_display import known_reason, safe_failure_message
 from app.ai_errors import LocalizedValueError
@@ -878,7 +878,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
             m = d.month - 1 + n
             return date(d.year + m // 12, m % 12 + 1, 1)
 
-        month_zero = date.today().replace(day=1)
+        month_zero = today_cairo().replace(day=1)
         chart_payroll = []
         chart_attendance = []
         for i in range(-5, 1):
@@ -2388,7 +2388,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 (Decimal(item.amount) for item in employee_requests),
                 Decimal("0.00"),
             )
-            cap = (advance_cap_basis(db, employee.id, payroll_month_for_advance(date.today()), Decimal(str(employee.basic_salary))) * Decimal("0.25")).quantize(Decimal("0.01"))
+            cap = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
             advance_summary[employee.id] = {
                 "latest": employee_requests[0] if employee_requests else None,
                 "total": total,
@@ -2401,7 +2401,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
             }
         for employee in employees:
             if advance_summary.get(employee.id) is None:
-                default_limit = (advance_cap_basis(db, employee.id, payroll_month_for_advance(date.today()), Decimal(str(employee.basic_salary))) * Decimal("0.25")).quantize(Decimal("0.01"))
+                default_limit = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
                 advance_summary[employee.id] = {
                     "latest": None,
                     "total": Decimal("0.00"),
