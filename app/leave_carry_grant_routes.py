@@ -1,0 +1,162 @@
+# ruff: noqa: B008
+"""Carry grant from a completed year: human review then explicit atomic confirmation."""
+import json
+import re
+import secrets
+from datetime import date
+from decimal import Decimal
+from fractions import Fraction
+from fastapi import APIRouter, Depends, HTTPException, Request
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
+from app.config import settings
+from app.csrf import csrf_protect, get_csrf_token
+from app.db import SessionLocal
+from app.dependencies import require_system_admin
+from app.department_workbook_store import _guard
+from app.department_workbook_guard import bounded_workbook_operation
+from app.leave_policy_store import policy_read_guard
+from app.leave_carry_allocation_store import review_carry_allocation, record_carry_allocation
+from app.leave_exact_amount import display_days
+from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection, LeaveMonthEarning
+
+
+def carry_grant_router(templates):
+    router = APIRouter()
+    signer = URLSafeTimedSerializer(settings.session_secret, salt='carry-grant-v1')
+    def identity(request, admin):
+        return dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
+            session_version=request.session.get('admin_session_version'), expected_epoch=request.state.restore_epoch)
+    def source(db, selection_id, leave_type_id, reviewed_on, auth, *, writing):
+        (bounded_workbook_operation(_guard) if writing else policy_read_guard)(db, **auth)
+        if re.fullmatch('[0-9a-f]{64}', selection_id) is None:
+            raise ValueError('Canonical source selection required.')
+        opening = db.get(LeaveOpeningSelection, selection_id, populate_existing=True)
+        if opening is None:
+            raise ValueError('Confirmed source selection required.')
+        employee = db.get(Employee, opening.employee_id, populate_existing=True)
+        monthly = db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id,
+            LeaveMonthEarning.selection_id == selection_id)
+            .order_by(LeaveMonthEarning.month_start.desc()).limit(1)).first()
+        if monthly is None or monthly.month_start.month != 12:
+            raise ValueError('Completed December source required before carry grant.')
+        saved = json.loads(monthly.source_json)
+        kind = db.get(LeaveType, leave_type_id, populate_existing=True)
+        if kind is None or not kind.active or not kind.tracks_balance:
+            raise ValueError('Active balance-tracking leave type required.')
+        selected = dict(employee_id=employee.id, leave_type_id=kind.id, source_year=monthly.month_start.year,
+            selection_id=selection_id, reviewed_on=reviewed_on,
+            current_insurance_years={(i, date.fromisoformat(m)): Decimal(v) if v is not None else None
+                for i, m, v in saved['current_insurance_years']},
+            age_evaluation_dates={date.fromisoformat(m): date.fromisoformat(d)
+                for m, d in saved['age_evaluation_dates']}, **auth)
+        return selected, employee, kind
+    def render(request, actor, **values):
+        context = dict(admin=actor, csrf_token=get_csrf_token(request), types=(), review=None, saved=None,
+            proof=None, leave_type_id='', available_from='', available_through='', reason='', today='',
+            days=lambda value: display_days(Fraction(value)),
+            amount=lambda value: display_days(Fraction(value)))
+        context.update(values)
+        response = templates.TemplateResponse(request=request, name='leave_carry_grant.html', context=context)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    def fail(exc):
+        code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
+        raise HTTPException(503 if code == '55P03' else 400,
+            'تعذر حفظ المنح. راجع مصدر السنة والمدة والجلسة؛ لا يوجد منح جديد محفوظ.',
+            headers={'Cache-Control': 'no-store', **({'Retry-After': '3'} if code == '55P03' else {})}) from exc
+    root = '/leave/carry-grant/{selection_id}'
+    @router.get(root)
+    def page(request: Request, selection_id: str, admin: AdminAccount = Depends(require_system_admin)):
+        try:
+            with SessionLocal() as db:
+                auth = identity(request, admin)
+                if re.fullmatch('[0-9a-f]{64}', selection_id) is None:
+                    raise ValueError('Canonical source selection required.')
+                policy_read_guard(db, **auth)
+                opening = db.get(LeaveOpeningSelection, selection_id, populate_existing=True)
+                if opening is None:
+                    raise ValueError('Confirmed source selection required.')
+                employee = db.get(Employee, opening.employee_id, populate_existing=True)
+                monthly = db.scalars(select(LeaveMonthEarning).where(
+                    LeaveMonthEarning.employee_id == employee.id,
+                    LeaveMonthEarning.selection_id == selection_id)
+                    .order_by(LeaveMonthEarning.month_start.desc()).limit(1)).first()
+                if monthly is None or monthly.month_start.month != 12:
+                    raise ValueError('Completed December source required before carry grant.')
+                types = db.scalars(select(LeaveType).where(LeaveType.active, LeaveType.tracks_balance)
+                    .order_by(LeaveType.id)).all()
+                return render(request, admin.username, selection_id=selection_id, employee=employee,
+                    types=types, source_year=monthly.month_start.year, today=date.today().isoformat())
+        except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
+            fail(exc)
+    @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
+    async def review(request: Request, selection_id: str, admin: AdminAccount = Depends(require_system_admin)):
+        if request.scope['path'] != f'/leave/carry-grant/{selection_id}/review':
+            raise HTTPException(400, 'Canonical operation path required.')
+        try:
+            form = await request.form()
+            if (set(form) != {'csrf_token', 'leave_type_id', 'available_from', 'available_through', 'reason'}
+                    or any(len(form.getlist(k)) != 1 for k in form)):
+                raise ValueError('Exact carry grant review fields required.')
+            values = {k: str(form[k]).strip() for k in form if k != 'csrf_token'}
+            leave_type_id = int(values['leave_type_id'])
+            start = date.fromisoformat(values['available_from']) if values['available_from'] else None
+            end = date.fromisoformat(values['available_through']) if values['available_through'] else None
+            reviewed_on = date.today()
+            auth = identity(request, admin)
+            def transaction():
+                with SessionLocal() as db:
+                    selected, employee, kind = source(db, selection_id, leave_type_id, reviewed_on,
+                        auth, writing=True)
+                    result = review_carry_allocation(db, source_selection=selected,
+                        available_from=start, available_through=end, reason=values['reason'])
+                    proof = signer.dumps(dict(selection_id=selection_id, values=values,
+                        reviewed_on=reviewed_on.isoformat(), digest=result['reviewed_digest'],
+                        operation_id=secrets.token_hex(32), identity=auth))
+                    return render(request, admin.username, selection_id=selection_id, employee=employee,
+                        kind=kind, source_year=selected['source_year'], review=result, proof=proof,
+                        today=reviewed_on.isoformat(), **values)
+            return await run_in_threadpool(transaction)
+        except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError,
+                SQLAlchemyError) as exc:
+            fail(exc)
+    @router.post(root + '/confirm', dependencies=[Depends(csrf_protect)])
+    async def confirm(request: Request, selection_id: str, admin: AdminAccount = Depends(require_system_admin)):
+        if request.scope['path'] != f'/leave/carry-grant/{selection_id}/confirm':
+            raise HTTPException(400, 'Canonical operation path required.')
+        try:
+            form = await request.form()
+            if (set(form) != {'csrf_token', 'proof', 'human_confirmed'}
+                    or any(len(form.getlist(k)) != 1 for k in form)
+                    or form['human_confirmed'] != 'yes' or len(str(form['proof'])) > 12000):
+                raise ValueError('Explicit carry grant confirmation required.')
+            proof = signer.loads(str(form['proof']), max_age=1800)
+            auth = identity(request, admin)
+            if (type(proof) is not dict
+                    or set(proof) != {'selection_id', 'values', 'reviewed_on', 'digest', 'operation_id', 'identity'}
+                    or proof['identity'] != auth or proof['selection_id'] != selection_id):
+                raise ValueError('Carry grant review identity changed.')
+            values = proof['values']
+            leave_type_id = int(values['leave_type_id'])
+            start = date.fromisoformat(values['available_from']) if values['available_from'] else None
+            end = date.fromisoformat(values['available_through']) if values['available_through'] else None
+            reviewed_on = date.fromisoformat(proof['reviewed_on'])
+            def transaction():
+                with SessionLocal() as db:
+                    selected, employee, kind = source(db, selection_id, leave_type_id, reviewed_on,
+                        auth, writing=True)
+                    result = record_carry_allocation(db, operation_id=proof['operation_id'],
+                        reviewed_digest=proof['digest'], human_confirmed=True, source_selection=selected,
+                        available_from=start, available_through=end, reason=values['reason'])
+                    response = render(request, admin.username, selection_id=selection_id, employee=employee,
+                        kind=kind, source_year=selected['source_year'], saved=result)
+                    db.commit()
+                    return response
+            return await run_in_threadpool(transaction)
+        except (BadSignature, ArithmeticError, ValueError, TypeError, KeyError, AttributeError,
+                SQLAlchemyError) as exc:
+            fail(exc)
+    return router

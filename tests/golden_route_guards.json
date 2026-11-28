@@ -43,6 +43,9 @@
  "GET /leave": [
   "require_leave_read"
  ],
+ "GET /leave/adjustment/{employee_id}": [
+  "require_system_admin"
+ ],
  "GET /leave/annual-settlement/{selection_id}": [
   "require_system_admin"
  ],
@@ -53,6 +56,9 @@
   "require_attendance_write"
  ],
  "GET /leave/carry-expiry/{employee_id}": [
+  "require_system_admin"
+ ],
+ "GET /leave/carry-grant/{selection_id}": [
   "require_system_admin"
  ],
  "GET /leave/cash-out/{employee_id}": [
@@ -291,6 +297,14 @@
   "csrf_protect",
   "require_system_admin"
  ],
+ "POST /leave/adjustment/{employee_id}/confirm": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/adjustment/{employee_id}/review": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
  "POST /leave/annual-settlement/{selection_id}/confirm": [
   "csrf_protect",
   "require_system_admin"
@@ -320,6 +334,14 @@
   "require_system_admin"
  ],
  "POST /leave/carry-expiry/{employee_id}/review": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/carry-grant/{selection_id}/confirm": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/carry-grant/{selection_id}/review": [
   "csrf_protect",
   "require_system_admin"
  ],
