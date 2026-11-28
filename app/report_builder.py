@@ -532,12 +532,24 @@ def _ordered_columns(selection: ReportSelection, group_keys: list[str]) -> list[
     return columns
 
 
-def _group_rows(rows: list[dict], employees: dict[int, Employee]) -> list[dict]:
+def _period_departments(db: Session, items_by_employee: dict[int, list[PayrollItem]]) -> dict[int, str]:
+    """Writer default (Mo may change): payroll and attendance reports show the department name saved on
+    the employee's latest payroll item in the period, so an old month keeps the department it had then.
+    Employees with no payroll item in the period are not listed here and fall back to the current department."""
+    names: dict[int, str] = {}
+    for employee_id, items in items_by_employee.items():
+        latest = max(items, key=lambda item: (db.get(PayrollRun, item.payroll_run_id).period_end, item.id))
+        if latest.department_name_snapshot:
+            names[employee_id] = latest.department_name_snapshot
+    return names
+
+
+def _group_rows(rows: list[dict], employees: dict[int, Employee], department_names: dict[int, str] | None = None) -> list[dict]:
     grouped: dict[str, list[dict]] = {}
     order: list[str] = []
     for row in rows:
         employee = employees[row["employee_id"]]
-        department = employee.department.name if employee.department else "بدون قسم"
+        department = (department_names or {}).get(row["employee_id"]) or (employee.department.name if employee.department else "بدون قسم")
         if department not in grouped:
             grouped[department] = []
             order.append(department)
@@ -575,6 +587,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     for item in items:
         items_by_employee.setdefault(item.employee_id, []).append(item)
 
+    period_departments = _period_departments(db, items_by_employee)
     attendance = _attendance_stats(db, list(employee_map), start, end, approved_only=selection.approved_only)
     columns = _ordered_columns(selection, ["employee", "payroll", "attendance"])
     rows = []
@@ -584,6 +597,8 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         for key, _, _ in columns:
             if key.startswith("emp_"):
                 row[key] = _employee_cell(employee, key)
+                if key == "emp_department" and employee_id in period_departments:
+                    row[key] = period_departments[employee_id]
         row["pay_basic"] = _sum_items(employee_items, "base_salary")
         row["pay_allowances"] = sum(
             (
@@ -683,7 +698,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         status_label="",
         employee_count=totals_all["employees"],
         columns=columns,
-        groups=_group_rows(rows, employee_map),
+        groups=_group_rows(rows, employee_map, period_departments),
         totals=totals,
         summary=summary,
         comparison=comparison,
@@ -702,6 +717,7 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
     for item in items:
         items_by_employee.setdefault(item.employee_id, []).append(item)
 
+    period_departments = _period_departments(db, items_by_employee)
     columns = _ordered_columns(selection, ["employee", "attendance"])
     rows = []
     for employee in employees:
@@ -713,6 +729,8 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
         for key, _, _ in columns:
             if key.startswith("emp_"):
                 row[key] = _employee_cell(employee, key)
+                if key == "emp_department" and employee.id in period_departments:
+                    row[key] = period_departments[employee.id]
         row["att_present"] = stats["present"]
         row["att_absent"] = _sum_items(employee_items, "absence_days") if employee_items else None
         row["att_late"] = _sum_items(employee_items, "late_minutes") if employee_items else None
@@ -761,7 +779,7 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
         status_label="",
         employee_count=len(rows),
         columns=columns,
-        groups=_group_rows(rows, employee_map),
+        groups=_group_rows(rows, employee_map, period_departments),
         totals=totals,
         summary=summary,
         comparison=comparison,
