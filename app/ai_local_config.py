@@ -69,6 +69,10 @@ def resolve_model(env: Mapping[str, str] | None = None, dotenv_path: str = DEFAU
     if not _MODEL_RE.fullmatch(value):
         _log.warning("%s is not a valid model name; using the default %s.", name, DEFAULT_MODEL)
         return DEFAULT_MODEL
+    if "cloud" in value.casefold():
+        # Ollama "-cloud" / ":cloud" tags run on Ollama's servers, not on this machine.
+        _log.warning("%s names a cloud model, which is not allowed (local only); using the default %s.", name, DEFAULT_MODEL)
+        return DEFAULT_MODEL
     return value
 
 

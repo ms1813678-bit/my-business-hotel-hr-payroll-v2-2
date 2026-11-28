@@ -25,6 +25,7 @@
   - `ollama pull qwen2.5:3b`
   - `ollama serve` (يعمل تلقائيًا بعد التثبيت على ويندوز)
 - **تغيير النموذج اختياري**: اضبط `LOCAL_AI_MODEL` (أو الاسم البديل `OLLAMA_MODEL`) في ملف `.env` أو في متغيرات البيئة على اسم نموذج آخر مثبت لديك (مثال: `qwen2.5:7b`)، ثم أعد تشغيل التطبيق. متغيرات البيئة لها الأولوية على `.env`، وإن كان الاسم غير صالح يُستخدم الافتراضي. النماذج الأكبر قد تكون أبطأ على جهازك أو تستهلك ذاكرة أكبر؛ التأثير الفعلي يعتمد على جهازك وما يعمل عليه، فجرّب وقِس قبل الاعتماد. لا توجد أرقام أداء مضمونة.
+- **النماذج السحابية ممنوعة**: أي اسم نموذج يحتوي على «cloud» (مثل `gpt-oss:120b-cloud`) يُرفض ويُستخدم الافتراضي مع تحذير، لأن هذه النماذج تعمل على خوادم Ollama وليس على جهازك. أبقِ Ollama دون تسجيل دخول.
 - إن أردت العودة للوضع الخفيف: أعد `LOCAL_AI_MODEL` إلى `qwen2.5:3b` (أو احذف السطر).
 
 ---
@@ -52,6 +53,7 @@ A local AI assistant running **entirely on your machine** via Ollama. Hotel data
   - `ollama pull qwen2.5:3b`
   - `ollama serve` (starts automatically after install on Windows)
 - **Changing the model is optional**: set `LOCAL_AI_MODEL` (or the alias `OLLAMA_MODEL`) in the `.env` file or the environment to another installed model (e.g. `qwen2.5:7b`), then restart the app. Environment variables take priority over `.env`; an invalid name falls back to the default. Larger models may run slower or use more memory on your machine; the real impact depends on your hardware and load, so try and measure before committing. No performance numbers are guaranteed.
+- **Cloud models are blocked**: any model name containing "cloud" (for example `gpt-oss:120b-cloud`) is rejected and the default is used with a warning, because those models run on Ollama's servers, not on your machine. Keep Ollama signed out.
 - To return to the light default, set `LOCAL_AI_MODEL` back to `qwen2.5:3b` (or remove the line).
 
 ---
@@ -79,6 +81,7 @@ A local AI assistant running **entirely on your machine** via Ollama. Hotel data
   - `ollama pull qwen2.5:3b`
   - `ollama serve`（Windows 安装后自动运行）
 - **更换模型（可选）**：在 `.env` 文件或环境变量中将 `LOCAL_AI_MODEL`（别名 `OLLAMA_MODEL`）设为已安装的其他模型（如 `qwen2.5:7b`），然后重启应用。环境变量优先于 `.env`；名称无效时使用默认值。更大的模型在您的设备上可能更慢或占用更多内存；实际影响取决于硬件和负载，请先试用再决定。不保证任何性能数字。
+- **禁止云端模型**：名称中含 "cloud" 的模型（如 `gpt-oss:120b-cloud`）会被拒绝并改用默认模型，同时记录警告，因为这类模型运行在 Ollama 的服务器上，而不是您的电脑上。请保持 Ollama 未登录。
 - 恢复轻量默认：将 `LOCAL_AI_MODEL` 改回 `qwen2.5:3b`（或删除该行）。
 
 

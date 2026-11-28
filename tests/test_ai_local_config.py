@@ -35,6 +35,21 @@ class LocalConfigTests(unittest.TestCase):
             cfg.resolve_model({"OLLAMA_MODEL": "a:1", "LOCAL_AI_MODEL": "b:2"}, "/x/.env"), "b:2"
         )
 
+    def test_cloud_model_names_are_rejected_for_default(self):
+        for name in ("gpt-oss:120b-cloud", "kimi-k2:1t-cloud", "x:cloud", "Qwen3-CLOUD:480b", "cloud"):
+            with self.assertLogs("app.ai_local_config", level="WARNING") as logs:
+                self.assertEqual(cfg.resolve_model({"LOCAL_AI_MODEL": name}, "/x/.env"), cfg.DEFAULT_MODEL)
+            self.assertIn("cloud", logs.output[0])
+        p = self._env_file("LOCAL_AI_MODEL=gpt-oss:120b-cloud\n")
+        with self.assertLogs("app.ai_local_config", level="WARNING"):
+            self.assertEqual(cfg.resolve_model({}, p), cfg.DEFAULT_MODEL)
+        with self.assertLogs("app.ai_local_config", level="WARNING"):
+            self.assertEqual(cfg.resolve_model({"OLLAMA_MODEL": "a-cloud"}, "/x/.env"), cfg.DEFAULT_MODEL)
+
+    def test_local_names_still_accepted(self):
+        for name in ("qwen2.5:7b", "llama3.2:3b", "library/mistral:7b"):
+            self.assertEqual(cfg.resolve_model({"LOCAL_AI_MODEL": name}, "/x/.env"), name)
+
     def test_blank_value_means_default(self):
         self.assertEqual(cfg.resolve_model({"LOCAL_AI_MODEL": "   "}, "/x/.env"), cfg.DEFAULT_MODEL)
 
