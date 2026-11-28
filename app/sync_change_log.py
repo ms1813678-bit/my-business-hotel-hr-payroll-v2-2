@@ -75,6 +75,15 @@ def _check_field(entity, field):
         raise SyncLogError("field is not a loggable column of this entity")
 
 
+def field_is_syncable(entity, field):
+    """True when a device row may name this field of this entity (the same rule record_change applies)."""
+    try:
+        _check_field(entity, field)
+    except SyncLogError:
+        return False
+    return True
+
+
 def _encode(entity, uid, field, value):
     if value is None:
         return None

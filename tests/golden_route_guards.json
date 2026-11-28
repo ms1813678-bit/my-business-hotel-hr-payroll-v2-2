@@ -636,5 +636,9 @@
  ],
  "POST /sync/pairing/redeem": [
   "_raw_body"
+ ],
+ "POST /sync/push": [
+  "_capped_body",
+  "require_sync_device"
  ]
 }

@@ -1,0 +1,336 @@
+"""Stage 4b: the business-write side of a device push. Pure service code, no route, off unless the push route is on.
+
+What it provides to app/sync_executor.apply_session:
+- may_edit(role, entity, field): the edit policy. WRITER DEFAULT, not a Mo decision (SYNC_DESIGN item 8 default: same
+  rights as the screens). admin device: all synced fields except basic_salary; assistant device: leave records only;
+  finance device: nothing (read-only device).
+- precheck(role, rows): refusals that need the row value or op, before anything is planned.
+- apply_op(db, op, as_decided=False): one business write, validated, in the caller's transaction (never commits).
+- build_context(...): main_values / main_deleted / main_touched for plan_session.
+
+Narrow on purpose (4b). Refused as "not yet" (named, nothing applied): delete markers, employee create (4c: next
+sequential code assigned by main, pending record, alert to the administrator), salary (needs effective date and reason in
+the log), and any leave status other than draft. Leave records can only be written while draft on main, so a device
+can never touch a confirmed or cancelled leave (ledger and payroll are not reachable from here).
+
+A record created on a device arrives as a create marker followed by one set row per field. The row is inserted as soon as
+every required column is known (apply_op keeps the values in db.info until then). If a session ends with a record still
+incomplete, pending_incomplete() is not empty and the caller must roll back.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import select
+
+from app.sync_change_log import MARKER_FIELD, SyncLogError, field_is_syncable, value_of
+from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
+from app.sync_uid_mixin import canonical_uid
+from app.snapshot_codec import encode_snapshot
+from app.sync_snapshot import read_uid_snapshot
+from app.models import AuditLog, Department, Employee, EmployeeChange, LeaveRecord, LeaveType, SyncChangeLog, SyncDeviceState
+from app.open_month import today_cairo
+
+ASSISTANT, FINANCE, ADMIN = "assistant_manager", "finance", "system_admin"
+PENDING_KEY = "sync_apply_pending"
+INCOMPLETE = "incomplete"   # 4c: status of an employee created on a device and not yet completed on main
+CORRECTIONS_KEY = "sync_apply_corrections"   # (entity, uid, field, device value, main value): main answers with its own row
+LEAVE_AUTHORSHIP_FIELDS = {"confirmed_by", "confirmed_at", "cancelled_by", "cancelled_at", "cancellation_reason"}
+STAMPED_FIELDS = {("leave_records", "created_by"), ("leave_records", "created_at")}  # main writes these, never the device
+
+SALARY_FIELDS = {("employees", "basic_salary")}
+CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records"}, FINANCE: set()}
+ASSISTANT_LEAVE_FIELDS = {"employee_uid", "leave_type_uid", "start_date", "end_date", "calendar_days", "charged_days",
+                          "reason", "certificate_attached", "status", "created_by", "created_at"}
+
+
+class OpRefused(SyncLogError):
+    """Refusal of the whole session with a name and a counter, never a value."""
+
+    def __init__(self, reason, counter=None):
+        super().__init__(reason)
+        self.reason, self.counter = reason, counter
+
+
+def may_edit(role, entity, field):
+    if role == FINANCE or entity not in ENTITIES:
+        return False
+    if field == MARKER_FIELD:  # create or delete marker; delete is refused earlier by precheck
+        return entity in CREATABLE.get(role, set())
+    if (entity, field) in SALARY_FIELDS:
+        return False
+    if role == ADMIN:
+        return True
+    if role == ASSISTANT:
+        return entity == "leave_records" and field in ASSISTANT_LEAVE_FIELDS
+    return False
+
+
+def precheck(role, rows):
+    """None, or {"reason", "origin_counter"} naming the first row this version cannot take. No values."""
+    for r in sorted(rows, key=lambda r: r["origin_counter"]):
+        op, entity, field = r["op"], r["entity"], r["field"]
+        if op == "delete":
+            return {"reason": "delete_not_supported_yet", "origin_counter": r["origin_counter"]}
+        if op == "set" and not field_is_syncable(entity, field):
+            return {"reason": "field_not_synced", "origin_counter": r["origin_counter"]}
+        if op == "set" and entity == "leave_records" and field in LEAVE_AUTHORSHIP_FIELDS:
+            return {"reason": "leave_authorship_not_allowed", "origin_counter": r["origin_counter"]}
+        if op == "set" and (entity, field) == ("employees", "status"):
+            return {"reason": "employee_status_not_editable_from_device", "origin_counter": r["origin_counter"]}
+        if op == "create" and entity == "employees":
+            return {"reason": "employee_create_not_supported_yet", "origin_counter": r["origin_counter"]}
+        if op == "set" and (entity, field) in SALARY_FIELDS:
+            return {"reason": "salary_needs_effective_date_and_reason", "origin_counter": r["origin_counter"]}
+        if op == "set" and entity == "leave_records" and field == "status":
+            try:
+                new = value_of(r["new_value"], entity, r["uid"], field)
+            except SyncLogError:
+                return {"reason": "value_not_decodable", "origin_counter": r["origin_counter"]}
+            if new != "draft":
+                return {"reason": "leave_status_not_draft", "origin_counter": r["origin_counter"]}
+    return None
+
+
+# ---- applying one op ----------------------------------------------------------------------------------------
+
+def _model(entity):
+    return ENTITIES[entity]
+
+
+def _find(db, entity, uid):
+    return db.scalars(select(_model(entity)).where(_model(entity).sync_uid == uid)).one_or_none()
+
+
+def _column_name(field):
+    return field[:-4] + "_id" if field.endswith("_uid") else field
+
+
+def _check_type(model, column, value, counter):
+    col = model.__table__.c[column]
+    if value is None:
+        if not col.nullable:
+            raise OpRefused("null_in_required_field", counter)
+        return
+    py = col.type.python_type
+    if py is datetime:
+        ok = type(value) is datetime and value.tzinfo is not None
+    elif py is date:
+        ok = type(value) is date
+    elif py is Decimal:
+        ok = type(value) is Decimal and value.is_finite()
+    else:
+        ok = type(value) is py
+    if not ok:
+        raise OpRefused("wrong_value_type", counter)
+    length = getattr(col.type, "length", None)
+    if py is str and length and len(value) > length:
+        raise OpRefused("value_too_long", counter)
+
+
+def _required_columns(model):
+    return {c.name for c in model.__table__.c
+            if not c.nullable and not c.primary_key and c.default is None and c.server_default is None
+            and c.name != "sync_uid"}
+
+
+def _typed(op, entity):
+    try:
+        return value_of(op.new_value, entity, op.uid, op.field)
+    except SyncLogError:
+        raise OpRefused("value_not_decodable", op.origin_counter) from None
+
+
+def apply_op(db, op, as_decided=False):
+    """One business write. Raises OpRefused (names only) or a database error; the caller rolls back."""
+    entity, uid = op.entity, op.uid
+    canonical_uid(uid)
+    model = _model(entity)
+    pending = db.info.setdefault(PENDING_KEY, {})
+    key = (entity, uid)
+    if op.kind == "delete":
+        raise OpRefused("delete_not_supported_yet", op.origin_counter)
+    if op.kind == "create":
+        if entity == "employees":
+            raise OpRefused("employee_create_not_supported_yet", op.origin_counter)
+        if _find(db, entity, uid) is not None or key in pending:
+            raise OpRefused("record_already_exists", op.origin_counter)
+        pending[key] = {}
+        return
+    if (entity, op.field) in SALARY_FIELDS:
+        raise OpRefused("salary_needs_effective_date_and_reason", op.origin_counter)
+    value = _typed(op, entity)
+    column = _column_name(op.field)
+    if key in pending:
+        values = pending[key]
+        if op.field.endswith("_uid"):
+            values.update(uids_to_refs(db, entity, {op.field: value}))
+        else:
+            _check_type(model, column, value, op.origin_counter)
+            values[column] = value
+        if _required_columns(model) <= set(values):
+            stamp = None
+            if entity == "leave_records":   # authorship is main's: the device's created_by/created_at are replaced
+                stamp = (values.get("created_by"), values.pop("created_at", None))
+                values["created_by"] = "sync:" + op.origin_device_id
+            obj = model(sync_uid=uid, **values)
+            db.add(obj)
+            db.flush()
+            del pending[key]
+            if stamp is not None:
+                corr = db.info.setdefault(CORRECTIONS_KEY, [])
+                if stamp[0] != obj.created_by:
+                    corr.append((entity, uid, "created_by", stamp[0], obj.created_by))
+                if stamp[1] is not None:
+                    corr.append((entity, uid, "created_at", stamp[1], obj.created_at))
+        return
+    obj = _find(db, entity, uid)
+    if obj is None:
+        raise OpRefused("record_not_found", op.origin_counter)
+    if entity == "leave_records" and obj.status != "draft":
+        raise OpRefused("leave_not_draft_on_main", op.origin_counter)
+    if (entity, op.field) in STAMPED_FIELDS:   # authorship stays as main wrote it; main answers with its own row
+        db.info.setdefault(CORRECTIONS_KEY, []).append((entity, uid, op.field, value, getattr(obj, column)))
+        return
+    if op.field.endswith("_uid"):
+        new = uids_to_refs(db, entity, {op.field: value})[column]
+    else:
+        _check_type(model, column, value, op.origin_counter)
+        new = value
+    old = getattr(obj, column)
+    setattr(obj, column, new)
+    if entity == "employees" and old != new:
+        # Same history as the screen (WRITER DEFAULT): effective date is the day main applied it, the reason names the device.
+        why = "Applied from sync device " + op.origin_device_id
+        db.add(EmployeeChange(employee_id=obj.id, field_name=column, old_value=None if old is None else str(old),
+                              new_value=None if new is None else str(new), effective_date=today_cairo(), reason=why))
+        db.add(AuditLog(actor="sync:" + op.origin_device_id, action="employee_updated", entity_type="employee",
+                        entity_id=str(obj.id), old_value=f"{column}={old}", new_value=f"{column}={new}", reason=why))
+    db.flush()
+
+
+# ---- business validation of what a session wrote ---------------------------------------------------------------
+# Same rights as the screens means the same rules as the screens. Runs after the session is applied and before the
+# commit, over every record the session touched, so a rule that spans several fields sees the final values.
+# Names only in a refusal. Writer default (not a Mo decision): where a screen only strips text, a device must already
+# send it stripped.
+
+def _text_ok(value, empty_ok=False):
+    return isinstance(value, str) and value == value.strip() and (empty_ok or value != "")
+
+
+def _bad(reason):
+    raise OpRefused(reason)
+
+
+def validate_touched(db, rows, *, device_id):
+    created = {(r["entity"], r["uid"]) for r in rows if r["op"] == "create"}
+    touched = sorted({(r["entity"], r["uid"]) for r in rows})
+    today = today_cairo()
+    for entity, uid in touched:
+        obj = _find(db, entity, uid)
+        if obj is None:
+            continue   # a pending record is refused by the caller, a deleted one cannot happen (deletes are refused)
+        if entity == "departments":
+            if not _text_ok(obj.name):
+                _bad("department_name_invalid")
+        elif entity == "leave_types":
+            if not (_text_ok(obj.code) and _text_ok(obj.name_ar) and _text_ok(obj.name_en)):
+                _bad("leave_type_text_invalid")
+            if obj.name_zh is not None and not _text_ok(obj.name_zh):
+                _bad("leave_type_text_invalid")
+        elif entity == "employees":
+            if not (_text_ok(obj.full_name) and _text_ok(obj.position)):
+                _bad("employee_text_invalid")
+            if obj.status not in ("active", "archived", INCOMPLETE):
+                _bad("employee_status_invalid")
+            if obj.nationality not in ("egyptian", "foreign"):
+                _bad("employee_nationality_invalid")
+            if obj.nationality == "foreign" and not obj.passport_number:
+                _bad("employee_passport_required")
+            if not (Decimal(0) < obj.daily_hours <= Decimal(24)) or obj.basic_salary < 0:
+                _bad("employee_hours_or_salary_invalid")
+            if obj.probation_start_date and obj.probation_end_date and obj.probation_end_date < obj.probation_start_date:
+                _bad("employee_probation_dates_invalid")
+            if not (date(1950, 1, 1) <= obj.hire_date <= date(2100, 1, 1)):
+                _bad("employee_hire_date_invalid")
+            dept = db.get(Department, obj.department_id)
+            if dept is None or not dept.active:
+                _bad("employee_department_unavailable")
+        elif entity == "leave_records":
+            if obj.status != "draft":
+                _bad("leave_status_not_draft")
+            if obj.confirmed_by or obj.confirmed_at or obj.cancelled_by or obj.cancelled_at or obj.cancellation_reason:
+                _bad("leave_authorship_not_allowed")
+            if not _text_ok(obj.reason) or obj.end_date < obj.start_date or obj.charged_days <= 0 \
+                    or not obj.charged_days.is_finite():
+                _bad("leave_dates_or_reason_invalid")
+            if obj.calendar_days != (obj.end_date - obj.start_date).days + 1:
+                _bad("leave_calendar_days_wrong")
+            if obj.charged_days > Decimal(obj.calendar_days):
+                _bad("leave_charged_days_too_many")
+            emp, lt = db.get(Employee, obj.employee_id), db.get(LeaveType, obj.leave_type_id)
+            if emp is None or emp.status != "active" or lt is None or not lt.active:
+                _bad("leave_employee_or_type_unavailable")
+            if db.scalar(select(LeaveRecord.id).where(
+                    LeaveRecord.employee_id == obj.employee_id, LeaveRecord.id != obj.id,
+                    LeaveRecord.status != "cancelled", LeaveRecord.start_date <= obj.end_date,
+                    LeaveRecord.end_date >= obj.start_date).limit(1)):
+                _bad("leave_overlaps_another")
+            if (entity, uid) in created:   # same audit row as the screen's draft
+                db.add(AuditLog(actor="sync:" + device_id, action="leave_record_created", entity_type="leave_record",
+                                entity_id=str(obj.id),
+                                new_value=f"{obj.start_date.isoformat()}|{obj.end_date.isoformat()}|{obj.charged_days}",
+                                reason=obj.reason))
+    db.flush()
+
+
+def take_corrections(db):
+    """Main-side corrections queued by apply_op, for the caller to write as main's own change rows after the import."""
+    return db.info.pop(CORRECTIONS_KEY, [])
+
+
+def pending_incomplete(db):
+    """Records a session created but never completed. Must be empty before commit."""
+    return sorted(db.info.get(PENDING_KEY, {}))
+
+
+# ---- the plan_session inputs ---------------------------------------------------------------------------------
+
+def _main_text(db, entity, uid, field):
+    column = _column_name(field)
+    try:
+        snap = read_uid_snapshot(db, entity, uid, [column])
+    except UnknownParent:
+        return None, False
+    value = snap.values[field if field.endswith("_uid") else column]
+    return (None if value is None else encode_snapshot(entity, uid, {field: value}).decode("utf-8")), True
+
+
+def build_context(db, rows, *, device_id, base_main_seq):
+    """(main_values, main_deleted, main_touched) for plan_session. Reads only; the session must have no pending writes.
+
+    main_deleted: records the session edits that are missing on main and not created by this session.
+    main_touched: records some OTHER writer changed after base_main_seq, or changed on main and not yet numbered.
+    """
+    created = {(r["entity"], r["uid"]) for r in rows if r["op"] == "create"}
+    recs = {(r["entity"], r["uid"]) for r in rows}
+    main_values, main_deleted = {}, set()
+    for r in rows:
+        if r["op"] != "set":
+            continue
+        e, u, f = r["entity"], r["uid"], r["field"]
+        text, exists = _main_text(db, e, u, f)
+        if not exists and (e, u) not in created:
+            main_deleted.add((e, u))
+        elif exists:
+            main_values[(e, u, f)] = text
+    main_touched = set()
+    if recs:
+        found = db.execute(select(SyncChangeLog.entity, SyncChangeLog.uid).where(
+            SyncChangeLog.origin_device_id != device_id,
+            (SyncChangeLog.main_seq.is_(None)) | (SyncChangeLog.main_seq > base_main_seq),
+            SyncChangeLog.uid.in_({u for _, u in recs}))).all()
+        main_touched = {(e, u) for e, u in found if (e, u) in recs}
+    return main_values, main_deleted, main_touched

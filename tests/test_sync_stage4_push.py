@@ -1,0 +1,713 @@
+"""Sync stage 4b: POST /sync/push. One session, one transaction; edit policy; narrow v1; no double journaling.
+
+Runs on PostgreSQL inside one outer transaction that is rolled back (the change log is append-only).
+"""
+import uuid
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import sessionmaker
+
+from app import sync_journal_hook as hook
+from app.db import get_db
+from app.main import app
+from app.models import (Department, Employee, LeaveRecord, LeaveType, SyncChangeLog, SyncConflict, SyncDeviceState,
+                        SyncReturnedSession, SystemSetting)
+from app.sync_apply_writer import may_edit, precheck
+from app.sync_change_log import GENESIS_HASH, _encode, canonical_time, row_hash
+from app.sync_device_auth import hash_token
+from app.sync_push_routes import epoch_number, register_sync_push_routes
+
+T0 = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
+
+
+def test_off_by_default_and_registered_only_when_enabled():
+    paths = {getattr(r, "path", None) for r in app.router.routes}
+    assert "/sync/push" not in paths
+    off, on = FastAPI(), FastAPI()
+    assert register_sync_push_routes(off, enabled=False) is False
+    assert register_sync_push_routes(on, enabled=True) is True
+
+
+@pytest.fixture()
+def env(monkeypatch):
+    from app.db import engine
+    conn = engine.connect()
+    outer = conn.begin()
+    factory = sessionmaker(bind=conn, autoflush=False, autocommit=False, join_transaction_mode="create_savepoint")
+    hook.install(factory, "main-hook")      # the stage 2 hook is ON: applied rows must not be journaled again
+    tag = uuid.uuid4().hex[:6]
+    env = SimpleNamespace(factory=factory, asst="asst-" + tag, fin="fin-" + tag, adm="adm-" + tag, tag=tag)
+    with factory() as db:
+        for dev, role in ((env.asst, "assistant_manager"), (env.fin, "finance"), (env.adm, "system_admin")):
+            db.add(SyncDeviceState(device_id=dev, role=role, credential_hash=hash_token("tok-" + dev)))
+        dept = Department(name="dept-" + tag)
+        db.add(dept)
+        db.flush()
+        emp = Employee(code="E" + tag, full_name="Ann", department_id=dept.id, position="clerk",
+                       hire_date=date(2024, 1, 1), basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
+        lt = LeaveType(code="lt-" + tag, name_ar="ا", name_en="x")
+        db.add_all([emp, lt])
+        db.flush()
+        env.emp_uid, env.lt_uid, env.dept_uid = emp.sync_uid, lt.sync_uid, dept.sync_uid
+        db.commit()
+    env.hook_rows_before = None
+
+    def override_get_db():
+        with factory() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    before = len(app.router.routes)
+    register_sync_push_routes(app, enabled=True, main_device_id="main-hook")
+    try:
+        yield env
+    finally:
+        del app.router.routes[before:]
+        app.dependency_overrides.clear()
+        hook.uninstall(factory)
+        outer.rollback()
+        conn.close()
+
+
+class Dev:
+    """Builds a valid hash chain for one device, like the device's own change log would."""
+
+    def __init__(self, device):
+        self.device, self.counter, self.prev = device, 0, GENESIS_HASH
+
+    def row(self, op, entity, uid, field="*", old=None, new=None, epoch=None, tamper=False):
+        self.counter += 1
+        o = _encode(entity, uid, field, old) if op == "set" else None
+        n = _encode(entity, uid, field, new) if op == "set" else None
+        when = canonical_time(T0)
+        h = row_hash(self.prev, self.device, self.counter, op, entity, uid, field, o, n, when, epoch)
+        r = dict(origin_device_id=self.device, origin_counter=self.counter, prev_hash=self.prev,
+                 row_hash=("0" * 64 if tamper else h), op=op, entity=entity, uid=uid, field=field,
+                 old_value=o, new_value=n, local_time=when, restore_epoch=epoch)
+        self.prev = h
+        return r
+
+
+def push(env, device, rows, **over):
+    body = dict(protocol_version=1, device_epoch=None, device_last_synced_counter=0, rows=rows)
+    body.update(over)
+    with TestClient(app) as c:
+        return c.post("/sync/push", json=body, headers={"X-Sync-Device": device,
+                                                        "Authorization": "Bearer tok-" + device})
+
+
+def leave_session(env, device, status="draft", days=2, reason="r", charged=None):
+    d, u = Dev(device), str(uuid.uuid4())
+    rows = [d.row("create", "leave_records", u)]
+    for f, v in (("employee_uid", env.emp_uid), ("leave_type_uid", env.lt_uid), ("start_date", date(2026, 3, 1)),
+                 ("end_date", date(2026, 3, 2)), ("calendar_days", days),
+                 ("charged_days", Decimal(days if charged is None else charged)),
+                 ("reason", reason), ("status", status), ("created_by", "asst")):
+        rows.append(d.row("set", "leave_records", u, f, None, v))
+    return d, u, rows
+
+
+def count(env, model, *where):
+    with env.factory() as db:
+        return db.scalar(select(func.count()).select_from(model).where(*where))
+
+
+def leave(env, uid):
+    with env.factory() as db:
+        return db.scalars(select(LeaveRecord).where(LeaveRecord.sync_uid == uid)).one_or_none()
+
+
+def test_requires_a_device_token(env):
+    with TestClient(app) as c:
+        assert c.post("/sync/push", json={}).status_code == 401
+        assert c.post("/sync/push", json={"protocol_version": 1, "device_last_synced_counter": 0, "rows": []},
+                      headers={"X-Sync-Device": env.asst, "Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_assistant_creates_a_draft_leave_and_it_is_not_journaled_twice(env):
+    d, u, rows = leave_session(env, env.asst)
+    hook_rows = count(env, SyncChangeLog, SyncChangeLog.origin_device_id == "main-hook")   # from seeding the fixture
+    assert hook_rows > 0                                                                     # the hook really is on
+    r = push(env, env.asst, rows)
+    assert r.status_code == 200 and r.json()["outcome"] == "applied" and r.json()["last_counter"] == len(rows)
+    rec = leave(env, u)
+    assert rec is not None and rec.status == "draft" and rec.calendar_days == 2 and rec.charged_days == Decimal("2")
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.asst) == len(rows)
+    # no echo of the device rows; the one main row is main's own answer for created_by (main stamps authorship)
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == "main-hook") == hook_rows + 1
+    with env.factory() as db:
+        seqs = db.scalars(select(SyncChangeLog.main_seq).where(SyncChangeLog.origin_device_id == env.asst)).all()
+        assert all(s is not None for s in seqs)
+
+
+def test_resending_the_same_session_changes_nothing(env):
+    d, u, rows = leave_session(env, env.asst)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    again = push(env, env.asst, rows)
+    assert again.status_code == 200 and again.json()["outcome"] == "applied"
+    assert count(env, LeaveRecord, LeaveRecord.sync_uid == u) == 1
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.asst) == len(rows)
+
+
+def test_next_session_continues_the_chain_and_edits_the_draft(env):
+    d, u, rows = leave_session(env, env.asst)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    more = [d.row("set", "leave_records", u, "reason", "r", "new reason")]
+    r = push(env, env.asst, more, device_last_synced_counter=len(rows))
+    assert r.json()["outcome"] == "applied" and leave(env, u).reason == "new reason"
+
+
+def test_admin_device_edits_an_employee_field(env):
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "position", "clerk", "senior")])
+    assert r.json()["outcome"] == "applied"
+    with env.factory() as db:
+        assert db.scalars(select(Employee.position).where(Employee.sync_uid == env.emp_uid)).one() == "senior"
+
+
+def test_stale_base_value_is_a_conflict_and_the_row_is_not_changed(env):
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "position", "manager", "senior")])
+    body = r.json()
+    assert body["outcome"] == "applied" and body["conflicts"] == 1
+    with env.factory() as db:
+        assert db.scalars(select(Employee.position).where(Employee.sync_uid == env.emp_uid)).one() == "clerk"
+        c = db.scalars(select(SyncConflict).where(SyncConflict.device_id == env.adm)).one()
+        assert c.reason == "same_field_changed" and c.status == "pending"
+
+
+def test_finance_device_is_read_only_and_the_session_is_returned_then_blocks(env):
+    d = Dev(env.fin)
+    rows = [d.row("set", "employees", env.emp_uid, "position", "clerk", "boss")]
+    r = push(env, env.fin, rows)
+    assert r.status_code == 200 and r.json()["outcome"] == "returned" and r.json()["reason"] == "not_editable"
+    assert "boss" not in r.text
+    assert count(env, SyncReturnedSession, SyncReturnedSession.device_id == env.fin) == 1
+    with env.factory() as db:
+        assert db.scalars(select(Employee.position).where(Employee.sync_uid == env.emp_uid)).one() == "clerk"
+    blocked = push(env, env.fin, rows)
+    assert blocked.status_code == 409 and blocked.json()["reason"] == "returned_pending"
+
+
+def test_assistant_cannot_edit_employees_or_departments(env):
+    d = Dev(env.asst)
+    r = push(env, env.asst, [d.row("set", "employees", env.emp_uid, "position", "clerk", "boss")])
+    assert r.json()["outcome"] == "returned"
+    d2 = Dev(env.adm)
+    ok = push(env, env.adm, [d2.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "renamed")])
+    assert ok.json()["outcome"] == "applied"
+
+
+@pytest.mark.parametrize("maker,reason", [
+    (lambda e, d: d.row("delete", "leave_records", str(uuid.uuid4())), "delete_not_supported_yet"),
+    (lambda e, d: d.row("create", "employees", str(uuid.uuid4())), "employee_create_not_supported_yet"),
+    (lambda e, d: d.row("set", "employees", e.emp_uid, "basic_salary", Decimal("5000"), Decimal("9000")),
+     "salary_needs_effective_date_and_reason"),
+    (lambda e, d: d.row("set", "leave_records", str(uuid.uuid4()), "status", "draft", "confirmed"),
+     "leave_status_not_draft"),
+])
+def test_not_yet_changes_are_refused_by_name_and_nothing_is_applied(env, maker, reason):
+    d = Dev(env.adm)
+    r = push(env, env.adm, [maker(env, d)])
+    assert r.status_code == 422 and r.json()["reason"] == reason and r.json()["origin_counter"] == 1
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.adm) == 0
+    with env.factory() as db:
+        assert db.get(SyncDeviceState, env.adm).last_counter_received == 0
+
+
+def test_confirmed_leave_on_main_cannot_be_edited_from_a_device(env):
+    d, u, rows = leave_session(env, env.adm)
+    assert push(env, env.adm, rows).json()["outcome"] == "applied"
+    with env.factory() as db:
+        db.scalars(select(LeaveRecord).where(LeaveRecord.sync_uid == u)).one().status = "confirmed"
+        db.commit()
+    more = [d.row("set", "leave_records", u, "reason", "r", "changed")]
+    r = push(env, env.adm, more, device_last_synced_counter=len(rows))
+    assert r.status_code == 422 and r.json()["reason"] == "leave_not_draft_on_main"
+    assert leave(env, u).reason == "r"
+
+
+def test_incomplete_new_record_is_refused_and_nothing_stays(env):
+    d, u, rows = leave_session(env, env.asst)
+    r = push(env, env.asst, rows[:4])      # create + three fields only
+    assert r.status_code == 422 and r.json()["reason"] == "incomplete_record"
+    assert leave(env, u) is None and count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.asst) == 0
+
+
+def test_a_bad_value_in_the_last_row_undoes_the_whole_session(env):
+    d, u, rows = leave_session(env, env.asst, days=0)       # calendar_days 0 breaks a database check
+    r = push(env, env.asst, rows)
+    assert r.status_code in (409, 422) and r.json()["outcome"] == "refused"
+    assert leave(env, u) is None and count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.asst) == 0
+
+
+def test_unknown_parent_uid_is_refused(env):
+    d, u, rows = leave_session(env, env.asst)
+    env.emp_uid = str(uuid.uuid4())
+    d, u, rows = leave_session(env, env.asst)
+    r = push(env, env.asst, rows)
+    assert r.status_code == 422 and leave(env, u) is None
+
+
+def test_wrong_value_type_is_refused(env):
+    d, u, rows = leave_session(env, env.asst)
+    bad = Dev(env.asst)
+    u2 = str(uuid.uuid4())
+    rows2 = [bad.row("create", "leave_records", u2), bad.row("set", "leave_records", u2, "calendar_days", None, "two")]
+    r = push(env, env.asst, rows2)
+    assert r.status_code == 422 and r.json()["reason"] in ("wrong_value_type", "session_not_acceptable")
+
+
+def test_broken_chain_is_refused_whole(env):
+    d, u, rows = leave_session(env, env.asst)
+    d2 = Dev(env.asst)
+    bad = [d2.row("create", "leave_records", u), d2.row("set", "leave_records", u, "reason", None, "x", tamper=True)]
+    r = push(env, env.asst, bad)
+    assert r.status_code == 422 and r.json()["reason"] == "session_not_acceptable"
+    gap = [rows[1]]                                           # counter 2 first: a gap
+    assert push(env, env.asst, gap).status_code == 422
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.asst) == 0
+
+
+def test_rows_of_another_device_are_refused(env):
+    d = Dev(env.adm)                                           # signed as admin device but sent by the assistant
+    r = push(env, env.asst, [d.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "x")])
+    assert r.status_code == 422
+
+
+def test_restore_epoch_rules(env):
+    with env.factory() as db:
+        db.add(SystemSetting(key="restore_epoch", value="1764331200-ab12cd", updated_by="t"))
+        db.commit()
+    d, u, rows = leave_session(env, env.asst)
+    same = push(env, env.asst, rows, device_epoch="1764331200-ab12cd")
+    assert same.json()["outcome"] == "applied"
+    d2, u2, rows2 = leave_session(env, env.fin)
+    older = push(env, env.adm, [Dev(env.adm).row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "q")],
+                 device_epoch="1700000000-aaaaaa")
+    assert older.status_code == 409 and older.json()["reason"] == "device_epoch_older_decision_needed"
+    newer = push(env, env.adm, [Dev(env.adm).row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "q")],
+                 device_epoch="1800000000-aaaaaa")
+    assert newer.status_code == 409 and newer.json()["reason"] == "device_epoch_newer"
+    none = push(env, env.adm, [Dev(env.adm).row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "q")])
+    assert none.status_code == 409
+    twin = push(env, env.adm, [Dev(env.adm).row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "q")],
+                device_epoch="1764331200-ffffff")
+    assert twin.status_code == 409 and twin.json()["reason"] == "epoch_mismatch"
+
+
+def test_device_claiming_a_counter_main_never_saw_is_refused(env):
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "q")],
+             device_last_synced_counter=5)
+    assert r.status_code == 409 and r.json()["reason"] == "device_counter_ahead"
+
+
+def test_wrong_protocol_version_and_oversize_are_refused(env):
+    d = Dev(env.adm)
+    row = d.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "q")
+    assert push(env, env.adm, [row], protocol_version=2).status_code == 409
+    assert push(env, env.adm, [row] * 1001).status_code == 422
+
+
+def test_pull_after_push_gives_the_change_to_other_devices_but_not_back(env):
+    from app.sync_pull_routes import register_sync_pull_routes
+    before = len(app.router.routes)
+    register_sync_pull_routes(app, enabled=True, main_device_id="main-hook")
+    try:
+        d, u, rows = leave_session(env, env.asst)
+        with env.factory() as db:
+            base = db.scalar(select(func.max(SyncChangeLog.main_seq))) or 0   # committed rows of other tests may exist
+        assert push(env, env.asst, rows).json()["outcome"] == "applied"
+        with TestClient(app) as c:
+            fin = c.get(f"/sync/pull?since={base}", headers={"X-Sync-Device": env.fin, "Authorization": "Bearer tok-" + env.fin}).json()
+            own = c.get(f"/sync/pull?since={base}", headers={"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}).json()
+    finally:
+        del app.router.routes[before:]
+    assert {r["uid"] for r in fin["rows"]} >= {u}
+    assert not any(r["uid"] == u and r["origin_device_id"] == env.asst for r in own["rows"])   # not its own rows back
+    assert [r["field"] for r in own["rows"] if r["uid"] == u] == ["created_by"]                # only main's answer
+
+
+def test_policy_table():
+    assert not any(may_edit("finance", e, f) for e in ("employees", "leave_records", "departments")
+                   for f in ("name", "position", "reason", "*"))
+    assert may_edit("assistant_manager", "leave_records", "reason") and not may_edit("assistant_manager", "employees", "position")
+    assert not may_edit("assistant_manager", "leave_records", "confirmed_by")
+    assert may_edit("system_admin", "employees", "position") and not may_edit("system_admin", "employees", "basic_salary")
+    assert may_edit("assistant_manager", "leave_records", "*") and not may_edit("assistant_manager", "departments", "*")
+    assert not may_edit("system_admin", "employees", "*") and not may_edit("nobody", "leave_records", "reason")
+
+
+def test_precheck_returns_names_only():
+    rows = [dict(origin_counter=3, op="delete", entity="leave_records", field="*", uid="u", new_value=None)]
+    assert precheck("system_admin", rows) == {"reason": "delete_not_supported_yet", "origin_counter": 3}
+
+
+def test_epoch_number():
+    assert epoch_number(None) == 0 and epoch_number("1764331200-ab12cd") == 1764331200
+    for bad in ("x", "1764331200", "-ab", "12-GG"):
+        with pytest.raises(ValueError):
+            epoch_number(bad)
+
+
+def test_wrong_value_type_on_an_existing_record_is_refused(env):
+    d, u, rows = leave_session(env, env.adm)
+    assert push(env, env.adm, rows).json()["outcome"] == "applied"
+    r = push(env, env.adm, [d.row("set", "leave_records", u, "calendar_days", 2, "two")],
+             device_last_synced_counter=len(rows))
+    assert r.status_code == 422 and r.json()["reason"] == "wrong_value_type"
+    assert leave(env, u).calendar_days == 2
+
+
+@pytest.mark.parametrize("field", ["national_id", "fingerprint_id", "department_id"])
+def test_fields_that_do_not_sync_and_raw_references_are_refused_by_name(env, field):
+    d = Dev(env.adm)
+    row = dict(d.row("set", "employees", env.emp_uid, "position", "clerk", "x"), field=field)
+    r = push(env, env.adm, [row])
+    assert r.status_code == 422 and r.json()["reason"] == "field_not_synced"
+    with env.factory() as db:
+        assert db.scalars(select(Employee.national_id).where(Employee.sync_uid == env.emp_uid)).one() is None
+
+
+# ---- 4b v3: authorship, validation, size cap, concurrency ------------------------------------------------------------
+
+def _main_rows(env, uid):
+    with env.factory() as db:
+        return db.scalars(select(SyncChangeLog).where(SyncChangeLog.origin_device_id == "main-hook",
+                                                      SyncChangeLog.uid == uid).order_by(SyncChangeLog.origin_counter)).all()
+
+
+def test_main_stamps_authorship_and_answers_the_device_with_its_own_rows(env):
+    d, u, rows = leave_session(env, env.asst)
+    forged = d.row("set", "leave_records", u, "created_at", None, datetime(2001, 1, 1, tzinfo=timezone.utc))
+    assert push(env, env.asst, rows + [forged]).json()["outcome"] == "applied"
+    rec = leave(env, u)
+    assert rec.created_by == "sync:" + env.asst and rec.created_at.year != 2001
+    mine = _main_rows(env, u)
+    assert [(m.field, m.main_seq is not None) for m in mine] == [("created_by", True), ("created_at", True)]
+    with env.factory() as db:
+        dev_max = db.scalar(select(func.max(SyncChangeLog.main_seq)).where(SyncChangeLog.origin_device_id == env.asst))
+    assert min(m.main_seq for m in mine) > dev_max          # numbered after the device's rows, so the answer wins
+
+
+def test_a_later_created_by_row_on_an_existing_draft_changes_nothing_and_is_answered(env):
+    d, u, rows = leave_session(env, env.asst)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    r = push(env, env.asst, [d.row("set", "leave_records", u, "created_by", "asst", "the-owner")])
+    assert r.json()["outcome"] == "applied" and leave(env, u).created_by == "sync:" + env.asst
+    with env.factory() as db:   # the device's base ("asst") is stale against main's stamp, so it lands as a conflict
+        assert db.scalar(select(func.count(SyncConflict.id)).where(SyncConflict.uid == u, SyncConflict.field == "created_by")) == 1
+
+
+@pytest.mark.parametrize("field,value", [("confirmed_by", "boss"), ("confirmed_at", datetime(2026, 3, 1, tzinfo=timezone.utc)),
+                                         ("cancelled_by", "boss"), ("cancelled_at", datetime(2026, 3, 1, tzinfo=timezone.utc)),
+                                         ("cancellation_reason", "x")])
+@pytest.mark.parametrize("who", ["adm", "asst"])
+def test_confirmation_and_cancellation_fields_are_refused_from_any_device(env, field, value, who):
+    dev = getattr(env, who)
+    d, u, rows = leave_session(env, dev)
+    r = push(env, dev, rows + [d.row("set", "leave_records", u, field, None, value)])
+    assert r.status_code == 422 and r.json()["reason"] == "leave_authorship_not_allowed"
+    assert leave(env, u) is None
+
+
+@pytest.mark.parametrize("new", ["archived", "terminated", "incomplete"])
+def test_employee_status_cannot_be_edited_from_a_device(env, new):
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "status", "active", new)])
+    assert r.status_code == 422 and r.json()["reason"] == "employee_status_not_editable_from_device"
+
+
+def _emp_edit(env, field, new, old=None):
+    return push(env, env.adm, [Dev(env.adm).row("set", "employees", env.emp_uid, field, old, new)])
+
+
+@pytest.mark.parametrize("field,old,new,reason", [
+    ("daily_hours", Decimal("8.00"), Decimal("0"), "employee_hours_or_salary_invalid"),
+    ("daily_hours", Decimal("8.00"), Decimal("25"), "employee_hours_or_salary_invalid"),
+    ("full_name", "Ann", "   ", "employee_text_invalid"),
+    ("full_name", "Ann", " Ann", "employee_text_invalid"),
+    ("position", "clerk", "", "employee_text_invalid"),
+    ("nationality", "egyptian", "martian", "employee_nationality_invalid"),
+    ("nationality", "egyptian", "foreign", "employee_passport_required"),
+    ("hire_date", date(2024, 1, 1), date(1800, 1, 1), "employee_hire_date_invalid"),
+    ("probation_end_date", None, date(2020, 1, 1), "employee_probation_dates_invalid"),
+])
+def test_employee_edits_get_the_screens_validation(env, field, old, new, reason):
+    if field == "probation_end_date":
+        with env.factory() as db:
+            db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().probation_start_date = date(2024, 5, 1)
+            db.commit()
+    r = _emp_edit(env, field, new, old)
+    assert r.status_code == 422 and r.json()["reason"] == reason
+    with env.factory() as db:
+        emp = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        assert emp.full_name == "Ann" and emp.daily_hours == Decimal("8") and emp.nationality != "martian"
+
+
+def test_employee_edit_leaves_the_same_history_as_the_screen(env):
+    from app.models import AuditLog, EmployeeChange
+    assert _emp_edit(env, "position", "senior", "clerk").json()["outcome"] == "applied"
+    with env.factory() as db:
+        emp = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        ch = db.scalars(select(EmployeeChange).where(EmployeeChange.employee_id == emp.id)).all()
+        assert [(c.field_name, c.old_value, c.new_value) for c in ch] == [("position", "clerk", "senior")]
+        assert "env.adm" not in ch[0].reason and env.adm in ch[0].reason and ch[0].effective_date is not None
+        assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.entity_id == str(emp.id),
+                                                               AuditLog.action == "employee_updated")) == 1
+
+
+def test_department_names_must_be_clean_and_unique(env):
+    d = Dev(env.adm)
+    other = "other-" + env.tag
+    with env.factory() as db:
+        db.add(Department(name=other))
+        db.commit()
+    for name, code in (("  ", 422), (" x", 422), (other, 409)):    # a duplicate is stopped by the database unique rule
+        r = push(env, env.adm, [d.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, name)])
+        assert r.status_code == code, name
+        if code == 422:
+            assert r.json()["reason"] == "department_name_invalid"
+        d = Dev(env.adm)   # nothing applied, so the counter chain starts again
+
+
+@pytest.mark.parametrize("change,reason", [
+    (dict(charged=3), "leave_charged_days_too_many"),       # 2 calendar days, 3 charged
+    (dict(reason=" r"), "leave_dates_or_reason_invalid"),
+    (dict(reason=""), "leave_dates_or_reason_invalid"),
+])
+def test_leave_drafts_get_the_screens_validation(env, change, reason):
+    d, u, rows = leave_session(env, env.asst, **change)
+    r = push(env, env.asst, rows)
+    assert r.status_code == 422 and r.json()["reason"] == reason and leave(env, u) is None
+
+
+def test_leave_overlap_and_inactive_type_are_refused(env):
+    d, u, rows = leave_session(env, env.asst)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    d2, u2, rows2 = leave_session(env, env.adm)
+    r = push(env, env.adm, rows2)
+    assert r.status_code == 422 and r.json()["reason"] == "leave_overlaps_another" and leave(env, u2) is None
+    with env.factory() as db:
+        db.scalars(select(LeaveType).where(LeaveType.sync_uid == env.lt_uid)).one().active = False
+        db.commit()
+        db.query(LeaveRecord).filter(LeaveRecord.sync_uid == u).delete()
+        db.commit()
+    d3, u3, rows3 = leave_session(env, env.adm)
+    r = push(env, env.adm, rows3)
+    assert r.status_code == 422 and r.json()["reason"] == "leave_employee_or_type_unavailable"
+
+
+def test_calendar_days_that_do_not_match_the_dates_are_refused(env):
+    d, u, rows = leave_session(env, env.asst)
+    rows = [r for r in rows if r["field"] != "calendar_days"]
+    d = Dev(env.asst)
+    u = str(uuid.uuid4())
+    rows = [d.row("create", "leave_records", u)]
+    for f, v in (("employee_uid", env.emp_uid), ("leave_type_uid", env.lt_uid), ("start_date", date(2026, 3, 1)),
+                 ("end_date", date(2026, 3, 2)), ("calendar_days", 5), ("charged_days", Decimal(1)),
+                 ("reason", "r"), ("status", "draft"), ("created_by", "asst")):
+        rows.append(d.row("set", "leave_records", u, f, None, v))
+    r = push(env, env.asst, rows)
+    assert r.status_code == 422 and r.json()["reason"] == "leave_calendar_days_wrong"
+
+
+def test_leave_creation_writes_the_screens_audit_row(env):
+    from app.models import AuditLog
+    d, u, rows = leave_session(env, env.asst)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    with env.factory() as db:
+        rec = db.scalars(select(LeaveRecord).where(LeaveRecord.sync_uid == u)).one()
+        a = db.scalars(select(AuditLog).where(AuditLog.entity_type == "leave_record", AuditLog.entity_id == str(rec.id))).all()
+        assert [(x.action, x.actor) for x in a] == [("leave_record_created", "sync:" + env.asst)]
+
+
+def test_oversize_and_malformed_bodies_are_refused_before_anything_happens(env):
+    from app.sync_push_routes import MAX_BODY_BYTES
+    hdr = {"X-Sync-Device": env.adm, "Authorization": "Bearer tok-" + env.adm, "content-type": "application/json"}
+    with TestClient(app) as c:
+        big = c.post("/sync/push", content=b"x" * (MAX_BODY_BYTES + 1), headers=hdr)
+        assert big.status_code == 413
+        declared = c.post("/sync/push", content=b"{}", headers=dict(hdr, **{"content-length": str(MAX_BODY_BYTES + 1)}))
+        assert declared.status_code in (400, 413)       # the client stack may refuse a lying length first
+        bad = c.post("/sync/push", content=b"not json", headers=hdr)
+        assert bad.status_code == 422 and bad.json()["reason"] == "body_not_acceptable"
+        assert c.post("/sync/push", content=b"x" * (MAX_BODY_BYTES + 1)).status_code in (401, 413)
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.adm) == 0
+
+
+@pytest.fixture()
+def live():
+    """Committed data and real sessions (two requests at once need two connections). Log rows stay: it is append-only."""
+    import threading
+    from app.db import SessionLocal
+    from app.models import EmployeeChange
+    tag = uuid.uuid4().hex[:8]
+    live = SimpleNamespace(tag=tag, adm1="l1" + tag, adm2="l2" + tag, lock=threading.Lock())
+    with SessionLocal() as db:
+        for dev in (live.adm1, live.adm2):
+            db.add(SyncDeviceState(device_id=dev, role="system_admin", credential_hash=hash_token("tok-" + dev)))
+        dept = Department(name="live-" + tag)
+        db.add(dept)
+        db.flush()
+        emp = Employee(code="L" + tag, full_name="Live", department_id=dept.id, position="clerk",
+                       hire_date=date(2024, 1, 1), basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
+        db.add(emp)
+        db.commit()
+        live.emp_uid, live.emp_id, live.dept_id = emp.sync_uid, emp.id, dept.id
+    a = FastAPI()
+    register_sync_push_routes(a, enabled=True, main_device_id="main")
+    live.app = a
+    yield live
+    with SessionLocal() as db:
+        db.query(EmployeeChange).filter(EmployeeChange.employee_id == live.emp_id).delete()   # audit rows are immutable and stay
+        db.query(Employee).filter(Employee.id == live.emp_id).delete()
+        db.query(Department).filter(Department.id == live.dept_id).delete()
+        for dev in (live.adm1, live.adm2):
+            st = db.get(SyncDeviceState, dev)
+            if st is not None:
+                db.delete(st)
+        db.commit()
+
+
+def _live_push(live, dev, rows, epoch=None):
+    body = dict(protocol_version=1, device_epoch=epoch, device_last_synced_counter=0, rows=rows)
+    with TestClient(live.app, raise_server_exceptions=False) as c:
+        return c.post("/sync/push", json=body, headers={"X-Sync-Device": dev, "Authorization": "Bearer tok-" + dev})
+
+
+def _read_epoch():
+    from app.db import SessionLocal
+    from app.restore_lock import read_restore_epoch
+    with SessionLocal() as db:
+        return read_restore_epoch(db)
+
+
+def _slow_context(monkeypatch, seconds):
+    import time
+    import app.sync_push_routes as pr
+    real = pr.build_context
+
+    def slow(*a, **k):
+        out = real(*a, **k)
+        time.sleep(seconds)         # widens the gap between reading the inputs and applying, where a race would bite
+        return out
+    monkeypatch.setattr(pr, "build_context", slow)
+
+
+def test_two_devices_pushing_at_once_are_serialised_so_the_second_sees_the_first(live, monkeypatch):
+    import threading
+    from app.db import SessionLocal
+    _slow_context(monkeypatch, 0.4)
+    epoch = _read_epoch()
+    out, gate = {}, threading.Barrier(2)
+
+    def go(dev, value):
+        row = Dev(dev).row("set", "employees", live.emp_uid, "position", "clerk", value, epoch=None)
+        gate.wait()
+        out[dev] = _live_push(live, dev, [row], epoch)
+
+    ts = [threading.Thread(target=go, args=(live.adm1, "A")), threading.Thread(target=go, args=(live.adm2, "B"))]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert {k: v.status_code for k, v in out.items()} == {live.adm1: 200, live.adm2: 200}, {k: v.text for k, v in out.items()}
+    assert sorted(v.json()["conflicts"] for v in out.values()) == [0, 1]          # the second one saw the first one's change
+    winner = [k for k, v in out.items() if v.json()["conflicts"] == 0][0]
+    with SessionLocal() as db:
+        assert db.scalars(select(Employee.position).where(Employee.sync_uid == live.emp_uid)).one() == \
+            ("A" if winner == live.adm1 else "B")
+
+
+def test_a_revoke_during_a_push_waits_for_it_and_blocks_the_next_one(live, monkeypatch):
+    import threading
+    import time
+    from datetime import datetime as dt
+    from app.db import SessionLocal
+    from app.sync_device_auth import revoke_with_credential
+    _slow_context(monkeypatch, 0.8)
+    epoch = _read_epoch()
+    d = Dev(live.adm1)
+    first = d.row("set", "employees", live.emp_uid, "position", "clerk", "first", epoch=None)
+    res, times = {}, {}
+
+    def do_push():
+        res["push"] = _live_push(live, live.adm1, [first], epoch)
+        times["push"] = time.monotonic()
+
+    def do_revoke():
+        time.sleep(0.3)               # after the push has locked the device row
+        with SessionLocal() as db:
+            revoke_with_credential(db, device_id=live.adm1, revoked_by="admin", now=dt.now(timezone.utc))
+            db.commit()
+        times["revoke"] = time.monotonic()
+
+    ts = [threading.Thread(target=do_push), threading.Thread(target=do_revoke)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert res["push"].status_code == 200 and res["push"].json()["outcome"] == "applied", res["push"].text
+    assert times["revoke"] >= times["push"] - 0.05          # the revoke had to wait for the push to commit
+    monkeypatch.undo()
+    nxt = _live_push(live, live.adm1, [d.row("set", "employees", live.emp_uid, "position", "first", "second")], epoch)
+    assert nxt.status_code == 401
+
+
+def test_a_chunked_body_without_a_declared_length_is_capped_too(env):
+    from app.sync_push_routes import MAX_BODY_BYTES
+    hdr = {"X-Sync-Device": env.adm, "Authorization": "Bearer tok-" + env.adm, "content-type": "application/json"}
+
+    def chunks():
+        for _ in range(6):
+            yield b"x" * (MAX_BODY_BYTES // 5)
+    with TestClient(app) as c:
+        assert c.post("/sync/push", content=chunks(), headers=hdr).status_code == 413
+
+
+def test_employee_in_an_inactive_department_cannot_be_edited_from_a_device(env):
+    with env.factory() as db:
+        db.scalars(select(Department).where(Department.sync_uid == env.dept_uid)).one().active = False
+        db.commit()
+    r = _emp_edit(env, "position", "senior", "clerk")
+    assert r.status_code == 422 and r.json()["reason"] == "employee_department_unavailable"
+
+
+def test_a_device_revoked_after_auth_but_before_the_row_lock_is_refused(live):
+    """Holds the push advisory lock so the push passes auth and then waits; the revoke lands in that gap."""
+    import threading
+    import time
+    from datetime import datetime as dt
+    from sqlalchemy import text
+    from app.db import SessionLocal
+    from app.sync_device_auth import revoke_with_credential
+    epoch = _read_epoch()
+    d = Dev(live.adm1)
+    row = d.row("set", "employees", live.emp_uid, "position", "clerk", "gap-" + live.tag, epoch=None)
+    res = {}
+    blocker = SessionLocal()
+    blocker.execute(text("SELECT pg_advisory_xact_lock(hashtext('sync:push'))"))
+    t = threading.Thread(target=lambda: res.update(r=_live_push(live, live.adm1, [row], epoch)))
+    t.start()
+    time.sleep(0.6)                                   # the push is now past auth, waiting on the advisory lock
+    assert "r" not in res
+    with SessionLocal() as db:
+        revoke_with_credential(db, device_id=live.adm1, revoked_by="admin", now=dt.now(timezone.utc))
+        db.commit()
+    blocker.rollback()
+    blocker.close()
+    t.join()
+    assert res["r"].status_code == 401, res["r"].text
+    with SessionLocal() as db:
+        assert db.scalars(select(Employee.position).where(Employee.sync_uid == live.emp_uid)).one() != "gap-" + live.tag
+
+
+def test_the_body_cap_is_literally_five_mebibytes(env):
+    hdr = {"X-Sync-Device": env.adm, "Authorization": "Bearer tok-" + env.adm, "content-type": "application/json"}
+    with TestClient(app) as c:
+        assert c.post("/sync/push", content=b"x" * (5 * 1024 * 1024 + 1), headers=hdr).status_code == 413
+        assert c.post("/sync/push", content=b"x" * (5 * 1024 * 1024), headers=hdr).status_code != 413

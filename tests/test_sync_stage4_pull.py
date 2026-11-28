@@ -204,10 +204,10 @@ def test_only_an_enabled_main_device_serves_other_devices():
     assert serves_devices(SimpleNamespace(sync_enabled=False, sync_device_role="main")) is False
 
 
-def test_main_py_uses_serves_devices_for_pairing_and_pull():
+def test_main_py_uses_serves_devices_for_pairing_pull_and_push():
     import inspect
     import app.main as m
-    assert inspect.getsource(m).count("enabled=serves_devices(settings)") == 2
+    assert inspect.getsource(m).count("enabled=serves_devices(settings)") == 3
 
 
 def _set_epoch(env, value):
@@ -314,3 +314,15 @@ def test_hook_saves_an_employee_with_national_id_without_journaling_it(env):
             assert "full_name" in fields and not fields & {"national_id", "fingerprint_id"}
     finally:
         hook.uninstall(env)
+
+
+def test_batch_made_only_of_the_devices_own_rows_still_advances(env):
+    b = env.base
+    with env() as db:
+        add(db, env.fin, "full_name", None, "mine")
+        add(db, env.fin, "status", None, "active")
+        stamp_all(db, env.fin)
+        db.commit()
+    with TestClient(app) as c:
+        body = c.get(f"/sync/pull?since={b}", headers=F(env)).json()
+    assert body["rows"] == [] and body["last_main_seq"] == b + 2 and body["has_more"] is False

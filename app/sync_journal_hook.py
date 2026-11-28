@@ -29,6 +29,7 @@ from app.sync_change_log import record_change
 from app.sync_uid import ENTITIES, NOT_SYNCED, OUT_OF_SCOPE_REFS, PARENT_REFS
 from app.sync_visibility import ROLE_ADMIN, visible_columns
 
+SUPPRESS_KEY = "sync_journal_suppressed"  # set by the push route: rows applied from a device are not journaled again
 _QUEUE_KEY = "sync_journal_queue"
 _OLD_KEY = "sync_journal_old"
 _MODEL_TO_ENTITY = {model: name for name, model in ENTITIES.items()}
@@ -47,6 +48,8 @@ def _loggable(entity):
 
 def _before_flush(session, flush_context, instances):
     """Remember old values the ORM has not loaded (an expired row): after the flush they are gone."""
+    if session.info.get(SUPPRESS_KEY):
+        return
     olds = session.info.setdefault(_OLD_KEY, {})
     for obj in list(session.dirty):
         entity = _MODEL_TO_ENTITY.get(type(obj))
@@ -65,6 +68,8 @@ def _before_flush(session, flush_context, instances):
 
 
 def _after_flush(session, flush_context):
+    if session.info.get(SUPPRESS_KEY):
+        return
     queue = session.info.setdefault(_QUEUE_KEY, [])
     tag = session.get_nested_transaction() or session.get_transaction()
     for obj in list(session.new):
