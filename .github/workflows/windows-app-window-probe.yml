@@ -1,6 +1,13 @@
 name: Windows app window probe (synthetic, no real data)
 on:
   workflow_dispatch:
+  push:
+    branches: [ui-overhaul]
+    paths:
+      - '.github/workflows/windows-app-window-probe.yml'
+      - 'verification/launcher_windows/app_window_probe.py'
+      - 'app/app_window.py'
+      - 'app/launcher.py'
 permissions:
   contents: read
 jobs:
