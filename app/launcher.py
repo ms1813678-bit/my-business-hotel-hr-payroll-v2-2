@@ -25,19 +25,21 @@ URL = f"http://{HOST}:{PORT}"
 TITLE = "M.Y. Business Hotel HR"
 
 MSG_PORT_BUSY = "المنفذ 8000 مشغول ببرنامج آخر. لم يبدأ التشغيل. اتصل بمدير النظام."
+MSG_NO_APP_WINDOW = ("تعذّر فتح نافذة البرنامج، فسيُفتح في المتصفح العادي. "
+                     "إغلاق الصفحة لا يوقف البرنامج، استخدم أيقونة إيقاف البرنامج.")
 MSG_START_FAILED = "تعذّر تشغيل البرنامج. اتصل بمدير النظام."
 MSG_NOT_READY = "البرنامج لم يجهز بعد. تأكد أن قاعدة البيانات تعمل ثم افتح البرنامج مرة أخرى، أو اتصل بمدير النظام."
 LOG_NAME = os.path.join("var", "launcher.log")
 
 
-def show_message(text: str) -> None:
-    """Show ``text`` to the person at the laptop (pythonw has no console)."""
+def show_message(text: str, *, info: bool = False) -> None:
+    """Show ``text`` to the person at the laptop (pythonw has no console). ``info`` uses the information icon."""
     if os.name == "nt":
         try:
             import ctypes
 
-            # MB_OK | MB_ICONERROR | MB_RIGHT | MB_RTLREADING
-            ctypes.windll.user32.MessageBoxW(None, text, TITLE, 0x10 | 0x80000 | 0x100000)
+            # MB_OK | (MB_ICONINFORMATION or MB_ICONERROR) | MB_RIGHT | MB_RTLREADING
+            ctypes.windll.user32.MessageBoxW(None, text, TITLE, (0x40 if info else 0x10) | 0x80000 | 0x100000)
             return
         except Exception:  # fall through to stderr
             pass
@@ -101,35 +103,63 @@ MIN_WINDOW_SECONDS = 5.0
 
 def watch_window(proc, stop, *, enabled=None, min_seconds=None, clock=time.monotonic) -> bool:
     """Wait for the window process to end, then call ``stop``. Returns True if ``stop`` was called."""
+    log = logging.getLogger(__name__)
     enabled = CLOSE_WINDOW_STOPS_PROGRAM if enabled is None else enabled
     min_seconds = MIN_WINDOW_SECONDS if min_seconds is None else min_seconds
     began = clock()
     proc.wait()
-    if enabled and stop is not None and clock() - began >= min_seconds:
-        logging.getLogger(__name__).info("app window closed, stopping the program")
+    lived = clock() - began
+    if not enabled or stop is None:
+        return False
+    if lived < min_seconds:
+        log.warning("app window process ended after %.1f s (under %.1f s): treated as a browser hand-off, "
+                    "the program keeps running; use the stop icon to end it", lived, min_seconds)
+        return False
+    log.info("app window closed, stopping the program")
+    try:
         stop()
-        return True
-    return False
+    except Exception:
+        log.exception("could not stop the program after the window closed")
+        return False
+    return True
 
 
-def open_in_window(url: str, install_root=None, stop=None) -> None:
-    """Own app window when Edge or Chrome is installed, otherwise the default browser."""
+def show_notice(text: str) -> None:
+    """A plain notice (information icon), not an error."""
+    show_message(text, info=True)
+
+
+def open_in_window(url: str, install_root=None, stop=None, message=None) -> None:
+    """Own app window when Edge or Chrome is installed, otherwise the default browser.
+
+    In the fallback the program cannot tell when the page is closed, so it keeps running; the person
+    is told so (``message``) and the log records it.
+    """
+    log = logging.getLogger(__name__)
     proc = app_window.start_window(url, install_root=install_root)
     if proc is None:
+        log.warning("no app window: opened the default browser, closing it will not stop the program")
         webbrowser.open(url)
+        if message is not None:
+            message(MSG_NO_APP_WINDOW)
         return
     if stop is not None:
         threading.Thread(target=watch_window, args=(proc, stop), daemon=True).start()
+    else:
+        # Writer default (not Mo's decision): a window opened while the program was already running
+        # never stops it; only the window that started the program does.
+        log.info("app window opened for an already running program: closing it will not stop the program")
 
 
 def run(*, install_root=None, cwd=None, environ=None, serve=None, open_browser=None,
-        message=show_message, port_busy=port_in_use, app_answers=our_app_answers) -> int:
+        message=show_message, notice=show_notice, port_busy=port_in_use,
+        app_answers=our_app_answers) -> int:
     """Return an exit code: 0 started and stopped normally, 2 refused, 3 failed to start."""
     holder = {"stop": None}
     if open_browser is None:
         def open_browser(url, _root=install_root):
             open_in_window(url, _root if _root is not None else launch_guard.default_install_root(),
-                           stop=holder["stop"])
+                           stop=holder["stop"], message=notice)
     result = launch_guard.check_launch_context(install_root, cwd, environ)
     if not result.ok:
         message(result.message_ar)

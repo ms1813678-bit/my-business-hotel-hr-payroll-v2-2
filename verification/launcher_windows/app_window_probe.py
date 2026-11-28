@@ -1,7 +1,7 @@
 """Windows runner check that app/app_window.py opens a real Edge/Chrome app-mode window.
 
 Synthetic: serves a tiny local page on 127.0.0.1:8765 (not the application, no data, no database).
-Checks: a browser is found, closing the window makes launcher.watch_window stop the synthetic server, a process starts with --app=<url> and our own profile folder, the profile
+Checks: a browser is found, closing the window with the X button (CloseMainWindow) makes launcher.watch_window stop the synthetic server, a process starts with --app=<url> and our own profile folder, the profile
 folder appears, and the process is ended again. Not testable here: how the window looks or whether a
 person sees it (runner has no interactive desktop view).
 """
@@ -72,26 +72,41 @@ if browser:
     parsed = json.loads(ps.stdout) if ps.stdout.strip() else []
     pids = parsed if isinstance(parsed, list) else [parsed]
     core("a browser process with --app=url is running", bool(pids), f"pids={pids}")
-    # Close the window the way a user would end it: kill the browser process tree that open_window started.
-    # watch_window (the launcher's close-stops-program rule) must then stop the synthetic server.
+    # Close the window the way a user does (the X button = WM_CLOSE to the main window, via CloseMainWindow),
+    # not by killing the process. watch_window (the launcher's close-stops-program rule) must then fire
+    # and stop the synthetic server. This also catches a browser that keeps running in the background
+    # after its last window closes (the process would never exit and the stop would never fire).
     proc = started[0] if started else None
     stopped = threading.Event()
     if proc is not None:
-        alive_after_start = proc.poll() is None
-        core("window process stays alive after start (not a hand-off exit)", alive_after_start,
+        core("window process stays alive after start (not a hand-off exit)", proc.poll() is None,
              f"exit={proc.poll()}")
-        threading.Thread(target=launcher.watch_window, args=(proc, lambda: (stopped.set(), srv.shutdown(), srv.server_close())),
+        threading.Thread(target=launcher.watch_window,
+                         args=(proc, lambda: (stopped.set(), srv.shutdown(), srv.server_close())),
                          daemon=True).start()
         time.sleep(launcher.MIN_WINDOW_SECONDS + 1)
         core("no stop fired before the window was closed", not stopped.is_set())
-        core("window process still alive right before the kill", proc.poll() is None, f"exit={proc.poll()}")
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
-        core("closing the window triggered the stop", stopped.wait(30))
+        core("window process still alive right before the close", proc.poll() is None, f"exit={proc.poll()}")
+        closer = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "$p = Get-Process -Id " + str(proc.pid) + " -ErrorAction Stop; "
+             "for ($i = 0; $i -lt 30 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep 1; $p.Refresh() }; "
+             "if ($p.MainWindowHandle -eq 0) { 'NOHANDLE'; exit 3 }; "
+             "if ($p.CloseMainWindow()) { 'CLOSED' } else { 'REFUSED'; exit 4 }"],
+            capture_output=True, text=True, timeout=90)
+        core("X-button close was delivered to the app window", closer.returncode == 0,
+             f"rc={closer.returncode} {closer.stdout.strip()} {closer.stderr.strip()[:200]}")
+        fired = stopped.wait(30)
+        core("closing the window triggered the stop", fired,
+             "" if fired else f"window process alive={proc.poll() is None} (alive means it kept running after the window closed)")
+        core("window process ended after the close", proc.poll() is not None, f"exit={proc.poll()}")
         time.sleep(1)
         import socket
         with socket.socket() as sk:
             sk.settimeout(1)
             core("synthetic server is down after window close", sk.connect_ex(("127.0.0.1", 8765)) != 0)
+        if proc.poll() is None:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
     for pid in pids:
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
 print("FAILED: " + ", ".join(failed) if failed else "ALL PASS")
