@@ -1,0 +1,143 @@
+"""Sync executor (item 6, part 2): apply ONE device session on the main device.
+
+The caller owns the HTTP/session boundary and passes an open SQLAlchemy
+session; this module NEVER commits. Everything below runs in the caller's
+single transaction, so any raise rolls the whole session back (rule 6,
+physical interruption). A policy violation is different: the pure planner
+returns RETURNED and this module records a SyncReturnedSession instead of
+applying anything (rule 6 as written in SYNC_DESIGN).
+
+Order inside the transaction (plan v3, sections C/L as amended):
+  1. lock the device-state row FOR UPDATE; refuse a revoked device;
+  2. restore_guard (rule 9) before any row is looked at;
+  3. a pending returned session blocks THIS device only (RET1);
+  4. plan_session (pure) -> RETURNED: record names-only warning, stop;
+  5. plan_to_ops; apply ops sorted by (ENTITY_RANK, entity, uid, origin_counter) (L7);
+  6. record conflicts and already-deleted rows so the device counter chain
+     continues without a gap (SYNC_DESIGN section 9);
+  7. import every consumed row into the main change log with its original counter (import_consumed),
+     stamp main_seq on the APPLIED rows only (a conflicted or already-deleted row must not reach other
+     devices), advance the device counter, stamp received_at (rule 10);
+  8. re-read the device-state row and refuse if the role or status changed since step 1.
+
+The device-state row stays locked FOR UPDATE from step 1 to the caller's commit, and revoke_device takes the
+same lock, so a revocation made meanwhile waits until this session commits and is applied to the NEXT session.
+Step 8 is a belt-and-braces check of that, not a substitute for the lock.
+
+Open items, not built here: an administrator alert when a session is returned (no alert channel exists yet);
+stamping main_seq on a conflict row once an administrator accepts it (belongs to the decision wiring).
+
+``apply_op`` is injected: this module does not invent business writes.
+Salary ops are refused by the caller-provided applier until the
+effective_date/reason gap (plan v3, D6) is closed; see the review questions.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
+from app.models import SyncConflict, SyncDeviceState, SyncReturnedSession
+from app.sync_apply import READY, RETURNED, plan_session
+from app.sync_apply_ops import plan_to_ops, returned_record
+from app.sync_change_log import SyncLogError, import_consumed, stamp_main_seq
+from app.sync_rules import ADMIT, restore_guard
+
+APPLIED, RETURNED_SESSION, REFUSED, BLOCKED = "applied", "returned", "refused", "blocked"
+# One fixed order for applying ops: parents before children (departments and leave types, then employees, then
+# leave records), then uid, then counter. Every session uses the same order, so two sessions cannot lock rows
+# crossways (L7). Proposal: a delete of a parent and its child in one session needs the reverse order (open item).
+ENTITY_RANK = {"departments": 0, "leave_types": 0, "employees": 1, "leave_records": 2}
+PROTOCOL_VERSION = 1
+
+
+@dataclass(frozen=True)
+class SessionResult:
+    outcome: str
+    reason: str = "ok"
+    last_counter: int = 0
+    conflicts: int = 0
+    session_digest: str | None = None
+
+
+def _aware(now):
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise SyncLogError("now must be a timezone-aware datetime from the main device clock")
+    return now.astimezone(timezone.utc)
+
+
+def apply_session(db, *, device_id, role, rows, applied, main_values, main_deleted,
+                  main_touched, may_edit, apply_op, main_epoch, device_epoch,
+                  device_last_synced_counter, protocol_version, now):
+    """Apply one session in the caller's transaction. Returns SessionResult.
+
+    rows/applied/main_* are exactly plan_session's inputs. ``apply_op(db, op)``
+    performs one business write and raises on any validation failure.
+    ``now`` must come from the MAIN device clock, never the device's (D9).
+    """
+    now = _aware(now)
+    if protocol_version != PROTOCOL_VERSION:
+        return SessionResult(REFUSED, "protocol_version")
+    state = db.get(SyncDeviceState, device_id, with_for_update=True)
+    if state is None:
+        return SessionResult(REFUSED, "unknown_device")
+    if state.role != role:
+        return SessionResult(REFUSED, "role_mismatch")
+    if state.status != "active":
+        return SessionResult(REFUSED, "device_revoked")
+    guard = restore_guard(main_epoch=main_epoch, device_epoch=device_epoch,
+                          main_known_counter=state.last_counter_received,
+                          device_last_counter=device_last_synced_counter)
+    if guard.decision != ADMIT:
+        return SessionResult(REFUSED, guard.reason)
+    pending = db.scalar(select(SyncReturnedSession).where(
+        SyncReturnedSession.device_id == device_id,
+        SyncReturnedSession.status == "returned"))
+    if pending is not None:
+        return SessionResult(BLOCKED, "returned_pending")
+    plan = plan_session(role=role, device_id=device_id, rows=rows, applied=applied,
+                        last_counter=state.last_counter_received, main_values=main_values,
+                        main_deleted=main_deleted, main_touched=main_touched, may_edit=may_edit)
+    if plan.status == RETURNED:
+        rec = returned_record(plan, device_id=device_id, rows=rows, received_at=now)
+        db.add(SyncReturnedSession(
+            device_id=device_id, session_digest=rec["session_digest"],
+            row_count=rec["row_count"], warning_json=json.dumps(rec["warning"], sort_keys=True),
+            received_at=now, status="returned"))
+        db.flush()
+        return SessionResult(RETURNED_SESSION, rec["warning"]["reason"],
+                             session_digest=rec["session_digest"])
+    if plan.status != READY:  # defensive: plan_session returns only the two statuses
+        raise SyncLogError("unknown plan status")
+    ops = plan_to_ops(plan, device_id=device_id,
+                      applied_last_counter=state.last_counter_received, received_at=now)
+    for op in sorted(ops.ops, key=lambda o: (ENTITY_RANK[o.entity], o.entity, o.uid, o.origin_counter)):  # L7 lock order
+        apply_op(db, op)
+    for c in ops.conflicts:
+        db.add(SyncConflict(
+            device_id=device_id, origin_counter=c["origin_counter"], entity=c["entity"],
+            uid=c["uid"], field=c["field"], reason=c["reason"],
+            device_old_value=c["old_value"], device_new_value=c["new_value"],
+            main_value=main_values.get((c["entity"], c["uid"], c["field"])),
+            status="pending", received_at=now))
+    db.flush()
+    # Section 9 duty: consumed rows (applied, conflicted, already-deleted) are
+    # recorded in the main change log so the device counter chain has no gap.
+    applied_ids = {id(r) for r in plan.apply}
+    consumed = list(plan.apply) + [r for r, _ in plan.conflicts] + list(plan.already_deleted)
+    stamped = []
+    for r in sorted(consumed, key=lambda r: r["origin_counter"]):
+        log_row = import_consumed(db, r, device_id=device_id)
+        if id(r) in applied_ids:
+            stamped.append(log_row)
+    stamp_main_seq(db, stamped)
+    db.refresh(state)
+    if state.role != role or state.status != "active":
+        raise SyncLogError("device role or status changed during the session")
+    state.last_counter_received = ops.last_counter
+    state.last_received_at = now
+    db.flush()
+    return SessionResult(APPLIED, "ok", last_counter=ops.last_counter,
+                         conflicts=len(ops.conflicts), session_digest=ops.session_digest)

@@ -119,6 +119,61 @@ def record_change(db, *, device_id, entity, uid, field=MARKER_FIELD, old=None, n
     return row
 
 
+def import_consumed(db, row, *, device_id):
+    """Main device only: copy ONE device row into the main log with its ORIGINAL counter, hashes and time.
+
+    record_change() cannot do this: it mints a new counter for the device on this database. This keeps the
+    device's own chain intact (SYNC_DESIGN section 9). The row must be exactly the next link: counter = last + 1
+    and prev_hash = the last row's hash (or the genesis hash for counter 1), and its hash must recompute from its
+    own fields. Anything else raises ChainBroken and nothing is written. The new row has no main_seq: stamping is
+    a separate decision (a conflicted row must not reach other devices before an administrator accepts it).
+    Runs in the caller's transaction and never commits. Returns the new log row.
+    """
+    def g(key):
+        return row.get(key) if isinstance(row, dict) else getattr(row, key, None)
+
+    if not isinstance(device_id, str) or not 1 <= len(device_id) <= 64:
+        raise SyncLogError("device id must be 1 to 64 characters")
+    if g("origin_device_id") != device_id:
+        raise SyncLogError("row belongs to another device")
+    op, entity, uid, field = g("op"), g("entity"), g("uid"), g("field")
+    if op not in OPS:
+        raise SyncLogError("unknown operation")
+    if entity not in ENTITIES:
+        raise SyncLogError("entity is not replicated")
+    try:
+        canonical_uid(uid)
+    except SyncUidError:
+        raise SyncLogError("uid must be a canonical uid") from None
+    if op == "set":
+        _check_field(entity, field)
+    elif field != MARKER_FIELD or g("old_value") is not None or g("new_value") is not None:
+        raise SyncLogError("create and delete markers carry no field or value")
+    counter = g("origin_counter")
+    if type(counter) is not int or counter < 1:
+        raise SyncLogError("counter must be a positive integer")
+    _lock_device(db, device_id)
+    last = db.scalars(select(SyncChangeLog).where(SyncChangeLog.origin_device_id == device_id)
+                      .order_by(SyncChangeLog.origin_counter.desc()).limit(1)).first()
+    want_counter = 1 if last is None else last.origin_counter + 1
+    want_prev = GENESIS_HASH if last is None else last.row_hash
+    if counter != want_counter or g("prev_hash") != want_prev:
+        raise ChainBroken("counter gap or broken link")
+    when = g("local_time")
+    if not isinstance(when, str) or len(when) > 27:
+        raise SyncLogError("local_time must be the canonical time text")
+    want_hash = row_hash(want_prev, device_id, counter, op, entity, uid, field, g("old_value"), g("new_value"),
+                         when, g("restore_epoch"))
+    if g("row_hash") != want_hash:
+        raise ChainBroken("row content does not match its hash")
+    new = SyncChangeLog(origin_device_id=device_id, origin_counter=counter, restore_epoch=g("restore_epoch"), op=op,
+                        entity=entity, uid=uid, field=field, old_value=g("old_value"), new_value=g("new_value"),
+                        local_time=when, prev_hash=want_prev, row_hash=want_hash)
+    db.add(new)
+    db.flush()
+    return new
+
+
 def verify_rows(rows):
     """rows: one device's rows ordered by counter. Raises ChainBroken on a gap, reorder or edited row."""
     prev, expected = GENESIS_HASH, 1
