@@ -1,3 +1,9 @@
+## 2026-11-28, Docs: login lockout wording follows the code (3 attempts, 1 hour)
+
+- app/login_security.py has FAILED_ATTEMPTS_LIMIT = 3 and LOCKOUT_DURATION = 1 hour, and the locked-out message carries the wait in minutes (LOCKOUT_MINUTES). Mo chose "3 attempts and 1 hour" (his WhatsApp reply "2" at 2026-11-28 18:26:28 EET to the 18:12:46 question, and his earlier voice note of 2026-11-26 19:12:40 EET, wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTVBNjVDRERBMTRGRUJEOERBMkI1NzBGNjVGOTk3MEUA: every three failed attempts lock for one hour, per employee, replacing the earlier two attempts and two hours; both read from his own channel). The CHANGELOG entries of the November 22 hardening batch that say "two failed attempts, two hours" describe an earlier state and are kept as history; the current rule is 3 and 1 hour.
+- USER_GUIDE.md section 1 step 3 and docs/ACCEPTANCE_CHECKLIST_AR.md (lockout line) now say 3 attempts and 1 hour. docs/LAPTOP_TRIAL_CHECKLIST_AR.md already said so.
+- Not changed: docs/PROJECT_DECISIONS_NOTEBOOK_AR.md and the ledger files (owned by the writer) may still hold the old 2 and 2 hours wording; check them.
+
 ## 2026-11-28, Docs: batch of pushes 19:38 to 20:20 (record from commits and tests; CI to confirm; not acceptance)
 
 - 3f74000 Leave page: new column "مرضية سنة" (sick days this calendar year) with an alert column at the 90 and 180 day thresholds and a one-line warning of sick days without a medical certificate. Display only: app/leave_sick_counter_view.py reads register entries coded S and writes nothing, rejects no day, sends no alert, and does not touch balances or payroll. Thresholds come from the owner default policy because the leave page has no selected policy version (writer default in the commit, not a recorded owner choice). AR, EN and ZH text; tests/test_leave_sick_counter_column.py (4 tests). Not verified here: the test run.
