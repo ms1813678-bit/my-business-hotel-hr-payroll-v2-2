@@ -4701,7 +4701,7 @@ def employees_page(
         # Employee-card summary tiles (approved UI batch): leave balance,
         # current-month recorded attendance, latest net pay, service years.
         # Payroll data is computed only for roles already allowed to see it.
-        today = date.today()
+        today = today_cairo()
         month_start = today.replace(day=1)
         card_tiles: dict[int, dict] = {}
         attendance_counts = db.execute(
@@ -5100,7 +5100,7 @@ def transfer_employee(
     reason = reason.strip()
     if not reason:
         raise HTTPException(status_code=400, detail="سبب النقل مطلوب.")
-    if effective_date > date.today():
+    if effective_date > today_cairo():
         raise HTTPException(
             status_code=400,
             detail="تاريخ سريان نقل الموظف لا يمكن أن يكون في المستقبل.",
@@ -5169,9 +5169,10 @@ def archive_employee(
         )
         if period is None:
             raise HTTPException(status_code=409, detail="لا توجد فترة خدمة مفتوحة لهذا الموظف.")
-        if date.today() < period.start_date:
+        today = today_cairo()
+        if today < period.start_date:
             raise HTTPException(status_code=400, detail="لا يمكن إنهاء فترة خدمة قبل تاريخ بدايتها.")
-        period.end_date = date.today()
+        period.end_date = today
         period.end_reason = reason
         employee.status = "archived"
         db.add(AuditLog(
