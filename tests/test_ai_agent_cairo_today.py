@@ -109,3 +109,16 @@ def test_salary_edit_without_a_date_uses_the_cairo_month_for_the_closed_month_ch
     assert db.get(Employee, db.employee_id).basic_salary == Decimal("7000")
     changes = db.scalars(select(EmployeeChange).where(EmployeeChange.field_name == "basic_salary")).all()
     assert [c.effective_date for c in changes] == [real_date(2026, 12, 1)]
+
+
+def test_transfer_default_effective_date_is_the_cairo_day(db, monkeypatch):
+    from app.models import Department
+    _freeze(monkeypatch, 2026, 11, 30, 22, 30)
+    other = Department(name="AI Cairo target dept", active=True)
+    db.add(other)
+    db.flush()
+    ai.execute_plan({"action": "transfer_employee", "employee_id": db.employee_id, "department_id": other.id,
+                     "reason": "synthetic"}, "tester", db=db)
+    db.flush()
+    change = db.scalar(select(EmployeeChange).where(EmployeeChange.field_name == "department_id"))
+    assert change.effective_date == real_date(2026, 12, 1)

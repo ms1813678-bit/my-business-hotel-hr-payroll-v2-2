@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import CAIRO_TZ
+from app.open_month import today_cairo
 from app.xlsx_safety import neutralize_formula_cells
 from app.models import (
     AdvanceRequest,
@@ -249,7 +250,7 @@ def apply_config(selection: ReportSelection, config: dict) -> None:
 
 
 def resolve_period(selection: ReportSelection, today: date | None = None) -> tuple[date, date]:
-    today = today or date.today()
+    today = today or today_cairo()
     if selection.period_choice == "last_month":
         first = _add_months(_month_start(today), -1)
         return first, _month_start(today) - timedelta(days=1)
@@ -687,7 +688,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         summary=summary,
         comparison=comparison,
         warnings=warnings,
-        generated_at=datetime.now(),
+        generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
 
@@ -765,7 +766,7 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
         summary=summary,
         comparison=comparison,
         warnings=warnings,
-        generated_at=datetime.now(),
+        generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
 
@@ -831,7 +832,7 @@ def _build_advances_result(db: Session, selection: ReportSelection, start: date,
         summary=summary,
         comparison=None,
         warnings=[],
-        generated_at=datetime.now(),
+        generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
 
@@ -910,7 +911,7 @@ def _build_leave_result(db: Session, selection: ReportSelection, start: date, en
         summary=summary,
         comparison=None,
         warnings=[],
-        generated_at=datetime.now(),
+        generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
 
@@ -967,7 +968,7 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         summary=summary,
         comparison=None,
         warnings=[],
-        generated_at=datetime.now(),
+        generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
 

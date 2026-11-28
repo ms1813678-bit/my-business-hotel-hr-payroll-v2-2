@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from app.db import SessionLocal
+from app.open_month import today_cairo
 from app.models import (
     AdvanceRequest, AttendanceDailyRecord, Employee, LeaveRecord,
     PayrollRun, StaffAction,
@@ -39,7 +40,7 @@ def is_weekly_summary_request(question: str) -> bool:
 
 def build_weekly_summary(end: date | None = None, days: int = 7) -> dict[str, Any]:
     """Collect read-only counts for the window (end-days+1 .. end)."""
-    end = end or date.today()
+    end = end or today_cairo()
     start = end - timedelta(days=days - 1)
     with SessionLocal() as db:
         def count(query) -> int:

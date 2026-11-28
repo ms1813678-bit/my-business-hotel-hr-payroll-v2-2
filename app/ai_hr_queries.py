@@ -16,6 +16,7 @@ from sqlalchemy import func, or_, select
 from app.db import SessionLocal
 from app.leave_workflow import leave_balance
 from app.time_semantics import local_elapsed_minutes
+from app.open_month import today_cairo
 from app.models import (
     AdvanceInstallment,
     AdvanceRequest,
@@ -79,7 +80,7 @@ def _parse_date(question: str, default: date | None = None) -> date:
     match = _DATE_RE.search(question or "")
     if match:
         return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
-    return default or date.today()
+    return default or today_cairo()
 
 
 def _parse_month(question: str, default: date | None = None) -> date:
@@ -90,7 +91,7 @@ def _parse_month(question: str, default: date | None = None) -> date:
     month = _MONTH_RE.search(question or "")
     if month:
         return date(int(month.group(1)), int(month.group(2)), 1)
-    base = default or date.today()
+    base = default or today_cairo()
     return date(base.year, base.month, 1)
 
 
@@ -1144,7 +1145,7 @@ def answer_structured_hr_query(question: str, language: str = "ar") -> str:
         return format_employee_report(build_employee_report(question), language)
     if is_pre_payroll_review_request(question):
         from app.pre_payroll_review import build_pre_payroll_review, format_pre_payroll_review
-        month = _parse_month(question) or date.today().replace(day=1)
+        month = _parse_month(question) or today_cairo().replace(day=1)
         return format_pre_payroll_review(build_pre_payroll_review(month), language)
     if is_payroll_query_request(question):
         return format_payroll_report(build_payroll_report(question), language)
@@ -1156,13 +1157,13 @@ def answer_structured_hr_query(question: str, language: str = "ar") -> str:
         asks_yesterday = any(term in normalized for term in ("امبارح", "أمس", "امس", "yesterday", "昨天"))
         asks_tomorrow = any(term in normalized for term in ("بكرة", "بكره", "غدا", "غدًا", "tomorrow", "明天"))
         if asks_today and not is_month:
-            report = build_attendance_analysis(work_date=date.today(), month_start=None, question=q)
+            report = build_attendance_analysis(work_date=today_cairo(), month_start=None, question=q)
         elif asks_yesterday and not is_month:
             report = build_attendance_analysis(
-                work_date=date.today() - timedelta(days=1), month_start=None, question=q)
+                work_date=today_cairo() - timedelta(days=1), month_start=None, question=q)
         elif asks_tomorrow and not is_month:
             report = build_attendance_analysis(
-                work_date=date.today() + timedelta(days=1), month_start=None, question=q)
+                work_date=today_cairo() + timedelta(days=1), month_start=None, question=q)
         elif _DATE_RE.search(q) and "شهر" not in q:
             report = build_attendance_analysis(work_date=_parse_date(q), month_start=None, question=q)
         else:

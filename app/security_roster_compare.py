@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from app.attendance_reconciliation import shift_window, work_date_for_punch
 from app.db import SessionLocal
+from app.open_month import today_cairo
 from app.models import (
     AttendancePunch,
     Department,
@@ -30,7 +31,7 @@ def parse_work_date_from_question(question: str, default: date | None = None) ->
     match = _DATE_RE.search(question or "")
     if match:
         return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
-    return default or date.today()
+    return default or today_cairo()
 
 
 def is_security_comparison_request(question: str) -> bool:

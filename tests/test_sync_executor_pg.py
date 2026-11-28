@@ -164,3 +164,30 @@ def test_import_consumed_refuses_a_gap_a_wrong_link_and_an_edited_row(db, dev):
     assert len(log_rows(db, dev)) == 1
     import_consumed(db, rows[1], device_id=dev)
     assert len(log_rows(db, dev)) == 2
+
+
+def test_import_consumed_refuses_a_row_of_another_device_and_writes_nothing(db, dev):
+    other = dev + "-o"
+    rows = mk([("set", "employees", EMP, "full_name", "A", "B")], device=dev)
+    with pytest.raises(SyncLogError, match="another device"):
+        import_consumed(db, rows[0], device_id=other)
+    assert log_rows(db, dev) == [] and log_rows(db, other) == []
+    import_consumed(db, rows[0], device_id=dev)
+    assert len(log_rows(db, dev)) == 1
+
+
+@pytest.mark.parametrize("column,value", [("status", "revoked"), ("role", "assistant_manager")])
+def test_step_8_refuses_when_role_or_status_changed_during_the_session(db, dev, column, value):
+    # The FOR UPDATE lock stops a second connection from changing the row mid-session, so this drives the
+    # re-read the only way left: the same transaction changes the row while ops are applied.
+    from sqlalchemy import update
+    add_device(db, dev)
+    rows = mk([("set", "employees", EMP, "full_name", "A", "B")], device=dev)
+
+    def change_state(d, op):
+        db.execute(update(SyncDeviceState).where(SyncDeviceState.device_id == dev).values({column: value}))
+
+    with pytest.raises(SyncLogError, match="changed during the session"):
+        run(db, dev, rows, apply_op=change_state, main_values={("employees", EMP, "full_name"): "A"})
+    db.rollback()
+    assert log_rows(db, dev) == []
