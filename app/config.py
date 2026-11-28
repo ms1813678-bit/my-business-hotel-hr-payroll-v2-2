@@ -1,3 +1,5 @@
+import re
+
 from pydantic import model_validator
 from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,6 +29,9 @@ class Settings(BaseSettings):
     # Optional HTTP endpoint that receives login alert events (lockout and
     # successful sign-in) as JSON POSTs, e.g. a WhatsApp forwarding gateway.
     login_alert_webhook_url: str = ""
+    # Name of this device in the change log (writer default). The main device is "main"; a secondary
+    # device must set its own unique name. Used only by the stage 2 journal hook, when SYNC_ENABLED=true.
+    sync_device_id: str = "main"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -54,6 +59,17 @@ class Settings(BaseSettings):
         self.sync_device_role = self.sync_device_role.strip().lower()
         if self.sync_device_role not in {"main", "secondary"}:
             raise ValueError("SYNC_DEVICE_ROLE must be main or secondary.")
+        # Device id (writer default): 1 to 64 letters, digits, dot, dash or underscore, starting with a letter or digit.
+        self.sync_device_id = self.sync_device_id.strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", self.sync_device_id):
+            raise ValueError("SYNC_DEVICE_ID must be 1 to 64 letters, digits, dot, dash or underscore.")
+        # With sync on, the id names this device in every journal row: the main device is "main" and no
+        # other device may use that name. (Not checked while sync is off, so an unused default never blocks startup.)
+        if self.sync_enabled:
+            if self.sync_device_role == "main" and self.sync_device_id != "main":
+                raise ValueError("SYNC_DEVICE_ID must be main on the main device.")
+            if self.sync_device_role == "secondary" and self.sync_device_id == "main":
+                raise ValueError("SYNC_DEVICE_ID of a secondary device must not be main.")
         return self
 
 

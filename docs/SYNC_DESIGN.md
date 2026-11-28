@@ -115,3 +115,17 @@ Open items (not decided, not built):
 - Administrator decision on a conflict: accept turns a same-field conflict into the device's set and a delete-against-edit into the delete; reject changes nothing. Accepting an edit or create on a deleted record is refused until a rule for undelete exists. "Confirm both" for finance salary is not built.
 - Duplicate employee code (rule 7): codes compare by number. A free code is kept and, if its number is above the counter, the counter advances to it; a taken one becomes the next number after the highest of the counter and all codes in use. The function returns the counter value the caller must reach, in the same transaction.
 - Executor note: an accepted same-field conflict carries the device's old value while main holds another; the executor applies it as decided and does not flag it as a new conflict.
+
+## Stage 2 writer defaults (change-log hook)
+
+These are writer defaults, set so work can continue. They are not Mo's decisions and change if he says otherwise.
+
+- Setting: `SYNC_ENABLED` (stage 1, default false) and `SYNC_DEVICE_ID` (default `main`). When off, `app/sync_journal_hook.py` registers nothing, so no code runs on save.
+- Item 8, edit rights: the hook adds no rights check. It sits behind the screens and journals what they saved, so a role can change only what its screen allows.
+- Item 9a: the main administrator may discard a returned session. Not implemented in the hook.
+- Item 9b: a returned session is kept 30 days. Not implemented in the hook.
+- Item 10: branch changes are made on main only. `branch_id` is never journaled (branches have no uid).
+- Journal failure while enabled blocks the save, so the log never has a silent gap.
+- Limit: bulk Core `update()`/`delete()` and raw SQL bypass the hook. None is used today on the four synced tables.
+- Limit: separate-process scripts (backup and restore, importers) that edit these tables through the ORM do not run this hook, so their edits are not journaled.
+- Device id: `SYNC_DEVICE_ID` is 1 to 64 letters, digits, dot, dash or underscore. With sync on, the main device must use `main` and a secondary device must not.

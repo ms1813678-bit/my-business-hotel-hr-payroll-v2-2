@@ -98,3 +98,32 @@ def test_status_page_is_admin_only_and_shows_role(enabled_client):
         chinese = admin.get("/sync/status")
     assert "Secondary device" in english.text and "Sync status" in english.text and "جهاز ثانوي" not in english.text
     assert "从设备" in chinese.text and "同步状态" in chinese.text and "جهاز ثانوي" not in chinese.text
+
+
+_BASE = dict(database_url="postgresql+psycopg://u:p@127.0.0.1/db", session_secret="x" * 40)
+
+
+@pytest.mark.parametrize("bad", ["", "a" * 65, "has space", "-lead", "dot/slash"])
+def test_device_id_shape_is_checked_always(bad):
+    with pytest.raises(ValueError):
+        Settings(**_BASE, sync_device_id=bad)
+
+
+def test_device_id_64_chars_is_accepted():
+    assert Settings(**_BASE, sync_device_id="a" * 64).sync_device_id == "a" * 64
+
+
+def test_enabled_main_device_must_be_named_main():
+    with pytest.raises(ValueError):
+        Settings(**_BASE, sync_enabled=True, sync_device_role="main", sync_device_id="office-pc")
+    assert Settings(**_BASE, sync_enabled=True, sync_device_role="main").sync_device_id == "main"
+
+
+def test_enabled_secondary_device_must_not_be_named_main():
+    with pytest.raises(ValueError):
+        Settings(**_BASE, sync_enabled=True, sync_device_role="secondary")  # default id is main
+    assert Settings(**_BASE, sync_enabled=True, sync_device_role="secondary", sync_device_id="fin-pc")
+
+
+def test_role_and_id_pairing_is_not_enforced_while_sync_is_off():
+    assert Settings(**_BASE, sync_device_role="secondary").sync_device_id == "main"

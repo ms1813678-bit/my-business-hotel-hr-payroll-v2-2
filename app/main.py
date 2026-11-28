@@ -228,6 +228,8 @@ async def _security_roster_cleanup_loop() -> None:
 
 @asynccontextmanager
 async def _app_lifespan(application):
+    from app.sync_journal_hook import install_if_enabled
+    install_if_enabled(settings)  # registers nothing unless SYNC_ENABLED=true
     cleanup_task = asyncio.create_task(_security_roster_cleanup_loop())
     try:
         yield
