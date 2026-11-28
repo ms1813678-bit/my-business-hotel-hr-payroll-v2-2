@@ -165,6 +165,9 @@
  "GET /sync/device/ping": [
   "require_sync_device"
  ],
+ "GET /sync/pull": [
+  "require_sync_device"
+ ],
  "GET /sync/status": [
   "require_system_admin"
  ],

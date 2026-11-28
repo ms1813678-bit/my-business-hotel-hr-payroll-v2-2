@@ -146,3 +146,18 @@ Writer defaults, not Mo decisions. JSON only, no screen. Routes exist only when 
 - Issue, a successful redeem and the first revoke each write one audit row (no code, no token). Revoking twice is allowed and keeps the first `revoked_by` and `revoked_at`.
 - The id `main` is reserved for the main device's own journal and cannot be paired.
 - Known limit: anyone who can reach the port can lock a slot's code with wrong guesses. The administrator then issues a new code. No per-address throttle yet.
+
+## Stage 4a writer defaults (pull endpoint)
+
+Writer defaults, not Mo decisions. JSON only, no screen. Main device only, and only with `SYNC_ENABLED=true`; the pairing routes (stage 3) follow the same rule from this stage on.
+
+- `GET /sync/pull?since=N&limit=L` (device token): the accepted change-log rows after `N`, new values only, filtered to what the device's role may read. Batch 500 by default, 1000 at most.
+- The main device's own journal rows (stage 2 hook) are numbered with a `main_seq` at the first pull after they were written.
+- A device does not receive rows it sent itself.
+- `last_main_seq` is the last row of the batch before filtering, so a role that may see none of a batch still moves forward. `has_more` says to call again.
+- A `since` ahead of the main log is refused (409): the device is ahead of this main, for example after a restore from an older backup. Nothing is sent.
+- Restore epoch (v2): the pull takes `device_epoch`, the epoch the device last saw. The pairing answer and every pull answer carry `main_epoch`. A different epoch gets 409 `epoch_mismatch`, so after a restore every older device is refused until an administrator decides what happens to it (rule 9, still open). Writer default.
+- Numbering (v2): the numbering lock is taken before the unnumbered rows are read, so two first pulls at once cannot collide. A test with two real sessions covers it.
+- `last_main_seq_acked` (v2, was `last_main_seq_sent`, same database column): the highest `main_seq` the device has asked for as `since`, which means it applied everything up to it. It is an acknowledgement, not what was sent.
+- **Fields that do not sync for now (v2): `employees.national_id` and `employees.fingerprint_id`.** Until v2 they were kept out only by a "_id" suffix rule, which also made a main-side save of an employee with a national id fail while sync was on. They are now named in `sync_uid.NOT_SYNCED`: not journaled, not sent, refused on push. The matrix in `sync_visibility` still lists `national_id` as readable for finance; whether they should sync is open for Mo (not asked yet). References travel only as `<x>_uid`, and only for real reference columns.
+- Limits: create and delete markers and the derived branch name are not sent yet. The push (device to main) side is stage 4b.

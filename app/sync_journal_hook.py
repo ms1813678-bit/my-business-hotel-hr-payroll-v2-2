@@ -26,7 +26,7 @@ from __future__ import annotations
 from sqlalchemy import event, inspect as sa_inspect, select
 
 from app.sync_change_log import record_change
-from app.sync_uid import ENTITIES, OUT_OF_SCOPE_REFS, PARENT_REFS
+from app.sync_uid import ENTITIES, NOT_SYNCED, OUT_OF_SCOPE_REFS, PARENT_REFS
 from app.sync_visibility import ROLE_ADMIN, visible_columns
 
 _QUEUE_KEY = "sync_journal_queue"
@@ -40,7 +40,7 @@ class SyncJournalError(RuntimeError):
 
 def _loggable(entity):
     cols = visible_columns(entity, ROLE_ADMIN)
-    skip = set(OUT_OF_SCOPE_REFS.get(entity, {}))
+    skip = set(OUT_OF_SCOPE_REFS.get(entity, {})) | set(NOT_SYNCED.get(entity, ()))
     return [c for c in sa_inspect(ENTITIES[entity]).columns.keys()
             if c in cols and c not in skip and c not in ("id", "sync_uid")]
 

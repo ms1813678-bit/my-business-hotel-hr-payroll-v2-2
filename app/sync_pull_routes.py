@@ -1,0 +1,85 @@
+# ruff: noqa: B008
+"""Stage 4a of device sync: the pull endpoint (main -> device). JSON only, no screen, off by default.
+
+GET /sync/pull?since=N&limit=L  (device token, see app/sync_pairing_routes.py)
+- Numbers the main device's own unnumbered journal rows first (stage 2 hook writes them without a main_seq).
+- Returns the accepted change-log rows after `since`, new values only, filtered to what the device's role may read
+  (app/sync_device_export.py). Rows the device itself sent are not echoed back.
+- `last_main_seq` is the last row of the batch BEFORE filtering, so a device whose role may see none of a batch
+  still moves forward. `has_more` says to call again with since=last_main_seq.
+- `device_epoch` (optional, the restore epoch the device last saw, from pairing or a previous pull): refused with 409
+  "epoch_mismatch" when it differs from this main's. After a restore every older device is refused until an
+  administrator decides (rule 9). Writer default, not a Mo decision.
+- A `since` ahead of the main log is refused with 409: the device is ahead of this main (for example the main was
+  restored from an older backup). Nothing is sent and nothing changes (SYNC_DESIGN rule 9).
+Writer defaults (not Mo decisions): default batch 500, maximum 1000.
+Concurrency: the numbering lock is taken BEFORE the unnumbered rows are read, so two first pulls at once cannot both
+try to number the same rows (the append-only trigger would raise and one request would fail with 500).
+Limits: delete and create markers are not sent yet (the export drops field "*"; the apply side handles them in
+4b), and the derived branch_name row is not sent yet.
+"""
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import SyncChangeLog, SyncDeviceState
+from app.restore_lock import read_restore_epoch
+from app.sync_change_log import export_changes, stamp_main_seq
+from app.sync_device_export import filter_rows
+from app.sync_executor import PROTOCOL_VERSION
+from app.sync_pairing_routes import require_sync_device
+
+DEFAULT_LIMIT = 500
+MAX_LIMIT = 1000
+
+
+def serves_devices(settings) -> bool:
+    """Only the main device, and only with SYNC_ENABLED, answers other devices (pairing, pull, later push)."""
+    return bool(settings.sync_enabled) and settings.sync_device_role == "main"
+
+
+def sync_pull_router(*, main_device_id: str):
+    router = APIRouter()
+
+    @router.get("/sync/pull")
+    def pull(since: int = Query(0, ge=0), limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+             device_epoch: str | None = Query(None, max_length=128),
+             db: Session = Depends(get_db), device: SyncDeviceState = Depends(require_sync_device)):
+        state = db.get(SyncDeviceState, device.device_id, with_for_update=True)
+        if state is None or state.status != "active":
+            return JSONResponse({"detail": "unauthorized"}, status_code=401)
+        main_epoch = read_restore_epoch(db)
+        if (device_epoch or None) != (main_epoch or None):
+            db.rollback()
+            return JSONResponse({"detail": "epoch_mismatch"}, status_code=409, headers={"Cache-Control": "no-store"})
+        if db.get_bind().dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('sync_change_log:main_seq'))"))  # before the read
+        own = db.scalars(select(SyncChangeLog).where(
+            SyncChangeLog.origin_device_id == main_device_id, SyncChangeLog.main_seq.is_(None))
+            .order_by(SyncChangeLog.origin_counter)).all()
+        top = stamp_main_seq(db, own)
+        if since > top:
+            db.rollback()
+            return JSONResponse({"detail": "device is ahead of this main"}, status_code=409,
+                                headers={"Cache-Control": "no-store"})
+        batch = export_changes(db, since, limit + 1)
+        has_more = len(batch) > limit
+        batch = batch[:limit]
+        last = batch[-1]["main_seq"] if batch else since
+        rows = filter_rows([r for r in batch if r["origin_device_id"] != state.device_id], state.role)
+        state.last_main_seq_acked = max(state.last_main_seq_acked, since)
+        body = {"protocol_version": PROTOCOL_VERSION, "main_epoch": main_epoch,
+                "rows": rows, "last_main_seq": last, "has_more": has_more}
+        db.commit()
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+    return router
+
+
+def register_sync_pull_routes(app, *, enabled: bool, main_device_id: str) -> bool:
+    if not enabled:
+        return False
+    app.include_router(sync_pull_router(main_device_id=main_device_id))
+    return True

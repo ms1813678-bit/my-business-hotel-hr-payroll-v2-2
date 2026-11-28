@@ -30,7 +30,7 @@ from sqlalchemy import select, text
 
 from app.models import SyncChangeLog
 from app.snapshot_codec import SnapshotCodecError, decode_snapshot, encode_snapshot
-from app.sync_uid import ENTITIES, OUT_OF_SCOPE_REFS
+from app.sync_uid import ENTITIES, NOT_SYNCED, OUT_OF_SCOPE_REFS, PARENT_REFS
 from app.sync_uid_mixin import SyncUidError, canonical_uid
 from app.sync_visibility import ROLE_ADMIN, visible_columns
 
@@ -66,7 +66,12 @@ def _check_field(entity, field):
     column = field[:-4] + "_id" if field.endswith("_uid") else field
     if column in OUT_OF_SCOPE_REFS.get(entity, {}):
         raise SyncLogError("reference has no uid yet")
-    if field in ("id", "sync_uid") or field.endswith("_id") or column not in visible_columns(entity, ROLE_ADMIN):
+    refs = PARENT_REFS.get(entity, {})
+    # A reference travels as <x>_uid, never as the raw integer <x>_id, and only for a real reference column.
+    if field.endswith("_uid") and column not in refs or field in refs:
+        raise SyncLogError("field is not a loggable column of this entity")
+    if field in ("id", "sync_uid") or column in NOT_SYNCED.get(entity, ()) \
+            or column not in visible_columns(entity, ROLE_ADMIN):
         raise SyncLogError("field is not a loggable column of this entity")
 
 
@@ -208,12 +213,18 @@ def stamp_main_seq(db, rows):
     return top
 
 
-def export_changes(db, since_main_seq=0):
-    """Unfiltered accepted rows with main_seq > since, oldest first. New value only, never old_value."""
+def export_changes(db, since_main_seq=0, limit=None):
+    """Unfiltered accepted rows with main_seq > since, oldest first. New value only, never old_value.
+
+    limit (optional, default None = all) caps the batch: the first rows by main_seq."""
     if type(since_main_seq) is not int or since_main_seq < 0:
         raise SyncLogError("since must be a non-negative integer")
-    rows = db.scalars(select(SyncChangeLog).where(SyncChangeLog.main_seq > since_main_seq)
-                      .order_by(SyncChangeLog.main_seq)).all()
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise SyncLogError("limit must be a positive integer")
+    query = select(SyncChangeLog).where(SyncChangeLog.main_seq > since_main_seq).order_by(SyncChangeLog.main_seq)
+    if limit is not None:
+        query = query.limit(limit)
+    rows = db.scalars(query).all()
     return [{"entity": r.entity, "uid": r.uid, "field": r.field, "op": r.op, "value": r.new_value,
              "main_seq": r.main_seq, "origin_device_id": r.origin_device_id,
              "origin_counter": r.origin_counter, "restore_epoch": r.restore_epoch} for r in rows]

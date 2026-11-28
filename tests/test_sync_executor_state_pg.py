@@ -33,7 +33,7 @@ def test_device_state_defaults_and_counter_checks(device):
     with SessionLocal() as db:
         row = db.get(SyncDeviceState, device)
         assert row.status == "active" and row.last_counter_received == 0
-        assert row.last_main_seq_sent == 0 and row.last_received_at is None
+        assert row.last_main_seq_acked == 0 and row.last_received_at is None
     with SessionLocal() as db, pytest.raises(IntegrityError):
         db.add(SyncDeviceState(device_id=device + "y", role="finance", last_counter_received=-1))
         db.flush()

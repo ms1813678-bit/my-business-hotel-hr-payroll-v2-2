@@ -107,7 +107,9 @@ def sync_pairing_router(*, main_device_id: str):
         if token is None:
             return failed
         state = db.get(SyncDeviceState, body.device_id)
-        return _json({"device_id": body.device_id, "role": state.role, "token": token})
+        from app.restore_lock import read_restore_epoch
+        return _json({"device_id": body.device_id, "role": state.role, "token": token,
+                      "main_epoch": read_restore_epoch(db)})
 
     @router.get("/sync/device/ping")
     def ping(state: SyncDeviceState = Depends(require_sync_device)):
