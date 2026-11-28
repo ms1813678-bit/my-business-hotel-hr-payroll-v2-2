@@ -108,7 +108,15 @@ def test_exemption_table_has_no_unknown_entries():
     # state, and a mid-window read of that state is exactly what the gate
     # exists to block (peer finding on bc74a88).
     assert not restore_gate_exempt("GET", "/settings/password")
-    assert len(GATE_EXEMPT_POST_PATTERNS) == 15
+    assert len(GATE_EXEMPT_POST_PATTERNS) == 16  # +1: termination decision POST
+    sel = 'a' * 64
+    assert restore_gate_exempt('GET', '/leave/termination-decision/' + sel)
+    assert restore_gate_exempt('POST', '/leave/termination-decision/' + sel)
+    for bad in (sel + '/', sel + '\n', 'A' * 64, 'a' * 63, sel + '/x'):
+        assert not restore_gate_exempt('GET', '/leave/termination-decision/' + bad)
+        assert not restore_gate_exempt('POST', '/leave/termination-decision/' + bad)
+    assert not restore_gate_exempt('GET', '/leave/termination-decision')
+    assert not restore_gate_exempt('PUT', '/leave/termination-decision/' + sel)
     assert restore_gate_exempt("POST", "/leave/month-review/reconciliation-snapshot")
     assert restore_gate_exempt("POST", "/leave/month-review/reconciliation-draft")
     assert not restore_gate_exempt("POST", "/leave/month-review/reconciliation-draft/x")

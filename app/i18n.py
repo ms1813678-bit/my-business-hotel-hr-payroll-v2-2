@@ -2253,6 +2253,104 @@ ZH.update({
     'حد الستة أشهر غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح': '六个月界限不完整——入职日期或服务结束日期不可用',
 })
 
+# Termination annual-leave decision screen (information plus audit record)
+EN.update({
+    'قرار الإجازة السنوية عند إنهاء الخدمة': 'Annual leave decision at end of service',
+    'تسجيل قرار فقط. لا يخصم من الرصيد ولا يرحل مبلغا ولا يغير الرواتب أو نموذج إخلاء الطرف. المبلغ المعروض للعلم فقط.': 'Decision record only. It does not deduct from the balance, post any amount, or change payroll or the clearance form. The amount shown is information only.',
+    'لا يغذي هذا القرار شاشات إخلاء الطرف أو المستحقات بعد، فهي غير مبنية (بند 9). سجل التدقيق هو نقطة التسليم لها لاحقا.': 'This decision does not feed the clearance or dues screens yet, because they are not built (item 9). The audit record is the hand-off point for them later.',
+    'تم حفظ القرار': 'Decision saved',
+    'سجل تدقيق فقط. لم يُخصم أي رصيد ولم يُرحّل أي مبلغ ولم يُرسل إلى المستحقات.': 'Audit record only. No balance was deducted, no amount was posted and nothing was sent to dues.',
+    'الرصيد السنوي المتبقي حتى آخر يوم عمل': 'Remaining annual balance through the last work day',
+    'الرصيد حتى آخر يوم عمل (حسب قواعد الإجازات)': 'Balance through the last work day (by the leave rules)',
+    'الحد الأعلى للأيام المقررة': 'Maximum days that can be decided',
+    'للعلم: الرصيد المكتسب قبل الإفراج': 'For information: earned balance before release',
+    'للعلم فقط: الرصيد الحالي في السجل (لا يحدد الحد)': 'For information only: current ledger balance (does not set the limit)',
+    'الرصيد محسوب من الأرصدة الافتتاحية والاستحقاق والاستخدام المسجل حتى آخر يوم عمل، ويُحتسب منه الرصيد المُفرج عنه فقط بتاريخ تقييم الإفراج المعروض أعلاه. شاشة أدلة إنهاء الخدمة تقيّم الإفراج بتاريخ اليوم، فقد تختلف الأرقام.': 'The balance is computed from the opening balances, entitlement and recorded use through the last work day, and only the released balance as of the release evaluation date shown above counts. The termination evidence page evaluates release as of today, so the numbers can differ.',
+    'لا يمكن تسجيل أيام موجبة قبل حل هذه النقاط': 'Positive days cannot be recorded until these points are resolved',
+    'القرار': 'Decision',
+    'لا شيء': 'None',
+    'كل الرصيد المتبقي': 'All remaining balance',
+    'عدد أيام محدد': 'A specific number of days',
+    'عدد الأيام (عند اختيار عدد محدد)': 'Days (when a specific number is chosen)',
+    'بند الراتب للأساس (للعلم)': 'Payroll item for the basis (information)',
+    'بدون': 'None',
+    'أؤكد أن هذا قراري عند تسوية إنهاء الخدمة': 'I confirm this is my decision at the end-of-service settlement',
+    'حفظ القرار': 'Save decision',
+    'معاينة المبلغ حسب بند الراتب': 'Preview the amount by payroll item',
+    'معاينة': 'Preview',
+    'المبلغ للعلم فقط': 'Amount for information only',
+    'غير مكتمل — الأيام غير صالحة أو تتجاوز الرصيد': 'Incomplete — days are invalid or exceed the balance',
+    'الأيام المقررة': 'Decided days',
+    'المبلغ للعلم (أساسي زائد أداء، على ٣٠)': 'Amount for information (basic plus performance, divided by 30)',
+    'غير متاح — اختر بند راتب وأياما موجبة': 'Not available — choose a payroll item and positive days',
+    'آخر قرار مسجل': 'Last recorded decision',
+    'المبلغ للعلم': 'Amount for information',
+    'غير متاح': 'Not available',
+    'سجله': 'Recorded by',
+})
+ZH.update({
+    'قرار الإجازة السنوية عند إنهاء الخدمة': '终止服务时的年假决定',
+    'تسجيل قرار فقط. لا يخصم من الرصيد ولا يرحل مبلغا ولا يغير الرواتب أو نموذج إخلاء الطرف. المبلغ المعروض للعلم فقط.': '仅记录决定。不扣减余额，不过账任何金额，不更改工资或离职清算表。所示金额仅供参考。',
+    'لا يغذي هذا القرار شاشات إخلاء الطرف أو المستحقات بعد، فهي غير مبنية (بند 9). سجل التدقيق هو نقطة التسليم لها لاحقا.': '此决定目前不会传入离职清算或应付款项页面，因为这些页面尚未建立（第9项）。审计记录是以后交接的节点。',
+    'تم حفظ القرار': '决定已保存',
+    'سجل تدقيق فقط. لم يُخصم أي رصيد ولم يُرحّل أي مبلغ ولم يُرسل إلى المستحقات.': '仅为审计记录。未扣减任何余额，未过账任何金额，也未传入应付款项。',
+    'الرصيد السنوي المتبقي حتى آخر يوم عمل': '截至最后工作日的剩余年假余额',
+    'الرصيد حتى آخر يوم عمل (حسب قواعد الإجازات)': '截至最后工作日的余额（按年假规则）',
+    'الحد الأعلى للأيام المقررة': '可决定的最大天数',
+    'للعلم: الرصيد المكتسب قبل الإفراج': '参考：释放前已累计余额',
+    'للعلم فقط: الرصيد الحالي في السجل (لا يحدد الحد)': '仅供参考：账本当前余额（不决定上限）',
+    'الرصيد محسوب من الأرصدة الافتتاحية والاستحقاق والاستخدام المسجل حتى آخر يوم عمل، ويُحتسب منه الرصيد المُفرج عنه فقط بتاريخ تقييم الإفراج المعروض أعلاه. شاشة أدلة إنهاء الخدمة تقيّم الإفراج بتاريخ اليوم، فقد تختلف الأرقام.': '余额由期初余额、应享天数和截至最后工作日的已记录使用天数计算，仅按上方显示的释放评估日期计入已释放余额。终止服务证据页按今天评估释放，因此数字可能不同。',
+    'لا يمكن تسجيل أيام موجبة قبل حل هذه النقاط': '在解决这些问题之前不能记录正天数',
+    'القرار': '决定',
+    'لا شيء': '无',
+    'كل الرصيد المتبقي': '全部剩余余额',
+    'عدد أيام محدد': '指定天数',
+    'عدد الأيام (عند اختيار عدد محدد)': '天数（选择指定天数时）',
+    'بند الراتب للأساس (للعلم)': '工资基数所用工资项（仅供参考）',
+    'بدون': '无',
+    'أؤكد أن هذا قراري عند تسوية إنهاء الخدمة': '我确认这是我在终止服务结算时的决定',
+    'حفظ القرار': '保存决定',
+    'معاينة المبلغ حسب بند الراتب': '按工资项预览金额',
+    'معاينة': '预览',
+    'المبلغ للعلم فقط': '金额仅供参考',
+    'غير مكتمل — الأيام غير صالحة أو تتجاوز الرصيد': '不完整——天数无效或超过余额',
+    'الأيام المقررة': '决定天数',
+    'المبلغ للعلم (أساسي زائد أداء، على ٣٠)': '参考金额（基本工资加绩效，除以30）',
+    'غير متاح — اختر بند راتب وأياما موجبة': '不可用——请选择工资项和正天数',
+    'آخر قرار مسجل': '最近记录的决定',
+    'المبلغ للعلم': '参考金额',
+    'غير متاح': '不可用',
+    'سجله': '记录人',
+})
+
+EN.update({
+    'أساس الراتب المختار': 'Selected payroll basis',
+    'حالة المسير': 'Payroll run status',
+    'مكافأة الأداء': 'Performance bonus',
+    'توجد قيود بتاريخ إفراج أو بداية إجازة بعد آخر يوم عمل — راجع المصدر': 'Entries exist with a release or leave-start date after the last work day. Review the source',
+    'هذا ليس دليلا على استخدام بعد إنهاء الخدمة، ولا يغني عن الرصيد حتى آخر يوم عمل.': 'This is not proof of use after termination, and it does not replace the balance through the last work day.',
+})
+ZH.update({
+    'أساس الراتب المختار': '所选工资基数',
+    'حالة المسير': '工资批次状态',
+    'مكافأة الأداء': '绩效奖金',
+    'توجد قيود بتاريخ إفراج أو بداية إجازة بعد آخر يوم عمل — راجع المصدر': '存在释放日期或休假开始日期晚于最后工作日的记录，请核对来源',
+    'هذا ليس دليلا على استخدام بعد إنهاء الخدمة، ولا يغني عن الرصيد حتى آخر يوم عمل.': '这不能证明终止服务后有使用，也不能替代截至最后工作日的余额。',
+})
+
+EN.update({
+    'تاريخ تقييم الإفراج': 'Release evaluation date',
+    'نوع الإجازة السنوية غير مفعل': 'Annual leave type is not active',
+    'نوع الإجازة السنوية لا يتتبع الرصيد': 'Annual leave type does not track a balance',
+    'فئة السجل الدقيقة للإجازة السنوية غير محسومة': 'Exact ledger category for annual leave is unresolved',
+})
+ZH.update({
+    'تاريخ تقييم الإفراج': '释放评估日期',
+    'نوع الإجازة السنوية غير مفعل': '年假类型未启用',
+    'نوع الإجازة السنوية لا يتتبع الرصيد': '年假类型不跟踪余额',
+    'فئة السجل الدقيقة للإجازة السنوية غير محسومة': '年假的精确账本类别未确定',
+})
+
 LANGUAGES = {"ar": "العربية", "en": "English", "zh": "中文"}
 
 def _translate_value(value: str, language: str) -> str:

@@ -109,6 +109,9 @@
  "GET /leave/policies/impact": [
   "require_system_admin"
  ],
+ "GET /leave/termination-decision/{selection_id}": [
+  "require_system_admin"
+ ],
  "GET /leave/termination-evidence/{selection_id}": [
   "require_system_admin"
  ],
@@ -456,6 +459,10 @@
  "POST /leave/records/{record_id}/confirm": [
   "csrf_protect",
   "require_attendance_write"
+ ],
+ "POST /leave/termination-decision/{selection_id}": [
+  "csrf_protect",
+  "require_system_admin"
  ],
  "POST /leave/types": [
   "csrf_protect",

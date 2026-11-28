@@ -15,6 +15,7 @@
 <tr><td>بصمة حزمة الأدلة</td><td><bdi>{{ evidence.evidence_sha256[:8] }}…{{ evidence.evidence_sha256[-4:] }}</bdi></td></tr>
 </tbody></table></section>
 <section class="notice"><h2>حد الستة أشهر</h2><p>يُحسب تلقائيًا: تاريخ التعيين زائد ستة أشهر ميلادية، ويُقارن بتاريخ نهاية العمل.</p>{% if evidence.under_six_months is none %}<p><span class="badge badge-warning">غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح</span></p>{% elif evidence.under_six_months %}<p><span class="badge badge-warning">أقل من ستة أشهر</span></p>{% else %}<p><span class="badge badge-muted">ستة أشهر أو أكثر</span></p>{% endif %}{% if evidence.six_month_boundary %}<p>حد الستة أشهر: <bdi>{{ evidence.six_month_boundary }}</bdi></p>{% endif %}</section>
+<section class="notice"><p><a href="/leave/termination-decision/{{ selection_id }}?end_work_date={{ end_work_date }}">قرار الإجازة السنوية عند إنهاء الخدمة</a></p></section>
 {% if alerts %}<section class="notice"><h2>تنبيهات تمنع الاعتماد التلقائي</h2><ul>{% for a in alerts %}<li>{{ a }}</li>{% endfor %}</ul></section>{% endif %}
 {% endif %}
 {% endblock %}

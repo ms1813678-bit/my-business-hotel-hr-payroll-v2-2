@@ -175,6 +175,8 @@ GATE_EXEMPT_POST_PATTERNS = (
     re.compile(r'/leave/adjustment/[1-9][0-9]*/(?:review|confirm)'),
     # These POST handlers acquire their own bounded exclusive gate before all source work.
     re.compile(r'/leave/cash-out/[1-9][0-9]*/(?:review|confirm)'),
+    # Takes its own bounded exclusive gate (_guard) before reading the termination evidence.
+    re.compile(r'/leave/termination-decision/[0-9a-f]{64}'),
     re.compile(r'/payroll/items/[1-9][0-9]*/overtime-days/(?:review|confirm|monthly)'),
     re.compile(r'/leave/month-review/register-(?:review|confirm)'),
     # Exact monthly routes acquire their own bounded exclusive gate through
@@ -199,6 +201,10 @@ def restore_gate_exempt(method: str, path: str) -> bool:
     # and takes the exclusive advisory gate via _guard; middleware must not hold
     # a shared gate across them, which is why this exemption is required.
     if method == "GET" and re.fullmatch(r'/leave/termination-evidence/[0-9a-f]{64}',path):
+        return True
+    # Termination decision reads the same evidence under the same own bounded table
+    # locks and _guard (read_termination_evidence), so it needs the same exemption.
+    if method == "GET" and re.fullmatch(r'/leave/termination-decision/[0-9a-f]{64}',path):
         return True
     if method == "POST" and any(pattern.fullmatch(path) for pattern in GATE_EXEMPT_POST_PATTERNS):
         return True

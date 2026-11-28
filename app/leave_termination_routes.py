@@ -97,4 +97,6 @@ def termination_router(templates):
         except (ValueError, TypeError, SQLAlchemyError) as exc:
             raise HTTPException(400,
                 'تعذر عرض أدلة إنهاء الخدمة. راجع المصدر والتاريخ المحدد.') from exc
+    from app.leave_termination_decision_routes import termination_decision_router
+    router.include_router(termination_decision_router(templates))
     return router
