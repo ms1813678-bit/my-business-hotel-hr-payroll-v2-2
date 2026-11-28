@@ -5292,3 +5292,20 @@ ZH.update({
 
 EN.update({'لا يمكن تسجيل تغيير في الراتب الأساسي بتاريخ سريان داخل شهر رواتب مقفل. اختر تاريخًا في الشهر الحالي، وسجّل الفرق كمكافأة أو خصم بأثر رجعي.': 'A basic salary change cannot be dated inside a closed payroll month. Choose a date in the current month and record the difference as a retroactive bonus or deduction.'})
 ZH.update({'لا يمكن تسجيل تغيير في الراتب الأساسي بتاريخ سريان داخل شهر رواتب مقفل. اختر تاريخًا في الشهر الحالي، وسجّل الفرق كمكافأة أو خصم بأثر رجعي.': '不能登记生效日期在已关闭工资月份内的基本工资变更。请选择当月日期，并将差额记为追溯奖金或扣款。'})
+
+EN.update({
+    'مرضية سنة': 'Sick leave, year',
+    'تنبيه المرضي': 'Sick alert',
+    'بلغ الحد': 'Threshold reached:',
+    'لم يبلغ أي حد': 'No threshold reached',
+    'أيام بلا شهادة طبية': 'Days without a medical certificate:',
+    'تحذير فقط، لا يُرفض أي يوم مرضي. أيام مرضية بلا شهادة طبية هذه السنة:': 'Warning only, no sick day is rejected. Sick days without a medical certificate this year:',
+})
+ZH.update({
+    'مرضية سنة': '病假，年份',
+    'تنبيه المرضي': '病假提醒',
+    'بلغ الحد': '已达到阈值：',
+    'لم يبلغ أي حد': '未达到任何阈值',
+    'أيام بلا شهادة طبية': '无医疗证明的天数：',
+    'تحذير فقط، لا يُرفض أي يوم مرضي. أيام مرضية بلا شهادة طبية هذه السنة:': '仅提醒，不会拒绝任何病假日。今年无医疗证明的病假天数：',
+})

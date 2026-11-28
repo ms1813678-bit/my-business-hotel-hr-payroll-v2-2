@@ -2153,10 +2153,16 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
         from app.leave_exact_amount import display_days
         balances = {f"{employee_id}:{leave_type_id}": display_days(total)
                     for (employee_id, leave_type_id), total in grouped_ledger_balances(db).items()}
+        from app.leave_sick_counter_view import sick_counter_by_employee
+        sick_year = today_cairo()
+        sick_counter = sick_counter_by_employee(db, [e.id for e in employees], sick_year)
         return templates.TemplateResponse(
             request=request,
             name="leave.html",
             context={
+                "sick_counter": sick_counter,
+                "sick_year": sick_year.year,
+                "sick_missing_total": sum(v['missing_certificate'] for v in sick_counter.values()),
                 "employees": employees,
                 "all_employees": all_employees,
                 "leave_types": leave_types,
