@@ -87,6 +87,7 @@ def leave_client(monkeypatch):
     monkeypatch.setattr("app.main.SessionLocal", factory)
     monkeypatch.setattr("app.main.date", FixedAdvanceDate)
     monkeypatch.setattr("app.advance_workflow.date", FixedAdvanceDate)
+    monkeypatch.setattr("app.advance_workflow.today_cairo", FixedAdvanceDate.today)
     try:
         with TestClient(app) as client:
             client.test_employee_id = employee_id

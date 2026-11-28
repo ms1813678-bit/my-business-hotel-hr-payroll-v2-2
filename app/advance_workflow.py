@@ -10,6 +10,7 @@ from app.models import utcnow, AdvanceInstallment, AdvanceRequest, AuditLog, Emp
 
 
 RESERVING_STATUSES = ("pending", "approved", "paid")
+ADVANCE_CAP_RATE = Decimal("0.25")
 
 
 def payroll_month_for_advance(request_date: date) -> date:
@@ -78,7 +79,7 @@ def create_advance(
 ) -> AdvanceRequest:
     if request_date.day < 15 or request_date.day > 22:
         raise ValueError("Advance requests are allowed only from day 15 through day 22.")
-    today = date.today()
+    today = today_cairo()
     if request_date > today:
         raise ValueError("An advance request date cannot be in the future.")
     if (request_date.year, request_date.month) != (today.year, today.month):
@@ -123,7 +124,7 @@ def create_advance(
 
     payroll_month = payroll_month_for_advance(request_date)
     if advance_type == "regular":
-        cap = (advance_cap_basis(db, employee_id, payroll_month, salary) * Decimal("0.25")).quantize(Decimal("0.01"))
+        cap = (advance_cap_basis(db, employee_id, payroll_month, salary) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
         already_reserved = reserved_amount(db, employee_id, payroll_month)
         if already_reserved + amount > cap:
             raise ValueError(
@@ -216,7 +217,7 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
     if employee is None or employee.status != "active":
         raise ValueError("The employee is not active.")
     if request.advance_type == "regular":
-        cap = (advance_cap_basis(db, request.employee_id, request.payroll_month, Decimal(request.salary_basis)) * Decimal("0.25")).quantize(Decimal("0.01"))
+        cap = (advance_cap_basis(db, request.employee_id, request.payroll_month, Decimal(request.salary_basis)) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
         already_reserved = reserved_amount(
             db, request.employee_id, request.payroll_month, exclude_id=request.id
         )
@@ -311,7 +312,7 @@ def mark_advance_paid(
     if retroactive_for is not None and not reason:
         raise ValueError("A reason is required when the payment month is already closed.")
     if first_month != request.payroll_month and request.advance_type == "regular":
-        cap = (advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * Decimal("0.25")).quantize(Decimal("0.01"))
+        cap = (advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
         if reserved_amount(db, request.employee_id, first_month, exclude_id=request.id) + Decimal(request.amount) > cap:
             raise ValueError("The monthly advance limit would be exceeded in the deduction month.")
     previous_month = request.payroll_month
