@@ -32,6 +32,7 @@ def test_source_month_real_backup_atomic_close_next_export_readonly_handoff(hist
     backup_root=tmp_path/'backups';backup_root.mkdir()
     photos=tmp_path/'photos';photos.mkdir()
     monkeypatch.setattr(b,'PHOTO_DIRECTORY',photos)
+    monkeypatch.setattr(b,'LEGACY_EVIDENCE_DIRECTORY',photos.parent/'legacy_unused')
     validate=b.validate_backup_root
     monkeypatch.setattr(b,'validate_backup_root',lambda value,require_external=True:validate(value,require_external=False))
     db,e,args=setup_source(history_context)

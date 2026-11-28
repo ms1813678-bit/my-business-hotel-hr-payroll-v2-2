@@ -30,6 +30,7 @@ def test_actual_encrypted_archive_roundtrip_and_postswap_failure_rollback(tmp_pa
     backup_root=tmp_path/'backups';backup_root.mkdir()
     photos=tmp_path/'photos';photos.mkdir()
     monkeypatch.setattr(b,'PHOTO_DIRECTORY',photos)
+    monkeypatch.setattr(b,'LEGACY_EVIDENCE_DIRECTORY',photos.parent/'legacy_unused')
     # Test disk not external. All archive crypto/dump/restore/security code real.
     original_validate=b.validate_backup_root
     monkeypatch.setattr(b,'validate_backup_root',lambda value,require_external=True:original_validate(value,require_external=False))

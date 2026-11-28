@@ -25,6 +25,7 @@ def test_nonempty_receipt_actual_archive_restore_rollback(tmp_path,monkeypatch):
     from app.restore_lock import read_restore_epoch
     root=tmp_path/'backups';root.mkdir();photos=tmp_path/'photos';photos.mkdir()
     monkeypatch.setattr(b,'PHOTO_DIRECTORY',photos)
+    monkeypatch.setattr(b,'LEGACY_EVIDENCE_DIRECTORY',photos.parent/'legacy_unused')
     validate=b.validate_backup_root
     monkeypatch.setattr(b,'validate_backup_root',lambda p,require_external=True:validate(p,require_external=False))
     with SessionLocal.begin() as db:

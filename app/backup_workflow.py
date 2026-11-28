@@ -40,6 +40,11 @@ from app.restore_lock import RESTORE_EPOCH_KEY, hold_restore_lock, open_direct_c
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PHOTO_DIRECTORY = PROJECT_ROOT / "var" / "employee_photos"
+# Original legacy leave workbooks, kept byte-exact by the legacy import screen as <sha256>.xlsx.
+# Content-addressed and immutable, so restore only adds missing files and never deletes any.
+LEGACY_EVIDENCE_DIRECTORY = PROJECT_ROOT / "var" / "legacy_leave_evidence"
+LEGACY_EVIDENCE_PREFIX = "legacy_leave_evidence/"
+_LEGACY_EVIDENCE_NAME = re.compile(r"[0-9a-f]{64}\.xlsx")
 BACKUP_SETTING_KEY = "backup_root"
 KEY_FILE_NAME = "backup_encryption_key.json"
 PRESERVED_KEY_FILE_PREFIX = "backup_encryption_key.prev-"
@@ -353,12 +358,12 @@ def _schema_revision(db: Session) -> str | None:
         return None
 
 
-def _hash_zip_photos(archive: zipfile.ZipFile) -> tuple[str, int]:
+def _hash_zip_photos(archive: zipfile.ZipFile, prefix: str = "employee_photos/") -> tuple[str, int]:
     digest = hashlib.sha256()
     count = 0
     for name in sorted(
         item for item in archive.namelist()
-        if item.startswith("employee_photos/") and not item.endswith("/")
+        if item.startswith(prefix) and not item.endswith("/")
     ):
         relative = name.split("/", 1)[1]
         digest.update(relative.encode("utf-8"))
@@ -384,7 +389,11 @@ def _validate_archive_members(archive: zipfile.ZipFile) -> None:
         mode = (member.external_attr >> 16) & 0xFFFF
         if stat.S_ISLNK(mode):
             raise ValueError("Backup archive cannot contain symbolic links.")
-        if normalized not in {"database.dump", "manifest.json"} and not normalized.startswith("employee_photos/"):
+        if normalized.startswith(LEGACY_EVIDENCE_PREFIX):
+            # Plain files only: <64 hex>.xlsx directly in the folder, no directory entries.
+            if member.is_dir() or not (len(parts) == 2 and _LEGACY_EVIDENCE_NAME.fullmatch(parts[1])):
+                raise ValueError("Backup archive contains an unexpected file.")
+        elif normalized not in {"database.dump", "manifest.json"} and not normalized.startswith("employee_photos/"):
             raise ValueError("Backup archive contains an unexpected file.")
         if normalized == "employee_photos" and not member.is_dir():
             raise ValueError("Backup photo archive path is invalid.")
@@ -429,6 +438,26 @@ def _read_manifest(archive_path: Path) -> dict:
             raise ValueError("Employee photo archive hash does not match the manifest.")
         if photo_count != photo_count_expected:
             raise ValueError("Employee photo count does not match the manifest.")
+        # Optional so older archives stay valid; once declared it must match, and legacy files
+        # present without a declaration are refused.
+        legacy_hash, legacy_count = _hash_zip_photos(archive, LEGACY_EVIDENCE_PREFIX)
+        for legacy_name in archive.namelist():
+            if legacy_name.startswith(LEGACY_EVIDENCE_PREFIX):
+                # The name is the content digest: a mismatched name could shadow a real original.
+                if hashlib.sha256(archive.read(legacy_name)).hexdigest() + ".xlsx" != legacy_name.split("/", 1)[1]:
+                    raise ValueError("Legacy leave evidence file name does not match its content.")
+        if "legacy_leave_evidence_sha256" in manifest or "legacy_leave_evidence_count" in manifest:
+            declared_hash = manifest.get("legacy_leave_evidence_sha256")
+            declared_count = manifest.get("legacy_leave_evidence_count")
+            if (not isinstance(declared_hash, str) or len(declared_hash) != 64
+                    or any(ch not in "0123456789abcdef" for ch in declared_hash.lower())):
+                raise ValueError("Backup manifest contains an invalid SHA-256 digest.")
+            if not isinstance(declared_count, int) or isinstance(declared_count, bool) or declared_count < 0:
+                raise ValueError("Backup manifest contains an invalid legacy evidence count.")
+            if legacy_hash != declared_hash or legacy_count != declared_count:
+                raise ValueError("Legacy leave evidence does not match the manifest.")
+        elif legacy_count:
+            raise ValueError("Backup archive contains undeclared legacy leave evidence.")
         return manifest
 
 
@@ -518,6 +547,7 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
             _run([pg_restore, "--list", str(dump_path)], env)
             database_hash = sha256_file(dump_path)
             photos_hash, photo_count = _hash_directory(PHOTO_DIRECTORY)
+            legacy_hash, legacy_count = _hash_directory(LEGACY_EVIDENCE_DIRECTORY)
             manifest = {
                 "format_version": 1,
                 "application": "M.Y. Business Hotel HR & Payroll System",
@@ -528,6 +558,8 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
                 "database_sha256": database_hash,
                 "employee_photos_sha256": photos_hash,
                 "employee_photo_count": photo_count,
+                "legacy_leave_evidence_sha256": legacy_hash,
+                "legacy_leave_evidence_count": legacy_count,
             }
             archive_dir = backup_root / backup_type
             archive_dir.mkdir(parents=True, exist_ok=True)
@@ -542,6 +574,12 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
                         archive.write(
                             file_path,
                             f"employee_photos/{file_path.relative_to(PHOTO_DIRECTORY).as_posix()}",
+                        )
+                if LEGACY_EVIDENCE_DIRECTORY.exists():
+                    for file_path in sorted(item for item in LEGACY_EVIDENCE_DIRECTORY.rglob("*") if item.is_file()):
+                        archive.write(
+                            file_path,
+                            LEGACY_EVIDENCE_PREFIX + file_path.relative_to(LEGACY_EVIDENCE_DIRECTORY).as_posix(),
                         )
                 archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
             with zipfile.ZipFile(temporary_archive, "r") as archive:
@@ -681,6 +719,17 @@ def _restore_archive_contents(
                     target = PHOTO_DIRECTORY / relative
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(source, target)
+
+        # Legacy evidence files are content-addressed originals: add the missing ones, keep every
+        # file already on disk, never delete.
+        legacy_path = photos_path.parent / "legacy_leave_evidence"
+        if legacy_path.is_dir():
+            for source in legacy_path.rglob("*"):
+                if source.is_file():
+                    target = LEGACY_EVIDENCE_DIRECTORY / source.relative_to(legacy_path)
+                    if not target.exists():
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(source, target)
 
         _run([sys.executable, "-m", "alembic", "upgrade", "head"], env)
         engine.dispose()

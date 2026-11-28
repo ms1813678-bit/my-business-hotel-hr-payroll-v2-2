@@ -93,6 +93,7 @@ def test_actual_return_attendance_register_close_next_export(history_context,mon
     validate=b.validate_backup_root
     monkeypatch.setattr(b,'validate_backup_root',lambda p,require_external=True:validate(p,require_external=False))
     monkeypatch.setattr(b,'PHOTO_DIRECTORY',photos)
+    monkeypatch.setattr(b,'LEGACY_EVIDENCE_DIRECTORY',photos.parent/'legacy_unused')
     db.add(SystemSetting(key='backup_root',value=str(root),updated_by='synthetic'))
     set_passphrase(db,'synthetic-only-return-cycle','synthetic');db.flush();db.commit()
     selection=dict(selection_ids=(ctx['selected'].id,),department_id=employee.department_id,month_start=date(2026,5,1),

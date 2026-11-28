@@ -34,6 +34,7 @@ def env(tmp_path, monkeypatch):
             Path(command[command.index("--file") + 1]).write_bytes(b"synthetic dump bytes" * 50)
 
     monkeypatch.setattr(bw, "PHOTO_DIRECTORY", photos)
+    monkeypatch.setattr(bw, "LEGACY_EVIDENCE_DIRECTORY", photos.parent / 'legacy_unused')
     monkeypatch.setattr(bw, "has_passphrase", lambda db: True)
     monkeypatch.setattr(bw, "load_data_key", lambda db: KEY)
     monkeypatch.setattr(bw, "export_key_file", lambda db: None)
