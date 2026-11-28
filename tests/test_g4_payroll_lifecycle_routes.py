@@ -74,3 +74,22 @@ def test_route_chain_approve_then_close_then_reopen_needs_reason(payroll_client)
                follow_redirects=False)
     assert _run_status(c, run_id) == "reopened"
     assert _actions(c) == ["payroll_run_created", "payroll_run_approved", "payroll_run_closed", "payroll_run_reopened"]
+
+
+def test_route_refuses_approval_of_a_run_whose_month_has_not_ended(payroll_client):
+    from calendar import monthrange
+    from app.open_month import today_cairo
+    c = payroll_client
+    login(c)
+    run_id = create_test_payroll_run(c)
+    today = today_cairo()
+    with c.test_session_factory.begin() as db:
+        run = db.get(PayrollRun, run_id)
+        run.period_start = today.replace(day=1)
+        run.period_end = today.replace(day=monthrange(today.year, today.month)[1])
+    tok = csrf(c.get(f"/payroll/runs/{run_id}"))
+    r = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith(f"/payroll/runs/{run_id}?error=approve_early")
+    assert _run_status(c, run_id) == "draft"
+    page = c.get(r.headers["location"])
+    assert "لا يمكن اعتماد الرواتب قبل انتهاء الشهر" in page.text

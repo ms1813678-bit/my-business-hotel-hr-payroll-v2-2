@@ -14,7 +14,7 @@ import re
 
 from app.ai_errors import LocalizedMessage, LocalizedRuntimeError, LocalizedValueError, is_authored
 from app.national_id import ERROR_MESSAGE
-from app.payroll_workflow import AbsenceLeaveConflictError
+from app.payroll_workflow import AbsenceLeaveConflictError, PayrollMonthNotEndedError
 
 # key (exact message or code) -> (ar, en, zh). None means "the key itself" in that language.
 _REASONS: dict[str, tuple] = {
@@ -80,6 +80,7 @@ _REASONS: dict[str, tuple] = {
     "Only a closed payroll run can be reopened.": ("لا يمكن إعادة فتح إلا مسير رواتب مغلق.", None, "只有已关闭的工资单才能重新打开。"),
     "A reason is required to reopen payroll.": ("يلزم ذكر سبب لإعادة فتح مسير الرواتب.", None, "重新打开工资单需要填写原因。"),
     "Only approved payroll can be closed.": ("لا يمكن إغلاق إلا مسير رواتب معتمد.", None, "只有已批准的工资单才能关闭。"),
+    "Payroll cannot be approved before the month has ended. Approval opens on the 1st of the next month.": ("لا يمكن اعتماد الرواتب قبل انتهاء الشهر. يبدأ الاعتماد من اليوم الأول من الشهر التالي.", None, "月份结束前不能批准工资。下月1日起可批准。"),
     "Only a draft or reopened payroll run can be approved.": ("لا يمكن اعتماد إلا مسير رواتب في حالة مسودة أو أُعيد فتحه.", None, "只有草稿或已重新打开的工资单才能批准。"),
     "Attendance approval is required before payroll approval.": ("يلزم اعتماد الحضور قبل اعتماد مسير الرواتب.", None, "批准工资单之前须先批准考勤。"),
     "A payroll run without employee items cannot be approved.": ("لا يمكن اعتماد مسير رواتب بلا بنود موظفين.", None, "没有员工明细的工资单不能批准。"),
@@ -200,7 +201,7 @@ def known_reason(exc: BaseException, language: str) -> str | None:
                 or not is_authored(exc.args[0], language) or str(exc) != exc.args[0]):
             return None
         return exc.args[0]
-    if type(exc) not in (ValueError, RuntimeError, AbsenceLeaveConflictError) or len(exc.args) != 1 or type(exc.args[0]) is not str:
+    if type(exc) not in (ValueError, RuntimeError, AbsenceLeaveConflictError, PayrollMonthNotEndedError) or len(exc.args) != 1 or type(exc.args[0]) is not str:
         return None
     if len(exc.args[0]) > _MAX_TEXT:
         return None

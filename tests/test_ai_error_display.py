@@ -232,3 +232,16 @@ def test_malformed_manual_opening_receipt_refusal_is_localized(lang):
     assert text == 'PFX: ' + d.known_reason(ValueError(key), lang)
     assert text != 'GENERIC'
     assert d.known_reason(ValueError(key), lang) == d._pick(d._REASONS[key], key, lang)
+
+
+@pytest.mark.parametrize("lang,expected", [
+    ("ar", "لا يمكن اعتماد الرواتب قبل انتهاء الشهر. يبدأ الاعتماد من اليوم الأول من الشهر التالي."),
+    ("en", "Payroll cannot be approved before the month has ended. Approval opens on the 1st of the next month."),
+    ("zh", "月份结束前不能批准工资。下月1日起可批准。"),
+])
+def test_month_end_approval_refusal_is_shown_in_each_language_on_the_ai_path(lang, expected):
+    from app.payroll_workflow import PayrollMonthNotEndedError
+    exc = PayrollMonthNotEndedError(
+        "Payroll cannot be approved before the month has ended. Approval opens on the 1st of the next month.")
+    assert d.known_reason(exc, lang) == expected
+    assert expected in d.safe_failure_message(exc, "PFX", "GENERIC", lang)

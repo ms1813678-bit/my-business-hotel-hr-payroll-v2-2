@@ -54,6 +54,9 @@ from app.staff_actions_workflow import (
     record_employee_acknowledgement,
 )
 
+import pytest
+pytestmark = pytest.mark.usefixtures("after_month_end")
+
 
 class _FixedToday(date):
     @classmethod

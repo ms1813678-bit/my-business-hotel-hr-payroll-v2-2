@@ -141,3 +141,11 @@ def require_migrated_database():
             )
         if "immutable" not in str(probe_error):
             raise probe_error
+
+
+@pytest.fixture
+def after_month_end(monkeypatch):
+    """Pin the payroll approval clock far after any synthetic test month (the month-end approval rule)."""
+    import datetime as _dt
+    import app.payroll_workflow as _pw
+    monkeypatch.setattr(_pw, "_approval_today", lambda: _dt.date(2099, 1, 10))

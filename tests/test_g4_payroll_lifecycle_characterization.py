@@ -23,6 +23,8 @@ from app.models import (EmployeeServicePeriod, AttendanceMonth, AuditLog, Depart
 import app.payroll_workflow as pw
 import app.staff_actions_workflow as sa
 
+pytestmark = pytest.mark.usefixtures("after_month_end")
+
 
 @pytest.fixture
 def db():
@@ -287,3 +289,59 @@ def test_hand_month_with_paid_advance_reward_sanction_close_and_reopen(db, monke
 if __name__ == "__main__":
     import sys
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def test_approval_refused_until_the_month_has_ended_and_allowed_from_the_first(db):
+    run, _ = make_run(db)
+    with pytest.raises(pw.PayrollMonthNotEndedError, match="before the month has ended"):
+        pw.approve_payroll_run(db, run, "hr", today=date(2026, 11, 30))
+    with pytest.raises(pw.PayrollMonthNotEndedError):
+        pw.approve_payroll_run(db, run, "hr", today=date(2026, 11, 1))
+    assert run.status == "draft"
+    pw.approve_payroll_run(db, run, "hr", today=date(2026, 12, 1))
+    assert run.status == "approved"
+
+
+def test_late_approval_after_the_planned_pay_date_is_allowed_and_marked_in_the_audit(db):
+    run, _ = make_run(db)
+    pw.approve_payroll_run(db, run, "hr", today=date(2026, 12, 20))
+    assert run.status == "approved"
+    reasons = [a.reason for a in db.scalars(select(AuditLog).where(AuditLog.action == "payroll_run_approved"))]
+    assert any("Late approval" in (r or "") for r in reasons)
+
+
+def test_approval_on_the_fifth_is_not_marked_late(db):
+    run, _ = make_run(db)
+    pw.approve_payroll_run(db, run, "hr", today=date(2026, 12, 5))
+    reasons = [a.reason for a in db.scalars(select(AuditLog).where(AuditLog.action == "payroll_run_approved"))]
+    assert reasons and not any("Late approval" in (r or "") for r in reasons)
+
+
+class _FakeNow:
+    """datetime stand-in for app.open_month: now(tz) is a fixed UTC instant converted to tz."""
+    instant_utc = None
+
+    @classmethod
+    def now(cls, tz=None):
+        from datetime import timezone
+        return cls.instant_utc.replace(tzinfo=timezone.utc).astimezone(tz)
+
+
+def test_cairo_calendar_decides_the_month_end_not_utc(db, monkeypatch):
+    from datetime import datetime as real_datetime
+    import app.open_month as om
+    monkeypatch.setattr(om, "datetime", _FakeNow)
+    # the module-wide fixture pins the approval clock; use the real Cairo clock here
+    monkeypatch.setattr(pw, "_approval_today", lambda: om.today_cairo())
+    run, _ = make_run(db)
+    # 23:30 UTC on 30 Nov is already 01:30 on 1 Dec in Cairo: allowed.
+    _FakeNow.instant_utc = real_datetime(2026, 11, 30, 23, 30)
+    pw.approve_payroll_run(db, run, "hr")
+    assert run.status == "approved"
+    run2 = PayrollRun(period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+                      pay_date=date(2027, 1, 5), status="draft", created_by="hr")
+    db.add(run2); db.flush()
+    # 21:30 UTC on 31 Dec is 23:30 on 31 Dec in Cairo: refused.
+    _FakeNow.instant_utc = real_datetime(2026, 12, 31, 21, 30)
+    with pytest.raises(pw.PayrollMonthNotEndedError):
+        pw.approve_payroll_run(db, run2, "hr")

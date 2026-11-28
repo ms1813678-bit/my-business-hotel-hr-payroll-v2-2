@@ -11,6 +11,9 @@ from sqlalchemy import select
 
 from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F401
 
+import pytest
+pytestmark = pytest.mark.usefixtures("after_month_end")
+
 
 def _seed_month(c, ms, me, advance=None, reward=None):
     from app.models import (AdvanceInstallment, AdvanceRequest, AttendanceImportBatch,

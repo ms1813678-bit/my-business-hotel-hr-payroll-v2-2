@@ -13,6 +13,8 @@ from sqlalchemy.exc import IntegrityError
 from tests.test_g4_payroll_real_pg_chain import _run, _seed_month, _step
 from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F401
 
+pytestmark = pytest.mark.usefixtures("after_month_end")
+
 
 def _chain(c):
     _seed_month(c, date(2026, 11, 1), date(2026, 11, 30), advance="7000.00")

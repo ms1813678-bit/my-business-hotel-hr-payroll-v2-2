@@ -138,6 +138,7 @@ from app.backup_crypto import (
 from app.backup_workflow import create_backup, export_key_file, get_backup_root, restore_backup, save_backup_root
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
+    PayrollMonthNotEndedError,
     absence_leave_conflicts,
     add_payroll_payment,
     correct_payroll_payment,
@@ -2946,6 +2947,8 @@ def approve_payroll_run_route(
             if run is None:
                 return RedirectResponse("/payroll?error=run", status_code=303)
             approve_payroll_run(db, run, admin.username)
+    except PayrollMonthNotEndedError:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=approve_early", status_code=303)
     except AbsenceLeaveConflictError:
         return RedirectResponse(
             f"/payroll/runs/{run_id}?error=absence_leave_conflict", status_code=303

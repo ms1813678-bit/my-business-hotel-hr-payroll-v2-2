@@ -760,9 +760,23 @@ def _move_left_out_installments(db: Session, run: PayrollRun, target, actor: str
     return moved
 
 
-def approve_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
+def _approval_today() -> date:
+    from app.open_month import today_cairo
+    return today_cairo()
+
+
+class PayrollMonthNotEndedError(ValueError):
+    """Payroll cannot be approved before its month has fully ended."""
+
+
+def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
         raise ValueError("Only a draft or reopened payroll run can be approved.")
+    today = today or _approval_today()
+    if today <= run.period_end:
+        raise PayrollMonthNotEndedError(
+            "Payroll cannot be approved before the month has ended. Approval opens on the 1st of the next month."
+        )
     attendance_month = db.scalar(
         select(AttendanceMonth).where(
             AttendanceMonth.period_start == run.period_start,
@@ -811,7 +825,8 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
     _audit(
         db, actor=actor, action="payroll_run_approved", entity_type="payroll_run",
         entity_id=str(run.id), old_value=old, new_value="approved",
-        reason="HR administrator approved payroll after review.",
+        reason="HR administrator approved payroll after review."
+        + (" Late approval: after the planned pay date." if today > run.pay_date else ""),
     )
 
 
