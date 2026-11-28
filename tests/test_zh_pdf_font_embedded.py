@@ -46,7 +46,8 @@ def test_zh_payslip_embeds_the_chinese_font(monthly):
     pdf = build_payslip_pdf(run, item, payment_totals(db, item), datetime.now(timezone.utc), language="zh")
     _assert_embedded_cjk(pdf)
     _assert_digits_and_latin_not_blanked(pdf)
-    assert any(b"DejaVu" in n  for n in _fonts(pdf))  # digits and Latin use the other font
+    # digits and Latin use the other font: the first system font found (Arial or Tahoma on Windows, DejaVu or Liberation on Linux)
+    assert any(re.search(rb"DejaVu|Arial|Tahoma|Liberation", n) for n in _fonts(pdf))
 
 
 def test_ar_payslip_does_not_pull_in_the_chinese_font(monthly):
