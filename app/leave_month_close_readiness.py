@@ -42,7 +42,7 @@ def prepare_month_close_readiness(db,*,year,month,employee_selections,**identity
     for p in periods:byemployee.setdefault(p.employee_id,[]).append(p)
     ids={p.employee_id for p in periods if p.start_date<=last and (p.end_date is None or p.end_date>=first)}
     ids.update(db.scalars(select(LeaveRegisterEntry.employee_id).where(LeaveRegisterEntry.work_date>=first,LeaveRegisterEntry.work_date<=last)))
-    ids.update(e.id for e in employees if not byemployee.get(e.id) and e.hire_date<=last)
+    ids.update(e.id for e in employees if not byemployee.get(e.id) and e.hire_date<=last and e.status!="incomplete")
     if len(ids)>300:raise ValueError('Global monthly employee scope exceeds preparation bound.')
     if set(employee_selections)-ids:raise ValueError('Selection outside relevant month scope.')
     rows=[]

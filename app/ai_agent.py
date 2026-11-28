@@ -214,7 +214,7 @@ def _decimal(value: Any, field: str) -> Decimal:
 
 
 def _plan_context(db) -> dict[str, Any]:
-    employees = db.scalars(select(Employee).order_by(Employee.code)).all()
+    employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
     departments = db.scalars(select(Department).where(Department.active.is_(True)).order_by(Department.name)).all()
     leave_types = db.scalars(select(LeaveType).where(LeaveType.active.is_(True)).order_by(LeaveType.id)).all()
     advances = db.scalars(select(AdvanceRequest).order_by(AdvanceRequest.id.desc()).limit(100)).all()

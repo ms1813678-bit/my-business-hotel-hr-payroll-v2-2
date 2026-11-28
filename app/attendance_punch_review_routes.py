@@ -27,7 +27,7 @@ ERRORS = {
 
 def _aliases(db):
     aliases, owners = {}, {}
-    for employee in db.scalars(select(Employee).order_by(Employee.id)).all():
+    for employee in db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.id)).all():
         for value in (employee.code, employee.fingerprint_id, employee.full_name):
             if not value:
                 continue

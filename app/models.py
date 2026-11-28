@@ -301,6 +301,24 @@ class SyncReturnedSession(Base):
     cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SyncIncompleteEmployee(Base):
+    """An employee created on a device and not yet completed by the administrator on main (stage 4c, migration 0089).
+    The row is the alert: open while completed_at is NULL."""
+
+    __tablename__ = "sync_incomplete_employees"
+    __table_args__ = (
+        UniqueConstraint("employee_uid", name="uq_sync_incomplete_employees_uid"),
+        CheckConstraint("(completed_at IS NULL) = (completed_by IS NULL)", name="ck_sync_incomplete_employees_done"),
+        Index("ix_sync_incomplete_employees_open", "completed_at"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    employee_uid: Mapped[str] = mapped_column(String(36), nullable=False)
+    device_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_by: Mapped[str | None] = mapped_column(String(80))
+
+
 class SyncPairingSlot(Base):
     """Stored pairing record for one pairing slot (item 6, pairing storage).
 

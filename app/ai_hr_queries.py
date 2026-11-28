@@ -147,7 +147,7 @@ def _find_employees_bounded(db, question: str) -> tuple[list[Employee], bool]:
             raw = "MY-" + raw[2:]
         if raw.startswith("SEC") and not raw.startswith("SEC-"):
             raw = "SEC-" + raw[3:]
-        return list(db.scalars(select(Employee).where(Employee.code == raw)).all()), False
+        return list(db.scalars(select(Employee).where(Employee.code == raw, Employee.status != "incomplete")).all()), False
 
     q = " ".join((question or "").split())
     match = re.search(
@@ -164,7 +164,7 @@ def _find_employees_bounded(db, question: str) -> tuple[list[Employee], bool]:
     # bounded result is deterministic; one extra row tells whether it was truncated.
     rows = list(db.scalars(
         select(Employee)
-        .where(Employee.full_name.ilike(f"%{_like_literal(tail)}%", escape=_LIKE_ESCAPE))
+        .where(Employee.full_name.ilike(f"%{_like_literal(tail)}%", escape=_LIKE_ESCAPE), Employee.status != "incomplete")
         .order_by(Employee.full_name, Employee.id)
         .limit(_NAME_MATCH_LIMIT + 1)
     ).all())
@@ -311,7 +311,7 @@ def build_employee_count_report(question: str = "") -> dict[str, Any]:
     with SessionLocal() as db:
         base = select(func.count(Employee.id))
         active = db.scalar(base.where(Employee.status == "active")) or 0
-        total = db.scalar(select(func.count(Employee.id))) or 0
+        total = db.scalar(select(func.count(Employee.id)).where(Employee.status != "incomplete")) or 0
         inactive = total - int(active)
         departments = db.scalars(
             select(Department).where(Department.active.is_(True))
@@ -326,7 +326,7 @@ def build_employee_count_report(question: str = "") -> dict[str, Any]:
             if wants_inactive:
                 dept_inactive = db.scalar(
                     select(func.count(Employee.id)).where(
-                        Employee.status != "active",
+                        Employee.status.notin_(["active", "incomplete"]),
                         Employee.department_id == department.id,
                     )
                 ) or 0

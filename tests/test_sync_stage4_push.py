@@ -198,7 +198,7 @@ def test_finance_device_is_read_only_and_the_session_is_returned_then_blocks(env
 def test_assistant_cannot_edit_employees_or_departments(env):
     d = Dev(env.asst)
     r = push(env, env.asst, [d.row("set", "employees", env.emp_uid, "position", "clerk", "boss")])
-    assert r.json()["outcome"] == "returned"
+    assert r.status_code == 422 and r.json()["reason"] == "employee_edit_not_allowed"   # 4c: refused by name, was returned
     d2 = Dev(env.adm)
     ok = push(env, env.adm, [d2.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "renamed")])
     assert ok.json()["outcome"] == "applied"
@@ -557,7 +557,7 @@ def live():
         dept = Department(name="live-" + tag)
         db.add(dept)
         db.flush()
-        emp = Employee(code="L" + tag, full_name="Live", department_id=dept.id, position="clerk",
+        emp = Employee(code="L" + tag, full_name="Live " + tag, department_id=dept.id, position="clerk",
                        hire_date=date(2024, 1, 1), basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
         db.add(emp)
         db.commit()
@@ -711,3 +711,195 @@ def test_the_body_cap_is_literally_five_mebibytes(env):
     with TestClient(app) as c:
         assert c.post("/sync/push", content=b"x" * (5 * 1024 * 1024 + 1), headers=hdr).status_code == 413
         assert c.post("/sync/push", content=b"x" * (5 * 1024 * 1024), headers=hdr).status_code != 413
+# ---- 4c: employee create from an assistant device ----------------------------------------------------------------------
+
+def emp_session(env, device, code, name="New Hire", extra=None, skip=(), status="incomplete"):
+    d, u = Dev(device), str(uuid.uuid4())
+    rows = [d.row("create", "employees", u)]
+    fields = [("code", code), ("full_name", name), ("department_uid", env.dept_uid), ("nationality", "egyptian"),
+              ("hire_date", date(2026, 5, 1)), ("status", status)] + list(extra or [])
+    for f, v in fields:
+        if f not in skip:
+            rows.append(d.row("set", "employees", u, f, None, v))
+    return d, u, rows
+
+
+def employee(env, uid):
+    with env.factory() as db:
+        return db.scalars(select(Employee).where(Employee.sync_uid == uid)).one_or_none()
+
+
+def _code_far_from_others():
+    """A code nobody else in the test database uses (committed tests may have left some)."""
+    from app.db import SessionLocal
+    from app.models import EmployeeCodeCounter
+    with SessionLocal() as db:
+        return db.scalar(select(func.max(EmployeeCodeCounter.last_number))) or 0
+
+
+def test_assistant_creates_an_incomplete_employee_with_a_free_code(env):
+    from app.models import AuditLog, EmployeeServicePeriod, SyncIncompleteEmployee
+    base = _code_far_from_others()
+    wanted = "MY-%04d" % (base + 5)
+    d, u, rows = emp_session(env, env.asst, wanted)
+    r = push(env, env.asst, rows)
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
+    e = employee(env, u)
+    assert (e.code, e.status, e.full_name, e.position, e.basic_salary, e.daily_hours) == \
+        (wanted, "incomplete", "New Hire", "-", Decimal("0"), Decimal("8"))
+    assert _main_rows(env, u) == []                          # the code was free: main has nothing to correct
+    with env.factory() as db:
+        alert = db.scalars(select(SyncIncompleteEmployee).where(SyncIncompleteEmployee.employee_uid == u)).one()
+        assert alert.device_id == env.asst and alert.completed_at is None
+        assert db.scalar(select(func.count(EmployeeServicePeriod.id)).where(EmployeeServicePeriod.employee_id == e.id)) == 0
+        assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "employee_created_from_device",
+                                                               AuditLog.entity_id == str(e.id))) == 1
+        from app.employee_codes import allocate_employee_code
+        assert int(allocate_employee_code(db)[3:]) > base + 5   # the counter moved past the kept code
+
+
+def test_taken_code_gets_the_next_number_and_main_answers_with_its_own_row(env):
+    base = _code_far_from_others()
+    taken = "MY-%04d" % (base + 10)
+    with env.factory() as db:
+        db.add(Employee(code=taken, full_name="Holder", department_id=db.scalars(select(Department.id).where(
+            Department.sync_uid == env.dept_uid)).one(), position="p", hire_date=date(2024, 1, 1),
+            basic_salary=Decimal("1"), daily_hours=Decimal("8")))
+        db.commit()
+    d, u, rows = emp_session(env, env.asst, taken)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    e = employee(env, u)
+    assert e.code == "MY-%04d" % (base + 11)
+    answer = _main_rows(env, u)
+    assert [(m.field, m.main_seq is not None) for m in answer] == [("code", True)]
+    with env.factory() as db:
+        dev_max = db.scalar(select(func.max(SyncChangeLog.main_seq)).where(SyncChangeLog.origin_device_id == env.asst))
+    assert answer[0].main_seq > dev_max
+    from app.sync_change_log import value_of
+    assert value_of(answer[0].new_value, "employees", u, "code") == e.code
+    assert value_of(answer[0].old_value, "employees", u, "code") == taken
+
+
+def test_a_non_canonical_free_code_is_written_canonically_and_answered(env):
+    base = _code_far_from_others()
+    d, u, rows = emp_session(env, env.asst, "MY-%05d" % (base + 20))
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    assert employee(env, u).code == "MY-%04d" % (base + 20)
+    assert [m.field for m in _main_rows(env, u)] == ["code"]
+
+
+@pytest.mark.parametrize("code,reason", [("E-1", "employee_code_invalid"), ("my-0001", "employee_code_invalid"),
+                                         ("MY-999999", "employee_code_too_far_ahead")])
+def test_unusable_codes_are_refused(env, code, reason):
+    d, u, rows = emp_session(env, env.asst, code)
+    r = push(env, env.asst, rows)
+    assert r.status_code == 422 and r.json()["reason"] == reason and employee(env, u) is None
+
+
+def test_employee_create_needs_the_four_fields(env):
+    for skip in ("code", "full_name", "department_uid", "hire_date"):
+        d, u, rows = emp_session(env, env.asst, "MY-%04d" % (_code_far_from_others() + 30), skip=(skip,))
+        r = push(env, env.asst, rows)
+        assert r.status_code == 422 and r.json()["reason"] == "incomplete_record", skip
+
+
+def test_only_the_assistant_device_may_create_and_only_as_incomplete_with_visible_fields(env):
+    code = "MY-%04d" % (_code_far_from_others() + 40)
+    d, u, rows = emp_session(env, env.adm, code)                       # admin devices enter employees on main
+    assert push(env, env.adm, rows).json()["reason"] == "employee_create_not_supported_yet"
+    d, u, rows = emp_session(env, env.fin, code)                       # finance is read-only
+    assert push(env, env.fin, rows).json()["reason"] == "employee_create_not_supported_yet"
+    assert employee(env, u) is None
+    d, u, rows = emp_session(env, env.asst, code, status="active")
+    r = push(env, env.asst, rows)
+    assert r.status_code == 422 and r.json()["reason"] == "employee_status_not_editable_from_device"
+    d, u, rows = emp_session(env, env.asst, code, extra=[("position", "boss")])   # a field it never sees
+    assert push(env, env.asst, rows).json()["outcome"] == "returned"
+    d, u, rows = emp_session(env, env.asst, code, extra=[("basic_salary", Decimal("9"))])
+    r = push(env, env.asst, rows)
+    assert r.status_code == 422 and r.json()["reason"] == "salary_needs_effective_date_and_reason"
+    assert employee(env, u) is None
+
+
+def test_assistant_device_cannot_edit_an_existing_employee_even_in_a_visible_field(env):
+    d = Dev(env.asst)
+    r = push(env, env.asst, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Anna")])
+    assert r.status_code == 422 and r.json()["reason"] == "employee_edit_not_allowed"
+    with env.factory() as db:   # and apply_op itself refuses, without the precheck
+        from app.sync_apply_ops import Op
+        from app.sync_apply_writer import OpRefused, apply_op
+        with pytest.raises(OpRefused) as ex:
+            apply_op(db, Op("set", "employees", env.emp_uid, "full_name", None, None, env.asst, 1))
+        assert "employee_edit_not_allowed" in str(ex.value.args)
+
+
+def test_an_incomplete_employee_is_not_counted_as_former_or_active(env):
+    from app.models import SyncIncompleteEmployee
+    base = _code_far_from_others()
+    d, u, rows = emp_session(env, env.asst, "MY-%04d" % (base + 50))
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    with env.factory() as db:
+        assert db.scalar(select(func.count(Employee.id)).where(Employee.status.notin_(["active", "incomplete"]),
+                                                               Employee.sync_uid == u)) == 0
+        assert db.scalar(select(func.count(Employee.id)).where(Employee.status == "active", Employee.sync_uid == u)) == 0
+
+
+def test_completing_an_incomplete_employee(env):
+    from app.models import AuditLog, EmployeeServicePeriod, SyncIncompleteEmployee
+    from app.sync_incomplete import IncompleteEmployeeError, complete_incomplete_employee, open_incomplete_count
+    d, u, rows = emp_session(env, env.asst, "MY-%04d" % (_code_far_from_others() + 60))
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    ok = dict(employee_uid=u, position="Waiter", basic_salary=Decimal("5000"), daily_hours=Decimal("8"), completed_by="admin")
+    with env.factory() as db:
+        before = open_incomplete_count(db)
+        assert before >= 1
+        for bad in ({"position": " "}, {"basic_salary": Decimal("0")}, {"basic_salary": 5000}, {"daily_hours": Decimal("25")},
+                    {"completed_by": ""}, {"employee_uid": str(uuid.uuid4())}):
+            with pytest.raises(IncompleteEmployeeError):
+                complete_incomplete_employee(db, **{**ok, **bad})
+        e = complete_incomplete_employee(db, **ok)
+        assert (e.status, e.position, e.basic_salary) == ("active", "Waiter", Decimal("5000"))
+        assert open_incomplete_count(db) == before - 1
+        sp = db.scalars(select(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id == e.id)).all()
+        assert [(p.start_date, p.end_date) for p in sp] == [(date(2026, 5, 1), None)]
+        assert db.scalar(select(func.count(AuditLog.id)).where(
+            AuditLog.action == "employee_completed_after_device_creation", AuditLog.entity_id == str(e.id))) == 1
+        with pytest.raises(IncompleteEmployeeError):          # second call refused
+            complete_incomplete_employee(db, **ok)
+        db.rollback()
+
+
+def test_migration_0089_table_and_unique_uid():
+    from sqlalchemy import inspect
+    from app.db import engine
+    insp = inspect(engine)
+    assert "sync_incomplete_employees" in insp.get_table_names()
+    assert any(c["column_names"] == ["employee_uid"] for c in insp.get_unique_constraints("sync_incomplete_employees"))
+
+
+def test_no_screen_path_turns_incomplete_into_active_by_hand():
+    import inspect as _i
+    from app import main
+    assert 'status = "active"' not in _i.getsource(main.edit_employee)   # the edit screen never touches status
+    src = _i.getsource(main.rehire_employee) if hasattr(main, "rehire_employee") else ""
+    assert src == "" or 'status != "archived"' in src                    # rehire needs an archived employee
+
+
+def test_completion_refused_when_the_employee_is_no_longer_incomplete(env):
+    from app.sync_incomplete import IncompleteEmployeeError, complete_incomplete_employee
+    d, u, rows = emp_session(env, env.asst, "MY-%04d" % (_code_far_from_others() + 70))
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    with env.factory() as db:
+        db.scalars(select(Employee).where(Employee.sync_uid == u)).one().status = "archived"
+        db.flush()
+        with pytest.raises(IncompleteEmployeeError):
+            complete_incomplete_employee(db, employee_uid=u, position="x", basic_salary=Decimal("1"),
+                                         daily_hours=Decimal("8"), completed_by="admin")
+        db.rollback()
+
+
+def test_dashboard_former_employee_counts_exclude_incomplete():
+    import pathlib
+    src = pathlib.Path("app/main.py").read_text()
+    assert src.count('Employee.status.notin_(["active", "incomplete"])') == 2
+    assert 'func.count(Employee.id)).where(Employee.status != "active")' not in src

@@ -19,7 +19,7 @@ def read_close_day_preview(db,*,month,**identity):
     ids={p.employee_id for p in periods if p.start_date<=last and (p.end_date is None or p.end_date>=month)}
     ids.update(db.scalars(select(LeaveRegisterEntry.employee_id).where(LeaveRegisterEntry.work_date>=month,LeaveRegisterEntry.work_date<=last)))
     employees=db.scalars(select(Employee).order_by(Employee.id)).all()
-    ids.update(e.id for e in employees if e.id not in known and e.hire_date<=last)
+    ids.update(e.id for e in employees if e.id not in known and e.hire_date<=last and e.status!="incomplete")
     if len(ids)>300:raise ValueError('Monthly scope exceeds bound.')
     rows=[]
     for e in employees:

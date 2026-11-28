@@ -22,25 +22,35 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+import re
+
+from sqlalchemy import select, text
 
 from app.sync_change_log import MARKER_FIELD, SyncLogError, field_is_syncable, value_of
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
 from app.snapshot_codec import encode_snapshot
 from app.sync_snapshot import read_uid_snapshot
-from app.models import AuditLog, Department, Employee, EmployeeChange, LeaveRecord, LeaveType, SyncChangeLog, SyncDeviceState
+from app.models import (AuditLog, Department, Employee, EmployeeChange, EmployeeCodeCounter, LeaveRecord, LeaveType,
+                        SyncChangeLog, SyncDeviceState, SyncIncompleteEmployee)
 from app.open_month import today_cairo
 
 ASSISTANT, FINANCE, ADMIN = "assistant_manager", "finance", "system_admin"
 PENDING_KEY = "sync_apply_pending"
 INCOMPLETE = "incomplete"   # 4c: status of an employee created on a device and not yet completed on main
+CREATED_KEY = "sync_apply_created_employees"   # employees this session inserted: later rows of the same session may finish them
 CORRECTIONS_KEY = "sync_apply_corrections"   # (entity, uid, field, device value, main value): main answers with its own row
 LEAVE_AUTHORSHIP_FIELDS = {"confirmed_by", "confirmed_at", "cancelled_by", "cancelled_at", "cancellation_reason"}
 STAMPED_FIELDS = {("leave_records", "created_by"), ("leave_records", "created_at")}  # main writes these, never the device
 
 SALARY_FIELDS = {("employees", "basic_salary")}
-CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records"}, FINANCE: set()}
+CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records", "employees"}, FINANCE: set()}
+# 4c (WRITER DEFAULT): all an assistant device may say about a NEW employee. It never sees position or salary.
+ASSISTANT_EMPLOYEE_FIELDS = {"code", "full_name", "department_uid", "nationality", "hire_date", "status"}
+EMPLOYEE_REQUIRED_FROM_DEVICE = {"code", "full_name", "department_id", "hire_date"}
+PLACEHOLDER_POSITION, PLACEHOLDER_SALARY, PLACEHOLDER_HOURS = "-", Decimal("0"), Decimal("8")   # never shown as real: status keeps the record out of payroll
+CODE_JUMP_LIMIT = 1000   # writer default: a device cannot push the code counter more than this ahead
+_MY_CODE = re.compile(r"^MY-([0-9]{4,9})$")
 ASSISTANT_LEAVE_FIELDS = {"employee_uid", "leave_type_uid", "start_date", "end_date", "calendar_days", "charged_days",
                           "reason", "certificate_attached", "status", "created_by", "created_at"}
 
@@ -63,14 +73,18 @@ def may_edit(role, entity, field):
     if role == ADMIN:
         return True
     if role == ASSISTANT:
-        return entity == "leave_records" and field in ASSISTANT_LEAVE_FIELDS
+        return (entity == "leave_records" and field in ASSISTANT_LEAVE_FIELDS) or \
+               (entity == "employees" and field in ASSISTANT_EMPLOYEE_FIELDS)
     return False
 
 
 def precheck(role, rows):
     """None, or {"reason", "origin_counter"} naming the first row this version cannot take. No values."""
+    new_employees = {r["uid"] for r in rows if r["op"] == "create" and r["entity"] == "employees"}
     for r in sorted(rows, key=lambda r: r["origin_counter"]):
         op, entity, field = r["op"], r["entity"], r["field"]
+        if entity == "employees" and role == ASSISTANT and op == "set" and r["uid"] not in new_employees:
+            return {"reason": "employee_edit_not_allowed", "origin_counter": r["origin_counter"]}
         if op == "delete":
             return {"reason": "delete_not_supported_yet", "origin_counter": r["origin_counter"]}
         if op == "set" and not field_is_syncable(entity, field):
@@ -78,8 +92,14 @@ def precheck(role, rows):
         if op == "set" and entity == "leave_records" and field in LEAVE_AUTHORSHIP_FIELDS:
             return {"reason": "leave_authorship_not_allowed", "origin_counter": r["origin_counter"]}
         if op == "set" and (entity, field) == ("employees", "status"):
-            return {"reason": "employee_status_not_editable_from_device", "origin_counter": r["origin_counter"]}
-        if op == "create" and entity == "employees":
+            ok = role == ASSISTANT and r["uid"] in new_employees
+            try:
+                ok = ok and value_of(r["new_value"], entity, r["uid"], field) == INCOMPLETE
+            except SyncLogError:
+                ok = False
+            if not ok:   # only the creating assistant device, only on its own new record, only "incomplete"
+                return {"reason": "employee_status_not_editable_from_device", "origin_counter": r["origin_counter"]}
+        if op == "create" and entity == "employees" and role != ASSISTANT:
             return {"reason": "employee_create_not_supported_yet", "origin_counter": r["origin_counter"]}
         if op == "set" and (entity, field) in SALARY_FIELDS:
             return {"reason": "salary_needs_effective_date_and_reason", "origin_counter": r["origin_counter"]}
@@ -142,6 +162,60 @@ def _typed(op, entity):
         raise OpRefused("value_not_decodable", op.origin_counter) from None
 
 
+def _device_role(db, device_id):
+    state = db.get(SyncDeviceState, device_id)
+    return None if state is None else state.role
+
+
+def _advance_code_counter(db, number):
+    """Make sure the next code allocated is above `number` (sequence and its mirror), in this transaction."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT setval('employee_code_number_seq', GREATEST((SELECT last_value FROM employee_code_number_seq), :n))"),
+                   {"n": number})
+        done = db.execute(text("UPDATE employee_code_counters SET last_number = GREATEST(last_number, :n) WHERE id = 1"),
+                          {"n": number}).rowcount
+    else:   # isolated unit tests only
+        done = db.execute(text("UPDATE employee_code_counters SET last_number = MAX(last_number, :n) WHERE id = 1"),
+                          {"n": number}).rowcount
+    if not done:
+        raise OpRefused("employee_code_counter_missing")
+
+
+def _insert_incomplete_employee(db, op, uid, values):
+    """4c: rule 7 (main gives the next sequential code on a duplicate) and rule 8 (the record stays incomplete and the
+    administrator is alerted). WRITER DEFAULTS: placeholders for position, salary and hours; a code more than
+    CODE_JUMP_LIMIT ahead is refused."""
+    from app.sync_rules import resolve_duplicate_code
+    wanted = values.pop("code")
+    m = _MY_CODE.match(wanted) if isinstance(wanted, str) else None
+    if m is None:
+        raise OpRefused("employee_code_invalid", op.origin_counter)
+    in_use = [c for c in db.scalars(select(Employee.code)).all() if _MY_CODE.match(c)]
+    counter = db.scalar(select(EmployeeCodeCounter.last_number).where(EmployeeCodeCounter.id == 1))
+    if counter is None:
+        raise OpRefused("employee_code_counter_missing", op.origin_counter)
+    top = max([counter] + [int(_MY_CODE.match(c).group(1)) for c in in_use])
+    if int(m.group(1)) > top + CODE_JUMP_LIMIT:
+        raise OpRefused("employee_code_too_far_ahead", op.origin_counter)
+    result = resolve_duplicate_code(wanted, in_use, counter)
+    _advance_code_counter(db, result.counter_after)
+    if values.get("status", INCOMPLETE) != INCOMPLETE:
+        raise OpRefused("employee_status_not_editable_from_device", op.origin_counter)
+    values.update(code=result.code, status=INCOMPLETE, position=PLACEHOLDER_POSITION,
+                  basic_salary=PLACEHOLDER_SALARY, daily_hours=PLACEHOLDER_HOURS)
+    obj = Employee(sync_uid=uid, **values)
+    db.add(obj)
+    db.flush()
+    db.info.setdefault(CREATED_KEY, set()).add(uid)
+    db.add(SyncIncompleteEmployee(employee_uid=uid, device_id=op.origin_device_id))
+    db.add(AuditLog(actor="sync:" + op.origin_device_id, action="employee_created_from_device", entity_type="employee",
+                    entity_id=str(obj.id), new_value=f"code={obj.code}; full_name={obj.full_name}; status={INCOMPLETE}",
+                    reason="Created on a sync device, waiting for the administrator to complete it"))
+    db.flush()
+    if result.code != wanted:   # main answers with its own row so the creating device's row is corrected
+        db.info.setdefault(CORRECTIONS_KEY, []).append(("employees", uid, "code", wanted, result.code))
+
+
 def apply_op(db, op, as_decided=False):
     """One business write. Raises OpRefused (names only) or a database error; the caller rolls back."""
     entity, uid = op.entity, op.uid
@@ -152,7 +226,7 @@ def apply_op(db, op, as_decided=False):
     if op.kind == "delete":
         raise OpRefused("delete_not_supported_yet", op.origin_counter)
     if op.kind == "create":
-        if entity == "employees":
+        if entity == "employees" and _device_role(db, op.origin_device_id) != ASSISTANT:
             raise OpRefused("employee_create_not_supported_yet", op.origin_counter)
         if _find(db, entity, uid) is not None or key in pending:
             raise OpRefused("record_already_exists", op.origin_counter)
@@ -169,7 +243,11 @@ def apply_op(db, op, as_decided=False):
         else:
             _check_type(model, column, value, op.origin_counter)
             values[column] = value
-        if _required_columns(model) <= set(values):
+        need = EMPLOYEE_REQUIRED_FROM_DEVICE if entity == "employees" else _required_columns(model)
+        if entity == "employees" and need <= set(values):
+            _insert_incomplete_employee(db, op, uid, values)
+            del pending[key]
+        elif _required_columns(model) <= set(values):
             stamp = None
             if entity == "leave_records":   # authorship is main's: the device's created_by/created_at are replaced
                 stamp = (values.get("created_by"), values.pop("created_at", None))
@@ -188,6 +266,9 @@ def apply_op(db, op, as_decided=False):
     obj = _find(db, entity, uid)
     if obj is None:
         raise OpRefused("record_not_found", op.origin_counter)
+    fresh = uid in db.info.get(CREATED_KEY, ())
+    if entity == "employees" and not fresh and _device_role(db, op.origin_device_id) == ASSISTANT:
+        raise OpRefused("employee_edit_not_allowed", op.origin_counter)
     if entity == "leave_records" and obj.status != "draft":
         raise OpRefused("leave_not_draft_on_main", op.origin_counter)
     if (entity, op.field) in STAMPED_FIELDS:   # authorship stays as main wrote it; main answers with its own row
@@ -200,7 +281,7 @@ def apply_op(db, op, as_decided=False):
         new = value
     old = getattr(obj, column)
     setattr(obj, column, new)
-    if entity == "employees" and old != new:
+    if entity == "employees" and old != new and not fresh:
         # Same history as the screen (WRITER DEFAULT): effective date is the day main applied it, the reason names the device.
         why = "Applied from sync device " + op.origin_device_id
         db.add(EmployeeChange(employee_id=obj.id, field_name=column, old_value=None if old is None else str(old),

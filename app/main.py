@@ -808,7 +808,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                 select(func.count(Employee.id)).where(Employee.status == "active")
             ) or 0,
             "former_employees": db.scalar(
-                select(func.count(Employee.id)).where(Employee.status != "active")
+                select(func.count(Employee.id)).where(Employee.status.notin_(["active", "incomplete"]))
             ) or 0,
             "attendance_review": db.scalar(
                 select(func.count(AttendanceDailyRecord.id)).where(
@@ -1048,7 +1048,7 @@ def ai_ask(
             context = {
                 "metrics": {
                     "active_employees": db.scalar(select(func.count(Employee.id)).where(Employee.status == "active")) or 0,
-                    "former_employees": db.scalar(select(func.count(Employee.id)).where(Employee.status != "active")) or 0,
+                    "former_employees": db.scalar(select(func.count(Employee.id)).where(Employee.status.notin_(["active", "incomplete"]))) or 0,
                     "attendance_review": db.scalar(select(func.count(AttendanceDailyRecord.id)).where(
                         AttendanceDailyRecord.status.in_(["needs_review", "ready_for_review"])
                     )) or 0,
@@ -1314,7 +1314,7 @@ def _security_roster_aliases(db):
 
 
 def _attendance_employee_aliases(db):
-    employees = db.scalars(select(Employee).order_by(Employee.id)).all()
+    employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.id)).all()
     aliases = {}
     owners = {}
     for employee in employees:
@@ -1471,7 +1471,7 @@ def attendance_import_issues_page(
             .where(AttendanceImportIssue.import_batch_id == batch_id)
             .order_by(AttendanceImportIssue.source_row, AttendanceImportIssue.id)
         ).all()
-        employees = db.scalars(select(Employee).order_by(Employee.full_name, Employee.id)).all()
+        employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.full_name, Employee.id)).all()
     return templates.TemplateResponse(
         request=request,
         name="attendance_import_issues.html",
@@ -1510,7 +1510,7 @@ def attendance_import_issue_resolve(
                 .where(AttendanceImportIssue.import_batch_id == batch_id)
                 .order_by(AttendanceImportIssue.source_row, AttendanceImportIssue.id)
             ).all() if batch else []
-            employees = db.scalars(select(Employee).order_by(Employee.full_name, Employee.id)).all()
+            employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.full_name, Employee.id)).all()
         return templates.TemplateResponse(
             request=request,
             name="attendance_import_issues.html",
@@ -2148,7 +2148,7 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
             select(LeaveRecord).order_by(LeaveRecord.created_at.desc(), LeaveRecord.id.desc())
             .offset((page - 1) * page_size).limit(page_size)
         ).all()
-        all_employees = db.scalars(select(Employee).order_by(Employee.code)).all()
+        all_employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
         transactions = db.scalars(
             select(LeaveBalanceTransaction).order_by(
                 LeaveBalanceTransaction.created_at.desc(),
@@ -2331,7 +2331,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
         employees = db.scalars(
             select(Employee).where(Employee.status == "active").order_by(Employee.code)
         ).all()
-        all_employees = db.scalars(select(Employee).order_by(Employee.code)).all()
+        all_employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
         # The per-employee summary must keep covering every request, so it
         # reads light columns for all rows plus one grouped installment sum
         # instead of a sum query per request. Only the table below pages.
@@ -2568,7 +2568,7 @@ def staff_actions_page(request: Request, page: int = 1, admin: AdminAccount = De
         employees = db.scalars(
             select(Employee).where(Employee.status == "active").order_by(Employee.code)
         ).all()
-        all_employees = db.scalars(select(Employee).order_by(Employee.code)).all()
+        all_employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
         total_records = db.scalar(select(func.count()).select_from(StaffAction)) or 0
         total_pages = max(1, (total_records + page_size - 1) // page_size)
         page = min(page, total_pages)
@@ -3193,7 +3193,7 @@ def reports_page(
             selection.report_type = REPORT_TYPE_PAYROLL
         _enforce_report_scope(selection, admin)
         start, end = resolve_period(selection)
-        employees = db.scalars(select(Employee).order_by(Employee.code)).all()
+        employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
         departments = db.scalars(select(Department).order_by(Department.name)).all()
         presets = list_presets(db)
         allowed_types = _REPORT_TYPES_BY_ROLE.get(admin.role)
