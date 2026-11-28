@@ -5220,6 +5220,10 @@ app.include_router(shift_day_router(templates))
 from app.attendance_punch_review_routes import punch_review_router
 app.include_router(punch_review_router(templates))
 
+# Device sync stage 1: registered only when SYNC_ENABLED is true (default false).
+from app.sync_status_routes import register_sync_routes
+register_sync_routes(app, templates, enabled=settings.sync_enabled, role=settings.sync_device_role)
+
 from app.leave_month_review_routes import monthly_review_router
 app.include_router(monthly_review_router(templates))
 from app.leave_month_earning_routes import monthly_earning_router

@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% set active_nav='settings' %}{% block title %}حالة المزامنة{% endblock %}{% block content %}
+<h1>حالة المزامنة</h1>
+<section class="notice"><p>مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.</p>
+<p><span>دور هذا الجهاز</span>: <strong>{% if device_role == 'main' %}<span>الجهاز الرئيسي</span>{% else %}<span>جهاز ثانوي</span>{% endif %}</strong></p>
+<p><span>رقم عصر الاستعادة</span>: <span dir="ltr">{{ restore_epoch or '—' }}</span></p></section>
+{% endblock %}

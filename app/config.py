@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     leave_synthetic_transition_enabled: bool = False
     leave_synthetic_month_close_enabled: bool = False
     leave_synthetic_register_enabled: bool = False
+    # Device sync is off by default. When off, no sync route is registered and no sync hook is active.
+    # SYNC_DEVICE_ROLE says whether this install is the main device or a secondary one (used only when enabled).
+    sync_enabled: bool = False
+    sync_device_role: str = "main"
     app_host: str = "127.0.0.1"
     app_port: int = 8000
     database_url: str
@@ -47,6 +51,9 @@ class Settings(BaseSettings):
         if len(secret) < 32 or secret == "CHANGE_THIS_TO_A_LONG_RANDOM_SECRET" or secret.lower().startswith("change_me"):
             raise ValueError("SESSION_SECRET must be a unique random value of at least 32 characters.")
         self.session_secret = secret
+        self.sync_device_role = self.sync_device_role.strip().lower()
+        if self.sync_device_role not in {"main", "secondary"}:
+            raise ValueError("SYNC_DEVICE_ROLE must be main or secondary.")
         return self
 
 
