@@ -1236,19 +1236,16 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         return _L(text, language)
 
     if language == "zh":
-        from reportlab.pdfbase import pdfmetrics
-        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
-        if "STSong-Light" not in pdfmetrics.getRegisteredFontNames():
-            pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
-        font_name = "STSong-Light"
+        from app.reports import _pdf_cjk_font_name
+        font_name = _pdf_cjk_font_name()
     else:
         font_name = _pdf_font_name()
     if language == "zh":
-        from app.reports import _pdf_cell_mixed
+        from app.reports import _pdf_cell_cjk
         arabic_font = _pdf_font_name()
 
         def cell_(value):
-            return _pdf_cell_mixed(value, arabic_font)
+            return _pdf_cell_cjk(value, arabic_font)
     else:
         cell_ = _pdf_cell
     base_styles = getSampleStyleSheet()
@@ -1398,7 +1395,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
 
     generated = result.generated_at.strftime("%d/%m/%Y %H:%M") if result.generated_at else ""
     footer_text = f"M.Y. Business Hotel — {L('استُخرج في:')} {generated}"
-    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language))
+    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
 
 

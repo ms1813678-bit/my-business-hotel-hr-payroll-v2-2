@@ -332,6 +332,38 @@ def validate_workbook(data: bytes) -> list[str]:
 
 
 
+def _pdf_cjk_font_name() -> str:
+    """Chinese PDF font: the bundled TrueType font, embedded (subset) in every PDF, so the page reads the same in any viewer.
+    It has no Latin letters or digits: use _pdf_cell_cjk so those runs use the Latin-capable font."""
+    from pathlib import Path
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    font_name = "MYHotelCJK"
+    if font_name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(font_name, str(Path(__file__).parent / "static/fonts/DroidSansFallbackFull.ttf")))
+    return font_name
+
+
+_CJK_RUN = r"([\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+)"
+
+
+def _pdf_cell_cjk(value, latin_font: str) -> str:
+    """PDF cell for Chinese documents: Chinese runs in the CJK font, everything else (digits, Latin, Arabic) in latin_font."""
+    import re as _re
+    from xml.sax.saxutils import escape
+    text = "" if value is None else str(value)
+    out = []
+    for part in _re.split(_CJK_RUN, text):
+        if not part:
+            continue
+        if _re.fullmatch(_CJK_RUN, part):
+            out.append(escape(part).replace("\n", "<br/>"))
+        else:
+            out.append(f'<font name="{latin_font}">{_pdf_cell(part)}</font>')
+    return "".join(out)
+
+
 def _pdf_cell_mixed(value, arabic_font: str) -> str:
     """PDF cell for CJK documents: Arabic data runs use the Arabic font inside the CJK one."""
     import re as _re
@@ -532,16 +564,12 @@ def build_hr_pdf(
 
     arabic_font = _pdf_font_name()
     if language == "zh":
-        from reportlab.pdfbase import pdfmetrics
-        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
-        if "STSong-Light" not in pdfmetrics.getRegisteredFontNames():
-            pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
-        font_name = "STSong-Light"
+        font_name = _pdf_cjk_font_name()
     else:
         font_name = arabic_font
     if language == "zh":
         def cell(value):
-            return _pdf_cell_mixed(value, arabic_font)
+            return _pdf_cell_cjk(value, arabic_font)
     else:
         cell = _pdf_cell
     workbook = load_workbook(BytesIO(build_hr_workbook(db, start_date, end_date, employee_id=employee_id, language=language)), read_only=True, data_only=True)
