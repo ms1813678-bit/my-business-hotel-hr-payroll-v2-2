@@ -389,7 +389,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             position = str(plan.get("position") or "").strip()
             department_id = int(plan["department_id"])
             branch_id = int(plan["branch_id"]) if plan.get("branch_id") is not None else None
-            hire_date = _parse_date(plan.get("hire_date") or date.today().isoformat(), "التعيين")
+            hire_date = _parse_date(plan.get("hire_date") or today_cairo().isoformat(), "التعيين")
             basic_salary = _decimal(plan.get("basic_salary"), "الراتب")
             daily_hours = _decimal(plan.get("daily_hours") or 8, "ساعات العمل")
             if not full_name or not position or basic_salary < 0 or not (0 < daily_hours <= 24):
@@ -468,14 +468,14 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                             and _employee_value_taken(db, field, new_value, employee.id)):
                         raise ValueError(f"{field} مستخدم بالفعل.")
                     if (field == "basic_salary" and old_value != new_value and salary_change_blocked(
-                            db, _parse_date(plan.get("effective_date") or date.today().isoformat(), "السريان"))):
+                            db, _parse_date(plan.get("effective_date") or today_cairo().isoformat(), "السريان"))):
                         raise ValueError(SALARY_CHANGE_CLOSED_MONTH_MESSAGE)
                     if old_value != new_value:
                         setattr(employee, field, new_value)
                         db.add(EmployeeChange(employee_id=employee.id, field_name=field,
                             old_value=str(old_value) if old_value is not None else None,
                             new_value=str(new_value) if new_value is not None else None,
-                            effective_date=_parse_date(plan.get("effective_date") or date.today().isoformat(), "السريان"),
+                            effective_date=_parse_date(plan.get("effective_date") or today_cairo().isoformat(), "السريان"),
                             reason=reason))
             db.add(AuditLog(actor=actor, action="employee_updated_by_ai", entity_type="employee",
                 entity_id=str(employee.id), reason=reason))
@@ -491,7 +491,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             if department is None or not department.active: raise ValueError("القسم الجديد غير متاح.")
             if branch_id is not None and (branch is None or not branch.active or branch.department_id != department_id):
                 raise ValueError("الفرع الجديد غير صالح.")
-            effective = _parse_date(plan.get("effective_date") or date.today().isoformat(), "السريان")
+            effective = _parse_date(plan.get("effective_date") or today_cairo().isoformat(), "السريان")
             old_department, old_branch = employee.department_id, employee.branch_id
             employee.department_id, employee.branch_id = department_id, branch_id
             for field, old_value, new_value in (("department_id", old_department, department_id), ("branch_id", old_branch, branch_id)):
@@ -510,7 +510,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             period = db.scalar(select(EmployeeServicePeriod).where(
                 EmployeeServicePeriod.employee_id == employee.id, EmployeeServicePeriod.end_date.is_(None)))
             if period is None: raise ValueError("لا توجد فترة خدمة مفتوحة.")
-            period.end_date = date.today(); period.end_reason = reason; employee.status = "archived"
+            period.end_date = today_cairo(); period.end_reason = reason; employee.status = "archived"
             db.add(AuditLog(actor=actor, action="employee_archived_by_ai", entity_type="employee",
                 entity_id=str(employee.id), old_value="active", new_value="archived", reason=reason))
             return ExecutionResult(action, {"name": employee.full_name})
@@ -518,7 +518,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
         if action == "rehire_employee":
             employee = db.get(Employee, int(plan["employee_id"]))
             if employee is None or employee.status != "archived": raise ValueError("الموظف غير مؤرشف.")
-            new_hire = _parse_date(plan.get("hire_date") or date.today().isoformat(), "إعادة التعيين")
+            new_hire = _parse_date(plan.get("hire_date") or today_cairo().isoformat(), "إعادة التعيين")
             previous = db.scalar(select(EmployeeServicePeriod).where(
                 EmployeeServicePeriod.employee_id == employee.id).order_by(EmployeeServicePeriod.id.desc()).limit(1))
             if previous is None or previous.end_date is None or new_hire <= previous.end_date:
@@ -609,7 +609,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
         if action in {"create_advance", "approve_advance", "reject_advance", "mark_advance_paid"}:
             req = db.get(AdvanceRequest, int(plan.get("advance_id") or 0))
             if action == "create_advance":
-                request_date = _parse_date(plan.get("request_date") or date.today().isoformat(), "الطلب")
+                request_date = _parse_date(plan.get("request_date") or today_cairo().isoformat(), "الطلب")
                 req = create_advance(db, employee_id=int(plan["employee_id"]), request_date=request_date,
                                      amount=_decimal(plan["amount"], "المبلغ"), reason=reason,
                                      advance_type=str(plan.get("advance_type") or "regular"), actor=actor)
