@@ -55,7 +55,7 @@ Backup scheduling is separate from setup. Before relying on it, execute and veri
 3. Build and review attributed cross-year source/transition handling. Keep posting/current availability/year-end/grant/termination/cash disabled until their actual reviewed workflows and effects are accepted.
 4. Complete a representative historical multi-month employee/attendance/leave/payroll scenario against agreed manual calculations, including duplicates, negative debt, service interruptions, stale corrections and closed-payroll conflicts.
 5. Verify encrypted backup, fresh-machine restore and injected-failure rollback on Windows with physical backup storage and scheduled-task evidence.
-6. Execute separately authorized TLS/LAN/mobile/offline-three-device conflict recovery and local-AI latency tests. Core HR/payroll must not depend on model availability.
+6. Execute separately authorized TLS/LAN/mobile/offline-three-device conflict recovery and local-AI latency tests. Core HR/payroll must not depend on model availability. Note: the mobile part is superseded; Mo cancelled mobile access for good on 2026-11-28 20:37 (his own channel). TLS/LAN/three-device sync stay as stated.
 7. Issue final current-version operator guide and installation package only after these results are recorded. No real employee data before acceptance.
 
 ## Decisions still owned by people

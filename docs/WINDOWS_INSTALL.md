@@ -35,7 +35,7 @@ Reports are generated manually by the administrator and saved locally as Excel o
 - Press Ctrl+C to stop the application.
 - PostgreSQL must be running before starting the application.
 
-The application binds only to127.0.0.1 over HTTP. This launcher does not configure TLS, LAN/mobile access or three-device synchronization. Do not expose it publicly.
+The application binds only to127.0.0.1 over HTTP. This launcher does not configure TLS, LAN/mobile access or three-device synchronization. Do not expose it publicly. Mobile access is no longer planned: Mo cancelled it for good on 2026-11-28 20:37 (his own channel). Responsive small-screen layout stays.
 
 ## Automatic backup schedule (separate step)
 Setup does NOT schedule automatic backups. After the first installation, and after the backup folder is set inside the app (Backup & Restore page), run once in PowerShell:

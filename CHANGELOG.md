@@ -1,3 +1,13 @@
+## 2026-11-28, Docs: batch 5, mobile cancellation marked in notes, window line in the guide (record from commits and Mo's channel; CI to confirm; not acceptance)
+
+- Mo's own channel, 20:37:08: "الغي الموبايل نهائيا" (cancel mobile for good). Marked as superseded: docs/PROJECT_DECISIONS_NOTEBOOK_AR.md lines 47, 174, 175 and 191 (line 191 keeps the desktop and small-screen responsive part), docs/PROJECT_HANDOFF.md line 58, docs/WINDOWS_INSTALL.md line 38. The original wording is kept; a note is appended. docs/CENTRAL_EXECUTION_LEDGER_AR.md and .json are writer-owned and not touched: item 7 (7أ, 7ب) there is for the writer to mark.
+- App window: Mo's channel has "موافق" at 20:49:56, a reply to the 20:49:11 message (option 2): closing the app window stops the whole program (background mode later when the other PCs arrive). Confirmed in Mo's channel; not acceptance. A GitHub Windows machine run (46181789118, commit 91c10e1) shows the window opens in its own profile, stays alive, and closing it stops the program. That is a CI machine, not the hotel laptop. The run is a claim from the commit text: the reviewer did not open it, and I did not either. One line added to USER_GUIDE section 1 with that limit.
+- Notebook C1 (line 46, runs as a service, does not stop when the window closes) is marked superseded for now by the 20:49:56 decision. C3 (line 49, main device need not stay on) is left unchanged: it is about sync timing, and the conflict with window-close stopping the program, if any, is a question for Mo, not decided here.
+- Item 3a: Mo's "2" at 20:43:53 answers the 20:43:10 "decision 1 of 10" message (option 2): confirmed in Mo's channel, not acceptance.
+- Sync stage 4c: incomplete employees are hidden from AI, punch review, month-close readiness and close-day preview. Other screens were not checked.
+- Legacy import (leave screen 6) keeps the uploaded original at var/legacy_leave_evidence/<sha256>.xlsx. It may hold real staff data. Whether the backup includes this folder is not checked yet, so it is not stated in the guide.
+- Not checked by me: test runs.
+
 ## 2026-11-28, Docs: batch of pushes 21:06 to 22:07, sync stages 3 and 4, leave screens 1 to 6, app window, forms engine (record from commits and tests; CI to confirm; not acceptance)
 
 - Sync stage 3 (b8bbaab, migration 0088): device pairing and device token, JSON only, no screen, routes only when SYNC_ENABLED is true. Writer defaults, not Mo's decisions: code lifetime 10 minutes, 5 wrong tries lock the code, no token expiry (revoke instead). Open decision recorded in docs/SYNC_DESIGN.md: TLS is not decided; the token travels over plain HTTP, so test on localhost only.
