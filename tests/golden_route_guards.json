@@ -162,6 +162,9 @@
  "GET /staff-actions": [
   "require_payroll_access"
  ],
+ "GET /sync/status": [
+  "require_system_admin"
+ ],
  "POST /advances": [
   "csrf_protect",
   "require_payroll_access"
