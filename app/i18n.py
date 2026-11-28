@@ -4310,7 +4310,7 @@ EN.update({
 'ملاحظات المصدر':'Source notes','بصمات غير مرتبطة':'Unmatched punches','البصمات حسب التاريخ':'Calendar-date punches',
 'لا توجد بصمة مقروءة في هذا التاريخ':'No readable punch on this calendar date','مصدر غير مقروء، لا يعني غيابًا':'Unreadable source, not proof of absence',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'Explicit leave without a punch is not itself a discrepancy','يوم القسم غير معروف':'Unknown department day',
-'تحتاج مراجعة الوردية والاتجاه والمصدر':'Needs shift, direction and source review','ملاحظة من المصدر الأصلي':'Original source note','بصمة غير مرتبطة':'Unmatched punch',
+'مؤكد بالمقارنة مع البصمة':'Confirmed by comparison with fingerprint','تحتاج مراجعة الوردية والاتجاه والمصدر':'Needs shift, direction and source review','ملاحظة من المصدر الأصلي':'Original source note','بصمة غير مرتبطة':'Unmatched punch',
 'ارفع ملف القسم المعاد وملف البصمة الأصلي. الربط بالكود أو رقم جهاز البصمة المسجل فقط، دون تخمين بالأسماء.':'Upload the returned department workbook and original fingerprint file. Links use registered employee codes or fingerprint IDs only, not name guesses.',
 'ملف البصمة الأصلي':'Original fingerprint file','مراجعة المصدرين دون تسجيل':'Review both sources without registration'})
 ZH.update({
@@ -4320,7 +4320,7 @@ ZH.update({
 'ملاحظات المصدر':'来源备注','بصمات غير مرتبطة':'未匹配指纹','البصمات حسب التاريخ':'自然日期指纹',
 'لا توجد بصمة مقروءة في هذا التاريخ':'此自然日期没有可读指纹','مصدر غير مقروء، لا يعني غيابًا':'来源不可读，不证明缺勤',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'明确休假但无指纹本身不构成差异','يوم القسم غير معروف':'部门日期状态未知',
-'تحتاج مراجعة الوردية والاتجاه والمصدر':'需要审核班次、方向和来源','ملاحظة من المصدر الأصلي':'原始来源备注','بصمة غير مرتبطة':'未匹配指纹',
+'مؤكد بالمقارنة مع البصمة':'已与指纹比对确认','تحتاج مراجعة الوردية والاتجاه والمصدر':'需要审核班次、方向和来源','ملاحظة من المصدر الأصلي':'原始来源备注','بصمة غير مرتبطة':'未匹配指纹',
 'ارفع ملف القسم المعاد وملف البصمة الأصلي. الربط بالكود أو رقم جهاز البصمة المسجل فقط، دون تخمين بالأسماء.':'请上传回传部门工作簿及原始指纹文件。仅按已登记员工编号或指纹编号匹配，不按姓名猜测。',
 'ملف البصمة الأصلي':'原始指纹文件','مراجعة المصدرين دون تسجيل':'审核两个来源，不登记'})
 
