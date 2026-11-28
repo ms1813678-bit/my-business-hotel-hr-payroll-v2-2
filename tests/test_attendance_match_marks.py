@@ -1,0 +1,90 @@
+"""Item 3a option 2: read-time 'matches department file' mark. No writes, no hours, no payroll effect."""
+import json
+from datetime import date, datetime, UTC
+from pathlib import Path
+
+from app.attendance_match_marks import matched_day_marks, MATCHED_STATE
+
+ROOT = Path(__file__).resolve().parents[1]
+D = date(2026, 11, 3)
+
+
+class FakeDb:
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = 0
+
+    def execute(self, _stmt):
+        self.calls += 1
+        rows = self.rows
+        class R:
+            def all(self_inner):
+                return rows
+        return R()
+
+
+def prep(pid, days, sha='a' * 64, ts=1):
+    return (pid, json.dumps({'days': days}), sha, datetime(2026, 11, 20, ts, tzinfo=UTC))
+
+
+def day(emp, d, state):
+    return {'employee_id': emp, 'date': d.isoformat(), 'state': state}
+
+
+def test_matched_day_gets_mark_with_reference():
+    db = FakeDb([prep('p1', [day(1, D, MATCHED_STATE)], sha='abcdef123456' + '0' * 52)])
+    m = matched_day_marks(db, [(1, D)])
+    assert m[(1, D)]['reference'] == 'abcdef123456' and m[(1, D)]['comparison_id'] == 'p1'
+
+
+def test_other_states_get_no_mark():
+    for state in ('presence_without_calendar_punch_needs_review', 'unreadable_fingerprint_evidence_needs_review',
+                  'absence_with_calendar_punch_needs_review', 'explicit_leave_with_calendar_punch_needs_review'):
+        assert matched_day_marks(FakeDb([prep('p', [day(1, D, state)])]), [(1, D)]) == {}
+
+
+def test_newest_comparison_decides():
+    newest_unmatched = prep('new', [day(1, D, 'unreadable_fingerprint_evidence_needs_review')])
+    older_matched = prep('old', [day(1, D, MATCHED_STATE)])
+    assert matched_day_marks(FakeDb([newest_unmatched, older_matched]), [(1, D)]) == {}
+    assert matched_day_marks(FakeDb([prep('new', [day(1, D, MATCHED_STATE)]), prep('old', [day(1, D, 'x')])]), [(1, D)])[(1, D)]['comparison_id'] == 'new'
+
+
+def test_other_employee_or_date_not_marked_and_bad_rows_skipped():
+    rows = [('bad', 'not json', 'f' * 64, datetime(2026, 11, 20, tzinfo=UTC)),
+            ('bad2', json.dumps({'days': 5}), 'f' * 64, datetime(2026, 11, 20, tzinfo=UTC)),
+            prep('ok', [day(2, D, MATCHED_STATE), {'employee_id': 1, 'date': 'nope', 'state': MATCHED_STATE}, 'junk'])]
+    assert matched_day_marks(FakeDb(rows), [(1, D)]) == {}
+    assert matched_day_marks(FakeDb(rows), []) == {}
+
+
+def test_module_is_read_only():
+    src = (ROOT / 'app' / 'attendance_match_marks.py').read_text(encoding='utf-8')
+    for word in ('db.add(', 'commit', 'flush', 'delete(', 'update(', 'insert('):
+        assert word not in src
+
+
+def test_template_shows_mark_only_when_present_and_keeps_approval_form():
+    html = (ROOT / 'app' / 'templates' / 'attendance_review.html').read_text(encoding='utf-8')
+    assert html.count('{% if record.match_mark %}') == 2
+    assert 'مطابق لملف القسم' in html and 'action="/attendance/{{ record.id }}/approve"' in html
+
+
+def test_en_zh_render_is_pure_with_entries_applied():
+    from app import i18n
+    en = {"مطابق لملف القسم": "Matches department file", "مرجع المقارنة:": "Comparison reference:"}
+    zh = {"مطابق لملف القسم": "与部门文件一致", "مرجع المقارنة:": "比对编号："}
+    prev_en = {k: i18n.EN.get(k) for k in en}; prev_zh = {k: i18n.ZH.get(k) for k in zh}
+    i18n.EN.update(en); i18n.ZH.update(zh)
+    try:
+        html = '<p><span class="badge">مطابق لملف القسم</span> <span>تحتاج مراجعة الوردية والاتجاه والمصدر</span> | <span>مرجع المقارنة:</span> <bdi>abc</bdi></p>'
+        for lang, want in (("en", "Matches department file"), ("zh", "与部门文件一致")):
+            out = i18n.translate_html(html, lang)
+            assert want in out
+            body = out.split("<p>", 1)[1]
+            assert not any("\u0600" <= c <= "\u06ff" for c in body)
+    finally:
+        for k, v in prev_en.items():
+            i18n.EN.pop(k, None) if v is None else i18n.EN.__setitem__(k, v)
+        for k, v in prev_zh.items():
+            i18n.ZH.pop(k, None) if v is None else i18n.ZH.__setitem__(k, v)

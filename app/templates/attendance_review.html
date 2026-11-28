@@ -102,7 +102,7 @@
           <td data-label="تاريخ العمل">{{ record.work_date|fmt_d }}</td>
           <td data-label="دخول"><bdi>{{ (record.suggested_clock_in or "غير موجود")|fmt_dt }}</bdi></td>
           <td data-label="خروج"><bdi>{{ (record.suggested_clock_out or "غير موجود")|fmt_dt }}</bdi></td>
-          <td data-label="الحالة"><span class="badge {{ 'badge-success' if record.status == 'ready_for_review' else 'badge-warning' }}">{{ record.status|status_label }}</span></td>
+          <td data-label="الحالة"><span class="badge {{ 'badge-success' if record.status == 'ready_for_review' else 'badge-warning' }}">{{ record.status|status_label }}</span>{% if record.match_mark %} <span class="badge badge-success">مطابق لملف القسم</span>{% endif %}</td>
           <td data-label="مراجعة">
             <label class="detail-toggle" for="dt-{{ record.id }}"><input type="checkbox" id="dt-{{ record.id }}" class="row-toggle">التفاصيل والاعتماد</label>
           </td>
@@ -117,6 +117,9 @@
       {% if record.manual_clock_in or record.manual_clock_out %}
       <p><span>الإدخال اليدوي:</span> <span>دخول</span> {{ (record.manual_clock_in or "غير مسجل")|fmt_dt }} <span>—</span> <span>خروج</span> {{ (record.manual_clock_out or "غير مسجل")|fmt_dt }}</p>
       <p><span>سبب الإدخال:</span> {{ record.manual_entry_reason or "غير مسجل" }} | <span>أدخله:</span> {{ record.manual_entered_by or "غير معروف" }} | <span>وقت التسجيل:</span> {{ (record.manual_entered_at or "غير معروف")|fmt_dt }}</p>
+      {% endif %}
+      {% if record.match_mark %}
+      <p><span class="badge badge-success">مطابق لملف القسم</span> <span>تحتاج مراجعة الوردية والاتجاه والمصدر</span> | <span>مرجع المقارنة:</span> <bdi>{{ record.match_mark.reference }}</bdi></p>
       {% endif %}
       <p>الدقائق المقترحة: {{ record.worked_minutes if record.worked_minutes is not none else "غير محسوبة" }}</p>
       {% if record.review_notes and 'dst_wall_clock_duration_uncertain' in record.review_notes %}<p class="error">أحد وقتَي الحضور يقع داخل ساعة تغيير التوقيت الصيفي، لذلك لا يمكن تحديد اللحظة الفعلية؛ المدة معروضة بفرق الساعة المحلية الظاهرة وليست الزمن الفعلي المؤكد. راجع الوقتين قبل الاعتماد.</p>{% endif %}

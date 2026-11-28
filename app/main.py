@@ -1632,6 +1632,10 @@ def attendance_review_page(
                 "status": record.status, "review_notes": record.review_notes,
                 "review_notes_display": _attendance_notes_display(record.review_notes, request.state.language),
             })
+        from app.attendance_match_marks import matched_day_marks
+        _marks = matched_day_marks(db, [(r.employee_id, r.work_date) for r, _ in rows])
+        for _rec, (_r, _e) in zip(records, rows):
+            _rec["match_mark"] = _marks.get((_r.employee_id, _r.work_date))
         # Item 52: the bulk action commits every ready record with a complete
         # suggested pair — the page lists that exact set with its times so the
         # reviewer inspects precisely what will be approved, and the digest
