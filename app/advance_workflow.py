@@ -311,6 +311,14 @@ def mark_advance_paid(
     reason = (reason or "").strip()
     if retroactive_for is not None and not reason:
         raise ValueError("A reason is required when the payment month is already closed.")
+    # Mo, 28 Nov 2026 16:29 ("توصيتك", answering the numbered question): when the month's payroll run has already
+    # been prepared (a draft exists), the first installment goes into the next run, not into that draft.
+    moved_past_drafted = []
+    for _ in range(3):
+        if db.scalar(select(PayrollRun.id).where(PayrollRun.period_start == first_month).limit(1)) is None:
+            break
+        moved_past_drafted.append(first_month)
+        first_month = next_month(first_month)
     if first_month != request.payroll_month and request.advance_type == "regular":
         cap = (advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
         if reserved_amount(db, request.employee_id, first_month, exclude_id=request.id) + Decimal(request.amount) > cap:
@@ -331,7 +339,9 @@ def mark_advance_paid(
                 f"(HR's claim); first deduction month {first_month.isoformat()} "
                 f"(start delay {start_delay_months} month(s)) (request month "
                 f"{previous_month.isoformat()})"
-                + (f"; retroactive for {retroactive_for.isoformat()}: {reason}" if retroactive_for else "") + "."),
+                + (f"; retroactive for {retroactive_for.isoformat()}: {reason}" if retroactive_for else "")
+                + (f"; the payroll run of {moved_past_drafted[0].isoformat()} was already prepared, so the first "
+                   "installment goes into the next run" if moved_past_drafted else "") + "."),
     )
     from app.payroll_workflow import refresh_draft_for_month
     refresh_draft_for_month(db, first_month, actor)  # a draft of that month takes the installment in
