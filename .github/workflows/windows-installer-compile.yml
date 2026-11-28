@@ -1,0 +1,28 @@
+name: windows-installer-compile
+# Compiles installer/MYBusinessHotelHR.iss on a temporary GitHub Windows machine and records the
+# setup file sha256. Compile only: it does not run the installer (setup.ps1 asks for a database
+# password), does not touch any hotel device, and uses no secrets.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 not found on this runner" }
+          & $iscc installer\MYBusinessHotelHR.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+          Get-FileHash dist\*.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MYBusinessHotelHR-Setup
+          path: dist/*.exe
+          if-no-files-found: error

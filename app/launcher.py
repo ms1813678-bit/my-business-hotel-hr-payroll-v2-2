@@ -17,7 +17,7 @@ import time
 import urllib.request
 import webbrowser
 
-from app import launch_guard
+from app import app_window, launch_guard
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -91,9 +91,45 @@ def build_config():
     return uvicorn.Config("app.main:app", host=HOST, port=PORT, log_config=None)
 
 
-def run(*, install_root=None, cwd=None, environ=None, serve=None, open_browser=webbrowser.open,
+# Writer-recorded note (not authority): Mo's WhatsApp 28 Nov 2026 20:49:56 was relayed as agreeing that
+# closing the app window stops the program fully.
+# To keep it running in the background instead (planned for when the other PCs arrive), set False.
+CLOSE_WINDOW_STOPS_PROGRAM = True
+# A window process that ends sooner than this is a browser hand-off, not the user closing the window.
+MIN_WINDOW_SECONDS = 5.0
+
+
+def watch_window(proc, stop, *, enabled=None, min_seconds=None, clock=time.monotonic) -> bool:
+    """Wait for the window process to end, then call ``stop``. Returns True if ``stop`` was called."""
+    enabled = CLOSE_WINDOW_STOPS_PROGRAM if enabled is None else enabled
+    min_seconds = MIN_WINDOW_SECONDS if min_seconds is None else min_seconds
+    began = clock()
+    proc.wait()
+    if enabled and stop is not None and clock() - began >= min_seconds:
+        logging.getLogger(__name__).info("app window closed, stopping the program")
+        stop()
+        return True
+    return False
+
+
+def open_in_window(url: str, install_root=None, stop=None) -> None:
+    """Own app window when Edge or Chrome is installed, otherwise the default browser."""
+    proc = app_window.start_window(url, install_root=install_root)
+    if proc is None:
+        webbrowser.open(url)
+        return
+    if stop is not None:
+        threading.Thread(target=watch_window, args=(proc, stop), daemon=True).start()
+
+
+def run(*, install_root=None, cwd=None, environ=None, serve=None, open_browser=None,
         message=show_message, port_busy=port_in_use, app_answers=our_app_answers) -> int:
     """Return an exit code: 0 started and stopped normally, 2 refused, 3 failed to start."""
+    holder = {"stop": None}
+    if open_browser is None:
+        def open_browser(url, _root=install_root):
+            open_in_window(url, _root if _root is not None else launch_guard.default_install_root(),
+                           stop=holder["stop"])
     result = launch_guard.check_launch_context(install_root, cwd, environ)
     if not result.ok:
         message(result.message_ar)
@@ -108,7 +144,9 @@ def run(*, install_root=None, cwd=None, environ=None, serve=None, open_browser=w
         def serve():
             import uvicorn
 
-            uvicorn.Server(build_config()).run()
+            server = uvicorn.Server(build_config())
+            holder["stop"] = lambda: setattr(server, "should_exit", True)
+            server.run()
         setup_logging(launch_guard.default_install_root() if install_root is None else install_root)
     threading.Thread(target=_open_when_ready, args=(open_browser, app_answers),
                      kwargs={"message": message}, daemon=True).start()
