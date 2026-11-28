@@ -5231,6 +5231,9 @@ app.include_router(punch_review_router(templates))
 # Device sync stage 1: registered only when SYNC_ENABLED is true (default false).
 from app.sync_status_routes import register_sync_routes
 register_sync_routes(app, templates, enabled=settings.sync_enabled, role=settings.sync_device_role)
+# Stage 3: pairing endpoints and device credential (JSON only), same switch.
+from app.sync_pairing_routes import register_sync_pairing_routes
+register_sync_pairing_routes(app, enabled=settings.sync_enabled, main_device_id=settings.sync_device_id)
 
 from app.leave_month_review_routes import monthly_review_router
 app.include_router(monthly_review_router(templates))

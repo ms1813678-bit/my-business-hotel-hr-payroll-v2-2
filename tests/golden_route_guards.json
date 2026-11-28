@@ -162,6 +162,9 @@
  "GET /staff-actions": [
   "require_payroll_access"
  ],
+ "GET /sync/device/ping": [
+  "require_sync_device"
+ ],
  "GET /sync/status": [
   "require_system_admin"
  ],
@@ -581,5 +584,16 @@
  "POST /staff-actions/{action_id}/cancel": [
   "csrf_protect",
   "require_payroll_access"
+ ],
+ "POST /sync/devices/{device_id}/revoke": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /sync/pairing/issue": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /sync/pairing/redeem": [
+  "_raw_body"
  ]
 }

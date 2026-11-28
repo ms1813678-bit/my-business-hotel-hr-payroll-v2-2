@@ -61,6 +61,7 @@ def redeem(db, *, slot, device_id, typed, now, max_failures):
     """Returns (result, device_id | None). Caller owns the transaction."""
     row = db.get(SyncPairingSlot, slot, with_for_update=True)
     if row is None:
+        pairing.burn(typed)  # same scrypt cost as a real slot
         return pairing.WRONG, None
     record = _record_from_json(row.record_json)
     result, nxt = pairing.check_code(record, typed, now, max_failures=max_failures)
@@ -87,6 +88,8 @@ def revoke_device(db, *, device_id, revoked_by, now):
     state = db.get(SyncDeviceState, device_id, with_for_update=True)
     if state is None:
         raise SyncLogError("device does not exist")
+    if state.status == "revoked":
+        return state  # idempotent: the first revoked_by and revoked_at stay
     state.status = "revoked"
     state.revoked_by = revoked_by
     state.revoked_at = now.astimezone(timezone.utc)

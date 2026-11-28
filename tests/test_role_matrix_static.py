@@ -12,6 +12,9 @@ by_key = {f"{r['method']} {r['path']}": sorted(d for d in r["deps"] if d != "get
 
 PUBLIC = {"GET /language/{language}", "GET /health", "GET /login", "POST /login", "POST /logout",
           "GET /login/recover", "POST /login/recover"}
+# Stage 3 device API: authenticated by a device token (or, for redeem, by the one-time code), not by a session.
+# No cookie is involved, so there is nothing for CSRF to protect on these two.
+DEVICE_API = {"POST /sync/pairing/redeem", "GET /sync/device/ping"}
 ADMIN = "require_system_admin"; PAY = "require_payroll_access"; AW = "require_attendance_write"
 AR = "require_attendance_read"; LR = "require_leave_read"; ER = "require_employee_read"; ANY = "get_current_admin"
 
@@ -58,11 +61,11 @@ def test_bundles_match_owner_split():
 
 def test_every_route_authenticated_except_public_allowlist():
     unauth = {k for k, v in by_key.items() if not (set(v) & (set(BUNDLES)))}
-    assert unauth == PUBLIC
+    assert unauth == PUBLIC | DEVICE_API
 
 
 def test_every_unsafe_method_has_csrf():
-    missing = {k for k, v in by_key.items() if not k.startswith("GET ") and "csrf_protect" not in v}
+    missing = {k for k, v in by_key.items() if not k.startswith("GET ") and "csrf_protect" not in v and k not in DEVICE_API}
     assert missing == set()
 
 

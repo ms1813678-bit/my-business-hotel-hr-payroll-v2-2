@@ -129,3 +129,20 @@ These are writer defaults, set so work can continue. They are not Mo's decisions
 - Limit: bulk Core `update()`/`delete()` and raw SQL bypass the hook. None is used today on the four synced tables.
 - Limit: separate-process scripts (backup and restore, importers) that edit these tables through the ORM do not run this hook, so their edits are not journaled.
 - Device id: `SYNC_DEVICE_ID` is 1 to 64 letters, digits, dot, dash or underscore. With sync on, the main device must use `main` and a secondary device must not.
+
+## Stage 3 writer defaults (pairing endpoints and device credential)
+
+Writer defaults, not Mo decisions. JSON only, no screen. Routes exist only when `SYNC_ENABLED=true`.
+
+**OPEN TRANSPORT DECISION (TLS): the device token is a bearer token sent over plain HTTP and it never expires. Anyone on the network who sees one request can act as that device until an administrator revokes it. Test on localhost only. Decide TLS before any real LAN use.**
+
+- Migration 0088 adds `credential_hash` and `credential_issued_at` to `sync_device_states`.
+- `POST /sync/pairing/issue` (administrator, CSRF): shows a one-time code for a slot and a role. Lifetime 10 minutes, 5 wrong tries lock the code.
+- `POST /sync/pairing/redeem` (new device): slot, device id and code give a random token, shown once. Only its sha256 is stored. Every failure returns the same 403.
+- `GET /sync/device/ping` (device token): proves the credential. No data. Stage 4 routes will use the same check.
+- `POST /sync/devices/{id}/revoke` (administrator, CSRF): sets the device revoked and clears its credential.
+- No token expiry: revoking is the kill switch. A device paired before 0088 has no credential and is refused until paired again (re-pairing is still an open rule).
+- Every wrong, used, locked, expired, malformed or missing-slot redeem runs the same scrypt cost and returns the same 403, a malformed body included.
+- Issue, a successful redeem and the first revoke each write one audit row (no code, no token). Revoking twice is allowed and keeps the first `revoked_by` and `revoked_at`.
+- The id `main` is reserved for the main device's own journal and cannot be paired.
+- Known limit: anyone who can reach the port can lock a slot's code with wrong guesses. The administrator then issues a new code. No per-address throttle yet.

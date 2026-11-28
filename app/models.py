@@ -239,6 +239,9 @@ class SyncDeviceState(Base):
     last_counter_received: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     last_main_seq_sent: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     last_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Stage 3 (writer default): sha256 hex of the device token. The token itself is shown once at pairing, never stored.
+    credential_hash: Mapped[str | None] = mapped_column(String(64))
+    credential_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SyncConflict(Base):

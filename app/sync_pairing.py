@@ -123,15 +123,24 @@ def check_code(record, typed, now, *, max_failures):
     expires = _validate(record)
     now = _utc(now, "now")
     _posint(max_failures, "max_failures")
+    # One scrypt run on every path (used, locked, expired, wrong shape, wrong, right), so the time taken says nothing
+    # about why a try failed (stage 3 review, gap 1).
+    raw = normalize(typed)
+    good = len(raw) == CODE_LEN and all(ch in ALPHABET for ch in raw)
+    same = hmac.compare_digest(_hash(raw if good else ALPHABET[0] * CODE_LEN, record.salt, record.scrypt_n),
+                               record.code_hash)
     if record.used:
         return USED, record
     if record.failures >= max_failures:
         return LOCKED, record
     if now >= expires:
         return EXPIRED, record
-    raw = normalize(typed)
-    good = len(raw) == CODE_LEN and all(ch in ALPHABET for ch in raw)
-    match = good and hmac.compare_digest(_hash(raw, record.salt, record.scrypt_n), record.code_hash)
+    match = good and same
     if match:
         return OK, replace(record, used=True)
     return WRONG, replace(record, failures=record.failures + 1)
+
+
+def burn(typed, scrypt_n=2 ** 14):
+    """Run the same scrypt cost for a slot that does not exist, so a missing slot takes as long as a real one."""
+    _hash(normalize(typed) if isinstance(typed, str) and len(typed) <= 40 else "", "00" * 16, _check_n(scrypt_n))
