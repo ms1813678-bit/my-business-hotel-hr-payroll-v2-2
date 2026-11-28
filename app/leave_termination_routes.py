@@ -2,13 +2,13 @@
 """Read-only termination evidence display: no deduction, settlement or carry posting."""
 import json
 import re
-from datetime import date, timedelta
+from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
 from app.dependencies import require_system_admin
-from app.leave_termination_evidence import read_termination_evidence
+from app.leave_termination_evidence import read_termination_evidence, service_days_since_hire
 from app.models import AdminAccount, Employee, LeaveMonthEarning, LeaveOpeningSelection
 from decimal import Decimal
 
@@ -16,7 +16,7 @@ from decimal import Decimal
 ISSUE_ALERTS = {
     'register_evidence_after_final_service_end_requires_review': 'سجل بعد نهاية الخدمة يحتاج مراجعة',
     'multiple_service_periods_rehire_scope_unresolved': 'فترات خدمة متعددة (إعادة تعيين) — نطاق احتساب الاستخدام غير محسوم (س2)',
-    'six_month_boundary_not_selected': 'حد الستة أشهر لم يحدد يدويا بعد',
+    'six_month_boundary_incomplete_dates': 'حد الستة أشهر غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح',
     'annual_use_history_incomplete_not_zero': 'أيام غير معروفة في السجل — الاستخدام غير مكتمل وليس صفرا',
     'original_hire_and_first_service_start_disagree': 'تاريخ التعيين الأصلي وبداية أول فترة خدمة غير متطابقين',
     'linked_legacy_leave_evidence_unresolved_no_register_inference': 'أدلة إجازات مرتبطة غير محسومة — لا استنتاج من السجل',
@@ -33,7 +33,7 @@ def termination_router(templates):
 
     def render(request, actor, **values):
         context = dict(admin=actor, selection_id='', employee=None, evidence=None,
-            end_work_date='', under_six=None, mismatch=False, hire_date='',
+            end_work_date='', mismatch=False, hire_date='',
             service_days=0, annual_taken=None, unknown_days=0, alerts=())
         context.update(values)
         response = templates.TemplateResponse(request=request,
@@ -44,7 +44,6 @@ def termination_router(templates):
     root = '/leave/termination-evidence/{selection_id}'
     @router.get(root)
     def page(request: Request, selection_id: str, end_work_date: str | None = None,
-             under_six: str | None = None,
              admin: AdminAccount = Depends(require_system_admin)):
         try:
             if re.fullmatch('[0-9a-f]{64}', selection_id) is None:
@@ -74,34 +73,25 @@ def termination_router(templates):
                     for i, m, v in saved['current_insurance_years']}
                 age_dates = {date.fromisoformat(m): date.fromisoformat(d)
                     for m, d in saved['age_evaluation_dates']}
-                # D1 undecided: the six-month boundary is never computed by the
-                # screen. The documented manual checkbox maps to the first day no
-                # longer under six months (checked) or the final day itself.
-                if under_six == 'on':
-                    boundary = end + timedelta(days=1)
-                elif under_six == 'off':
-                    boundary = end
-                else:
-                    boundary = None
+                # The six-month classification is computed inside the evidence
+                # read from the recorded hire date and this service end; the
+                # screen never supplies or overrides it (writer default).
                 try:
                     evidence = read_termination_evidence(db, selection_id=selection_id,
                         department_id=employee.department_id, end_work_date=end,
                         current_insurance_years=insurance, age_evaluation_dates=age_dates,
-                        release_evaluated_on=date.today(), six_month_boundary=boundary,
+                        release_evaluated_on=date.today(),
                         **identity(request, admin))
                 except ValueError:
                     return render(request, admin.username, selection_id=selection_id,
-                        employee=employee, end_work_date=end.isoformat(),
-                        under_six=(under_six if under_six in ('on', 'off') else None),
-                        mismatch=True)
+                        employee=employee, end_work_date=end.isoformat(), mismatch=True)
                 alerts = [ISSUE_ALERTS[i] for i in evidence.issues if i in ISSUE_ALERTS]
                 if evidence.negative_scenario_categories:
                     alerts.append('أرصدة سيناريو سالبة تحتاج مراجعة')
                 return render(request, admin.username, selection_id=selection_id,
                     employee=employee, evidence=evidence, end_work_date=end.isoformat(),
-                    under_six=(under_six if under_six in ('on', 'off') else None),
-                    hire_date=employee.hire_date.isoformat(),
-                    service_days=(end - employee.hire_date).days,
+                    hire_date=employee.hire_date.isoformat() if type(employee.hire_date) is date else '',
+                    service_days=service_days_since_hire(employee.hire_date, end),
                     annual_taken=evidence.annual_taken_since_hire,
                     unknown_days=evidence.unknown_service_days_since_hire, alerts=alerts)
         except (ValueError, TypeError, SQLAlchemyError) as exc:

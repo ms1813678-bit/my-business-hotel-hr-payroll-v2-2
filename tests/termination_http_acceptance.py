@@ -41,19 +41,30 @@ def test_real_termination_evidence_http_readonly(prior_year, monkeypatch):
         page = client.get(url)
         assert page.status_code == 200 and employee.code in page.text
         assert 'بصمة حزمة الأدلة' not in page.text
-        # Documented manual boundary: not under six months.
-        page = client.get(url, params={'end_work_date': '2025-12-31', 'under_six': 'off'})
+        # Computed boundary: hire 2025-11-25 plus six calendar months is
+        # 2026-05-25, and the 2025-12-31 service end is before it, so the screen
+        # states under six months by itself. No manual choice is offered.
+        page = client.get(url, params={'end_work_date': '2025-12-31'})
         assert page.status_code == 200, page.text[:250]
         assert page.headers['cache-control'] == 'no-store'
         assert 'بصمة حزمة الأدلة' in page.text
-        assert 'ستة أشهر أو أكثر' in page.text
-        # No manual selection: the pending-decision badge stays.
-        pending = client.get(url, params={'end_work_date': '2025-12-31'})
-        assert 'بانتظار قرارك (س1)' in pending.text
+        assert 'أقل من ستة أشهر' in page.text
+        assert 'ستة أشهر أو أكثر' not in page.text
+        assert '2026-05-25' in page.text
+        assert 'name="under_six"' not in page.text and 'بانتظار قرارك' not in page.text
         # A final date that does not match the recorded service end is flagged.
-        mismatch = client.get(url, params={'end_work_date': '2025-12-30', 'under_six': 'off'})
+        mismatch = client.get(url, params={'end_work_date': '2025-12-30'})
         assert mismatch.status_code == 200
         assert 'تاريخ نهاية العمل لا يطابق نهاية آخر فترة خدمة مسجلة' in mismatch.text
+        assert 'أيام الخدمة منذ التعيين</td><td><bdi>' in page.text
+        # Hire date after the service end: incomplete, never a negative count.
+        with SessionLocal() as edit:
+            edit.get(type(employee), employee.id).hire_date = date(2026, 2, 1)
+            edit.commit()
+        bad = client.get(url, params={'end_work_date': '2025-12-31'})
+        assert bad.status_code == 200, bad.text[:250]
+        assert 'أيام الخدمة منذ التعيين</td><td>غير مكتمل' in bad.text
+        assert '<bdi>-' not in bad.text
         assert client.get('/leave/termination-evidence/not-hex').status_code == 400
         assert client.get(url, params={'end_work_date': '31-12-2025'}).status_code == 400
     with SessionLocal() as check:

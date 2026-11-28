@@ -2239,6 +2239,20 @@ ZH = {
 
 }
 
+# Termination evidence: computed six-month classification (writer default arithmetic)
+EN.update({
+    'يُحسب تلقائيًا: تاريخ التعيين زائد ستة أشهر ميلادية، ويُقارن بتاريخ نهاية العمل.': 'Computed automatically: the hire date plus six calendar months, compared with the service end date.',
+    'حد الستة أشهر:': 'Six-month boundary:',
+    'غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح': 'Incomplete — hire date or service end not available',
+    'حد الستة أشهر غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح': 'Six-month boundary incomplete — hire date or service end not available',
+})
+ZH.update({
+    'يُحسب تلقائيًا: تاريخ التعيين زائد ستة أشهر ميلادية، ويُقارن بتاريخ نهاية العمل.': '自动计算：入职日期加六个日历月，与服务结束日期比较。',
+    'حد الستة أشهر:': '六个月界限：',
+    'غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح': '不完整——入职日期或服务结束日期不可用',
+    'حد الستة أشهر غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح': '六个月界限不完整——入职日期或服务结束日期不可用',
+})
+
 LANGUAGES = {"ar": "العربية", "en": "English", "zh": "中文"}
 
 def _translate_value(value: str, language: str) -> str:

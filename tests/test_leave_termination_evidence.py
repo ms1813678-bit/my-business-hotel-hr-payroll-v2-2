@@ -23,7 +23,8 @@ def test_end_work_clips_accrual_and_reports_annual_days_no_deduction(history_con
     db,e,args=setup(history_context)
     r=read_termination_evidence(db,**args)
     assert r.annual_taken_since_hire==4 and r.unknown_service_days_since_hire==0
-    assert r.under_six_months is None and 'six_month_boundary_not_selected' in r.issues
+    assert r.under_six_months is True and r.six_month_boundary == date(2026, 8, 25)
+    assert 'six_month_boundary_incomplete_dates' not in r.issues
     annual=next(x for x in r.reconciliation.rows if x.code=='A')
     assert annual.earned_since_opening<Decimal('1.25')
     assert annual.released_earned_since_opening==0
@@ -69,3 +70,14 @@ def test_hire_service_mismatch_visible_and_post_end_conflict_visible(history_con
     after=read_termination_evidence(db,**args)
     assert 'register_evidence_after_final_service_end_requires_review' in after.issues
     assert before.evidence_sha256!=after.evidence_sha256
+
+
+def test_unusable_dates_leave_the_six_month_classification_incomplete(history_context):
+    db,e,args=setup(history_context)
+    # Recorded hire date after the recorded service end: no comparison is possible,
+    # so the classification is incomplete and never guessed.
+    e.hire_date=date(2026,4,1);db.flush()
+    r=read_termination_evidence(db,**args)
+    assert r.under_six_months is None and r.six_month_boundary is None
+    assert 'six_month_boundary_incomplete_dates' in r.issues
+    assert r.annual_taken_since_hire is None
