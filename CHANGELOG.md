@@ -1,3 +1,7 @@
+## 2026-11-28, Docs: batch 8, guide label for the six-month classification
+
+- USER_GUIDE section 13, termination evidence bullet: the label now reads «أقل من ستة أشهر» or «ستة أشهر فأكثر» (was «أقل من ستة أشهر أو أكثر»), as the screen and the equality rule in aad1d02 define it. No code change.
+
 ## 2026-11-28, Docs: batch 7, termination six-month classification, window packaging, decision records (record from commits, tests and Mo's channel; CI to confirm; not acceptance)
 
 - aad1d02: the termination evidence screen now computes the six-month classification from the hire date and the service end (app/leave_termination_evidence.py, six_month_boundary_date). Mo's channel, 23:17:41: the classification must come out automatically. The arithmetic is a writer default, not a Mo decision: boundary is hire date plus six calendar months, day clamped to the last day of the target month; a service end strictly before the boundary is under six months; equality counts as six months or more (not under); a missing hire date, or a hire date after the service end, shows "incomplete" and is never guessed. The screen still shows evidence only. No amount, no deduction. USER_GUIDE section 13 updated.
