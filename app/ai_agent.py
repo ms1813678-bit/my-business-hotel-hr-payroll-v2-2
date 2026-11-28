@@ -440,6 +440,9 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             if plan.get("effective_date") and _parse_date(plan["effective_date"], "السريان") > today_cairo():
                 # Same rule as the edit form: a change cannot take effect in the future.
                 raise ValueError(FUTURE_EFFECTIVE_DATE_MESSAGE)
+            if plan.get("effective_date") and _parse_date(plan["effective_date"], "السريان") < employee.hire_date:
+                # Same rule as the edit form: a change cannot take effect before the hire date.
+                raise ValueError("تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.")
             for field in fields:
                 if field in plan and plan[field] is not None:
                     new_value = plan[field]
@@ -491,6 +494,8 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             if branch_id is not None and (branch is None or not branch.active or branch.department_id != department_id):
                 raise ValueError("الفرع الجديد غير صالح.")
             effective = _parse_date(plan.get("effective_date") or today_cairo().isoformat(), "السريان")
+            if effective < employee.hire_date:
+                raise ValueError("تاريخ النقل لا يمكن أن يسبق تاريخ تعيين الموظف.")
             old_department, old_branch = employee.department_id, employee.branch_id
             employee.department_id, employee.branch_id = department_id, branch_id
             for field, old_value, new_value in (("department_id", old_department, department_id), ("branch_id", old_branch, branch_id)):

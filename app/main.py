@@ -4883,6 +4883,8 @@ def edit_employee(
         employee = db.get(Employee, employee_id)
         if employee is None:
             raise HTTPException(status_code=404, detail="الموظف غير موجود.")
+        if effective_date < employee.hire_date:
+            raise HTTPException(status_code=400, detail="تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.")
         department = db.get(Department, department_id)
         if department is None or not department.active:
             raise HTTPException(status_code=400, detail="القسم المحدد غير متاح.")
