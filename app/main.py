@@ -5041,6 +5041,9 @@ def review_employee_data_change_request(
         if decision == "apply":
             if effective_date is None:
                 raise HTTPException(status_code=400, detail="تاريخ سريان التعديل مطلوب عند الموافقة.")
+            if effective_date < employee.hire_date:
+                # Same rule as the edit form and the transfer: no effect before the hire date.
+                raise HTTPException(status_code=400, detail="تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.")
             if change_request.field_name not in EMPLOYEE_PHOTO_FIELDS:
                 raise HTTPException(status_code=400, detail="حقل التعديل غير مسموح.")
             old_value = getattr(employee, change_request.field_name)
