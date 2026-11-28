@@ -148,3 +148,43 @@ def test_ai_multi_field_edit_rolls_back_when_the_salary_block_raises_mid_loop(cl
         emp = db.get(Employee, client.emp_id)
         assert emp.position == "P" and emp.basic_salary == Decimal("5000.00")
         assert db.scalars(select(EmployeeChange)).all() == []
+
+
+def _rule_db():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    return engine, sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def test_year_boundary_december_stays_open_until_the_whole_fifth_of_january():
+    engine, factory = _rule_db()
+    with factory() as db:
+        dec = date(2031, 12, 20)
+        assert salary_change_blocked(db, dec, date(2032, 1, 5)) is False
+        assert salary_change_blocked(db, dec, date(2032, 1, 6)) is True
+        # a date in the current month of the new year is never blocked
+        assert salary_change_blocked(db, date(2032, 1, 2), date(2032, 1, 20)) is False
+    engine.dispose()
+
+
+def test_a_reopened_run_does_not_close_the_month_before_the_fifth():
+    engine, factory = _rule_db()
+    nov = date(2031, 11, 1)
+    with factory() as db:
+        db.add(PayrollRun(period_start=nov, period_end=date(2031, 11, 30), pay_date=date(2031, 11, 30),
+                          status="reopened", created_by="synthetic"))
+        db.commit()
+        assert salary_change_blocked(db, date(2031, 11, 15), date(2031, 12, 3)) is False
+        assert salary_change_blocked(db, date(2031, 11, 15), date(2031, 12, 6)) is True
+    engine.dispose()
+
+
+def test_a_closed_run_closes_the_month_before_the_fifth():
+    engine, factory = _rule_db()
+    nov = date(2031, 11, 1)
+    with factory() as db:
+        db.add(PayrollRun(period_start=nov, period_end=date(2031, 11, 30), pay_date=date(2031, 11, 30),
+                          status="closed", created_by="synthetic"))
+        db.commit()
+        assert salary_change_blocked(db, date(2031, 11, 15), date(2031, 12, 2)) is True
+    engine.dispose()
