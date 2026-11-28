@@ -214,6 +214,88 @@ class SyncChangeLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class SyncDeviceState(Base):
+    """Main-device record of one paired sync device (sync item 6, part 1).
+
+    One row per device. ``status`` is the revocation switch checked by the
+    executor at session open and again before commit. Counters are the
+    idempotency anchor: a retry never applies a counter twice.
+    """
+
+    __tablename__ = "sync_device_states"
+    __table_args__ = (
+        CheckConstraint("role IN ('system_admin', 'finance', 'assistant_manager')",
+                        name="ck_sync_device_states_role"),
+        CheckConstraint("status IN ('active', 'revoked')", name="ck_sync_device_states_status"),
+        CheckConstraint("last_counter_received >= 0 AND last_main_seq_sent >= 0",
+                        name="ck_sync_device_states_counters"),
+    )
+    device_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+    paired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[str | None] = mapped_column(String(80))
+    last_counter_received: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    last_main_seq_sent: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    last_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SyncConflict(Base):
+    """One administrator-decision conflict (rules 3 and 4). Main device only.
+
+    Both values are kept because this list exists to show them to the main
+    administrator only; this table must never be exported to a device.
+    UNIQUE(device_id, origin_counter) makes a decision applicable once.
+    """
+
+    __tablename__ = "sync_conflicts"
+    __table_args__ = (
+        UniqueConstraint("device_id", "origin_counter", name="uq_sync_conflicts_device_counter"),
+        CheckConstraint(
+            "reason IN ('same_field_changed', 'delete_against_edit', 'edit_on_deleted', 'create_on_deleted')",
+            name="ck_sync_conflicts_reason"),
+        CheckConstraint("status IN ('pending', 'accepted', 'rejected')", name="ck_sync_conflicts_status"),
+        CheckConstraint("origin_counter >= 1", name="ck_sync_conflicts_counter"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    origin_counter: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    entity: Mapped[str] = mapped_column(String(40), nullable=False)
+    uid: Mapped[str] = mapped_column(String(36), nullable=False)
+    field: Mapped[str] = mapped_column(String(80), nullable=False)
+    reason: Mapped[str] = mapped_column(String(40), nullable=False)
+    device_old_value: Mapped[str | None] = mapped_column(Text)
+    device_new_value: Mapped[str | None] = mapped_column(Text)
+    main_value: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    decided_by: Mapped[str | None] = mapped_column(String(80))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SyncReturnedSession(Base):
+    """A session returned by the planner (rule 6 as written in SYNC_DESIGN). Names only:
+    the warning JSON must never contain a field value (plan v3, E5)."""
+
+    __tablename__ = "sync_returned_sessions"
+    __table_args__ = (
+        UniqueConstraint("session_digest", name="uq_sync_returned_sessions_digest"),
+        CheckConstraint("status IN ('returned', 'cleared', 'discarded')",
+                        name="ck_sync_returned_sessions_status"),
+        CheckConstraint("row_count >= 1", name="ck_sync_returned_sessions_rows"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    session_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    warning_json: Mapped[str] = mapped_column(Text, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="returned", nullable=False)
+    cleared_by: Mapped[str | None] = mapped_column(String(80))
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AdminSession(Base):
     """Server-side record of one signed-in session so open sessions can be
     listed and individually terminated. The signed cookie carries this id;
