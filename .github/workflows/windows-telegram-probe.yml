@@ -1,0 +1,41 @@
+name: Windows Telegram alert probe (one real alert, manual trigger by file edit)
+# Sends ONE real login alert through the app's own Telegram code from a temporary GitHub
+# Windows machine. It does NOT run on normal pushes: only an edit to the single trigger file
+# below starts it (a dispatch-only workflow cannot be started from this branch).
+# Needs the repository secret TELEGRAM_BOT_TOKEN (optional: TELEGRAM_CHAT_ID). No hotel data,
+# no database content. Delete or revoke the secret after the test.
+on:
+  push:
+    branches: [ui-overhaul]
+    paths:
+      - 'verification/telegram_probe/RUN_ONCE.txt'
+permissions:
+  contents: read
+concurrency:
+  group: windows-telegram-probe
+  cancel-in-progress: false
+jobs:
+  alert:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: 'x64'
+      - name: Install the app package
+        shell: pwsh
+        run: python -m pip install -e .
+      - name: Send one alert (prints only OK or FAIL)
+        shell: pwsh
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DATABASE_URL: postgresql+psycopg://probe:probe-only-x@localhost:5432/probe
+          SESSION_SECRET: probe-only-session-secret-0123456789abcdef
+        run: |
+          python verification/telegram_probe/send_one_alert.py
+          if($LASTEXITCODE -ne 0){throw 'telegram probe failed'}
