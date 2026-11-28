@@ -27,8 +27,15 @@ def _column_for(field):
     return field
 
 
-def can_write(role, entity, field):
-    """True when a device of this role may send an edit to this field. Derived columns are never writable."""
+def can_read(role, entity, field):
+    """READ visibility only: True when this role may SEE (receive or name) this field.
+
+    This function has never granted a write right and must never be used to authorize one. It was named
+    ``can_write``; the rename changes no result and exists so a caller cannot mistake a visibility check for an
+    edit policy. Edit rights per role are undecided (SYNC_DESIGN section 8) and belong, once decided, in the
+    executor's explicit ``may_edit`` policy. Derived columns (branch_name, id, sync_uid) are never readable as
+    source fields.
+    """
     if role not in ROLES or not isinstance(entity, str) or not isinstance(field, str):
         return False
     if field == BRANCH_NAME or field in ("id", "sync_uid"):
@@ -42,11 +49,10 @@ def validate(role, entity, field):
     Do NOT use this to authorize a write. Edit rights per role are a separate rule nobody has decided;
     app/sync_apply.py takes an explicit may_edit policy for that and refuses to plan without one.
     """
-    return can_write(role, entity, field)
+    return can_read(role, entity, field)
 
 
-def can_read(role, entity, field):
-    return can_write(role, entity, field)
+# The old public name ``can_write`` is removed, not aliased: an alias would keep the misleading name importable.
 
 
 def filter_rows(rows, role, branch_name_for=None):

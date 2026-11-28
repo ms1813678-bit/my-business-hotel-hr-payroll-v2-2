@@ -29,7 +29,7 @@ from dataclasses import field as dc_field
 
 from app.sync_change_log import GENESIS_HASH, MARKER_FIELD, OPS, ChainBroken, SyncLogError, row_hash
 from app.sync_device_export import (
-    can_write as can_see_and_name,  # read visibility, used only to detect hidden fields
+    can_read as can_see_and_name,  # read visibility, used only to detect hidden fields
 )
 
 READY, RETURNED = "ready", "returned"
