@@ -598,7 +598,7 @@ async def authentication_exception_handler(request: Request, exc: HTTPException)
             fallback = "ليس لديك صلاحية تنفيذ هذا الإجراء. ارجع للرئيسية."
         else:
             heading = "الصفحة غير موجودة"
-            fallback = "الرابط غير صحيح أو الصفحة اتنقلت. ارجع للرئيسية وكمّل من هناك."
+            fallback = "الرابط غير صحيح أو الصفحة انتقلت. ارجع إلى الرئيسية وأكمل من هناك."
         return _friendly_error_page(
             request, exc.status_code, heading, detail if has_arabic_reason else fallback,
         )

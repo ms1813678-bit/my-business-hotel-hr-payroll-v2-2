@@ -16,7 +16,7 @@ from tests.test_shift_day_http import token
 from fractions import Fraction
 
 PASSWORD = 'Synthetic-Zero-Only-2026!'
-NAMES = {'ar': 'تصفير رصيد الراحة والعطلة', 'en': 'Zero weekly rest and holiday balance', 'zh': '清零每周休息和假日余额'}
+NAMES = {'ar': 'تصفير رصيد الراحة والعطلة', 'en': 'Zero Weekly-Rest and Holiday Balance', 'zh': '每周休息与法定假日余额清零'}
 
 
 @pytest.mark.parametrize('prior_year', [{}], indirect=True)

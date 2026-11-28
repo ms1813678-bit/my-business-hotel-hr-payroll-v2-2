@@ -25,7 +25,7 @@ def test_simplified_chinese_translation_sets_ltr_and_zh_cn_locale():
         "zh",
     )
     assert '<html lang="zh-CN" dir="ltr">' in rendered
-    assert "<h1>控制面板</h1>" in rendered
+    assert "<h1>仪表盘</h1>" in rendered
     assert "<p>在职员工</p>" in rendered
 
 

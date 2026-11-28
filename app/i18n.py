@@ -27,7 +27,7 @@ EN = {
 "الرئيسية": "Home",
 "العودة للرئيسية": "Back to home",
 "الصفحة غير موجودة": "Page not found",
-"الرابط غير صحيح أو الصفحة اتنقلت. ارجع للرئيسية وكمّل من هناك.": "The link is wrong or the page has moved. Go back home and continue from there.",
+"الرابط غير صحيح أو الصفحة انتقلت. ارجع إلى الرئيسية وأكمل من هناك.": "The link is wrong or the page has moved. Go back home and continue from there.",
 "غير مسموح بهذا الإجراء": "Action not allowed",
 "ليس لديك صلاحية تنفيذ هذا الإجراء. ارجع للرئيسية.": "You do not have permission to perform this action. Go back home.",
 "البيانات غير مكتملة أو غير صحيحة": "Incomplete or invalid data",
@@ -96,19 +96,19 @@ EN = {
 "مؤشرات رئيسية": "Key Metrics",
 "ملخص النظام": "System Summary",
 "الموظفون النشطون": "Active Employees",
-"إدارة الموظفين ←": "Manage Employees ←",
+"إدارة الموظفين ←": "Manage Employees →",
 "الموظفون السابقون": "Former Employees",
-"السجل الوظيفي ←": "Employment Records ←",
+"السجل الوظيفي ←": "Employment Records →",
 "حضور يحتاج مراجعة": "Attendance Awaiting Review",
-"مراجعة الحضور ←": "Review Attendance ←",
+"مراجعة الحضور ←": "Review Attendance →",
 "إجازات غير مؤكدة": "Unconfirmed Leave Requests",
-"فتح الإجازات ←": "Open Leave ←",
+"فتح الإجازات ←": "Open Leave →",
 "سلف قيد الإجراء": "Advances in Progress",
-"فتح السلف ←": "Open Advances ←",
+"فتح السلف ←": "Open Advances →",
 "جزاءات ومكافآت للمراجعة": "Sanctions & Rewards Awaiting Review",
-"فتح الإجراءات ←": "Open Actions ←",
+"فتح الإجراءات ←": "Open Actions →",
 "مسيرات رواتب مفتوحة": "Open Payroll Runs",
-"فتح الرواتب ←": "Open Payroll ←",
+"فتح الرواتب ←": "Open Payroll →",
 "المهام": "Tasks",
 "ما يحتاج متابعة": "Items Requiring Follow-up",
 "استيراد الحضور والبصمة": "Import Attendance & Fingerprint Data",
@@ -197,7 +197,7 @@ EN = {
 "نوع الرصيد": "Balance Type",
 "نوع الحركة": "Transaction Type",
 "عدد الأيام": "Number of Days",
-"تسجيل الحركة": "Record Transaction",
+"تسجيل الحركة": "Record ledger entry",
 "أرصدة الموظفين الحالية": "Current Employee Balances",
 "سجل الإجازات": "Leave History",
 "النوع": "Type",
@@ -274,7 +274,7 @@ EN = {
 "الملف غير مكتمل": "File Incomplete",
 "سبب إغلاق الشهر": "Month Closing Reason",
 "أؤكد أنني راجعت تغطية جميع الموظفين والأيام، وراجعت النواقص بين التقرير والبصمة، ولم أعتبر الخانات الفارغة غيابًا تلقائيًا.": "I confirm that I reviewed coverage for all employees and days, checked gaps between the report and fingerprint file, and did not treat blank cells as automatic absences.",
-"اعتماد الشهر نهائيًا": "Approve Month Finally",
+"اعتماد الشهر نهائيًا": "Approve Month (Final)",
 "تم اعتماد الشهر بواسطة:": "Month Approved By:",
 "الشهر في انتظار اكتمال الاستيراد وإنشاء المطابقة.": "The month is waiting for import completion and reconciliation.",
 "استيراد جدول الأمن": "Import Security Roster",
@@ -688,7 +688,7 @@ EN = {
 "كلمة السر الحالية": "Current Passphrase",
 "كلمة السر الجديدة": "New Passphrase",
 "تأكيد كلمة السر الجديدة": "Confirm New Passphrase",
-"حفظ كلمة سر التشفير": "Save Passphrase",
+"حفظ كلمة سر التشفير": "Save passphrase",
 "كلمة سر التشفير": "Backup Passphrase",
 "تنبيهات تيليجرام": "Telegram alerts",
 "تصلك تنبيهات الدخول الناجح وإيقاف الدخول المؤقت على تيليجرام مجانًا. أنشئ بوتًا من @BotFather والصق الرمز واحفظ، ثم اضغط «إنشاء رابط ربط» وافتح الرابط في تيليجرام واضغط Start، ثم اضغط «تأكيد الربط» خلال 15 دقيقة.": "Get successful-sign-in and lockout alerts on Telegram for free. Create a bot with @BotFather, paste the token and save, then press \"Create binding link\", open the link in Telegram and tap Start, then press \"Confirm binding\" within 15 minutes.",
@@ -771,7 +771,7 @@ EN = {
 "التأخير (بالدقائق)": "Lateness (minutes)",
 "الإضافي (بالساعات)": "Overtime (hours)",
 "عرض التقرير": "View Report",
-"تصدير Excel مباشر": "Export Excel Now",
+"تصدير Excel مباشر": "Export to Excel",
 "تصدير PDF": "Export PDF",
 "اختيارات جاهزة": "Saved Selections",
 "لا توجد اختيارات محفوظة بعد.": "No saved selections yet.",
@@ -949,8 +949,8 @@ EN = {
 "يومًا.": "days ago.",
 "فشلت آخر محاولة نسخ احتياطي؛ راجع صفحة النسخ الاحتياطي.": "The last backup attempt failed; check the backup page.",
 "موظفون نشطون بدون رقم بصمة:": "Active employees without a fingerprint ID:",
-"فتح النسخ الاحتياطي ←": "Open Backup ←",
-"فتح الموظفين ←": "Open Employees ←",
+"فتح النسخ الاحتياطي ←": "Open Backup →",
+"فتح الموظفين ←": "Open Employees →",
 "قسيمة مرتب": "Payslip",
 "قسيمة المرتب": "Payslip",
 "قسيمة PDF": "Payslip PDF",
@@ -1160,7 +1160,7 @@ ZH = {
 "الرئيسية": "首页",
 "العودة للرئيسية": "返回首页",
 "الصفحة غير موجودة": "页面不存在",
-"الرابط غير صحيح أو الصفحة اتنقلت. ارجع للرئيسية وكمّل من هناك.": "链接错误或页面已移动。请返回首页继续。",
+"الرابط غير صحيح أو الصفحة انتقلت. ارجع إلى الرئيسية وأكمل من هناك.": "链接错误或页面已移动。请返回首页继续。",
 "غير مسموح بهذا الإجراء": "不允许此操作",
 "ليس لديك صلاحية تنفيذ هذا الإجراء. ارجع للرئيسية.": "您没有执行此操作的权限。请返回首页。",
 "البيانات غير مكتملة أو غير صحيحة": "数据不完整或无效",
@@ -1194,17 +1194,17 @@ ZH = {
 "بعد التصحيح:": "更正后：",
 "والمتبقي": "剩余",
 "تعذر تصحيح الدفعة. تحقق من المبلغ والسبب وأن الدفعة لم تُصحح من قبل.": "无法更正付款。请检查金额和原因，并确认该付款尚未被更正。",
-"لوحة التحكم": "控制面板",
-"مساعد الذكاء الاصطناعي": "AI 助手",
+"لوحة التحكم": "仪表盘",
+"مساعد الذكاء الاصطناعي": "智能助手",
 "الموارد البشرية": "人力资源",
 "الموظفون": "员工",
 "الحضور والانصراف": "考勤",
 "الإجازات": "休假",
 "الجزاءات والمكافآت": "奖惩管理",
 "جدول الأمن": "安保排班",
-"الرواتب والمالية": "薪资与财务",
+"الرواتب والمالية": "薪酬与财务",
 "مسيرات الرواتب": "工资批次",
-"السلف": "预支工资",
+"السلف": "预支",
 "التقارير": "报表",
 "النظام": "系统",
 "النسخ الاحتياطي": "备份",
@@ -1229,19 +1229,19 @@ ZH = {
 "مؤشرات رئيسية": "关键指标",
 "ملخص النظام": "系统摘要",
 "الموظفون النشطون": "在职员工",
-"إدارة الموظفين ←": "管理员工 ←",
+"إدارة الموظفين ←": "管理员工 →",
 "الموظفون السابقون": "离职员工",
-"السجل الوظيفي ←": "员工档案 ←",
+"السجل الوظيفي ←": "员工档案 →",
 "حضور يحتاج مراجعة": "待审核考勤",
-"مراجعة الحضور ←": "审核考勤 ←",
+"مراجعة الحضور ←": "审核考勤 →",
 "إجازات غير مؤكدة": "待确认休假",
-"فتح الإجازات ←": "查看休假 ←",
+"فتح الإجازات ←": "查看休假 →",
 "سلف قيد الإجراء": "处理中预支",
-"فتح السلف ←": "查看预支 ←",
+"فتح السلف ←": "查看预支 →",
 "جزاءات ومكافآت للمراجعة": "待审核奖惩",
-"فتح الإجراءات ←": "查看操作 ←",
+"فتح الإجراءات ←": "查看操作 →",
 "مسيرات رواتب مفتوحة": "未关闭工资批次",
-"فتح الرواتب ←": "查看薪资 ←",
+"فتح الرواتب ←": "查看薪资 →",
 "المهام": "任务",
 "ما يحتاج متابعة": "需要跟进的事项",
 "استيراد الحضور والبصمة": "导入考勤与指纹记录",
@@ -1329,7 +1329,7 @@ ZH = {
 "نوع الرصيد": "余额类型",
 "نوع الحركة": "交易类型",
 "عدد الأيام": "天数",
-"تسجيل الحركة": "记录交易",
+"تسجيل الحركة": "记录台账分录",
 "أرصدة الموظفين الحالية": "员工当前余额",
 "سجل الإجازات": "休假记录",
 "النوع": "类型",
@@ -1387,7 +1387,7 @@ ZH = {
 "وقت الدخول المعتمد بعد المراجعة": "审核后的批准上班时间",
 "وقت الخروج المعتمد بعد المراجعة": "审核后的批准下班时间",
 "سبب المراجعة والاعتماد": "审核与批准原因",
-"اعتماد هذا اليوم": "批准此日期",
+"اعتماد هذا اليوم": "批准当日",
 "مراجعة واعتماد شهور الحضور": "考勤月份审核与批准",
 "مراجعة الأيام": "审核日期",
 "لا توجد شهور مستوردة": "没有已导入月份",
@@ -1408,7 +1408,7 @@ ZH = {
 "النهاية": "结束",
 "المدة": "时长",
 "راجعت ورديات هذا اليوم": "我已审核当天班次",
-"اعتماد اليوم": "批准日期",
+"اعتماد اليوم": "批准当日",
 "لن يتم حفظ تعيينات هذا اليوم.": "此日期的排班不会保存。",
 "استيراد الحضور والانصراف": "导入考勤",
 "رفع تقرير الحضور أو البصمة": "上传考勤或指纹报表",
@@ -1765,7 +1765,7 @@ ZH = {
 "خادم الذكاء المحلي يعمل، لكن النموذج المطلوب غير مثبت.": "本地 AI 服务正在运行，但尚未安装所需模型。",
 "المساعد المحلي غير متاح حاليًا. النظام الأساسي يعمل بشكل طبيعي.": "本地助手目前不可用，系统的核心功能仍可正常运行。",
 "الاتصال بالنموذج مسموح فقط على الجهاز المحلي.": "仅允许连接本机上的模型。",
-"اعتماد شهور الحضور": "考勤月份审批",
+"اعتماد شهور الحضور": "考勤月份批准",
 "المسؤول:": "管理员：",
 "مثال: study": "示例：study",
 "مثال: E:\\M.Y. Business Hotel Backups": "示例：E:\\M.Y. Business Hotel Backups",
@@ -1787,7 +1787,7 @@ ZH = {
 "كلمة السر الحالية": "当前密码",
 "كلمة السر الجديدة": "新密码",
 "تأكيد كلمة السر الجديدة": "确认新密码",
-"حفظ كلمة سر التشفير": "保存密码",
+"حفظ كلمة سر التشفير": "保存加密口令",
 "كلمة سر التشفير": "备份加密密码",
 "تنبيهات تيليجرام": "Telegram 提醒",
 "تصلك تنبيهات الدخول الناجح وإيقاف الدخول المؤقت على تيليجرام مجانًا. أنشئ بوتًا من @BotFather والصق الرمز واحفظ، ثم اضغط «إنشاء رابط ربط» وافتح الرابط في تيليجرام واضغط Start، ثم اضغط «تأكيد الربط» خلال 15 دقيقة.": "免费在 Telegram 上接收登录成功和锁定提醒。通过 @BotFather 创建机器人，粘贴令牌并保存，然后点击“创建绑定链接”，在 Telegram 中打开该链接并点按 Start，再在 15 分钟内点击“确认绑定”。",
@@ -1873,7 +1873,7 @@ ZH = {
 "التأخير (بالدقائق)": "迟到（分钟）",
 "الإضافي (بالساعات)": "加班（小时）",
 "عرض التقرير": "查看报表",
-"تصدير Excel مباشر": "直接导出 Excel",
+"تصدير Excel مباشر": "导出到 Excel",
 "تصدير PDF": "导出 PDF",
 "اختيارات جاهزة": "已保存方案",
 "لا توجد اختيارات محفوظة بعد.": "暂无已保存的方案。",
@@ -2051,8 +2051,8 @@ ZH = {
 "يومًا.": "天前。",
 "فشلت آخر محاولة نسخ احتياطي؛ راجع صفحة النسخ الاحتياطي.": "上次备份尝试失败；请查看备份页面。",
 "موظفون نشطون بدون رقم بصمة:": "没有指纹编号的在职员工：",
-"فتح النسخ الاحتياطي ←": "打开备份 ←",
-"فتح الموظفين ←": "打开员工 ←",
+"فتح النسخ الاحتياطي ←": "打开备份 →",
+"فتح الموظفين ←": "打开员工 →",
 "قسيمة مرتب": "工资单",
 "قسيمة المرتب": "工资单",
 "قسيمة PDF": "工资单 PDF",
@@ -2381,7 +2381,7 @@ EN.update({
 "تاريخ التعيين":"Hire Date","الأساسي":"Basic","البدلات والحوافز":"Allowances & Bonuses","الخصومات والجزاءات":"Deductions & Sanctions",
 "السلف المخصومة":"Deducted Advances","صافي المرتب":"Net Pay","عدد أيام العمل":"Work Days",
 "أيام الحضور":"Present Days","أيام الغياب":"Absent Days","التأخير (بالدقائق)":"Lateness (minutes)","الإضافي (بالساعات)":"Overtime (hours)",
-"عرض التقرير":"View Report","تصدير Excel مباشر":"Export Excel Now","تصدير PDF":"Export PDF",
+"عرض التقرير":"View Report","تصدير Excel مباشر":"Export to Excel","تصدير PDF":"Export PDF",
 "اختيارات جاهزة":"Saved Selections","لا توجد اختيارات محفوظة بعد.":"No saved selections yet.","اسم الاختيار…":"Selection name…","حفظ الاختيار الحالي":"Save Current Selection","حذف":"Delete","حذف هذا الاختيار؟":"Delete this selection?",
 "التقرير قراءة فقط ولا يغيّر أي بيانات داخل النظام. «عرض التقرير» يعرض النتيجة مجمعة حسب القسم مع ملخص ومقارنة بالفترة السابقة، والتصدير يطابق ما اخترته بالضبط. المقارنة مثل بمثل تفصل الموظفين المستمرين عن المنضمين والمغادرين عند تفعيلها.":"Reports are read-only and never change system data. View Report shows the result grouped by department with a summary and a comparison to the previous period; exports match your exact selection. The like-for-like comparison separates continuing employees from joiners and leavers when enabled.",
 "تعذر إنشاء التقرير. راجع التاريخين وحاول مرة أخرى.":"Could not build the report. Check the dates and try again.",
@@ -2407,7 +2407,7 @@ ZH.update({
 "تاريخ التعيين":"入职日期","الأساسي":"基本工资","البدلات والحوافز":"津贴与奖金","الخصومات والجزاءات":"扣款与罚款",
 "السلف المخصومة":"已扣预支款","صافي المرتب":"实发工资","عدد أيام العمل":"工作天数",
 "أيام الحضور":"出勤天数","أيام الغياب":"缺勤天数","التأخير (بالدقائق)":"迟到（分钟）","الإضافي (بالساعات)":"加班（小时）",
-"عرض التقرير":"查看报表","تصدير Excel مباشر":"直接导出 Excel","تصدير PDF":"导出 PDF",
+"عرض التقرير":"查看报表","تصدير Excel مباشر":"导出到 Excel","تصدير PDF":"导出 PDF",
 "اختيارات جاهزة":"已保存方案","لا توجد اختيارات محفوظة بعد.":"暂无已保存的方案。","اسم الاختيار…":"方案名称…","حفظ الاختيار الحالي":"保存当前方案","حذف":"删除","حذف هذا الاختيار؟":"删除此方案？",
 "التقرير قراءة فقط ولا يغيّر أي بيانات داخل النظام. «عرض التقرير» يعرض النتيجة مجمعة حسب القسم مع ملخص ومقارنة بالفترة السابقة، والتصدير يطابق ما اخترته بالضبط. المقارنة مثل بمثل تفصل الموظفين المستمرين عن المنضمين والمغادرين عند تفعيلها.":"报表为只读，不会修改系统内任何数据。「查看报表」按部门分组显示结果并附摘要和与上一期间的对比；导出内容与您选择的一致。启用后，同口径对比会将持续在岗员工与新入职、离职员工分开。",
 "تعذر إنشاء التقرير. راجع التاريخين وحاول مرة أخرى.":"无法生成报表，请检查日期后重试。",
@@ -2625,8 +2625,8 @@ EN.update({
 'يومًا.':'days ago.',
 'فشلت آخر محاولة نسخ احتياطي؛ راجع صفحة النسخ الاحتياطي.':'The last backup attempt failed; check the backup page.',
 'موظفون نشطون بدون رقم بصمة:':'Active employees without a fingerprint ID:',
-'فتح النسخ الاحتياطي ←':'Open Backup ←',
-'فتح الموظفين ←':'Open Employees ←',
+'فتح النسخ الاحتياطي ←':'Open Backup →',
+'فتح الموظفين ←':'Open Employees →',
 'قسيمة مرتب':'Payslip',
 'قسيمة المرتب':'Payslip',
 'قسيمة PDF':'Payslip PDF',
@@ -2784,8 +2784,8 @@ ZH.update({
 'يومًا.':'天前。',
 'فشلت آخر محاولة نسخ احتياطي؛ راجع صفحة النسخ الاحتياطي.':'上次备份尝试失败；请查看备份页面。',
 'موظفون نشطون بدون رقم بصمة:':'没有指纹编号的在职员工：',
-'فتح النسخ الاحتياطي ←':'打开备份 ←',
-'فتح الموظفين ←':'打开员工 ←',
+'فتح النسخ الاحتياطي ←':'打开备份 →',
+'فتح الموظفين ←':'打开员工 →',
 'قسيمة مرتب':'工资单',
 'قسيمة المرتب':'工资单',
 'قسيمة PDF':'工资单 PDF',
@@ -3529,7 +3529,7 @@ ZH.update({
 
 # Account roles batch: login accounts page, role labels, account actions
 EN.update({
-"حسابات الدخول": "Login accounts",
+"حسابات الدخول": "User accounts",
 "إنشاء الحسابات الشخصية وصلاحياتها. كل حساب باسم صاحبه، وكل إنشاء أو تعطيل يتسجل بسببه ووقته ومنفذه في سجل المراجعة.": "Create personal accounts and their permissions. Each account is named after its person, and every creation or deactivation is recorded with its reason, time and actor in the audit log.",
 "أكمل كل الحقول بما فيها سبب الإجراء.": "Complete all fields including the reason for the action.",
 "الصلاحية غير معروفة. الحسابات الجديدة تكون مساعد مدير أو مدير مالية فقط.": "Unknown role. New accounts can only be assistant manager or finance manager.",
@@ -3566,7 +3566,7 @@ EN.update({
 "الجلسة غير صالحة. يرجى تسجيل الدخول مرة أخرى.": "The session is invalid. Please sign in again.",
 })
 ZH.update({
-"حسابات الدخول": "登录账户",
+"حسابات الدخول": "用户账户",
 "إنشاء الحسابات الشخصية وصلاحياتها. كل حساب باسم صاحبه، وكل إنشاء أو تعطيل يتسجل بسببه ووقته ومنفذه في سجل المراجعة.": "创建个人账户及其权限。每个账户以其本人姓名命名，每次创建或停用都会在审计日志中记录原因、时间和操作人。",
 "أكمل كل الحقول بما فيها سبب الإجراء.": "请填写所有字段，包括操作原因。",
 "الصلاحية غير معروفة. الحسابات الجديدة تكون مساعد مدير أو مدير مالية فقط.": "未知角色。新账户只能是经理助理或财务经理。",
@@ -3675,7 +3675,7 @@ EN.update({
 "استعادة كلمة المرور": "Password recovery",
 "لمدير النظام فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.": "For the system administrator only: enter the username, one saved recovery code, and a new password. Each code works once.",
 "رمز الاستعادة": "Recovery code",
-"استعادة الدخول": "Recover sign-in",
+"استعادة الدخول": "Recover access",
 "العودة لتسجيل الدخول": "Back to sign-in",
 "نسيت كلمة المرور؟": "Forgot your password?",
 "تمت استعادة كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.": "Password recovered. Sign in with the new password.",
@@ -3697,7 +3697,7 @@ ZH.update({
 "استعادة كلمة المرور": "找回密码",
 "لمدير النظام فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.": "仅限系统管理员：输入用户名、一个已保存的恢复代码和新密码。每个代码只能使用一次。",
 "رمز الاستعادة": "恢复代码",
-"استعادة الدخول": "恢复登录",
+"استعادة الدخول": "恢复访问",
 "العودة لتسجيل الدخول": "返回登录",
 "نسيت كلمة المرور؟": "忘记密码？",
 "تمت استعادة كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.": "密码已恢复。请使用新密码登录。",
@@ -4127,10 +4127,10 @@ ZH.update({'بداية الفترة':'期间开始','نهاية الفترة':'�
 
 # Owner-selected overtime day-list preparation interface.
 EN.update({
-'مراجعة أيام الأوفر تايم': 'Overtime day review',
+'مراجعة أيام الأوفر تايم': 'Overtime Days Review',
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': 'Day list, then day details and separate confirmation',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': 'Preparation only. This screen does not save hours, approve or pay amounts, or change existing payroll calculations.',
-'اختار الموظف': 'Choose an employee', 'عرض الأيام': 'Show days',
+'اختار الموظف': 'Choose an employee', 'عرض الأيام': 'View days',
 'يعرض أحدث ٦٢ سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': 'Shows the selected employee\'s latest 62 attendance records. A missing record does not mean zero hours.',
 'دقائق العمل المسجلة': 'Recorded worked minutes', 'تفاصيل اليوم': 'Day details',
 'لا توجد أيام مسجلة لهذا الموظف.': 'No recorded days for this employee.',
@@ -4148,7 +4148,7 @@ ZH.update({
 'مراجعة أيام الأوفر تايم': '加班日期审核',
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': '日期列表，然后查看当日详情并单独确认',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': '此页面仅用于准备。不保存工时、不批准或支付金额，也不更改现有工资计算。',
-'اختار الموظف': '选择员工', 'عرض الأيام': '显示日期',
+'اختار الموظف': '选择员工', 'عرض الأيام': '查看天数',
 'يعرض أحدث ٦٢ سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': '显示所选员工最近的62条考勤记录。缺少记录并不代表零工时。',
 'دقائق العمل المسجلة': '已记录的工作分钟数', 'تفاصيل اليوم': '当日详情',
 'لا توجد أيام مسجلة لهذا الموظف.': '该员工暂无日期记录。',
@@ -4171,7 +4171,7 @@ ZH.update({'تعذر اعتماد الإجازة. راجع حالة المسود
 EN.update({'ملف الإجازات للموظف': 'Employee leave profile', 'ابدأ بالموظف ثم راجع الأيام والأرصدة المتاحة لصلاحيتك.': 'Start with an employee, then review the days and balances available to your role.', 'تجهيز بيانات اليوم ليس طلب إجازة معتمدًا، ولا يخصم رصيدًا أو يصرف مبلغًا.': 'Preparing day evidence is not an approved leave request and does not debit a balance or pay money.', 'طلب الإجازة يخص الموظف المحدد. المساعد يجهز الطلب، ومدير الموارد البشرية يراجعه ويعتمده. هذه الصفحة لا تفعل دورة الطلب الجديدة بعد.': 'A leave request concerns the selected employee. The assistant prepares it and the HR manager reviews and approves it. This page does not yet enable the new request workflow.', 'عرض ملف الموظف': 'Show employee profile', 'الأرصدة المسجلة بالأيام': 'Recorded day balances', 'الرصيد من دفتر الحركات الحالي، وليس استحقاقًا جديدًا أو مبلغًا للصرف.': 'The balance is from the current transaction ledger, not a new entitlement or payout amount.', 'لا توجد أنواع رصيد مسجلة.': 'No balance types recorded.', 'بيانات الأيام المسجلة': 'Recorded day evidence', 'بيان اليوم': 'Day evidence', 'حضور مؤكد': 'Explicitly confirmed present', 'غير معروف': 'Unknown', 'لا توجد بيانات أيام مسجلة في الفترة. الأيام الناقصة تظل غير معروفة.': 'No day evidence recorded in this period. Missing days remain unknown.', 'حدد فترة صريحة لا تزيد عن سنة لعرض الأيام، دون افتراض دورة شهرية.': 'Select an explicit period of no more than one year to view days, without assuming a monthly cycle.', 'تعديل بيانات اليوم ومراجعته البشرية قيد الربط. لا يوجد اعتماد أو خصم تلقائي.': 'Day editing and human review are being integrated. There is no automatic approval or debit.'})
 ZH.update({'ملف الإجازات للموظف': '员工休假档案', 'ابدأ بالموظف ثم راجع الأيام والأرصدة المتاحة لصلاحيتك.': '先选择员工，再查看您权限范围内的日期和余额。', 'تجهيز بيانات اليوم ليس طلب إجازة معتمدًا، ولا يخصم رصيدًا أو يصرف مبلغًا.': '准备当日资料并不代表已批准休假，不扣减余额也不支付款项。', 'طلب الإجازة يخص الموظف المحدد. المساعد يجهز الطلب، ومدير الموارد البشرية يراجعه ويعتمده. هذه الصفحة لا تفعل دورة الطلب الجديدة بعد.': '休假申请属于所选员工。助理准备申请，人力资源经理审核并批准。此页面尚未启用新的申请流程。', 'عرض ملف الموظف': '显示员工档案', 'الأرصدة المسجلة بالأيام': '已记录的天数余额', 'الرصيد من دفتر الحركات الحالي، وليس استحقاقًا جديدًا أو مبلغًا للصرف.': '余额来自现有流水账，不代表新增权益或应支付金额。', 'لا توجد أنواع رصيد مسجلة.': '暂无余额类型。', 'بيانات الأيام المسجلة': '已记录的日期资料', 'بيان اليوم': '当日资料', 'حضور مؤكد': '已明确确认出勤', 'غير معروف': '未知', 'لا توجد بيانات أيام مسجلة في الفترة. الأيام الناقصة تظل غير معروفة.': '此期间没有日期资料。缺失日期仍为未知。', 'حدد فترة صريحة لا تزيد عن سنة لعرض الأيام، دون افتراض دورة شهرية.': '请选择不超过一年的明确期间以查看日期，不推定月度周期。', 'تعديل بيانات اليوم ومراجعته البشرية قيد الربط. لا يوجد اعتماد أو خصم تلقائي.': '当日资料编辑及人工审核尚在接入中，不会自动批准或扣减。'})
 EN.update({
-'مراجعة تجهيز بيانات اليوم':'Review day evidence preparation',
+'مراجعة تجهيز بيانات اليوم':'Day Evidence Preparation Review',
 'هذا تسجيل بيانات يوم فقط، وليس طلب إجازة أو اعتماد خصم من الرصيد.':'This records day evidence only, not a leave request or approval to debit a balance.',
 'لم يتم تسجيل أي تغيير.':'No change was recorded.',
 'انتهت المراجعة أو تغيرت البيانات أو الصلاحية، أو توجد فترة مقفلة أو إجازة مرتبطة. افتح ملف الموظف وراجع البيانات من جديد. لا تعاد المحاولة تلقائيًا.':'The review expired, data or authority changed, or the period is closed or linked to leave. Open the employee profile and review again. No automatic retry.',
@@ -4187,7 +4187,7 @@ EN.update({
 'خارج الخدمة':'Outside employment','الشهادة':'Certificate','مراجعة بيانات اليوم':'Review day evidence',
 })
 ZH.update({
-'مراجعة تجهيز بيانات اليوم':'审核当日资料准备',
+'مراجعة تجهيز بيانات اليوم':'当日资料准备审核',
 'هذا تسجيل بيانات يوم فقط، وليس طلب إجازة أو اعتماد خصم من الرصيد.':'此操作仅记录当日资料，不是休假申请，也不批准扣减余额。',
 'لم يتم تسجيل أي تغيير.':'未记录任何更改。',
 'انتهت المراجعة أو تغيرت البيانات أو الصلاحية، أو توجد فترة مقفلة أو إجازة مرتبطة. افتح ملف الموظف وراجع البيانات من جديد. لا تعاد المحاولة تلقائيًا.':'审核已过期、资料或权限已更改，或期间已关闭或关联休假。请打开员工档案重新审核，不会自动重试。',
@@ -4374,8 +4374,8 @@ ZH.update({'تغير غير صفري أقل من 0.01 يوم؛ القيمة ال
 EN.update({'كل نموذج يعاين الموظف المعروض فقط. تُعرض المصادر الحالية المطابقة لنسخة البداية فقط؛ لا تُستعاد نسخة قديمة لمجرد المطابقة. الحد المحلي 300 مصدر.':'Each form previews only the displayed employee. Only current sources matching the base version are listed. Older matching sources are not restored. Local limit: 300 sources.','اختر القسم':'Choose a department'})
 ZH.update({'كل نموذج يعاين الموظف المعروض فقط. تُعرض المصادر الحالية المطابقة لنسخة البداية فقط؛ لا تُستعاد نسخة قديمة لمجرد المطابقة. الحد المحلي 300 مصدر.':'每个表单仅预览显示的员工。仅列出与基础版本匹配的当前来源。不恢复旧的匹配来源。本地限制为300个来源。','اختر القسم':'选择部门'})
 
-EN.update({'تفسير الرصيد والإفراج والمطابقة':'Balance, release and reconciliation explanation','هذا تفسير للمصادر، وليس اعتماد رصيد متاح. يظهر الرصيد الافتتاحي مرة واحدة، والاستعمال المسجل مرة واحدة. دفتر الحركات مستقل ولا يُضاف إلى السيناريو أو يُخصم منه.':'This explains the sources, not approved available credit. Opening and registered usage appear once each. The ledger stays separate and is not added to or subtracted from the scenario.','تأكيد مصدر البداية لا يثبت الإفراج عن رصيده أو مطابقة تداخله مع دفتر الحركات. الرصيد الحالي والمتاح غير مثبتين حتى تُحسم هذه النقاط.':'Confirming the opening source does not establish its release or reconcile overlap with the ledger. Current and available balances remain unestablished until these points are settled.','عرض أدلة الفترة':'Show period evidence','يلزم سجل كامل للأيام وأدلة الشريحة من يناير إلى الشهر المختار. التأمين الفارغ غير معلوم وليس صفرًا.':'Complete day records and tier evidence are required from January through the selected month. Blank insurance is unknown, not zero.','تاريخ تقييم الإفراج':'Release evaluation date','عرض تفسير الرصيد دون تسجيل':'Show balance explanation without posting','الرصيد الحالي والمتاح غير مثبتين':'Current and available balances are not established','بداية مختارة':'Selected opening','مكتسب':'Earned','مكتسب مؤهل للإفراج':'Earned eligible for release','مكتسب محتجز':'Held earned days','استعمال مسجل':'Registered usage','سيناريو المكتسب':'Earned scenario','سيناريو المؤهل للإفراج':'Release-eligible scenario','دفتر مستقل غير مضاف':'Separate ledger, not added','حتى التطابق المرتبط صراحةً مرشح مراجعة فقط، ولا يسمح بالمقاصة.':'Even an explicitly linked match is only a review candidate and does not permit netting.','عدد روابط التداخل المرشحة':'Overlap candidate count','عدد حركات الدفتر المستقل':'Separate ledger row count','كل روابط التداخل بما فيها غير المحسومة':'All overlap links, including unresolved links','لا تسجيل أو مقاصة أو تغيير في دفتر الحركات.':'No posting, netting or ledger changes.'})
-ZH.update({'تفسير الرصيد والإفراج والمطابقة':'余额、释放和核对说明','هذا تفسير للمصادر، وليس اعتماد رصيد متاح. يظهر الرصيد الافتتاحي مرة واحدة، والاستعمال المسجل مرة واحدة. دفتر الحركات مستقل ولا يُضاف إلى السيناريو أو يُخصم منه.':'此处解释来源，不批准可用余额。期初和已登记使用各计一次。分类账独立保留，不加入或扣除假设结果。','تأكيد مصدر البداية لا يثبت الإفراج عن رصيده أو مطابقة تداخله مع دفتر الحركات. الرصيد الحالي والمتاح غير مثبتين حتى تُحسم هذه النقاط.':'确认期初来源不代表余额已释放，也不代表与分类账的重叠已核对。在这些问题解决之前，当前和可用余额仍未确定。','عرض أدلة الفترة':'显示期间证据','يلزم سجل كامل للأيام وأدلة الشريحة من يناير إلى الشهر المختار. التأمين الفارغ غير معلوم وليس صفرًا.':'需要从一月到所选月份的完整日期记录和档位证据。保险留空表示未知，不是零。','تاريخ تقييم الإفراج':'释放评估日期','عرض تفسير الرصيد دون تسجيل':'显示余额说明，不记账','الرصيد الحالي والمتاح غير مثبتين':'当前和可用余额未确定','بداية مختارة':'所选期初','مكتسب':'已累计','مكتسب مؤهل للإفراج':'符合释放条件的累计天数','مكتسب محتجز':'暂扣累计天数','استعمال مسجل':'已登记使用','سيناريو المكتسب':'累计假设结果','سيناريو المؤهل للإفراج':'符合释放条件的假设结果','دفتر مستقل غير مضاف':'独立分类账，不加入','حتى التطابق المرتبط صراحةً مرشح مراجعة فقط، ولا يسمح بالمقاصة.':'即使明确关联的匹配也仅是待审候选，不允许抵销。','عدد روابط التداخل المرشحة':'重叠候选数量','عدد حركات الدفتر المستقل':'独立分类账行数','كل روابط التداخل بما فيها غير المحسومة':'全部重叠关联，包括未确定关联','لا تسجيل أو مقاصة أو تغيير في دفتر الحركات.':'不记账、不抵销、不更改分类账。'})
+EN.update({'تفسير الرصيد والإفراج والمطابقة':'Balance, Release and Reconciliation','هذا تفسير للمصادر، وليس اعتماد رصيد متاح. يظهر الرصيد الافتتاحي مرة واحدة، والاستعمال المسجل مرة واحدة. دفتر الحركات مستقل ولا يُضاف إلى السيناريو أو يُخصم منه.':'This explains the sources, not approved available credit. Opening and registered usage appear once each. The ledger stays separate and is not added to or subtracted from the scenario.','تأكيد مصدر البداية لا يثبت الإفراج عن رصيده أو مطابقة تداخله مع دفتر الحركات. الرصيد الحالي والمتاح غير مثبتين حتى تُحسم هذه النقاط.':'Confirming the opening source does not establish its release or reconcile overlap with the ledger. Current and available balances remain unestablished until these points are settled.','عرض أدلة الفترة':'Show period evidence','يلزم سجل كامل للأيام وأدلة الشريحة من يناير إلى الشهر المختار. التأمين الفارغ غير معلوم وليس صفرًا.':'Complete day records and tier evidence are required from January through the selected month. Blank insurance is unknown, not zero.','تاريخ تقييم الإفراج':'Release evaluation date','عرض تفسير الرصيد دون تسجيل':'Show balance explanation without posting','الرصيد الحالي والمتاح غير مثبتين':'Current and available balances are not established','بداية مختارة':'Selected opening','مكتسب':'Earned','مكتسب مؤهل للإفراج':'Earned eligible for release','مكتسب محتجز':'Held earned days','استعمال مسجل':'Registered usage','سيناريو المكتسب':'Earned scenario','سيناريو المؤهل للإفراج':'Release-eligible scenario','دفتر مستقل غير مضاف':'Separate ledger, not added','حتى التطابق المرتبط صراحةً مرشح مراجعة فقط، ولا يسمح بالمقاصة.':'Even an explicitly linked match is only a review candidate and does not permit netting.','عدد روابط التداخل المرشحة':'Overlap candidate count','عدد حركات الدفتر المستقل':'Separate ledger row count','كل روابط التداخل بما فيها غير المحسومة':'All overlap links, including unresolved links','لا تسجيل أو مقاصة أو تغيير في دفتر الحركات.':'No posting, netting or ledger changes.'})
+ZH.update({'تفسير الرصيد والإفراج والمطابقة':'余额、释放与核对说明','هذا تفسير للمصادر، وليس اعتماد رصيد متاح. يظهر الرصيد الافتتاحي مرة واحدة، والاستعمال المسجل مرة واحدة. دفتر الحركات مستقل ولا يُضاف إلى السيناريو أو يُخصم منه.':'此处解释来源，不批准可用余额。期初和已登记使用各计一次。分类账独立保留，不加入或扣除假设结果。','تأكيد مصدر البداية لا يثبت الإفراج عن رصيده أو مطابقة تداخله مع دفتر الحركات. الرصيد الحالي والمتاح غير مثبتين حتى تُحسم هذه النقاط.':'确认期初来源不代表余额已释放，也不代表与分类账的重叠已核对。在这些问题解决之前，当前和可用余额仍未确定。','عرض أدلة الفترة':'显示期间证据','يلزم سجل كامل للأيام وأدلة الشريحة من يناير إلى الشهر المختار. التأمين الفارغ غير معلوم وليس صفرًا.':'需要从一月到所选月份的完整日期记录和档位证据。保险留空表示未知，不是零。','تاريخ تقييم الإفراج':'释放评估日期','عرض تفسير الرصيد دون تسجيل':'显示余额说明，不记账','الرصيد الحالي والمتاح غير مثبتين':'当前和可用余额未确定','بداية مختارة':'所选期初','مكتسب':'已累计','مكتسب مؤهل للإفراج':'符合释放条件的累计天数','مكتسب محتجز':'暂扣累计天数','استعمال مسجل':'已登记使用','سيناريو المكتسب':'累计假设结果','سيناريو المؤهل للإفراج':'符合释放条件的假设结果','دفتر مستقل غير مضاف':'独立分类账，不加入','حتى التطابق المرتبط صراحةً مرشح مراجعة فقط، ولا يسمح بالمقاصة.':'即使明确关联的匹配也仅是待审候选，不允许抵销。','عدد روابط التداخل المرشحة':'重叠候选数量','عدد حركات الدفتر المستقل':'独立分类账行数','كل روابط التداخل بما فيها غير المحسومة':'全部重叠关联，包括未确定关联','لا تسجيل أو مقاصة أو تغيير في دفتر الحركات.':'不记账、不抵销、不更改分类账。'})
 EN.update({'لم ينته أول شهر عمل تقويمي كامل؛ المكتسب السنوي محتجز.':'The first complete calendar work month has not ended. Annual earned days remain held.','دليل إكمال أول شهر عمل تقويمي غير محسوم؛ لا إفراج.':'Completion of the first calendar work month is not established. No release.','تصنيف دفتر الحركات غير محسوم؛ إجماليه غير معروف وليس صفرًا.':'The ledger category is unresolved. Its total is unknown, not zero.'})
 ZH.update({'لم ينته أول شهر عمل تقويمي كامل؛ المكتسب السنوي محتجز.':'首个完整工作日历月尚未结束，累计年假仍暂扣。','دليل إكمال أول شهر عمل تقويمي غير محسوم؛ لا إفراج.':'尚未证明已完成首个完整工作日历月，不释放。','تصنيف دفتر الحركات غير محسوم؛ إجماليه غير معروف وليس صفرًا.':'分类账类别未确定，总数未知，不是零。'})
 
@@ -4385,7 +4385,7 @@ EN.update({'عدد رموز الاستعمال الخام، وليس استعم�
 ZH.update({'عدد رموز الاستعمال الخام، وليس استعمالًا متحققًا':'原始使用代码数量，不是已核实使用','عدد خام دون تعارض مرتبط مكتشف، ليس اعتمادًا':'未发现关联冲突的原始数量，不代表批准','غير محسوم':'未确定','توجد قيمة سالبة؛ لم تُحذف أو تُحوّل إلى صفر، ولا تُعد مطابقة معتمدة.':'存在负值，未删除或归零，不代表已批准核对。','سجل مرتبط للمراجعة':'待审关联记录','رابط صريح متوافق ظاهريًا، غير مُسوّى':'明确关联表面一致，尚未核对','سجل ملغى يحتاج مراجعة':'已取消记录，需要审查','تعارض مرتبط غير محسوم':'关联冲突未确定','حركات مرتبطة':'关联分类账行','أيام سجل مرتبطة':'关联登记日期','توجد أدلة مرتبطة متعارضة أو ناقصة؛ راجع السجل الأصلي.':'关联证据存在冲突或不完整，请审查原始记录。','السجل ملغى، لكن أيامه ما زالت مرتبطة بسجل الأيام.':'记录已取消，但日期仍关联在登记表中。','الخصم كسري ولا يطابق عدد أيام كاملة دون توزيع صريح.':'扣除数为小数，未经明确分配无法对应完整日期。','السجل المرتبط غير مؤكد.':'关联记录未确认。','كمية السجل غير صالحة؛ بقيت ظاهرة للمراجعة.':'记录数量无效，保留显示供审查。','هوية الموظف أو نوع اليوم لا يطابق السجل المرتبط.':'员工身份或日期类型与关联记录不符。','هوية حركة الدفتر لا تطابق السجل المرتبط.':'分类账行身份与关联记录不符。','تغطية الأيام المرتبطة ناقصة أو متعارضة.':'关联日期覆盖不完整或有冲突。','عدد حركات الاستعمال أو كميتها لا يطابق السجل.':'使用行数量或金额与记录不符。'})
 EN.update({'السجل يتجاوز فترة المقارنة؛ لم يُوزع على الفترة تلقائيًا.':'The record crosses the comparison period. No automatic allocation was made.','نوع السجل لا يتتبع رصيدًا.':'The record type does not track a balance.','ربط نوع الإجازة بتصنيف الرصيد غير فريد.':'The leave-type to balance-category mapping is not unique.','تصنيف رصيد السجل غير محسوم.':'The record balance category is unresolved.','مدة السجل تتجاوز نطاق المراجعة المحلية.':'The record duration exceeds the local review scope.','الأيام المخصومة والتقويمية غير متطابقة.':'Charged days and calendar days disagree.','توجد حركة مرتبطة من نوع غير متوقع.':'A linked transaction has an unexpected type.','السجل مؤكد وله حركة عكسية مرتبطة.':'The record is confirmed but has a linked reversal.','الحركة العكسية للسجل الملغى ناقصة أو مختلفة.':'The cancelled record reversal is missing or differs.'})
 ZH.update({'السجل يتجاوز فترة المقارنة؛ لم يُوزع على الفترة تلقائيًا.':'记录跨越比较期间，未自动分配。','نوع السجل لا يتتبع رصيدًا.':'记录类型不跟踪余额。','ربط نوع الإجازة بتصنيف الرصيد غير فريد.':'休假类型与余额类别的映射不唯一。','تصنيف رصيد السجل غير محسوم.':'记录余额类别未确定。','مدة السجل تتجاوز نطاق المراجعة المحلية.':'记录时长超出本地审查范围。','الأيام المخصومة والتقويمية غير متطابقة.':'扣除天数与日历天数不一致。','توجد حركة مرتبطة من نوع غير متوقع.':'关联交易类型异常。','السجل مؤكد وله حركة عكسية مرتبطة.':'记录已确认，但存在关联冲销。','الحركة العكسية للسجل الملغى ناقصة أو مختلفة.':'已取消记录的冲销缺失或不一致。'})
-EN.update({'معاينة سياسة أساس الأجر':'Pay-basis policy preview','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'Hypothetical preview only. No changes, approval or payment. It does not establish leave cashout eligibility, overtime approval or attendance completeness.','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'Values come from a saved payroll item, not the employee current salary. Performance bonus is the saved amount for this month and may default to zero. It is not proof of an approved evaluation or confirmed entitlement.','مسير محفوظ':'Saved payroll run','بند محفوظ':'Saved payroll item','حالة المسير':'Run status','أيام الشهر الفعلية':'Actual calendar month days','أساسي الشهر المحفوظ':'Saved full-month basic salary','الأساسي المستحق المحفوظ':'Saved payable basic salary','مكافأة الأداء تدخل أساس الكاش والإضافي فقط مع الأساسي؛ مكافآت الحضور والإشغال والأخرى ومكافآت الموظفين منفصلة ومستبعدة من هذا الأساس.':'Basic salary plus performance bonus form the cashout and overtime basis. Attendance, occupancy, other bonuses and staff rewards stay separate and are excluded from this basis.','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'Hypothetical cashout days, not approved credit','ساعات إضافي يدوية، ليست معتمدة':'Manual overtime hours, not approved','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'Hourly-rate divisor, not a shift schedule','اختر صراحةً':'Choose explicitly','معاينة دون تعديل الراتب':'Preview without changing payroll','مقارنة افتراضية دون اعتماد':'Hypothetical comparison, no approval','سعر يوم الأساسي على أيام الشهر':'Basic daily rate using actual month days','أساس الكاش والإضافي':'Cashout and overtime basis','سعر يوم الكاش على 30':'Cashout daily rate using 30 days','قيمة الكاش الافتراضية قبل التقريب':'Hypothetical cashout amount before rounding','سعر ساعة الإضافي الافتراضي':'Hypothetical overtime hourly rate','الإضافي الافتراضي قبل التقريب':'Hypothetical overtime amount before rounding','الإضافي المحفوظ دون تعديل':'Stored overtime amount, unchanged','مكافآت أخرى مستبعدة من الأساس':'Other bonuses excluded from the basis','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8, 9 and 12 are rate divisors only. Hours beyond same-day attendance need separate review and a reason when awarded. This screen awards nothing.','القيمة الدقيقة قبل التقريب':'Exact value before rounding'})
+EN.update({'معاينة سياسة أساس الأجر':'Pay-Basis Policy Preview','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'Hypothetical preview only. No changes, approval or payment. It does not establish leave cashout eligibility, overtime approval or attendance completeness.','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'Values come from a saved payroll item, not the employee current salary. Performance bonus is the saved amount for this month and may default to zero. It is not proof of an approved evaluation or confirmed entitlement.','مسير محفوظ':'Saved payroll run','بند محفوظ':'Saved payroll item','حالة المسير':'Run status','أيام الشهر الفعلية':'Actual calendar month days','أساسي الشهر المحفوظ':'Saved full-month basic salary','الأساسي المستحق المحفوظ':'Saved payable basic salary','مكافأة الأداء تدخل أساس الكاش والإضافي فقط مع الأساسي؛ مكافآت الحضور والإشغال والأخرى ومكافآت الموظفين منفصلة ومستبعدة من هذا الأساس.':'Basic salary plus performance bonus form the cashout and overtime basis. Attendance, occupancy, other bonuses and staff rewards stay separate and are excluded from this basis.','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'Hypothetical cashout days, not approved credit','ساعات إضافي يدوية، ليست معتمدة':'Manual overtime hours, not approved','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'Hourly-rate divisor, not a shift schedule','اختر صراحةً':'Choose explicitly','معاينة دون تعديل الراتب':'Preview without changing payroll','مقارنة افتراضية دون اعتماد':'Hypothetical comparison, no approval','سعر يوم الأساسي على أيام الشهر':'Basic daily rate using actual month days','أساس الكاش والإضافي':'Cashout and overtime basis','سعر يوم الكاش على 30':'Cashout daily rate using 30 days','قيمة الكاش الافتراضية قبل التقريب':'Hypothetical cashout amount before rounding','سعر ساعة الإضافي الافتراضي':'Hypothetical overtime hourly rate','الإضافي الافتراضي قبل التقريب':'Hypothetical overtime amount before rounding','الإضافي المحفوظ دون تعديل':'Stored overtime amount, unchanged','مكافآت أخرى مستبعدة من الأساس':'Other bonuses excluded from the basis','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8, 9 and 12 are rate divisors only. Hours beyond same-day attendance need separate review and a reason when awarded. This screen awards nothing.','القيمة الدقيقة قبل التقريب':'Exact value before rounding'})
 ZH.update({'معاينة سياسة أساس الأجر':'工资基数政策预览','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'仅为假设预览，不修改、不批准、不付款。不证明休假兑现资格、加班批准或考勤完整。','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'数值来自已保存工资项，不是员工当前工资。绩效奖金是本月已保存数值，可能默认为零，不证明已批准评估或已确认权益。','مسير محفوظ':'已保存工资单','بند محفوظ':'已保存工资项','حالة المسير':'工资单状态','أيام الشهر الفعلية':'当月实际天数','أساسي الشهر المحفوظ':'已保存全月基本工资','الأساسي المستحق المحفوظ':'已保存应付基本工资','مكافأة الأداء تدخل أساس الكاش والإضافي فقط مع الأساسي؛ مكافآت الحضور والإشغال والأخرى ومكافآت الموظفين منفصلة ومستبعدة من هذا الأساس.':'基本工资与绩效奖金构成休假兑现和加班基数。考勤、入住率、其他奖金和员工奖励保持独立，不计入此基数。','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'假设兑现天数，不是已批准余额','ساعات إضافي يدوية، ليست معتمدة':'手动加班小时，未批准','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'小时费率除数，不是排班','اختر صراحةً':'明确选择','معاينة دون تعديل الراتب':'预览，不更改工资','مقارنة افتراضية دون اعتماد':'假设比较，未批准','سعر يوم الأساسي على أيام الشهر':'按当月实际天数计算基本日薪','أساس الكاش والإضافي':'兑现和加班基数','سعر يوم الكاش على 30':'按30天计算兑现日薪','قيمة الكاش الافتراضية قبل التقريب':'舍入前假设兑现数额','سعر ساعة الإضافي الافتراضي':'假设加班小时费率','الإضافي الافتراضي قبل التقريب':'舍入前假设加班金额','الإضافي المحفوظ دون تعديل':'已保存加班金额，未更改','مكافآت أخرى مستبعدة من الأساس':'不计入基数的其他奖金','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8、9、12仅为费率除数。超过同日考勤的小时数需单独审查并在发放时说明原因。本页面不发放任何款项。','القيمة الدقيقة قبل التقريب':'舍入前精确值'})
 
 EN.update({'أساس الأداء المحفوظ لهذا الشهر':'Saved performance amount for this month'})
@@ -4393,8 +4393,8 @@ ZH.update({'أساس الأداء المحفوظ لهذا الشهر':'本月已
 
 EN.update({'العرض مقرب إلى منزلتين؛ القيمة غير المقربة في التفاصيل.':'Display rounded to two decimals. Unrounded values are in the details.','قيمة الكاش الافتراضية، عرض مقرب':'Hypothetical cashout amount, rounded display','الإضافي الافتراضي، عرض مقرب':'Hypothetical overtime amount, rounded display'})
 ZH.update({'العرض مقرب إلى منزلتين؛ القيمة غير المقربة في التفاصيل.':'显示值四舍五入至两位小数。未舍入值见详情。','قيمة الكاش الافتراضية، عرض مقرب':'假设兑现数额，已舍入显示','الإضافي الافتراضي، عرض مقرب':'假设加班金额，已舍入显示'})
-EN.update({'مقارنة إضافي اليوم دون اعتماد':'Same-day overtime comparison, no approval','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'Review preview only. No hours or reason are saved. No overtime is approved, awarded or paid.','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'Performance is a saved amount that may default to zero, not an approved evaluation. 8, 9 and 12 are rate divisors only, not shift schedules.','اليوم داخل شهر المسير':'Day within the saved payroll month','سبب الساعات الزائدة، لا يعد اعتمادًا':'Reason for excess hours, not approval','عرض المقارنة دون حفظ':'Show comparison without saving','تفاصيل نفس اليوم قبل المراجعة المستقلة':'Same-day details before separate review','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'The diagnostic compares approved worked minutes minus the saved schedule duration, with a zero floor. It is not overtime eligibility or a break policy, and does not approve manual hours.','ساعات يدوية مطلوبة':'Requested manual hours','ساعات زيادة مدة العمل، ليست استحقاقًا':'Duration-surplus hours, not entitlement','فرق الساعات اليدوية عن المقارنة':'Manual hours minus comparison hours','غير معروف، ليس صفرًا':'Unknown, not zero','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'Same-day evidence is incomplete or inconsistent. Do not use the comparison as approval.','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'Manual hours exceed the comparison. A reason and then authorized review are required.','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'The reason is preview-only. Excess hours still need authorized review.','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'The comparison does not approve hours even when there is no excess.','السبب المدخل، غير محفوظ':'Entered reason, not saved','تفاصيل مصدر الحضور المحفوظ':'Saved attendance source details','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'There is no confirmation or award button in this preview.'})
-ZH.update({'مقارنة إضافي اليوم دون اعتماد':'同日加班比较，未批准','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'仅供审查预览。不保存小时数或原因。不批准、发放或支付加班费。','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'绩效为已保存金额，可能默认为零，并非已批准评估。8、9、12仅为费率除数，不是排班。','اليوم داخل شهر المسير':'已保存工资月份内的日期','سبب الساعات الزائدة، لا يعد اعتمادًا':'超出小时数的原因，不代表批准','عرض المقارنة دون حفظ':'显示比较，不保存','تفاصيل نفس اليوم قبل المراجعة المستقلة':'单独审查前的同日详情','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'诊断比较为已批准工作分钟数减去已保存排班时长，最小为零。不是加班资格或休息政策，也不批准手动小时数。','ساعات يدوية مطلوبة':'申请的手动小时数','ساعات زيادة مدة العمل، ليست استحقاقًا':'工作时长超出小时数，并非权益','فرق الساعات اليدوية عن المقارنة':'手动小时数减去比较小时数','غير معروف، ليس صفرًا':'未知，不是零','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'同日证据不完整或不一致。不得将比较作为批准。','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'手动小时数超过比较值。需要原因及授权人员审查。','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'原因仅供预览。超出小时数仍需授权人员审查。','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'即使没有超出，比较也不批准小时数。','السبب المدخل، غير محفوظ':'已输入原因，未保存','تفاصيل مصدر الحضور المحفوظ':'已保存考勤来源详情','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'此预览没有确认或发放按钮。'})
+EN.update({'مقارنة إضافي اليوم دون اعتماد':'Same-Day Overtime Comparison (no approval)','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'Review preview only. No hours or reason are saved. No overtime is approved, awarded or paid.','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'Performance is a saved amount that may default to zero, not an approved evaluation. 8, 9 and 12 are rate divisors only, not shift schedules.','اليوم داخل شهر المسير':'Day within the saved payroll month','سبب الساعات الزائدة، لا يعد اعتمادًا':'Reason for excess hours, not approval','عرض المقارنة دون حفظ':'Show comparison without saving','تفاصيل نفس اليوم قبل المراجعة المستقلة':'Same-day details before separate review','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'The diagnostic compares approved worked minutes minus the saved schedule duration, with a zero floor. It is not overtime eligibility or a break policy, and does not approve manual hours.','ساعات يدوية مطلوبة':'Requested manual hours','ساعات زيادة مدة العمل، ليست استحقاقًا':'Duration-surplus hours, not entitlement','فرق الساعات اليدوية عن المقارنة':'Manual hours minus comparison hours','غير معروف، ليس صفرًا':'Unknown, not zero','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'Same-day evidence is incomplete or inconsistent. Do not use the comparison as approval.','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'Manual hours exceed the comparison. A reason and then authorized review are required.','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'The reason is preview-only. Excess hours still need authorized review.','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'The comparison does not approve hours even when there is no excess.','السبب المدخل، غير محفوظ':'Entered reason, not saved','تفاصيل مصدر الحضور المحفوظ':'Saved attendance source details','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'There is no confirmation or award button in this preview.'})
+ZH.update({'مقارنة إضافي اليوم دون اعتماد':'同日加班比较（未批准）','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'仅供审查预览。不保存小时数或原因。不批准、发放或支付加班费。','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'绩效为已保存金额，可能默认为零，并非已批准评估。8、9、12仅为费率除数，不是排班。','اليوم داخل شهر المسير':'已保存工资月份内的日期','سبب الساعات الزائدة، لا يعد اعتمادًا':'超出小时数的原因，不代表批准','عرض المقارنة دون حفظ':'显示比较，不保存','تفاصيل نفس اليوم قبل المراجعة المستقلة':'单独审查前的同日详情','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'诊断比较为已批准工作分钟数减去已保存排班时长，最小为零。不是加班资格或休息政策，也不批准手动小时数。','ساعات يدوية مطلوبة':'申请的手动小时数','ساعات زيادة مدة العمل، ليست استحقاقًا':'工作时长超出小时数，并非权益','فرق الساعات اليدوية عن المقارنة':'手动小时数减去比较小时数','غير معروف، ليس صفرًا':'未知，不是零','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'同日证据不完整或不一致。不得将比较作为批准。','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'手动小时数超过比较值。需要原因及授权人员审查。','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'原因仅供预览。超出小时数仍需授权人员审查。','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'即使没有超出，比较也不批准小时数。','السبب المدخل، غير محفوظ':'已输入原因，未保存','تفاصيل مصدر الحضور المحفوظ':'已保存考勤来源详情','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'此预览没有确认或发放按钮。'})
 EN.update({'قائمة الأيام وتفاصيل الوردية':'Day list and shift details','مراجعة فقط. لا تسجيل حضور ولا تحديد دخول وخروج ولا اعتماد إضافي. الإعداد الحالي ليس إثبات تكليف قديم أو اكتمال المصدر.':'Review only. No attendance registration, IN/OUT direction or overtime approval. Current configuration does not prove a historical assignment or source completeness.','العودة إلى المصدر المحفوظ':'Back to saved source','أيام الموظف من ملف القسم':'Employee days from department file','رمز القسم المحفوظ':'Saved department code','اختر نوافذ إعداد حالية للمقارنة فقط. ليست ورديات مكلفًا بها الموظف. أضف النافذة المجاورة لكشف التداخل، دون اختيار تلقائي.':'Select current configured windows for comparison only. These are not employee assignments. Include adjacent windows to show overlaps. No automatic selection.','هوامش المطابقة':'Matching margins','لا يوجد إعداد وردية حالي متاح لهذا القسم.':'No current shift configuration is available for this department.','عرض البصمات الخام دون حفظ':'Show raw punches without saving','البصمات داخل النوافذ المختارة':'Punches within selected windows','الترتيب ترتيب المصدر، وليس اتجاه حركة أو زوج دخول وخروج. كل تكرار محفوظ منفصلًا. نقص البصمة لا يعني غيابًا.':'Source order, not movement direction or an IN/OUT pair. Every duplicate remains separate. A missing punch does not mean absence.','بصمة':'Punch','النوافذ المحتملة':'Candidate windows','اتجاه البصمة غير معروف':'Punch direction unknown','لا توجد بصمة مرتبطة بالموظف داخل النوافذ المختارة، وهذا لا يثبت الغياب.':'No employee-linked punch within selected windows. This does not prove absence.','نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل.':'Selected configured windows overlap, even if there is no punch in the overlap.','بصمات بهوية غير محسومة، ليست للموظف تلقائيًا':'Unresolved-identity punches, not automatically this employee','ملاحظات مصدر غير مقروءة تحتاج مراجعة':'Unreadable source issues need review','تفاصيل النوافذ والمصدر':'Window and source details','نطاق تواريخ الملف كله، ليس تغطية الموظف':'Whole-file date span, not employee coverage','هذه المقارنة لا تمنح صلاحية تسجيل أو اعتماد.':'This comparison grants no registration or approval authority.'})
 ZH.update({'قائمة الأيام وتفاصيل الوردية':'日期列表与班次详情','مراجعة فقط. لا تسجيل حضور ولا تحديد دخول وخروج ولا اعتماد إضافي. الإعداد الحالي ليس إثبات تكليف قديم أو اكتمال المصدر.':'仅供审查。不登记考勤，不确定进出方向，不批准加班。当前配置不证明历史排班或来源完整性。','العودة إلى المصدر المحفوظ':'返回已保存来源','أيام الموظف من ملف القسم':'部门文件中的员工日期','رمز القسم المحفوظ':'已保存部门代码','اختر نوافذ إعداد حالية للمقارنة فقط. ليست ورديات مكلفًا بها الموظف. أضف النافذة المجاورة لكشف التداخل، دون اختيار تلقائي.':'选择当前配置时间窗口，仅供比较。这些不是员工排班。可加入相邻窗口以显示重叠，不自动选择。','هوامش المطابقة':'匹配余量','لا يوجد إعداد وردية حالي متاح لهذا القسم.':'此部门没有可用的当前班次配置。','عرض البصمات الخام دون حفظ':'显示原始打卡，不保存','البصمات داخل النوافذ المختارة':'所选窗口内的打卡','الترتيب ترتيب المصدر، وليس اتجاه حركة أو زوج دخول وخروج. كل تكرار محفوظ منفصلًا. نقص البصمة لا يعني غيابًا.':'按来源顺序，不代表进出方向或上下班配对。每次重复均单独保留。缺少打卡不代表缺勤。','بصمة':'打卡','النوافذ المحتملة':'候选窗口','اتجاه البصمة غير معروف':'打卡方向未知','لا توجد بصمة مرتبطة بالموظف داخل النوافذ المختارة، وهذا لا يثبت الغياب.':'所选窗口内没有关联此员工的打卡。这不证明缺勤。','نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل.':'所选配置窗口重叠，即使重叠区没有打卡。','بصمات بهوية غير محسومة، ليست للموظف تلقائيًا':'身份未确定的打卡，不自动归属此员工','ملاحظات مصدر غير مقروءة تحتاج مراجعة':'无法读取的来源问题需要审查','تفاصيل النوافذ والمصدر':'窗口与来源详情','نطاق تواريخ الملف كله، ليس تغطية الموظف':'整个文件的日期范围，并非员工覆盖范围','هذه المقارنة لا تمنح صلاحية تسجيل أو اعتماد.':'此比较不授予登记或批准权限。'})
 
@@ -4409,12 +4409,12 @@ EN["المقارنة الخام وحدها لا تسجل حضورًا ولا ت�
 ZH["المقارنة الخام وحدها لا تسجل حضورًا ولا تمنح اعتمادًا."]="仅原始记录比较不会登记考勤或授予批准。"
 
 # Owner-selected dedicated month review.
-EN['مراجعة الشهر']='Monthly review'
-ZH['مراجعة الشهر']='月度复核'
+EN['مراجعة الشهر']='Monthly Review'
+ZH['مراجعة الشهر']='月度审核'
 EN['صفحة واحدة لمراجعة ملفات الأقسام والسجل والأرصدة قبل القفل.']='Review department files, the register and balances before closing.'
 ZH['صفحة واحدة لمراجعة ملفات الأقسام والسجل والأرصدة قبل القفل.']='在结账前复核部门文件、登记簿和余额。'
-EN['ملفات الأقسام']='Department files'
-ZH['ملفات الأقسام']='部门文件'
+EN['ملفات الأقسام']='Department Workbooks'
+ZH['ملفات الأقسام']='部门工作簿'
 EN['مطابقة الأرصدة']='Balance reconciliation'
 ZH['مطابقة الأرصدة']='余额核对'
 EN['قفل الشهر']='Month close'
@@ -4697,8 +4697,8 @@ ZH['فتح إيصال الإفادات المحفوظة']='打开已记录陈述
 EN['هذا سجل تاريخي. لم تُفحص حداثة مصادره في هذا العرض. ابدأ مراجعة جديدة قبل أي استخدام لاحق.']='This is a historical record. Source freshness was not checked in this view. Start a new review before further use.'
 ZH['هذا سجل تاريخي. لم تُفحص حداثة مصادره في هذا العرض. ابدأ مراجعة جديدة قبل أي استخدام لاحق.']='这是历史记录。本视图未检查来源是否最新。后续使用前请重新复核。'
 
-EN['تسليم الأيام للرواتب، قراءة فقط']='Payroll day handoff, read only'
-ZH['تسليم الأيام للرواتب، قراءة فقط']='工资日期交接，只读'
+EN['تسليم الأيام للرواتب، قراءة فقط']='Leave Days Handoff to Payroll (read only)'
+ZH['تسليم الأيام للرواتب، قراءة فقط']='休假天数移交工资（只读）'
 
 EN['العودة إلى ملف الموظف']='Back to employee file'
 ZH['العودة إلى ملف الموظف']='返回员工档案'
@@ -4862,7 +4862,7 @@ ZH['قراءة ملف البصمة المعزولة غير متاحة على ن�
 
 # Source-bound daily overtime review and append-only corrections.
 for _ar,_en,_zh in [
-('مراجعة إضافي اليوم','Daily overtime review','每日加班复核'),
+('مراجعة إضافي اليوم','Daily Overtime Review','每日加班审核'),
 ('العودة للمسير','Back to payroll run','返回工资单'),
 ('لم يتم التأكيد. تغير المصدر أو انتهت المراجعة أو أن البيانات غير مكتملة. راجع السجل الحالي وأعد المراجعة.','Not confirmed. The source changed, the review expired, or data is incomplete. Check the current record and review again.','未确认。来源已变更、复核已过期或数据不完整。请检查当前记录并重新复核。'),
 ('الساعات تدخل يدويًا وتقارن بحضور نفس اليوم. 8 و9 و12 أساس ساعات اليوم لحساب السعر فقط وليست جدول ورديات. الأساسي المحفوظ','Enter hours manually and compare with the same day attendance. 8, 9 and 12 are rate bases only, not a shift schedule. Stored basic salary','手动输入时数并与当天考勤比较。8、9、12仅用于计算时薪，不是排班表。已保存的基本工资'),
@@ -4992,7 +4992,7 @@ ZH.update({
 'يعاد فحص الجلسة والمصدر والفترة قبل حفظ التسجيل المعلق.':'保存待复核登记前会重新检查会话、来源和期间。'})
 
 for _ar,_en,_zh in [
-('الاستحقاق الشهري والإفراج','Monthly earning and release','每月应计与释放'),
+('الاستحقاق الشهري والإفراج','Monthly Earning and Release','每月应计与释放'),
 ('الاستحقاق المحتجز لا يدخل الرصيد حتى الإفراج. تسجيل الشهر يضيف الاستحقاق المفرج عنه ويخصم أيام الإجازات المسجلة صراحة مرة واحدة. لا يعتمد راتبًا ولا يقفل الشهر.','Held earning does not enter the balance until release. Posting the month adds released earning and debits explicitly recorded leave days once. It does not approve pay or close the month.','留存的应计休假在释放前不计入余额。每月过账会增加已释放应计额，并一次性扣减明确记录的休假天数，不批准工资或关闭月份。'),
 ('تم حفظ الاستحقاق والحركات','Earning and ledger entries saved','应计与台账记录已保存'),
 ('إيصال ثابت، دون قفل الشهر أو تعديل الرواتب.','Immutable receipt, without closing the month or changing payroll.','不可变更的凭证，不关闭月份或更改工资。'),
@@ -5000,7 +5000,7 @@ for _ar,_en,_zh in [
 ('لا توجد حركة غير صفرية','No nonzero ledger entry','没有非零台账记录'),
 ('راجع قبل الترحيل المحاسبي','Review before posting','过账前审核'),
 ('تاريخ تقييم الإفراج','Release evaluation date','释放评估日期'),
-('الاستحقاق','Earning','应计额'),
+('الاستحقاق','Entitlement','应计'),
 ('أيام الاستخدام','Used days','已用天数'),
 ('القيمة الدقيقة','Exact value','精确值'),
 ('السنوي مستوفٍ لشرط الإفراج','Annual earning meets the release condition','年度应计额符合释放条件'),
@@ -5060,13 +5060,13 @@ for _ar,_en,_zh in [
 
 
 for _ar,_en,_zh in [
-('التسوية السنوية','Annual settlement','年度结算'),
+('التسوية السنوية','Annual Leave Settlement','年假结算'),
 ('نقد عن نصف الاستحقاق السنوي الكامل أو الرصيد المتبقي، أيهما أقل، ثم ترحيل الباقي. السنوي الخاص بمعيني نوفمبر وديسمبر محفوظ وفق الاستثناء.','Cash for half the full annual entitlement or the unused balance, whichever is lower, then carry the remainder. The November/December new-hire exception remains.','按全年年假额度的一半或未用余额中的较低者折算，剩余结转。保留十一月和十二月新入职员工的例外。'),
 ('التأكيد يسجل خصم أيام النقد والتزامًا ماليًا غير مدفوع، ويحفظ باقي الترحيل دون إضافة رصيد ثانية. لا تحويل أموال ولا اعتماد راتب.','Confirmation records a cash-day debit and an unpaid liability, preserving the carry remainder without a second credit. No money transfer or payroll approval.','确认将记录折算天数扣减和未付款负债，保留结转余款，不重复增加余额。不转账或批准工资。'),
 ('الاستحقاق الكامل','Full entitlement','全年额度'),
 ('المتبقي','Remaining','剩余'),
 ('أيام النقد','Cash days','折算天数'),
-('أيام الترحيل','Carry days','结转天数'),
+('أيام الترحيل','Carried days','结转天数'),
 ('أؤكد مصدر السنة وأيام النقد والترحيل والالتزام المعروض','I confirm the year source, cash days, carry days and liability shown','我确认年度来源、折算天数、结转天数和所示负债'),
 ('حفظ التسوية بعد المراجعة','Save settlement after review','审核后保存结算'),
 ('تم حفظ التسوية السنوية','Annual settlement saved','年度结算已保存'),
@@ -5089,7 +5089,7 @@ ZH['المبلغ بالجنيه']='金额（埃及镑）'
 
 
 for _ar,_en,_zh in [
-('تخصيص استعمال الترحيل','Allocate carry usage','分配结转使用'),
+('تخصيص استعمال الترحيل','Carry-Over Usage Allocation','结转使用分配'),
 ('اربط يوم إجازة مسجلًا بمنحة ترحيل محددة. لا خصم ثانٍ ولا صرف نقدي ولا إنشاء إجازة جديدة.','Link a recorded leave day to a chosen carry grant. No second debit, cash payment or new leave entry.','将已记录的休假日关联到选定的结转额度。不重复扣减、不支付现金或新增休假。'),
 ('المبلغ الأصلي للمنحة ليس رصيدًا متبقيًا؛ المراجعة تتحقق من الاستعمالات السابقة والمصدر قبل الحفظ.','The original grant is not a remaining balance. Review checks earlier allocations and source evidence before saving.','原始额度并非剩余额度。保存前将检查先前分配及来源证据。'),
 ('تم حفظ تخصيص الاستعمال','Usage allocation saved','使用分配已保存'),
@@ -5121,7 +5121,7 @@ ZH['سنوي']='年假'
 
 
 for _ar,_en,_zh in [
-('استبعاد الترحيل المنتهي','Exclude expired carry','排除已到期结转'),
+('استبعاد الترحيل المنتهي','Expired Carry-Over Exclusion','已到期结转排除'),
 ('استبعاد صريح بعد نهاية مدة المنحة فقط، دون تصفير تلقائي أو صرف نقدي.','Explicit exclusion only after the grant window ends. No automatic erasure or cash payment.','仅在额度期限结束后明确排除。不自动清零或支付现金。'),
 ('تحتاج المراجعة إلى كل شهور العمل خلال مدة المنحة وتخصيص كل يوم استعمال مسجل، لمنع خصمه مرتين.','Review requires every employed month in the grant window and allocation of every recorded usage day to prevent a double debit.','审核需要额度期限内所有在职月份及每个已记录使用日的分配，以防重复扣减。'),
 ('تم حفظ استبعاد الترحيل','Carry exclusion saved','结转排除已保存'),
@@ -5161,7 +5161,7 @@ for _ar,_en,_zh in [
 
 # ADDITIVE: append after the carry-expiry translation loop in app/i18n.py
 for _ar,_en,_zh in [
-('تصفير رصيد الراحة والعطلة','Zero weekly rest and holiday balance','清零每周休息和假日余额'),
+('تصفير رصيد الراحة والعطلة','Zero Weekly-Rest and Holiday Balance','每周休息与法定假日余额清零'),
 ('قرار صريح من الموارد البشرية لموظف واحد: تصفير المتبقي الموجب من الراحة الأسبوعية أو العطلة الرسمية لسنة مكتملة بدل ترحيله.','Explicit HR decision for one employee: zero the positive leftover weekly rest or official holiday of a completed year instead of carrying it.','人事为单个员工的明确决定:对已完成年度剩余的正数每周休息或法定假日清零,而不是结转。'),
 ('التصفير لا يدفع نقدًا. الصرف النقدي اليدوي لأي نوع يبقى منفصلًا. الرصيد السالب لا يُمحى ولا يصفّر.','Zeroing pays no cash. Manual cash-out of any type stays separate. A negative balance is never erased or zeroed.','清零不支付现金。任何类型的手动现金兑付仍然独立。负余额不会被抹除或清零。'),
 ('تم حفظ قرار التصفير','Zero decision saved','清零决定已保存'),
@@ -5248,7 +5248,7 @@ EN.update({
     'للقراءة والمراجعة فقط. لا تُحذف أي بصمة ولا يُعتمد حضور من هذه الشاشة.': 'Read and review only. No punch is deleted and no attendance is approved from this screen.',
     'العودة للحضور': 'Back to Attendance',
     'ملف بصمات الجهاز (XLS أو XLSX)': 'Fingerprint device file (XLS or XLSX)',
-    'عرض المراجعة': 'Show Review',
+    'عرض المراجعة': 'Review',
     'أيام تحتاج مراجعة من': 'day(s) need review out of',
     'بصمات محذوفة': 'punch(es) deleted',
     'بصمات بلا موظف معروف لم تُعرض هنا': 'punch(es) with no known employee are not shown here',
@@ -5273,7 +5273,7 @@ ZH.update({
     'للقراءة والمراجعة فقط. لا تُحذف أي بصمة ولا يُعتمد حضور من هذه الشاشة.': '仅供查看和审核。此页面不会删除任何打卡记录，也不会确认考勤。',
     'العودة للحضور': '返回考勤',
     'ملف بصمات الجهاز (XLS أو XLSX)': '打卡机文件（XLS 或 XLSX）',
-    'عرض المراجعة': '显示审核',
+    'عرض المراجعة': '查看审核',
     'أيام تحتاج مراجعة من': '天需要审核，共',
     'بصمات محذوفة': '条打卡记录被删除',
     'بصمات بلا موظف معروف لم تُعرض هنا': '条打卡记录无已知员工，未在此显示',

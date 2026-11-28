@@ -2022,7 +2022,7 @@ def test_language_switch_keeps_safe_same_origin_page_and_query(client):
     [
         ("ar", "ar", "rtl", "ar", "لوحة التحكم"),
         ("en", "en", "ltr", "en", "Dashboard"),
-        ("zh", "zh-CN", "ltr", "zh-CN", "控制面板"),
+        ("zh", "zh-CN", "ltr", "zh-CN", "仪表盘"),
     ],
 )
 def test_all_main_html_pages_render_in_each_supported_language(

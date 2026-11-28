@@ -37,7 +37,7 @@ def test_actual_review_confirm_and_idempotent_http(prior_year,monkeypatch):
         assert client.post('/login',data=dict(csrf_token=token(client.get('/login')),username=username,
             password='Synthetic-Carry-Only-1987!'),follow_redirects=False).status_code==303
         page=client.get(root);assert page.status_code==200,page.text[:300]
-        assert {'ar':'تخصيص استعمال الترحيل','en':'Allocate carry usage','zh':'分配结转使用'}[language] in page.text
+        assert {'ar':'تخصيص استعمال الترحيل','en':'Carry-Over Usage Allocation','zh':'结转使用分配'}[language] in page.text
         assert root in client.get('/leave/workbench',params={'employee_id':employee_id}).text
         if editor_role=='assistant_manager':
             assert client.get('/leave/cash-out/'+str(employee_id)).status_code==403

@@ -33,7 +33,7 @@ def test_actual_expiry_review_confirmation_and_replay(prior_year,monkeypatch):
         assert client.post('/login',data=dict(csrf_token=token(client.get('/login')),username=username,
             password='Synthetic-Expiry-Only-2010!'),follow_redirects=False).status_code==303
         page=client.get(root);assert page.status_code==200,page.text[:500]
-        assert {'ar':'استبعاد الترحيل المنتهي','en':'Exclude expired carry','zh':'排除已到期结转'}[language] in page.text
+        assert {'ar':'استبعاد الترحيل المنتهي','en':'Expired Carry-Over Exclusion','zh':'已到期结转排除'}[language] in page.text
         assert root in client.get('/leave/workbench',params={'employee_id':employee_id}).text
         data=dict(csrf_token=token(page),grant=call['grant_kind']+':'+call['grant_id'],
             evaluated_on='2026-05-01',reason={'ar':'استبعاد منحة تجريبية منتهية','en':'Exclude expired test grant','zh':'排除已到期测试额度'}[language])
