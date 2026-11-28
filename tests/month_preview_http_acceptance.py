@@ -1,0 +1,62 @@
+"""Actual normal database HTTP month projection: authenticated HR, read-only, no posting."""
+import re
+
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from app import main
+from app.db import SessionLocal
+from app.models import LeaveBalanceTransaction
+from app.security import hash_password
+from tests.test_department_workbook_store import context  # noqa
+from tests.test_leave_historical_evidence import history_context  # noqa
+from tests.test_leave_completed_year_source import prior_year  # noqa
+from tests.test_shift_day_http import token
+
+PASSWORD = 'Synthetic-Preview-Only-1500!'
+
+
+def test_real_month_preview_http_readonly(prior_year, monkeypatch):
+    db, employee, kinds, args = prior_year
+    from datetime import date
+    from app.models import Employee, EmployeeServicePeriod
+    # Second synthetic employee: employed in December 2025 with no register
+    # entries, so its row must render the blocked badge while the confirmed
+    # register employee still renders computed numbers.
+    blocked = Employee(code='SYN-BLOCKED', full_name='Synthetic blocked',
+        department_id=employee.department_id, position='Synthetic',
+        hire_date=date(2025, 12, 1), status='active', basic_salary=1, daily_hours=8)
+    db.add(blocked); db.flush()
+    db.add(EmployeeServicePeriod(employee_id=blocked.id, start_date=blocked.hire_date))
+    db.flush()
+    actor = db.get(__import__('app.models', fromlist=['AdminAccount']).AdminAccount, args['actor_id'])
+    actor.password_hash = hash_password(PASSWORD)
+    db.flush()
+    username = actor.username
+    db.commit()
+    monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
+    monkeypatch.setattr(main, 'send_telegram_login_event', lambda *a, **k: None)
+    before = 0
+    with SessionLocal() as check:
+        before = check.scalar(select(func.count()).select_from(LeaveBalanceTransaction))
+    with TestClient(main.app) as client:
+        assert client.get('/leave/month-preview').status_code in (401, 403)
+        assert client.post('/login', data=dict(csrf_token=token(client.get('/login')), username=username,
+                           password=PASSWORD), follow_redirects=False).status_code == 303
+        page = client.get('/leave/month-preview', params={'month': '2025-12'})
+        assert page.status_code == 200, page.text[:250]
+        assert page.headers['cache-control'] == 'no-store'
+        assert employee.code in page.text and '2025-12' in page.text
+        # The unrecorded employee renders exactly one blocked badge row; the
+        # confirmed-register employee still renders alongside it.
+        assert 'SYN-BLOCKED' in page.text
+        assert 'أيام غير محسومة أو أدلة ناقصة — تُحسم المراجعة أولًا' in page.text
+        assert page.text.count('colspan="7"') == 1
+        # The fixture employee carries no age/insurance evidence, so the annual-tier
+        # warning badge is expected; computed numbers still render alongside it.
+        assert 'شريحة السنوي بأدلة ناقصة' in page.text
+        assert client.get('/leave/month-preview', params={'month': 'bad'}).status_code == 400
+        assert client.get('/leave/month-preview', params={'month': '2025-13'}).status_code == 400
+    with SessionLocal() as check:
+        # Read-only: the projection posts nothing.
+        assert check.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == before

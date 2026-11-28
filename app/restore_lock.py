@@ -170,6 +170,8 @@ GATE_EXEMPT_POST_PATTERNS = (
     re.compile(r'/leave/annual-settlement/[0-9a-f]{64}/(?:review|confirm)'),
     # Same bounded exclusive gate pattern as annual-settlement: wired leave modules.
     re.compile(r'/leave/carry-grant/[0-9a-f]{64}/(?:review|confirm)'),
+    # Adjustment confirms through its own kernel transaction: table locks under a
+    # 3s lock_timeout, not the bounded advisory gate.
     re.compile(r'/leave/adjustment/[1-9][0-9]*/(?:review|confirm)'),
     # These POST handlers acquire their own bounded exclusive gate before all source work.
     re.compile(r'/leave/cash-out/[1-9][0-9]*/(?:review|confirm)'),
