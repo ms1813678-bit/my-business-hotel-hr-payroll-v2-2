@@ -69,8 +69,8 @@ if browser:
                          "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'msedge.exe' -or $_.Name -eq 'chrome.exe') -and $_.CommandLine -like '*--app=" + url +
                          "*' } | Select-Object -ExpandProperty ProcessId | ConvertTo-Json"],
                         capture_output=True, text=True, timeout=60)
-    pids = [x for x in json.loads(ps.stdout or "[]")] if ps.stdout.strip() else []
-    pids = pids if isinstance(pids, list) else [pids]
+    parsed = json.loads(ps.stdout) if ps.stdout.strip() else []
+    pids = parsed if isinstance(parsed, list) else [parsed]
     core("a browser process with --app=url is running", bool(pids), f"pids={pids}")
     # Close the window the way a user would end it: kill the browser process tree that open_window started.
     # watch_window (the launcher's close-stops-program rule) must then stop the synthetic server.
