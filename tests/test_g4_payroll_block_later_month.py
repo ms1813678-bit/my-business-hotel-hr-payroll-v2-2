@@ -21,5 +21,6 @@ def test_later_month_refused_while_earlier_run_open_then_allowed_after_close(pga
     _step(c, oct_id, tok, "close")
     r = c.post("/payroll", data={"csrf_token": tok, "year": "2026", "month": "12"}, follow_redirects=False)
     assert "error" not in r.headers["location"]
-    r = c.post(f"/payroll/runs/{oct_id}/reopen", data={"csrf_token": tok, "reason": "recheck"}, follow_redirects=False)
-    assert "error" not in r.headers["location"]
+    from app.payroll_workflow import reopen_payroll_run  # internal helper only; the route and button are gone
+    with c.factory.begin() as db:
+        reopen_payroll_run(db, db.get(PayrollRun, oct_id), "synthetic", "recheck")

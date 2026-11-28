@@ -483,10 +483,6 @@
   "csrf_protect",
   "require_payroll_access"
  ],
- "POST /payroll/runs/{run_id}/reopen": [
-  "csrf_protect",
-  "require_payroll_access"
- ],
  "POST /reports/presets": [
   "csrf_protect",
   "get_current_admin"

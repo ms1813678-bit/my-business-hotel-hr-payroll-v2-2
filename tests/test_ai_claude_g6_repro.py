@@ -68,7 +68,8 @@ def test_d4_non_ascii_receipt(monkeypatch):
 
 def test_d6_whitespace_reason_is_missing():
     with pytest.raises(ValueError):
-        validate_plan_values({"action": "reopen_payroll_run", "payroll_run_id": 3, "reason": "  "})
+        validate_plan_values({"action": "create_manual_attendance", "employee_id": 1, "work_date": "2026-11-01",
+                              "clock_in": "09:00", "clock_out": "17:00", "reason": "  "})
 
 
 def test_d5_fingerprint_id_is_text_like_the_employee_form():

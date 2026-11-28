@@ -24,9 +24,9 @@ def _actions(client):
                 if a.action.startswith("payroll_run_")]
 
 
-def test_unauthenticated_and_missing_csrf_cannot_approve_close_reopen(payroll_client):
+def test_unauthenticated_and_missing_csrf_cannot_approve_or_close(payroll_client):
     c = payroll_client
-    for path in ("approve", "close", "reopen"):
+    for path in ("approve", "close"):
         assert c.post(f"/payroll/runs/1/{path}", data={}, follow_redirects=False).status_code in (401, 403)
     login(c)
     run_id = create_test_payroll_run(c)
@@ -52,7 +52,7 @@ def test_assistant_manager_role_cannot_reach_payroll_routes(payroll_client):
     assert _run_status(c, run_id) == "draft"
 
 
-def test_route_chain_approve_then_close_then_reopen_needs_reason(payroll_client):
+def test_route_chain_approve_then_close_and_no_reopen_route(payroll_client):
     c = payroll_client
     login(c)
     run_id = create_test_payroll_run(c)
@@ -66,14 +66,13 @@ def test_route_chain_approve_then_close_then_reopen_needs_reason(payroll_client)
     assert _run_status(c, run_id) == "approved"           # approve alone does not close
     r = c.post(f"/payroll/runs/{run_id}/close", data={"csrf_token": tok}, follow_redirects=False)
     assert _run_status(c, run_id) == "closed"
-    # reopen with blank reason: refused, status unchanged
-    r = c.post(f"/payroll/runs/{run_id}/reopen", data={"csrf_token": tok, "reason": "  "},
-               follow_redirects=False)
-    assert "error=reopen" in r.headers["location"] and _run_status(c, run_id) == "closed"
-    r = c.post(f"/payroll/runs/{run_id}/reopen", data={"csrf_token": tok, "reason": "tax fix"},
-               follow_redirects=False)
-    assert _run_status(c, run_id) == "reopened"
-    assert _actions(c) == ["payroll_run_created", "payroll_run_approved", "payroll_run_closed", "payroll_run_reopened"]
+    # Mo, 28 Nov 2026 17:32 ("شيله"): there is no reopen route; a closed run stays closed.
+    for reason in ("  ", "tax fix"):
+        r = c.post(f"/payroll/runs/{run_id}/reopen", data={"csrf_token": tok, "reason": reason},
+                   follow_redirects=False)
+        assert r.status_code in (404, 405) and _run_status(c, run_id) == "closed"
+    assert "/reopen" not in c.get(f"/payroll/runs/{run_id}").text
+    assert _actions(c) == ["payroll_run_created", "payroll_run_approved", "payroll_run_closed"]
 
 
 def test_route_refuses_approval_of_a_run_whose_month_has_not_ended(payroll_client):

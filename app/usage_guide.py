@@ -58,9 +58,9 @@ _TOPICS: list[dict[str, Any]] = [
                  "payroll run", "approve payroll", "close the month", "pay salaries", "run payroll",
                  "工资批次", "批准工资", "关闭月份", "发放工资", "算工资"),
         "path": "/payroll",
-        "ar": "دورة المسير: أنشئ مسير الشهر من صفحة مسيرات الرواتب، راجع بنود الموظفين وعدّل ما يلزم وهو مسودة، اعتمد المسير، أغلق الشهر، ثم سجّل الصرف نقدًا أو تحويلًا لكل بند. إعادة فتح مسير مغلق تتطلب سببًا يُحفظ في سجل المراجعة. وتقدر تجرب «محاكاة ماذا لو» من صفحة المسير قبل أي قرار.",
-        "en": "Payroll cycle: create the month's run from the Payroll Runs page, review and adjust employee items while it is a draft, approve the run, close the month, then record payment per item (cash or bank transfer). Reopening a closed run requires a reason kept in the audit log. You can try the \"What-if simulation\" on the run page before any decision.",
-        "zh": "工资流程：在「工资批次」页面创建当月批次，草稿状态下核对并调整员工条目，批准批次，关闭月份，然后逐条登记支付（现金或银行转账）。重新打开已关闭的批次需要填写原因并保留在审计日志中。做决定前可以在批次页面使用「假设模拟」。",
+        "ar": "دورة المسير: أنشئ مسير الشهر من صفحة مسيرات الرواتب، راجع بنود الموظفين وعدّل ما يلزم وهو مسودة، اعتمد المسير، أغلق الشهر، ثم سجّل الصرف نقدًا أو تحويلًا لكل بند. بعد الاعتماد يبقى المسير مقفلًا ولا يُعاد فتحه. وتقدر تجرب «محاكاة ماذا لو» من صفحة المسير قبل أي قرار.",
+        "en": "Payroll cycle: create the month's run from the Payroll Runs page, review and adjust employee items while it is a draft, approve the run, close the month, then record payment per item (cash or bank transfer). After approval the run stays locked and cannot be reopened. You can try the \"What-if simulation\" on the run page before any decision.",
+        "zh": "工资流程：在「工资批次」页面创建当月批次，草稿状态下核对并调整员工条目，批准批次，关闭月份，然后逐条登记支付（现金或银行转账）。批准后批次保持锁定，不能重新打开。做决定前可以在批次页面使用「假设模拟」。",
     },
     {
         "keys": ("جدول الأمن", "ورديات الأمن", "مطابقة الأمن",

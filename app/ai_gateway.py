@@ -290,7 +290,7 @@ def build_confirmation_preview(plan: dict[str, Any], *, session=None) -> dict[st
             snapshot = {"action": action, "target": {"type": "attendance_month", "id": item.id}, "current": old}
             risks.append("اعتماد الشهر شرط سابق لإنشاء واعتماد مسير الرواتب.")
 
-        elif action in {"approve_payroll_run", "close_payroll_run", "reopen_payroll_run"}:
+        elif action in {"approve_payroll_run", "close_payroll_run"}:
             from app.overtime_day_award import monthly_lock_scope
             monthly_lock_scope(db)
             run_id = plan.get("payroll_run_id")
@@ -336,8 +336,7 @@ def build_confirmation_preview(plan: dict[str, Any], *, session=None) -> dict[st
                                   "overtime_amount": str(clone.overtime_amount),
                                   "absence_deduction": str(clone.absence_deduction)})
             old["calculated_items"] = projected
-            target_status = {"approve_payroll_run": "approved", "close_payroll_run": "closed",
-                             "reopen_payroll_run": "reopened"}[action]
+            target_status = {"approve_payroll_run": "approved", "close_payroll_run": "closed"}[action]
             new_values = {"status": target_status, "reason": _display_value(plan.get("reason"))}
             snapshot = {"action": action, "target": {"type": "payroll_run", "id": item.id}, "current": old}
             risks.append("هذه عملية مالية مؤثرة. راجع كل بنود المسير والاستقطاعات والأقساط قبل التأكيد.")

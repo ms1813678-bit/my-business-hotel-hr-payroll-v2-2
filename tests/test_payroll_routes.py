@@ -520,12 +520,9 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
         assert len(payments) == 2
         assert sum((p.amount for p in payments), Decimal("0.00")) == Decimal("8452.60")
 
-    reopened = client.post(
-        f"/payroll/runs/{run_id}/reopen",
-        data={"csrf_token": token, "reason": "Synthetic correction review"},
-        follow_redirects=False,
-    )
-    assert reopened.status_code == 303
+    from app.payroll_workflow import reopen_payroll_run  # internal helper only; the route and button are gone
+    with client.test_session_factory.begin() as db:
+        reopen_payroll_run(db, db.get(PayrollRun, run_id), "synthetic", "Synthetic correction review")
 
     with client.test_session_factory() as db:
         installment = db.scalar(select(AdvanceInstallment).where(AdvanceInstallment.advance_request_id == advances[0].id))

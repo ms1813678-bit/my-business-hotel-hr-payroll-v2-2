@@ -61,6 +61,16 @@ def _step(c, run_id, tok, *steps):
                       follow_redirects=False).status_code == 303
 
 
+
+def _reopen_directly(c, run_id, reason):
+    """The route and button are gone (Mo, 28 Nov 2026 17:32, "شيله"). This calls the kept internal helper
+    only to pin what it does to existing data."""
+    from app.models import PayrollRun
+    from app.payroll_workflow import reopen_payroll_run
+    with c.factory.begin() as db:
+        reopen_payroll_run(db, db.get(PayrollRun, run_id), "synthetic", reason)
+
+
 def test_pg_three_month_chain_each_month_consumes_only_its_own_sources(pgapp):
     from app.models import AdvanceInstallment, AdvanceRequest, PayrollItem, PayrollRun
     c = pgapp; _login(c)
@@ -85,9 +95,7 @@ def test_pg_reopen_earlier_month_reverses_only_that_month_and_recloses_once(pgap
     _seed_month(c, date(2026, 11, 1), date(2026, 11, 30), advance="500.00", reward="100.00")
     oct_id, tok = _run(c, 2026, 10); _step(c, oct_id, tok, "approve", "close")
     nov_id, tok = _run(c, 2026, 11); _step(c, nov_id, tok, "approve", "close")
-    r = c.post(f"/payroll/runs/{oct_id}/reopen", data={"csrf_token": tok, "reason": "recheck oct"},
-               follow_redirects=False)
-    assert "error" not in r.headers["location"]
+    _reopen_directly(c, oct_id, "recheck oct")
     with c.factory() as db:
         st = {i.payroll_month: (i.status, i.applied_payroll_run_id) for i in db.scalars(select(AdvanceInstallment))}
         assert st[date(2026, 10, 1)][1] is None and st[date(2026, 10, 1)][0] == "reversed"

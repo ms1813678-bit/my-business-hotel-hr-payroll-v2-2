@@ -24,6 +24,16 @@ def _chain(c):
     return oct_id, nov_id, tok
 
 
+
+def _reopen_directly(c, run_id, reason):
+    """The route and button are gone (Mo, 28 Nov 2026 17:32, "شيله"). This calls the kept internal helper
+    only to pin what it does to existing data."""
+    from app.models import PayrollRun
+    from app.payroll_workflow import reopen_payroll_run
+    with c.factory.begin() as db:
+        reopen_payroll_run(db, db.get(PayrollRun, run_id), "synthetic", reason)
+
+
 def test_excess_deduction_gives_zero_net_and_carries_to_next_month(pgapp):
     from app.models import PayrollItem
     c = pgapp; _login(c)
@@ -69,9 +79,8 @@ def test_reopening_month_that_carries_into_existing_later_month_is_refused(pgapp
     oct_id, nov_id, tok = _chain(c)
     _step(c, nov_id, tok, "approve", "close")
     dec_id, tok = _run(c, 2026, 12)
-    r = c.post(f"/payroll/runs/{nov_id}/reopen", data={"csrf_token": tok, "reason": "recheck nov"},
-               follow_redirects=False)
-    assert "error" in r.headers["location"]
+    with pytest.raises(ValueError):
+        _reopen_directly(c, nov_id, "recheck nov")
     with c.factory() as db:
         assert db.get(PayrollRun, nov_id).status == "closed"
 

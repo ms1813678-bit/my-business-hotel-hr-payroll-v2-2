@@ -34,7 +34,6 @@ def validate_plan_values(plan, language='ar'):
     required = {
         'approve_payroll_run': ('payroll_run_id',),
         'close_payroll_run': ('payroll_run_id',),
-        'reopen_payroll_run': ('payroll_run_id', 'reason'),
         'approve_attendance_month': ('month_id',),
         'approve_attendance_day': ('attendance_record_id', 'clock_in', 'clock_out'),
         'create_manual_attendance': ('employee_id', 'work_date', 'clock_in', 'clock_out', 'reason'),

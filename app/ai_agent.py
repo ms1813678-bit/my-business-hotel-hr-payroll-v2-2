@@ -50,7 +50,7 @@ from app.models import (
 )
 from app.national_id import ERROR_MESSAGE as NATIONAL_ID_ERROR
 from app.national_id import is_valid_egyptian_national_id
-from app.payroll_workflow import approve_payroll_run, close_payroll_run, reopen_payroll_run
+from app.payroll_workflow import approve_payroll_run, close_payroll_run
 from app.staff_actions_workflow import approve_staff_action, cancel_staff_action
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
 
@@ -154,7 +154,6 @@ ALLOWED_ACTIONS = {
     "approve_attendance_month",
     "approve_payroll_run",
     "close_payroll_run",
-    "reopen_payroll_run",
 }
 
 
@@ -654,14 +653,13 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                                      reason=reason, coverage_confirmed=human_coverage_confirmed)
             return ExecutionResult(action, {"month_id": plan["month_id"]})
 
-        if action in {"approve_payroll_run", "close_payroll_run", "reopen_payroll_run"}:
+        if action in {"approve_payroll_run", "close_payroll_run"}:
             from app.overtime_day_award import monthly_lock_scope
             monthly_lock_scope(db)
             run = db.scalar(select(PayrollRun).where(PayrollRun.id == int(plan["payroll_run_id"])).with_for_update())
             if run is None: raise ValueError("مسير الرواتب غير موجود.")
             if action == "approve_payroll_run": approve_payroll_run(db, run, actor); return ExecutionResult(action, {"run_id": run.id})
-            if action == "close_payroll_run": close_payroll_run(db, run, actor); return ExecutionResult(action, {"run_id": run.id})
-            reopen_payroll_run(db, run, actor, reason); return ExecutionResult(action, {"run_id": run.id})
+            close_payroll_run(db, run, actor); return ExecutionResult(action, {"run_id": run.id})
 
     raise ValueError("لم يتم تنفيذ الأمر.")
 

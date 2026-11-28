@@ -110,6 +110,16 @@ def _login(c):
     assert r.status_code == 303
 
 
+
+def _reopen_directly(c, run_id, reason):
+    """The route and button are gone (Mo, 28 Nov 2026 17:32, "شيله"). This calls the kept internal helper
+    only to pin what it does to existing data."""
+    from app.models import PayrollRun
+    from app.payroll_workflow import reopen_payroll_run
+    with c.factory.begin() as db:
+        reopen_payroll_run(db, db.get(PayrollRun, run_id), "synthetic", reason)
+
+
 def test_pg_full_flow_oracle_5100_close_reversal_and_payment_correction(pgapp):
     from app.models import (AdvanceInstallment, AdvanceRequest, AuditLog, PayrollItem,
                             PayrollPayment, PayrollRun)
@@ -138,8 +148,7 @@ def test_pg_full_flow_oracle_5100_close_reversal_and_payment_correction(pgapp):
     r = c.post(f"/payroll/payments/{pid}/correct", data={"csrf_token": tok, "corrected_amount": "5000.00",
               "reason": "typo"}, follow_redirects=False)
     assert "error" not in r.headers["location"]
-    r = c.post(f"/payroll/runs/{run_id}/reopen", data={"csrf_token": tok, "reason": "late fix"},
-               follow_redirects=False)
+    _reopen_directly(c, run_id, "late fix")
     with c.factory() as db:
         run = db.get(PayrollRun, run_id)
         # record what the current source does when a run with payments is reopened
@@ -220,9 +229,7 @@ def test_pg_reopen_without_payment_reverses_advance_installment(pgapp):
         c.post(f"/payroll/runs/{run_id}/{step}", data={"csrf_token": tok})
     with c.factory() as db:
         assert db.scalar(select(AdvanceRequest.status)) == "deducted"
-    r = c.post(f"/payroll/runs/{run_id}/reopen", data={"csrf_token": tok, "reason": "recheck"},
-               follow_redirects=False)
-    assert "error" not in r.headers["location"]
+    _reopen_directly(c, run_id, "recheck")
     with c.factory() as db:
         assert db.get(PayrollRun, run_id).status == "reopened"
         adv = db.scalar(select(AdvanceRequest))

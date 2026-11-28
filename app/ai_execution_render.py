@@ -124,11 +124,6 @@ _TEMPLATES: dict[str, tuple[str, str, str]] = {
         "Payroll run #{run_id} was closed.",
         "已关闭工资批次 {run_id} 号。",
     ),
-    "reopen_payroll_run": (
-        "تم إعادة فتح مسير الرواتب رقم {run_id}.",
-        "Payroll run #{run_id} was reopened.",
-        "已重新打开工资批次 {run_id} 号。",
-    ),
 }
 
 

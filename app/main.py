@@ -147,7 +147,6 @@ from app.payroll_workflow import (
     create_payroll_run,
     approve_overtime,
     payment_totals,
-    reopen_payroll_run,
     review_absence_leave_conflict,
     update_payroll_item,
 )
@@ -2995,27 +2994,6 @@ def close_payroll_run_route(
             close_payroll_run(db, run, admin.username)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=close", status_code=303)
-    return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
-
-
-@app.post("/payroll/runs/{run_id}/reopen", dependencies=[Depends(csrf_protect)])
-def reopen_payroll_run_route(
-    run_id: int,
-    reason: str = Form(...),
-    admin: AdminAccount = Depends(require_payroll_access),
-):
-    try:
-        with SessionLocal.begin() as db:
-            from app.overtime_day_award import monthly_lock_scope
-            monthly_lock_scope(db)
-            run = db.scalar(
-                select(PayrollRun).where(PayrollRun.id == run_id).with_for_update()
-            )
-            if run is None:
-                return RedirectResponse("/payroll?error=run", status_code=303)
-            reopen_payroll_run(db, run, admin.username, reason)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse(f"/payroll/runs/{run_id}?error=reopen", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
 
