@@ -140,6 +140,21 @@ def _pinned_opener():
 
 
 TIMEOUT_SECONDS = 1.5
+# A busy local server (one that is generating an answer) can be slow to list models, so
+# the readiness probe gets a little longer than a plain loopback round trip.
+STATUS_TIMEOUT_SECONDS = 3.0
+# A small model on a laptop CPU needs a while to load and to answer.
+GENERATION_TIMEOUT_SECONDS = 90.0
+# Keep the model in memory between questions so only the first one pays the load time.
+KEEP_ALIVE = "30m"
+
+
+def chat_options(kind: str) -> dict[str, Any]:
+    """Sampling limits for a local chat call. ``plan`` (JSON commands) is deterministic;
+    ``answer`` (free text) stays close to deterministic so numbers are not embellished."""
+    if kind == "plan":
+        return {"temperature": 0, "num_ctx": 4096, "num_predict": 1024}
+    return {"temperature": 0.2, "num_ctx": 4096, "num_predict": 768}
 
 
 def _post_json(path: str, payload: dict[str, Any], timeout: float = TIMEOUT_SECONDS) -> dict[str, Any]:
@@ -163,7 +178,7 @@ def local_model_status(language: str = "ar") -> dict[str, Any]:
     """Return availability without ever contacting a remote service."""
     req = request.Request(f"{OLLAMA_BASE_URL}/api/tags", method="GET")
     try:
-        with opener.open(req, timeout=0.8) as response:
+        with opener.open(req, timeout=STATUS_TIMEOUT_SECONDS) as response:
             data = json.loads(response.read().decode("utf-8"))
         names = {str(item.get("name", "")) for item in data.get("models", [])}
         installed = OLLAMA_MODEL in names or any(name.startswith(f"{OLLAMA_MODEL}:") for name in names)
@@ -238,6 +253,8 @@ def ask_local_model(question: str, context: dict[str, Any], language: str = "ar"
             {
                 "model": OLLAMA_MODEL,
                 "stream": False,
+                "keep_alive": KEEP_ALIVE,
+                "options": chat_options("answer"),
                 "messages": [
                     {"role": "system", "content": build_system_prompt(language)},
                     {
@@ -250,7 +267,7 @@ def ask_local_model(question: str, context: dict[str, Any], language: str = "ar"
                     },
                 ],
             },
-            timeout=30,
+            timeout=GENERATION_TIMEOUT_SECONDS,
         )
     except (OSError, http.client.HTTPException, ValueError) as exc:  # incl. IncompleteRead / undecodable body
         raise RuntimeError(translate_text("لم يستجب النموذج المحلي في الوقت المناسب.", language)) from exc
@@ -301,9 +318,10 @@ def ask_local_model_json(system_prompt: str, user_prompt: str) -> dict[str, Any]
         response = _post_json(
             "/api/chat",
             {"model": OLLAMA_MODEL, "stream": False, "format": "json",
+             "keep_alive": KEEP_ALIVE, "options": chat_options("plan"),
              "messages": [{"role": "system", "content": system_prompt},
                           {"role": "user", "content": user_prompt}]},
-            timeout=30,
+            timeout=GENERATION_TIMEOUT_SECONDS,
         )
     except (OSError, http.client.HTTPException, ValueError) as exc:
         raise RuntimeError("لم يستجب النموذج المحلي في الوقت المناسب.") from exc

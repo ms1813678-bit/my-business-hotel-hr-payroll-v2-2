@@ -277,7 +277,7 @@ def _json_plan(question: str, context: dict[str, Any], language: str = "ar") -> 
         + _SUMMARY_INSTRUCTIONS.get(language, _SUMMARY_INSTRUCTIONS["ar"])
         + f"الأمر: {question}\nالبيانات المحلية: {json.dumps(context, ensure_ascii=False)}"
     )
-    from app.ai_assistant import _post_json
+    from app.ai_assistant import GENERATION_TIMEOUT_SECONDS, KEEP_ALIVE, _post_json, chat_options
     try:
         response = _post_json(
             "/api/chat",
@@ -285,6 +285,8 @@ def _json_plan(question: str, context: dict[str, Any], language: str = "ar") -> 
                 "model": status["model"],
                 "stream": False,
                 "format": "json",
+                "keep_alive": KEEP_ALIVE,
+                "options": chat_options("plan"),
                 "messages": [
                     {
                         "role": "system",
@@ -296,7 +298,7 @@ def _json_plan(question: str, context: dict[str, Any], language: str = "ar") -> 
                     {"role": "user", "content": prompt},
                 ],
             },
-            timeout=30,
+            timeout=GENERATION_TIMEOUT_SECONDS,
         )
     except (OSError, http.client.HTTPException) as exc:  # incl. IncompleteRead
         raise LocalizedRuntimeError(_msg(
