@@ -129,7 +129,7 @@ def manual_opening_projection_inputs(*, reviews, facts):
 
 
 def manual_opening_projection_preview(*, db, reviews, facts, policy, annual_tiers,
-                                      planning_target_month=False):
+                                      planning_target_month=False, tier_segments=None):
     """Review-only projection, never treat pending manual values as accepted.
 
     Selected stored proposal references are checked before projection. The
@@ -144,7 +144,7 @@ def manual_opening_projection_preview(*, db, reviews, facts, policy, annual_tier
     opening, start = manual_opening_projection_inputs(reviews=reviews, facts=facts)
     return project_earned_workbook(facts=facts, policy=policy, opening=opening,
         annual_tiers=annual_tiers, planning_target_month=planning_target_month,
-        opening_effective_start=start)
+        opening_effective_start=start, tier_segments=tier_segments)
 
 
 def prepare_manual_opening_group(db, *, employee_id, balances, effective_start, reason, **identity):

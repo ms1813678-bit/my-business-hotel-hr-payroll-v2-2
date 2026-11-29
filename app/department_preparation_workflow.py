@@ -63,7 +63,7 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
     if tiers.unresolved:
         raise ValueError('Explicit tier evidence unresolved; no default or guessed entitlement.')
     projection=manual_opening_projection_preview(db=db,reviews=reviews,facts=facts,policy=policy,
-        annual_tiers=tiers.tiers,planning_target_month=True)
+        annual_tiers=tiers.tiers,planning_target_month=True,tier_segments=tiers.segments)
     # Bind source identities, not only equivalent numeric opening values.
     source_digest=sha256(json.dumps({'projection':projection.source_digest,
         'pending_groups':sorted(group_ids),

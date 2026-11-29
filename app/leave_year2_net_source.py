@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_source import read_workbook_source
-from app.department_workbook_tiers import resolve_workbook_tiers
+from app.department_workbook_tiers import resolve_workbook_tiers, receipt_tier_rule_matches
 from app.leave_carry_consumption import _grant, _usage, _verify_recorded
 from app.leave_carry_source import review_carry_source
 from app.leave_exact_amount import as_fraction, canonical_amount, exact_sum, ledger_amount
@@ -97,6 +97,7 @@ def review_year2_net_source(db, *, employee_id, leave_type_id, source_year, sele
     for receipt in receipts:
         original = json.loads(receipt.source_json)
         if (original['tier'] != tiers.tiers[employee_id, receipt.month_start]
+                or not receipt_tier_rule_matches(original, tiers, (employee_id, receipt.month_start))
                 or original['opening'] != opening['apply_sha256'] or original['baseline'] != baseline.isoformat()):
             raise ValueError('Live earned month tier or baseline changed; separate correction required.')
     own = review_carry_source(db, employee_id=employee_id, leave_type_id=leave_type_id,

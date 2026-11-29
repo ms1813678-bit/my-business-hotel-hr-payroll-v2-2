@@ -39,7 +39,8 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                             opening: dict[tuple[int, str], Decimal],
                             annual_tiers: dict[tuple[int, date], int],
                             planning_target_month: bool = False,
-                            opening_effective_start: date | None = None) -> EarnedWorkbookProjection:
+                            opening_effective_start: date | None = None,
+                            tier_segments: dict | None = None) -> EarnedWorkbookProjection:
     """Prior-month days must be resolved. Output is NOT released annual credit.
 
     Explicit target-month planning may project unknown service days without
@@ -101,8 +102,17 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                     raise ValueError('Day evidence outside service conflicts with source.')
                 counts = {code: sum(entries.get(d) == code for d in service) for code in ('U', 'S', 'W', 'H', 'A')}
                 earned['W'] += weekly_accrued(len(service), counts['U'], counts['S'])
-                earned['A'] += annual_month_accrued(annual_tiers[i, month], end.day, len(service),
-                    annual_deductible_count(counts['U'], counts['S'], policy))
+                split = (tier_segments or {}).get((i, month), ())
+                if split and tuple(split) != ((annual_tiers[i, month], 1, end.day),):
+                    # Day-exact tier switch: each run keeps tier*(employed-deductible)/(12*days_in_month).
+                    for seg_tier, first_day, last_day in split:
+                        run = [d for d in service if first_day <= d.day <= last_day]
+                        run_counts = {code: sum(entries.get(d) == code for d in run) for code in ('U', 'S')}
+                        earned['A'] += annual_month_accrued(seg_tier, end.day, len(run),
+                            annual_deductible_count(run_counts['U'], run_counts['S'], policy))
+                else:
+                    earned['A'] += annual_month_accrued(annual_tiers[i, month], end.day, len(service),
+                        annual_deductible_count(counts['U'], counts['S'], policy))
                 holidays = {date.fromisoformat(h['holiday_date']) for h in source['holidays']
                             if month <= date.fromisoformat(h['holiday_date']) <= end}
                 earned['H'] += holiday_credit(holidays, service, {d for d in service if entries.get(d) == 'S'},
@@ -114,10 +124,18 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
             max(first, min(start for start, _end in periods)), target_service,
             *(BalanceSnapshot(opening[i, code], earned[code], used_before[code]) for code in ('A', 'H', 'W')),
             balance_usage_from=max(target, basis_start)))
+    # Only a month that really splits is bound, so every projection without a split keeps its earlier digest.
+    split_binding = {}
+    day_splits = sorted([i, d.isoformat(), [list(x) for x in seg]]
+        for (i, d), seg in (tier_segments or {}).items()
+        if (i, d) in annual_tiers and tuple(seg) != ((annual_tiers[i, d], 1, monthrange(d.year, d.month)[1]),))
+    if day_splits:
+        split_binding = {'tier_rule': 'day_exact_v1', 'tier_segments': day_splits}
     binding = json.dumps({'facts': facts.digest, 'policy': asdict(policy),
         'planning_target_month': planning_target_month, 'opening_effective_start': basis_start.isoformat(),
         'opening': [[i, c, format(opening[i, c], 'f')] for i, c in sorted(opening)],
-        'tiers': [[i, d.isoformat(), annual_tiers[i, d]] for i, d in sorted(annual_tiers)]},
+        'tiers': [[i, d.isoformat(), annual_tiers[i, d]] for i, d in sorted(annual_tiers)],
+        **split_binding},
         sort_keys=True, separators=(',', ':'))
     result = EarnedWorkbookProjection(tuple(output), sha256(binding.encode()).hexdigest(),
                                     unresolved_target_days=tuple(unresolved), opening_effective_start=basis_start)
