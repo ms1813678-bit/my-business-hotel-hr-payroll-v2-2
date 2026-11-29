@@ -28,6 +28,11 @@ pytestmark = pytest.mark.skipif(os.getenv('MANUAL_FULLPATH_ACCEPTANCE') != '1',
     reason='Requires explicit isolated disposable database acceptance run')
 
 
+def has_amount(text,amount):
+    """True when the amount appears as a whole number, so '25.00' does not match inside '125.00'."""
+    return re.search(r'(?<![0-9.])'+re.escape(amount)+r'(?![0-9])',text) is not None
+
+
 def token(response):
     assert response.status_code == 200
     return re.search(r'name="csrf_token" value="([^"]+)"', response.text).group(1)
@@ -692,33 +697,35 @@ def test_pay_basis_real_main_saved_provenance_no_financial_effects(monkeypatch):
         db.add(run);db.flush()
         item=PayrollItem(payroll_run_id=run.id,employee_id=employee.id,employee_code_snapshot=employee.code,employee_name_snapshot='Synthetic saved pay name',department_name_snapshot='Synthetic',position_snapshot='Synthetic',salary_basis=Decimal(6000),base_salary=Decimal(3000),daily_hours=Decimal(8),performance_bonus=Decimal(3000),net_pay=Decimal(0))
         db.add(item);db.flush();item_id=item.id;run_id=run.id
-    with TestClient(main.app) as client:
-        url='/payroll/items/'+str(item_id)+'/basis-preview'
-        assert client.get(url).status_code==401
-        assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-system_admin','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
-        page=client.get(url);csrf=token(page)
-        assert page.status_code==200 and 'Synthetic saved pay name' in page.text
-        assert 'قد تكون صفرًا افتراضيًا' in page.text
-        fields={'csrf_token':csrf,'cashout_days':'3','manual_overtime_hours':'2','overtime_divisor_hours':'8'}
-        assert client.post(url,data={k:v for k,v in fields.items() if k!='csrf_token'}).status_code==403
-        assert client.post(url,data={**fields,'extra':'1'},follow_redirects=False).headers['location']=='/payroll?error=item'
-        def state():
-            with SessionLocal() as db:
-                return tuple(tuple(getattr(row,c.key) for c in inspect(m).columns) for m,row in [(PayrollItem,db.get(PayrollItem,item_id)),(PayrollRun,db.get(PayrollRun,run_id))]),db.scalar(select(func.count()).select_from(AuditLog))
-        before=state()
-        result=client.post(url,data=fields)
-        assert result.status_code==200 and result.headers['cache-control']=='no-store'
-        # Basic only (Mo 29 Nov 2026 12:39:02 AM, 12:43:29 AM '1', 9:06:51 AM '1'): salary_basis 6000, bonus 3000 not in any basis.
-        # Cash 6000/30 x 3 days = 600.00 (was (6000+3000)/30 x 3 = 900); overtime 6000/30/8 x 2 h = 25.00 x 2 = 50.00 (was 37.50 x 2 = 75).
-        assert '600.00' in result.text and '25.00' in result.text and '50.00' in result.text
-        assert '900.00' not in result.text and '37.50' not in result.text and '75.00' not in result.text
-        assert 'ليست رصيدًا معتمدًا' in result.text and state()==before
-        client.cookies.clear()
-        assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-finance','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
-        assert client.get(url).status_code==403
-    # Remove this test's own draft run so the next test can create the same synthetic February 2026 period (tests only).
-    with SessionLocal.begin() as db:
-        db.delete(db.get(PayrollItem,item_id));db.flush();db.delete(db.get(PayrollRun,run_id))
+    try:
+        with TestClient(main.app) as client:
+            url='/payroll/items/'+str(item_id)+'/basis-preview'
+            assert client.get(url).status_code==401
+            assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-system_admin','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
+            page=client.get(url);csrf=token(page)
+            assert page.status_code==200 and 'Synthetic saved pay name' in page.text
+            assert 'قد تكون صفرًا افتراضيًا' in page.text
+            fields={'csrf_token':csrf,'cashout_days':'3','manual_overtime_hours':'2','overtime_divisor_hours':'8'}
+            assert client.post(url,data={k:v for k,v in fields.items() if k!='csrf_token'}).status_code==403
+            assert client.post(url,data={**fields,'extra':'1'},follow_redirects=False).headers['location']=='/payroll?error=item'
+            def state():
+                with SessionLocal() as db:
+                    return tuple(tuple(getattr(row,c.key) for c in inspect(m).columns) for m,row in [(PayrollItem,db.get(PayrollItem,item_id)),(PayrollRun,db.get(PayrollRun,run_id))]),db.scalar(select(func.count()).select_from(AuditLog))
+            before=state()
+            result=client.post(url,data=fields)
+            assert result.status_code==200 and result.headers['cache-control']=='no-store'
+            # Basic only (Mo 29 Nov 2026 12:39:02 AM, 12:43:29 AM '1', 9:06:51 AM '1'): salary_basis 6000, bonus 3000 not in any basis.
+            # Cash 6000/30 x 3 days = 600.00 (was (6000+3000)/30 x 3 = 900); overtime 6000/30/8 x 2 h = 25.00 x 2 = 50.00 (was 37.50 x 2 = 75).
+            assert all(has_amount(result.text,v) for v in ('600.00','25.00','50.00'))
+            assert not any(has_amount(result.text,v) for v in ('900.00','37.50','75.00'))
+            assert 'ليست رصيدًا معتمدًا' in result.text and state()==before
+            client.cookies.clear()
+            assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-finance','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
+            assert client.get(url).status_code==403
+    finally:
+        # Always remove this test's own draft run, so a failure above does not leak it into the next test (tests only).
+        with SessionLocal.begin() as db:
+            db.delete(db.get(PayrollItem,item_id));db.flush();db.delete(db.get(PayrollRun,run_id))
 
 
 def test_ot_day_real_main_no_award_or_source_write(monkeypatch):
@@ -768,7 +775,7 @@ def test_ot_day_real_main_no_award_or_source_write(monkeypatch):
         response=client.post(url,data=fields)
         assert response.status_code==200 and response.headers['cache-control']=='no-store'
         # Basic only: hourly 6000/30/8 = 25.00 (was 9000/30/8 = 37.50); 3 h = 75.00 (was 112.50).
-        assert '75.00' in response.text and '25.00' in response.text and '112.50' not in response.text and '37.50' not in response.text and 'ما زالت الزيادة' in response.text
+        assert has_amount(response.text,'75.00') and has_amount(response.text,'25.00') and not has_amount(response.text,'112.50') and not has_amount(response.text,'37.50') and 'ما زالت الزيادة' in response.text
         assert '<script>Synthetic</script>' not in response.text and '&lt;script&gt;Synthetic' in response.text
         assert state()==before
         for lang in ('en','zh'):
