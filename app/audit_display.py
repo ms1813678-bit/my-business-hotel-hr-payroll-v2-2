@@ -42,6 +42,7 @@ STATUS_LABELS_AR = {
 
 ACTION_LABELS = {
     "admin_password_changed": "تغيير كلمة مرور المسؤول",
+    "work_start_receipt_downloaded": "تنزيل إيصال استلام عمل",
     "sync_device_repaired": "إعادة ربط جهاز المزامنة",
     "sync_device_repair_requested": "طلب إعادة ربط جهاز المزامنة",
     "sync_device_repair_approved": "الموافقة على إعادة ربط جهاز المزامنة",

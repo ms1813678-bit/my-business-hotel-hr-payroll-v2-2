@@ -56,6 +56,9 @@
  "GET /employees/{employee_id}/photo": [
   "require_employee_read"
  ],
+ "GET /employees/{employee_id}/work-start-receipt.docx": [
+  "require_system_admin"
+ ],
  "GET /forms": [
   "require_system_admin"
  ],

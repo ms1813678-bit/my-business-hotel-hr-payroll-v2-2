@@ -119,6 +119,13 @@
         {% if can_payroll and tiles.payslip_run_id %}
         <a class="btn btn-outline btn-sm" href="/payroll/runs/{{ tiles.payslip_run_id }}/items/{{ tiles.payslip_item_id }}/payslip.pdf">قسيمة الراتب</a>
         {% endif %}
+        {% if request.state.admin_role == 'system_admin' %}
+        {% if e.national_id %}
+        <a class="btn btn-outline btn-sm" href="/employees/{{ e.id }}/work-start-receipt.docx">إيصال استلام عمل (Word)</a>
+        {% else %}
+        <span class="btn btn-outline btn-sm" style="opacity:.55;cursor:not-allowed" title="سجّل الرقم القومي أولًا لإصدار إيصال استلام العمل.">إيصال استلام عمل (Word)</span>
+        {% endif %}
+        {% endif %}
       </div>
       {% endif %}
 

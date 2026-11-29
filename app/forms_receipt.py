@@ -2,17 +2,21 @@
 
 The Word template app/templates/forms/work_start_receipt.docx exists now (Arabic front, Chinese back, transparent logo
 on each sheet). LABELLED DEFAULT: its wording is the PROVISIONAL receipt text of app/forms_print.py receipt_sheets,
-not the owner's sample, and it is generated from that text by scripts/build_work_start_receipt_template.py. No route
-serves it yet: nothing here is exposed through a route.
+not the owner's sample, and it is generated from that text by scripts/build_work_start_receipt_template.py.
+Served by GET /employees/{employee_id}/work-start-receipt.docx in app/main.py (item 8ج), filled from the employee
+record; the stateless screen GET /forms/receipt still prints only.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from app import form_engine
 
 TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "forms" / "work_start_receipt.docx"
+
+_UNSAFE_FILENAME = re.compile(r'[/\\:*?"<>|]')
 
 
 class ReceiptTemplateMissing(RuntimeError):
@@ -40,6 +44,12 @@ def receipt_values(data: WorkStartReceiptData) -> dict[str, str]:
     if empty:
         raise ValueError("بيانات إيصال استلام العمل ناقصة: " + "، ".join(empty))
     return values
+
+
+def receipt_filename(data: WorkStartReceiptData) -> str:
+    """Suggested download filename, e.g. «استلام عمل - اسم الموظف.docx»."""
+    name = _UNSAFE_FILENAME.sub("-", data.employee_name.strip()) or "موظف"
+    return f"استلام عمل - {name}.docx"
 
 
 def render_receipt_docx(data: WorkStartReceiptData, template_path: Path = TEMPLATE_PATH) -> bytes:
