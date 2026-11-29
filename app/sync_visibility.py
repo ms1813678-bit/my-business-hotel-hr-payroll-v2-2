@@ -21,7 +21,7 @@ ROLES = (ROLE_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 
 _EMPLOYEE_ALL = frozenset({
     "code", "full_name", "national_id", "nationality", "passport_number", "phone", "address",
-    "fingerprint_id", "department_id", "position", "hire_date", "birth_date", "prior_insurance_years",
+    "fingerprint_id", "department_id", "position", "hire_date", "birth_date", "prior_insurance_years", "insurance_years_entered_on",
     "probation_start_date", "probation_end_date", "status", "basic_salary", "daily_hours", "created_at",
 })
 # Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id sync to ALL devices, the assistant included.
