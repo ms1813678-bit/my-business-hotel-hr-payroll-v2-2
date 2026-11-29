@@ -62,7 +62,7 @@ def preview_earned_policy_impact(db,*,draft_id,reviewed_sha256,selection_ids,dep
     if db.scalar(select(func.count()).select_from(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id.in_(employee_ids)))>20000:
         raise ValueError('Bounded service evidence exceeded.')
     old,_department=_confirmed_department_projection(db,selection_ids=selection_ids,department_id=department_id,
-        month_start=month_start,current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates,**identity)
+        apply_tier_schedule=False,month_start=month_start,current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates,**identity)
     selections=[db.get(LeaveOpeningSelection,i,populate_existing=True) for i in selection_ids]
     if any(s.policy_id!=draft.base_policy_id for s in selections):raise ValueError('Selected baseline must equal draft base policy.')
     new,_department=_manual_department_projection(db,group_ids=tuple(s.group_id for s in selections),department_id=department_id,

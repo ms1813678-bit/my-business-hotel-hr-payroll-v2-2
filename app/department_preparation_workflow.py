@@ -118,18 +118,27 @@ def prepare_department_return_fingerprint_review(db, *, export_id, payload,
 
 @bounded_workbook_operation
 def _confirmed_department_projection(db, *, selection_ids, department_id,
-        month_start, current_insurance_years, age_evaluation_dates, **identity):
+        month_start, current_insurance_years, age_evaluation_dates, apply_tier_schedule=True, **identity):
     """Consume exact current confirmed sources, not arbitrary pending selection.
 
     Still a planning workbook, not released/spendable balances or ledger rebasing.
     Existing conservative pending/not-payment warning is deliberately retained
     until full ledger/release reconciliation is implemented.
+
+    From 2027 the two tier switches come from the scheduled policy version of the target year
+    (Mo 28 Nov 2026 18:32:42 "2- تسري من العام 2027 و 2026 كما هي"; same overlay as real earning, so the
+    workbook, its return review and the registration all see the tiers earning will use). 2026 and
+    earlier, or no scheduled version, give the exact same projection and digest as before.
+    apply_tier_schedule=False keeps the confirmed policy's own tiers: the policy impact preview needs
+    that, because it compares a draft policy against the confirmed one.
     """
     from app.leave_opening_source import read_confirmed_opening_source
     from app.models import LeaveOpeningSelection
     if (type(selection_ids) is not tuple or not 1 <= len(selection_ids) <= 300
             or len(set(selection_ids)) != len(selection_ids)):
         raise ValueError('Explicit unique confirmed selections required.')
+    if type(month_start) is not date or month_start.day!=1:
+        raise ValueError('Explicit first-of-month target required.')
     _guard(db, **identity)
     groups=[]; policy=None; policy_id=None; confirmed=[]
     for selection_id in selection_ids:
@@ -140,11 +149,17 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
             raise ValueError('One explicit policy version per department preparation required.')
         groups.append(row.group_id);policy=selected_policy;policy_id=row.policy_id
         confirmed.append((row.id,row.source_sha256,row.revision))
+    tier_overlay=None
+    if apply_tier_schedule:
+        from app.leave_year_policy import earning_tier_policy
+        policy,tier_overlay=earning_tier_policy(db,leave_year=month_start.year,opening_policy=policy,**identity)
     projection,department=_manual_department_projection(db,group_ids=tuple(groups),department_id=department_id,
         month_start=month_start,policy=policy,current_insurance_years=current_insurance_years,
         age_evaluation_dates=age_evaluation_dates,**identity)
-    digest=sha256(json.dumps({'projection':projection.source_digest,'policy_id':policy_id,
-        'confirmed_selections':sorted(confirmed)},sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    bound={'projection':projection.source_digest,'policy_id':policy_id,'confirmed_selections':sorted(confirmed)}
+    if tier_overlay is not None:
+        bound['tier_schedule']=tier_overlay
+    digest=sha256(json.dumps(bound,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     projection=replace(projection,source_digest=digest)
     projection=replace(projection,integrity_sha256=projection_integrity(projection))
     return projection,department
