@@ -57,6 +57,8 @@ class Employee(SyncUidMixin, Base):
     # Leave foundation: unknown values stay NULL, never inferred from identifiers.
     birth_date: Mapped[date | None] = mapped_column(Date)
     prior_insurance_years: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
+    # Date HR entered the whole insurance years above; the years then grow by one per completed year (Mo, 30 Nov 2026 12:45:45 AM).
+    insurance_years_entered_on: Mapped[date | None] = mapped_column(Date)
     __table_args__ = (
         CheckConstraint("prior_insurance_years IS NULL OR prior_insurance_years >= 0",
                         name="ck_employee_prior_insurance_nonnegative"),

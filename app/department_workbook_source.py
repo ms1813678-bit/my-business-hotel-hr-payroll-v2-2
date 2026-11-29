@@ -73,8 +73,11 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
         department = rows(select(Department.id, Department.name, Department.active).where(Department.id == department_id))
         employees = rows(select(Employee.id, Employee.code, Employee.full_name, Employee.department_id,
                          Employee.hire_date, Employee.birth_date,
-                         cast(Employee.prior_insurance_years, String).label('prior_insurance_years'))
+                         cast(Employee.prior_insurance_years, String).label('prior_insurance_years'),
+                         Employee.insurance_years_entered_on)
                          .where(Employee.id.in_(ids)).order_by(Employee.id))
+        # An unset entry date is left out, so every source built before the counter keeps its exact shape and digest.
+        employees = [{k: v for k, v in e.items() if not (k == 'insurance_years_entered_on' and v is None)} for e in employees]
         if not department or len(employees) != len(ids) or any(e['department_id'] != department_id for e in employees):
             raise ValueError('Resolved employee/department selection no longer matches.')
         periods = rows(select(EmployeeServicePeriod.id, EmployeeServicePeriod.employee_id,
