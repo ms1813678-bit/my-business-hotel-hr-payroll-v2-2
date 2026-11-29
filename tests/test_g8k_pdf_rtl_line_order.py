@@ -45,6 +45,19 @@ def _style():
     return style
 
 
+def _wrap_width_mm(name):
+    """Cell width that forces the name onto 2+ lines at word boundaries in whatever font is in use
+    (Arial on Windows is narrower than DejaVu on Linux, so a fixed width cannot be used)."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    style = _style()
+    visual = _pdf_cell(name)
+    widths = [stringWidth(t, style.fontName, style.fontSize) for t in visual.split()]
+    total = stringWidth(visual, style.fontName, style.fontSize)
+    inner = max(max(widths) * 1.05, total * 0.6)
+    return (inner + 12) / mm  # + default 6 pt cell padding on each side
+
+
 def _render_lines(paragraph, width_mm=25):
     path = os.path.join(tempfile.gettempdir(), f"g8k-rtl-{abs(hash(paragraph.text))}.pdf")
     doc = SimpleDocTemplate(path, pagesize=A4)
@@ -61,14 +74,14 @@ def _render_lines(paragraph, width_mm=25):
 
 @pytest.mark.parametrize("name", NAMES)
 def test_wrapped_arabic_cell_reads_in_reading_order(name):
-    lines = _render_lines(_cell_paragraph(_pdf_cell(name), _style()))
-    assert len(lines) > 1, "the name should wrap at the 33mm cell width"
+    lines = _render_lines(_cell_paragraph(_pdf_cell(name), _style()), _wrap_width_mm(name))
+    assert len(lines) > 1, "the name should wrap in the narrowed cell"
     assert " ".join(lines).split() == name.split()
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_first_line_holds_the_beginning_of_the_name(name):
-    lines = _render_lines(_cell_paragraph(_pdf_cell(name), _style()))
+    lines = _render_lines(_cell_paragraph(_pdf_cell(name), _style()), _wrap_width_mm(name))
     assert name.split()[0] in lines[0]
     assert name.split()[-1] not in lines[0]
 
@@ -77,7 +90,7 @@ def test_first_line_holds_the_beginning_of_the_name(name):
 def test_plain_paragraph_still_shows_the_old_reversed_order(name):
     """Control: the unwrapped Paragraph path is what the fix replaces, so this
     proves the tests above would fail without it."""
-    lines = _render_lines(Paragraph(_pdf_cell(name), _style()))
+    lines = _render_lines(Paragraph(_pdf_cell(name), _style()), _wrap_width_mm(name))
     assert " ".join(lines).split() != name.split()
     assert name.split()[-1] in lines[0]
 
