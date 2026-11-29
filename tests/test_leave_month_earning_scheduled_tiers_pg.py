@@ -128,3 +128,19 @@ def test_overlay_takes_only_the_two_tier_switches_from_the_schedule(history_cont
     assert overlay['ignored_non_tier_fields'] == ['annual_deduct_sick', 'cash_basis', 'sick_alert_thresholds']
     same, none = earning_tier_policy(db, leave_year=2026, opening_policy=opening, **auth)
     assert same is opening and none is None
+
+
+def test_2026_month_earns_with_a_schedule_effective_2026_and_2025_months_stay_as_is(history_context):
+    """Mo 30 Nov 2026 12:08:51 AM "2026 كمان": the 50+ tier also applies to the 2026 balance (writer assumption:
+    balances are entered going forward, nothing in closed history is recalculated)."""
+    db, _actor, auth, fact = history_context
+    _e, _p, args = build(db, auth, fact, date(2026, 2, 25), date(1970, 1, 1))     # age 56
+    before = review_month_earning(db, **args(date(2026, 2, 1)))
+    assert before['plan']['tier'] == 15 and 'tier_overlay' not in before['plan']
+    version = schedule(db, auth, 2026, tier30_by_age_50=True)
+    after = review_month_earning(db, **args(date(2026, 2, 1)))
+    assert after['plan']['tier'] == 30 and after['reviewed_digest'] != before['reviewed_digest']
+    assert after['plan']['tier_overlay']['effective_from_year'] == 2026
+    assert after['plan']['tier_overlay']['policy_sha256'] == version.policy_sha256
+    from fractions import Fraction
+    assert Fraction(annual(after['plan'])) > Fraction(annual(before['plan']))

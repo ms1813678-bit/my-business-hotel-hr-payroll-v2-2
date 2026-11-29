@@ -1,5 +1,5 @@
 """Stored tier policy versions with an effective year (migration 0092). Owner rule: Mo 28 Nov 18:32:42,
-"2- تسري من العام 2027 و 2026 كما هي". Writer defaults: year 2027 when the tier switches change, later-saved wins."""
+"2- تسري من العام 2027 و 2026 كما هي". Mo 30 Nov 12:08:51 AM "2026 كمان" moved the earliest year to 2026. Writer defaults: year 2026 when the tier switches change, later-saved wins."""
 from dataclasses import asdict, replace
 
 import pytest
@@ -22,35 +22,35 @@ def counts(db):
     return [db.scalar(select(func.count()).select_from(m)) for m in (LeaveBalanceTransaction, LeaveOpeningSelection, LeaveMonthClose)]
 
 
-def test_tier_change_defaults_to_2027_applies_from_2027_and_touches_no_balance(context):
+def test_tier_change_defaults_to_2026_applies_from_2026_and_touches_no_balance(context):
     db, _a, _s, auth, _r, _p = context
     base = persist_policy_version(db, policy=OWNER_DEFAULT_POLICY, reason='Synthetic base', **auth)
     assert base.effective_from_year is None
     before = counts(db)
     draft = prepare_policy_edit(db, base_policy_id=base.id, fields=fields(tier30_by_age_50='false'), reason='Synthetic tier', **auth)
-    assert draft.effective_from_year == 2027
+    assert draft.effective_from_year == 2026
     saved_id = confirm_policy_edit(db, draft_id=draft.id, reviewed_sha256=draft.review_sha256, human_confirmed=True, **auth)
     saved = db.get(LeavePolicyVersion, saved_id)
-    assert saved.effective_from_year == 2027
+    assert saved.effective_from_year == 2026
     schedule = load_policy_schedule(db, **auth)
-    assert [s.effective_from_year for s in schedule] == [2027]
+    assert [s.effective_from_year for s in schedule] == [2026]
     new = replace(OWNER_DEFAULT_POLICY, tier30_by_age_50=False)
-    assert policy_for_year(2026, schedule, OWNER_DEFAULT_POLICY) == OWNER_DEFAULT_POLICY       # 2026 as is
-    assert policy_for_year(2027, schedule, OWNER_DEFAULT_POLICY) == new
+    assert policy_for_year(2025, schedule, OWNER_DEFAULT_POLICY) == OWNER_DEFAULT_POLICY       # before the year as is
+    assert policy_for_year(2026, schedule, OWNER_DEFAULT_POLICY) == new and policy_for_year(2027, schedule, OWNER_DEFAULT_POLICY) == new
     assert counts(db) == before                                                              # nothing recalculated
-    assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.reason.like('%effective_from_year=2027%'))) == 1
+    assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.reason.like('%effective_from_year=2026%'))) == 1
 
 
-def test_year_2026_or_earlier_is_refused_and_writes_nothing(context):
+def test_year_2025_or_earlier_is_refused_and_writes_nothing(context):
     db, _a, _s, auth, _r, _p = context
     base = persist_policy_version(db, policy=OWNER_DEFAULT_POLICY, reason='Synthetic base', **auth)
     from app.models import LeavePolicyEditDraft
     drafts = db.scalar(select(func.count()).select_from(LeavePolicyEditDraft))
-    for year in (2026, 2025, 0, True, '2027'):
+    for year in (2025, 2024, 0, True, '2027'):
         with pytest.raises(ValueError):
             prepare_policy_edit(db, base_policy_id=base.id, fields=fields(tier30_by_age_50='false'), reason='Synthetic', effective_from_year=year, **auth)
     with pytest.raises(ValueError):
-        persist_policy_version(db, policy=OWNER_DEFAULT_POLICY, reason='Synthetic', effective_from_year=2026, **auth)
+        persist_policy_version(db, policy=OWNER_DEFAULT_POLICY, reason='Synthetic', effective_from_year=2025, **auth)
     assert db.scalar(select(func.count()).select_from(LeavePolicyEditDraft)) == drafts
     assert db.scalar(select(func.count()).select_from(LeavePolicyVersion)) == 1
 
@@ -102,10 +102,10 @@ def test_replayed_confirm_returns_the_same_version(context):
     assert db.scalar(select(func.count()).select_from(LeavePolicyVersion)) == 2
 
 
-def test_stored_check_constraint_refuses_2026_even_if_code_is_bypassed(context):
+def test_stored_check_constraint_refuses_2025_even_if_code_is_bypassed(context):
     db, _a, _s, auth, _r, _p = context
     row = persist_policy_version(db, policy=OWNER_DEFAULT_POLICY, reason='Synthetic base', **auth)
-    row.effective_from_year = 2026
+    row.effective_from_year = 2025
     with pytest.raises(Exception):
         db.flush()
     db.rollback()

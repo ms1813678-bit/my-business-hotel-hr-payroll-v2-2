@@ -8,25 +8,26 @@ Settled by Mo, WhatsApp 29 Nov 2026 (his own replies to the four tier questions)
 * a tier change takes effect on 1 January of its year, never mid-year (1:23:31, "توصيتك" = from 1 January only; the 1:22:48 "توصيتك" answered the advance-cap exception question, not this one);
 * only system_admin edits tiers (1:24:47, "مدير النظام");
 * when two saved versions name the same effective year, the last saved wins (1:25:36, "اخر واحد");
-* the earliest effective year is 2027, earlier is refused, 2026 stays as is (28 Nov 18:32:42, above).
+* the earliest effective year was 2027 (28 Nov 18:32:42, above). SUPERSEDED by Mo, WhatsApp 30 Nov 2026 12:08:51 AM "2026 كمان", his reply to the 12:08:31 question (30-day tier from 2027 only, or on 2026 too): the earliest effective year is now 2026.
+  Assumption (writer, not Mo's words): balances are entered retroactively and no closed-history recalculation exists, so nothing past is recomputed; the default year for a switch change is now 2026 (writer default).
 Closed months and posted balances are never touched; this module only chooses which policy a given leave year uses.
 """
 from dataclasses import dataclass
 
 from app.leave_policy_preview import LeavePolicy
 
-EARLIEST_EFFECTIVE_YEAR = 2027
+EARLIEST_EFFECTIVE_YEAR = 2026
 LATEST_EFFECTIVE_YEAR = 2100
 
 
 def validate_effective_year(value):
-    """None (no effective year) or an int from 2027 to 2100. Booleans, strings and floats are refused."""
+    """None (no effective year) or an int from 2026 to 2100. Booleans, strings and floats are refused."""
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError('Effective year must be a whole year.')
     if value < EARLIEST_EFFECTIVE_YEAR:
-        raise ValueError('Tier changes apply from 2027; 2026 and earlier stay as they are.')
+        raise ValueError('Tier changes apply from 2026; earlier years stay as they are.')
     if value > LATEST_EFFECTIVE_YEAR:
         raise ValueError('Effective year is out of range.')
     return value
@@ -43,7 +44,7 @@ def tiers_changed(before, after):
 
 
 def required_effective_year(before, after, requested):
-    """A change of the 30-day tier switches needs an effective year (2027 default); any other edit must not carry one."""
+    """A change of the 30-day tier switches needs an effective year (2026 default, WRITER DEFAULT); any other edit must not carry one."""
     if tiers_changed(before, after):
         return validate_effective_year(EARLIEST_EFFECTIVE_YEAR if requested is None else requested)
     if requested is not None:
@@ -65,7 +66,7 @@ class ScheduledPolicy:
 def policy_for_year(leave_year, schedule, baseline):
     """The policy a leave year uses: the scheduled version with the greatest effective year <= leave_year, else the baseline.
 
-    Years before 2027 always get the baseline, whatever the schedule holds. Duplicate effective years are refused here
+    Years before 2026 always get the baseline, whatever the schedule holds. Duplicate effective years are refused here
     (the loader keeps the latest saved one per year)."""
     if isinstance(leave_year, bool) or not isinstance(leave_year, int) or leave_year < 1900 or leave_year > 3000:
         raise ValueError('Explicit leave year required.')

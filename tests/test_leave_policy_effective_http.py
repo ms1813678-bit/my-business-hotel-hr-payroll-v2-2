@@ -54,7 +54,7 @@ def test_year_field_default_2027_refusals_and_system_admin_only(monkeypatch):
                 return db.scalar(select(func.count()).select_from(LeavePolicyEditDraft)), \
                     db.scalar(select(func.count()).select_from(LeavePolicyVersion))
         before = drafts()
-        for bad in ('2026', '2025', '20x7', '2027 ', '٢٠٢٧', '12345'):
+        for bad in ('2025', '2024', '20x7', '2027 ', '٢٠٢٧', '12345'):
             r = client.post('/leave/policies/preview', data={**edit, 'effective_from_year': bad}, follow_redirects=False)
             assert r.headers['location'] == '/leave/policies?error=1', bad
         from urllib.parse import urlencode
@@ -68,16 +68,16 @@ def test_year_field_default_2027_refusals_and_system_admin_only(monkeypatch):
         ok = client.post('/leave/policies/preview', data={**edit, 'effective_from_year': ''}, follow_redirects=False)
         assert ok.status_code == 303
         draft = client.get(ok.headers['location'])
-        assert draft.status_code == 200 and '2027' in draft.text
+        assert draft.status_code == 200 and '2026' in draft.text
         with SessionLocal() as db:
-            assert db.scalar(select(LeavePolicyEditDraft.effective_from_year).order_by(LeavePolicyEditDraft.created_at.desc())) == 2027
-        # Omitted field is the same as empty (default 2027); an explicit later year is kept.
+            assert db.scalar(select(LeavePolicyEditDraft.effective_from_year).order_by(LeavePolicyEditDraft.created_at.desc())) == 2026
+        # Omitted field is the same as empty (default 2026, writer default since Mo's 30 Nov "2026 كمان"); an explicit later year is kept.
         without = {k: v for k, v in edit.items()}
         r2 = client.post('/leave/policies/preview', data={**without, 'effective_from_year': '2029'}, follow_redirects=False)
         assert r2.status_code == 303
         with SessionLocal() as db:
             years = sorted(db.scalars(select(LeavePolicyEditDraft.effective_from_year)).all())
-            assert years == [2027, 2029]
+            assert years == [2026, 2029]
         for role in ('finance', 'assistant_manager'):
             client.cookies.clear()
             assert client.post('/login', data={'csrf_token': token(client.get('/login')), 'username': 'synthetic-' + role,

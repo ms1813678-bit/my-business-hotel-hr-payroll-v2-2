@@ -125,10 +125,11 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
     Existing conservative pending/not-payment warning is deliberately retained
     until full ledger/release reconciliation is implemented.
 
-    From 2027 the two tier switches come from the scheduled policy version of the target year
-    (Mo 28 Nov 2026 18:32:42 "2- تسري من العام 2027 و 2026 كما هي"; same overlay as real earning, so the
-    workbook, its return review and the registration all see the tiers earning will use). 2026 and
-    earlier, or no scheduled version, give the exact same projection and digest as before.
+    From 2026 the two tier switches come from the scheduled policy version of the target year
+    (Mo 30 Nov 2026 12:08:51 AM "2026 كمان", superseding the 2027 minimum of 28 Nov 18:32:42; same overlay as
+    real earning, so the workbook, its return review and the registration all see the tiers earning will use).
+    Years before the earliest scheduled version, or no scheduled version, give the exact same projection and
+    digest as before. Months already posted are not touched (writer default, pending Mo's answer).
     apply_tier_schedule=False keeps the confirmed policy's own tiers: the policy impact preview needs
     that, because it compares a draft policy against the confirmed one.
     """

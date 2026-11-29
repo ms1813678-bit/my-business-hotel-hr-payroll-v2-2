@@ -1,12 +1,12 @@
-"""Pure rule: a leave tier change applies from 2027, 2026 and earlier stay as they are.
+"""Pure rule: a leave tier change applies from its effective year (2026 or later since Mo 30 Nov 12:08:51 AM "2026 كمان"; was 2027).
 
 Owner rule: Mo, WhatsApp 28 Nov 2026 18:32:42, "2- تسري من العام 2027 و 2026 كما هي".
-Writer defaults (not Mo decisions): 1 January start, earliest year 2027, later-saved wins for the same year."""
+Writer defaults (not Mo decisions): 1 January start, earliest year 2026 (Mo 30 Nov), later-saved wins for the same year."""
 from dataclasses import replace
 
 import pytest
 
-from app.leave_policy_effective import (ScheduledPolicy, policy_for_year, required_effective_year, tier_flags,
+from app.leave_policy_effective import (EARLIEST_EFFECTIVE_YEAR, ScheduledPolicy, policy_for_year, required_effective_year, tier_flags,
                                         tiers_changed, validate_effective_year)
 from app.leave_policy_store import OWNER_DEFAULT_POLICY
 
@@ -33,7 +33,7 @@ def test_later_scheduled_year_replaces_the_earlier_one_only_from_its_own_year():
     assert [policy_for_year(y, schedule, BASE) for y in (2026, 2027, 2028, 2029, 2040)] == [BASE, NO_AGE, NO_AGE, NO_BOTH, NO_BOTH]
 
 
-@pytest.mark.parametrize('bad', [2026, 2000, 0, -1, 2101, True, False, 2027.0, '2027', b'2027'])
+@pytest.mark.parametrize('bad', [2025, 2000, 0, -1, 2101, True, False, 2027.0, '2027', b'2027'])
 def test_effective_year_refusals(bad):
     with pytest.raises(ValueError):
         validate_effective_year(bad)
@@ -43,7 +43,7 @@ def test_effective_year_accepts_none_and_the_allowed_range():
     assert validate_effective_year(None) is None and validate_effective_year(2027) == 2027 and validate_effective_year(2100) == 2100
 
 
-@pytest.mark.parametrize('year', [2026, True, None, '2027'])
+@pytest.mark.parametrize('year', [2025, True, None, '2027'])
 def test_scheduled_policy_refuses_bad_years(year):
     with pytest.raises(ValueError):
         ScheduledPolicy(year, NO_AGE)
@@ -61,13 +61,13 @@ def test_duplicate_years_and_foreign_objects_are_refused():
             policy_for_year(year, (), BASE)
 
 
-def test_tier_change_needs_a_year_defaulting_to_2027_and_other_edits_must_not_carry_one():
+def test_tier_change_needs_a_year_defaulting_to_2026_and_other_edits_must_not_carry_one():
     assert tiers_changed(BASE, NO_AGE) and not tiers_changed(BASE, replace(BASE, annual_deduct_sick=True))
     assert tier_flags(BASE) == (True, True)
-    assert required_effective_year(BASE, NO_AGE, None) == 2027          # Mo 28 Nov 18:32:42: from 2027
+    assert required_effective_year(BASE, NO_AGE, None) == 2026          # writer default: Mo 30 Nov 12:08:51 AM "2026 كمان" allows 2026
     assert required_effective_year(BASE, NO_AGE, 2029) == 2029
     with pytest.raises(ValueError):
-        required_effective_year(BASE, NO_AGE, 2026)
+        required_effective_year(BASE, NO_AGE, 2025)
     assert required_effective_year(BASE, replace(BASE, annual_deduct_sick=True), None) is None
     with pytest.raises(ValueError):
         required_effective_year(BASE, replace(BASE, annual_deduct_sick=True), 2027)
@@ -76,3 +76,11 @@ def test_tier_change_needs_a_year_defaulting_to_2027_and_other_edits_must_not_ca
 def test_boundary_dec_31_2026_vs_jan_1_2027_is_decided_by_leave_year_only():
     schedule = (ScheduledPolicy(2027, NO_AGE),)
     assert policy_for_year(2026, schedule, BASE) is BASE and policy_for_year(2027, schedule, BASE) is NO_AGE
+
+
+def test_a_2026_change_applies_to_2026_whole_year_and_not_to_2025():
+    """Mo 30 Nov 2026 12:08:51 AM "2026 كمان" (reply to the 12:08:31 question): the earliest effective year is 2026."""
+    schedule = (ScheduledPolicy(2026, NO_AGE),)
+    assert policy_for_year(2025, schedule, BASE) is BASE
+    assert policy_for_year(2026, schedule, BASE) is NO_AGE and policy_for_year(2027, schedule, BASE) is NO_AGE
+    assert validate_effective_year(2026) == 2026 and EARLIEST_EFFECTIVE_YEAR == 2026

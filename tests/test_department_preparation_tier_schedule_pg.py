@@ -120,3 +120,15 @@ def test_a_schedule_with_unchanged_tiers_is_still_bound_into_the_digest(history_
     bound, _ = _confirmed_department_projection(db, **args())
     assert earned_annual(bound) == earned_annual(baseline) and bound.source_digest != baseline.source_digest
     assert first.policy_sha256 and _confirmed_department_projection(db, **args(apply_tier_schedule=False))[0].source_digest == baseline.source_digest
+
+
+def test_2026_uses_a_schedule_effective_2026_and_the_impact_preview_keeps_the_confirmed_tier(history_context):  # noqa: F811
+    """Mo 30 Nov 2026 12:08:51 AM "2026 كمان"."""
+    db, _actor, auth, fact = history_context
+    _e, args = build(db, auth, fact, 2026)
+    baseline, _ = _confirmed_department_projection(db, **args())
+    schedule(db, auth, 2026, tier30_by_age_50=True)
+    scheduled, _ = _confirmed_department_projection(db, **args())
+    assert scheduled.source_digest != baseline.source_digest and earned_annual(scheduled) > earned_annual(baseline)
+    kept, _ = _confirmed_department_projection(db, **args(apply_tier_schedule=False))
+    assert kept.source_digest == baseline.source_digest

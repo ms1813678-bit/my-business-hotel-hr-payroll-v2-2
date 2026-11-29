@@ -1,6 +1,6 @@
 """The policy a preview uses for one leave year: the owner baseline until a scheduled tier version exists.
 
-Years before 2027 never read the schedule (2026 stays as it is). Read-only; writes nothing."""
+Years before 2026 never read the schedule (2026 may be scheduled since Mo's 30 Nov 12:08:51 AM answer). Read-only; writes nothing."""
 from dataclasses import asdict, replace
 from hashlib import sha256
 
@@ -26,7 +26,7 @@ class YearPolicies:
 def earning_tier_policy(db, *, leave_year, opening_policy, **identity):
     """Real earning: only the two tier switches may come from the schedule; every other flag stays the confirmed opening's.
 
-    Returns (policy used for tiers, overlay or None). Before 2027, or with no scheduled version for the year, this returns the
+    Returns (policy used for tiers, overlay or None). Before 2026, or with no scheduled version for the year, this returns the
     opening's own policy object and None, so tiers, binding and digest are exactly what they were before scheduling existed."""
     if leave_year < EARLIEST_EFFECTIVE_YEAR:
         return opening_policy, None

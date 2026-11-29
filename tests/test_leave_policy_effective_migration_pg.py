@@ -1,5 +1,5 @@
 """0094: effective_from_year on leave_policy_versions and leave_policy_edit_drafts. Empty tables go down and up;
-a version with a year refuses the downgrade; the check constraint refuses a year below 2027 (Mo 28 Nov 18:32:42)."""
+a version with a year refuses the downgrade; the check constraint refuses a year below 2026 (Mo 30 Nov 12:08:51 AM "2026 كمان"; was 2027 from his 28 Nov 18:32:42 answer)."""
 import os, subprocess, sys
 from pathlib import Path
 from uuid import uuid4
@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from app.db import engine
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = '0095_job_applications'  # head after 0094 (0095 adds job_applications)
+HEAD = '0096_leave_policy_year_2026'  # 0096 relaxes the 0094 check to 2026
 
 
 def alembic(env, *a):
@@ -46,17 +46,20 @@ def test_0094_down_up_check_constraint_and_populated_refusal():
                 c.execute(text("INSERT INTO leave_policy_versions (id,actor_id,policy_json,policy_sha256,reason,created_at,effective_from_year) "
                                "VALUES (:i,1,'{}',:h,'Synthetic',now(),:y)"), dict(i=uuid4().hex, h=uuid4().hex + uuid4().hex, y=year))
         with pytest.raises(DBAPIError):
-            insert(2026)
+            insert(2025)
         insert(None)                                    # old-style row, no year, goes down and up
         d = alembic(env, 'downgrade', '0093_payment_methods_four'); assert d.returncode == 0, d.stdout + d.stderr
         u = alembic(env, 'upgrade', 'head'); assert u.returncode == 0, u.stdout + u.stderr
         insert(2027)
         bad = alembic(env, 'downgrade', '0093_payment_methods_four')
         assert bad.returncode != 0 and 'Refusing downgrade' in bad.stdout + bad.stderr
+        insert(2026)                                    # 2026 is allowed since 0096
+        bad = alembic(env, 'downgrade', '0095_job_applications')
+        assert bad.returncode != 0 and 'effective in 2026' in bad.stdout + bad.stderr
         with eng.connect() as c:
             assert columns(c) == ['leave_policy_edit_drafts', 'leave_policy_versions']
             assert c.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == HEAD
-            assert c.execute(text('SELECT count(*) FROM leave_policy_versions')).scalar_one() == 2
+            assert c.execute(text('SELECT count(*) FROM leave_policy_versions')).scalar_one() == 3
         eng.dispose()
     finally:
         with admin.connect() as c:
