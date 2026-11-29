@@ -19,8 +19,8 @@ from app.db import SessionLocal
 from app.dependencies import require_system_admin
 from app.i18n import translate_text
 from app.job_application import (
-    LEVELS, MARITAL, SECTIONS, STATUSES, TEXT_FIELDS, ApplicationDataError, filename, from_form, from_storage,
-    render_docx, to_storage)
+    BLANK_FILENAME, LEVELS, MARITAL, SECTIONS, STATUSES, TEXT_FIELDS, ApplicationDataError, filename, from_form,
+    from_storage, render_blank_docx, render_docx, to_storage)
 from app.models import AdminAccount, AuditLog, JobApplication, utcnow
 
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -99,6 +99,18 @@ def job_application_router(templates):
             db.commit()
             new_id = application.id
         return RedirectResponse(f"/applications/{new_id}?saved=1", status_code=303)
+
+    @router.get("/applications/blank.docx")
+    def application_blank_download(admin: AdminAccount = Depends(require_system_admin)):
+        """The empty printable form. Declared before /applications/{application_id} so the word 'blank.docx'
+        is never parsed as an id. No applicant data is involved; the audit row records the export only."""
+        with SessionLocal() as db:
+            audit(db, admin, "job_application_blank_exported", "-")
+            db.commit()
+        body = render_blank_docx()
+        return Response(body, media_type=DOCX_TYPE, headers={
+            "Content-Disposition": "attachment; filename=\"application-blank.docx\"; filename*=UTF-8''" + quote(BLANK_FILENAME),
+            "Cache-Control": "no-store"})
 
     @router.get("/applications/{application_id}")
     def application_view(request: Request, application_id: int, admin: AdminAccount = Depends(require_system_admin)):
