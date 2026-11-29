@@ -130,6 +130,27 @@ def test_custom_cell_style_wrap_mode_per_language(monkeypatch):
     assert captured["zh"]["RPCell"].wordWrap is None
 
 
+def _width_that_forces_wrapping(visual, style, cap):
+    """Column width for the wrap checks, measured with the font the report really uses.
+    Windows picks Arial, Linux DejaVu; the same name is about 100 pt wide in DejaVu and about 81 pt in
+    Arial, so a fixed width calibrated on one font does not force a wrap on the other. The cap is the
+    real column share; the width is never wider than that and always narrower than the whole name."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    total = stringWidth(visual, style.fontName, style.fontSize)
+    widest = max(stringWidth(token, style.fontName, style.fontSize) for token in visual.split())
+    return max(widest * 1.1, min(cap, total * 0.8))
+
+
+def _cjk_width(visual, style, cap):
+    """A column narrower than the widest word of the name, so CJK character wrapping has to cut inside it
+    (cap 91.5 pt is the old fixed width; measured per font because Arial is narrower than DejaVu)."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    widest = max(stringWidth(token, style.fontName, style.fontSize) for token in visual.split())
+    return min(cap, widest * 0.6)
+
+
 def test_arabic_name_wraps_at_word_boundaries(monkeypatch):
     """Behavior: a long Arabic name laid out with the real monthly cell style
     at the A4 9-column share must break between words, never inside one."""
@@ -148,7 +169,8 @@ def test_arabic_name_wraps_at_word_boundaries(monkeypatch):
 
     visual_tokens = set(_pdf_cell(LONG_NAME).split())
     paragraph = Paragraph(_pdf_cell(LONG_NAME), captured["ar"]["MRCell"])
-    chunks = _line_chunks(paragraph, 81.5)  # 33mm floor minus cell padding
+    # 81.5 pt is the 33mm floor minus cell padding; the width is capped there and measured per font.
+    chunks = _line_chunks(paragraph, _width_that_forces_wrapping(_pdf_cell(LONG_NAME), captured["ar"]["MRCell"], 81.5))
     assert len(paragraph.blPara.lines) > 1  # the name does wrap
     assert all(chunk in visual_tokens for chunk in chunks)
 
@@ -189,5 +211,6 @@ def test_cjk_mode_would_split_mid_word():
     )
     visual_tokens = set(_pdf_cell(LONG_NAME).split())
     paragraph = Paragraph(_pdf_cell(LONG_NAME), style)
-    chunks = _line_chunks(paragraph, 91.5)  # CJK splits inside a word at the floored column width
+    # CJK splits inside a word once the column is narrower than its widest word (measured per font).
+    chunks = _line_chunks(paragraph, _cjk_width(_pdf_cell(LONG_NAME), style, 91.5))
     assert any(chunk not in visual_tokens for chunk in chunks)

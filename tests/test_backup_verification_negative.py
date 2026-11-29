@@ -4,6 +4,7 @@ Every case builds a small synthetic archive, damages exactly one thing and expec
 before any restore could start. No real data, no database needed.
 """
 import hashlib
+import os
 import json
 import secrets
 import stat
@@ -72,7 +73,16 @@ def test_baseline_valid(tmp_path):
     ({"drop": ("manifest.json",)}, "exactly one manifest"),
     ({"drop": ("database.dump",)}, "exactly one manifest"),
     ({"extra": [("notes.txt", b"x")]}, "unexpected file"),
-    ({"extra": [("employee_photos\\evil.jpg", b"x")]}, "unsafe"),
+    pytest.param(
+        {"extra": [("employee_photos\\evil.jpg", b"x")]}, "unsafe",
+        marks=pytest.mark.skipif(
+            os.sep == "\\",
+            reason="zipfile on Windows reads a backslash in an entry name back as '/', so that entry cannot exist there; "
+                   "the '..' cases below cover unsafe names on Windows",
+        ),
+    ),
+    ({"extra": [("employee_photos/../evil.jpg", b"x")]}, "unsafe"),
+    ({"extra": [("../evil.txt", b"x")]}, "unsafe"),
     ({"extra": [("/abs.txt", b"x")]}, "unsafe"),
     ({"extra": [("C:/evil.txt", b"x")]}, "unsafe"),
     ({"extra": [("database.dump", b"dup")]}, "duplicate"),

@@ -59,7 +59,7 @@ def _factory(name):
 def _name_words_in_pdf(pdf_bytes, name, tmp_path):
     path = tmp_path / "out.pdf"
     path.write_bytes(pdf_bytes)
-    text = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True, check=True).stdout
+    text = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     text = unicodedata.normalize("NFKC", text).replace("\u202b", "").replace("\u202c", "")
     wanted = set(name.split())
     return [word for word in text.split() if word in wanted]

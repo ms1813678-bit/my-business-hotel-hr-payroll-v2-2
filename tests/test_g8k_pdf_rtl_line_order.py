@@ -12,7 +12,9 @@ now draw their wrapped lines in reading order, and these tests read the lines
 back out of a real PDF with pdftotext, so they measure what a reader sees.
 """
 import shutil
+import os
 import subprocess
+import tempfile
 import unicodedata
 
 import pytest
@@ -44,12 +46,12 @@ def _style():
 
 
 def _render_lines(paragraph, width_mm=25):
-    path = f"/tmp/g8k-rtl-{abs(hash(paragraph.text))}.pdf"
+    path = os.path.join(tempfile.gettempdir(), f"g8k-rtl-{abs(hash(paragraph.text))}.pdf")
     doc = SimpleDocTemplate(path, pagesize=A4)
     table = Table([[paragraph]], colWidths=[width_mm * mm])
     table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
     doc.build([table])
-    out = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     # pdftotext returns the shaped presentation forms; NFKC maps them back to
     # the base letters so the words can be compared with the logical name.
     normalized = unicodedata.normalize("NFKC", out)
@@ -105,14 +107,14 @@ def _long_arabic_words(count=200):
 def _render_story(paragraph, filler_height_mm):
     from reportlab.platypus import Spacer
 
-    path = f"/tmp/g8k-split-{abs(hash(paragraph.text))}-{filler_height_mm}.pdf"
+    path = os.path.join(tempfile.gettempdir(), f"g8k-split-{abs(hash(paragraph.text))}-{filler_height_mm}.pdf")
     doc = SimpleDocTemplate(path, pagesize=A4)
     doc.build([Spacer(1, filler_height_mm * mm), paragraph])
     pages = []
     for page in (1, 2, 3):
         out = subprocess.run(
             ["pdftotext", "-f", str(page), "-l", str(page), "-layout", path, "-"],
-            capture_output=True, text=True,
+            capture_output=True, text=True, encoding="utf-8",
         ).stdout
         norm = unicodedata.normalize("NFKC", out).replace("\u202b", "").replace("\u202c", "")
         pages.append(norm)
