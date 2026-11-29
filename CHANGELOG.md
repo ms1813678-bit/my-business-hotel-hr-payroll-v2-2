@@ -1,3 +1,20 @@
+## 2026-11-30, Item 8ج: work-start receipt Word download from the employee screen (built, independently reviewed CLEAR by reviewer 5, patch sha256 e59db160a35328e90189e81c2d2e762923cfffb3c02252d824061dc02325f5fb; CI to confirm; not acceptance)
+
+- New route `GET /employees/{employee_id}/work-start-receipt.docx` (app/main.py), system_admin only like every other
+  receipt surface, fills `app/templates/forms/work_start_receipt.docx` from the employee record via
+  `app/forms_receipt.py` (`receipt_filename` helper added; module docstring updated). Issue date = today (Cairo),
+  start date = hire date (writer defaults, not owner decisions). A clean translated 400 when no national ID is
+  recorded; 404 for an unknown employee; 503 if the template is missing. Cache-Control: no-store.
+- Audit row `work_start_receipt_downloaded` (entity employee, id only, no personal data) with its Arabic label in
+  app/audit_display.py and EN/ZH entries in app/i18n.py.
+- Button "إيصال استلام عمل (Word)" in the employee card quick actions (app/templates/employees.html), system_admin
+  only, disabled with an explanatory title when no national ID is recorded; EN/ZH strings added.
+- tests/golden_route_guards.json entry; tests/test_employee_work_start_receipt.py (9 tests: filled values of that
+  employee only, audit row, roles 403, unauthenticated 401, missing-ID refusal in three languages, 404, button
+  visibility, filename sanitizing).
+- Docs: docs/FORMS_SCREENS.md "Not built" section updated. Wording stays the LABELLED DEFAULT provisional text, not
+  the owner's sample.
+
 ## 2026-11-30, Docs: batch 15, decisions and builds of 29-30 Nov 2026 (docs only; record from the tree and Mo's WhatsApp channel; tests not run; not acceptance)
 
 Base: ci-next-counter 38e89f9 (ui-overhaul 4ad643e is an ancestor; the stack runs through 2b2af2f). Batch 14 (550f50a) is kept as written; the one line in it the owner changed is marked SUPERSEDED there, not deleted. No test was run by me and nothing here is acceptance.

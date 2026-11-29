@@ -80,6 +80,7 @@ from app.telegram_alerts import (
 from app.security import _MIN_PASSWORD_LENGTH, hash_password, verify_password
 from app.employee_codes import allocate_employee_code
 from app.leave_workflow import add_balance_entry, cancel_leave, confirm_leave
+from app import forms_receipt
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
 from app.payment_methods import PAYMENT_METHODS, method_label
 from app.advance_workflow import ADVANCE_CAP_RATE, CAP_EXCEPTION_ROLES, CapExceptionError, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
@@ -2145,6 +2146,51 @@ def employee_photo(
                 "X-Content-Type-Options": "nosniff",
             },
         )
+
+
+@app.get("/employees/{employee_id}/work-start-receipt.docx")
+def employee_work_start_receipt_docx(
+    employee_id: int,
+    admin: AdminAccount = Depends(require_system_admin),
+):
+    """Item 8ج: the work-start receipt Word file, filled from the employee record.
+
+    system_admin only, like every other receipt surface (the forms screens and their sidebar link). The wording is
+    the provisional receipt text, not the owner's sample (see app/forms_receipt.py). Writer defaults, not owner
+    decisions: the issue date is today (Cairo) and the start date is the recorded hire date. The receipt cannot be
+    issued without a national ID, so an employee with none gets a clear 400, never a half-filled file. Nothing is
+    stored except the audit row, which records only the action and the employee id, never personal data.
+    """
+    from urllib.parse import quote
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, employee_id)
+        if employee is None:
+            raise HTTPException(status_code=404, detail="الموظف غير موجود.")
+        national_id = (employee.national_id or "").strip()
+        if not national_id:
+            raise HTTPException(status_code=400, detail="لا يمكن إصدار إيصال استلام العمل قبل تسجيل الرقم القومي للموظف.")
+        data = forms_receipt.WorkStartReceiptData(
+            date=today_cairo().isoformat(),
+            employee_name=employee.full_name,
+            job_title=employee.position,
+            national_id=national_id,
+            start_date=employee.hire_date.isoformat(),
+        )
+        try:
+            body = forms_receipt.render_receipt_docx(data)
+        except forms_receipt.ReceiptTemplateMissing as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
+        db.add(AuditLog(actor=admin.username, action="work_start_receipt_downloaded",
+                        entity_type="employee", entity_id=str(employee.id)))
+        db.commit()
+        filename = forms_receipt.receipt_filename(data)
+    return Response(
+        content=body,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+                 "Cache-Control": "no-store"},
+    )
 
 
 @app.get("/leave", response_class=HTMLResponse)
