@@ -1341,7 +1341,7 @@ def _security_roster_aliases(db):
 def _attendance_employee_aliases(db):
     employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.id)).all()
     try:
-        # Owner decision 29 Nov 2026: a shared full name no longer blocks the import (its rows stay unmatched);
+        # Owner decision (Mo, 29 Nov 2026 09:13:53, "1" quoting question 16): a shared full name no longer blocks the import (its rows stay unmatched);
         # a shared employee code or fingerprint number still does.
         aliases, _name_clashes = build_aliases((e.id, e.code, e.fingerprint_id, e.full_name) for e in employees)
     except StrongAliasClash as exc:

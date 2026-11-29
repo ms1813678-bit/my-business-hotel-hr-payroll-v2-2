@@ -247,7 +247,7 @@ _SHORT_EMP_EXTRA_SUBJECTS = (
 
 
 def _is_short_employee_lookup(q: str) -> bool:
-    """Owner decision 29 Nov 2026 (option 1): "employee MY-0001" / "查看员工 MY-0001" are register lookups.
+    """Owner decision (Mo, 29 Nov 2026 09:09:46, "1" quoting question 9): "employee MY-0001" / "查看员工 MY-0001" are register lookups.
     Only with a concrete employee code (never a name or a group) and no other subject in the sentence."""
     if not _CODE_RE.search(q) or not any(w in q for w in _SHORT_EMP_WORDS):
         return False

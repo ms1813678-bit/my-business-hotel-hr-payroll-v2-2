@@ -551,7 +551,7 @@ _HAN = re.compile("[\u3400-\u4dbf\u4e00-\u9fff]")
 
 
 def zh_confirmation_required(question: str, language: str = "ar") -> bool:
-    """Owner decision (29 Nov 2026, option 3): every approval-type command given in Chinese needs an
+    """Owner decision (Mo, 29 Nov 2026 09:09:10, "3" quoting question 8): every approval-type command given in Chinese needs an
     extra explicit confirmation before it runs. "In Chinese" = the Chinese UI language, or a question
     that contains Chinese characters. Arabic and English commands are unchanged."""
     return language == "zh" or bool(_HAN.search(question or ""))

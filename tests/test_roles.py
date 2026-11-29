@@ -512,7 +512,7 @@ def test_reset_reveal_response_is_never_cached(three_clients):
 
 
 def test_only_system_admin_reaches_any_backup_entrypoint(three_clients):
-    """Owner decision (2026-11-23, item 85): ONLY the system administrator may
+    """Writer default / not verified (older note dated 2026-11-23, item 85; no matching Mo message found): ONLY the system administrator may
     extract or manage full-system backups — every entry point, server-side,
     not just hidden buttons. Finance and assistant manager are refused on the
     page and on every mutation, with valid CSRF tokens (so the refusal is the

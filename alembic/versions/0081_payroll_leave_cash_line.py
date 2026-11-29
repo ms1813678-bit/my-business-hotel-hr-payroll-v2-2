@@ -1,4 +1,4 @@
-"""Separate payslip line for leave cash-out (owner decision Nov 26): payroll_items.leave_cash_amount."""
+"""Separate payslip line for leave cash-out (writer default of Nov 26, not a specific Mo decision: Mo approved the push at 26 Nov 19:00:57, where main listed this line as its own technical choice): payroll_items.leave_cash_amount."""
 from alembic import op
 import sqlalchemy as sa
 revision = '0081_payroll_leave_cash_line'

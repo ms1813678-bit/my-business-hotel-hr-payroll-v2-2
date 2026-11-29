@@ -620,7 +620,7 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
         verify_backup_archive(archive_path, archive_hash, data_key)
         if data_key:
             export_key_file(db)
-        # Owner decision (November 2026): no automatic retention deletion of
+        # Writer default, not verified against Mo's messages (November 2026): no automatic retention deletion of
         # any backup category. Old archives are deleted manually by the user.
         run = BackupRun(
             backup_type=backup_type,

@@ -1,4 +1,4 @@
-"""2ذ (owner decision Mo 2026-11-26): leave cash-out is its own payslip line, added to net pay
+"""2ذ (writer default 2026-11-26, not a specific Mo decision; Mo approved the push at 19:00:57): leave cash-out is its own payslip line, added to net pay
 of the payroll item the verified receipts point to. Real PG, synthetic, source amounts."""
 from datetime import date
 from decimal import Decimal
