@@ -45,6 +45,14 @@ def main() -> int:
             time.sleep(60)
 
     logging.critical("Backup failed after three attempts. Check the external drive and PostgreSQL client tools.")
+    try:
+        from app.backup_alert import notify_if_stale
+
+        with SessionLocal.begin() as db:
+            if notify_if_stale(db):
+                logging.warning("Backup stale alert sent to Telegram.")
+    except Exception:
+        logging.exception("Backup stale alert could not be sent.")
     return 1
 
 

@@ -748,6 +748,8 @@ html[dir="ltr"] textarea {
 
 /* Dashboard alerts (batch: security & notifications) */
 .alert-panel { background: var(--warning-soft, #fef9e7); border: 1px solid #fde68a; border-radius: 14px; padding: 16px 20px; margin-bottom: 22px; }
+.alert-panel-danger { background: #fdecea; border-color: #e53935; border-width: 2px; }
+.alert-panel-danger li span { color: #b71c1c; font-weight: 700; }
 .alert-panel .section-heading { margin-bottom: 8px; }
 .alert-list { list-style: none; margin: 0; padding: 0; }
 .alert-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #fde68a; font-size: 14px; font-weight: 700; color: var(--warning, #92400e); }

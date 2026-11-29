@@ -878,12 +878,13 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                 if created.tzinfo is None:
                     created = created.replace(tzinfo=timezone.utc)
                 days = (datetime.now(timezone.utc) - created).days
-                if days >= 7:
+                if days >= 3:  # Mo 2026-11-29 18:25 (option 3): red banner after 3 days
                     alerts.append({
                         "pre": "آخر نسخة احتياطية ناجحة منذ",
                         "value": days,
                         "post": "أيام." if days <= 10 else "يومًا.",
                         "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                        "danger": True,
                     })
             last_run = db.scalars(
                 select(BackupRun).order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(1)

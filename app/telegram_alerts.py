@@ -47,6 +47,11 @@ _MESSAGES = {
         "en": "Security alert - {app}: sign-in locked for {minutes} minutes after {attempts} failed attempts for user \"{username}\" at {at}. If this was not you, watch the system and change the password.",
         "zh": "安全提醒 - {app}:用户“{username}”于 {at} 连续 {attempts} 次登录失败,已锁定 {minutes} 分钟。如果不是本人操作,请关注系统并更改密码。",
     },
+    "backup_stale": {
+        "ar": "تنبيه نسخ احتياطي - {app}: لا توجد نسخة احتياطية ناجحة منذ {days} أيام. تأكد من توصيل القرص الخارجي وافتح صفحة النسخ الاحتياطي.",
+        "en": "Backup alert - {app}: no successful backup for {days} days. Check that the external drive is connected and open the Backup page.",
+        "zh": "备份提醒 - {app}:已 {days} 天没有成功的备份。请检查外接硬盘是否已连接,并打开备份页面。",
+    },
     "test": {
         "ar": "رسالة تجريبية - {app}: تنبيهات تيليجرام تعمل بنجاح في {at}.",
         "en": "Test message - {app}: Telegram alerts are working at {at}.",
@@ -260,7 +265,8 @@ def _arabic_attempts(n: int) -> str:
 
 
 def build_alert(event: str, username: str, language: str, *, failed_attempts: int | None = None,
-                locked_minutes: int | None = None, app_name: str = "") -> str:
+                locked_minutes: int | None = None, app_name: str = "",
+                days: int | None = None) -> str:
     templates = _MESSAGES.get(event, _MESSAGES["test"])
     template = templates.get(language) or templates["ar"]
     attempts = failed_attempts or 0
@@ -271,6 +277,7 @@ def build_alert(event: str, username: str, language: str, *, failed_attempts: in
         at=_now().astimezone().strftime("%Y-%m-%d %H:%M"),
         attempts=attempts_text,
         minutes=locked_minutes or 0,
+        days=days or 0,
     )
 
 

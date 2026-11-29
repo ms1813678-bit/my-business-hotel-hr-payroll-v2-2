@@ -27,7 +27,7 @@
 </section>
 
 {% if alerts %}
-<section class="alert-panel">
+<section class="alert-panel{% if alerts|selectattr('danger')|list %} alert-panel-danger{% endif %}">
   <div class="section-heading">
     <div><span class="section-kicker">تنبيهات مهمة</span><h2>يحتاج انتباهك</h2></div>
   </div>
