@@ -14,9 +14,13 @@ Rules kept here (writer defaults unless marked):
 from __future__ import annotations
 
 import hashlib
+import http.client
+import ipaddress
 import json
 import re
 import secrets
+import ssl
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +29,7 @@ from dataclasses import asdict, dataclass
 from sqlalchemy import select
 
 from app.models import SyncChangeLog
+from app.sync_tls import normalize_pin, pin_matches
 
 PROTOCOL_VERSION = 1
 VALID_ROLES = ("system_admin", "finance", "assistant_manager")
@@ -92,27 +97,73 @@ class PushResult:
     conflicts: int = 0
 
 
-def urllib_transport(base_url: str, *, timeout: float = 30.0):
-    """Stdlib HTTP transport: transport(method, path, json_body=None, params=None, headers=None) -> (status, dict).
-    Only http and https are accepted. Pinned-key TLS is a later patch (P6); until then use it on a trusted LAN only."""
+class PinMismatch(OSError):
+    """The server's certificate is not the pinned one. Raised before anything is sent. An OSError, so every caller treats it as
+    'main not reachable' and changes nothing; the transport also writes one fixed line to stderr."""
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def urllib_transport(base_url: str, *, pin: str | None = None, timeout: float = 30.0):
+    """Stdlib transport: transport(method, path, json_body=None, params=None, headers=None) -> (status, dict). No redirects.
+    https needs `pin` (see app/sync_tls.py): the server certificate must match it, checked right after the handshake and
+    BEFORE any byte of the request, token included, is sent. Names and certificate authorities are not trusted. Plain http is
+    allowed to this computer only (localhost, 127.x, ::1): there is no plain fallback to another machine (B4)."""
     parts = urllib.parse.urlsplit(base_url)
-    if parts.scheme not in ("http", "https") or not parts.netloc:
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
         raise DeviceClientError("main address must start with http:// or https://")
+    secure = parts.scheme == "https"
+    if secure and (pin is None or normalize_pin(pin) != pin):
+        raise DeviceClientError("a main key fingerprint is required for https")
+    if not secure and not _is_loopback(parts.hostname):
+        raise DeviceClientError("plain http is allowed only on this computer; use https with the key fingerprint")
+    if not secure and pin is not None:
+        raise DeviceClientError("a key fingerprint belongs to an https address")
     root = base_url.rstrip("/")
+    host, port = parts.hostname, parts.port
+
+    def connection():
+        if not secure:
+            return http.client.HTTPConnection(host, port, timeout=timeout)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE          # identity is the pin, not a name or an authority
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+
+        class Pinned(http.client.HTTPSConnection):
+            def connect(self):
+                super().connect()
+                der = self.sock.getpeercert(binary_form=True)
+                if not pin_matches(pin, der):
+                    self.close()
+                    sys.stderr.write("main key does not match the pinned fingerprint; nothing was sent\n")
+                    raise PinMismatch("main key does not match the pinned fingerprint")
+        return Pinned(host, port, timeout=timeout, context=context)
 
     def call(method, path, json_body=None, params=None, headers=None):
-        url = root + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        target = urllib.parse.urlsplit(root).path + path + ("?" + urllib.parse.urlencode(params) if params else "")
         data = None if json_body is None else json.dumps(json_body).encode("utf-8")
-        req = urllib.request.Request(url, data=data, method=method, headers={
-            "Content-Type": "application/json", **(headers or {})})
+        conn = connection()
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:   # noqa: S310 (scheme checked above)
-                return resp.status, json.loads(resp.read() or b"{}")
-        except urllib.error.HTTPError as exc:
-            try:
-                return exc.code, json.loads(exc.read() or b"{}")
-            except ValueError:
-                return exc.code, {}
+            conn.request(method, target, body=data, headers={"Content-Type": "application/json", **(headers or {})})
+            resp = conn.getresponse()
+            raw = resp.read()
+            status = resp.status
+        except http.client.HTTPException as exc:
+            raise OSError("bad answer from main") from exc
+        finally:
+            conn.close()
+        try:
+            return status, json.loads(raw or b"{}")
+        except ValueError:
+            return status, {}
     return call
 
 

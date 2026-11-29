@@ -24,3 +24,8 @@ build/
 # Backup key and encrypted archives (normally live outside the repo)
 backup_encryption_key*.json
 *.zip.enc
+
+# main device TLS key and certificate (B4). Never commit a private key.
+sync_tls/
+*.pem
+*.key

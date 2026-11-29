@@ -313,35 +313,40 @@ Command: `python -m app.sync_device_cli rebaseline`. Main route: `POST /sync/reb
   and field only. No old or new values are shown. Status "not entered" with a "entered by hand" button, and a button to pair a new
   device in its place. Not built. Needs the refused-push record table on main (separate patch). The rebaseline answer
   (`discarded` list) already carries the same names-only fields.
-- B4, LAN access and transport security (mockup 3): encrypted connection (TLS) with a pinned key. The key fingerprint is shown to
-  the admin on main and typed once on the secondary device at pairing. The LAN switch stays OFF until the admin turns it on, and only
-  the sync routes are reachable from the network. Owner wording as relayed: "I want high security". Not built. Open for the build,
-  writer defaults, not owner decisions: a self-signed certificate made on main at first enable; the device refuses any server whose
-  key does not match the stored fingerprint (no fallback to plain HTTP); a changed key needs a new pairing.
-- Project-wide principle (owner wording as relayed, 30 Nov 2026): high security "on the whole system" (علي كامل النظام), not only on sync.
-  Where a choice trades convenience for security, take the secure side and label the tradeoff. This principle is recorded here as a
-  relay; it is not a code change by itself.
-- Security requirement (owner wording as relayed, 30 Nov 2026): protection from any unwanted tampering or access from the network,
-  system-wide.
-
-## Sync threat list (writer analysis, 30 Nov 2026; status says what exists today, checked by reading code, not by an attack test)
-1. Unauthorised device. Today: pairing needs a one-time code issued by the admin, the device gets a token stored hashed on main,
-   a revoked device is refused, the role is fixed at pairing, salary and role-sensitive edits are refused from devices. Gap: on plain
-   HTTP the token and code cross the network readable. Closed by B4 (TLS), not built.
-2. Spoofed main (a machine on the LAN pretending to be main, to harvest codes, tokens or data, or to feed a device bad rows). Today:
-   nothing, the device trusts the address it was given. Closed by B4: the device pins main's key fingerprint at pairing and refuses
-   any other key, with no plain-HTTP fallback. Not built. The rebaseline answer is the same: a lying main is only trusted after
-   shape checks and can change nothing but the counter and epoch, but it is not authenticated without B4.
-3. Tampered payload (rows changed in transit or by the sender). Today: pushed rows carry a hash chain (row hash over the previous
-   hash, device id, counter and content); main recomputes it and refuses a mismatch, a gap or a replay. Gap: pulled rows from main
-   are applied set-only after rules checks, but this design does not sign them; on the wire they depend on TLS (B4).
-4. Replay of an old session. Today: contiguous counters and the epoch check refuse a replay; rebaseline reveals nothing but counters
-   and a hash and writes an audit row.
-5. Stolen device or token. Today: admin revokes the device and its rows stay on main; the old id is refused permanently (B1). Gap: no
-   token expiry. Not decided.
-6. Exposure of the whole program on the network. Today: LAN access does not exist (APP_HOST defaults to 127.0.0.1). Planned (B4): off
-   by default, only sync routes reachable.
-Open for the build, not decided: token expiry, signing pulled rows. The pairing code already has a lifetime and a max-failures limit (redeem takes max_failures); whether that is enough over a network is not checked.
+- B4, LAN access and transport security (mockup 3). The owner's answer was "I want high security" (not a numbered choice); it is
+  mapped here to option 1, TLS with a pinned key and a fingerprint typed once at pairing, which was the recommended option. The LAN
+  switch stays OFF until the admin turns it on, and only the sync routes are reachable from the network. Source: the lead's relay.
+  Built in the B4 patch (see "B4 transport security: what exists" below). Writer defaults, not owner decisions: a self-signed
+  certificate made on main at first start; the device refuses any server whose key does not match the stored fingerprint, with no
+  fallback to plain HTTP; a changed key needs a new pairing.
 - B5, Windows firewall (mockup 4): option A first, the Windows prompt once, private network only. The written `netsh` command is kept as
   the fallback if the prompt does not appear. This step is on the hotel laptop, so it comes last and needs the owner's OK at that time.
   Source: lead's relay. Not built, not run.
+
+## B4 transport security: what exists (writer defaults unless marked)
+- LAN host (v2): loopback, RFC 1918 (10/8, 172.16/12, 192.168/16) or IPv6 unique-local (fc00::/7) only. Link-local (169.254.x.x, fe80::),
+  public, multicast and unspecified addresses are refused at start (review condition).
+- Private key (v2): the default key directory `sync_tls/`, any `*.pem` and `*.key` are in .gitignore, with a test. The key file is mode 0600
+  on POSIX only. On Windows the key keeps the folder's permissions: restrict the `sync_tls` folder to the one Windows account that runs the
+  program. This goes in the hotel-laptop install steps (on site, last, needs Mo's OK).
+- Devices paired over plain http before this patch must be paired again with the key fingerprint (the state file keeps no pin). Until then
+  the device client refuses a non-local http address.
+- Second listener, separate process: `python -m app.sync_lan_server serve` (and `fingerprint`). The program keeps listening on
+  127.0.0.1 only. Needs SYNC_ENABLED=true on the main device, SYNC_LAN_ENABLED=true, SYNC_LAN_HOST (a literal private IP: not 0.0.0.0, not
+  a public address, not a name), SYNC_LAN_PORT (1024 to 65535, default 8443, not the program's port) and SYNC_TLS_DIR. Off by default.
+  Settings validation refuses a bad combination at startup.
+- Gate (app/sync_lan_gate.py): this listener answers only the six device routes (exact method and path). Anything else is a 404
+  JSON answer that never reaches the app. A test pins this list to the device client's calls and to the route-guard test.
+- TLS: always, never plain HTTP on this listener. One EC P-256 self-signed certificate, valid 10 years, made once; the key file is
+  mode 0600 on POSIX. One file missing is an error, never a silent new key. Floor TLS 1.2.
+- Pin: SHA-256 of the whole certificate. `fingerprint` prints it as the first 128 bits in 8 groups of 4 (the mockup showed a shorter
+  one; the mockup needs that update). The device accepts 128 or 256 bits, separators ignored, typed once with `pair --key-fingerprint`.
+  The state file keeps it. The device checks it right after the handshake and BEFORE any request byte, token included, is sent. A
+  mismatch changes nothing, reads as "main not reachable" and prints one fixed line on stderr.
+- No plain fallback: the real device transport builds an https connection only with a pin, and plain http only to this computer
+  (localhost, 127.x, ::1). No redirects are followed. Re-pairing the same https address keeps the pin; a new address needs it typed.
+- Not built: no admin screen for the LAN switch (mockup 3 not approved as a screen; it is an .env setting plus the two commands),
+  not started from the launcher, no Windows service, no firewall step (B5, hotel laptop, last). Not decided: rotating the key
+  (today: delete both files and pair every device again), certificate expiry after 10 years, token expiry.
+- What this closes from the threat list: item 2 (spoofed main) and the plain-HTTP gap in items 1 and 3, for a device that pinned the key.
+  Not closed: token expiry, signed pulled rows (they rely on TLS), and a stolen device that holds both token and pin.

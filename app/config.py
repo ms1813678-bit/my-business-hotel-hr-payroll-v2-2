@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # Name of this device in the change log (writer default). The main device is "main"; a secondary
     # device must set its own unique name. Used only by the stage 2 journal hook, when SYNC_ENABLED=true.
     sync_device_id: str = "main"
+    # Network listener for secondary devices (B4, writer default). OFF by default; the program itself stays on APP_HOST.
+    # It needs a literal private IP address, serves the sync routes only and always over TLS (python -m app.sync_lan_server).
+    sync_lan_enabled: bool = False
+    sync_lan_host: str = ""
+    sync_lan_port: int = 8443
+    sync_tls_dir: str = "sync_tls"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -70,6 +76,11 @@ class Settings(BaseSettings):
                 raise ValueError("SYNC_DEVICE_ID must be main on the main device.")
             if self.sync_device_role == "secondary" and self.sync_device_id == "main":
                 raise ValueError("SYNC_DEVICE_ID of a secondary device must not be main.")
+        if self.sync_lan_enabled:
+            from app.sync_lan_server import lan_settings_problem
+            problem = lan_settings_problem(self)
+            if problem:
+                raise ValueError("SYNC_LAN_ENABLED is on but the settings are not valid: " + problem)
         return self
 
 
