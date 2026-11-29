@@ -6090,3 +6090,69 @@ _JOB_APPLICATION_ZH = {
 }
 EN.update({k: v for k, v in _JOB_APPLICATION_EN.items() if k not in EN})
 ZH.update({k: v for k, v in _JOB_APPLICATION_ZH.items() if k not in ZH})
+
+# HR forms screens (clearance and work-start receipt). The printed sheets are not translated
+# here: they are fixed Arabic (front) and Chinese (back) and carry data-no-translate.
+_FORMS_LABELS = {
+    "التاريخ": ("Date", "日期"), "اسم الموظف": ("Employee name", "员工姓名"),
+    "المسمى الوظيفي": ("Job title", "职位"), "الرقم القومي": ("National ID", "身份证号"),
+    "سبب آخر": ("Other reason", "其他原因"), "السلفة المخصومة": ("Advance deducted", "已扣预支款"),
+    "الراتب الأساسي": ("Basic salary", "基本工资"), "المبلغ المستلم": ("Amount received", "实收金额"),
+    "تاريخ مباشرة العمل": ("Work start date", "到岗日期"),
+}
+_FORMS_ERRORS = (
+    ("«{}» يحتوي على أسطر أو رموز تحكم غير مسموحة.", "“{}” contains line breaks or control characters.", "“{}”含有换行或控制字符。"),
+    ("«{}» أطول من 120 حرفًا.", "“{}” is longer than 120 characters.", "“{}”超过120个字符。"),
+    ("«{}» مطلوب.", "“{}” is required.", "“{}”为必填项。"),
+    ("«{}» بصيغة سنة-شهر-يوم.", "“{}” must be in year-month-day format.", "“{}”须为 年-月-日 格式。"),
+    ("«{}» تاريخ غير صحيح.", "“{}” is not a valid date.", "“{}”不是有效日期。"),
+    ("«{}» رقم موجب بحد أقصى منزلتين عشريتين.", "“{}” must be a positive number with at most two decimals.", "“{}”须为最多两位小数的正数。"),
+)
+_FORMS_EN = {
+    "النماذج": "Forms",
+    "نماذج جاهزة للطباعة: العربية على الوجه والصينية على الظهر.": "Ready-to-print forms: Arabic on the front, Chinese on the back.",
+    "تُكتب القيم يدويًا ولا تُحفظ في البرنامج ولا تغيّر أي راتب أو إجازة أو رصيد.": "Values are typed by hand. Nothing is saved in the program and no salary, leave or balance changes.",
+    "نموذج إخلاء طرف موظف": "Employee clearance form",
+    "نموذج استلام عمل": "Work-start receipt form",
+    "اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء ولا يتغير أي مبلغ في البرنامج.": "Type the values, then print. Arabic on the front, Chinese on the back. Nothing is saved and no amount changes in the program.",
+    "اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء.": "Type the values, then print. Arabic on the front, Chinese on the back. Nothing is saved.",
+    "نص هذا النموذج مؤقت إلى أن تصل عينة المالك": "The wording of this form is provisional until the owner's sample arrives",
+    "سبب انتهاء الخدمة": "Reason for end of service",
+    "سبب آخر (عند اختيار أخرى)": "Other reason (when Other is chosen)",
+    "استقالة": "Resignation", "انتهاء عقد": "Contract end", "إنهاء خدمة": "Termination", "أخرى": "Other",
+    "معاينة وطباعة": "Preview and print", "تنزيل ملف Word": "Download Word file",
+    "طباعة النموذج": "Print the form", "طباعة (وجهان)": "Print (both sides)", "رجوع": "Back",
+    "العربية على الوجه والصينية على الظهر.": "Arabic on the front, Chinese on the back.",
+    "اختر سبب انتهاء الخدمة.": "Choose the reason for end of service.",
+    "سبب انتهاء الخدمة «أخرى» يحتاج نصًا توضيحيًا.": "The reason “Other” needs an explanatory text.",
+    "«الرقم القومي» من 5 إلى 20 حرفًا أو رقمًا بلا مسافات.": "“National ID” must be 5 to 20 letters or digits with no spaces.",
+}
+_FORMS_ZH = {
+    "النماذج": "表格",
+    "نماذج جاهزة للطباعة: العربية على الوجه والصينية على الظهر.": "可打印表格：正面阿拉伯文，背面中文。",
+    "تُكتب القيم يدويًا ولا تُحفظ في البرنامج ولا تغيّر أي راتب أو إجازة أو رصيد.": "数值需手动输入。程序不会保存，也不会更改任何工资、假期或余额。",
+    "نموذج إخلاء طرف موظف": "员工离职清算表",
+    "نموذج استلام عمل": "到岗确认表",
+    "اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء ولا يتغير أي مبلغ في البرنامج.": "输入数值后打印。正面阿拉伯文，背面中文。不保存任何内容，也不更改程序中的任何金额。",
+    "اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء.": "输入数值后打印。正面阿拉伯文，背面中文。不保存任何内容。",
+    "نص هذا النموذج مؤقت إلى أن تصل عينة المالك": "在收到所有者样本之前，本表格文字为临时文本",
+    "سبب انتهاء الخدمة": "离职原因",
+    "سبب آخر (عند اختيار أخرى)": "其他原因（选择“其他”时填写）",
+    "استقالة": "辞职", "انتهاء عقد": "合同期满", "إنهاء خدمة": "解除劳动关系", "أخرى": "其他",
+    "معاينة وطباعة": "预览并打印", "تنزيل ملف Word": "下载 Word 文件",
+    "طباعة النموذج": "打印表格", "طباعة (وجهان)": "打印（双面）", "رجوع": "返回",
+    "العربية على الوجه والصينية على الظهر.": "正面阿拉伯文，背面中文。",
+    "اختر سبب انتهاء الخدمة.": "请选择离职原因。",
+    "سبب انتهاء الخدمة «أخرى» يحتاج نصًا توضيحيًا.": "原因选择“其他”时需要填写说明。",
+    "«الرقم القومي» من 5 إلى 20 حرفًا أو رقمًا بلا مسافات.": "“身份证号”须为5至20位字母或数字，不含空格。",
+}
+for _ar, (_en, _zh) in _FORMS_LABELS.items():
+    _FORMS_EN.setdefault(_ar, _en)
+    _FORMS_ZH.setdefault(_ar, _zh)
+    for _a, _e, _z in _FORMS_ERRORS:
+        _FORMS_EN[_a.format(_ar)] = _e.format(_en)
+        _FORMS_ZH[_a.format(_ar)] = _z.format(_zh)
+for _k, _v in _FORMS_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _FORMS_ZH.items():
+    ZH.setdefault(_k, _v)

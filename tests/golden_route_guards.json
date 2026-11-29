@@ -53,6 +53,15 @@
  "GET /employees/{employee_id}/photo": [
   "require_employee_read"
  ],
+ "GET /forms": [
+  "require_system_admin"
+ ],
+ "GET /forms/clearance": [
+  "require_system_admin"
+ ],
+ "GET /forms/receipt": [
+  "require_system_admin"
+ ],
  "GET /health": [],
  "GET /language/{language}": [],
  "GET /leave": [
@@ -343,6 +352,18 @@
   "require_system_admin"
  ],
  "POST /employees/{employee_id}/transfer": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /forms/clearance/docx": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /forms/clearance/print": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /forms/receipt/print": [
   "csrf_protect",
   "require_system_admin"
  ],

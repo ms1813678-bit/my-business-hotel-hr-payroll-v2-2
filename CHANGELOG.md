@@ -34,6 +34,9 @@ This entry replaces the unmerged batch 10, 12 and 13 diffs and the item 1 guide 
 - Not checked by me:
    any test run; screens in a browser; Windows behavior; whether odd-punch and short-day warnings render in the review screen; the sync field restrictions beyond reading their definitions.
 
+## 2026-11-29, Instinct (lane E): HR form screens, local build, not pushed, CI to confirm; not acceptance
+- Add system_admin screens for the clearance form and the work-start receipt with Arabic, English and Chinese pages and a two-sided print page (Arabic front, Chinese back). Stateless: nothing stored, no money value changes. Receipt wording and the Chinese clearance labels are provisional. See docs/FORMS_SCREENS.md. Tests: tests/test_forms_screens.py.
+
 ## 2026-11-28, Docs: batch 8, guide label for the six-month classification
 
 - USER_GUIDE section 13, termination evidence bullet: the label now reads «أقل من ستة أشهر» or «ستة أشهر فأكثر» (was «أقل من ستة أشهر أو أكثر»), as the screen and the equality rule in aad1d02 define it. No code change.

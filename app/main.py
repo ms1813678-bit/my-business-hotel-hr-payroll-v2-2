@@ -5337,6 +5337,8 @@ app.include_router(monthly_review_router(templates))
 from app.leave_month_earning_routes import monthly_earning_router
 app.include_router(monthly_earning_router(templates))
 
+from app.forms_routes import forms_router
+app.include_router(forms_router(templates))
 from app.leave_cash_out_routes import cash_out_router
 app.include_router(cash_out_router(templates))
 from app.job_application_routes import job_application_router

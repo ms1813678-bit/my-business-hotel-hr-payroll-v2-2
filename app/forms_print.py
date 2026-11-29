@@ -1,0 +1,191 @@
+"""Print sheets for the HR forms: Arabic on the front, Chinese on the back.
+
+The clearance wording is the text of the repository's clearance template (see app/forms_texts.py).
+Everything here is pure: no database, no request. Each form becomes two
+sheets, one Arabic (front) and one Chinese (back), printed on both sides of
+one paper. The Arabic sheet reads right to left; the Chinese sheet left to right.
+
+Provisional wording (writer's text, not from the owner's sample):
+  * the Chinese labels of the clearance reasons and signature lines;
+  * the whole work-start receipt text, until the owner's sample arrives.
+They are marked PROVISIONAL below and in docs/FORMS_SCREENS.md.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date as _date
+
+from app.forms_clearance import (
+    ClearanceDataError,
+    ClearanceFormData,
+    ClearanceReason,
+    _validate,
+)
+from app.forms_receipt import WorkStartReceiptData
+from app.forms_texts import CLEARANCE_AR_PARAGRAPHS, CLEARANCE_ZH_PARAGRAPHS
+
+_AMOUNT = re.compile(r"^[0-9]{1,10}(\.[0-9]{1,2})?$")
+_ISO_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+_NATIONAL_ID = re.compile(r"^[0-9A-Za-z]{5,20}$")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
+MAX_TEXT = 120
+
+HOTEL_AR = "M.Y. Business Hotel"
+HOTEL_ZH = "米亚酒店"
+
+REASON_LABELS_AR = {
+    ClearanceReason.RESIGNATION: "استقالة",
+    ClearanceReason.CONTRACT_END: "انتهاء عقد",
+    ClearanceReason.TERMINATION: "إنهاء خدمة",
+    ClearanceReason.OTHER: "أخرى",
+}
+# PROVISIONAL Chinese labels, not in the owner's template.
+REASON_LABELS_ZH = {
+    ClearanceReason.RESIGNATION: "辞职",
+    ClearanceReason.CONTRACT_END: "合同期满",
+    ClearanceReason.TERMINATION: "解除劳动关系",
+    ClearanceReason.OTHER: "其他",
+}
+SIGNATURES_AR = ("اسم الموظف المقر بما فيه", "توقيع الموظف",
+                 "توقيع المدير المباشر لاعتماد تسليم جميع العهد", "توقيع الموارد البشرية")
+# PROVISIONAL.
+SIGNATURES_ZH = ("确认人姓名", "员工签字", "直属经理签字（确认交还全部物品）", "人力资源部签字")
+
+
+class FormInputError(ValueError):
+    """A typed value is unusable; the message is Arabic and safe to show."""
+
+
+@dataclass(frozen=True)
+class Sheet:
+    lang: str
+    direction: str
+    hotel: str
+    title: str
+    fields: tuple          # ((label, value), ...)
+    paragraphs: tuple
+    reasons: tuple         # ((label, marked, extra text), ...) or ()
+    signatures: tuple
+
+
+def clean_text(value, label: str, required: bool = True) -> str:
+    text = (value or "").strip()
+    if _CONTROL.search(text):
+        raise FormInputError(f"«{label}» يحتوي على أسطر أو رموز تحكم غير مسموحة.")
+    if len(text) > MAX_TEXT:
+        raise FormInputError(f"«{label}» أطول من {MAX_TEXT} حرفًا.")
+    if required and not text:
+        raise FormInputError(f"«{label}» مطلوب.")
+    return text
+
+
+def clean_date(value, label: str) -> str:
+    text = clean_text(value, label)
+    if not _ISO_DATE.match(text):
+        raise FormInputError(f"«{label}» بصيغة سنة-شهر-يوم.")
+    try:
+        _date.fromisoformat(text)
+    except ValueError as exc:
+        raise FormInputError(f"«{label}» تاريخ غير صحيح.") from exc
+    return text
+
+
+def clean_amount(value, label: str, allow_empty_zero: bool = False) -> str:
+    text = clean_text(value, label, required=not allow_empty_zero)
+    if allow_empty_zero and not text:
+        return "0"
+    if not _AMOUNT.match(text):
+        raise FormInputError(f"«{label}» رقم موجب بحد أقصى منزلتين عشريتين.")
+    return text
+
+
+def clean_national_id(value) -> str:
+    text = clean_text(value, "الرقم القومي")
+    if not _NATIONAL_ID.match(text):
+        raise FormInputError("«الرقم القومي» من 5 إلى 20 حرفًا أو رقمًا بلا مسافات.")
+    return text
+
+
+def parse_clearance(form) -> ClearanceFormData:
+    try:
+        reason = ClearanceReason(form.get("reason", ""))
+    except ValueError as exc:
+        raise FormInputError("اختر سبب انتهاء الخدمة.") from exc
+    data = ClearanceFormData(
+        date=clean_date(form.get("date"), "التاريخ"),
+        employee_name=clean_text(form.get("employee_name"), "اسم الموظف"),
+        job_title=clean_text(form.get("job_title"), "المسمى الوظيفي"),
+        national_id=clean_national_id(form.get("national_id")),
+        reason=reason,
+        reason_other=clean_text(form.get("reason_other"), "سبب آخر", required=False),
+        advance_deduction=clean_amount(form.get("advance_deduction"), "السلفة المخصومة", allow_empty_zero=True),
+        basic_salary=clean_amount(form.get("basic_salary"), "الراتب الأساسي"),
+        amount_received=clean_amount(form.get("amount_received"), "المبلغ المستلم"),
+    )
+    try:
+        _validate(data)
+    except ClearanceDataError as exc:
+        raise FormInputError(str(exc)) from exc
+    return data
+
+
+def parse_receipt(form) -> WorkStartReceiptData:
+    return WorkStartReceiptData(
+        date=clean_date(form.get("date"), "التاريخ"),
+        employee_name=clean_text(form.get("employee_name"), "اسم الموظف"),
+        job_title=clean_text(form.get("job_title"), "المسمى الوظيفي"),
+        national_id=clean_national_id(form.get("national_id")),
+        start_date=clean_date(form.get("start_date"), "تاريخ مباشرة العمل"),
+    )
+
+
+def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
+    _validate(data)
+    amounts = {"advance": data.advance_deduction.strip() or "0",
+               "basic": data.basic_salary.strip(), "received": data.amount_received.strip()}
+
+    def fill(paragraph: str) -> str:
+        for key, value in amounts.items():
+            paragraph = paragraph.replace("{" + key + "}", value)
+        return paragraph
+
+    def reasons(labels):
+        return tuple((labels[r], "X" if r is data.reason else "", other if r is ClearanceReason.OTHER else "")
+                     for r in ClearanceReason)
+
+    other = data.reason_other.strip() if data.reason is ClearanceReason.OTHER else ""
+    ar = Sheet(
+        "ar", "rtl", HOTEL_AR, "نموذج اخلاء طرف موظف",
+        (("التاريخ", data.date), ("اسم الموظف", data.employee_name.strip()),
+         ("المسمى الوظيفي", data.job_title.strip()), ("الرقم القومي", data.national_id.strip())),
+        tuple(fill(p) for p in CLEARANCE_AR_PARAGRAPHS),
+        reasons(REASON_LABELS_AR),
+        SIGNATURES_AR)
+    zh = Sheet(
+        "zh", "ltr", HOTEL_ZH, "员工離職",
+        (("日期", data.date), ("员工姓名", data.employee_name.strip()),
+         ("职位", data.job_title.strip()), ("身份证/护照号", data.national_id.strip())),
+        tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS),
+        reasons(REASON_LABELS_ZH),
+        SIGNATURES_ZH)
+    return ar, zh
+
+
+# PROVISIONAL receipt wording: written by the builder, replace with the owner's sample text.
+def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
+    from app.forms_receipt import receipt_values
+    v = receipt_values(data)
+    ar = Sheet(
+        "ar", "rtl", HOTEL_AR, "نموذج استلام عمل",
+        (("التاريخ", v["date"]), ("اسم الموظف", v["employee_name"]),
+         ("المسمى الوظيفي", v["job_title"]), ("الرقم القومي", v["national_id"])),
+        (f"أقر أنا الموقع أدناه بأنني باشرت العمل في الفندق بتاريخ {v['start_date']} على الوظيفة المذكورة أعلاه.",),
+        (), ("توقيع الموظف", "توقيع المدير المباشر", "توقيع الموارد البشرية"))
+    zh = Sheet(
+        "zh", "ltr", HOTEL_ZH, "员工到岗确认表",
+        (("日期", v["date"]), ("员工姓名", v["employee_name"]),
+         ("职位", v["job_title"]), ("身份证/护照号", v["national_id"])),
+        (f"本人，即下方签署人，确认已于 {v['start_date']} 在酒店就上述职位开始工作。",),
+        (), ("员工签字", "直属经理签字", "人力资源部签字"))
+    return ar, zh

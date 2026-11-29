@@ -1,0 +1,23 @@
+{% extends 'base.html' %}{% set active_nav='forms' %}
+{% block title %}نموذج إخلاء طرف موظف{% endblock %}
+{% block content %}
+<header class="topbar"><div><h1>نموذج إخلاء طرف موظف</h1><p><a href="/forms">النماذج</a></p></div></header>
+<section class="notice"><p>اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء ولا يتغير أي مبلغ في البرنامج.</p></section>
+{% if error %}<section class="notice"><p><span class="badge badge-warning" role="alert">{{ error }}</span></p></section>{% endif %}
+<section class="notice">
+<form method="post" action="/forms/clearance/print" id="clearance-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<div class="form-grid">
+<label>التاريخ<input type="date" name="date" value="{{ values.get('date','') }}" required></label>
+<label>اسم الموظف<input name="employee_name" value="{{ values.get('employee_name','') }}" maxlength="120" required></label>
+<label>المسمى الوظيفي<input name="job_title" value="{{ values.get('job_title','') }}" maxlength="120" required></label>
+<label>الرقم القومي<input name="national_id" value="{{ values.get('national_id','') }}" maxlength="20" required></label>
+<label>سبب انتهاء الخدمة<select name="reason">{% for key, label in reasons %}<option value="{{ key }}"{% if values.get('reason') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>سبب آخر (عند اختيار أخرى)<input name="reason_other" value="{{ values.get('reason_other','') }}" maxlength="120"></label>
+<label>السلفة المخصومة<input name="advance_deduction" value="{{ values.get('advance_deduction','') }}" inputmode="decimal" maxlength="13"></label>
+<label>الراتب الأساسي<input name="basic_salary" value="{{ values.get('basic_salary','') }}" inputmode="decimal" maxlength="13" required></label>
+<label>المبلغ المستلم<input name="amount_received" value="{{ values.get('amount_received','') }}" inputmode="decimal" maxlength="13" required></label>
+</div>
+<button class="primary" type="submit">معاينة وطباعة</button>
+<button type="submit" formaction="/forms/clearance/docx">تنزيل ملف Word</button>
+</form></section>
+{% endblock %}

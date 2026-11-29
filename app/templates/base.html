@@ -48,6 +48,7 @@
         {% if request.state.admin_role != 'assistant_manager' %}<a class="nav-link {% if active_nav == 'payroll' %}active{% endif %}" href="/payroll"><span class="dot"></span>مسيرات الرواتب</a>
         <a class="nav-link {% if active_nav == 'advances' %}active{% endif %}" href="/advances"><span class="dot"></span>السلف</a>{% endif %}
         <a class="nav-link {% if active_nav == 'reports' %}active{% endif %}" href="/reports"><span class="dot"></span>التقارير</a>
+        {% if request.state.admin_role == 'system_admin' %}<a class="nav-link {% if active_nav == 'forms' %}active{% endif %}" href="/forms"><span class="dot"></span>النماذج</a>{% endif %}
       </div>
 
       <div class="nav-group">
