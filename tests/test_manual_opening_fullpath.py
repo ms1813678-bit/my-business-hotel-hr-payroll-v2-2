@@ -708,11 +708,17 @@ def test_pay_basis_real_main_saved_provenance_no_financial_effects(monkeypatch):
         before=state()
         result=client.post(url,data=fields)
         assert result.status_code==200 and result.headers['cache-control']=='no-store'
-        assert '900' in result.text and '75' in result.text
+        # Basic only (Mo 29 Nov 2026 12:39:02 AM, 12:43:29 AM '1', 9:06:51 AM '1'): salary_basis 6000, bonus 3000 not in any basis.
+        # Cash 6000/30 x 3 days = 600.00 (was (6000+3000)/30 x 3 = 900); overtime 6000/30/8 x 2 h = 25.00 x 2 = 50.00 (was 37.50 x 2 = 75).
+        assert '600.00' in result.text and '25.00' in result.text and '50.00' in result.text
+        assert '900.00' not in result.text and '37.50' not in result.text and '75.00' not in result.text
         assert 'ليست رصيدًا معتمدًا' in result.text and state()==before
         client.cookies.clear()
         assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-finance','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
         assert client.get(url).status_code==403
+    # Remove this test's own draft run so the next test can create the same synthetic February 2026 period (tests only).
+    with SessionLocal.begin() as db:
+        db.delete(db.get(PayrollItem,item_id));db.flush();db.delete(db.get(PayrollRun,run_id))
 
 
 def test_ot_day_real_main_no_award_or_source_write(monkeypatch):
@@ -761,7 +767,8 @@ def test_ot_day_real_main_no_award_or_source_write(monkeypatch):
         before=state()
         response=client.post(url,data=fields)
         assert response.status_code==200 and response.headers['cache-control']=='no-store'
-        assert '112.50' in response.text and '37.50' in response.text and 'ما زالت الزيادة' in response.text
+        # Basic only: hourly 6000/30/8 = 25.00 (was 9000/30/8 = 37.50); 3 h = 75.00 (was 112.50).
+        assert '75.00' in response.text and '25.00' in response.text and '112.50' not in response.text and '37.50' not in response.text and 'ما زالت الزيادة' in response.text
         assert '<script>Synthetic</script>' not in response.text and '&lt;script&gt;Synthetic' in response.text
         assert state()==before
         for lang in ('en','zh'):
