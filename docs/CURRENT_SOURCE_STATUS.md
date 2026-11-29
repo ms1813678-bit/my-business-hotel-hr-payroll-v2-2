@@ -38,7 +38,7 @@ Current development schema is 0071_leave_month_earning, after 0070 exact amount 
 
 | Source | What changed | Verified boundary |
 |---|---|---|
-| `d9140fb6aa61a94fa93d0ed1e98751d9c3fb7d62` | Production overtime pay basis and invalidation when its inputs change | Basic plus performance only, divided by 30 and the selected hours divisor. 101 targeted tests passed, including four new migrated PostgreSQL cases. This did not implement daily review. |
+| `d9140fb6aa61a94fa93d0ed1e98751d9c3fb7d62` | Production overtime pay basis and invalidation when its inputs change | Basic plus performance only, divided by 30 and the selected hours divisor. SUPERSEDED 29 Nov 2026: the owner chose basic salary only for overtime (9:06:51 AM, "1"); the current tree uses basic only (`payroll_math.overtime_hourly_rate`). This row records what that commit verified when it was published. 101 targeted tests passed, including four new migrated PostgreSQL cases. This did not implement daily review. |
 | `8357fa72da5815ff1c35d6cff2409a168b01563d` | Scoped report-preset save/delete race correction | Python3.11.18, 62 tests passed: 17 disposable PostgreSQL/authentication/CSRF/concurrency cases plus 45 existing report/role tests. Shared in-scope presets stay shared. This is part of Item4, not its completion. |
 
 The hosted Windows suite on the earlier overtime commit failed. A rendered job summary reported 48 failed, 1640 passed and 26 skipped; only 34 failure entries were exposed in that read. This is not evidence of a green Windows release or proof that every failure is unchanged. No hosted result for 8357fa72 has been qualified in this checkpoint.

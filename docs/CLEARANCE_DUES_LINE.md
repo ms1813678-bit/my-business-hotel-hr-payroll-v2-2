@@ -32,4 +32,5 @@ Round half-up once per line; partial debt payments allowed; the system administr
 - The form is not shown as closed or final while open. No payroll or ledger effect.
 
 ## Where a bonus is still used (not dues)
-Overtime rate (basic + performance bonus, owner not asked yet), leave cash-out and its payroll view (`leave_cash_math`, `leave_cash_out`), overtime basis and review, payroll items and payslip, pay-basis preview, reports, the payroll run screen and the decision screen's displayed payroll basis row (display only, not used in the amounts).
+Overtime rate and leave cash-out are basic only now (owner: 9:06:51 AM "1" for overtime, 12:43:29 AM "1" for leave cash), so a bonus is no longer in any rate or amount.
+The performance bonus is still shown or paid in these places, as its own earnings line or display only: payroll items and payslip (gross earnings), the overtime day review screen, the pay-basis preview, reports, the payroll run screen and the decision screen's displayed payroll basis row (display only, not used in the amounts).
