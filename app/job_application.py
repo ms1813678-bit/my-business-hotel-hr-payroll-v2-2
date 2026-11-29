@@ -212,9 +212,18 @@ def render_docx(data: ApplicationData, template_path: Path = TEMPLATE_PATH) -> b
     return form_engine.fill_template(Path(template_path).read_bytes(), placeholder_values(data))
 
 
+def render_blank_docx(template_path: Path = TEMPLATE_PATH) -> bytes:
+    """The same Word form with every field empty, to print and fill in by hand (Mo, WhatsApp 2026-11-29 00:20)."""
+    blanks = {key: "" for key in expected_placeholders()}
+    return form_engine.fill_template(Path(template_path).read_bytes(), blanks)
+
+
 def filename(data: ApplicationData) -> str:
     name = _FILENAME_UNSAFE.sub("-", data.full_name) or "متقدم"
     return f"استمارة توظيف - {name}.docx"
+
+
+BLANK_FILENAME = "استمارة توظيف - نموذج فارغ.docx"
 
 
 def dummy_data() -> ApplicationData:

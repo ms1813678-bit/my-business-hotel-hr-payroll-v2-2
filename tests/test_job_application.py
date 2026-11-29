@@ -144,6 +144,20 @@ def test_render_is_a_valid_docx_zip():
     assert z.testzip() is None and "word/document.xml" in z.namelist()
 
 
+def test_render_blank_docx_keeps_structure_and_empties_every_value():
+    blob = ja.render_blank_docx()
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    assert z.testzip() is None and "word/document.xml" in z.namelist()
+    text = docx_text(blob)
+    assert "{{" not in text and "}}" not in text
+    for needle in ("نموذج السيرة الذاتية / Personal History Form", "المؤهلات العلمية / Education",
+                   "الدورات التدريبية / Training courses", "الخبرة العملية / Work experience"):
+        assert needle in text, needle
+    dummy = docx_text(ja.render_docx(ja.dummy_data()))
+    for needle in ("متقدم تجريبي", "مؤهل تجريبي", "شركة تجريبية"):
+        assert needle not in text and needle in dummy
+
+
 def test_filename_is_safe():
     d = ja.validate(base(first_name='a/b\\c:"d"', father_name="x\ny"))
     name = ja.filename(d)
@@ -215,7 +229,7 @@ def test_every_route_is_system_admin_and_posts_have_csrf():
                     assert "require_system_admin" in src, node.name
                     if deco.func.attr == "post":
                         assert "csrf_protect" in ast.unparse(deco), node.name
-    assert seen == 7
+    assert seen == 8
 
 
 def test_audit_rows_never_carry_applicant_data():

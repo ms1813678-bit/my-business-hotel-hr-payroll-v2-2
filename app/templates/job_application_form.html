@@ -5,7 +5,7 @@
 <header class="topbar">
   <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>استمارة التوظيف (نموذج السيرة الذاتية)</h1>
     <p class="muted">بيانات المتقدم شخصية، ولا تُرسل لأي جهة خارجية.</p></div>
-  <nav><a href="/applications">كل الطلبات</a></nav>
+  <nav><a href="/applications">كل الطلبات</a><a href="/applications/blank.docx">طباعة نموذج فاضل</a></nav>
 </header>
 {% if error %}<section class="notice error"><p>{{ error }}</p></section>{% endif %}
 <form method="post" action="{% if application %}/applications/{{ application.id }}{% else %}/applications{% endif %}">
