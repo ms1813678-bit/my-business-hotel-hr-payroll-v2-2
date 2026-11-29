@@ -361,3 +361,74 @@ def test_run_default_path_stop_raising_is_contained(monkeypatch, tmp_path, caplo
                         notice=lambda m: None, port_busy=lambda: False, app_answers=_answers_after_start())
     assert code == 0
     assert "could not stop the program" in caplog.text
+
+
+# ---- mutation survivors from the v5 audit ---------------------------------------------------------
+@pytest.mark.parametrize("url", [
+    "http://evil.com:8000", "http://127.0.0.1:123456", "http://127.0.0.1:8000000000",
+    "http://127.0.0.1:\u0668\u0660\u0660\u0660", "http://127.0.0.1:99999", "http://localhost.evil.com:80",
+])
+def test_is_local_url_refuses_more_odd_urls(url):
+    assert app_window.is_local_url(url) is False
+
+
+def test_out_of_range_port_does_not_raise():
+    assert app_window.is_local_url("http://127.0.0.1:99999") is False
+    assert app_window.start_window("http://127.0.0.1:99999", environ={"ProgramFiles": "X"},
+                                   exists=lambda p: True, popen=lambda *a, **k: object()) is None
+
+
+def test_registry_hklm_is_read_before_hkcu():
+    seen = []
+
+    def read(hive, key):
+        seen.append(hive)
+        return None
+    app_window.registry_paths(read)
+    assert seen[:2] == ["HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER"]
+
+
+def test_registry_machine_value_wins_over_user_value():
+    table = {("HKEY_LOCAL_MACHINE", app_window._APP_PATHS + "\\msedge.exe"): "C:\\A\\msedge.exe",
+             ("HKEY_CURRENT_USER", app_window._APP_PATHS + "\\msedge.exe"): "C:\\B\\msedge.exe"}
+    assert app_window.registry_paths(lambda h, k: table.get((h, k)))[:2] == ["C:\\A\\msedge.exe", "C:\\B\\msedge.exe"]
+
+
+def test_window_close_is_logged_as_stop(caplog):
+    caplog.set_level(logging.INFO)
+    assert launcher.watch_window(_Proc(), lambda: None, enabled=True, min_seconds=5, clock=_clock(0, 30))
+    assert "app window closed, stopping the program" in caplog.text
+
+
+def test_default_min_window_seconds_is_a_real_threshold():
+    assert launcher.MIN_WINDOW_SECONDS >= 3.0
+    stopped = []
+    assert not launcher.watch_window(_Proc(), lambda: stopped.append(1), enabled=True, clock=_clock(0, 1.0))
+    assert not stopped
+
+
+def test_notice_calls_messagebox_with_information_icon(monkeypatch):
+    import types
+    calls = []
+    fake_user32 = types.SimpleNamespace(MessageBoxW=lambda h, t, c, f: calls.append(f))
+    fake_ctypes = types.SimpleNamespace(windll=types.SimpleNamespace(user32=fake_user32))
+    monkeypatch.setattr(launcher.os, "name", "nt")
+    monkeypatch.setitem(__import__("sys").modules, "ctypes", fake_ctypes)
+    launcher.show_notice("n")
+    launcher.show_message("e")
+    assert calls[0] & 0x40 and not calls[0] & 0x10
+    assert calls[1] & 0x10 and not calls[1] & 0x40
+
+
+def test_stop_script_closes_only_the_own_profile_window():
+    root = Path(__file__).resolve().parents[1]
+    ps = (root / "scripts" / "windows" / "stop.ps1").read_text(encoding="utf-8")
+    assert "var\\window-profile" in ps and "--user-data-dir=" in ps
+    assert "msedge.exe" in ps and "chrome.exe" in ps and "pythonw.exe" in ps
+    assert "Stop-Process" in ps and "Remove-Item" not in ps
+
+
+def test_installer_is_per_user():
+    root = Path(__file__).resolve().parents[1]
+    iss = (root / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
+    assert "{localappdata}" in iss and "PrivilegesRequired=lowest" in iss and "PrivilegesRequired=admin" not in iss

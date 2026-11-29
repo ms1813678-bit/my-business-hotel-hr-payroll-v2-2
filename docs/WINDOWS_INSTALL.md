@@ -29,10 +29,11 @@ Do not use a production database until the complete application, security, backu
 Reports are generated manually by the administrator and saved locally as Excel or PDF. There is no automatic report email or scheduled report job in the initial release.
 
 ## Daily start and stop
-- Double-click the M.Y. Business Hotel HR desktop shortcut.
-- The browser opens at http://127.0.0.1:8000.
-- Keep the PowerShell window open while using the application.
-- Press Ctrl+C to stop the application.
+- Double-click the M.Y. Business Hotel HR desktop icon. It opens the program in its own window (no tabs, no address bar), using Microsoft Edge (built into Windows 10) or Google Chrome. No PowerShell window is shown.
+- If neither Edge nor Chrome can be opened, the program opens in the normal browser and shows a short message. In that case closing the page does not stop the program: use the stop icon.
+- Closing the program window stops the whole program. This is Mo's decision (WhatsApp, 2026-11-29 12:33, his reply "2" to an explicit 1-or-2 question; `CLOSE_WINDOW_STOPS_PROGRAM = True` in `app/launcher.py`, switchable for a later background mode). A window that ends within 5 seconds is treated as a browser hand-off and does not stop it. Not yet verified on a real Windows machine.
+- To stop it another way, use the "Stop" desktop icon. (The icon runs `scripts\windows\stop.ps1`: it closes this install's own program window, waits up to 20 seconds, then ends only this install's program. This is a writer proposal, not confirmed by Mo. It is checked only as text on Linux: it MUST be tested on a real Windows machine, including a folder name with spaces or square brackets and a second program copy on the same PC, before anyone relies on it.) `scripts\windows\start.ps1` is the old developer path (browser tab, Ctrl+C); the normal route is the desktop icon.
+- The messages shown before login (port busy, wrong folder, could not start) follow the environment variable MYHOTEL_LANG: `ar`, `en` or `zh`, each message in one language only. Arabic is the default. This mechanism is a writer default, not confirmed by Mo.
 - PostgreSQL must be running before starting the application.
 
 The application binds only to127.0.0.1 over HTTP. This launcher does not configure TLS, LAN/mobile access or three-device synchronization. Do not expose it publicly. Mobile access is no longer planned: Mo cancelled it for good on 2026-11-28 20:37 (his own channel). Responsive small-screen layout stays.
@@ -61,7 +62,7 @@ After a total loss the new installation's database is empty, so the web page has
 
 1. Install the app and PostgreSQL as above. Before running the recovery command, configure backup encryption on the target installation through Backup & Restore. The command refuses an unconfigured target because it must create an encrypted pre-restore snapshot. A completely unconfigured empty database is not supported by this command. Preserve the source archive recovery record before configuring the target; do not overwrite the only source key file with the target installation's file. Normal setup creates a target administrator. Restoring with that existing account uses current-credential carry-over and archive-only account locks, not the accountless one-use proof branch.
 2. Plug in the backup drive and locate the archive (for example `E:\backups\manual\mybusinesshotel_manual_....zip.enc`).
-3. Stop the running application with Ctrl+C. Open PowerShell in the project folder and use the interpreter where setup installed the dependencies (activation is not required):
+3. Stop the running application with the Stop desktop icon (or close its window). Open PowerShell in the project folder and use the interpreter where setup installed the dependencies (activation is not required):
    `& .\.venv\Scripts\python.exe -m app.restore_cli --archive "E:\backups\manual\<archive>.zip.enc"`
    The standard setup script does not provision an accountless recovery target; this command does not create one. The interface language defaults to Arabic; add `--lang en` or `--lang zh` to switch (or set MYHOTEL_LANG).
    The command applies schema migrations, saves the backup location when it is not configured yet, asks for the encryption passphrase (it unlocks the archive through the backup_encryption_key.json file beside the backups), and asks you to type RESTORE before replacing the database - with the same verified pre-restore snapshot and automatic rollback as the web page.

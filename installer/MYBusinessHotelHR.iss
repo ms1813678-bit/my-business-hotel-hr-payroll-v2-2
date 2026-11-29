@@ -14,7 +14,8 @@ AppPublisher={#AppPublisher}
 DefaultDirName={localappdata}\Programs\MYBusinessHotelHR
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-PrivilegesRequired=admin
+; Writer default (not Mo decision): per-user install, matching {localappdata} and the per-user desktop icons.
+PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename=MYBusinessHotelHR-Setup-2.2.0
 Compression=lzma2
