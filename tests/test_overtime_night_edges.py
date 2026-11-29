@@ -2,7 +2,7 @@
 Synthetic rows, no database, no product change. Overtime is a duration surplus on the shift's START day only;
 it is never an award (see app/overtime_day_source.py)."""
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from types import SimpleNamespace
 
 import pytest
@@ -77,7 +77,7 @@ def test_night_shift_across_a_clock_change_is_unknown_not_guessed(work_date, sch
 
 
 def preview(work_date, attendance_date, extra, hours="2", divisor=12, reason=None):
-    return preview_overtime_day(work_date=work_date, basic_salary=Decimal(6000), performance_bonus=Decimal(1200),
+    return preview_overtime_day(work_date=work_date, basic_salary=Decimal(6000),
                                 rate_divisor_hours=divisor, manual_hours=Decimal(hours), attendance_date=attendance_date,
                                 attendance_extra_hours=None if extra is None else Decimal(extra), override_reason=reason)
 
@@ -96,8 +96,26 @@ def test_manual_hours_above_the_attendance_surplus_need_authorized_review_at_mon
     assert preview(day, None, None).review_issue == "same_day_attendance_evidence_missing"
 
 
-def test_12_hour_night_rate_is_basic_plus_bonus_over_30_over_divisor():
-    assert preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=12).hourly_rate == Decimal(7200) / 30 / 12
+def test_12_hour_night_rate_is_basic_only_over_30_over_divisor():
+    # Basic only (Mo 29 Nov 2026 12:39:02 AM, 9:06:51 AM "1"): no bonus argument exists. 6000 / 30 / 12 = 16.666...
+    # (was (6000+1200)/30/12 = 20). The function divides with 50 digits, so the expected value is computed with 50 too.
+    with localcontext() as context:
+        context.prec = 50
+        expected = Decimal(6000) / 30 / 12
+        expected_amount = expected * 2
+    result = preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=12)
+    assert result.hourly_rate == expected and result.hourly_rate != Decimal(20)
+    assert result.amount_before_rounding == expected_amount and abs(result.amount_before_rounding - Decimal("33.3333")) < Decimal("0.0001")
+
+
+def test_8_hour_rate_is_exact_basic_only_and_a_bonus_argument_is_refused():
+    # 6000 / 30 / 8 = 25 exactly; 2 hours = 50 (was 7200/30/8 = 30 and 60).
+    result = preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=8)
+    assert result.hourly_rate == Decimal(25) and result.amount_before_rounding == Decimal(50)
+    with pytest.raises(TypeError):
+        preview_overtime_day(work_date=date(2026, 11, 30), basic_salary=Decimal(6000), performance_bonus=Decimal(1200),
+                             rate_divisor_hours=8, manual_hours=Decimal(2), attendance_date=date(2026, 11, 30),
+                             attendance_extra_hours=Decimal(2))
 
 
 def test_schedule_ending_two_days_after_the_work_date_is_refused():
