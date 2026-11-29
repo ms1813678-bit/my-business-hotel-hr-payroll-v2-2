@@ -5339,6 +5339,8 @@ app.include_router(monthly_earning_router(templates))
 
 from app.leave_cash_out_routes import cash_out_router
 app.include_router(cash_out_router(templates))
+from app.job_application_routes import job_application_router
+app.include_router(job_application_router(templates))
 
 from app.leave_reconciliation_editor_routes import reconciliation_editor_router
 app.include_router(reconciliation_editor_router(templates))

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set active_nav = "applications" %}
+{% block title %}طلبات التوظيف | M.Y. Business Hotel{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>طلبات التوظيف</h1>
+    <p class="muted">استمارة بيانات شخصية لكل متقدم. البيانات للموارد البشرية فقط.</p></div>
+  <nav><a class="primary" href="/applications/new">طلب جديد</a></nav>
+</header>
+<section class="notice">
+  {% if applications %}
+  <div class="table-wrap"><table class="wide-table"><thead><tr><th>المتقدم</th><th>الجوال</th><th>الحالة</th><th>تاريخ التسجيل</th><th></th></tr></thead><tbody>
+    {% for a in applications %}
+    <tr><td>{{ a.name }}</td><td><bdi>{{ a.mobile }}</bdi></td>
+      <td>{% if a.status == 'new' %}جديد{% elif a.status == 'reviewing' %}قيد المراجعة{% elif a.status == 'accepted' %}مقبول{% else %}مرفوض{% endif %}</td>
+      <td><bdi>{{ a.created_at|fmt_dt }}</bdi></td><td><a href="/applications/{{ a.id }}">فتح</a></td></tr>
+    {% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted">لا توجد طلبات توظيف بعد.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% set active_nav = "applications" %}
+{% block title %}استمارة التوظيف | M.Y. Business Hotel{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>استمارة التوظيف (نموذج السيرة الذاتية)</h1>
+    <p class="muted">بيانات المتقدم شخصية، ولا تُرسل لأي جهة خارجية.</p></div>
+  <nav><a href="/applications">كل الطلبات</a></nav>
+</header>
+{% if error %}<section class="notice error"><p>{{ error }}</p></section>{% endif %}
+<form method="post" action="{% if application %}/applications/{{ application.id }}{% else %}/applications{% endif %}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <section class="notice"><h2>المعلومات الشخصية</h2>
+    <div class="form-grid">
+      <label>الاسم الأول<input type="text" name="first_name" maxlength="200" required value="{{ values.first_name }}"></label>
+      <label>اسم الأب<input type="text" name="father_name" maxlength="200" required value="{{ values.father_name }}"></label>
+      <label>الحالة الاجتماعية<select name="marital_status"><option value="">—</option>
+        {% for m in marital %}<option value="{{ m }}" {% if values.marital_status == m %}selected{% endif %}>{% if m == 'single' %}أعزب{% elif m == 'married' %}متزوج{% elif m == 'divorced' %}مطلق{% else %}أرمل{% endif %}</option>{% endfor %}</select></label>
+      <label>الديانة<input type="text" name="religion" maxlength="200" value="{{ values.religion }}"></label>
+      <label>العنوان الدائم<input type="text" name="permanent_address" maxlength="400" value="{{ values.permanent_address }}"></label>
+      <label>الجوال<input type="text" name="mobile" maxlength="30" required value="{{ values.mobile }}"></label>
+      <label>هاتف العمل<input type="text" name="work_phone" maxlength="30" value="{{ values.work_phone }}"></label>
+      <label>هاتف المنزل<input type="text" name="home_phone" maxlength="30" value="{{ values.home_phone }}"></label>
+      <label>البريد الإلكتروني<input type="email" name="email" maxlength="200" value="{{ values.email }}"></label>
+    </div></section>
+  <section class="notice"><h2>المؤهلات العلمية</h2>
+    <div class="table-wrap"><table><thead><tr><th>المؤهل</th><th>الجهة</th><th>السنة</th></tr></thead><tbody>
+      {% for r in rows.education %}<tr><td><input type="text" name="education_qualification" maxlength="200" value="{{ r.qualification }}"></td><td><input type="text" name="education_institution" maxlength="200" value="{{ r.institution }}"></td><td><input type="text" name="education_year" maxlength="200" value="{{ r.year }}"></td></tr>{% endfor %}
+    </tbody></table></div></section>
+  <section class="notice"><h2>الدورات التدريبية</h2>
+    <div class="table-wrap"><table><thead><tr><th>الدورة</th><th>الجهة</th><th>السنة</th></tr></thead><tbody>
+      {% for r in rows.courses %}<tr><td><input type="text" name="courses_course" maxlength="200" value="{{ r.course }}"></td><td><input type="text" name="courses_provider" maxlength="200" value="{{ r.provider }}"></td><td><input type="text" name="courses_year" maxlength="200" value="{{ r.year }}"></td></tr>{% endfor %}
+    </tbody></table></div></section>
+  <section class="notice"><h2>الخبرة العملية</h2>
+    <div class="table-wrap"><table><thead><tr><th>جهة العمل</th><th>الوظيفة</th><th>من</th><th>إلى</th><th>سبب الترك</th></tr></thead><tbody>
+      {% for r in rows.experience %}<tr><td><input type="text" name="experience_employer" maxlength="200" value="{{ r.employer }}"></td><td><input type="text" name="experience_job_title" maxlength="200" value="{{ r.job_title }}"></td><td><input type="text" name="experience_from_date" maxlength="200" value="{{ r.from_date }}"></td><td><input type="text" name="experience_to_date" maxlength="200" value="{{ r.to_date }}"></td><td><input type="text" name="experience_leaving_reason" maxlength="200" value="{{ r.leaving_reason }}"></td></tr>{% endfor %}
+    </tbody></table></div></section>
+  <section class="notice"><h2>المهارات</h2>
+    <div class="form-grid">{% for s in skills %}<label>المهارة <bdi>{{ loop.index }}</bdi><input type="text" name="skills" maxlength="200" value="{{ s }}"></label>{% endfor %}</div></section>
+  <section class="notice"><h2>اللغات</h2>
+    <div class="table-wrap"><table><thead><tr><th>اللغة</th><th>التحدث</th><th>الكتابة</th><th>القراءة</th></tr></thead><tbody>
+      {% for r in rows.languages %}<tr><td><input type="text" name="languages_language" maxlength="200" value="{{ r.language }}"></td>
+        {% for col in ['speak', 'write', 'read'] %}<td><select name="languages_{{ col }}"><option value="">—</option>
+          {% for lv in levels %}<option value="{{ lv }}" {% if r[col] == lv %}selected{% endif %}>{% if lv == 'weak' %}ضعيف{% elif lv == 'average' %}متوسط{% else %}جيد{% endif %}</option>{% endfor %}</select></td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div></section>
+  <section class="notice"><h2>الأشخاص للاتصال عند الضرورة</h2>
+    <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>صلة القرابة</th><th>الهاتف</th></tr></thead><tbody>
+      {% for r in rows.contacts %}<tr><td><input type="text" name="contacts_name" maxlength="200" value="{{ r.name }}"></td><td><input type="text" name="contacts_relation" maxlength="200" value="{{ r.relation }}"></td><td><input type="text" name="contacts_phone" maxlength="200" value="{{ r.phone }}"></td></tr>{% endfor %}
+    </tbody></table></div></section>
+  <section class="notice"><button class="primary" type="submit">حفظ الطلب</button></section>
+</form>
+{% if application %}
+<section class="notice"><h2>حالة الطلب والطباعة</h2>
+  <form method="post" action="/applications/{{ application.id }}/status">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid"><label>الحالة<select name="status">
+      {% for st in statuses %}<option value="{{ st }}" {% if application.status == st %}selected{% endif %}>{% if st == 'new' %}جديد{% elif st == 'reviewing' %}قيد المراجعة{% elif st == 'accepted' %}مقبول{% else %}مرفوض{% endif %}</option>{% endfor %}</select></label></div>
+    <button class="primary" type="submit">تحديث الحالة</button>
+  </form>
+  <p><a class="primary" href="/applications/{{ application.id }}/form.docx">تنزيل الاستمارة (Word) للطباعة</a></p>
+  <p class="muted">ربط المتقدم المقبول بسجل موظف غير متاح بعد.</p>
+</section>
+{% endif %}
+{% endblock %}
