@@ -69,7 +69,7 @@ def _validate(month_start,evaluated_on,selection_id):
 
 def _earning_binding(source,month):
     end=date(month.year,month.month,monthrange(month.year,month.month)[1])
-    return digest({'employees': [{k:e[k] for k in ('id','hire_date','birth_date','prior_insurance_years')} for e in source['employees']],'service': [p for p in source['service_periods'] if date.fromisoformat(p['start_date'])<=end and (p['end_date'] is None or date.fromisoformat(p['end_date'])>=month)],
+    return digest({'employees': [{k:e[k] for k in ('id','hire_date','birth_date','prior_insurance_years','insurance_years_entered_on') if k in e} for e in source['employees']],'service': [p for p in source['service_periods'] if date.fromisoformat(p['start_date'])<=end and (p['end_date'] is None or date.fromisoformat(p['end_date'])>=month)],
         'register': [r for r in source['register'] if month<=date.fromisoformat(r['work_date'])<=end],
         'holidays': [h for h in source['holidays'] if month<=date.fromisoformat(h['holiday_date'])<=end]})
 

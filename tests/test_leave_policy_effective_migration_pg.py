@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from app.db import engine
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = '0096_leave_policy_year_2026'  # 0096 relaxes the 0094 check to 2026
+HEAD = '0097_insurance_entered_on'  # 0097 adds employees.insurance_years_entered_on
 
 
 def alembic(env, *a):
