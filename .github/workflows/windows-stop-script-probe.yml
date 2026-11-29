@@ -1,0 +1,22 @@
+name: Windows stop script probe (synthetic, no real data)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stop-script:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: 'x64'
+      - name: stop.ps1 ends only its own install (folder with spaces and brackets, sibling folder app2 left alone)
+        shell: pwsh
+        run: |
+          python verification/launcher_windows/stop_script_probe.py
+          if($LASTEXITCODE -ne 0){throw 'stop script probe reported failures'}

@@ -237,7 +237,7 @@ def test_no_ai_or_network_module_touches_applications():
         assert not re.search(r"from app\.ai_|import app\.ai_", text)
 
 
-def test_no_employee_link_is_built_yet():
+def test_no_employee_link_by_owner_decision():  # Mo 2026-11-30 00:15: printed/exported only, linked to nothing
     from app.models import JobApplication
     assert not any("employee" in c.name for c in JobApplication.__table__.c)
     assert "Employee" not in ROUTES

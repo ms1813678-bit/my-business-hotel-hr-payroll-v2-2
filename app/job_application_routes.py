@@ -4,7 +4,7 @@
 system_admin only on every route (writer default: applicant data is personal; there is no separate HR role in this
 system, so the strictest existing role is used). Real CSRF on every POST. Audit rows record only the action, the
 application id and the new status: never applicant data. Nothing here calls any AI module or any network service.
-Linking an accepted applicant to an employee (11ث) is not built and waits for Mo.
+Decided (Mo, WhatsApp 2026-11-30 00:15, wamid ...QTU3MzI5MzE2ODBBRUM2NjY0MTREMTI2QTQ2RDZCRDIA): the form is only printed or exported and is not linked to anything. No employee link, no convert button.
 """
 import json
 import re

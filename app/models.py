@@ -1691,7 +1691,7 @@ class EmployeeDebtPayment(Base):
 class JobApplication(Base):
     """A job application (Personal History Form), ledger item 11. Personal data: system_admin only, never sent to AI.
 
-    Linking an accepted applicant to an employee (11ث) is NOT built and waits for Mo's decision, so there is no employee_id."""
+    Decided (Mo, WhatsApp 2026-11-30 00:15, wamid ...QTU3MzI5MzE2ODBBRUM2NjY0MTREMTI2QTQ2RDZCRDIA): the form is only printed or exported and is not linked to anything, so there is no employee_id and no convert button."""
     __tablename__ = "job_applications"
     __table_args__ = (
         CheckConstraint("status IN ('new', 'reviewing', 'accepted', 'rejected')", name="ck_job_applications_status"),

@@ -101,3 +101,15 @@ def test_sibling_folder_is_not_mistaken_for_this_install():
     assert 'IndexOf($root + "\\", $ord)' in CODE
     assert 'StartsWith($root, ' not in CODE and 'IndexOf($root, ' not in CODE
     assert 'StartsWith($root)' not in CODE
+
+
+def test_windows_probe_and_workflow_exist_and_are_manual_only():
+    probe = (ROOT / "verification" / "launcher_windows" / "stop_script_probe.py").read_text(encoding="utf-8")
+    wf = (ROOT / ".github" / "workflows" / "windows-stop-script-probe.yml").read_text(encoding="utf-8")
+    assert "NOT YET RUN on Windows" in probe
+    assert "app2" in probe and "[probe]" in probe and "stop.ps1" in probe
+    assert "workflow_dispatch" in wf and "push:" not in wf and "contents: read" in wf
+    on_block = wf.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert [line.strip() for line in on_block.splitlines() if line.strip()] == ["workflow_dispatch:"]
+    assert "persist-credentials: false" in wf
+    compile(probe, "stop_script_probe.py", "exec")
