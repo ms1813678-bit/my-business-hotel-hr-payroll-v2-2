@@ -1,3 +1,33 @@
+## 2026-11-30, Docs: batch 15, decisions and builds of 29-30 Nov 2026 (docs only; record from the tree and Mo's WhatsApp channel; tests not run; not acceptance)
+
+Base: ci-next-counter 38e89f9 (ui-overhaul 4ad643e is an ancestor; the stack runs through 2b2af2f). Batch 14 (550f50a) is kept as written; the one line in it the owner changed is marked SUPERSEDED there, not deleted. No test was run by me and nothing here is acceptance.
+
+Built, independently reviewed CLEAR, stacked in CI, not pushed to ui-overhaul:
+- Print logo on every output (4ad643e): reports, monthly report, HR report, payslip, the clearance and job-application Word templates, print forms and the Excel workbook output. Owner 29 Nov 22:33 "طبق بقي موضوع اللوجو ده علي كل التقرير" and 22:54 "1" (add it to Word and Excel too).
+- Backup alert (195ff85): red banner on the home page and one Telegram message when no backup has succeeded for 3 days, the message repeating at most once per 20 hours. Owner 29 Nov 20:25 "3". app/backup_alert.py (STALE_DAYS = 3), app/telegram_alerts.py ("backup_stale"), app/main.py:879. The 3-day threshold was the assistant's proposal; the owner did not change it.
+- Leave tier schedule from 2026 (bd6597a, migration 0096). Owner 30 Nov 00:08:51 "2026 كمان". Supersedes the batch 14 line "tier changes apply from 2027 only".
+- Day-exact tier change (d3c81e7, Lane B v3): the tier switches on the anniversary day, the 50th-birthday day and the day the 10th year completes, prorated by day inside the month; 10 completed service years give 30 days on their own. Owner 00:35:25, 00:41:15 "1" and 01:24:49 "اه بعد اتمامها".
+- Insurance-years counter (38e89f9, migration 0097): the entry date per employee, one year added each completed year, 30 days at 10 insurance years or 10 service years whichever comes first. Owner 00:43:22 and 00:45:45 "عداد ثانوي". The HR entry screen for the date and the prior years is not built.
+- Blank job-application form print, one page, guide section 16 (2b2af2f). Owner 01:27:19 "1" (that message carries no reply link), 01:33:46 "1" and 01:33:54 "وتكون ورقه واحده". The no-link decision is the owner's 00:15:39 "لا الاستماره دي بتخرج بس ومش مربوطه باي حاجه".
+- Work-start receipt as a Word download (014a583). Owner 01:13:30 "8. ابني".
+- Sync device rebaseline after a restore (006971c). Writer default, not an owner decision (docs/SYNC_DESIGN.md:272).
+- Launcher local health check ignoring proxies (b5d2335). Writer default; no owner decision.
+- Department rehearsal on the existing sample file (3هـ). Owner 29 Nov 23:26 "ابدء ب 1 ممكن تستخدم نفس الملف"; no new screen.
+
+Decided, not built at 38e89f9:
+- Year-end cash is half of what the employee actually earned in the year, not half of the full annual entitlement (owner 01:01:09 "2" and 01:03:26 "توصيتك"). Patch A in progress; the code still pays half of the full entitlement (app/leave_annual_settlement.py:55).
+- Sync group B, five answers: unsent changes on a dead secondary device are lost and re-entered by hand, and the old device is rejected for good (01:16:15 "1"); a "sync now" button with the pending count and the last result, plus automatic sync every 30 minutes from 08:00 to 18:00 (01:19:08 "1" and "مزامنه كل نص ساعه من 8 صباحا حتي 6 مساءا"); a manager screen for changes rejected after a restore, record and field names without values (01:20:42 "1"); LAN access off by default and, when on, encrypted with a key fingerprint written on the secondary device at pairing (01:22:10 "عايز حاجه امان عالي"); one Windows firewall allow prompt for the private network (01:23:36 "أ"). B4 build is starting; B2-B5 screens and TLS are not in the tree.
+- Security principle (owner 01:22:10, 01:22:16 and 01:23:04 "علي كامل النظام", 01:22:30 "من اي تكفل أو دخول غير مرغوب فيه من الشبكه"): high protection across the whole system against unwanted access from the network, not only on the sync screens.
+- AI phase 1 (owner 01:13:30 "7. ابدء"): understanding the questions; in review, nothing in the tree.
+- Blank form extra fields "job title applied for" and "start date" (owner 01:30:40 "موافق ضيفهم"); in progress, not added.
+
+Open or ambiguous in the channel record:
+- First month for a mid-month hire: the question went at 00:47:29 and "1" came at 00:48 with no reply link. The decision notebook records that answer at 12:48:18 as "the hire month is counted by days"; I did not verify the link, so it stays outside the decided list here.
+- 2026 months already recorded: the writer default leaves them untouched; the owner has not answered.
+- Blank-form question at 01:27:19: the "1" has no reply link. The question above it offered the blank-form print as option 1 and the employee-record link as option 2, so it is read that way, but the link itself is missing.
+
+Not checked by me: any test run, any screen in a browser, Windows behavior, and whether the sync decisions can be built as written.
+
 ## 2026-11-30, Leave: insurance-years counter (migration 0097; stacked on the day-exact tier patch 3f608764; tests below)
 
 - New nullable employees.insurance_years_entered_on (0097_insurance_entered_on, down 0096_leave_policy_year_2026; downgrade refuses when any row has a value). Delivered, not applied.
@@ -32,7 +62,7 @@ This entry replaces the unmerged batch 10, 12 and 13 diffs and the item 1 guide 
 - Attendance:
    name-clash handling in the fingerprint punch review (owner 9:13:53 AM "1"), odd-punch and short-day warnings (9:12:43 AM "3"), no fixed company rest day (9:13:30 AM) with a note on punches on a registered leave, rest day or holiday (9:16:54 AM "1"), "البصمة الرقمية:" label on the legacy leave import (9:14:21 AM "توصيتك" = option 1).
 - Leave:
-   tier changes apply from 2027 only (owner 28 Nov 6:32:42 PM "2- تسري من العام 2027 و 2026 كما هي"; latest saved edit of a year wins, 1:25:36 AM "اخر واحد"); release day after the last work day (9:07:15 AM "1"); sick counter sums register S days and confirmed program-entered sick leave without double counting and warns about program-only days (1207e39 and 778f5d0 entries below).
+   tier changes apply from 2027 only (owner 28 Nov 6:32:42 PM "2- تسري من العام 2027 و 2026 كما هي"; latest saved edit of a year wins, 1:25:36 AM "اخر واحد") [SUPERSEDED 30 Nov 2026: the tier schedule now applies from 2026 as well, owner 00:08:51 "2026 كمان", commit bd6597a; see batch 15]; release day after the last work day (9:07:15 AM "1"); sick counter sums register S days and confirmed program-entered sick leave without double counting and warns about program-only days (1207e39 and 778f5d0 entries below).
 - Device re-pairing (owner 9:15:02 AM "2", 9:15:25 AM "1", 9:17:11 AM "1"; role chosen at each re-pairing 12:24:56 AM "1"):
    approval page /sync/pairing/pending with an 8-digit fingerprint, approve or reject; sync is off unless SYNC_ENABLED. No link to the page was found in any template.
    New USER_GUIDE section 15.
