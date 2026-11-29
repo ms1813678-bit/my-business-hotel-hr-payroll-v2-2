@@ -1,3 +1,39 @@
+## 2026-11-29, Docs: batch 14, owner decisions of 29 Nov 2026 written against the combined tree ci-assembly 550f50a (docs only; record from the tree and the owner's channel; tests not run; not acceptance)
+
+This entry replaces the unmerged batch 10, 12 and 13 diffs and the item 1 guide patch. Base: ci-assembly 550f50a255a97e580f99bd1ad9660850767098fe. ci-assembly is a temporary CI-only branch; nothing here is on ui-overhaul.
+
+- Basic salary only (owner, 29 Nov 2026 12:39:02 AM "يبقي كدا الأساسي بس هو اللي هيدخل في جميع الحسابات الاستحقاقيه والاستقطاعاتيه"; 12:41:54 AM "1" for the advance cap; 12:43:29 AM "1" for leave cash and the information amount for six months or more; 9:06:51 AM "1" for overtime).
+   In the tree:
+   advance_cap_basis (app/advance_workflow.py), calculate_leave_cash (app/leave_cash_math.py), overtime_hourly_rate (app/payroll_math.py), app/leave_termination_decision.py and app/clearance_dues.py.
+   USER_GUIDE sections 5, 6 and 13 and BUSINESS_RULES_GUIDE 3.4, 4.1, 4.5, 5.8, 5.9 now say basic only. The performance bonus stays a separate line in gross earnings.
+   Old tests that pinned the earlier basis were not run.
+- Advance cap exception (owner 12:42:42 AM, 12:44:47 AM "1", 1:57:32 AM "جوبتك 50%", 1:58:45 AM "1"):
+   system administrator (system_admin) and finance manager only (our reading:
+   the owner's word at 12:42:42 AM was "المدير ومدير الماليه", with no "النظام"), regular advances only, written reason required, upper limit 50% of basic, tick-box always visible to those two roles.
+   Replaces the guide line that said it was not built.
+- Leaver debt and payment methods (owner 2:05:03 AM to 2:24:16 AM):
+   own page /employee-debts linked from payroll; no write-off; four methods cash, bank transfer, wallet, WeChat for the whole system. New USER_GUIDE section 6b.
+   Clearance dues, net amount received and the clearance form are backend modules with no screen yet; the guide says so.
+- Backups after noon (owner 9:08:38 AM "النسخ خليها 2 ظهرا", 9:15:44 AM "1"):
+   daily 14:00, weekly Sunday 14:30, quarterly 15:00 (scripts/windows/install_backup_tasks.ps1, app/templates/backup.html).
+   Failure alert after three missed days is still undecided (question 6 re-asked 9:16:43 AM, no answer in the channel).
+   The restore-failure screen shows the pre-restore file path (owner 9:06:29 AM "1").
+- Attendance:
+   name-clash handling in the fingerprint punch review (owner 9:13:53 AM "1"), odd-punch and short-day warnings (9:12:43 AM "3"), no fixed company rest day (9:13:30 AM) with a note on punches on a registered leave, rest day or holiday (9:16:54 AM "1"), "البصمة الرقمية:" label on the legacy leave import (9:14:21 AM "توصيتك" = option 1).
+- Leave:
+   tier changes apply from 2027 only (owner 28 Nov 6:32:42 PM "2- تسري من العام 2027 و 2026 كما هي"; latest saved edit of a year wins, 1:25:36 AM "اخر واحد"); release day after the last work day (9:07:15 AM "1"); sick counter sums register S days and confirmed program-entered sick leave without double counting and warns about program-only days (1207e39 and 778f5d0 entries below).
+- Device re-pairing (owner 9:15:02 AM "2", 9:15:25 AM "1", 9:17:11 AM "1"; role chosen at each re-pairing 12:24:56 AM "1"):
+   approval page /sync/pairing/pending with an 8-digit fingerprint, approve or reject; sync is off unless SYNC_ENABLED. No link to the page was found in any template.
+   New USER_GUIDE section 15.
+- 1207e39 (staged, item 2 NOT closed):
+   the termination annual-leave decision screen (app/leave_termination_decision.py, app/leave_termination_decision_routes.py, system administrator only, POST CSRF-protected).
+   Basis: owner messages 28 Nov 11:23:31 PM to 11:27:09 PM. Its information amount is now basic only / 30. Clearance dues (item 9) are not built on a screen.
+- 778f5d0 (sick counter): see above; writer defaults, not the owner's: per-day warning with the count and first five dates, draft and cancelled records not counted, year-boundary clipping.
+- 0ee17c9: a change request with an effective date before the hire date is refused with a 400 message (app/main.py).
+- Window: closing the app window stops the program (owner 12:33:20 AM "2"); closing a plain browser tab does not. USER_GUIDE section 1 lines 4 and 5.1 updated.
+- Not checked by me:
+   any test run; screens in a browser; Windows behavior; whether odd-punch and short-day warnings render in the review screen; the sync field restrictions beyond reading their definitions.
+
 ## 2026-11-28, Docs: batch 8, guide label for the six-month classification
 
 - USER_GUIDE section 13, termination evidence bullet: the label now reads «أقل من ستة أشهر» or «ستة أشهر فأكثر» (was «أقل من ستة أشهر أو أكثر»), as the screen and the equality rule in aad1d02 define it. No code change.
@@ -44,7 +80,8 @@
 - 1c189ec Sync stage 2: app/sync_journal_hook.py, installed from app/main.py only when SYNC_ENABLED is true (default false; when off nothing is registered and nothing runs on save). When on, field edits on four tables (departments, employees, leave_types, leave_records) are written to sync_change_log on this device in the same transaction as the business change, so both commit or both roll back; a failed journal write blocks the save. branch_id is never journaled (branches have no uid). New setting SYNC_DEVICE_ID (1 to 64 letters, digits, dot, dash or underscore, default main): with sync on, the main device must be named main and a secondary device must not. No network, no data moves. Limits stated in docs/SYNC_DESIGN.md ("Stage 2 writer defaults"; these are writer defaults, not Mo's decisions): bulk update/delete and raw SQL bypass the hook, scripts that edit these tables in a separate process (backup and restore, importers) are not journaled, discarding a returned session and 30 day retention are not implemented. Tests: tests/test_sync_journal_hook.py (13 test functions) and 5 test functions added to tests/test_sync_stage1_status.py (device id checks).
 - ef2dea6 Local assistant (Ollama) limits (writer defaults, not Mo's decisions; changed in app/ai_assistant.py and in app/ai_agent.py, the plan path): model keep-alive 30 minutes, generation timeout 90 seconds (was 30), status probe timeout 3 seconds (was 0.8), fixed sampling options (plan: temperature 0, 4096 context, 1024 tokens; answer: temperature 0.2, 4096 context, 768 tokens). The commit title says "loopback-only hardening"; the loopback pinning already existed (see the earlier local assistant entry), and this commit adds the limits above plus tests/test_g8b_fake_ollama_server.py, which runs the assistant against a fake Ollama server on a loopback socket and includes a test that nothing but loopback was contacted. No real model ran: answer quality, Arabic and Chinese fluency, speed and memory on the hotel laptop are not proven (the test file says so).
 - bfad91e Tests only: tests/test_g8a_report_period_bases_pg.py (staff-action and advance report periods, Cairo midnight boundary, payroll report department snapshot on PostgreSQL) and tests/test_g8j_search_settings_language_review.py (employee and audit search, language control, no Arabic left on English and Chinese settings page).
-- Not checked by me: test runs. Docs flagged, not changed: docs/AI.md and docs/AI_ASSISTANT_ARCHITECTURE.md hold no timeout figures to correct (grep found none); the user guide has no assistant section, so nothing to update there.
+- Not checked by me: test runs. Docs flagged, not changed:
+   docs/AI.md and docs/AI_ASSISTANT_ARCHITECTURE.md hold no timeout figures to correct (grep found none); the user guide has no assistant section, so nothing to update there.
 
 ## 2026-11-28, Docs: login lockout wording follows the code (3 attempts, 1 hour)
 
