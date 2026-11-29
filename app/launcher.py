@@ -7,6 +7,7 @@ cleanly when the server stops. It never creates, deletes or changes data, ``.env
 """
 from __future__ import annotations
 
+import json
 import logging
 import logging.handlers
 import os
@@ -52,11 +53,19 @@ def port_in_use(host: str = HOST, port: int = PORT) -> bool:
         return s.connect_ex((host, port)) == 0
 
 
+HEALTH_BODY = {"status": "ok", "database": "connected"}  # what app.main /health returns when all is well
+
+
 def our_app_answers(url: str = URL, timeout: float = 2.0) -> bool:
-    """True if the program is already running there (its /health answers with status ok)."""
+    """True if the program is already running there: /health answers 200 with exactly the app's OK body.
+
+    Local check only: system proxy settings are ignored, so a proxy that does not bypass 127.0.0.1
+    cannot make a running program look absent (and a second copy start).
+    """
     try:
-        with urllib.request.urlopen(url + "/health", timeout=timeout) as r:
-            return r.status == 200 and b"ok" in r.read(2048).lower()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url + "/health", timeout=timeout) as r:
+            return r.status == 200 and json.loads(r.read(2048).decode("utf-8")) == HEALTH_BODY
     except Exception:
         return False
 
