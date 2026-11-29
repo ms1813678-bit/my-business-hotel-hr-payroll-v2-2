@@ -6,6 +6,7 @@ from sqlalchemy import select
 from app.department_workbook_store import _guard
 from app.leave_policy_store import canonical_policy,read_policy_version,persist_policy_version,policy_read_guard
 from app.leave_policy_preview import LeavePolicy
+from app.leave_policy_effective import required_effective_year
 from app.models import LeavePolicyEditDraft
 from app.department_workbook_guard import bounded_workbook_operation
 
@@ -37,20 +38,23 @@ def _policy(text):
 
 
 def _digest(row):
-    text=json.dumps(dict(actor_id=row.actor_id,base_policy_id=row.base_policy_id,base_sha256=row.base_sha256,
-        policy_json=row.policy_json,reason=row.reason,restore_epoch=row.restore_epoch),sort_keys=True,separators=(',',':'))
+    data=dict(actor_id=row.actor_id,base_policy_id=row.base_policy_id,base_sha256=row.base_sha256,
+        policy_json=row.policy_json,reason=row.reason,restore_epoch=row.restore_epoch)
+    if row.effective_from_year is not None:data['effective_from_year']=row.effective_from_year  # old drafts keep their digest
+    text=json.dumps(data,sort_keys=True,separators=(',',':'))
     return sha256(text.encode()).hexdigest()
 
 
 @bounded_workbook_operation
-def prepare_policy_edit(db,*,base_policy_id,fields,reason,**identity):
+def prepare_policy_edit(db,*,base_policy_id,fields,reason,effective_from_year=None,**identity):
     account=_guard(db,**identity)
     if not isinstance(reason,str) or not reason.strip() or len(reason)>1000:raise ValueError('Bounded review reason required.')
     before=read_policy_version(db,policy_id=base_policy_id,**identity)
     after=parse_policy_fields(fields)
+    year=required_effective_year(before,after,effective_from_year)
     row=LeavePolicyEditDraft(id=secrets.token_hex(32),actor_id=account.id,base_policy_id=base_policy_id,
         base_sha256=sha256(canonical_policy(before).encode()).hexdigest(),policy_json=canonical_policy(after),reason=reason.strip(),
-        restore_epoch=identity['expected_epoch'],created_at=datetime.now(UTC),review_sha256='')
+        restore_epoch=identity['expected_epoch'],created_at=datetime.now(UTC),review_sha256='',effective_from_year=year)
     row.review_sha256=_digest(row);db.add(row);db.flush()
     return row
 
@@ -78,6 +82,6 @@ def confirm_policy_edit(db,*,draft_id,reviewed_sha256,human_confirmed,**identity
         saved=read_policy_version(db,policy_id=row.saved_policy_id,**identity)
         if saved!=after:raise ValueError('Saved policy mismatch.')
         return row.saved_policy_id
-    saved=persist_policy_version(db,policy=after,reason=row.reason,**identity)
+    saved=persist_policy_version(db,policy=after,reason=row.reason,effective_from_year=row.effective_from_year,**identity)
     row.saved_policy_id=saved.id;db.flush()
     return saved.id

@@ -11,7 +11,7 @@ from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_system_admin
 from app.models import AdminAccount,LeavePolicyVersion
-from app.leave_policy_store import read_policy_version,canonical_policy,policy_read_guard
+from app.leave_policy_store import read_policy_version,canonical_policy,policy_read_guard,matching_policy_id
 from app.leave_policy_edit import prepare_policy_edit,read_policy_edit,confirm_policy_edit
 
 
@@ -38,11 +38,10 @@ def policy_editor_router(templates):
                     values=asdict(read_policy_version(db,policy_id=base_id,**identity(request,admin)))
                 if draft_id:
                     row,old,new=read_policy_edit(db,draft_id=draft_id,**identity(request,admin))
-                    draft=dict(id=row.id,digest=row.review_sha256,reason=row.reason,saved_policy_id=row.saved_policy_id)
+                    draft=dict(id=row.id,digest=row.review_sha256,reason=row.reason,saved_policy_id=row.saved_policy_id,effective_from_year=row.effective_from_year)
                     before=asdict(old);values=asdict(new);base_id=row.base_policy_id
                     digest=sha256(canonical_policy(new).encode()).hexdigest()
-                    matching=db.scalar(select(LeavePolicyVersion.id).where(LeavePolicyVersion.policy_sha256==digest,
-                        LeavePolicyVersion.restore_epoch.is_(None) if request.state.restore_epoch is None else LeavePolicyVersion.restore_epoch==request.state.restore_epoch))
+                    matching=matching_policy_id(db,digest=digest,effective_from_year=row.effective_from_year,expected_epoch=request.state.restore_epoch)
                     if matching:
                         read_policy_version(db,policy_id=matching,**identity(request,admin))
                         draft['matching_policy_id']=matching
@@ -57,12 +56,15 @@ def policy_editor_router(templates):
             form=await request.form()
             allowed={'csrf_token','base_id','reason','tier30_by_insurance_years','tier30_by_age_50','annual_deduct_unpaid_absence',
                 'annual_deduct_sick','annual_year_basis','cash_basis','holiday_credit_during_sick','sick_alert_thresholds'}
-            if set(form)!=allowed or any(len(form.getlist(k))!=1 for k in allowed):raise ValueError('Exact unique policy fields required.')
+            if set(form)-{'effective_from_year'}!=allowed or any(len(form.getlist(k))!=1 for k in form):raise ValueError('Exact unique policy fields required.')
+            raw_year=str(form.get('effective_from_year',''))
+            if raw_year!='' and re.fullmatch('[0-9]{4}',raw_year) is None:raise ValueError('Four-digit effective year or empty required.')
+            effective_year=int(raw_year) if raw_year else None
             base_id=str(form['base_id'])
             if re.fullmatch('[0-9a-f]{64}',base_id) is None:raise ValueError('Exact policy reference required.')
             with SessionLocal() as db,db.begin():
                 row=prepare_policy_edit(db,base_policy_id=base_id,fields={k:str(form[k]) for k in allowed-{'csrf_token','base_id','reason'}},
-                    reason=str(form['reason']),**identity(request,admin))
+                    reason=str(form['reason']),effective_from_year=effective_year,**identity(request,admin))
                 draft_id=row.id
             return RedirectResponse('/leave/policies?draft_id='+draft_id,status_code=303)
         except (ValueError,SQLAlchemyError):return RedirectResponse('/leave/policies?error=1',status_code=303)

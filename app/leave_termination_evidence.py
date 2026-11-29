@@ -1,15 +1,17 @@
 """Unwired day-only termination evidence. No settlement/deduction or posting.
 
-The six-month classification is computed, not chosen. Writer default: the
-boundary is the original hire date plus six calendar months (the day clamped to
-the target month's last day), and the recorded service end counts as under six
-months only when it falls strictly before that boundary; equality is not under.
+The six-month classification is computed, not chosen. Owner rule as relayed by
+main): service is measured from the hire date to the last work day with BOTH the first and the
+last day counted, for all employees. The calendar rule (hire date plus six calendar months, the
+day clamped to the target month's last day) is a writer default. With both ends counted, service
+is complete six months on the day BEFORE that boundary date, so a last work day on or after
+boundary-1 is not under six months and one before it is.
 When the dates cannot support the comparison (no usable hire date, or a hire
 date after the service end) the classification stays incomplete instead of
 guessed. The annual-leave amount rule at end of service is still undecided.
 """
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from calendar import monthrange
 from hashlib import sha256
 import json
@@ -23,13 +25,34 @@ from app.models import Employee,EmployeeServicePeriod,LeaveRegisterEntry,LeaveOp
 
 
 def six_month_boundary_date(hire_date, end_work_date):
-    """First day no longer under six calendar months, or None when unknowable."""
+    """Hire date plus six calendar months (writer default), or None when unknowable.
+
+    With both the first and last day counted, this date is the first day AFTER six complete
+    months; the last day that completes six months is the day before (see
+    six_months_completed_on / is_under_six_months).
+    """
     if type(hire_date) is not date or type(end_work_date) is not date or hire_date > end_work_date:
         return None
     month_index = hire_date.month - 1 + 6
     year = hire_date.year + month_index // 12
     month = month_index % 12 + 1
     return date(year, month, min(hire_date.day, monthrange(year, month)[1]))
+
+
+def six_months_completed_on(hire_date, last_day):
+    """Last day that completes six months counting hire day and last day (boundary - 1), or None."""
+    boundary = six_month_boundary_date(hire_date, last_day)
+    return None if boundary is None else boundary - timedelta(days=1)
+
+
+def is_under_six_months(hire_date, last_day):
+    """True when hire day..last day inclusive is shorter than six months. None when unknowable.
+
+    Owner rule as relayed by main (not authenticated here): inclusive of both days, all employees. Active employees use the
+    same function with the day being evaluated as last_day.
+    """
+    done = six_months_completed_on(hire_date, last_day)
+    return None if done is None else last_day < done
 
 
 @dataclass(frozen=True)
@@ -108,7 +131,7 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
     if boundary is None:
         short=None;issues.append('six_month_boundary_incomplete_dates')
     else:
-        short=end_work_date<boundary
+        short=is_under_six_months(hire,end_work_date)
     if len(periods)!=1:issues.append('multiple_service_periods_rehire_scope_unresolved')
     taken=None if not dates_complete or unknown or taken_history_ambiguous else sum(by_date.get(day)=='A' for day in service)
     negative=tuple(r.code for r in result.rows if r.earned_scenario_balance<0 or r.released_scenario_balance<0)

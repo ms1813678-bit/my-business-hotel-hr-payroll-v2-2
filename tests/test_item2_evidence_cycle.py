@@ -1,7 +1,7 @@
 """Item 2 evidence run on synthetic data in a disposable database: one employee, one month, earned leave,
 a leave cash-out entered once, payroll sync, and a printed evidence table (run with pytest -s to see it).
 With EVIDENCE_PAYSLIP_DIR set it also writes the real payslip PDFs (AR, EN, ZH); those PDFs are meant to be read
-by a person and are not asserted here. The cash formula is checked only against the value 34.29 for these inputs;
+by a person and are not asserted here. The cash formula is checked only against the value 28.57 for these inputs;
 no message from the owner gives that figure. Synthetic only. Not acceptance."""
 from datetime import date
 from decimal import Decimal
@@ -45,5 +45,5 @@ def test_evidence_table_opening_earned_cash_into_net_once(monthly):
         for lang in ("ar", "en", "zh"):
             pdf = build_payslip_pdf(run, item, payment_totals(db, item), datetime.now(timezone.utc), language=lang)
             open(os.path.join(os.environ["EVIDENCE_PAYSLIP_DIR"], f"payslip-{lang}.pdf"), "wb").write(pdf)
-    assert receipt.cash_egp == Decimal("34.29") and item.leave_cash_amount == receipt.cash_egp
-    assert item.net_pay == net0 + Decimal("34.29")
+    assert receipt.cash_egp == Decimal("28.57") and item.leave_cash_amount == receipt.cash_egp
+    assert item.net_pay == net0 + Decimal("28.57")

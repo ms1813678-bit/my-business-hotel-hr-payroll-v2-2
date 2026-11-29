@@ -230,27 +230,30 @@ class OldMonthlyOvertimeSource(unittest.TestCase):
 class PerformanceBonusSource(unittest.TestCase):
     """SOURCE 4: performance bonus = saved PayrollItem.performance_bonus (selected month,
     models.py). No maximum or manager score exists. Consumers: overtime rate
-    (payroll_math), leave cash (leave_cash_math.calculate_leave_cash), gross pay
-    (recompute_payroll_item), preview adapter (pay_basis_source)."""
+    (payroll_math), gross pay
+    (recompute_payroll_item), preview adapter (pay_basis_source). Leave cash no longer uses it
+    (basic salary only, Mo 29 Nov)."""
 
-    def test_leave_cash_is_basic_plus_performance_over_30(self):
+    def test_leave_cash_is_basic_only_over_30_no_bonus(self):
         from app.leave_cash_math import calculate_leave_cash as c
-        r = c(days=Decimal('2'), basic_salary=Decimal('6000'), performance_bonus=Decimal('1200'))
-        self.assertEqual(r.cash_egp, Decimal('480.00'))
-        self.assertEqual(r.daily_rate_exact, Fraction(240))
+        r = c(days=Decimal('2'), basic_salary=Decimal('6000'))
+        self.assertEqual(r.cash_egp, Decimal('400.00'))  # 6000/30*2; the 1200 bonus is not counted (Mo, 29 Nov)
+        self.assertEqual(r.daily_rate_exact, Fraction(200))
+        with self.assertRaises(TypeError):
+            c(days=Decimal('2'), basic_salary=Decimal('6000'), performance_bonus=Decimal('1200'))
 
     def test_leave_cash_rounds_once_half_up_and_keeps_exact_fraction_days(self):
         from app.leave_cash_math import calculate_leave_cash as c
-        r = c(days=Fraction(1, 3), basic_salary=Decimal('100'), performance_bonus=Decimal('0'))
+        r = c(days=Fraction(1, 3), basic_salary=Decimal('100'))
         self.assertEqual(r.cash_egp, Decimal('1.11'))
-        r = c(days=Decimal('1'), basic_salary=Decimal('0.15'), performance_bonus=Decimal('0'))
+        r = c(days=Decimal('1'), basic_salary=Decimal('0.15'))
         self.assertEqual(r.cash_egp, Decimal('0.01'))  # 0.005 rounds up
 
     def test_leave_cash_refuses_bad_inputs(self):
         from app.leave_cash_math import calculate_leave_cash as c
-        for kw in (dict(days=0, basic_salary=Decimal(1), performance_bonus=Decimal(0)),
-                   dict(days=1, basic_salary=1, performance_bonus=Decimal(0)),
-                   dict(days=1, basic_salary=Decimal(1), performance_bonus=Decimal(-1))):
+        for kw in (dict(days=0, basic_salary=Decimal(1)),
+                   dict(days=1, basic_salary=1),
+                   dict(days=1, basic_salary=Decimal(-1))):
             with self.assertRaises(ValueError):
                 c(**kw)
 

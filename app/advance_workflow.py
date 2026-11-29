@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.open_month import next_month, place_month, today_cairo
-from app.models import utcnow, AdvanceInstallment, AdvanceRequest, AuditLog, Employee, PayrollItem, PayrollRun
+from app.models import utcnow, AdvanceInstallment, AdvanceRequest, AuditLog, Employee, PayrollRun
 
 
 RESERVING_STATUSES = ("pending", "approved", "paid")
@@ -56,16 +56,10 @@ def reserved_amount(db: Session, employee_id: int, payroll_month: date, exclude_
 
 
 def advance_cap_basis(db: Session, employee_id: int, payroll_month: date, basic_salary: Decimal) -> Decimal:
-    """Base of the regular-advance limit: basic salary plus that payroll month's performance bonus when
-    the month's payroll item already exists, otherwise basic salary only (design relayed via Main; this
-    docstring is not an approval record). Never invents a bonus: no item means no bonus."""
-    bonus = db.scalar(
-        select(PayrollItem.performance_bonus)
-        .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
-        .where(PayrollItem.employee_id == employee_id, PayrollRun.period_start == payroll_month)
-        .limit(1)
-    )
-    return Decimal(str(basic_salary)) + Decimal(str(bonus or 0))
+    """Base of the regular-advance limit: BASIC SALARY ONLY. Owner decision (29 Nov 00:41:54, i.e. 12:41:54 AM, relayed by
+    the main agent): no performance bonus or other bonus enters the cap. db, employee_id and
+    payroll_month are kept so callers do not change."""
+    return Decimal(str(basic_salary))
 
 
 def _audit(db: Session, *, actor: str, action: str, request: AdvanceRequest, old: str, new: str, reason: str) -> None:

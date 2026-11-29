@@ -1,6 +1,5 @@
-"""Group 4 / 4ب: regular-advance cap = 25% of (basic + that month's performance bonus when the month's
-payroll item exists, else basic only). SQLite stand-in DB like the g4 advance characterization tests.
-Design relayed via Main (this docstring is not an approval record)."""
+"""Group 4 / 4ب: regular-advance cap = 25% of BASIC only; a performance bonus never changes it (owner answer "1",
+29 Nov 2026 12:41:54). SQLite stand-in DB like the g4 advance characterization tests."""
 from datetime import date
 from decimal import Decimal as D
 
@@ -28,10 +27,10 @@ def test_no_month_item_means_basic_only(db):
         mk(db, "0.01")
 
 
-def test_month_item_adds_performance_bonus_to_cap(db):
-    month_item(db, "600.00")                       # (6000+600)*25% = 1650
-    mk(db, "1650.00")
-    with pytest.raises(ValueError, match="limit is 1650.00"):
+def test_month_item_performance_bonus_does_not_change_cap(db):
+    month_item(db, "600.00")                       # 6000*25% = 1500, the 600 bonus is ignored
+    mk(db, "1500.00")
+    with pytest.raises(ValueError, match="limit is 1500.00"):
         mk(db, "0.01")
 
 
@@ -43,7 +42,7 @@ def test_other_months_item_is_ignored_and_over_cap_by_a_cent_refused(db):
 
 def test_approval_rechecks_with_same_basis(db):
     month_item(db, "600.00")
-    req = mk(db, "1650.00")
+    req = mk(db, "1500.00")
     aw.approve_advance(db, req, "hr")              # same basis at approval: no refusal
     assert req.status == "approved"
 

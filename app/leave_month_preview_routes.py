@@ -13,7 +13,7 @@ from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import display_days
 from app.leave_exact_read import exact_ledger_balance
 from app.leave_month_preview import preview_month_balances
-from app.leave_policy_store import OWNER_DEFAULT_POLICY
+from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
 from app.leave_tier_preview import annual_tier_preview
 from app.models import (AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
@@ -43,6 +43,7 @@ def month_preview_router(templates):
             end = date(month_start.year, month_start.month,
                 monthrange(month_start.year, month_start.month)[1])
             with SessionLocal() as db, db.no_autoflush:
+                policy = YearPolicies(db, request, admin).for_year(month_start.year)
                 holidays = set(db.scalars(select(LeaveHoliday.holiday_date).where(
                     LeaveHoliday.holiday_date >= month_start, LeaveHoliday.holiday_date <= end)).all())
                 kinds = {k.code: k for k in db.scalars(select(LeaveType).where(
@@ -71,7 +72,7 @@ def month_preview_router(templates):
                             b = employee.birth_date
                             age = month_start.year - b.year - ((month_start.month, 1) < (b.month, b.day))
                         tier = annual_tier_preview(service_year=service_year, age_years=age,
-                            insured_years=employee.prior_insurance_years, policy=OWNER_DEFAULT_POLICY)
+                            insured_years=employee.prior_insurance_years, policy=policy)
                         from fractions import Fraction
                         openings = {c: Fraction(exact_ledger_balance(db, employee.id, kinds[c].id))
                             for c in codes if c in kinds}
@@ -81,7 +82,7 @@ def month_preview_router(templates):
                             month_start=month_start, employed=employed, holidays=holidays,
                             sick_dates=sick, opening_weekly=Decimal(0),
                             opening_holiday=Decimal(0),
-                            opening_annual=Decimal(0), policy=OWNER_DEFAULT_POLICY)
+                            opening_annual=Decimal(0), policy=policy)
                         row.update(worked=evidence.employed_days,
                             weekly_accrued=display_days(result.weekly_accrued),
                             holiday_accrued=display_days(result.holiday_credited),

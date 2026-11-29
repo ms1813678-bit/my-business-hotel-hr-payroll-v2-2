@@ -1,6 +1,6 @@
 """Item 2h characterization: current cash-out behavior through the real review/apply services (real PostgreSQL).
 Pins what the code does today (not a record of an owner decision): manual cash-out for any employee and any balance-tracked leave type, any time;
-amount = (basic + performance bonus) / 30 per day, other bonus types excluded, money rounded once per operation;
+amount = basic salary only / 30 (no bonus, Mo 29 Nov) per day, other bonus types excluded, money rounded once per operation;
 payroll rows are never modified by the cash-out. New file only; reuses the existing fixtures. No new rule; not acceptance."""
 from datetime import date
 from decimal import Decimal
@@ -35,7 +35,7 @@ def test_every_balance_tracked_type_cashes_exactly_and_payroll_rows_stay_untouch
     # weekly 4/7 (released credit) and holiday 3/2 of 2: different types, same payroll item
     _r1, w = cash(db, auth, e, kinds['W'], item, '4/7', operation='1' * 64)
     _r2, h = cash(db, auth, e, kinds['H'], item, '3/2', operation='2' * 64)
-    assert w['cash_egp'] == '68.57' and h['cash_egp'] == '180.00'     # 120 * 4/7, 120 * 3/2
+    assert w['cash_egp'] == '57.14' and h['cash_egp'] == '150.00'     # 100 * 4/7, 100 * 3/2
     assert leave_balance(db, e.id, kinds['W']) == 0 and leave_balance(db, e.id, kinds['H']) == Fraction(1, 2)
     rows = db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == e.id).order_by(LeaveCashOut.id)).all()
     assert len(rows) == 2 and {r.payroll_item_id for r in rows} == {item.id} and len({r.ledger_id for r in rows}) == 2
@@ -56,7 +56,7 @@ def test_other_bonus_is_excluded_and_future_date_is_refused_but_a_past_date_is_a
     with pytest.raises(ValueError, match='current evaluation date'):
         review_cash_out(db, evaluated_on=date(2999, 1, 1), **base)
     _rv, result = cash(db, auth, e, kinds['W'], item, '4/7', evaluated=date(2026, 3, 5))
-    assert result['cash_egp'] == '68.57'                               # other_bonus 5000 not in the basis
+    assert result['cash_egp'] == '57.14'                               # no bonus of any type in the basis
     row = db.scalar(select(LeaveBalanceTransaction).where(LeaveBalanceTransaction.id == result['ledger_id']))
     assert row.released_on == date(2026, 3, 5)
 
@@ -75,8 +75,8 @@ def test_item_cash_view_sums_each_receipt_once_is_stable_and_changes_nothing(mon
     before = counts(db)
     view = verified_cash_liabilities(db, payroll_item_id=item.id)
     assert len(view['receipts']) == 2 and len({r['ledger_id'] for r in view['receipts']}) == 2
-    # each receipt rounds once: 120 * 2/7 = 34.2857.. -> 34.29 each, total is the sum of the receipts (68.58)
-    assert [r['cash_egp'] for r in view['receipts']] == ['34.29', '34.29'] and view['total_cash_egp'] == '68.58'
+    # each receipt rounds once: 100 * 2/7 = 28.5714.. -> 28.57 each, total is the sum of the receipts (57.14)
+    assert [r['cash_egp'] for r in view['receipts']] == ['28.57', '28.57'] and view['total_cash_egp'] == '57.14'
     assert view['posting_allowed'] is False and view['payroll_money_allowed'] is False
     assert verified_cash_liabilities(db, payroll_item_id=item.id) == view          # stable
     assert counts(db) == before

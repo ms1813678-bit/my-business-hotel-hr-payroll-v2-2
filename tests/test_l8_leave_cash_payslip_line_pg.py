@@ -28,9 +28,9 @@ def test_cash_lands_as_separate_line_in_net_once_and_only_on_its_own_item(monthl
     recompute_payroll_item(item, run)
     assert item.net_pay == net0                       # not synced yet: payroll rows stay as they were
     _sync_leave_cash_amount(db, item); recompute_payroll_item(item, run)
-    assert item.leave_cash_amount == Decimal('68.58') and item.net_pay == net0 + Decimal('68.58')
+    assert item.leave_cash_amount == Decimal('57.14') and item.net_pay == net0 + Decimal('57.14')
     _sync_leave_cash_amount(db, item); recompute_payroll_item(item, run)       # idempotent, no double count
-    assert item.net_pay == net0 + Decimal('68.58')
+    assert item.net_pay == net0 + Decimal('57.14')
     _sync_leave_cash_amount(db, other); recompute_payroll_item(other, db.get(PayrollRun, other.payroll_run_id))
     assert other.leave_cash_amount == 0 and other.net_pay == other_net0
 
@@ -109,4 +109,4 @@ def test_http_approve_route_applies_the_cash_line_to_net_pay(monthly, monkeypatc
     from app.models import AuditLog
     assert 'payroll_run_approved' in [a.action for a in db.scalars(select(AuditLog))]
     assert run.status == 'approved'
-    assert item.leave_cash_amount == Decimal('34.29') and item.net_pay == net0 + Decimal('34.29')
+    assert item.leave_cash_amount == Decimal('28.57') and item.net_pay == net0 + Decimal('28.57')

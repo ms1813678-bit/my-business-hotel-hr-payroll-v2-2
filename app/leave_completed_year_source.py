@@ -71,7 +71,9 @@ def review_completed_year_source(db, *, employee_id, leave_type_id, source_year,
     facts = read_workbook_source(db, department_id=employee.department_id, employee_ids=(employee_id,),
         window_start=date(source_year, 1, 1), month_start=coverage[-1], policy_digest=opening_digest,
         expected_epoch=identity['expected_epoch'])
-    tiers = resolve_workbook_tiers(facts=facts, policy=policy, current_insurance_years=current_insurance_years,
+    from app.leave_year_policy import earning_tier_policy
+    tier_policy, _overlay = earning_tier_policy(db, leave_year=source_year, opening_policy=policy, **identity)
+    tiers = resolve_workbook_tiers(facts=facts, policy=tier_policy, current_insurance_years=current_insurance_years,
         age_evaluation_dates=age_evaluation_dates)
     if tiers.unresolved:
         raise ValueError('Resolve explicit year tier evidence before completion.')

@@ -1224,6 +1224,8 @@ class LeavePolicyVersion(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     restore_epoch: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Tier changes apply from this leave year (Mo 28 Nov 18:32:42); NULL = no effective year. Migration 0094.
+    effective_from_year: Mapped[int | None] = mapped_column(Integer)
 
 
 class LeaveOpeningSelection(Base):
@@ -1278,6 +1280,7 @@ class LeavePolicyEditDraft(Base):
     review_sha256: Mapped[str]=mapped_column(String(64),nullable=False)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
     saved_policy_id: Mapped[str | None]=mapped_column(ForeignKey('leave_policy_versions.id'))
+    effective_from_year: Mapped[int | None]=mapped_column(Integer)
 
 
 class AttendanceEvidenceReviewReceipt(Base):

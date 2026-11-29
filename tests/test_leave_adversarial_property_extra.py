@@ -136,14 +136,14 @@ def test_cash_rounding_error_and_integrality_property():
         days = Fraction(RNG.randint(1, 10 ** 4), RNG.choice((1, 2, 3, 7, 9, 30, 97)))
         basic = Decimal(RNG.randint(0, 10 ** 8)) / 100
         perf = Decimal(RNG.randint(0, 10 ** 6)) / 100
-        calc = calculate_leave_cash(days=days, basic_salary=basic, performance_bonus=perf)
+        calc = calculate_leave_cash(days=days, basic_salary=basic)
         cents = calc.cash_egp * 100
         assert cents == cents.to_integral_value()
         difference = as_fraction(calc.cash_egp) - calc.cash_exact
         assert abs(difference) <= Fraction(1, 200)
         assert difference >= Fraction(-1, 200)  # half-up never rounds a tie down
-        assert calc.cash_exact == days * (as_fraction(basic) + as_fraction(perf)) / 30
-        assert calc.daily_rate_exact * 30 == as_fraction(basic) + as_fraction(perf)
+        assert calc.cash_exact == days * (as_fraction(basic)) / 30
+        assert calc.daily_rate_exact * 30 == as_fraction(basic)
 
 
 def test_cash_decimal_oracle_on_terminating_cases():
@@ -152,10 +152,10 @@ def test_cash_decimal_oracle_on_terminating_cases():
         days = Fraction(RNG.randint(1, 10 ** 4), RNG.choice((1, 2, 4, 5, 8, 10, 25)))
         basic = Decimal(RNG.randint(0, 10 ** 8)) / 100
         perf = Decimal(RNG.randint(0, 10 ** 6)) / 100
-        calc = calculate_leave_cash(days=days, basic_salary=basic, performance_bonus=perf)
+        calc = calculate_leave_cash(days=days, basic_salary=basic)
         with localcontext() as ctx:
             ctx.prec = 80
-            exact = Decimal(days.numerator) / Decimal(days.denominator) * (basic + perf) / 30
+            exact = Decimal(days.numerator) / Decimal(days.denominator) * basic / 30
             expected = exact.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         assert calc.cash_egp == expected
 
@@ -164,36 +164,35 @@ def test_cash_monotonicity_property():
     basic, perf = Decimal('4321.55'), Decimal('77.01')
     previous = Decimal('-0.01')
     for n in range(1, 200):
-        current = calculate_leave_cash(days=Fraction(n, 7), basic_salary=basic,
-                                       performance_bonus=perf).cash_egp
+        current = calculate_leave_cash(days=Fraction(n, 7), basic_salary=basic).cash_egp
         assert current >= previous
         previous = current
-    low = calculate_leave_cash(days=Fraction(3, 7), basic_salary=Decimal(1000), performance_bonus=Decimal(0)).cash_egp
-    high = calculate_leave_cash(days=Fraction(3, 7), basic_salary=Decimal(1000), performance_bonus=Decimal('0.01')).cash_egp
+    low = calculate_leave_cash(days=Fraction(3, 7), basic_salary=Decimal(1000)).cash_egp
+    high = calculate_leave_cash(days=Fraction(3, 7), basic_salary=Decimal(1000)).cash_egp
     assert high >= low
 
 
 def test_cash_envelope_boundaries_and_spillover_rounding():
     limit = Decimal('9999999999.99')
-    fits = calculate_leave_cash(days=Decimal(1), basic_salary=limit * 30, performance_bonus=Decimal(0))
+    fits = calculate_leave_cash(days=Decimal(1), basic_salary=limit * 30)
     assert fits.cash_egp == limit and cash_fits_numeric12_2(fits) == limit
-    over = calculate_leave_cash(days=Decimal(1), basic_salary=(limit + Decimal('0.01')) * 30, performance_bonus=Decimal(0))
+    over = calculate_leave_cash(days=Decimal(1), basic_salary=(limit + Decimal('0.01')) * 30)
     with pytest.raises(ValueError):
         cash_fits_numeric12_2(over)
     # exact cash one millicent BELOW the limit rounds UP onto the limit and still fits
     rate = limit - Decimal('0.005')
-    spill = calculate_leave_cash(days=Decimal(1), basic_salary=rate * 30, performance_bonus=Decimal(0))
+    spill = calculate_leave_cash(days=Decimal(1), basic_salary=rate * 30)
     assert spill.cash_egp == limit and cash_fits_numeric12_2(spill) == limit
 
 
 @pytest.mark.parametrize('change', [
     dict(days=Decimal('Infinity')), dict(days=Decimal('-Infinity')), dict(days=Decimal('NaN')),
     dict(days=Decimal('sNaN')), dict(days=Decimal('-0.5')), dict(days=Fraction(0, 1)),
-    dict(basic_salary=Decimal('sNaN')), dict(performance_bonus=Decimal('Infinity')),
+    dict(basic_salary=Decimal('sNaN')), dict(basic_salary=Decimal("Infinity")),
     dict(basic_salary=-0.0),
 ])
 def test_cash_special_values_refuse(change):
-    base = dict(days=Decimal(1), basic_salary=Decimal(3000), performance_bonus=Decimal(300))
+    base = dict(days=Decimal(1), basic_salary=Decimal(3000))
     with pytest.raises(ValueError):
         calculate_leave_cash(**(base | change))
 

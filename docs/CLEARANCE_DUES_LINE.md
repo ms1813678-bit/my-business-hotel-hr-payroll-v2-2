@@ -1,0 +1,35 @@
+# Clearance dues (item 9, backend steps 1 to 3, pure code)
+
+Code: `app/clearance_dues.py` (leave line), `app/clearance_net_dues.py` (salary line, net, debt).
+Tests: `tests/test_clearance_dues_line.py`, `tests/test_clearance_net_dues.py`. No database, no screens, no migration, nothing posted.
+
+## Owner decisions (relayed by the main agent from WhatsApp, 29 Nov)
+- 12:32:44: salary for worked days = monthly pay / actual days in the month x days worked.
+- 12:35:02: the unrecovered advance is deducted in full. If it exceeds the dues the remainder is a debt, the net stays negative, and the clearance stays open until the employee pays it.
+- 12:39:02: ONLY basic salary enters all dues calculations and all deductions. Bonuses of any type are outside them (this supersedes the 12:32:44 note about approved bonuses).
+- 12:41:42: the system computes the amount received and HR reviews it (`system_computed_hr_review`).
+- 12:41:54: the advance cap is 25% of basic only (`advance_cap_basis`), no performance bonus.
+- Earlier: six months or more, the days decided at settlement are added to the dues and no balance is touched. Before six months (hire day and last day both counted) the entitlement is cancelled and annual leave already taken is deducted.
+
+## Leave line (`clearance_leave_line`)
+- Source: the latest termination-decision audit payload. The form never takes its own leave days.
+- Six months or more: decided days x basic / 30 is added. Before six months: taken days x basic / 30 is deducted (negative).
+- Unknown or incomplete, or a row saved before the basic-only decision (old valuation text or no `information_valuation`): status `incomplete`, no amount, never zero, message says to save the decision again.
+- Guards: `entitlement_cancelled` must equal `under_six_months`; decided days must be zero before six months; unknown valuation text, or a partial payroll basis, raises.
+- Freshness: the caller recomputes the evidence digest; a missing or different digest is never fresh.
+
+## Net dues (`net_dues`)
+- salary due (basic only / actual days of month x days worked, rounded half-up once) + signed leave line - full advance balance. Not floored: negative = amount the employee owes (`debt_owed_by_employee`), `settlement_open` is true while a debt remains. An unknown advance balance makes the net incomplete.
+- `debt_remaining(debt, payments)`: partial payments allowed, overpayment and non-positive payments refused.
+
+## Writer defaults (not owner decisions)
+Round half-up once per line; partial debt payments allowed; the system administrator marks payments.
+
+## Design note: open settlement (not built; needs numbered mockups for the owner first)
+- State is derived: open = a consumption row with debt > 0 and payments below it. No column, no migration.
+- Payments: one append-only audit row each (`clearance_debt_payment`, one-time operation id, amount, actor, required reason, link to the consumption row).
+- Screens: red "settlement open, remaining X" banner on the clearance preview, and a list of open settlements.
+- The form is not shown as closed or final while open. No payroll or ledger effect.
+
+## Where a bonus is still used (not dues)
+Overtime rate (basic + performance bonus, owner not asked yet), leave cash-out and its payroll view (`leave_cash_math`, `leave_cash_out`), overtime basis and review, payroll items and payslip, pay-basis preview, reports, the payroll run screen and the decision screen's displayed payroll basis row (display only, not used in the amounts).

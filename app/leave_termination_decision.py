@@ -22,8 +22,17 @@ The only write is one append-only audit row. The clearance dues screens
 (item 9) are not built; the audit row is the hand-off point, and nothing feeds
 dues today.
 
-The amount is information only and reuses calculate_leave_cash unchanged
-(basic + performance bonus, divided by 30, rounded once).
+Before six months (Mo, 29 Nov 00:13, relayed by main; counted hire day and last day both, all
+employees): the leave entitlement is CANCELLED, so the cap is zero and no positive decided days
+are possible, and the annual leave already taken (register A days from hire to the last work day)
+is DEDUCTED from clearance dues. Owner decision (29 Nov, relayed by main, confirmed): only basic
+salary enters ALL dues calculations and ALL deductions; bonuses of any type are excluded. The
+deduction is valued as taken days x basic salary / 30 on the chosen payroll item
+(calculate_leave_cash, which takes the basic salary only). The deduction amount appears in the evidence screen and the audit row only; the
+dues screens (item 9) do not exist, so nothing consumes it and nothing is posted.
+
+The amount is information only and uses calculate_leave_cash (basic salary only)
+(divided by 30, rounded once).
 """
 import hashlib
 import json
@@ -46,6 +55,8 @@ from app.models import (AuditLog, Employee, LeaveBalanceTransaction, LeaveMonthE
 RELEASE_DAYS_AFTER_END = 1
 
 ACTION = 'leave_termination_annual_decision'
+DEDUCTION_VALUATION = 'owner decision 29 Nov: taken days x basic salary only / 30, bonuses excluded from all dues and deductions'
+INFORMATION_VALUATION = 'owner decision 29 Nov: decided days x basic salary only / 30, bonuses excluded from all dues and deductions'
 ENTITY = 'leave_termination_decision'
 MODES = ('none', 'all', 'days')
 
@@ -121,8 +132,14 @@ def info_from_evidence(evidence, later_entries, release_on):
     ledger = None if row.ledger_total_separate is None else as_fraction(row.ledger_total_separate)
     blockers = [text for key, text in BLOCKING_ISSUES.items() if key in evidence.issues]
     blockers += [text for key, text in BLOCKING_ROW_ISSUES.items() if key in row.issues]
-    cap = cap_of(through, bool(blockers))
-    return dict(evidence=evidence, through=through, earned=earned, ledger=ledger,
+    short = evidence.under_six_months
+    cancelled = short is True
+    cap = Fraction(0) if cancelled else cap_of(through, bool(blockers))
+    taken = evidence.annual_taken_since_hire
+    deduction_days = Fraction(taken) if cancelled and taken is not None else None
+    return dict(short=short, entitlement_cancelled=cancelled, deduction_days=deduction_days,
+        deduction_days_text='—' if deduction_days is None else display_days(deduction_days),
+        evidence=evidence, through=through, earned=earned, ledger=ledger,
         cap=cap, blockers=blockers, later_entries=later_entries, release_on=release_on.isoformat(),
         texts=dict(through=display_days(through), earned=display_days(earned),
             ledger='—' if ledger is None else display_days(ledger),
@@ -218,8 +235,18 @@ def information_amount(days, item):
     """Information only. None when no days or no chosen basis."""
     if item is None or as_fraction(days) <= 0:
         return None
-    return calculate_leave_cash(days=days, basic_salary=item.salary_basis,
-        performance_bonus=item.performance_bonus)
+    # Owner decision (29 Nov 12:39, relayed by main): only basic salary enters dues, no bonus of any type.
+    return calculate_leave_cash(days=days, basic_salary=item.salary_basis)
+
+
+def deduction_amount(info, item):
+    """Information only. None unless a short-service leaver, known taken days above zero and a
+    chosen payroll basis. Owner decision (29 Nov, relayed by main): basic salary only, no bonus
+    of any type enters dues or deductions."""
+    days = info['deduction_days']
+    if item is None or days is None or days <= 0:
+        return None
+    return calculate_leave_cash(days=days, basic_salary=item.salary_basis)
 
 
 def latest_decision(db, employee_id, end):
@@ -284,6 +311,7 @@ def record_decision(db, *, selection_id, employee, end, mode, days_text, payroll
     if basis_sha256(snapshot) != reviewed_basis_sha256:
         raise ValueError('Payroll basis changed since preview. Preview again.')
     calc = information_amount(days, item)
+    deduction = deduction_amount(info, item)
     payload = dict(operation_id=operation_id, supersedes=previous_operation_id, mode=mode,
         days=canonical_amount(days),
         through_date_balance=canonical_amount(info['through']),
@@ -292,6 +320,11 @@ def record_decision(db, *, selection_id, employee, end, mode, days_text, payroll
         end_work_date=end.isoformat(), selection_id=selection_id,
         evidence_sha256=info['evidence'].evidence_sha256, basis=snapshot,
         information_amount=format(calc.cash_egp, 'f') if calc is not None else None,
+        under_six_months=info['short'], entitlement_cancelled=info['entitlement_cancelled'],
+        deduction_days=None if info['deduction_days'] is None else canonical_amount(info['deduction_days']),
+        deduction_amount=format(deduction.cash_egp, 'f') if deduction is not None else None,
+        deduction_valuation=DEDUCTION_VALUATION,
+        information_valuation=INFORMATION_VALUATION,
         posted=False, feeds_clearance_dues=False)
     db.add(AuditLog(actor=actor, action=ACTION, entity_type=ENTITY, entity_id=entity_key(employee.id, end),
         old_value=previous_operation_id, new_value=json.dumps(payload, sort_keys=True), reason=reason))

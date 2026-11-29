@@ -34,14 +34,14 @@ def _oracle_cash(days, basic: Decimal, performance: Decimal) -> tuple[Fraction, 
     * ``basic`` / ``performance`` – must be ``Decimal`` (the contract requires this).
 
     The algorithm follows the implementation:
-        rate = (basic + performance) / 30               (exact Fraction)
+        rate = basic / 30   (exact Fraction; the bonus argument is ignored on purpose)
         cash = days * rate                              (exact Fraction)
         cents = round_half_up(cash * 100)               (integer cents)
         cash_egp = Decimal(cents / 100)                 (two‑decimal string)
     """
     exact_days = as_fraction(days)
     # rate as exact Fraction – Decimal → Fraction conversion is exact
-    rate = (as_fraction(basic) + as_fraction(performance)) / 30
+    rate = as_fraction(basic) / 30   # no bonus of any type (Mo, 29 Nov 00:43:29)
     cash = exact_days * rate
 
     # ----- half‑up rounding to the nearest cent -----
@@ -72,7 +72,7 @@ def _oracle_cash(days, basic: Decimal, performance: Decimal) -> tuple[Fraction, 
 )
 def test_calculate_leave_cash_matches_oracle(days, basic, perf):
     """Exact cash and rounding must agree with an independent Fraction oracle."""
-    calc = calculate_leave_cash(days=days, basic_salary=basic, performance_bonus=perf)
+    calc = calculate_leave_cash(days=days, basic_salary=basic)
     expected_exact, expected_egp = _oracle_cash(days, basic, perf)
 
     assert isinstance(calc, LeaveCashCalculation)
@@ -96,7 +96,7 @@ def test_half_cent_rounds_up():
     basic = Decimal("30.15")
     perf = Decimal(0)
 
-    calc = calculate_leave_cash(days=days, basic_salary=basic, performance_bonus=perf)
+    calc = calculate_leave_cash(days=days, basic_salary=basic)
 
     # Verify the exact cash matches the crafted fraction
     assert calc.cash_exact == Fraction(201, 200)
@@ -115,7 +115,7 @@ def test_decimal_context_does_not_affect_calculation():
     perf = Decimal("78.901234")
 
     # Expected result obtained once with the default context
-    expected = calculate_leave_cash(days=days, basic_salary=basic, performance_bonus=perf)
+    expected = calculate_leave_cash(days=days, basic_salary=basic)
 
     # Run the call under a deliberately restrictive context
     with localcontext() as ctx:
@@ -123,7 +123,7 @@ def test_decimal_context_does_not_affect_calculation():
         ctx.traps[Inexact] = True    # raise on any inexact operation
         ctx.traps[Rounded] = True    # raise on any rounding
         # The implementation should *not* hit any of those traps.
-        result = calculate_leave_cash(days=days, basic_salary=basic, performance_bonus=perf)
+        result = calculate_leave_cash(days=days, basic_salary=basic)
 
     assert result == expected
     # also compare with the independent oracle to ensure we are still correct
@@ -148,9 +148,8 @@ def test_cash_fits_numeric12_2_accepts_maximum():
     rate = Decimal("9999999999.99")
     total = rate * 30
     # Split total arbitrarily between basic and performance.
-    basic = (total // 2).quantize(Decimal("1"))
-    perf = total - basic
-    calc = calculate_leave_cash(days=Decimal(1), basic_salary=basic, performance_bonus=perf)
+    basic = total
+    calc = calculate_leave_cash(days=Decimal(1), basic_salary=basic)
     # sanity check that we really hit the limit
     assert calc.cash_egp == Decimal("9999999999.99")
     assert cash_fits_numeric12_2(calc) == Decimal("9999999999.99")
@@ -161,9 +160,8 @@ def test_cash_fits_numeric12_2_rejects_oversize():
     # Use a slightly larger amount than the previous test.
     rate = Decimal("10000000000.00")  # exactly 10 billion
     total = rate * 30
-    basic = (total // 2).quantize(Decimal("1"))
-    perf = total - basic
-    calc = calculate_leave_cash(days=Decimal(1), basic_salary=basic, performance_bonus=perf)
+    basic = total
+    calc = calculate_leave_cash(days=Decimal(1), basic_salary=basic)
     assert calc.cash_egp == Decimal("10000000000.00")
     with pytest.raises(ValueError, match="payment column representation"):
         cash_fits_numeric12_2(calc)
@@ -183,14 +181,14 @@ def test_cash_fits_numeric12_2_invalid_argument_type():
     [
         (Decimal(0), Decimal("3000"), Decimal("300"), "Explicit positive exact cash days required."),
         (Fraction(-1, 7), Decimal("3000"), Decimal("300"), "Explicit positive exact cash days required."),
-        (Fraction(1, 2), Decimal("-1"), Decimal("0"), "Explicit finite nonnegative basic and performance amounts required."),
-        (Fraction(1, 2), Decimal("0"), Decimal("NaN"), "Ledger contains nonfinite day evidence."),
-        (Fraction(1, 2), 3000, Decimal("0"), "Explicit finite nonnegative basic and performance amounts required."),
+        (Fraction(1, 2), Decimal("-1"), Decimal("0"), "Explicit finite nonnegative basic amount required."),
+        (Fraction(1, 2), Decimal("NaN"), Decimal("0"), "Ledger contains nonfinite day evidence."),
+        (Fraction(1, 2), 3000, Decimal("0"), "Explicit finite nonnegative basic amount required."),
         (Fraction(10 ** 5000, 3), Decimal("3000"), Decimal("300"), "Exact arithmetic resource bound exceeded."),
     ],
 )
 def test_invalid_inputs_raise(days, basic, perf, expected_msg):
     """Each violation of the public contract raises a ValueError with the correct message."""
     with pytest.raises(ValueError) as exc:
-        calculate_leave_cash(days=days, basic_salary=basic, performance_bonus=perf)
+        calculate_leave_cash(days=days, basic_salary=basic)
     assert expected_msg in str(exc.value)

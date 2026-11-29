@@ -27,5 +27,5 @@ def test_populate_one_cash_out_receipt():
         review = review_cash_out(db, **args)
         result = apply_cash_out(db, operation_id='9' * 64, reviewed_digest=review['reviewed_digest'],
                                 human_confirmed=True, reason='Synthetic migration cash-out', **args)
-        assert result['cash_egp'] == '120.00'
+        assert result['cash_egp'] == '100.00'
         db.commit()

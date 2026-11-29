@@ -244,7 +244,7 @@ def test_cash_out_before_rebind_refuses_after_rebind_debits_once_from_original_l
     review = review_cash_out(db, **cargs)
     result = apply_cash_out(db, operation_id='d' * 64, reviewed_digest=review['reviewed_digest'], human_confirmed=True,
         reason='Synthetic cash', **cargs)
-    assert result['cash_egp'] == '120.00'
+    assert result['cash_egp'] == '100.00'
     assert leave_balance(db, e.id, kinds['A']) == before - 1
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction).where(
         LeaveBalanceTransaction.transaction_type == 'opening', LeaveBalanceTransaction.employee_id == e.id)) == 2

@@ -2290,6 +2290,7 @@ EN.update({
     'غير مكتمل — الأيام غير صالحة أو تتجاوز الرصيد': 'Incomplete — days are invalid or exceed the balance',
     'الأيام المقررة': 'Decided days',
     'المبلغ للعلم (أساسي زائد أداء، على ٣٠)': 'Amount for information (basic plus performance, divided by 30)',
+    'المبلغ للعلم (الأساسي فقط، على ٣٠)': 'Amount for information (basic salary only, divided by 30)',
     'غير متاح — اختر بند راتب وأياما موجبة': 'Not available — choose a payroll item and positive days',
     'آخر قرار مسجل': 'Last recorded decision',
     'المبلغ للعلم': 'Amount for information',
@@ -2324,6 +2325,7 @@ ZH.update({
     'غير مكتمل — الأيام غير صالحة أو تتجاوز الرصيد': '不完整——天数无效或超过余额',
     'الأيام المقررة': '决定天数',
     'المبلغ للعلم (أساسي زائد أداء، على ٣٠)': '参考金额（基本工资加绩效，除以30）',
+    'المبلغ للعلم (الأساسي فقط، على ٣٠)': '参考金额（仅基本工资，除以30）',
     'غير متاح — اختر بند راتب وأياما موجبة': '不可用——请选择工资项和正天数',
     'آخر قرار مسجل': '最近记录的决定',
     'المبلغ للعلم': '参考金额',
@@ -2358,7 +2360,53 @@ ZH.update({
     'فئة السجل الدقيقة للإجازة السنوية غير محسومة': '年假的精确账本类别未确定',
 })
 
+# Before-six-months leaver: entitlement cancelled, taken annual leave deducted (information only)
+EN.update({
+    'يُحسب تلقائيًا من تاريخ التعيين حتى آخر يوم عمل مع احتساب اليومين معًا (أول يوم وآخر يوم)، لكل الموظفين.': 'Computed automatically from the hire date to the last work day, counting both the first and the last day, for all employees.',
+    'أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)': 'Under six months (hire day and last work day both counted)',
+    'استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.': 'The leave entitlement is cancelled and the annual leave already taken is deducted from the clearance dues. No positive days can be recorded.',
+    'الإجازة السنوية المأخوذة (تُخصم)': 'Annual leave taken (deducted)',
+    'مبلغ الخصم للعلم (الأساسي فقط على ٣٠، بدون أي علاوة)': 'Deduction amount for information (basic salary only, over 30; bonuses excluded)',
+    'غير متاح — اختر بند راتب وأياما مأخوذة': 'Not available: choose a payroll item and taken days',
+    'للعلم فقط: لا تغذي شاشات المستحقات بعد (بند 9) ولا تُرحّل.': 'For information only: it does not feed the dues screens yet (item 9) and is not posted.',
+    'ستة أشهر أو أكثر — القرار عند التسوية': 'Six months or more: decided at settlement',
+    'خصم الإجازة السنوية المأخوذة (للعلم، لا يغذي المستحقات)': 'Deduction of annual leave taken (information, does not feed dues)',
+})
+ZH.update({
+    'يُحسب تلقائيًا من تاريخ التعيين حتى آخر يوم عمل مع احتساب اليومين معًا (أول يوم وآخر يوم)، لكل الموظفين.': '根据入职日期至最后工作日自动计算，首日和末日都计入，适用于所有员工。',
+    'أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)': '少于六个月（入职日和最后工作日都计入）',
+    'استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.': '休假权益取消，已休年假从结算款项中扣除。不能记录正数天数。',
+    'الإجازة السنوية المأخوذة (تُخصم)': '已休年假（扣除）',
+    'مبلغ الخصم للعلم (الأساسي فقط على ٣٠، بدون أي علاوة)': '扣除金额（仅供参考，仅基本工资除以30，不含任何津贴）',
+    'غير متاح — اختر بند راتب وأياما مأخوذة': '不可用：请选择工资项并确认已休天数',
+    'للعلم فقط: لا تغذي شاشات المستحقات بعد (بند 9) ولا تُرحّل.': '仅供参考：尚未接入结算款项页面（第9项），也不会过账。',
+    'ستة أشهر أو أكثر — القرار عند التسوية': '满六个月或以上：结算时决定',
+    'خصم الإجازة السنوية المأخوذة (للعلم، لا يغذي المستحقات)': '已休年假扣除（仅供参考，不接入结算款项）',
+})
+
 LANGUAGES = {"ar": "العربية", "en": "English", "zh": "中文"}
+
+EN.update({
+    'سنة سريان تغيير شريحة الـ٣٠ يومًا (٢٠٢٧ أو بعدها؛ اتركها فارغة لتبدأ من ٢٠٢٧)': 'Effective year of the 30-day tier change (2027 or later; leave empty to start in 2027)',
+    'تسري من سنة': 'Applies from year',
+    'سنة ٢٠٢٦ وما قبلها تبقى كما هي ولا يُعاد حسابها.': '2026 and earlier stay as they are and are not recalculated.',
+})
+ZH.update({
+    'سنة سريان تغيير شريحة الـ٣٠ يومًا (٢٠٢٧ أو بعدها؛ اتركها فارغة لتبدأ من ٢٠٢٧)': '30天档位变更的生效年份（2027年或以后；留空则从2027年开始）',
+    'تسري من سنة': '生效年份',
+    'سنة ٢٠٢٦ وما قبلها تبقى كما هي ولا يُعاد حسابها.': '2026年及以前保持不变，不会重新计算。',
+})
+
+EN.update({
+    'شرائح الـ٣٠ يومًا مأخوذة من الجدول المحفوظ، وتسري من سنة': 'The 30-day tiers come from the saved schedule, applying from year',
+    'لم يتغير: الشرائح فقط تأتي من الجدول، وبقية إعدادات السياسة من البند المؤكد عند الافتتاح.': 'Unchanged: only the tier switches come from the schedule; every other policy setting comes from the policy confirmed with the opening.',
+    'إعدادات أخرى مختلفة في الجدول ولم تُطبَّق': 'Other settings that differ in the schedule and were not applied',
+})
+ZH.update({
+    'شرائح الـ٣٠ يومًا مأخوذة من الجدول المحفوظ، وتسري من سنة': '30天档位取自已保存的计划表，自以下年份起生效',
+    'لم يتغير: الشرائح فقط تأتي من الجدول، وبقية إعدادات السياسة من البند المؤكد عند الافتتاح.': '不变：只有档位开关取自计划表，其余政策设置沿用开账时确认的政策。',
+    'إعدادات أخرى مختلفة في الجدول ولم تُطبَّق': '计划表中不同但未采用的其他设置',
+})
 
 def _translate_value(value: str, language: str) -> str:
     table = EN if language == "en" else ZH if language == "zh" else {}
@@ -5157,7 +5205,7 @@ for _ar,_en,_zh in [
 ('صرف نقدي يدوي للإجازة','Manual leave cash-out','休假手动现金折算'),
 ('هذا الصرف يسجّل التزامًا مُراجَعًا وخصمًا دقيقًا من رصيد الإجازة، وهو ليس مدفوعًا. لا يوجد تحويل أموال ولا اعتماد رواتب ولا إقفال.','This cash-out records a reviewed liability and an exact debit from the leave balance; it is not paid. There is no money transfer, payroll approval or close.','此折算记录一项已审核负债，并从休假余额中精确扣减；它未付款。没有资金转移、工资批准或关闭。'),
 ('الرصيد المحتجز/غير المُفرج عنه مستبعد دائمًا، والرصيد السالب (دين) غير قابل للصرف.','Held/unreleased balance is always excluded, and a negative (debt) balance is never cashable.','被冻结/未释放的余额始终排除，负余额（欠额）不可折算。'),
-('الأساس النقدي: الراتب الأساسي + مكافأة الأداء فقط من بند رواتب مُختار صراحة، مقسومًا على 30 دائمًا.','Cash basis: basic salary plus performance bonus only, from an explicitly selected payroll item, always divided by 30.','现金基础：仅基本工资加绩效奖金，来自明确选择的工资条目，始终除以 30。'),
+('الأساس النقدي: الراتب الأساسي فقط (دون أي مكافأة) من بند رواتب مُختار صراحة، مقسومًا على 30 دائمًا.','Cash basis: basic salary only (no bonus of any kind), from an explicitly selected payroll item, always divided by 30.','现金基础：仅基本工资（不含任何奖金），来自明确选择的工资条目，始终除以 30。'),
 ('تم حفظ الصرف والخصم','Cash-out and debit saved','折算与扣减已保存'),
 ('إيصال ثابت: التزام مسجل غير مدفوع.','Immutable receipt: recorded liability, not paid.','不可变收据：已记录负债，未付款。'),
 ('الأيام الدقيقة','Exact days','精确天数'),

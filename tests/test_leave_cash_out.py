@@ -65,7 +65,7 @@ def test_verified_opening_monthly_fraction_cashout_and_exact_retry(monthly):
     _run, item = payroll(db, e)
     before = counts(db)
     review, result = cash(db, auth_of(args), e, kinds['A'], item, '3/7')
-    assert result['cash_egp'] == '51.43'  # (3000+600)/30 * 3/7 = 360/7, HALF_UP once
+    assert result['cash_egp'] == '42.86'  # 3000/30 * 3/7 = 300/7, bonus 600 not counted, HALF_UP once
     assert leave_balance(db, e.id, kinds['A']) == 0
     after = counts(db)
     assert after['leave_cash_outs'] == before['leave_cash_outs'] + 1
@@ -93,7 +93,7 @@ def test_held_annual_and_debt_are_never_cashed(monthly):
                         payroll_item_id=item.id, evaluated_on=date(2026, 4, 2), **auth)
     # Weekly balance 4/7 is released ledger credit and cashes exactly.
     _review, result = cash(db, auth, e, kinds['W'], item, '4/7')
-    assert result['cash_egp'] == '68.57'  # 120 * 4/7 = 480/7
+    assert result['cash_egp'] == '57.14'  # 100 * 4/7 = 400/7
     assert leave_balance(db, e.id, kinds['W']) == 0
 
 
@@ -128,12 +128,15 @@ def test_stale_basis_and_deactivation_refuse_without_writes(monthly):
                        payroll_item_id=item.id, evaluated_on=date(2026, 4, 2), **auth)
     review = review_cash_out(db, **review_args)
     before = counts(db)
-    item.performance_bonus = Decimal('601.00'); db.flush()  # basis changed after review
+    item.performance_bonus = Decimal('9999.00'); db.flush()  # bonus is not part of the amount; an item edit still forces a fresh review
+    assert review_cash_out(db, **review_args)['plan']['cash']['cash_egp'] == review['plan']['cash']['cash_egp']
+    item.performance_bonus = Decimal('600.00'); db.flush()
+    item.salary_basis = Decimal('3001.00'); db.flush()  # basic changed after review
     with pytest.raises(ValueError, match='review again'):
         apply_cash_out(db, operation_id='f' * 64, reviewed_digest=review['reviewed_digest'],
                        human_confirmed=True, reason=REASON, **review_args)
     assert counts(db) == before
-    item.performance_bonus = Decimal('600.00'); db.flush()
+    item.salary_basis = Decimal('3000.00'); db.flush()
     e.status = 'inactive'; db.flush()
     with pytest.raises(ValueError, match='Active employee'):
         review_cash_out(db, **review_args)

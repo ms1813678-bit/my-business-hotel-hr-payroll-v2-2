@@ -1,7 +1,6 @@
-"""Item 4ب on real PostgreSQL (synthetic data only): the regular-advance cap is 25% of (basic + that month's
-performance bonus), exercised through the real prepared payroll month, not a stand-in database.
-Hand figures, basic 6000, seed already holds a paid regular advance of 1000 in October.
-Performance bonus 600 on the October item: cap = (6000+600)*25% = 1650.00, room left = 650.00."""
+"""Item 4ب on real PostgreSQL (synthetic data only): the regular-advance cap is 25% of BASIC only (owner answer
+"1", 29 Nov 2026 12:41:54); a performance bonus saved on the prepared month never raises it.
+Hand figures, basic 6000, seed already holds a paid regular advance of 1000 in October: cap 1500.00, room 500.00."""
 from datetime import date
 from decimal import Decimal as D
 
@@ -14,7 +13,7 @@ from tests.test_g4_payroll_real_pg_flow import _login, pgapp  # noqa: F401
 pytestmark = pytest.mark.usefixtures("after_month_end")
 
 
-def test_cap_counts_performance_bonus_of_the_prepared_month_on_pg(pgapp, monkeypatch):
+def test_cap_ignores_performance_bonus_of_the_prepared_month_on_pg(pgapp, monkeypatch):
     import app.advance_workflow as aw
     from app.models import Employee, PayrollItem
     c = pgapp; _login(c)
@@ -23,7 +22,6 @@ def test_cap_counts_performance_bonus_of_the_prepared_month_on_pg(pgapp, monkeyp
     with c.factory() as db:
         emp = db.scalar(select(Employee)).id
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id)).id
-        # before any bonus: cap 1500.00, room 500.00
         with pytest.raises(ValueError, match="limit is 1500.00"):
             aw.create_advance(db, employee_id=emp, request_date=date(2026, 10, 20), amount=D("500.01"),
                               reason="r", advance_type="regular", actor="pg-admin")
@@ -32,23 +30,22 @@ def test_cap_counts_performance_bonus_of_the_prepared_month_on_pg(pgapp, monkeyp
                follow_redirects=False)
     assert "error" not in r.headers["location"]
     with c.factory() as db:
-        with pytest.raises(ValueError, match="limit is 1650.00"):
-            aw.create_advance(db, employee_id=emp, request_date=date(2026, 10, 20), amount=D("650.01"),
+        with pytest.raises(ValueError, match="limit is 1500.00"):     # a 600 bonus does not lift the cap
+            aw.create_advance(db, employee_id=emp, request_date=date(2026, 10, 20), amount=D("500.01"),
                               reason="r", advance_type="regular", actor="pg-admin")
         db.rollback()
-        req = aw.create_advance(db, employee_id=emp, request_date=date(2026, 10, 20), amount=D("650.00"),
+        req = aw.create_advance(db, employee_id=emp, request_date=date(2026, 10, 20), amount=D("500.00"),
                                 reason="r", advance_type="regular", actor="pg-admin")
-        assert req.amount == D("650.00")
-        db.commit()
+        assert req.amount == D("500.00")
         aw.approve_advance(db, req, "pg-admin"); db.flush()
-        # the October run is already prepared, so the paid advance deducts in the next run (existing rule)
+        # the October run is already prepared, so the paid advance deducts in the next run, same basic-only cap
         first = aw.mark_advance_paid(db, req, "pg-admin", paid_on=date(2026, 10, 20), today=date(2026, 10, 20))
-        assert first == date(2026, 11, 1) and req.status == "paid" and req.amount == D("650.00")
+        assert first == date(2026, 11, 1) and req.status == "paid"
+        db.commit()
 
 
 def test_later_month_bonus_never_counts_for_an_earlier_month_cap_on_pg(pgapp, monkeypatch):
-    """A November run holding a 600.00 bonus for the same employee exists BEFORE the October run is prepared.
-    October's own bonus is 0, so the October cap stays (6000+0)*25% = 1500.00; room = 1500 - 1000 seeded = 500.00."""
+    """A November item holding a 600.00 bonus exists before October is prepared; October stays 1500.00."""
     import app.advance_workflow as aw
     from app.models import Employee, PayrollItem, PayrollRun
     c = pgapp; _login(c)

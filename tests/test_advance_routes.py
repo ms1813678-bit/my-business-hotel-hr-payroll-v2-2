@@ -454,7 +454,7 @@ def test_duplicate_approval_rejection_and_payment_posts_do_not_duplicate_actions
 
 
 def test_advances_page_limit_uses_same_cap_basis_as_enforcement(advance_client, monkeypatch):
-    """Page limit = 25% of (basic + this month's performance bonus when that month's item exists)."""
+    """Page limit = 25% of BASIC only; a performance bonus on the month's item does not change it."""
     from datetime import date as _d
     from decimal import Decimal as _D
     from app import main as m
@@ -472,10 +472,10 @@ def test_advances_page_limit_uses_same_cap_basis_as_enforcement(advance_client, 
                            salary_basis=emp.basic_salary, base_salary=emp.basic_salary, daily_hours=_D("8"),
                            performance_bonus=_D("1000"), net_pay=_D("0"), overtime_amount=_D("0")))
         db.commit()
-        expected = ((_D(str(emp.basic_salary)) + _D("1000")) * _D("0.25")).quantize(_D("0.01"))
-        before = (_D(str(emp.basic_salary)) * _D("0.25")).quantize(_D("0.01"))
+        expected = (_D(str(emp.basic_salary)) * _D("0.25")).quantize(_D("0.01"))
+        with_bonus = ((_D(str(emp.basic_salary)) + _D("1000")) * _D("0.25")).quantize(_D("0.01"))
     after = client.get("/advances").text
-    assert f"{expected:.2f}" in after and f"{before:.2f}" not in after.replace(f"{expected:.2f}", "")
+    assert f"{expected:.2f}" in after and f"{with_bonus:.2f}" not in after.replace(f"{expected:.2f}", "")
 
 
 def test_dashboard_and_advances_page_use_the_cairo_day_not_the_server_day(advance_client, monkeypatch):

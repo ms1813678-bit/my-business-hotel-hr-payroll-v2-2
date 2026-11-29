@@ -35,32 +35,32 @@ def test_negative_opening_refused_but_negative_adjustment_allowed():
     validate_manual_balance_change('adjustment', Decimal('-1'))
 
 
-def test_payout_is_basic_plus_performance_over_30_rounded_half_up_once():
-    c = calculate_leave_cash(days=Decimal('1'), basic_salary=Decimal('3000'), performance_bonus=Decimal('300'))
-    assert c.daily_rate_exact == 110 and c.cash_egp == Decimal('110.00')
-    c = calculate_leave_cash(days=Fraction(1, 3), basic_salary=Decimal('100'), performance_bonus=Decimal('0'))
+def test_payout_is_basic_only_over_30_rounded_half_up_once():
+    c = calculate_leave_cash(days=Decimal('1'), basic_salary=Decimal('3000'))
+    assert c.daily_rate_exact == 100 and c.cash_egp == Decimal('100.00')
+    c = calculate_leave_cash(days=Fraction(1, 3), basic_salary=Decimal('100'))
     assert c.cash_exact == Fraction(10, 9) and c.cash_egp == Decimal('1.11')
-    c = calculate_leave_cash(days=Decimal('0.15'), basic_salary=Decimal('100'), performance_bonus=Decimal('0'))
+    c = calculate_leave_cash(days=Decimal('0.15'), basic_salary=Decimal('100'))
     assert c.cash_egp == Decimal('0.50')  # 0.5 exactly: half-up
 
 
 @pytest.mark.parametrize('days', [Decimal('0'), Decimal('-1'), Fraction(0)])
 def test_nonpositive_cash_days_refused(days):
     with pytest.raises(ValueError):
-        calculate_leave_cash(days=days, basic_salary=Decimal('1'), performance_bonus=Decimal('0'))
+        calculate_leave_cash(days=days, basic_salary=Decimal('1'))
 
 
 def test_non_decimal_or_negative_amounts_refused():
     with pytest.raises(ValueError):
-        calculate_leave_cash(days=Decimal('1'), basic_salary=3000, performance_bonus=Decimal('0'))
+        calculate_leave_cash(days=Decimal('1'), basic_salary=3000)
     with pytest.raises(ValueError):
-        calculate_leave_cash(days=Decimal('1'), basic_salary=Decimal('1'), performance_bonus=Decimal('-1'))
+        calculate_leave_cash(days=Decimal('1'), basic_salary=Decimal('-1'))
 
 
 def test_numeric12_2_limit_is_column_representation_only():
-    ok = calculate_leave_cash(days=Decimal('30'), basic_salary=Decimal('9999999999.99'), performance_bonus=Decimal('0'))
+    ok = calculate_leave_cash(days=Decimal('30'), basic_salary=Decimal('9999999999.99'))
     assert cash_fits_numeric12_2(ok) == Decimal('9999999999.99')
-    big = calculate_leave_cash(days=Decimal('30'), basic_salary=Decimal('10000000000'), performance_bonus=Decimal('0'))
+    big = calculate_leave_cash(days=Decimal('30'), basic_salary=Decimal('10000000000'))
     with pytest.raises(ValueError):
         cash_fits_numeric12_2(big)
 
@@ -105,7 +105,7 @@ def test_carried_opening_then_adjustment_then_payout_uses_adjusted_balance(histo
     assert leave_balance(db, emp.id, kind.id) == Decimal('3.5')
     _run, item = payroll(db, emp, basic='3000.00', performance='300.00', status='draft')
     _r, result = cash(db, auth, emp, kind.id, item, Decimal('3.5'))
-    assert result['cash_egp'] == '385.00'   # 3300/30 * 3.5
+    assert result['cash_egp'] == '350.00'   # 3000/30 * 3.5, bonus 300 not counted (Mo 29 Nov)
     assert leave_balance(db, emp.id, kind.id) == 0
 
 

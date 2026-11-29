@@ -23,7 +23,7 @@ from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_store import _guard
 from app.dependencies import require_system_admin
 from app.leave_exact_amount import canonical_amount
-from app.leave_termination_decision import (MODES, basis_for, basis_sha256, basis_snapshot, decide_days,
+from app.leave_termination_decision import (MODES, deduction_amount, basis_for, basis_sha256, basis_snapshot, decide_days,
     employee_of_selection, information_amount, latest_decision, payroll_choices, record_decision,
     through_date_information)
 from app.leave_exact_amount import display_days
@@ -64,7 +64,7 @@ def termination_decision_router(templates):
     def render(request, admin, **values):
         context = dict(admin=admin, csrf_token=get_csrf_token(request), employee=None,
             selection_id='', end_work_date='', info=None, items=(), payroll_item_id='',
-            mode='none', days='', preview_days=None, amount=None, saved=None, last=None,
+            mode='none', days='', preview_days=None, amount=None, deduction=None, saved=None, last=None,
             reason='', token='', blockers=(), basis=None)
         context.update(values)
         response = templates.TemplateResponse(request=request,
@@ -84,6 +84,7 @@ def termination_decision_router(templates):
         item_id = parse_item(payroll_item_id)
         item = basis_for(db, employee, item_id)
         amount = information_amount(preview, item) if preview is not None else None
+        deduction = deduction_amount(info, item)
         last = latest_decision(db, employee.id, end)
         # The token binds this exact review: selection, end, session, the evidence digest and
         # cap that were shown, and the decision this save would replace.
@@ -98,7 +99,7 @@ def termination_decision_router(templates):
             end_work_date=end.isoformat(), info=info, blockers=info['blockers'],
             items=payroll_choices(db, employee.id), payroll_item_id=str(item_id or ''),
             mode=mode, days=days, preview_days=display_days(preview) if preview is not None else None,
-            amount=amount, basis=shown, saved=saved, last=last, reason=reason,
+            amount=amount, deduction=deduction, basis=shown, saved=saved, last=last, reason=reason,
             token=token)
 
     @router.get(root)

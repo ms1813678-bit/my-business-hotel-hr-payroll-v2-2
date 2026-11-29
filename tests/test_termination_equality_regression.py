@@ -17,3 +17,14 @@ def test_production_equality(history_context):
     r = read_termination_evidence(db, **args)
     assert r.six_month_boundary == date(2026, 3, 15)
     assert r.under_six_months is False
+
+
+def test_production_inclusive_counting_around_the_boundary(history_context):
+    """Both the hire day and the last day count: hire 16 Sep .. 15 Mar is exactly six months."""
+    db, e, args = setup(history_context)
+    for hire, under in ((date(2025, 9, 15), False), (date(2025, 9, 16), False), (date(2025, 9, 17), True)):
+        e.hire_date = hire
+        db.flush()
+        r = read_termination_evidence(db, **args)
+        assert r.under_six_months is under, hire
+        assert r.six_month_boundary == date(2026, 3, hire.day)

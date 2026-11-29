@@ -14,7 +14,7 @@ from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import display_days
 from app.leave_late_year_preservation import describe_late_year_annual
 from app.leave_month_preview import preview_month_balances
-from app.leave_policy_store import OWNER_DEFAULT_POLICY
+from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
 from app.leave_tier_preview import annual_tier_preview
 from app.models import (AdminAccount, Employee, EmployeeServicePeriod, LeaveBalanceTransaction,
@@ -47,6 +47,7 @@ def late_year_router(templates):
             rows = []
             with SessionLocal() as db, db.no_autoflush:
                 if not not_ready:
+                    year_policies = YearPolicies(db, request, admin)
                     annual = db.scalars(select(LeaveType).where(LeaveType.tracks_balance.is_(True),
                         LeaveType.code == 'annual')).first()
                     employees = db.scalars(select(Employee).where(
@@ -90,12 +91,12 @@ def late_year_router(templates):
                                             (cursor.month, 1) < (b.month, b.day))
                                     tier = annual_tier_preview(service_year=service_year,
                                         age_years=age, insured_years=employee.prior_insurance_years,
-                                        policy=OWNER_DEFAULT_POLICY)
+                                        policy=year_policies.for_year(cursor.year))
                                     result = preview_month_balances(evidence=evidence,
                                         annual_tier=tier.tier, month_start=cursor,
                                         employed=employed, holidays=holidays, sick_dates=sick,
                                         opening_weekly=Decimal(0), opening_holiday=Decimal(0),
-                                        opening_annual=Decimal(0), policy=OWNER_DEFAULT_POLICY)
+                                        opening_annual=Decimal(0), policy=year_policies.for_year(cursor.year))
                                     earned += result.annual_accrued
                                 cursor = _next_month(cursor)
                             # Used: net annual ledger usage explicitly attributed to this

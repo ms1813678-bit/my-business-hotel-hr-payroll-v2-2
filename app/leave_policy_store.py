@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_store import _guard
+from app.leave_policy_effective import ScheduledPolicy, validate_effective_year
 from app.leave_policy_preview import LeavePolicy
 from app.models import AdminAccount, AdminSession, AuditLog, LeavePolicyVersion
 from app.restore_lock import acquire_authenticated_read_lock, read_restore_epoch
@@ -66,15 +67,18 @@ def _read_verified_policy(db, *, policy_id, expected_epoch):
 
 
 @bounded_workbook_operation
-def persist_policy_version(db, *, policy, reason, **identity):
+def persist_policy_version(db, *, policy, reason, effective_from_year=None, **identity):
     """Caller commits. An explicit new version does not replace previous use."""
     account = _guard(db, **identity)
     if not isinstance(reason,str) or not reason.strip() or len(reason)>1000:
         raise ValueError('Explicit bounded policy review reason required.')
+    effective_from_year = validate_effective_year(effective_from_year)
     serialized = canonical_policy(policy)
     digest = sha256(serialized.encode()).hexdigest()
     row = db.scalar(select(LeavePolicyVersion).where(
         LeavePolicyVersion.policy_sha256 == digest,
+        LeavePolicyVersion.effective_from_year.is_(None) if effective_from_year is None
+        else LeavePolicyVersion.effective_from_year == effective_from_year,
         LeavePolicyVersion.restore_epoch.is_(None) if identity['expected_epoch'] is None
         else LeavePolicyVersion.restore_epoch == identity['expected_epoch']))
     if row is not None:
@@ -82,11 +86,41 @@ def persist_policy_version(db, *, policy, reason, **identity):
         return row
     row = LeavePolicyVersion(id=secrets.token_hex(32), actor_id=account.id,
         policy_json=serialized, policy_sha256=digest, reason=reason.strip(),
-        restore_epoch=identity['expected_epoch'], created_at=datetime.now(UTC))
+        restore_epoch=identity['expected_epoch'], created_at=datetime.now(UTC),
+        effective_from_year=effective_from_year)
     db.add(row)
     db.flush()
     db.add(AuditLog(actor=account.username, action='leave_policy_version_saved',
         entity_type='leave_policy_version', entity_id=row.id,
-        new_value=serialized, reason=reason.strip()))
+        new_value=serialized,
+        reason=reason.strip() + (f' [effective_from_year={effective_from_year}]' if effective_from_year else '')))
     db.flush()
     return row
+
+
+@bounded_workbook_operation
+def load_policy_schedule(db, **identity):
+    """Verified scheduled versions of this restore epoch: the latest-saved version per effective year (Mo, 29 Nov 2026 1:25:36, last saved wins)."""
+    policy_read_guard(db, **identity)
+    epoch = identity['expected_epoch']
+    rows = db.scalars(select(LeavePolicyVersion).where(
+        LeavePolicyVersion.effective_from_year.is_not(None),
+        LeavePolicyVersion.restore_epoch.is_(None) if epoch is None else LeavePolicyVersion.restore_epoch == epoch)
+        .order_by(LeavePolicyVersion.created_at, LeavePolicyVersion.id)).all()
+    latest = {}
+    for row in rows:
+        latest[row.effective_from_year] = ScheduledPolicy(
+            row.effective_from_year, read_policy_version(db, policy_id=row.id, **identity))
+    return tuple(latest[year] for year in sorted(latest))
+
+
+def matching_policy_id(db, *, digest, effective_from_year, expected_epoch):
+    """The saved version with this exact content AND this exact effective year (None matches only unscheduled versions).
+
+    The same content may be saved for several years; the year disambiguates, the earliest-saved row breaks any remaining tie."""
+    return db.scalar(select(LeavePolicyVersion.id).where(
+        LeavePolicyVersion.policy_sha256 == digest,
+        LeavePolicyVersion.effective_from_year.is_(None) if effective_from_year is None
+        else LeavePolicyVersion.effective_from_year == effective_from_year,
+        LeavePolicyVersion.restore_epoch.is_(None) if expected_epoch is None
+        else LeavePolicyVersion.restore_epoch == expected_epoch).order_by(LeavePolicyVersion.created_at, LeavePolicyVersion.id).limit(1))

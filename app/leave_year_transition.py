@@ -261,7 +261,9 @@ def verify_transition_for_month(db, *, employee_id, selection_id, month_start, i
             insurance={(i,date.fromisoformat(m)):None if v is None else __import__('decimal').Decimal(v)
                 for i,m,v in old['current_insurance_years']}
             ages={date.fromisoformat(m):date.fromisoformat(d) for m,d in old['age_evaluation_dates']}
-            tiers=resolve_workbook_tiers(facts=facts,policy=policy,current_insurance_years=insurance,age_evaluation_dates=ages)
+            from app.leave_year_policy import earning_tier_policy
+            tier_policy,_overlay=earning_tier_policy(db,leave_year=year,opening_policy=policy,**identity)
+            tiers=resolve_workbook_tiers(facts=facts,policy=tier_policy,current_insurance_years=insurance,age_evaluation_dates=ages)
             if (tiers.unresolved or tiers.tiers[employee_id,receipt.month_start]!=old['tier']
                     or old['opening']!=opening['apply_sha256']):raise ValueError('Transition prior tier or opening changed.')
         bindings.append([row.id,row.source_digest,row.result_digest])

@@ -92,7 +92,8 @@ def test_real_http_cash_out_review_confirm_retry_roles_and_interleave(monkeypatc
         assert client.post(url + '/review', data=data | {'extra': '1'}).status_code == 400
         reviewed = client.post(url + '/review', data=data)
         assert reviewed.status_code == 200 and 'id="cash-out-review"' in reviewed.text
-        assert '240.00' in reviewed.text  # (3000+600)/30 * 2 days, rounded once
+        assert '200.00' in reviewed.text  # 3000/30 * 2 days, basic only (bonus 600 not counted, Mo 29 Nov)
+        assert '240.00' not in reviewed.text and 'الأداء' not in reviewed.text
         proof = re.search(r'name="proof" value="([^"]+)"', reviewed.text).group(1)
         confirm = dict(csrf_token=csrf(reviewed), proof=proof, human_confirmed='yes')
         assert client.post(url + '/confirm', data=confirm | {'proof': proof + 'x'}).status_code == 400

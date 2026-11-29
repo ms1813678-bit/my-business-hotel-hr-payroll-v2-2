@@ -98,7 +98,9 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     facts=read_workbook_source(db,department_id=employee.department_id,employee_ids=(employee_id,),
         window_start=date(month_start.year,1,1),month_start=month_start,policy_digest=source_digest,expected_epoch=identity['expected_epoch'])
     source=json.loads(facts.canonical_json)
-    tiers=resolve_workbook_tiers(facts=facts,policy=policy,current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates)
+    from app.leave_year_policy import earning_tier_policy
+    tier_policy,tier_overlay=earning_tier_policy(db,leave_year=month_start.year,opening_policy=policy,**identity)
+    tiers=resolve_workbook_tiers(facts=facts,policy=tier_policy,current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates)
     if tiers.unresolved:raise ValueError('Resolve explicit age/insurance tier evidence before earning.')
     periods=[(date.fromisoformat(p['start_date']),date.fromisoformat(p['end_date']) if p['end_date'] else None) for p in source['service_periods']]
     if not periods:raise ValueError('Explicit service evidence required.')
@@ -201,6 +203,7 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
         'used': {c:counts[c] for c in CATEGORIES},'annual_released': released.released,'annual_release_date': initial.earliest_release_date.isoformat(),
         'previous': [(r.id,r.source_digest,r.result_digest) for r in previous]}
     if transition_bindings:payload['year_transitions']=transition_bindings
+    if tier_overlay:payload['tier_overlay']=tier_overlay
     return payload,kinds
 
 

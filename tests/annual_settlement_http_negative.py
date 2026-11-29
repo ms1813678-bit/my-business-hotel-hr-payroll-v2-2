@@ -107,11 +107,11 @@ def test_annual_http_negative_and_race(prior_year, monkeypatch):
 
         # (f) stale payroll basis between review and confirm: nothing written
         with SessionLocal.begin() as s:
-            s.get(PayrollItem, item_id).performance_bonus = s.get(PayrollItem, item_id).performance_bonus + 1
+            s.get(PayrollItem, item_id).salary_basis = s.get(PayrollItem, item_id).salary_basis + 1
         assert client.post(root + '/confirm', data=good).status_code == 400
         assert counts() == (0, 0)
         with SessionLocal.begin() as s:
-            s.get(PayrollItem, item_id).performance_bonus = s.get(PayrollItem, item_id).performance_bonus - 1
+            s.get(PayrollItem, item_id).salary_basis = s.get(PayrollItem, item_id).salary_basis - 1
 
         # (h) corrupt saved source value: controlled 400, nothing written
         with SessionLocal() as s:

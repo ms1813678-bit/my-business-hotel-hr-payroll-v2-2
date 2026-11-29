@@ -30,10 +30,10 @@ def test_negative_balance_means_zero_days():
         decide_days('days', '1', Fraction(-3))
 
 
-def test_amount_reuses_the_cash_rule_basic_plus_performance_over_30():
+def test_amount_is_basic_only_over_30_bonus_ignored():
     item = SimpleNamespace(salary_basis=Decimal('3000.00'), performance_bonus=Decimal('600.00'))
-    assert information_amount(Fraction(5), item).cash_egp == Decimal('600.00')
-    assert information_amount(Fraction(1, 2), item).cash_egp == Decimal('60.00')
+    assert information_amount(Fraction(5), item).cash_egp == Decimal('500.00')   # 5 x 3000 / 30, the 600 bonus ignored
+    assert information_amount(Fraction(1, 2), item).cash_egp == Decimal('50.00')
     assert information_amount(Fraction(0), item) is None
     assert information_amount(Fraction(5), None) is None
 
@@ -80,7 +80,7 @@ def _stub_evidence(released, earned, ledger, row_issues=(), issues=()):
     row = SimpleNamespace(code='A', released_scenario_balance=released, earned_scenario_balance=earned,
         ledger_total_separate=ledger, issues=tuple(row_issues))
     return SimpleNamespace(reconciliation=SimpleNamespace(rows=[row]), issues=tuple(issues),
-        evidence_sha256='0' * 64)
+        evidence_sha256='0' * 64, under_six_months=False, annual_taken_since_hire=None)
 
 
 def test_cap_follows_released_when_earned_released_and_ledger_all_differ():
@@ -105,3 +105,82 @@ def test_cap_follows_released_when_earned_released_and_ledger_all_differ():
 def test_release_offset_is_one_switch():
     import app.leave_termination_decision as module
     assert module.RELEASE_DAYS_AFTER_END in (0, 1)  # writer default 1 pending Mo's answer
+
+
+def test_short_service_cancels_entitlement_and_deducts_taken_days():
+    from datetime import date
+    from app.leave_termination_decision import deduction_amount, info_from_evidence
+    ev = _stub_evidence(Fraction(9), Fraction(9), Fraction(9))
+    ev.under_six_months = True
+    ev.annual_taken_since_hire = 4
+    info = info_from_evidence(ev, 0, date(2026, 1, 1))
+    assert info['cap'] == 0 and info['entitlement_cancelled'] is True
+    assert info['deduction_days'] == 4 and info['through'] == 9   # info rows keep the projection
+    item = SimpleNamespace(salary_basis=Decimal('3000.00'), performance_bonus=Decimal('600.00'))
+    assert deduction_amount(info, item).cash_egp == Decimal('400.00')   # 4 x 3000 / 30, basic only
+    # bonuses never enter the valuation: a bigger approved performance bonus changes nothing
+    richer = SimpleNamespace(salary_basis=Decimal('3000.00'), performance_bonus=Decimal('9999.00'))
+    assert deduction_amount(info, richer).cash_egp == Decimal('400.00')
+    assert deduction_amount(info, None) is None
+    # unknown taken days: no amount, never zero
+    ev.annual_taken_since_hire = None
+    unknown = info_from_evidence(ev, 0, date(2026, 1, 1))
+    assert unknown['deduction_days'] is None and deduction_amount(unknown, item) is None
+    # zero taken: nothing to deduct
+    ev.annual_taken_since_hire = 0
+    assert deduction_amount(info_from_evidence(ev, 0, date(2026, 1, 1)), item) is None
+
+
+def test_six_months_or_more_and_unknown_do_not_cancel_or_deduct():
+    from datetime import date
+    from app.leave_termination_decision import deduction_amount, info_from_evidence
+    item = SimpleNamespace(salary_basis=Decimal('3000.00'), performance_bonus=Decimal('600.00'))
+    for flag in (False, None):
+        ev = _stub_evidence(Fraction(4), Fraction(4), Fraction(4))
+        ev.under_six_months = flag
+        ev.annual_taken_since_hire = 3
+        info = info_from_evidence(ev, 0, date(2026, 1, 1))
+        assert info['entitlement_cancelled'] is False and info['deduction_days'] is None
+        assert info['cap'] == 4 and deduction_amount(info, item) is None
+
+
+def test_recorded_valuation_texts_are_the_ones_clearance_dues_accepts():
+    import app.leave_termination_decision as module
+    from app.clearance_dues import KNOWN_DEDUCTION_VALUATIONS, KNOWN_INFORMATION_VALUATIONS
+    assert module.DEDUCTION_VALUATION in KNOWN_DEDUCTION_VALUATIONS
+    assert module.INFORMATION_VALUATION in KNOWN_INFORMATION_VALUATIONS
+
+
+def test_short_service_with_other_blockers_keeps_cap_zero_and_an_honest_amount():
+    from datetime import date
+    from app.leave_termination_decision import deduction_amount, info_from_evidence
+    item = SimpleNamespace(salary_basis=Decimal('3000.00'), performance_bonus=Decimal('0.00'))
+    ev = _stub_evidence(Fraction(9), Fraction(9), Fraction(9), issues=['multiple_service_periods_rehire_scope_unresolved',
+        'annual_use_history_incomplete_not_zero'])
+    ev.under_six_months = True
+    ev.annual_taken_since_hire = None      # unknown history is never zero
+    info = info_from_evidence(ev, 0, date(2026, 1, 1))
+    assert info['cap'] == 0 and info['blockers'] and info['deduction_days'] is None
+    assert deduction_amount(info, item) is None
+    ev.annual_taken_since_hire = 2         # known days with a blocker: still shown, cap still zero
+    info = info_from_evidence(ev, 0, date(2026, 1, 1))
+    assert info['cap'] == 0 and deduction_amount(info, item).cash_egp == Decimal('200.00')
+
+
+def test_deduction_is_rounded_once_and_never_negative_or_fractional_input_free():
+    from datetime import date
+    from app.leave_termination_decision import deduction_amount, info_from_evidence
+    ev = _stub_evidence(Fraction(0), Fraction(0), None)
+    ev.under_six_months = True
+    ev.annual_taken_since_hire = 1
+    item = SimpleNamespace(salary_basis=Decimal('1000.00'), performance_bonus=Decimal('1.00'))
+    amount = deduction_amount(info_from_evidence(ev, 0, date(2026, 1, 1)), item).cash_egp
+    assert amount == Decimal('33.33') and amount > 0     # 1000 / 30 rounded once, bonus 1.00 not counted
+
+
+def test_active_employee_uses_the_same_inclusive_count():
+    from datetime import date
+    from app.leave_termination_evidence import is_under_six_months
+    hire = date(2026, 1, 1)
+    assert is_under_six_months(hire, date(2026, 6, 29)) is True
+    assert is_under_six_months(hire, date(2026, 6, 30)) is False

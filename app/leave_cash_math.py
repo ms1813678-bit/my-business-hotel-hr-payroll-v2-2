@@ -1,4 +1,7 @@
-"""Exact leave cash calculation from explicit basic/performance inputs.
+"""Exact leave cash calculation from the explicit basic salary only.
+
+No bonus of any type enters the day rate (Mo, WhatsApp 29 Nov 00:39:02 and 00:43:29, answer 1:
+basic salary only in everything, including leave cash-out).
 
 Pure calculation only. No balance debit, payroll creation, payment or approval.
 The caller must resolve the actual employee/date/source and review authority.
@@ -14,28 +17,26 @@ from app.leave_exact_amount import as_fraction
 class LeaveCashCalculation:
     days: Decimal | Fraction
     basic_salary: Decimal
-    performance_bonus: Decimal
     daily_rate_exact: Fraction
     cash_exact: Fraction
     cash_egp: Decimal
 
 
-def calculate_leave_cash(*, days, basic_salary, performance_bonus):
-    """Basic plus performance, divided by30, round money once to cents.
+def calculate_leave_cash(*, days, basic_salary):
+    """Basic salary divided by 30, round money once to cents.
 
-    Other bonus types are not accepted as an argument. Cash days remain exact,
+    No bonus is accepted as an argument (a caller that still passes one gets a TypeError). Cash days remain exact,
     including repeating ledger values. Half-up matches existing payroll money;
     no ambient Decimal precision/traps can round the day or rate truth.
     """
     exact_days = as_fraction(days)
     if exact_days <= 0:
         raise ValueError('Explicit positive exact cash days required.')
-    for amount in (basic_salary, performance_bonus):
-        if not isinstance(amount, Decimal):
-            raise ValueError('Explicit finite nonnegative basic and performance amounts required.')
-        if as_fraction(amount) < 0:
-            raise ValueError('Explicit finite nonnegative basic and performance amounts required.')
-    rate = (as_fraction(basic_salary) + as_fraction(performance_bonus)) / 30
+    if not isinstance(basic_salary, Decimal):
+        raise ValueError('Explicit finite nonnegative basic amount required.')
+    if as_fraction(basic_salary) < 0:
+        raise ValueError('Explicit finite nonnegative basic amount required.')
+    rate = as_fraction(basic_salary) / 30
     cash = exact_days * rate
     # Bound computed values too, before integer-to-text conversion.
     as_fraction(cash)
@@ -46,7 +47,7 @@ def calculate_leave_cash(*, days, basic_salary, performance_bonus):
     # String construction, not Decimal division/quantize under caller context.
     whole, fraction = divmod(cents, 100)
     money = Decimal(f'{whole}.{fraction:02d}')
-    return LeaveCashCalculation(days, basic_salary, performance_bonus, rate, cash, money)
+    return LeaveCashCalculation(days, basic_salary, rate, cash, money)
 
 
 def cash_fits_numeric12_2(calculation):

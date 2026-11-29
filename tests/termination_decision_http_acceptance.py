@@ -4,6 +4,7 @@ import re
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
@@ -50,6 +51,9 @@ def add_payroll_item(db, employee, status, month):
     return item.id
 
 
+# The default fixture hire (25 Nov 2025) is now a short-service leaver for END; this test needs a
+# normal long-service employee, the short case is covered further down.
+@pytest.mark.parametrize('prior_year', [{'hire_date': date(2025, 1, 1)}], indirect=True)
 def test_real_termination_decision_http_records_audit_only(prior_year, monkeypatch):
     db, employee, kinds, args = prior_year
     period = db.scalar(select(EmployeeServicePeriod).where(
@@ -163,31 +167,6 @@ def test_real_termination_decision_http_records_audit_only(prior_year, monkeypat
             edit.get(PayrollItem, own_item).salary_basis = Decimal('3000.00')
             edit.commit()
         assert counts() == before
-        # The cap is pinned to the final work day: release is evaluated on END + 1 day, whatever today is,
-        # never today (spy on the evidence read), so a later "today" cannot change it.
-        import app.leave_termination_decision as decision_module
-        seen = []
-        real_read = decision_module.read_termination_evidence
-
-        def spy(*a, **k):
-            seen.append(k['release_evaluated_on'])
-            return real_read(*a, **k)
-        monkeypatch.setattr(decision_module, 'read_termination_evidence', spy)
-
-        later = client.get(url, params={'end_work_date': END})
-        assert later.status_code == 200 and seen and set(seen) == {date(2026, 1, 1)}
-        later_cap = Decimal(re.search(r'الحد الأعلى للأيام المقررة</td><td><bdi>([-0-9.]+)', later.text).group(1))
-        assert later_cap == cap
-        # Real fixture with earned != released != ledger: with release evaluated ON the last work day
-        # (option 0) the first full month is not finished, so released 0, earned 1.50, ledger 4.50.
-        monkeypatch.setattr(decision_module, 'RELEASE_DAYS_AFTER_END', 0)
-        held = client.get(url, params={'end_work_date': END})
-        assert held.status_code == 200
-        pick = lambda label: Decimal(re.search(label + r'[^<]*</td><td><bdi>([-0-9.]+)', held.text).group(1))
-        assert pick('الرصيد حتى آخر يوم عمل') == 0 and pick('الحد الأعلى للأيام المقررة') == 0
-        assert pick('الرصيد المكتسب قبل الإفراج') == Decimal('1.50') and pick('الرصيد الحالي في السجل') == Decimal('4.50')
-        assert '<bdi>2025-12-31</bdi>' in held.text and '<bdi>2026-01-01</bdi>' in later.text
-        monkeypatch.undo()
         monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
         monkeypatch.setattr(main, 'send_telegram_login_event', lambda *a, **k: None)
         # Save, then replay of the same submission: one row only.

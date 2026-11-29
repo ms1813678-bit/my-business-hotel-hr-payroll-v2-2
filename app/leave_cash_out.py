@@ -29,7 +29,7 @@ separate reviewed reconciliation" (same posture as ``leave_month_earning``).
 Cash basis is one explicitly selected ``PayrollItem``: basic salary is the
 item's ``salary_basis`` snapshot (the employee basic salary frozen at run
 creation in ``payroll_workflow``; ``base_salary`` is the prorated payable and
-is NOT the basis) plus the item's typed ``performance_bonus`` only, divided by
+is NOT the basis) only, with no bonus of any type (Mo, 29 Nov 00:43:29), divided by
 30 via ``app.leave_cash_math``. The item/run identity, run status, item
 ``updated_at`` (the only revision surrogate the supplied ``PayrollItem`` model
 carries — there is no revision column), period and both amounts are bound into
@@ -250,15 +250,14 @@ def _basis(db, *, employee, payroll_item_id):
         raise ValueError('Leave cash-out needs a draft or reopened payroll item; approved or closed payroll cannot take it.')
     if item.employee_code_snapshot != employee.code:
         raise ValueError('Payroll item identity snapshot does not match the employee.')
-    for amount in (item.salary_basis, item.performance_bonus):
-        if not isinstance(amount, Decimal) or not amount.is_finite() or amount < 0:
-            raise ValueError('Payroll basis amounts must be finite nonnegative Decimals.')
+    amount = item.salary_basis
+    if not isinstance(amount, Decimal) or not amount.is_finite() or amount < 0:
+        raise ValueError('Payroll basis amount must be a finite nonnegative Decimal.')
     return {'payroll_item_id': item.id, 'payroll_run_id': run.id, 'run_status': run.status,
             'period_start': run.period_start.isoformat(), 'period_end': run.period_end.isoformat(),
             'pay_date': run.pay_date.isoformat(), 'basis_date': run.period_start.isoformat(),
             'item_updated_at': item.updated_at.isoformat() if item.updated_at else None,
-            'basic_salary': format(item.salary_basis, 'f'),
-            'performance_bonus': format(item.performance_bonus, 'f')}
+            'basic_salary': format(item.salary_basis, 'f')}
 
 
 def _derive(db, *, employee_id, leave_type_id, days, payroll_item_id, evaluated_on, identity, source_year=None):
@@ -286,8 +285,7 @@ def _derive(db, *, employee_id, leave_type_id, days, payroll_item_id, evaluated_
     from app.leave_carry_consumption import refuse_unresolved_expired_carry_cash
     refuse_unresolved_expired_carry_cash(db,employee_id=employee_id,leave_type_id=leave_type_id,evaluated_on=evaluated_on,identity=identity)
     basis = _basis(db, employee=employee, payroll_item_id=payroll_item_id)
-    calculation = calculate_leave_cash(days=exact_days, basic_salary=Decimal(basis['basic_salary']),
-                                       performance_bonus=Decimal(basis['performance_bonus']))
+    calculation = calculate_leave_cash(days=exact_days, basic_salary=Decimal(basis['basic_salary']))
     # Representability is refused at review, before any write exists.
     cash_fits_numeric12_2(calculation)
     payload = {'employee_id': employee_id, 'employee_code': employee.code,
@@ -300,7 +298,7 @@ def _derive(db, *, employee_id, leave_type_id, days, payroll_item_id, evaluated_
                         'cash_exact': canonical_amount(calculation.cash_exact),
                         'cash_egp': format(calculation.cash_egp, 'f'),
                         'basic_salary': basis['basic_salary'],
-                        'performance_bonus': basis['performance_bonus']},
+                        'performance_bonus': '0.00'},   # column kept (no migration); no bonus is counted
                'liability': 'recorded_not_paid'}
     if source_year is not None:
         payload['source_year'] = source_year

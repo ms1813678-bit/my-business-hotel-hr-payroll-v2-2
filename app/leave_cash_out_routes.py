@@ -24,9 +24,16 @@ from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_store import _guard
 from app.dependencies import require_system_admin
+from app.audit_display import STATUS_LABELS_AR
+from app.i18n import translate_text
 from app.leave_cash_out import apply_cash_out, parse_cash_days, review_cash_out
 from app.leave_exact_amount import canonical_amount
 from app.models import AdminAccount, Employee, LeaveType, PayrollItem, PayrollRun
+
+
+def localized_run_status(status, language):
+    """Run status as a label in the request language (a whole option text is one translation node)."""
+    return translate_text(STATUS_LABELS_AR.get(status, status), language)
 
 
 def cash_out_router(templates):
@@ -44,6 +51,9 @@ def cash_out_router(templates):
                    'evaluated_on': '', 'days': '', 'leave_types': [], 'payroll_items': [],
                    'selected_type': None, 'selected_item': None}
         context.update(values)
+        language = getattr(request.state, 'language', 'ar')
+        # A whole option text is one translation node, so the run status is localized here.
+        context['run_status'] = lambda status: localized_run_status(status, language)
         response = templates.TemplateResponse(request=request, name='leave_cash_out.html', context=context)
         response.headers['Cache-Control'] = 'no-store'
         return response
