@@ -17,6 +17,7 @@ from app.sync_change_log import record_change
 from app.sync_device_client import DeviceState
 from app.sync_pairing_store import issue_slot
 from tests.test_sync_device_client import real, wired  # noqa: F401
+from app.sync_device_client import urllib_transport  # noqa: F401
 from tests.test_sync_stage4_push import env  # noqa: F401
 
 
@@ -575,3 +576,135 @@ def test_rebaseline_without_a_state_or_with_an_unreachable_main_changes_nothing(
     before = (tmp_path / "state.json").read_text()
     c, said, _ = go(["rebaseline"], env, tmp_path, spy=Spy(boom=ConnectionError("x")))
     assert c == 1 and said["kind"] == "network" and (tmp_path / "state.json").read_text() == before
+
+
+# ---- B4: pinned key at pairing ----
+
+PIN = "ab" * 16
+
+
+def _pair_args(url="https://192.168.1.20:8443", fp=None):
+    return ["pair", "--url", url, "--slot", "s1", "--code-stdin"] + (["--key-fingerprint", fp] if fp else [])
+
+
+class Kw:
+    """Factory that records the address and the pin it was built with, then answers like main would for pairing."""
+    def __init__(self, device):
+        self.built, self.device = [], device
+
+    def __call__(self, url, **kw):
+        self.built.append((url, kw))
+        return lambda *a, **k: (200, {"device_id": self.device, "role": "system_admin", "token": "t" * 20, "main_epoch": None})
+
+
+def _go_pair(env, tmp_path, argv, kw):
+    return go(argv, env, tmp_path, spy=kw, stdin="CODE\n")
+
+
+def test_pairing_to_an_https_address_needs_the_fingerprint_and_stores_it_in_the_state_file(env, tmp_path):
+    kw = Kw(env.adm)
+    c, said, _ = _go_pair(env, tmp_path, _pair_args(), kw)
+    assert (c, said) == (2, {"cmd": "pair", "kind": "setup", "reason": "key_fingerprint_required"}) and kw.built == []
+    assert not (tmp_path / "state.json").exists()
+    c, said, text = _go_pair(env, tmp_path, _pair_args(fp="AB-" * 15 + "AB"), kw)
+    assert c == 0 and said["kind"] == "applied" and kw.built == [("https://192.168.1.20:8443", {"pin": PIN})]
+    data = json.loads((tmp_path / "state.json").read_text())
+    assert data["pin"] == PIN and data["url"] == "https://192.168.1.20:8443" and "CODE" not in text
+
+
+@pytest.mark.parametrize("fp,reason", [("zz", "key_fingerprint_invalid"), ("ab" * 15, "key_fingerprint_invalid"),
+                                       ("ab" * 40, "key_fingerprint_invalid")])
+def test_a_malformed_fingerprint_is_refused_before_any_network_call(env, tmp_path, fp, reason):
+    kw = Kw(env.adm)
+    c, said, _ = _go_pair(env, tmp_path, _pair_args(fp=fp), kw)
+    assert (c, said["reason"]) == (2, reason) and kw.built == []
+
+
+def test_a_fingerprint_with_a_plain_http_address_is_refused(env, tmp_path):
+    kw = Kw(env.adm)
+    c, said, _ = _go_pair(env, tmp_path, _pair_args(url="http://127.0.0.1:8000", fp=PIN), kw)
+    assert (c, said["reason"]) == (2, "key_fingerprint_needs_https") and kw.built == []
+
+
+def test_the_real_transport_refuses_a_plain_http_address_that_is_not_this_computer(env, tmp_path):
+    c, said, _ = go(_pair_args(url="http://192.168.1.20:8443"), env, tmp_path, stdin="CODE\n", spy=urllib_real())
+    assert (c, said["reason"]) == (2, "main_address_invalid")
+
+
+def urllib_real():
+    from app.sync_device_client import urllib_transport
+    return urllib_transport
+
+
+def test_re_pairing_the_same_https_address_keeps_the_pin_and_a_new_address_needs_a_new_one(env, tmp_path):
+    kw = Kw(env.adm)
+    assert _go_pair(env, tmp_path, _pair_args(fp=PIN), kw)[0] == 0
+    kw2 = Kw(env.adm)
+    c, said, _ = _go_pair(env, tmp_path, _pair_args(), kw2)
+    assert c == 0 and kw2.built == [("https://192.168.1.20:8443", {"pin": PIN})]
+    c, said, _ = _go_pair(env, tmp_path, _pair_args(url="https://192.168.1.99:8443"), Kw(env.adm))
+    assert (c, said["reason"]) == (2, "key_fingerprint_required")
+    other = "cd" * 16
+    kw3 = Kw(env.adm)
+    assert _go_pair(env, tmp_path, _pair_args(url="https://192.168.1.99:8443", fp=other), kw3)[0] == 0
+    assert json.loads((tmp_path / "state.json").read_text())["pin"] == other
+
+
+def test_every_command_builds_its_transport_with_the_stored_pin_and_status_says_pinned(env, tmp_path):
+    write_state(tmp_path, env.adm)
+    cli._save(str(tmp_path / "state.json"), DeviceState(env.adm, "system_admin", "tok-" + env.adm), "https://192.168.1.20:8443", PIN)
+    seen = []
+
+    def factory(url, **kw):
+        seen.append((url, kw))
+        return lambda *a, **k: (200, {})
+    for cmd in ("pull", "push", "rebaseline"):
+        go([cmd], env, tmp_path, spy=factory)
+    assert seen and all(s == ("https://192.168.1.20:8443", {"pin": PIN}) for s in seen)
+    c, said, _ = go(["status"], env, tmp_path)
+    assert said["pinned"] is True and said["url"] == "https://192.168.1.20:8443"
+    assert json.loads((tmp_path / "state.json").read_text())["pin"] == PIN        # kept by every save
+    write_state(tmp_path, env.adm)
+    assert go(["status"], env, tmp_path)[1]["pinned"] is False
+
+
+def test_a_state_file_with_a_damaged_pin_is_unreadable(env, tmp_path):
+    write_state(tmp_path, env.adm)
+    data = json.loads((tmp_path / "state.json").read_text())
+    for bad in ("nothex", 5, "ab" * 15):
+        (tmp_path / "state.json").write_text(json.dumps({**data, "pin": bad}))
+        assert go(["status"], env, tmp_path)[1]["reason"] == "state_file_unreadable"
+
+
+def test_a_pending_re_pairing_keeps_the_pin_from_pair_through_finish(env, tmp_path):
+    built = []
+
+    def pending_factory(url, **kw):
+        built.append((url, kw))
+        return lambda *a, **k: (202, {"status": "pending"})
+    c, said, _ = go(_pair_args(fp=PIN), env, tmp_path, spy=pending_factory, stdin="CODE\n")
+    assert c == 3 and said["kind"] == "pending"
+    pend = json.loads((tmp_path / "state.json.pending").read_text())
+    assert pend["pin"] == PIN and pend["url"] == "https://192.168.1.20:8443" and not (tmp_path / "state.json").exists()
+
+    def approved_factory(url, **kw):
+        built.append((url, kw))
+        return lambda *a, **k: (200, {"device_id": env.adm, "role": "system_admin", "main_epoch": None})
+    c, said, _ = go(["pair", "--finish"], env, tmp_path, spy=approved_factory)
+    assert c == 0 and said["kind"] == "applied"
+    assert built == [("https://192.168.1.20:8443", {"pin": PIN})] * 2
+    assert json.loads((tmp_path / "state.json").read_text())["pin"] == PIN and not (tmp_path / "state.json.pending").exists()
+
+
+def test_a_wrong_pin_over_real_tls_changes_nothing_and_reaches_no_one(env, tmp_path):
+    from tests.test_sync_tls_transport import listener
+    with listener(tmp_path / "tls") as srv:
+        url = f"https://127.0.0.1:{srv.port}"
+        wrong = ("0" if srv.fp[0] != "0" else "1") + srv.fp[1:32]
+        cli._save(str(tmp_path / "state.json"), DeviceState(env.adm, "system_admin", "tok-" + env.adm, last_synced_counter=3), url, wrong)
+        before = (tmp_path / "state.json").read_text()
+        for cmd in ("pull", "sync", "rebaseline"):      # (push alone has nothing to send here, so it never calls main)
+            c, said, _ = go([cmd], env, tmp_path, spy=urllib_transport)
+            assert c == 1, (cmd, said)
+        assert (tmp_path / "state.json").read_text() == before
+        assert srv.standin.requests == []
