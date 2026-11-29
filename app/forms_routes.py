@@ -10,7 +10,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
-from app import forms_clearance, forms_print, forms_receipt
+from app import forms_clearance, forms_print
 from app.csrf import csrf_protect, get_csrf_token
 from app.dependencies import require_system_admin
 from app.form_engine import TemplateFillError
