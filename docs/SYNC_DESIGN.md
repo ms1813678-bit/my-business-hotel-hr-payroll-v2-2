@@ -300,3 +300,48 @@ Command: `python -m app.sync_device_cli rebaseline`. Main route: `POST /sync/reb
   it can lower the counter only to what main holds). Running it twice gives the same state.
 - Pending rows main lacks: the device cannot be unwedged under its id. New device id, tested end to end on the same main.
 - A lying or broken main answer (bad shape, bad hash, wrong version, 401, network): refused, state unchanged.
+
+## Group B decisions (owner answers, relayed by the lead on 30 Nov 2026; sources are the lead's relays, not this file)
+- B1, replacing a device: a device whose changes never synced is treated as lost. The assistant re-enters them by hand on the new
+  device (new device id, rule a). The old device is refused permanently and never reactivated.
+- B2, sync trigger: a "sync now" button PLUS an automatic sync every 30 minutes from 08:00 to 18:00 Cairo time, only while main is
+  reachable. Outside those hours the button is the only trigger. Not built yet: the button screen (mockup 1) and the timer.
+  Writer defaults to settle when it is built, not owner decisions: the hours are Africa/Cairo local time on the secondary device; a
+  timer run uses exactly the same `sync` command as the button (push, then pull only if the push applied); a failed or unreachable
+  run changes nothing and waits for the next slot; a run never overlaps another (one at a time).
+- B3, refused-device list (mockup 2, approved as drawn): admin-only screen showing the device name and, per discarded edit, its record
+  and field only. No old or new values are shown. Status "not entered" with a "entered by hand" button, and a button to pair a new
+  device in its place. Not built. Needs the refused-push record table on main (separate patch). The rebaseline answer
+  (`discarded` list) already carries the same names-only fields.
+- B4, LAN access and transport security (mockup 3): encrypted connection (TLS) with a pinned key. The key fingerprint is shown to
+  the admin on main and typed once on the secondary device at pairing. The LAN switch stays OFF until the admin turns it on, and only
+  the sync routes are reachable from the network. Owner wording as relayed: "I want high security". Not built. Open for the build,
+  writer defaults, not owner decisions: a self-signed certificate made on main at first enable; the device refuses any server whose
+  key does not match the stored fingerprint (no fallback to plain HTTP); a changed key needs a new pairing.
+- Project-wide principle (owner wording as relayed, 30 Nov 2026): high security "on the whole system" (علي كامل النظام), not only on sync.
+  Where a choice trades convenience for security, take the secure side and label the tradeoff. This principle is recorded here as a
+  relay; it is not a code change by itself.
+- Security requirement (owner wording as relayed, 30 Nov 2026): protection from any unwanted tampering or access from the network,
+  system-wide.
+
+## Sync threat list (writer analysis, 30 Nov 2026; status says what exists today, checked by reading code, not by an attack test)
+1. Unauthorised device. Today: pairing needs a one-time code issued by the admin, the device gets a token stored hashed on main,
+   a revoked device is refused, the role is fixed at pairing, salary and role-sensitive edits are refused from devices. Gap: on plain
+   HTTP the token and code cross the network readable. Closed by B4 (TLS), not built.
+2. Spoofed main (a machine on the LAN pretending to be main, to harvest codes, tokens or data, or to feed a device bad rows). Today:
+   nothing, the device trusts the address it was given. Closed by B4: the device pins main's key fingerprint at pairing and refuses
+   any other key, with no plain-HTTP fallback. Not built. The rebaseline answer is the same: a lying main is only trusted after
+   shape checks and can change nothing but the counter and epoch, but it is not authenticated without B4.
+3. Tampered payload (rows changed in transit or by the sender). Today: pushed rows carry a hash chain (row hash over the previous
+   hash, device id, counter and content); main recomputes it and refuses a mismatch, a gap or a replay. Gap: pulled rows from main
+   are applied set-only after rules checks, but this design does not sign them; on the wire they depend on TLS (B4).
+4. Replay of an old session. Today: contiguous counters and the epoch check refuse a replay; rebaseline reveals nothing but counters
+   and a hash and writes an audit row.
+5. Stolen device or token. Today: admin revokes the device and its rows stay on main; the old id is refused permanently (B1). Gap: no
+   token expiry. Not decided.
+6. Exposure of the whole program on the network. Today: LAN access does not exist (APP_HOST defaults to 127.0.0.1). Planned (B4): off
+   by default, only sync routes reachable.
+Open for the build, not decided: token expiry, signing pulled rows. The pairing code already has a lifetime and a max-failures limit (redeem takes max_failures); whether that is enough over a network is not checked.
+- B5, Windows firewall (mockup 4): option A first, the Windows prompt once, private network only. The written `netsh` command is kept as
+  the fallback if the prompt does not appear. This step is on the hotel laptop, so it comes last and needs the owner's OK at that time.
+  Source: lead's relay. Not built, not run.
