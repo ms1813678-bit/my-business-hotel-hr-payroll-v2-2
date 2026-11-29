@@ -21,12 +21,14 @@ from tests.test_leave_historical_evidence import history_context  # noqa: F401
 OLD = LeavePolicy(False, False, True, False, 'calendar', 'prorated', False, (90, 180))
 
 
-def build(db, auth, fact, year):
+def build(db, auth, fact, year, start=None, hire=None):
     employee = db.get(Employee, fact.employee_id)
+    if hire is not None:
+        employee.hire_date = hire
     employee.birth_date = date(1970, 1, 1)                      # age 56/57: tier 30 only when the age switch is on
     db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=date(2025, 1, 1))); db.flush()
     group, _ = persist_manual_opening_group(db, employee_id=employee.id,
-        balances={'A': Decimal(8), 'W': Decimal(2), 'H': Decimal(0)}, effective_start=date(year, 5, 17),
+        balances={'A': Decimal(8), 'W': Decimal(2), 'H': Decimal(0)}, effective_start=start or date(year, 5, 17),
         reason='Synthetic source', **auth)
     policy = persist_policy_version(db, policy=OLD, reason='Synthetic explicit policy', **auth)
     review = review_opening_source(db, group_id=group.id, policy_id=policy.id, **auth)
@@ -132,3 +134,16 @@ def test_2026_uses_a_schedule_effective_2026_and_the_impact_preview_keeps_the_co
     assert scheduled.source_digest != baseline.source_digest and earned_annual(scheduled) > earned_annual(baseline)
     kept, _ = _confirmed_department_projection(db, **args(apply_tier_schedule=False))
     assert kept.source_digest == baseline.source_digest
+
+
+def test_projection_splits_the_anniversary_month_by_day_and_binds_the_segments(history_context):  # noqa: F811
+    """Day-exact switch (Mo 30 Nov 2026 12:41:15 AM "1"): hired 15 May 2026, May 2027 is 14 days at 15/year and 17 days at 21/year."""
+    from decimal import Decimal as D
+    db, _actor, auth, fact = history_context
+    employee, args = build(db, auth, fact, 2027, start=date(2027, 5, 1), hire=date(2026, 5, 15))
+    split, _ = _confirmed_department_projection(db, **args())
+    gained = earned_annual(split)
+    expected = D(14) / 31 * D(15) / 12 + D(17) / 31 * D(21) / 12
+    assert abs(gained - expected) < D('1e-9'), (gained, expected)
+    whole = D(21) * 31 / (12 * 31)                                          # the earlier whole-month rule gave 1.75
+    assert gained < whole and abs(gained - whole) > D('0.2')

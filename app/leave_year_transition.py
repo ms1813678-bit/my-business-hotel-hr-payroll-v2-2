@@ -200,7 +200,7 @@ def verify_transition_for_month(db, *, employee_id, selection_id, month_start, i
     from app.models import LeaveMonthEarning, Employee
     from app.leave_month_earning import _verify_receipt, _earning_binding
     from app.department_workbook_source import read_workbook_source
-    from app.department_workbook_tiers import resolve_workbook_tiers
+    from app.department_workbook_tiers import resolve_workbook_tiers, receipt_tier_rule_matches
     from app.leave_opening_source import read_confirmed_opening_source
     from app.leave_opening_receipt import verified_manual_opening
     reviews,policy,policy_digest=read_confirmed_opening_source(db,selection_id=selection_id,**identity)
@@ -265,6 +265,7 @@ def verify_transition_for_month(db, *, employee_id, selection_id, month_start, i
             tier_policy,_overlay=earning_tier_policy(db,leave_year=year,opening_policy=policy,**identity)
             tiers=resolve_workbook_tiers(facts=facts,policy=tier_policy,current_insurance_years=insurance,age_evaluation_dates=ages)
             if (tiers.unresolved or tiers.tiers[employee_id,receipt.month_start]!=old['tier']
+                    or not receipt_tier_rule_matches(old,tiers,(employee_id,receipt.month_start))
                     or old['opening']!=opening['apply_sha256']):raise ValueError('Transition prior tier or opening changed.')
         bindings.append([row.id,row.source_digest,row.result_digest])
     return bindings

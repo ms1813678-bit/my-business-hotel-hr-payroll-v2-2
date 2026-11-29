@@ -1,0 +1,171 @@
+"""Day-exact tier switch (Mo, WhatsApp 30 Nov 2026: 12:35:25 AM rule "the tier is decided from the hire date, the switch is on the
+anniversary day, pro rata"; 12:41:15 AM answer "1" = change the switch to the exact day; 12:43:22 AM 30 days at 10 years of service
+or 10 insurance years). Synthetic data only.
+
+Writer defaults (not Mo's words): months stay 12 equal shares; a 29 February anniversary or birthday is 1 March in a non-leap
+year; the 10-years-of-service 30-day tier follows the tier30_by_insurance_years switch; insurance years stay one value per month."""
+from datetime import date
+from decimal import Decimal
+from fractions import Fraction
+
+import pytest
+
+from app.department_workbook_tiers import day_tier, month_segments, receipt_tier_rule_matches, WorkbookTierEvidence
+from app.leave_exact_month import calculate_exact_month, calculate_exact_month_segments
+from app.leave_policy_preview import LeavePolicy
+
+OFF = LeavePolicy(False, False, True, False, 'calendar', 'prorated', False, (90, 180))
+AGE = LeavePolicy(False, True, True, False, 'calendar', 'prorated', False, (90, 180))
+INS = LeavePolicy(True, False, True, False, 'calendar', 'prorated', False, (90, 180))
+
+
+def seg(policy, hired, month, born=None, insured=None):
+    return month_segments(policy=policy, hired=hired, born=born, insured=insured, month=month)
+
+
+def test_15_may_hire_switches_on_15_may_2027_and_not_before_or_after():
+    hired = date(2026, 5, 15)
+    assert seg(OFF, hired, date(2026, 5, 1)) == ((15, 1, 31),)
+    assert seg(OFF, hired, date(2027, 4, 1)) == ((15, 1, 30),)
+    assert seg(OFF, hired, date(2027, 5, 1)) == ((15, 1, 14), (21, 15, 31))
+    assert seg(OFF, hired, date(2027, 6, 1)) == ((21, 1, 30),)
+    assert day_tier(policy=OFF, hired=hired, born=None, insured=None, day=date(2027, 5, 14)) == 15
+    assert day_tier(policy=OFF, hired=hired, born=None, insured=None, day=date(2027, 5, 15)) == 21
+
+
+def test_first_of_month_anniversary_does_not_split_and_leap_day_is_1_march():
+    assert seg(OFF, date(2026, 5, 1), date(2027, 5, 1)) == ((21, 1, 31),)
+    assert seg(OFF, date(2024, 2, 29), date(2025, 2, 1)) == ((15, 1, 28),)       # before the first anniversary
+    assert seg(OFF, date(2024, 2, 29), date(2025, 3, 1)) == ((21, 1, 31),)       # writer default: 1 March
+
+
+def test_age_50_switches_on_the_birthday_only_when_the_switch_is_on():
+    born, hired = date(1976, 7, 10), date(2020, 1, 1)
+    assert seg(AGE, hired, date(2026, 7, 1), born=born) == ((21, 1, 9), (30, 10, 31))
+    assert seg(OFF, hired, date(2026, 7, 1), born=born) == ((21, 1, 31),)
+    assert seg(AGE, hired, date(2026, 6, 1), born=born) == ((21, 1, 30),)
+    assert seg(AGE, hired, date(2026, 8, 1), born=born) == ((30, 1, 31),)
+
+
+def test_ten_years_of_service_is_30_from_the_tenth_anniversary_independent_of_the_insurance_switch():
+    hired = date(2016, 5, 15)
+    assert seg(INS, hired, date(2026, 5, 1)) == ((21, 1, 14), (30, 15, 31))
+    # Mo (relayed 30 Nov 1:25 AM): 10 completed hotel service years give 30 on their own, with the insurance switch off too.
+    assert seg(OFF, hired, date(2026, 5, 1)) == ((21, 1, 14), (30, 15, 31))
+    assert seg(OFF, hired, date(2026, 4, 1)) == ((21, 1, 30),)
+    assert seg(INS, date(2016, 5, 15), date(2026, 4, 1)) == ((21, 1, 30),)
+
+
+def test_insurance_years_keep_the_per_month_value_whole_month_30():
+    assert seg(INS, date(2020, 3, 3), date(2026, 5, 1), insured=Decimal(10)) == ((30, 1, 31),)
+    assert seg(INS, date(2020, 3, 3), date(2026, 5, 1), insured=Decimal('9.9')) == ((21, 1, 31),)
+
+
+def test_thirty_overrides_and_adjacent_equal_tiers_merge():
+    born, hired = date(1976, 5, 20), date(2025, 5, 10)                 # both switches fall in May 2026
+    assert seg(AGE, hired, date(2026, 5, 1), born=born) == ((15, 1, 9), (21, 10, 19), (30, 20, 31))
+
+
+def test_15_may_example_total_for_2027_is_exactly_the_in_month_day_split():
+    hired = date(2026, 5, 15)
+    total = Fraction(0)
+    for m in range(1, 13):
+        month = date(2027, m, 1)
+        days = (date(2027 + (m == 12), m % 12 + 1, 1) - month).days
+        parts = [(t, b - a + 1, 0, 0) for t, a, b in seg(OFF, hired, month)]
+        total += calculate_exact_month_segments(segments=parts, days_in_month=days, holiday_days=0, weekly_employed=days,
+            weekly_unpaid=0, weekly_sick=0, annual_deduct_unpaid=True, annual_deduct_sick=False).annual
+    expected = 4 * Fraction(15, 12) + Fraction(14, 31) * Fraction(15, 12) + Fraction(17, 31) * Fraction(21, 12) + 7 * Fraction(21, 12)
+    assert total == expected and round(float(total), 3) == 18.774
+
+
+def test_one_segment_equals_the_whole_month_kernel_and_deductions_follow_their_segment():
+    one = calculate_exact_month_segments(segments=[(21, 31, 2, 1)], days_in_month=31, holiday_days=1, weekly_employed=31,
+        weekly_unpaid=2, weekly_sick=1, annual_deduct_unpaid=True, annual_deduct_sick=True)
+    assert one == calculate_exact_month(tier=21, days_in_month=31, employed_days=31, unpaid_days=2, sick_days=1,
+        holiday_days=1, annual_deduct_unpaid=True, annual_deduct_sick=True)
+    two = calculate_exact_month_segments(segments=[(15, 14, 1, 0), (21, 17, 1, 0)], days_in_month=31, holiday_days=0,
+        weekly_employed=31, weekly_unpaid=2, weekly_sick=0, annual_deduct_unpaid=True, annual_deduct_sick=False)
+    assert two.annual == Fraction(15 * 13 + 21 * 16, 12 * 31)
+    for bad in ([(15, 20, 0, 0), (21, 20, 0, 0)], [(22, 5, 0, 0)], [(15, 5, 6, 0)]):
+        with pytest.raises(ValueError):
+            calculate_exact_month_segments(segments=bad, days_in_month=31, holiday_days=0, weekly_employed=5,
+                weekly_unpaid=0, weekly_sick=0, annual_deduct_unpaid=True, annual_deduct_sick=False)
+
+
+def test_receipt_without_the_marker_stays_valid_and_one_with_it_must_match():
+    key = (1, date(2027, 5, 1))
+    live = WorkbookTierEvidence({key: 21}, (), {key: ((15, 1, 14), (21, 15, 31))})
+    assert receipt_tier_rule_matches({'tier': 21}, live, key)                                  # posted before the rule
+    good = {'tier': 21, 'tier_rule': 'day_exact_v1', 'tier_segments': [[15, 1, 14], [21, 15, 31]]}
+    assert receipt_tier_rule_matches(good, live, key)
+    assert not receipt_tier_rule_matches({**good, 'tier_segments': [[15, 1, 15], [21, 16, 31]]}, live, key)
+    assert not receipt_tier_rule_matches({**good, 'tier_rule': 'other'}, live, key)
+    assert not receipt_tier_rule_matches(good, WorkbookTierEvidence({key: 21}, (), {}), key)
+
+
+def test_age_50_before_the_anniversary_in_the_same_month_never_steps_back():
+    born, hired = date(1976, 5, 5), date(2025, 5, 20)                  # 50th birthday first, anniversary later
+    assert seg(AGE, hired, date(2026, 5, 1), born=born) == ((15, 1, 4), (30, 5, 31))
+    assert seg(AGE, hired, date(2026, 6, 1), born=born) == ((30, 1, 30),)
+
+
+def test_segments_cover_every_day_once_for_many_dates_and_stay_in_the_allowed_tiers():
+    from calendar import monthrange
+    for hired in (date(2016, 2, 29), date(2020, 1, 31), date(2025, 12, 31), date(2026, 1, 1)):
+        for born in (None, date(1976, 2, 29), date(1976, 12, 31)):
+            for policy in (OFF, AGE, INS):
+                for year in (2026, 2027, 2028):
+                    for m in range(1, 13):
+                        runs = seg(policy, hired, date(year, m, 1), born=born, insured=Decimal(3))
+                        last = monthrange(year, m)[1]
+                        assert runs[0][1] == 1 and runs[-1][2] == last
+                        assert all(b + 1 == c for (_t, _a, b), (_u, c, _d) in zip(runs, runs[1:]))
+                        assert all(t in (15, 21, 30) and a <= b for t, a, b in runs)
+                        assert all(runs[i][0] != runs[i + 1][0] for i in range(len(runs) - 1))
+
+
+def _year_total(policy, hired, born, year):
+    from calendar import monthrange
+    total = Fraction(0)
+    for m in range(1, 13):
+        dim = monthrange(year, m)[1]
+        total += calculate_exact_month_segments(segments=[(t, b - a + 1, 0, 0) for t, a, b in seg(policy, hired, date(year, m, 1), born=born)],
+            days_in_month=dim, holiday_days=0, weekly_employed=dim, weekly_unpaid=0, weekly_sick=0,
+            annual_deduct_unpaid=True, annual_deduct_sick=False).annual
+    return total
+
+
+def test_a_full_year_at_one_tier_is_exactly_the_tier_and_a_change_year_is_a_weighted_mean_of_the_tiers_in_force():
+    """Mo 30 Nov 2026 12:48:28 AM "no more and no less". Exact fractions, no rounding. Every day weighs 1/(12*days in month) and the
+    weights of one calendar year sum to exactly 1, so the total is a weighted mean of the tiers in force that year: never above the
+    highest tier in force. It is "between the two tiers" only for a switch inside a full year; a hire year can be below 15 (it is
+    pro rata), and a switch on 1 January gives exactly the upper tier."""
+    assert _year_total(OFF, date(2020, 1, 1), None, 2027) == 21
+    assert _year_total(OFF, date(2026, 1, 1), None, 2026) == 15
+    assert _year_total(AGE, date(2020, 1, 1), date(1970, 1, 1), 2027) == 30
+    worst = Fraction(0)
+    from datetime import timedelta
+    day = date(2026, 1, 2)
+    while day.year == 2026:                                            # every possible anniversary day of 2027
+        total = _year_total(OFF, day, None, 2027)
+        assert 15 <= total <= 21
+        pro_rata = Fraction((date(2027, day.month, day.day) - date(2027, 1, 1)).days * 15
+                            + (date(2028, 1, 1) - date(2027, day.month, day.day)).days * 21, 365)
+        worst = max(worst, abs(total - pro_rata))
+        day += timedelta(days=1)
+    assert worst < Fraction(1, 20)                                      # 12 equal shares vs days/365: under 0.05 day
+    for born in (date(1977, 3, 10), date(1976, 12, 31), date(1976, 2, 29)):
+        assert 21 <= _year_total(AGE, date(2020, 6, 15), born, 2026) <= 30
+        assert 15 <= _year_total(AGE, date(2025, 6, 15), born, 2026) <= 30
+
+
+def test_year_total_edge_cases_exact_values():
+    """Synthetic edge cases, checked by hand: day weight 1/(12 * days in month), switch day at the new tier, hire day counted."""
+    assert _year_total(OFF, date(2026, 5, 15), None, 2027) == Fraction(5, 4) * 4 + Fraction(5, 4) * Fraction(14, 31) + Fraction(7, 4) * Fraction(17, 31) + Fraction(7, 4) * 7
+    assert _year_total(OFF, date(2025, 1, 1), None, 2026) == 21                    # switch on 1 January: the whole year at the upper tier
+    assert _year_total(OFF, date(2025, 12, 31), None, 2026) == 15 + Fraction(1, 12 * 31) * 6   # switch on 31 December: one day at 21
+    # the age-50 birthday on 31 December vs 1 January in the same year: a cliff of about 9 days (reported to the owner as a question)
+    late = _year_total(AGE, date(2020, 1, 1), date(1976, 12, 31), 2026)
+    early = _year_total(AGE, date(2020, 1, 1), date(1976, 1, 1), 2026)
+    assert early == 30 and 21 < late < 21.03 and early - late > 8.9

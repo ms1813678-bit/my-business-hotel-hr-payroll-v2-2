@@ -18,7 +18,7 @@ from app.department_workbook_store import _guard
 from app.department_workbook_tiers import resolve_workbook_tiers
 from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import canonical_amount, ledger_amount, storage_amount
-from app.leave_exact_month import calculate_exact_month
+from app.leave_exact_month import calculate_exact_month, calculate_exact_month_segments
 from app.leave_opening_receipt import verified_manual_opening
 from app.leave_opening_source import read_confirmed_opening_source
 from app.leave_release_preview import annual_release_preview
@@ -119,9 +119,20 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     counts={code:sum(entries[d]['code']==code for d in employed) for code in ('U','S','A','W','H')}
     holiday_dates={date.fromisoformat(r['holiday_date']) for r in source['holidays']}
     holidays={d for d in holiday_dates & employed if policy.holiday_credit_during_sick or entries[d]['code']!='S'}
-    earned=calculate_exact_month(tier=tiers.tiers[employee_id,month_start],days_in_month=end.day,
-        employed_days=len(employed),unpaid_days=counts['U'],sick_days=counts['S'],holiday_days=len(holidays),
-        annual_deduct_unpaid=policy.annual_deduct_unpaid_absence,annual_deduct_sick=policy.annual_deduct_sick)
+    segments=tiers.segments[employee_id,month_start]
+    whole_month_rule=segments==((tiers.tiers[employee_id,month_start],1,end.day),)
+    if whole_month_rule:
+        earned=calculate_exact_month(tier=tiers.tiers[employee_id,month_start],days_in_month=end.day,
+            employed_days=len(employed),unpaid_days=counts['U'],sick_days=counts['S'],holiday_days=len(holidays),
+            annual_deduct_unpaid=policy.annual_deduct_unpaid_absence,annual_deduct_sick=policy.annual_deduct_sick)
+    else:
+        parts=[]
+        for tier,first_day,last_day in segments:
+            days=[d for d in employed if first_day<=d.day<=last_day]
+            parts.append((tier,len(days),sum(entries[d]['code']=='U' for d in days),sum(entries[d]['code']=='S' for d in days)))
+        earned=calculate_exact_month_segments(segments=parts,days_in_month=end.day,holiday_days=len(holidays),
+            weekly_employed=len(employed),weekly_unpaid=counts['U'],weekly_sick=counts['S'],
+            annual_deduct_unpaid=policy.annual_deduct_unpaid_absence,annual_deduct_sick=policy.annual_deduct_sick)
     kinds={}
     for code,host in CATEGORIES.items():
         matches=db.scalars(select(LeaveType).where(LeaveType.code==host)).all()
@@ -204,6 +215,11 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
         'previous': [(r.id,r.source_digest,r.result_digest) for r in previous]}
     if transition_bindings:payload['year_transitions']=transition_bindings
     if tier_overlay:payload['tier_overlay']=tier_overlay
+    if not whole_month_rule:
+        # Version marker: receipts without it were earned under the earlier whole-month tier rule and stay valid as posted.
+        # 'tier' stays the whole-month tier those receipts recorded; the annual amount follows the day segments.
+        payload['tier_rule']='day_exact_v1'
+        payload['tier_segments']=[list(item) for item in segments]
     return payload,kinds
 
 

@@ -12,7 +12,7 @@ from app.leave_opening_receipt import verified_manual_opening
 from app.leave_opening_source import read_confirmed_opening_source
 from app.leave_year_coverage import validate_earning_month_coverage
 from app.department_workbook_source import read_workbook_source
-from app.department_workbook_tiers import resolve_workbook_tiers
+from app.department_workbook_tiers import resolve_workbook_tiers, receipt_tier_rule_matches
 from app.models import Employee
 from app.models import CAIRO_TZ, EmployeeServicePeriod, LeaveMonthEarning
 
@@ -80,6 +80,7 @@ def review_completed_year_source(db, *, employee_id, leave_type_id, source_year,
     for receipt in receipts:
         original = json.loads(receipt.source_json)
         if (original['tier'] != tiers.tiers[employee_id, receipt.month_start]
+                or not receipt_tier_rule_matches(original, tiers, (employee_id, receipt.month_start))
                 or original['opening'] != opening['apply_sha256'] or original['baseline'] != baseline.isoformat()):
             raise ValueError('Live earned month tier or baseline changed; separate correction required.')
     result = review_carry_source(db, employee_id=employee_id, leave_type_id=leave_type_id,
