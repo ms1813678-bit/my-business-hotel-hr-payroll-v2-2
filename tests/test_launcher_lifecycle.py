@@ -139,7 +139,7 @@ def test_run_gives_the_window_a_stop_callback_that_stops_the_server(tmp_path, mo
     got = {}
     opened = threading.Event()
 
-    def fake_open_in_window(url, install_root=None, stop=None, message=None):
+    def fake_open_in_window(url, install_root=None, stop=None, message=None, **extra):
         got["stop"] = stop
         opened.set()
 

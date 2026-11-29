@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from app.db import engine
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = '0094_leave_policy_effective_year'
+HEAD = '0095_job_applications'  # head after 0094 (0095 adds job_applications)
 
 
 def alembic(env, *a):
