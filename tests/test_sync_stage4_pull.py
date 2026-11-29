@@ -207,7 +207,7 @@ def test_only_an_enabled_main_device_serves_other_devices():
 def test_main_py_uses_serves_devices_for_pairing_pull_and_push():
     import inspect
     import app.main as m
-    assert inspect.getsource(m).count("enabled=serves_devices(settings)") == 3
+    assert inspect.getsource(m).count("enabled=serves_devices(settings)") == 4
 
 
 def _set_epoch(env, value):

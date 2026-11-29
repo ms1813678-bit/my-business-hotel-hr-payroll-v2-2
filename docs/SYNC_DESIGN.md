@@ -268,3 +268,35 @@ Design (writer default until reviewed):
   for everything else (rejected, expired, unknown). On approval the device keeps its own counters.
 - Audit rows: `sync_device_repair_requested` (device), `sync_device_repair_approved` and `sync_device_repair_rejected` (the
   administrator), `sync_device_repaired` (device, "old>new" role). Arabic labels first, EN and ZH in app/i18n.py.
+
+## Rebaseline after a restore (writer default, not a Mo decision)
+Command: `python -m app.sync_device_cli rebaseline`. Main route: `POST /sync/rebaseline` (device token, JSON only, SYNC_ENABLED).
+
+1. How the device learns the epoch, counter and prev_hash. Main answers `{protocol_version, main_epoch, known_counter, tail_hash}`:
+   main's restore epoch text, the highest counter main holds for THIS device, and the row hash of main's row at that counter (null
+   when 0). Names and numbers only. One audit row (`sync_device_rebaseline_asked`). The 409 refusals carry no epoch, so this call is
+   the only discovery path. prev_hash is not sent: the device already holds its own rows, and `tail_hash` proves both logs agree.
+2. When a device may continue. The device log is append-only (migration 0084 triggers) and main needs contiguous counters with a
+   matching prev_hash. So the device continues only if it holds nothing main lacks: local top counter == known and the local row hash
+   at `known` == `tail_hash` (or known == 0 and no local rows). Then it sets main_epoch and last_synced_counter to main's values,
+   last_main_seq to 0 (a pull replay is idempotent), clears the last push note, and deletes nothing.
+3. Otherwise `needs_new_identity`, no change at all. Reasons: `main_holds_more_than_device`, `history_differs`,
+   `device_has_edits_main_lacks`. For the last, up to 200 rows are listed by entity, uid, field and counter, never values, so the
+   administrator can re-enter them by hand (writer default: discarded, re-entered by hand). `discarded_count` is exact.
+4. Not restored (same epoch and our counter not ahead of main's): `not_needed`, no change.
+5. Old log rows on main are kept (append-only). Main drops nothing. The old device id should be revoked.
+6. What can remain after adopt. The device log holds only the device's OWN rows: rows pulled from main are applied with the journal
+   hook suppressed and are never in it, so the comparison is exact for own rows and says nothing about pulled data. After adopt the
+   device may still hold pulled values that main lost in the restore (main rows from after the backup). They are not removed.
+   Pull restarts at 0, and applies main's rows set-only and idempotently, so values main still has are corrected and values main
+   lost stay as stale local data until the device is provisioned again from a backup copy. Not detected, not built.
+7. Recovery for a device that cannot continue: a NEW device id (rule a). The admin issues a new code and the device starts from a
+   copy of main's backup. NOT BUILT: rolling the device's own data back. Its screens may still show the discarded edits until
+   it is provisioned again.
+
+### Wedge scenarios (tests in tests/test_sync_device_rebaseline.py)
+- Re-pair alone does NOT undo a wrong state: re-pair keeps counters and epoch on purpose.
+- Wrong or stale epoch, counter ahead of main, counter behind main: `rebaseline` fixes all three (main's numbers are authoritative;
+  it can lower the counter only to what main holds). Running it twice gives the same state.
+- Pending rows main lacks: the device cannot be unwedged under its id. New device id, tested end to end on the same main.
+- A lying or broken main answer (bad shape, bad hash, wrong version, 401, network): refused, state unchanged.
