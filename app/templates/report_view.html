@@ -3,6 +3,8 @@
 {% block title %}{{ result.title }} | M.Y. Business Hotel{% endblock %}
 {% block body_class %}report-print{% endblock %}
 {% block content %}
+{% set print_title %}<span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0] }}</span> <span>{{ period_month[1] }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}{% endset %}
+{% include "_print_header.html" %}
 <div class="strip">
   <div>
     <h1><span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0] }}</span> <span>{{ period_month[1] }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}</h1>

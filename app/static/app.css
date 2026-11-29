@@ -700,6 +700,8 @@ html[dir="ltr"] textarea {
 .warn-box { background: var(--warning-soft); border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; font-size: 13px; font-weight: 700; color: var(--warning); }
 .warn-box div + div { margin-top: 4px; }
 .print-meta { display: none; }
+/* Print layout skeleton (item 7): header with logo slot, hidden on screen. */
+.print-header { display: none; }
 
 @media (max-width: 1100px) {
   .split { grid-template-columns: 1fr; }
@@ -1263,4 +1265,16 @@ a.rep-run:not(.btn-primary) { border: 1.5px solid var(--border-strong); color: v
   body.report-print .report-table .breakdown-row > td { padding: 0 0 5px; }
   body.report-print .paper-breakdown td { padding: 2px 4px; }
   body.report-print .print-meta { break-inside: avoid; }
+}
+
+/* Print layout skeleton (item 7). The logo slot is an empty placeholder until the real logo is approved. */
+@media print {
+  .print-header { display: flex; align-items: center; gap: 14px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid #999; break-inside: avoid; }
+  .print-logo-slot { flex: 0 0 auto; width: 28mm; height: 16mm; display: flex; align-items: center; justify-content: center; }
+  .print-logo-slot img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .print-logo-slot.is-placeholder { border: 1px dashed #bbb; }
+  .print-header-title { font-size: 14px; font-weight: 700; }
+  .print-header-subtitle { font-size: 11px; color: #555; }
+  /* the header carries the title on paper, so the screen title is not printed twice */
+  body.report-print .strip h1 { display: none; }
 }

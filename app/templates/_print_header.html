@@ -1,0 +1,10 @@
+{#- Print-only page header skeleton: logo slot + title block. Hidden on screen.
+    Include after setting print_title (and optionally print_subtitle).
+    The slot holds an empty placeholder box until the real logo is approved. -#}
+<div class="print-header" data-print-header>
+  <div class="print-logo-slot{% if not print_logo_url() %} is-placeholder{% endif %}" data-print-logo-slot aria-hidden="true">{% if print_logo_url() %}<img src="{{ print_logo_url() }}" alt="">{% endif %}</div>
+  <div class="print-header-text">
+    <div class="print-header-title">{{ print_title }}</div>
+    {% if print_subtitle %}<div class="print-header-subtitle">{{ print_subtitle }}</div>{% endif %}
+  </div>
+</div>
