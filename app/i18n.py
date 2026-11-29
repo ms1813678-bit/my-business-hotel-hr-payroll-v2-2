@@ -5943,3 +5943,44 @@ ZH.update({
 # (the attendance-review "البصمة:" keeps its own meaning and wording).
 EN.update({"البصمة الرقمية:": "File ID:"})
 ZH.update({"البصمة الرقمية:": "文件标识："})
+
+# Audit action label for re-pairing a sync device.
+EN.update({'إعادة ربط جهاز المزامنة': 'Sync device re-paired'})
+ZH.update({'إعادة ربط جهاز المزامنة': '同步设备重新配对'})
+
+EN.update({'طلب إعادة ربط جهاز المزامنة': 'Sync device re-pairing requested',
+           'الموافقة على إعادة ربط جهاز المزامنة': 'Sync device re-pairing approved',
+           'رفض إعادة ربط جهاز المزامنة': 'Sync device re-pairing rejected'})
+ZH.update({'طلب إعادة ربط جهاز المزامنة': '已请求同步设备重新配对',
+           'الموافقة على إعادة ربط جهاز المزامنة': '已批准同步设备重新配对',
+           'رفض إعادة ربط جهاز المزامنة': '已拒绝同步设备重新配对'})
+
+# Re-pairing approval page (Mo Q22, mockup approved). Existing keys keep their older translation.
+_REPAIR_PAGE_EN = {
+    'طلبات إعادة ربط الأجهزة': 'Device re-pairing requests',
+    'طلب إعادة ربط جهاز مزامنة': 'Sync device re-pairing request',
+    'لا توجد طلبات إعادة ربط بانتظار الموافقة.': 'No re-pairing requests are waiting for approval.',
+    'الجهاز': 'Device',
+    'الدور المحدد عند إصدار الرمز': 'Role chosen when the code was issued',
+    'وقت الطلب': 'Requested at',
+    'ينتهي الطلب': 'expires',
+    'رمز التأكيد (بصمة)': 'Confirmation number (fingerprint)',
+    'قارن هذه الأرقام بالأرقام الظاهرة على شاشة الجهاز الجديد. إذا اختلفت فاضغط "رفض". لن يعمل الجهاز الجديد قبل أن تضغط "موافقة".': 'Compare these digits with the digits on the new device. If they differ, press "Reject". The new device will not work until you press "Approve".',
+    'موافقة': 'Approve',
+    'رفض': 'Reject',
+}
+_REPAIR_PAGE_ZH = {
+    'طلبات إعادة ربط الأجهزة': '设备重新配对请求',
+    'طلب إعادة ربط جهاز مزامنة': '同步设备重新配对请求',
+    'لا توجد طلبات إعادة ربط بانتظار الموافقة.': '没有等待批准的重新配对请求。',
+    'الجهاز': '设备',
+    'الدور المحدد عند إصدار الرمز': '签发代码时选定的角色',
+    'وقت الطلب': '请求时间',
+    'ينتهي الطلب': '失效时间',
+    'رمز التأكيد (بصمة)': '确认数字（指纹）',
+    'قارن هذه الأرقام بالأرقام الظاهرة على شاشة الجهاز الجديد. إذا اختلفت فاضغط "رفض". لن يعمل الجهاز الجديد قبل أن تضغط "موافقة".': '请将这些数字与新设备上显示的数字对比。如果不同，请按“拒绝”。在您按“批准”之前，新设备无法使用。',
+    'موافقة': '批准',
+    'رفض': '拒绝',
+}
+EN.update({k: v for k, v in _REPAIR_PAGE_EN.items() if k not in EN})
+ZH.update({k: v for k, v in _REPAIR_PAGE_ZH.items() if k not in ZH})

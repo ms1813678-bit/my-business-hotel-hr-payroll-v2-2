@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% set active_nav='settings' %}{% block title %}طلبات إعادة ربط الأجهزة{% endblock %}{% block content %}
+<h1>طلب إعادة ربط جهاز مزامنة</h1>
+{% if not items %}
+<section class="notice"><p>لا توجد طلبات إعادة ربط بانتظار الموافقة.</p></section>
+{% endif %}
+{% for item in items %}
+<section class="notice">
+  <p><span>الجهاز</span>: <strong dir="ltr">{{ item.device_id }}</strong></p>
+  <p><span>الدور المحدد عند إصدار الرمز</span>: <strong>{{ item.role_label }}</strong></p>
+  <p><span>وقت الطلب</span>: <strong dir="ltr">{{ item.requested }}</strong> (<span>ينتهي الطلب</span> <span dir="ltr">{{ item.until }}</span>)</p>
+  <p><span>رمز التأكيد (بصمة)</span>:</p>
+  <p dir="ltr" style="font-size:2.6rem;letter-spacing:.3rem;font-family:monospace;text-align:center">{{ item.fingerprint }}</p>
+  <p class="muted">قارن هذه الأرقام بالأرقام الظاهرة على شاشة الجهاز الجديد. إذا اختلفت فاضغط "رفض". لن يعمل الجهاز الجديد قبل أن تضغط "موافقة".</p>
+  <form method="post" action="/sync/pairing/{{ item.slot }}/approve" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-primary">موافقة</button>
+  </form>
+  <form method="post" action="/sync/pairing/{{ item.slot }}/reject" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-danger">رفض</button>
+  </form>
+</section>
+{% endfor %}
+{% endblock %}

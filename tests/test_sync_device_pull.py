@@ -1,0 +1,328 @@
+"""Device pull-apply P2: one page is one local transaction, values are not journaled back, main's answer is checked."""
+import copy
+
+import pytest
+from sqlalchemy import func, select, update
+
+from app.models import Employee, SyncChangeLog
+from app.sync_change_log import _encode
+from app.sync_device_client import APPLIED, BLOCKED, NETWORK, REFUSED, UNAUTHORIZED, DeviceState
+from app.sync_device_pull import apply_pull_page, pull_once
+from app.sync_journal_hook import SUPPRESS_KEY
+from tests.test_sync_device_client import real, st, wired  # noqa: F401
+from tests.test_sync_stage4_push import env  # noqa: F401
+
+
+class Crash(Exception):
+    pass
+
+
+def _emp(db, env):
+    return db.scalar(select(Employee).where(Employee.sync_uid == env.emp_uid))
+
+
+def _base(env):
+    with env.factory() as db:
+        return db.scalar(select(func.max(SyncChangeLog.main_seq))) or 0
+
+
+def _main_edits(env, name="Zed", nationality="Kenyan"):
+    """Main edits an employee through the ORM with the journal hook on, like a screen does. Returns the pull answer a
+    paired assistant device gets, then puts the local row back, so the same database can play the device."""
+    hdr = {"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}
+    real("GET", "/sync/pull", params={"since": _base(env), "limit": 1000}, headers=hdr)   # numbers the fixture's own journal rows
+    base = _base(env)
+    with env.factory() as db:
+        emp = _emp(db, env)
+        before = (emp.full_name, emp.nationality)
+        emp.full_name, emp.nationality = name, nationality
+        db.commit()
+    status, body = real("GET", "/sync/pull", params={"since": base, "limit": 1000}, headers=hdr)
+    assert status == 200 and len([r for r in body["rows"] if r["uid"] == env.emp_uid]) == 2, body
+    _device_resets(env, before)
+    state = st(env.asst, last_main_seq=base)
+    state.role = "assistant_manager"
+    return state, body, before
+
+
+def _device_resets(env, before):
+    with env.factory() as db:
+        db.info[SUPPRESS_KEY] = True
+        db.execute(update(Employee).where(Employee.sync_uid == env.emp_uid).values(full_name=before[0], nationality=before[1]))
+        db.commit()
+        db.info.pop(SUPPRESS_KEY)
+
+
+def _local(env):
+    with env.factory() as db:
+        e = _emp(db, env)
+        return e.full_name, e.nationality
+
+
+def _log_count(env):
+    with env.factory() as db:
+        return db.scalar(select(func.count()).select_from(SyncChangeLog))
+
+
+def test_a_real_pull_answer_is_applied_without_journaling_and_moves_the_checkpoint(wired):
+    env = wired
+    state, body, before = _main_edits(env)
+    logged = _log_count(env)
+    sessions = []
+
+    def factory():
+        sessions.append(env.factory())
+        return sessions[-1]
+    res = apply_pull_page(factory, state, body)
+    assert all(SUPPRESS_KEY not in db.info for db in sessions)
+    assert res.kind == APPLIED, (res, [(r["entity"], r["field"]) for r in body["rows"]])
+    assert res.rows_applied == len(body["rows"])
+    assert _local(env) == ("Zed", "Kenyan") and state.last_main_seq == body["last_main_seq"] > 0
+    assert _log_count(env) == logged                       # nothing journaled back to main
+    with env.factory() as db:                              # the hook is live again after the page
+        _emp(db, env).full_name = "After"
+        db.commit()
+    assert _log_count(env) == logged + 1
+
+
+@pytest.mark.parametrize("step,index", [("row", 0), ("row", 1), ("before_commit", 2)])
+def test_a_crash_at_any_step_leaves_the_database_and_checkpoint_untouched(wired, step, index):
+    env = wired
+    state, body, before = _main_edits(env)
+    seen = []
+
+    def fault(s, i):
+        seen.append((s, i))
+        if (s, i) == (step, index):
+            raise Crash()
+    start = state.last_main_seq
+    sessions = []
+
+    def factory():
+        sessions.append(env.factory())
+        return sessions[-1]
+    with pytest.raises(Crash):
+        apply_pull_page(factory, state, body, fault=fault)
+    assert all(SUPPRESS_KEY not in db.info for db in sessions)
+    assert (step, index) in seen
+    assert _local(env) == before and state.last_main_seq == start
+    assert apply_pull_page(env.factory, state, body).kind == APPLIED   # retrying the same page gives the clean result
+    assert _local(env) == ("Zed", "Kenyan")
+
+
+def test_a_row_that_cannot_be_applied_refuses_the_whole_page(wired):
+    env = wired
+    state, body, before = _main_edits(env)
+    bad = copy.deepcopy(body)
+    ghost = "00000000-0000-4000-8000-000000000001"
+    bad["rows"].append({"entity": "employees", "uid": ghost, "field": "full_name", "op": "set",
+                        "value": _encode("employees", ghost, "full_name", "x"), "origin_counter": 9, "main_seq": 99})
+    res = apply_pull_page(env.factory, state, bad)
+    assert (res.kind, res.reason) == (REFUSED, "record_not_found")
+    assert _local(env) == before and state.last_main_seq < body["last_main_seq"]
+
+
+@pytest.mark.parametrize("mutate,reason", [
+    (lambda b: b["rows"][0].update(value=_encode("employees", "00000000-0000-4000-8000-000000000002", "full_name", "y")), "value_not_decodable"),
+    (lambda b: b["rows"][0].update(op="delete"), "unsupported_row"),
+    (lambda b: b["rows"][0].update(field="*"), "unsupported_row"),
+    (lambda b: b["rows"][0].update(entity="nope"), "unsupported_row"),
+    (lambda b: b["rows"][0].update(field="id"), "field_not_synced"),
+    (lambda b: b["rows"].insert(0, "text"), "row_not_acceptable"),
+    (lambda b: b["rows"][0].update(uid="not-a-uid"), "value_not_decodable"),
+])
+def test_malformed_rows_refuse_the_page_with_a_reason(wired, mutate, reason):
+    env = wired
+    state, body, before = _main_edits(env)
+    bad = copy.deepcopy(body)
+    mutate(bad)
+    res = apply_pull_page(env.factory, state, bad)
+    assert (res.kind, res.reason) == (REFUSED, reason), res
+    assert _local(env) == before
+
+
+@pytest.mark.parametrize("change,kind,reason", [
+    ({"main_epoch": "9-ff"}, BLOCKED, "epoch_mismatch"),
+    ({"protocol_version": 2}, REFUSED, "answer_not_understood"),
+    ({"last_main_seq": "x"}, REFUSED, "answer_not_understood"),
+    ({"last_main_seq": -1}, REFUSED, "answer_not_understood"),
+    ({"rows": "no"}, REFUSED, "answer_not_understood"),
+])
+def test_an_answer_that_is_not_for_this_device_changes_nothing(wired, change, kind, reason):
+    env = wired
+    state, body, before = _main_edits(env)
+    state.last_main_seq = 0
+    bad = {**copy.deepcopy(body), **change}
+    res = apply_pull_page(env.factory, state, bad)
+    assert (res.kind, res.reason) == (kind, reason)
+    assert _local(env) == before and state.last_main_seq == 0
+    assert apply_pull_page(env.factory, state, None).kind == REFUSED
+
+
+def test_pull_once_pages_through_with_a_small_limit_and_a_second_pull_finds_nothing(wired):
+    env = wired
+    state, body, before = _main_edits(env)
+    state.main_epoch = body["main_epoch"]
+    res = pull_once(real, env.factory, state, limit=1)
+    assert res.kind == APPLIED and res.pages >= 2 and res.rows_applied >= 2
+    assert _local(env) == ("Zed", "Kenyan") and state.last_main_seq >= body["last_main_seq"]
+    again = pull_once(real, env.factory, state, limit=1)
+    assert again.kind == APPLIED and again.rows_applied == 0 and again.pages == 1
+
+
+@pytest.mark.parametrize("status,answer,kind,reason", [
+    (401, {"detail": "unauthorized"}, UNAUTHORIZED, "unauthorized"),
+    (409, {"detail": "epoch_mismatch"}, BLOCKED, "epoch_mismatch"),
+    (409, {"detail": "x" * 200}, BLOCKED, "blocked"),
+    (500, {}, REFUSED, "not_acceptable"),
+])
+def test_pull_once_maps_main_answers(status, answer, kind, reason):
+    state = DeviceState("d", "finance", "t", main_epoch="1-ab", last_main_seq=7)
+    seen = {}
+
+    def transport(method, path, json_body=None, params=None, headers=None):
+        seen.update(params)
+        return status, answer
+    res = pull_once(transport, None, state)
+    assert (res.kind, res.reason) == (kind, reason) and state.last_main_seq == 7
+    assert seen == {"since": 7, "limit": 500, "device_epoch": "1-ab"}
+
+
+def test_pull_once_network_error_and_endless_has_more_stop():
+    state = DeviceState("d", "finance", "t")
+
+    def down(*a, **k):
+        raise ConnectionError("down")
+    assert pull_once(down, None, state).kind == NETWORK
+    forever = lambda *a, **k: (200, {"protocol_version": 1, "main_epoch": None, "rows": [], "last_main_seq": 0, "has_more": True})  # noqa: E731
+
+    class DB:
+        def __init__(self):
+            self.info = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def commit(self): pass
+        def rollback(self): pass
+    res = pull_once(forever, DB, state, max_pages=3)
+    assert (res.kind, res.reason, res.pages) == (REFUSED, "too_many_pages", 3)
+    no_epoch_param = {}
+
+    def spy(method, path, json_body=None, params=None, headers=None):
+        no_epoch_param.update(params)
+        return 401, {}
+    pull_once(spy, None, state)
+    assert "device_epoch" not in no_epoch_param
+
+
+def _row(body, field):
+    return next(r for r in body["rows"] if r["entity"] == "employees" and r["field"] == field)
+
+
+def test_a_value_of_the_wrong_type_refuses_the_page(wired):
+    env = wired
+    state, body, before = _main_edits(env)
+    bad = copy.deepcopy(body)
+    _row(bad, "full_name")["value"] = _encode("employees", env.emp_uid, "full_name", 5)
+    res = apply_pull_page(env.factory, state, bad)
+    assert res.kind == REFUSED and res.reason and _local(env) == before
+
+
+def test_a_department_change_arrives_as_a_uid_and_an_unknown_parent_refuses_the_page(wired):
+    from app.models import Department
+    env = wired
+    hdr = {"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}
+    real("GET", "/sync/pull", params={"since": _base(env), "limit": 1000}, headers=hdr)
+    base = _base(env)
+    with env.factory() as db:
+        other = Department(name="other-" + env.tag)
+        db.add(other)
+        db.flush()
+        other_uid, other_id = other.sync_uid, other.id
+        _emp(db, env).department_id = other_id
+        db.commit()
+    status, body = real("GET", "/sync/pull", params={"since": base, "limit": 1000}, headers=hdr)
+    assert any(r["uid"] == env.emp_uid and r["field"] == "department_uid" and r["value"] for r in body["rows"])
+    with env.factory() as db:
+        db.info[SUPPRESS_KEY] = True
+        db.execute(update(Employee).where(Employee.sync_uid == env.emp_uid).values(department_id=_dept_id(db, env.dept_uid)))
+        db.commit()
+        db.info.pop(SUPPRESS_KEY)
+    state = st(env.asst, last_main_seq=base)
+    state.role = "assistant_manager"
+    ghost = copy.deepcopy(body)
+    next(r for r in ghost["rows"] if r["field"] == "department_uid" and r["uid"] == env.emp_uid)["value"] = _encode(
+        "employees", env.emp_uid, "department_uid", "00000000-0000-4000-8000-0000000000aa")
+    res = apply_pull_page(env.factory, state, ghost)
+    assert (res.kind, res.reason) == (REFUSED, "parent_not_found")
+    with env.factory() as db:
+        assert _emp(db, env).department_id == _dept_id(db, env.dept_uid)
+    res = apply_pull_page(env.factory, state, body)
+    assert res.kind == APPLIED
+    with env.factory() as db:
+        assert _emp(db, env).department_id == other_id
+
+
+def _dept_id(db, uid):
+    from app.models import Department
+    return db.scalar(select(Department.id).where(Department.sync_uid == uid))
+
+
+def test_a_callers_unflushed_and_uncommitted_edits_are_untouched_by_a_page_applied_or_refused(wired):
+    env = wired
+    state, body, before = _main_edits(env)
+    with env.factory() as mine:
+        emp = _emp(mine, env)
+        emp.position = "Unflushed edit"                       # dirty, not flushed, in the CALLER's session
+        assert apply_pull_page(env.factory, state, body).kind == APPLIED
+        assert emp in mine.dirty and emp.position == "Unflushed edit"      # the caller's edit is still pending, uncommitted
+        with env.factory() as other:                          # what any other session reads: the page, not the edit
+            assert (_emp(other, env).full_name, _emp(other, env).position) == ("Zed", "clerk")
+    state2, body2, before2 = _main_edits(env, name="Yan", nationality="Peruvian")
+    bad = copy.deepcopy(body2)
+    bad["rows"].append({"entity": "employees", "uid": "00000000-0000-4000-8000-000000000003", "field": "full_name",
+                        "value": _encode("employees", "00000000-0000-4000-8000-000000000003", "full_name", "x")})
+    with env.factory() as mine:
+        emp = _emp(mine, env)
+        emp.position = "Kept in my session"
+        assert apply_pull_page(env.factory, state2, bad).kind == REFUSED
+        assert emp in mine.dirty and emp.position == "Kept in my session"  # a refused page does not roll the caller back
+
+
+def test_the_previous_suppress_flag_is_restored_not_dropped():
+    from sqlalchemy.orm import Session
+
+    class Factory:
+        def __call__(self):
+            s = Session()
+            s.info[SUPPRESS_KEY] = "caller-set"
+            self.session = s
+            return s
+    state = DeviceState("d", "finance", "t")
+    f = Factory()
+    res = apply_pull_page(f, state, {"protocol_version": 1, "main_epoch": None, "rows": [], "last_main_seq": 1})
+    assert res.kind == APPLIED and f.session.info[SUPPRESS_KEY] == "caller-set"
+
+
+def test_a_database_error_comes_back_as_a_reason_and_pull_once_does_not_raise(wired):
+    from app.models import Department
+    env = wired
+    state, body, before = _main_edits(env)
+    with env.factory() as db:
+        other = Employee(code="DUP" + env.tag, full_name="Dup", department_id=_emp(db, env).department_id, position="p",
+                         hire_date=_emp(db, env).hire_date, basic_salary=1, daily_hours=8)
+        db.add(other)
+        db.commit()
+    bad = copy.deepcopy(body)
+    bad["rows"].append({"entity": "employees", "uid": env.emp_uid, "field": "code",
+                        "value": _encode("employees", env.emp_uid, "code", "DUP" + env.tag)})
+    res = apply_pull_page(env.factory, state, bad)
+    assert (res.kind, res.reason) == (REFUSED, "database_rejected_a_value")
+    assert _local(env) == before and state.last_main_seq < body["last_main_seq"]
+    answer = lambda *a, **k: (200, bad)  # noqa: E731
+    out = pull_once(answer, env.factory, state)
+    assert (out.kind, out.reason) == (REFUSED, "database_rejected_a_value")

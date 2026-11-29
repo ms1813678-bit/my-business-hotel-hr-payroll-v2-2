@@ -82,14 +82,23 @@ def test_revoke_stamps_who_and_when_and_needs_an_aware_clock(db, slot, device):
         revoke_device(db, device_id=device + "nope", revoked_by="system_admin", now=T0)
 
 
-@pytest.mark.parametrize("revoke_first", [True, False], ids=["revoked_device", "active_device"])
-def test_an_existing_device_is_never_paired_again_and_the_role_never_changes(db, slot, device, revoke_first):
+def test_an_active_device_is_never_paired_again_and_the_role_never_changes(db, slot, device):
     shown = issue_slot(db, slot=slot, intended_role="finance", now=T0, lifetime_minutes=10)
     redeem(db, slot=slot, device_id=device, typed=shown, now=T0, max_failures=3)
-    if revoke_first:
-        revoke_device(db, device_id=device, revoked_by="system_admin", now=T0)
     again = issue_slot(db, slot=slot, intended_role="assistant_manager", now=T0, lifetime_minutes=10)
     with pytest.raises(SyncLogError):
         redeem(db, slot=slot, device_id=device, typed=again, now=T0, max_failures=3)
     state = db.get(SyncDeviceState, device)
-    assert state.role == "finance" and state.status == ("revoked" if revoke_first else "active")
+    assert state.role == "finance" and state.status == "active"
+
+
+@pytest.mark.parametrize("role", ["system_admin", "finance", "assistant_manager"])
+def test_an_active_device_of_any_role_is_refused_and_the_code_is_not_consumed(db, slot, device, role):
+    shown = issue_slot(db, slot=slot, intended_role=role, now=T0, lifetime_minutes=10)
+    redeem(db, slot=slot, device_id=device, typed=shown, now=T0, max_failures=3)
+    again = issue_slot(db, slot=slot, intended_role="finance", now=T0, lifetime_minutes=10)
+    with pytest.raises(SyncLogError):
+        with db.begin_nested():                     # the route rolls back on the error; a savepoint does the same here
+            redeem(db, slot=slot, device_id=device, typed=again, now=T0, max_failures=3, credential_hash="a" * 64)
+    other = "dev-" + uuid.uuid4().hex[:12]
+    assert redeem(db, slot=slot, device_id=other, typed=again, now=T0, max_failures=3)[0] == pairing.OK

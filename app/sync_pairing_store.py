@@ -23,7 +23,9 @@ any layer.
 """
 from __future__ import annotations
 
+import hmac
 import json
+import re
 from dataclasses import asdict
 from datetime import datetime, timezone
 
@@ -32,9 +34,26 @@ from app.models import SyncDeviceState, SyncPairingSlot
 from app.sync_change_log import SyncLogError
 
 
+PENDING = "pending"          # redeem() result: a re-pairing waits for the administrator
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _split(text):
+    """(record fields, pending dict or None). A pending re-pairing lives inside the slot's record JSON, so no migration."""
+    data = json.loads(text)
+    return data, data.pop("pending", None)
+
+
+def _dump(record, pending):
+    data = asdict(record)
+    if pending is not None:
+        data["pending"] = pending
+    return json.dumps(data, sort_keys=True)
+
+
 def _record_from_json(text):
     try:
-        data = json.loads(text)
+        data, _pending = _split(text)
         return pairing.PairingRecord(**data)
     except Exception:
         raise pairing.PairingError("stored pairing record is corrupt") from None
@@ -57,27 +76,132 @@ def issue_slot(db, *, slot, intended_role, now, lifetime_minutes, scrypt_n=2 ** 
     return shown
 
 
-def redeem(db, *, slot, device_id, typed, now, max_failures):
-    """Returns (result, device_id | None). Caller owns the transaction."""
+def redeem(db, *, slot, device_id, typed, now, max_failures, credential_hash=None):
+    """Returns (result, device_id | None). Caller owns the transaction.
+
+    A REVOKED device that redeems a correct code is not activated: the request is parked as pending (result PENDING,
+    no device row changes, no credential released) until the administrator approves it (Mo Q19). It needs the device's
+    own credential_hash (sha256 hex of a token the device made); without it the code is refused and not consumed.
+    A first pairing is unchanged: code only, main makes the token."""
     row = db.get(SyncPairingSlot, slot, with_for_update=True)
     if row is None:
         pairing.burn(typed)  # same scrypt cost as a real slot
         return pairing.WRONG, None
     record = _record_from_json(row.record_json)
+    old_pending = _split(row.record_json)[1]
     result, nxt = pairing.check_code(record, typed, now, max_failures=max_failures)
-    row.record_json = json.dumps(asdict(nxt), sort_keys=True)
+    # A wrong or late code from anyone who can reach the port must not wipe a parked request; only a correct code replaces it.
+    row.record_json = _dump(nxt, old_pending if result != pairing.OK else None)
     row.version += 1
     db.flush()
     if result != pairing.OK:
         return result, None
-    if db.get(SyncDeviceState, device_id) is not None:
-        # Proposal, not an owner decision: an existing device (active or revoked) is never re-paired and its role is
-        # never changed here. Raising rolls the caller's transaction back, so the code is NOT consumed.
-        raise SyncLogError("device is already paired; re-pairing needs an administrator rule")
+    existing = db.get(SyncDeviceState, device_id, with_for_update=True)
+    if existing is not None:
+        # Mo, 29 Nov (Q1, as relayed): the administrator picks the role at each re-pairing, when the code is issued
+        # (intended_role). Mo Q18/Q19: a fingerprint shown on both screens and an approve button, for re-pairing only.
+        # Writer defaults, not Mo decisions: only a REVOKED device can be re-paired (an active one is still refused, so
+        # the old credential is dead first). Raising rolls the caller's transaction back, so a refused code is NOT consumed.
+        if existing.status != "revoked":
+            raise SyncLogError("device is already paired and active; revoke it before re-pairing")
+        if not isinstance(credential_hash, str) or not _HEX64.match(credential_hash):
+            raise SyncLogError("a re-pairing needs the device's own credential hash")
+        pending = {"device_id": device_id, "fingerprint": pairing.fingerprint(slot, device_id, typed, credential_hash),
+                   "credential_hash": credential_hash, "requested_at": now.astimezone(timezone.utc).isoformat(),
+                   "expires_at": nxt.expires_at, "role": row.intended_role, "status": "pending"}
+        row.record_json = _dump(nxt, pending)
+        db.flush()
+        return PENDING, None
     db.add(SyncDeviceState(device_id=device_id, role=row.intended_role, status="active",
                            paired_at=now.astimezone(timezone.utc)))
     db.flush()
     return result, device_id
+
+
+def _pending_row(db, slot):
+    row = db.get(SyncPairingSlot, slot, with_for_update=True)
+    if row is None:
+        return None, None, None
+    data, pending = _split(row.record_json)
+    return row, pairing.PairingRecord(**data), pending
+
+
+def _alive(pending, now):
+    return pending is not None and pending.get("status") == "pending" and \
+        now.astimezone(timezone.utc) < datetime.strptime(pending["expires_at"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+
+
+def pending_repairs(db, *, now):
+    """What the administrator screen lists: parked re-pairings that are still waiting and not expired."""
+    out = []
+    for row in db.query(SyncPairingSlot).order_by(SyncPairingSlot.slot).all():
+        _data, pending = _split(row.record_json)
+        if _alive(pending, now):
+            out.append({"slot": row.slot, "device_id": pending["device_id"], "role": pending["role"],
+                        "fingerprint": pending["fingerprint"], "requested_at": pending["requested_at"],
+                        "expires_at": pending["expires_at"]})
+    return out
+
+
+def approve_repair(db, *, slot, now, device_id=None):
+    """Activates the parked re-pairing with the role picked at code issue and the device's own credential. The counters
+    are NOT reset (see above). Returns (device_id, old_role, new_role). Raises SyncLogError when nothing waits, the request
+    expired, or the device is no longer revoked. `device_id`, when given, must match the parked one."""
+    row, record, pending = _pending_row(db, slot)
+    if row is None or not _alive(pending, now) or (device_id is not None and pending["device_id"] != device_id):
+        raise SyncLogError("no re-pairing is waiting for approval")
+    state = db.get(SyncDeviceState, pending["device_id"], with_for_update=True)
+    if state is None or state.status != "revoked":
+        raise SyncLogError("the device is no longer revoked")
+    old_role = state.role
+    state.role = pending["role"]
+    state.status = "active"
+    state.paired_at = now.astimezone(timezone.utc)
+    # The counters are NOT reset. Main keeps this device's old change-log rows 1..N (unique per device and counter), so
+    # restarting at 0 would make every resend a duplicate and every new row a gap: the device would be stuck. The device
+    # keeps its chain and continues at N+1; the old pull position is kept too, so the device resyncs from main on its
+    # next pull. WRITER DEFAULT (not an owner decision; the sync design agent agrees, as relayed).
+    # Rule (a): this is for the SAME hardware and database. New hardware pairs under a NEW device id; a replacement with an
+    # empty log under the old id is refused for good. Keeping last_main_seq_acked can hide a conflict only if a replacement
+    # edits before its first pull, and a device cannot edit rows it does not hold.
+    # revoked_by / revoked_at are cleared: who revoked and when is kept only in the AuditLog row of the revoke.
+    state.revoked_at = None
+    state.revoked_by = None
+    state.credential_hash = pending["credential_hash"]
+    state.credential_issued_at = now.astimezone(timezone.utc)
+    row.record_json = _dump(record, {**pending, "status": "approved"})
+    row.version += 1
+    db.flush()
+    return pending["device_id"], old_role, pending["role"]
+
+
+def reject_repair(db, *, slot, now, device_id=None):
+    """The administrator says no. The code is already used up, nothing activates, and the device sees the generic refusal."""
+    row, record, pending = _pending_row(db, slot)
+    if row is None or not _alive(pending, now) or (device_id is not None and pending["device_id"] != device_id):
+        raise SyncLogError("no re-pairing is waiting for approval")
+    row.record_json = _dump(record, {**pending, "status": "rejected"})
+    row.version += 1
+    db.flush()
+    return pending["device_id"]
+
+
+def repair_status(db, *, slot, device_id, credential_hash, now):
+    """For the device that is waiting: 'pending', 'approved', or None (one answer for every other case, so the answer
+    says nothing about why). The device proves itself with the token whose hash it sent."""
+    row = db.get(SyncPairingSlot, slot)
+    if row is None or not isinstance(credential_hash, str):
+        return None
+    _data, pending = _split(row.record_json)
+    if pending is None or pending["device_id"] != device_id or \
+            not hmac.compare_digest(pending["credential_hash"], credential_hash):
+        return None
+    if pending["status"] == "approved":
+        state = db.get(SyncDeviceState, device_id)
+        ok = state is not None and state.status == "active" and state.credential_hash is not None and \
+            hmac.compare_digest(state.credential_hash, credential_hash)
+        return "approved" if ok else None
+    return "pending" if _alive(pending, now) else None
 
 
 def revoke_device(db, *, device_id, revoked_by, now):

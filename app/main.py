@@ -5322,7 +5322,8 @@ register_sync_routes(app, templates, enabled=settings.sync_enabled, role=setting
 # Stage 3: pairing endpoints and device credential (JSON only), same switch, main device only.
 from app.sync_pull_routes import register_sync_pull_routes, serves_devices
 from app.sync_pairing_routes import register_sync_pairing_routes
-register_sync_pairing_routes(app, enabled=serves_devices(settings), main_device_id=settings.sync_device_id)
+register_sync_pairing_routes(app, enabled=serves_devices(settings), main_device_id=settings.sync_device_id,
+                             templates=templates)
 # Stage 4a: pull endpoint (main to device), same switch, main device only.
 register_sync_pull_routes(app, enabled=serves_devices(settings), main_device_id=settings.sync_device_id)
 # Stage 4b: push endpoint (device to main), same switch, main device only.

@@ -989,3 +989,56 @@ def test_employee_hours_or_salary_invalid_end_to_end(env):
     ok = push(env, env.adm, [d2.row("set", "departments", env.dept_uid, "name",
                                     "dept-" + env.tag, "renamed-" + env.tag)])
     assert ok.json()["outcome"] == "applied", ok.text
+
+
+def test_push_after_re_pairing_through_the_approve_flow_continues_the_chain_and_pull_works(env):
+    """A device is revoked and re-paired (code, then the administrator's approval). Main keeps its old log rows 1..N, so the
+    counters must NOT be reset: the device continues at N+1 (a reset wedges it). The old token is dead; the device's own
+    new token works for push and pull only after approval."""
+    import hashlib
+    from app.db import engine
+    from app.models import AuditLog
+    from app.sync_device_auth import revoke_with_credential
+    from app.sync_pairing_routes import register_sync_pairing_routes
+    from app.sync_pairing_store import approve_repair, issue_slot
+    from app.sync_pull_routes import register_sync_pull_routes
+    own = "dev-own-" + env.tag
+    d = Dev(env.adm)
+    assert push(env, env.adm, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Anna")]).json()["outcome"] == "applied"
+    with env.factory() as db:
+        revoke_with_credential(db, device_id=env.adm, revoked_by="system_admin", now=T0)
+        db.commit()
+    row2 = d.row("set", "employees", env.emp_uid, "full_name", "Anna", "Anne")   # counter 2, built once
+    assert push(env, env.adm, [row2], device_last_synced_counter=1).status_code == 401   # revoked: old token is dead
+    slot = "rp-" + env.tag
+    with env.factory() as db:
+        code = issue_slot(db, slot=slot, intended_role="system_admin", now=datetime.now(timezone.utc), lifetime_minutes=10)
+        db.commit()
+    before = len(app.router.routes)
+    register_sync_pairing_routes(app, enabled=True, main_device_id="main-hook")
+    register_sync_pull_routes(app, enabled=True, main_device_id="main-hook")
+    try:
+        with TestClient(app) as c:
+            r = c.post("/sync/pairing/redeem", json={"slot": slot, "device_id": env.adm, "code": code,
+                                                     "token_hash": hashlib.sha256(own.encode()).hexdigest()})
+            assert r.status_code == 202 and "token" not in r.text
+            hdr = {"X-Sync-Device": env.adm, "Authorization": "Bearer " + own}
+            body = dict(protocol_version=1, device_epoch=None, device_last_synced_counter=1, rows=[row2])
+            assert c.post("/sync/push", json=body, headers=hdr).status_code == 401      # waiting: no credential yet
+            assert c.post("/sync/pairing/status", json={"slot": slot, "device_id": env.adm, "token": own}).status_code == 202
+            with env.factory() as db:
+                approve_repair(db, slot=slot, now=datetime.now(timezone.utc))
+                db.commit()
+            assert c.post("/sync/pairing/status", json={"slot": slot, "device_id": env.adm, "token": own}).status_code == 200
+            ans = c.post("/sync/push", json=body, headers=hdr)
+            with env.factory() as db:
+                base = db.scalar(select(func.max(SyncChangeLog.main_seq))) or 0
+            pulled = c.get(f"/sync/pull?since={base}", headers=hdr)
+    finally:
+        del app.router.routes[before:]
+    assert ans.status_code == 200 and ans.json()["outcome"] == "applied", ans.text   # N+1 continues, no gap
+    assert pulled.status_code == 200
+    with env.factory() as db:
+        assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == env.emp_uid)).one() == "Anne"
+        st = db.get(SyncDeviceState, env.adm)
+        assert (st.status, st.last_counter_received, st.revoked_by, st.revoked_at) == ("active", 2, None, None)

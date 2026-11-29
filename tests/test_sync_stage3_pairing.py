@@ -1,4 +1,5 @@
 """Sync stage 3: pairing endpoints and device credential. Off by default; JSON only; token stored as a hash."""
+import hashlib
 import re
 
 import pytest
@@ -53,7 +54,8 @@ def env(monkeypatch):
     app.dependency_overrides[get_db] = override_get_db
     monkeypatch.setattr("app.main.SessionLocal", factory)
     before = len(app.router.routes)
-    register_sync_pairing_routes(app, enabled=True, main_device_id="main")
+    from app.main import templates
+    register_sync_pairing_routes(app, enabled=True, main_device_id="main", templates=templates)
     try:
         yield factory
     finally:
@@ -298,3 +300,145 @@ def test_every_pairing_failure_runs_one_scrypt(env, monkeypatch):
             _redeem(dev, slot="s2", code="ABCD-EFGH")
         calls.clear(); _redeem(dev, slot="s2", code=code2)         # locked
         assert len(calls) == 1
+
+
+HASH = hashlib.sha256(b"dev-own-token").hexdigest()
+
+
+def _repair(dev, code, slot="s1", device="fin-pc", token_hash=HASH):
+    return dev.post("/sync/pairing/redeem", json={"slot": slot, "device_id": device, "code": code, "token_hash": token_hash})
+
+
+def _status(dev, token="dev-own-token", slot="s1", device="fin-pc"):
+    return dev.post("/sync/pairing/status", json={"slot": slot, "device_id": device, "token": token})
+
+
+def _revoked_pair(admin, dev, csrf):
+    old = _redeem(dev, code=_issue(admin, csrf)).json()["token"]
+    assert admin.post("/sync/devices/fin-pc/revoke", data={"csrf_token": csrf}).status_code == 200
+    return old
+
+
+def test_a_revoked_device_waits_for_the_administrator_and_only_the_approve_button_activates_it(env):
+    """Mo Q18/Q19: the correct code parks the request; no token; the admin sees the fingerprint and approves."""
+    from app import sync_pairing
+    from app.models import AuditLog
+    with TestClient(app) as admin, TestClient(app) as dev:
+        csrf = _login(admin, "s3-admin")
+        old = _revoked_pair(admin, dev, csrf)
+        code = _issue(admin, csrf, role="assistant_manager")
+        r = _repair(dev, code)
+        assert r.status_code == 202 and r.json() == {"status": "pending", "slot": "s1"} and "token" not in r.text
+        assert dev.get("/sync/device/ping", headers=_auth("fin-pc", "dev-own-token")).status_code == 401
+        assert dev.get("/sync/device/ping", headers=_auth("fin-pc", old)).status_code == 401
+        assert _status(dev).status_code == 202
+        page = admin.get("/sync/pairing/pending")
+        fp = sync_pairing.fingerprint("s1", "fin-pc", code, hashlib.sha256(b"dev-own-token").hexdigest())
+        assert page.status_code == 200 and fp in page.text and "fin-pc" in page.text
+        assert "مدير النظام" not in page.text.split("fin-pc")[1][:200]
+        assert "مساعد المدير" in page.text                                   # the role picked, in the app's own label
+        assert admin.post("/sync/pairing/s1/approve", data={}).status_code in (400, 403)   # CSRF needed
+        assert _status(dev).status_code == 202
+        ok = admin.post("/sync/pairing/s1/approve", data={"csrf_token": csrf}, follow_redirects=False)
+        assert ok.status_code == 303 and ok.headers["location"] == "/sync/pairing/pending"
+        done = _status(dev)
+        assert done.status_code == 200 and done.json()["role"] == "assistant_manager" and "token" not in done.text
+        ping = dev.get("/sync/device/ping", headers=_auth("fin-pc", "dev-own-token"))
+        assert ping.status_code == 200 and ping.json()["role"] == "assistant_manager"
+        assert dev.get("/sync/device/ping", headers=_auth("fin-pc", old)).status_code == 401
+        assert admin.post("/sync/pairing/s1/approve", data={"csrf_token": csrf}).status_code == 404   # once only
+        assert fp not in admin.get("/sync/pairing/pending").text
+        with env() as db:
+            rows = db.scalars(select(AuditLog).where(AuditLog.entity_type == "sync_device").order_by(AuditLog.id)).all()
+            tail = [(r.actor, r.action, r.new_value) for r in rows][-3:]
+            assert tail == [("device:fin-pc", "sync_device_repair_requested", None),
+                            ("s3-admin", "sync_device_repair_approved", "assistant_manager"),
+                            ("device:fin-pc", "sync_device_repaired", "finance>assistant_manager")]
+            blob = " ".join(str(v) for r in rows for v in (r.old_value, r.new_value, r.reason, r.actor))
+            assert old not in blob and "dev-own-token" not in blob and HASH not in blob and code not in blob and fp not in blob
+
+
+def test_a_rejected_re_pairing_activates_nothing_and_the_device_gets_the_generic_refusal(env):
+    from app.models import AuditLog
+    with TestClient(app) as admin, TestClient(app) as dev:
+        csrf = _login(admin, "s3-admin")
+        _revoked_pair(admin, dev, csrf)
+        code = _issue(admin, csrf, role="assistant_manager")
+        assert _repair(dev, code).status_code == 202
+        assert admin.post("/sync/pairing/s1/reject", data={}).status_code in (400, 403)
+        r = admin.post("/sync/pairing/s1/reject", data={"csrf_token": csrf}, follow_redirects=False)
+        assert r.status_code == 303
+        refused = _status(dev)
+        assert refused.status_code == 403 and refused.json() == {"detail": "pairing failed"}
+        assert dev.get("/sync/device/ping", headers=_auth("fin-pc", "dev-own-token")).status_code == 401
+        assert _repair(dev, code).status_code == 403                                  # the code is burnt
+        assert admin.post("/sync/pairing/s1/approve", data={"csrf_token": csrf}).status_code == 404
+        assert admin.post("/sync/pairing/s1/reject", data={"csrf_token": csrf}).status_code == 404
+        with env() as db:
+            last = db.scalars(select(AuditLog).where(AuditLog.entity_type == "sync_device").order_by(AuditLog.id.desc())).first()
+            assert (last.actor, last.action, last.entity_id) == ("s3-admin", "sync_device_repair_rejected", "fin-pc")
+
+
+def test_approve_reject_and_the_page_are_for_the_system_admin_only_and_odd_slots_are_404(env):
+    with TestClient(app) as admin, TestClient(app) as dev, TestClient(app) as fin, TestClient(app) as anon:
+        csrf = _login(admin, "s3-admin")
+        _revoked_pair(admin, dev, csrf)
+        _repair(dev, _issue(admin, csrf))
+        fcsrf = _login(fin, "s3-finance")
+        for client, token in ((fin, fcsrf), (anon, "x")):
+            for path in ("/sync/pairing/s1/approve", "/sync/pairing/s1/reject"):
+                assert client.post(path, data={"csrf_token": token}, follow_redirects=False).status_code in (303, 401, 403)
+            assert client.get("/sync/pairing/pending", follow_redirects=False).status_code in (303, 401, 403)
+        assert _status(dev).status_code == 202                                           # still waiting
+        for slot in ("nope", "bad slot", "a" * 70):
+            assert admin.post(f"/sync/pairing/{slot}/approve", data={"csrf_token": csrf}).status_code in (404, 422)
+
+
+def test_a_re_pairing_request_without_the_devices_own_hash_or_for_an_active_device_gets_the_generic_403(env):
+    with TestClient(app) as admin, TestClient(app) as dev:
+        csrf = _login(admin, "s3-admin")
+        _redeem(dev, code=_issue(admin, csrf))
+        code = _issue(admin, csrf)
+        assert _repair(dev, code).status_code == 403                 # still active: revoke first
+        admin.post("/sync/devices/fin-pc/revoke", data={"csrf_token": csrf})
+        for bad in (None, "", "x" * 64, "A" * 64):
+            assert _repair(dev, code, token_hash=bad).status_code == 403
+        assert _repair(dev, code).status_code == 202                 # the code was not used up by the refusals
+
+
+def test_the_status_poll_gives_one_generic_answer_for_every_failure(env):
+    with TestClient(app) as admin, TestClient(app) as dev:
+        csrf = _login(admin, "s3-admin")
+        _revoked_pair(admin, dev, csrf)
+        _repair(dev, _issue(admin, csrf))
+        generic = {"detail": "pairing failed"}
+        for kw in (dict(token="wrong"), dict(device="other-pc"), dict(slot="s9"), dict(slot="bad slot")):
+            r = _status(dev, **kw)
+            assert r.status_code == 403 and r.json() == generic
+        assert dev.post("/sync/pairing/status", content=b"not json").json() == generic
+        assert dev.post("/sync/pairing/status", json={"slot": "s1"}).json() == generic
+        assert _status(dev, token="t" * 201).json() == generic
+
+
+@pytest.mark.parametrize("action", ["sync_device_repaired", "sync_device_repair_requested", "sync_device_repair_approved",
+                                    "sync_device_repair_rejected"])
+def test_re_pairing_audit_actions_have_a_label_in_all_three_languages(action):
+    from app.audit_display import ACTION_LABELS
+    from app.i18n import translate_text
+    label = ACTION_LABELS.get(action, action)
+    assert label != action
+    assert translate_text(label, "en") != label and translate_text(label, "zh") != label
+    assert not any("a" <= ch.lower() <= "z" for ch in translate_text(label, "zh"))   # Chinese stays pure
+    assert not any("\u0600" <= ch <= "\u06ff" for ch in translate_text(label, "en"))  # English stays pure
+
+
+def test_the_approval_page_is_pure_in_english_and_chinese():
+    import re as _re
+    from app.i18n import translate_html
+    html = open("app/templates/sync_repair_pending.html", encoding="utf-8").read()
+    html = html.replace("{% extends 'base.html' %}", "").replace("{% block content %}", "")
+    html = _re.sub(r"\{%.*?%\}|\{\{.*?\}\}", "", html, flags=_re.S)
+    for lang, forbidden in (("en", _re.compile("[\u0600-\u06ff]")), ("zh", _re.compile("[A-Za-z]{3,}|[\u0600-\u06ff]"))):
+        text = _re.sub(r"<[^>]+>", " ", translate_html(html, lang))
+        text = _re.sub(r"\s+", " ", text)
+        assert not forbidden.search(text), (lang, text)

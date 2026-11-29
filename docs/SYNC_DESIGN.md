@@ -142,7 +142,7 @@ Writer defaults, not Mo decisions. JSON only, no screen. Routes exist only when 
 - `POST /sync/pairing/redeem` (new device): slot, device id and code give a random token, shown once. Only its sha256 is stored. Every failure returns the same 403.
 - `GET /sync/device/ping` (device token): proves the credential. No data. Stage 4 routes will use the same check.
 - `POST /sync/devices/{id}/revoke` (administrator, CSRF): sets the device revoked and clears its credential.
-- No token expiry: revoking is the kill switch. A device paired before 0088 has no credential and is refused until paired again (re-pairing is still an open rule).
+- No token expiry: revoking is the kill switch. A device paired before 0088 has no credential and is refused until paired again (see Re-pairing below).
 - Every wrong, used, locked, expired, malformed or missing-slot redeem runs the same scrypt cost and returns the same 403, a malformed body included.
 - Issue, a successful redeem and the first revoke each write one audit row (no code, no token). Revoking twice is allowed and keeps the first `revoked_by` and `revoked_at`.
 - The id `main` is reserved for the main device's own journal and cannot be paired.
@@ -239,3 +239,32 @@ Design (writer default until reviewed):
 - A device value that collides with a UNIQUE field of ANOTHER record (national_id, fingerprint_id, code) no longer rolls the session back. Each op writes inside a SAVEPOINT; a collision (SQLSTATE 23505 only) becomes a recorded `unique_collision` conflict, imported unstamped like a moved row, and the rest of the session applies. Any other database error still refuses the whole session.
 - Forgiving variant for creates: when a create's insert becomes a `unique_collision` conflict, LATER rows for the same new record in the same session are consumed as `unique_collision` conflicts too (the record does not exist for this session), so the chain continues. The operator re-enters the record as a NEW row (new uid) in a later session. Reviewer 2 weighed the strict variant (refuse the follow-ups) as a re-send wedge and chose this one.
 - When the colliding op is a create's INSERT, the record's EARLIER rows of the same session (create marker and the sets accumulated into the pending record) are consumed unstamped as `unique_collision` conflicts too: they wrote nothing, and a stamped set-row for a record main never inserted would stop another device's pull page (reviewer 2 on delta v2).
+
+## Re-pairing a device (writer default, not an owner decision except where marked)
+
+- The administrator picks the role again when issuing the code (Mo, Q1, as relayed).
+- Only a revoked device can be re-paired. The old credential is dead first. The device keeps its id, its counter and its pull
+  position: main still holds its change-log rows 1..N, so resetting the counter would make the device unable to push.
+- Rule (a): re-pairing is for the same hardware and the same database. New hardware pairs under a NEW device id and the old id is
+  revoked. A replacement PC with an empty log that reuses the old id is refused for good (it would restart at counter 1). Whether
+  a same-id replacement is ever needed is a question for Mo (Q5, open).
+- Keeping the pull position can hide a conflict only if a replacement edits before its first pull. A device cannot edit a row it
+  does not hold, so this has no effect in practice.
+- Who revoked and when is kept only in the AuditLog row of the revoke; the device row clears revoked_by and revoked_at.
+
+### Approval of a re-pairing (Mo Q18, Q19, as relayed; the mechanics are writer defaults)
+
+- First pairing is unchanged: code only, no button. Only a re-pairing of a revoked device needs the administrator to press approve.
+- The device sends a hash of its own token with the code. On a correct code main parks a pending request (inside the slot's
+  `record_json`, no migration) and answers 202 with no token. Nothing about the device changes while it waits.
+- Fingerprint: 8 digits shown as XXXX XXXX, SHA-256 of `sync-pairing-fp` + slot + device id + normalised code + the hash of the token the new device made (reviewer 1: a code holder cannot show the admin the same digits with another credential), read as an unsigned
+  big-endian number mod 10^8. The new device prints it (`pair`, exit code 3, state in `<state file>.pending`) and the main admin
+  page `/sync/pairing/pending` shows it. The administrator compares them and presses approve or reject (admin session and CSRF).
+  Plain concatenation is as specified and is ambiguous in theory; the slot and device id formats make a collision impractical.
+- Approve activates the device with the role the administrator chose at issue and keeps `last_counter_received` and
+  `last_main_seq_acked`. Reject burns the code (the generic 403 after) and activates nothing. No action: the request dies at the
+  normal 10 minute expiry. A wrong code is unchanged (5 failures lock) and does not wipe a parked request. A new code replaces one.
+- The device polls with `pair --finish` (POST `/sync/pairing/status`, its own token): 202 waiting, 200 approved, one generic 403
+  for everything else (rejected, expired, unknown). On approval the device keeps its own counters.
+- Audit rows: `sync_device_repair_requested` (device), `sync_device_repair_approved` and `sync_device_repair_rejected` (the
+  administrator), `sync_device_repaired` (device, "old>new" role). Arabic labels first, EN and ZH in app/i18n.py.

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -144,3 +145,23 @@ def check_code(record, typed, now, *, max_failures):
 def burn(typed, scrypt_n=2 ** 14):
     """Run the same scrypt cost for a slot that does not exist, so a missing slot takes as long as a real one."""
     _hash(normalize(typed) if isinstance(typed, str) and len(typed) <= 40 else "", "00" * 16, _check_n(scrypt_n))
+
+
+def fingerprint(slot, device_id, code, credential_hash):
+    """8-digit confirmation number shown on the new device AND on the main administrator screen (re-pairing, Mo Q18).
+
+    SHA-256 of 'sync-pairing-fp' + slot + device_id + normalized code + credential_hash (the hash of the token the new device
+    made, Mo's design delta plus reviewer 1: a code holder cannot show the same digits with another credential), read as an unsigned big-endian integer, mod 1e8,
+    zero-padded, shown as 'XXXX XXXX'. Writer default: the code is normalized (dashes and case ignored) so both sides
+    agree however it was typed. Plain concatenation, as specified; the slot and device id patterns cannot contain the
+    code's characters at a position that makes two different triples collide in practice, and the 40-bit code is not known
+    to anyone but the two parties."""
+    for value in (slot, device_id):
+        if not isinstance(value, str) or not value:
+            raise PairingError("slot and device_id must be non-empty text")
+    if not isinstance(credential_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", credential_hash):
+        raise PairingError("credential_hash must be 64 lowercase hex characters")
+    digest = hashlib.sha256(("sync-pairing-fp" + slot + device_id + normalize(code) + credential_hash).encode("utf-8")).digest()
+    number = int.from_bytes(digest, "big") % 10 ** 8
+    text = "%08d" % number
+    return text[:4] + " " + text[4:]
