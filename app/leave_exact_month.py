@@ -42,3 +42,31 @@ def calculate_exact_month(*,tier,days_in_month,employed_days,unpaid_days,sick_da
     deductible=(unpaid_days if annual_deduct_unpaid else 0)+(sick_days if annual_deduct_sick else 0)
     return ExactMonthEarned(Fraction(tier*(employed_days-deductible),12*days_in_month),
         Fraction(employed_days-unpaid_days-sick_days,7),Fraction(holiday_days))
+
+
+def calculate_exact_month_segments(*,segments,days_in_month,holiday_days,weekly_employed,weekly_unpaid,weekly_sick,
+                                   annual_deduct_unpaid,annual_deduct_sick):
+    """Same month, but the annual tier may change on a day inside it (day-exact tier switch).
+
+    segments: iterable of (tier, employed_days, unpaid_days, sick_days) for disjoint day runs of the one month.
+    Every term keeps the fixed shape tier*(employed-deductible)/(12*days_in_month), so the exact-reconstruction
+    denominator of the projection check still holds. One segment equals calculate_exact_month."""
+    if type(days_in_month) is not int or days_in_month not in (28,29,30,31):
+        raise ValueError('Explicit calendar month length required.')
+    if type(annual_deduct_unpaid) is not bool or type(annual_deduct_sick) is not bool:
+        raise ValueError('Explicit deduction policy required.')
+    annual=Fraction(0)
+    total=0
+    for tier,employed,unpaid,sick in segments:
+        if type(tier) is not int or tier not in (15,21,30):
+            raise ValueError('Resolved annual tier required.')
+        for n in (employed,unpaid,sick):
+            if type(n) is not int or not 0<=n<=days_in_month:
+                raise ValueError('Bounded whole-day evidence required.')
+        if unpaid+sick>employed:
+            raise ValueError('Month evidence coverage conflicts.')
+        total+=employed
+        annual+=Fraction(tier*(employed-(unpaid if annual_deduct_unpaid else 0)-(sick if annual_deduct_sick else 0)),12*days_in_month)
+    if total>days_in_month or type(holiday_days) is not int or not 0<=holiday_days<=total:
+        raise ValueError('Month evidence coverage conflicts.')
+    return ExactMonthEarned(annual,Fraction(weekly_employed-weekly_unpaid-weekly_sick,7),Fraction(holiday_days))

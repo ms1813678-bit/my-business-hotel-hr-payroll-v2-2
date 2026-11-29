@@ -111,3 +111,17 @@ def test_midmonth_opening_clips_accrual_not_calendar_denominator(projection_cont
     assert row.window_start == date(2026, 1, 1)
     assert result.opening_effective_start == date(2026, 1, 17)
     assert row.annual.carry == Decimal(-1)
+
+
+def test_projection_digest_binds_the_day_segments_only_when_a_month_really_splits(projection_context):
+    facts, policy, opening, tiers = projection_context
+    key = next(iter(tiers))
+    def digest(segments):
+        return project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers,
+            tier_segments=segments).source_digest
+    plain = digest(None)
+    whole = digest({key: ((15, 1, 31),)})
+    split_a = digest({key: ((15, 1, 14), (21, 15, 31))})
+    split_b = digest({key: ((15, 1, 15), (21, 16, 31))})
+    assert plain == whole
+    assert len({plain, split_a, split_b}) == 3
