@@ -165,11 +165,11 @@ class ReportSelection:
     employee_id: int | None = None
     employee_status: str = "active"
     compare_like_for_like: bool = True
-    # Monthly-PDF only (owner decision 2026-11-23): payroll and attendance
+    # Monthly-PDF only (writer default / not verified, older note dated 2026-11-23): payroll and attendance
     # sections show approved data only, so summary, details and charts agree.
     # Custom reports keep the default False and are unchanged.
     approved_only: bool = False
-    # Monthly-PDF only (owner decision 2026-11-23): a leave spanning months
+    # Monthly-PDF only (writer default / not verified, older note dated 2026-11-23): a leave spanning months
     # shows each month's own calendar days in that month, and charged days
     # count once in the month the leave starts. Custom reports keep the
     # default False and are unchanged.
@@ -1711,7 +1711,7 @@ def _monthly_leave_aggregate(db: Session, start: date, end: date, *, all_statuse
              **({"status": record.status} if all_statuses else {})},
         )
         bucket["count"] += 1
-        # Owner decision 2026-11-23: a leave spanning months shows each month's
+        # Writer default / not verified (older note dated 2026-11-23): a leave spanning months shows each month's
         # own calendar days in that month's report; the admin-entered charged
         # days count once, in the month the leave starts. Report-only.
         overlap_days = (min(record.end_date, end) - max(record.start_date, start)).days + 1
@@ -2037,7 +2037,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             report_type = MONTHLY_OPTION_TYPE[option]
             story.append(Paragraph(cell_(L(MONTHLY_OPTION_LABELS[option])), section_style))
             if report_type in (REPORT_TYPE_PAYROLL, REPORT_TYPE_ATTENDANCE):
-                # Owner decision 2026-11-23: payroll and attendance sections of
+                # Writer default / not verified (older note dated 2026-11-23): payroll and attendance sections of
                 # the monthly report show approved data only; the note keeps
                 # the signed document self-explanatory.
                 story.append(Paragraph(cell_(L("يعرض المعتمد فقط")), meta_style))

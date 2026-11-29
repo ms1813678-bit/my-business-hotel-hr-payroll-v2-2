@@ -186,7 +186,7 @@ Writer defaults, not Mo decisions. JSON only, no screen. Main device only, `SYNC
 
 ## Stage 4c: employee create from an assistant device (writer default, migration 0089)
 
-Source of the rules: Mo's decisions Q1 and Q5 as relayed by the parent agent (27 Nov). The choices below marked "writer default" are not Mo's.
+Source of the rules: Mo's decisions Q1 and Q5 as relayed by the parent agent (27 Nov); the originals are now verified: Mo answered all six questions on 27 Nov between 4:47 and 4:49 AM, each reply linked to its question. The choices below marked "writer default" are not Mo's.
 
 - Only an assistant device may create an employee. Admin and finance devices still get `employee_create_not_supported_yet`.
 - Fields the assistant sends: code, full_name, department_uid, nationality, hire_date, status. Status may only be `incomplete`, only on its own new record. Other value: 422 `employee_status_not_editable_from_device`. Any other field is hidden (`returned`), and salary stays refused.
@@ -200,7 +200,7 @@ Source of the rules: Mo's decisions Q1 and Q5 as relayed by the parent agent (27
 - Not built: no route, screen or banner. A mockup to Mo comes first. Until then nobody can complete an employee except through that function.
 - The employee edit screen never sets status, and rehire needs an archived employee, so nothing turns incomplete into active by hand.
 - Visibility (v3, writer default): an incomplete employee is left out of the attendance alias list, attendance import issue pages, the leave, staff action and request pickers and summaries, the reports page filter list, and the assistant (name and code lookup, employee counts). It stays visible in the employee list (status filter) so the administrator can find it. Payroll: `create_payroll_run` selects EmployeeServicePeriod rows and an incomplete employee has none until completion, so payroll cannot include it. Other code that lists every employee (for example attendance_workflow and leave previews) was not changed; those also work from service periods and were not individually proven.
-- Source of rules 7 and 8: this note records them as Mo's answers of 27 Nov; the originals were not seen when 4c was written, the parent agent relayed them as Q1 and Q5. The notebook and Mo's own messages win.
+- Source of rules 7 and 8: this note records them as Mo's answers of 27 Nov; the originals were not seen when 4c was written; they are now verified in Mo's own messages (27 Nov, 4:47 to 4:49 AM, replies linked to the questions). The notebook and Mo's own messages win.
 
 ## Stage 4d: a device refused after a restore loses its queued edits (Q2, decided 29 Nov 2026, 12:28:20 AM)
 

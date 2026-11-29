@@ -1,7 +1,7 @@
 """Unwired day-only termination evidence. No settlement/deduction or posting.
 
-The six-month classification is computed, not chosen. Owner rule as relayed by
-main): service is measured from the hire date to the last work day with BOTH the first and the
+The six-month classification is computed, not chosen. Owner decision (Mo, 29 Nov 00:13:08 and 00:13:22, verified in his messages; the under-six-months
+deduction rule is his 00:09:35 message): service is measured from the hire date to the last work day with BOTH the first and the
 last day counted, for all employees. The calendar rule (hire date plus six calendar months, the
 day clamped to the target month's last day) is a writer default. With both ends counted, service
 is complete six months on the day BEFORE that boundary date, so a last work day on or after
@@ -48,7 +48,7 @@ def six_months_completed_on(hire_date, last_day):
 def is_under_six_months(hire_date, last_day):
     """True when hire day..last day inclusive is shorter than six months. None when unknowable.
 
-    Owner rule as relayed by main (not authenticated here): inclusive of both days, all employees. Active employees use the
+    Owner decision (Mo, 29 Nov 00:13:08, verified): inclusive of both days, all employees. Active employees use the
     same function with the day being evaluated as last_day.
     """
     done = six_months_completed_on(hire_date, last_day)

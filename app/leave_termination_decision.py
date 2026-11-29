@@ -25,7 +25,7 @@ dues today.
 Before six months (Mo, 29 Nov 00:13, relayed by main; counted hire day and last day both, all
 employees): the leave entitlement is CANCELLED, so the cap is zero and no positive decided days
 are possible, and the annual leave already taken (register A days from hire to the last work day)
-is DEDUCTED from clearance dues. Owner decision (29 Nov, relayed by main, confirmed): only basic
+is DEDUCTED from clearance dues. Owner decision (Mo, 29 Nov 00:37:38 and 00:39:02, verified in his messages): only basic
 salary enters ALL dues calculations and ALL deductions; bonuses of any type are excluded. The
 deduction is valued as taken days x basic salary / 30 on the chosen payroll item
 (calculate_leave_cash, which takes the basic salary only). The deduction amount appears in the evidence screen and the audit row only; the
@@ -241,7 +241,7 @@ def information_amount(days, item):
 
 def deduction_amount(info, item):
     """Information only. None unless a short-service leaver, known taken days above zero and a
-    chosen payroll basis. Owner decision (29 Nov, relayed by main): basic salary only, no bonus
+    chosen payroll basis. Owner decision (Mo, 29 Nov 00:37:38 and 00:39:02, verified): basic salary only, no bonus
     of any type enters dues or deductions."""
     days = info['deduction_days']
     if item is None or days is None or days <= 0:
