@@ -1,9 +1,10 @@
-"""Lane F item 7: print layout skeleton and logo slot (placeholder only).
+"""Lane F item 7: print layout skeleton and logo slot.
 
-The real print logo and final printing stay held. These tests pin that the slot
-exists, is EMPTY by default (no image, no real logo file referenced), is
-hidden on screen and shown in print CSS, stays language-pure in ar/en/zh, and
-renders an image only when a logo URL is configured. Synthetic G8F data only.
+The slot shows the transparent logo drawing only, no white box (owner's own
+message of 29 Nov 2026 22:30, relayed by the coordinator; this docstring records
+the source and is not itself authority). The empty placeholder still works when
+the URL is None. Hidden on screen, shown in print CSS, language-pure in
+ar/en/zh. Synthetic G8F data only.
 """
 import re
 from datetime import date
@@ -64,13 +65,47 @@ def _header(html):
     return match.group(0)
 
 
-def test_logo_url_is_unset_by_default():
-    assert print_layout.PRINT_LOGO_URL is None
-    assert print_layout.print_logo_url() is None
+LOGO_URL = "/static/hotel-logo-transparent.png"
+LOGO_FILE = ROOT / "app" / "static" / "hotel-logo-transparent.png"
+
+
+def test_default_logo_is_the_transparent_drawing():
+    assert print_layout.PRINT_LOGO_URL == LOGO_URL
+    assert print_layout.print_logo_url() == LOGO_URL
+    assert LOGO_FILE.is_file()
+
+
+def test_logo_file_has_a_transparent_background_and_no_white_edge():
+    from PIL import Image
+
+    image = Image.open(LOGO_FILE).convert("RGBA")
+    width, height = image.size
+    pixels = image.load()
+    assert [pixels[x, y][3] for x, y in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1))] == [0, 0, 0, 0]
+    ring = [pixels[x, y][3] for x in range(width) for y in range(height) if x < 4 or y < 4 or x >= width - 4 or y >= height - 4]
+    assert max(ring) == 0, "the border must be fully transparent"
+    visible_white = sum(1 for x in range(width) for y in range(height) if pixels[x, y][3] > 10 and min(pixels[x, y][:3]) > 225)
+    assert visible_white == 0, "no white box or white halo around the drawing"
+    assert sum(1 for x in range(width) for y in range(height) if pixels[x, y][3] == 0) > 0.2 * width * height
+
+
+def test_edge_logo_with_white_background_is_not_used_for_print():
+    assert "print-approved" not in print_layout.print_logo_url()
 
 
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])
-def test_report_page_has_header_with_empty_placeholder_slot(factory, language):
+def test_report_page_header_shows_the_transparent_logo(factory, language):
+    response = _view(language)
+    assert response.status_code == 200
+    header = _header(response.text)
+    assert f'<img src="{LOGO_URL}" alt="">' in header
+    assert "is-placeholder" not in header
+    assert "print-approved" not in header
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_slot_is_an_empty_placeholder_when_url_is_none(factory, monkeypatch, language):
+    monkeypatch.setattr(print_layout, "PRINT_LOGO_URL", None)
     response = _view(language)
     assert response.status_code == 200
     header = _header(response.text)
@@ -96,7 +131,7 @@ def test_header_title_is_language_pure(factory, language):
         assert chinese and not arabic
 
 
-def test_slot_renders_image_only_when_url_is_configured(factory, monkeypatch):
+def test_slot_renders_whatever_url_is_configured(factory, monkeypatch):
     monkeypatch.setattr(print_layout, "PRINT_LOGO_URL", "/static/test-placeholder-logo.png")
     header = _header(_view("ar").text)
     assert '<img src="/static/test-placeholder-logo.png" alt="">' in header

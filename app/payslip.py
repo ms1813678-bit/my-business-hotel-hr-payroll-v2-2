@@ -63,7 +63,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     available_width = A4[0] - document.leftMargin - document.rightMargin
 
     period = f"{run.period_start.strftime('%d/%m/%Y')} {L('إلى')} {run.period_end.strftime('%d/%m/%Y')}"
-    story = [
+    from app.print_layout import pdf_logo
+
+    story = pdf_logo("CENTER") + [
         Paragraph(cell_(L("قسيمة مرتب")), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {period} · {L('تاريخ الصرف:')} {run.pay_date.strftime('%d/%m/%Y')}"), meta_style),
         Spacer(1, 3 * mm),

@@ -1142,6 +1142,10 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         max_length = max((len(str(cell.value or "")) for cell in column_cells), default=10)
         sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = min(max(max_length + 4, 12), 36)
 
+    # Row positions stay as they were (consumers read the header from row 4); see XLSX_LOGO_MODE.
+    from app.print_layout import place_xlsx_logo
+    place_xlsx_logo(sheet, title_row_logo=True)
+
     summary_sheet = workbook.create_sheet(L("الملخص"))
     summary_sheet.sheet_view.rightToLeft = rtl
     summary_sheet.append([L("البند"), L("القيمة")])
@@ -1323,7 +1327,9 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         title=f"{L(result.title)} {L(result.period_label)}",
         author="M.Y. Business Hotel HR System",
     )
-    story = [
+    from app.print_layout import pdf_logo
+
+    story = pdf_logo() + [
         Paragraph(cell_(f"{L(result.title)} — {L(result.period_label)}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
         Spacer(1, 3 * mm),
@@ -1912,7 +1918,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
         author="M.Y. Business Hotel HR System",
     )
     available_width = page_size[0] - document.leftMargin - document.rightMargin
-    story = [
+    from app.print_layout import pdf_logo
+
+    story = pdf_logo() + [
         Paragraph(cell_(f"{L('التقرير الشهري')} — {month_label_text}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {month_start.strftime('%d/%m/%Y')} {L('إلى')} {month_end.strftime('%d/%m/%Y')}"), meta_style),
         Paragraph(cell_(f"{L('الأقسام المختارة:')} " + list_sep(language).join(L(MONTHLY_OPTION_LABELS[o]) for o in sorted(options) if o in MONTHLY_OPTION_LABELS)), meta_style),

@@ -258,7 +258,7 @@ def build_department_workbook(*, department: str, month_start: date,
         ws.sheet_properties.outlinePr.summaryRight = False
         ws.protection.sheet = True;ws.protection.selectLockedCells = False;ws.protection.selectUnlockedCells = False
         if approved_print_logo is not None:
-            image = Image(approved_print_logo);image.width = 54;image.height = 54
+            image = Image(approved_print_logo);ratio = image.width / image.height;image.height = 54;image.width = round(54 * ratio)
             ws.add_image(image, 'B1')
         ws.column_dimensions['A'].width = 13;ws.column_dimensions['B'].width = 28
     _text(balances.cell(4, 1), '١ الأرصدة، للقراءة فقط. المستخدم والمتاح يتحدثان من التسجيل اليومي.')

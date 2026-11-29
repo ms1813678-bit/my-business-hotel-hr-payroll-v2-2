@@ -171,6 +171,7 @@ def build_manual_opening_preview_workbook(*, projection, department, month_start
     are covered by immutable digest and the persisted manifest checksum.
     """
     from app.department_workbook import build_department_workbook
+    from app.print_layout import logo_file_path
     from app.department_workbook_projection import projection_integrity
     if projection_integrity(projection) != projection.integrity_sha256:
         raise ValueError('Projection content changed since computation.')
@@ -179,4 +180,4 @@ def build_manual_opening_preview_workbook(*, projection, department, month_start
     start = projection.opening_effective_start
     return build_department_workbook(department=department, month_start=month_start,
         employees=projection.employees, balance_usage_from=max(month_start, start),
-        pending_manual_source=True)
+        approved_print_logo=logo_file_path(), pending_manual_source=True)

@@ -74,6 +74,9 @@ def build():
             info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))  # fixed time: the build is reproducible
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, data)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from scripts.docx_logo import add_application_logo  # the form carries the transparent logo
+    add_application_logo(OUT)
 
 
 if __name__ == "__main__":

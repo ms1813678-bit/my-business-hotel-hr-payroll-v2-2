@@ -317,6 +317,12 @@ def build_hr_workbook(
                 if isinstance(data_cell.value, str):
                     data_cell.value = _legacy_enum(data_cell.value, language)
 
+    # Data sheets keep header row 1 (the PDF companion and imports read them): the transparent
+    # logo floats beside each table and the print area is the table only, so no extra page.
+    from app.print_layout import place_xlsx_logo
+    for sheet in workbook.worksheets:
+        place_xlsx_logo(sheet, title_row_logo=False)
+
     neutralize_formula_cells(workbook)  # after every value rewrite above: typed text never runs as a formula
     output = BytesIO()
     workbook.save(output)
@@ -672,7 +678,9 @@ def build_hr_pdf(
         intro_title = "M.Y. Business Hotel — تقرير الموارد البشرية"
         intro_period = f"الفترة من {start_date.strftime('%d/%m/%Y')} إلى {end_date.strftime('%d/%m/%Y')}"
         intro_note = "هذا التقرير للعرض والطباعة فقط، ولا يغيّر أي بيانات داخل النظام."
-    story = [
+    from app.print_layout import pdf_logo
+
+    story = pdf_logo() + [
         _cell_paragraph(cell(intro_title), title_style),
         _cell_paragraph(cell(intro_period), section_style),
         _cell_paragraph(cell(intro_note), cell_style),
