@@ -1,9 +1,9 @@
-"""Work-start receipt (استلام عمل) rendering, item 9أ. SKELETON ONLY.
+"""Work-start receipt (استلام عمل) rendering, item 9أ.
 
-No template or sample exists yet, so the field list below is provisional and
-will change when the owner's sample arrives. The module only wires the
-generic engine to a template path and fails with a clear message while the
-template is missing. Nothing here is exposed through a route.
+The Word template app/templates/forms/work_start_receipt.docx exists now (Arabic front, Chinese back, transparent logo
+on each sheet). LABELLED DEFAULT: its wording is the PROVISIONAL receipt text of app/forms_print.py receipt_sheets,
+not the owner's sample, and it is generated from that text by scripts/build_work_start_receipt_template.py. No route
+serves it yet: nothing here is exposed through a route.
 """
 from __future__ import annotations
 

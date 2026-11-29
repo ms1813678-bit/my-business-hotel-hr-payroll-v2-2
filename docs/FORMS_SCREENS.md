@@ -15,8 +15,9 @@ Code: `app/forms_routes.py`, `app/forms_print.py`, `app/forms_texts.py`; templat
 
 ## Provisional (writer's text, not from the owner's sample, needs Mo or a Chinese reader to confirm)
 - Chinese reason labels (辞职, 合同期满, 解除劳动关系, 其他) and Chinese signature-line labels on the clearance back sheet.
-- The whole work-start receipt text (Arabic and Chinese). The screen says so. The receipt has no Word download (no template).
+- The whole work-start receipt text (Arabic and Chinese). The screen says so.
+- The work-start receipt Word template (`app/templates/forms/work_start_receipt.docx`) is a LABELLED DEFAULT: Arabic front, Chinese back, the transparent logo on each sheet, and the same provisional wording as the print page (generated from `receipt_sheets` by `scripts/build_work_start_receipt_template.py`, so the two cannot drift). It is not the owner's sample. No route or button serves it yet, so the receipt still has no Word download on screen. Check it with `python -m scripts.verify_work_start_receipt` (needs LibreOffice).
 
 ## Not built
 - 9ت salary-statement form (مفردات المرتب): the sample has not arrived, no fields known.
-- Prefill from an employee record, saving a printed form, a Word template for the receipt.
+- Prefill from an employee record, saving a printed form, a Word download route/button for the receipt.
