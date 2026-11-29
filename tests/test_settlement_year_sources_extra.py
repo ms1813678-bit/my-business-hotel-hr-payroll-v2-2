@@ -184,16 +184,16 @@ class OldMonthlyOvertimeSource(unittest.TestCase):
     x overtime_hourly_rate, in app/payroll_workflow.py::recompute_payroll_item, used only
     while overtime_daily_digest is None. Rate: app/payroll_math.py::overtime_hourly_rate."""
 
-    def test_rate_is_basic_plus_performance_over_30_times_divisor(self):
+    def test_rate_is_basic_only_over_30_times_divisor(self):
+        """Mo, 29 Nov 2026 9:06:51 AM, "1": overtime on BASIC ONLY."""
         from app.payroll_math import overtime_hourly_rate as r
-        self.assertEqual(r(Decimal('6000'), Decimal('0'), Decimal('8')), Decimal('25'))
-        self.assertEqual(r(Decimal('6000'), Decimal('1200'), Decimal('8')), Decimal('30'))
+        self.assertEqual(r(Decimal('6000'), Decimal('8')), Decimal('25'))
+        self.assertEqual(r(Decimal('6000'), Decimal('12')) * 12, Decimal('200'))
 
     def test_rate_refuses_non_decimal_negative_or_nonpositive_divisor(self):
         from app.payroll_math import overtime_hourly_rate as r
-        for args in ((6000, Decimal(0), Decimal(8)), (Decimal(-1), Decimal(0), Decimal(8)),
-                     (Decimal(1), Decimal(-1), Decimal(8)), (Decimal(1), Decimal(0), Decimal(0)),
-                     (Decimal('NaN'), Decimal(0), Decimal(8))):
+        for args in ((6000, Decimal(8)), (Decimal(-1), Decimal(8)), (Decimal(1), Decimal(0)),
+                     (Decimal(1), Decimal(-8)), (Decimal('NaN'), Decimal(8))):
             with self.assertRaises(ValueError):
                 r(*args)
 
@@ -217,11 +217,12 @@ class OldMonthlyOvertimeSource(unittest.TestCase):
         it = _item(overtime_hours=Decimal('1'), salary_basis=Decimal('100'), daily_hours=Decimal('8')); f(it, RUN)
         self.assertEqual(it.overtime_amount, Decimal('0.42'))  # 100/240 = 0.41666..
 
-    def test_static_approval_reset_when_hours_or_performance_change(self):
-        """STATIC: update path clears approval when overtime_hours or performance_bonus is in the changed keys;
+    def test_static_approval_reset_when_hours_change(self):
+        """STATIC: update path clears approval when overtime_hours is in the changed keys (a bonus is not in the basis);
         approval refused when daily overtime is required."""
         s = _read('app/payroll_workflow.py')
-        self.assertIn('for key in ("overtime_hours", "performance_bonus")', s)
+        self.assertIn('for key in ("overtime_hours",)', s)
+        self.assertNotIn('for key in ("overtime_hours", "performance_bonus")', s)
         self.assertIn('item.overtime_approved = False', s)
         self.assertIn("Daily overtime requires daily source review, not monthly approval.", s)
         self.assertIn("Positive overtime hours are required before approval.", s)
@@ -263,7 +264,7 @@ class PerformanceBonusSource(unittest.TestCase):
                    attendance_bonus=Decimal('100')); f(it, RUN)
         self.assertEqual(it.net_pay, Decimal('7800.00'))  # 6000+1200+500+100
         it = _item(performance_bonus=Decimal('1200'), other_bonus=Decimal('500')); f(it, RUN)
-        self.assertEqual(it.overtime_amount, Decimal('300.00'))  # 10h * 30, other_bonus excluded
+        self.assertEqual(it.overtime_amount, Decimal('250.00'))  # 10h * 25 (basic only): no bonus in it
 
     def test_static_saved_values_and_no_cap(self):
         m = _read('app/models.py')

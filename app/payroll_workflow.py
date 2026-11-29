@@ -335,7 +335,7 @@ def _leaver_later_installments(db: Session, run: PayrollRun, employee_ids, lock:
 
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     overtime_rate = overtime_hourly_rate(
-        Decimal(item.salary_basis), Decimal(item.performance_bonus), Decimal(item.daily_hours)
+        Decimal(item.salary_basis), Decimal(item.daily_hours)
     )
     if item.overtime_daily_digest is None:
         item.overtime_amount = (
@@ -627,10 +627,10 @@ def update_payroll_item(
     if "absence_days" in values and Decimal(old["absence_days"]) != Decimal(new["absence_days"]):
         item.absence_leave_reviewed = False
         item.absence_leave_review_fingerprint = None
-    # A reviewed award cannot survive a changed financial basis. Unrelated
-    # bonuses are deliberately excluded from that basis and keep approval.
+    # A reviewed award cannot survive a changed financial basis. Bonuses (including the performance bonus) are not in
+    # the overtime basis (basic only), so changing them keeps the approval.
     if any(key in values and Decimal(old[key]) != Decimal(new[key])
-           for key in ("overtime_hours", "performance_bonus")):
+           for key in ("overtime_hours",)):
         item.overtime_approved = False
         item.overtime_approved_by = None
         item.overtime_approved_at = None

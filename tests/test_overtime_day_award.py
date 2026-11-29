@@ -23,20 +23,20 @@ def test_review_confirm_replay_no_monthly_posting(history_context):
     before=(item.overtime_hours,item.overtime_amount,item.overtime_approved,item.net_pay)
     row=prepare_day_award(db,**args(auth,item));assert prepare_day_award(db,**args(auth,item)).id==row.id
     award=confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
-    assert Decimal(award.amount_unrounded)==Decimal('112.5') and award.manual_hours==3
+    assert Decimal(award.amount_unrounded)==Decimal('75') and award.manual_hours==3  # basic only 6000/30/8*3 (Mo 9:06:51 AM 29 Nov 2026)
     assert confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth).receipt_id==row.id
     assert db.scalar(select(func.count()).select_from(OvertimeDayAward))==1
     assert (item.overtime_hours,item.overtime_amount,item.overtime_approved,item.net_pay)==before
     assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action=='overtime_day_awarded'))==1
 
-@pytest.mark.parametrize('change',['performance','attendance','closed','paid','epoch','role','confirm','reason'])
+@pytest.mark.parametrize('change',['basic','attendance','closed','paid','epoch','role','confirm','reason'])
 def test_changed_or_unauthorized_confirmation_has_no_award(history_context,change):
     db,auth,item,run,a=make(history_context)
     if change=='reason':
         with pytest.raises(ValueError,match='reason'):prepare_day_award(db,**args(auth,item,reason=''))
         return
     row=prepare_day_award(db,**args(auth,item))
-    if change=='performance':item.performance_bonus+=1
+    if change=='basic':item.salary_basis+=1
     elif change=='attendance':a.review_notes='changed'
     elif change=='closed':run.status='closed'
     elif change=='paid':db.add(PayrollPayment(payroll_item_id=item.id,amount=Decimal(1),paid_at=utcnow(),method='cash',created_by='synthetic'))
@@ -159,8 +159,17 @@ def test_daily_divisors_and_excess_not_roster_cap(history_context,divisor):
     from decimal import localcontext
     with localcontext() as ctx:
         ctx.prec=250
-        expected=(item.salary_basis+item.performance_bonus)/Decimal(30)/Decimal(divisor)*25
+        expected=item.salary_basis/Decimal(30)/Decimal(divisor)*25
     assert Decimal(award.amount_unrounded)==expected
+
+
+def test_a_performance_bonus_change_does_not_stale_a_daily_award(history_context):
+    """Overtime is on BASIC ONLY (Mo 29 Nov 2026 9:06:51 AM, "1"): the performance bonus is not a pay input of the award."""
+    db,auth,item,run,a=make(history_context)
+    row=prepare_day_award(db,**args(auth,item))
+    item.performance_bonus+=1;db.flush()
+    award=confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
+    assert Decimal(award.amount_unrounded)==Decimal('75')
 
 
 def test_distinct_day_does_not_stale_review(history_context):
@@ -197,10 +206,10 @@ def test_replacement_chain_and_financial_freshness_after_approval(history_contex
     from app.overtime_day_award import verified_day_totals,latest_day_award
     db,auth,item,run,a=make(history_context);row=prepare_day_award(db,**args(auth,item));old=confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
     run.status='approved';db.flush()
-    hours,total,digest=verified_day_totals(db,item.id);assert hours==3 and total==Decimal('112.5')
-    run.status='reopened';item.performance_bonus=Decimal(1500);db.flush()
+    hours,total,digest=verified_day_totals(db,item.id);assert hours==3 and total==Decimal('75')
+    run.status='reopened';item.salary_basis=Decimal(7500);db.flush()
     with pytest.raises(ValueError,match='stale'):verified_day_totals(db,item.id)
-    row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,predecessor_id=old.receipt_id,manual_hours=Decimal(2),reason='Corrected performance and hours'))
+    row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,predecessor_id=old.receipt_id,manual_hours=Decimal(2),reason='Corrected basic and hours'))
     new=confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     assert latest_day_award(db,item.id,a.work_date).receipt_id==new.receipt_id
     hours,total,digest2=verified_day_totals(db,item.id);assert hours==2 and total==Decimal('62.5') and digest!=digest2
@@ -220,7 +229,7 @@ def test_explicit_monthly_contract_preserves_daily_divisors_and_precision(histor
     row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,manual_hours=Decimal('0.123456'),rate_divisor=12));confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     with pytest.raises(ValueError,match='contract'):stage_monthly_totals(db,item.id,rounding_contract=None)
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush();db.refresh(item)
-    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('7.20')
+    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('4.80')
     verify_monthly_snapshot(db,item)
     run.status='approved';db.flush();verify_monthly_snapshot(db,item)
     a.review_notes='Changed source';db.flush()
@@ -234,11 +243,13 @@ def test_monthly_consumers_refuse_stale_daily_source_and_legacy_overwrite(histor
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush()
     with pytest.raises(ValueError,match='daily|Daily'):approve_overtime(db,item,'synthetic')
     with pytest.raises(ValueError,match='day replacement'):update_payroll_item(db,item,{'overtime_hours':9},'synthetic')
+    kept=(item.overtime_approved,item.overtime_amount)
     update_payroll_item(db,item,{'performance_bonus':1500},'synthetic');db.flush()
-    assert not item.overtime_approved and item.overtime_amount==0
+    assert (item.overtime_approved,item.overtime_amount)==kept  # a bonus is not in the overtime basis (basic only), so it leaves the staged amount alone
+    item.salary_basis=Decimal(6500);db.flush()  # the basic IS in the basis: the daily source is now stale
     run.status='approved';db.flush()
     with pytest.raises(ValueError,match='stale'):close_payroll_run(db,run,'synthetic')
-    run.status='closed';db.flush()
+    run.status='closed';item.overtime_amount=Decimal('0.00');db.flush()  # corrupt the staged monthly amount
     # A corrupted monthly amount still refuses; mutable attendance alone does not.
     with pytest.raises(ValueError,match='proof mismatch'):add_payroll_payment(db,item,amount=Decimal(1),paid_date=date(2026,3,5),method='cash',reference='synthetic',actor='synthetic')
 
@@ -261,9 +272,9 @@ def test_daily_review_replacement_monthly_approve_close_pay(history_context):
     replacement=prepare_day_award(db,**args(auth,item,operation_id='b'*64,predecessor_id=row.id,manual_hours=Decimal(2),rate_divisor=12,reason='Reviewed correction'))
     confirm_day_award(db,receipt_id=replacement.id,human_confirmed=True,**auth)
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush()
-    assert item.overtime_amount==50 and item.overtime_hours==2
+    assert item.overtime_amount==Decimal('33.33') and item.overtime_hours==2  # 6000/30/12*2
     db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
     approve_payroll_run(db,run,'synthetic');db.flush();assert run.status=='approved'
     close_payroll_run(db,run,'synthetic');db.flush();assert run.status=='closed'
     payment=add_payroll_payment(db,item,amount=Decimal(1),paid_date=date(2026,3,5),method='cash',reference='synthetic lifecycle',actor='synthetic');db.flush()
-    assert payment.payroll_item_id==item.id and item.overtime_amount==50
+    assert payment.payroll_item_id==item.id and item.overtime_amount==Decimal('33.33')

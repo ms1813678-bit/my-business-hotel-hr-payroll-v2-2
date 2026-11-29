@@ -13,7 +13,7 @@ D = date(2026, 2, 2)
 
 
 def prev(**kw):
-    base = dict(work_date=D, basic_salary=Decimal(9000), performance_bonus=Decimal(3000),
+    base = dict(work_date=D, basic_salary=Decimal(9000),
                 rate_divisor_hours=8, manual_hours=Decimal(2), attendance_date=D,
                 attendance_extra_hours=Decimal(0))
     return preview_overtime_day(**(base | kw))

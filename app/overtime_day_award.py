@@ -75,10 +75,10 @@ def derive(db,p,*,editable=True):
     if issues or extra is None:raise ValueError('Approved consistent same-day attendance required.')
     hours=Decimal(p['manual_hours'])
     if hours>extra and not p['reason']:raise ValueError('Excess hours require explicit reason.')
-    if any(not isinstance(v,Decimal) or not v.is_finite() or v<0 for v in (item.salary_basis,item.performance_bonus)):raise ValueError('Nonnegative stored pay basis required.')
+    if not isinstance(item.salary_basis,Decimal) or not item.salary_basis.is_finite() or item.salary_basis<0:raise ValueError('Nonnegative stored pay basis required.')
     with localcontext() as ctx:
         ctx.prec=250
-        rate=(item.salary_basis+item.performance_bonus)/Decimal(30)/Decimal(p['rate_divisor']);amount=rate*hours
+        rate=item.salary_basis/Decimal(30)/Decimal(p['rate_divisor']);amount=rate*hours
     batches=[]
     for source_type,batch_id in (('program_report',row.program_import_batch_id),('fingerprint',row.fingerprint_import_batch_id)):
         if batch_id is None:continue
@@ -88,7 +88,7 @@ def derive(db,p,*,editable=True):
         batches.append(dict(id=batch.id,sha256=batch.file_sha256,source_type=batch.source_type,start=batch.period_start,end=batch.period_end))
     # Exclude monthly OT aggregate/approval fields, so another distinct-day award
     # cannot stale a review. Bind ALL actual attendance fields and pay inputs.
-    snapshot=dict(version='financial-source-v1',proposal=p,batches=batches,payroll=dict(item_id=item.id,run_id=run.id,employee_id=item.employee_id,basic=str(item.salary_basis),performance=str(item.performance_bonus),start=run.period_start,end=run.period_end),attendance={c.key:getattr(row,c.key) for c in inspect(AttendanceDailyRecord).columns})
+    snapshot=dict(version='financial-source-v1',proposal=p,batches=batches,payroll=dict(item_id=item.id,run_id=run.id,employee_id=item.employee_id,basic=str(item.salary_basis),start=run.period_start,end=run.period_end),attendance={c.key:getattr(row,c.key) for c in inspect(AttendanceDailyRecord).columns})
     return item,run,extra,amount,hash_value(snapshot)
 
 def receipt_hash(row):

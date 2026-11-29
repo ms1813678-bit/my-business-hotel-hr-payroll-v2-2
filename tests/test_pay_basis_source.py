@@ -25,7 +25,7 @@ def test_actual_item_source_salary_not_prorated_base_no_write(history_context):
     before=snapshot();audit=db.scalar(select(func.count()).select_from(AuditLog))
     r=preview_stored_pay_basis(db,**args)
     assert r.policy_preview.special_basis==9000 and r.policy_preview.cashout_amount_unrounded==900
-    assert r.policy_preview.overtime_amount_unrounded==75 and r.stored_payable_base==3000
+    assert r.policy_preview.overtime_amount_unrounded==50 and r.stored_payable_base==3000
     assert r.employee_name=='Synthetic saved name' and not r.posting_allowed
     assert snapshot()==before and db.scalar(select(func.count()).select_from(AuditLog))==audit
     item.performance_bonus=Decimal(1500);db.flush()

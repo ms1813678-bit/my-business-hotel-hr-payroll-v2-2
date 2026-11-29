@@ -79,7 +79,7 @@ def preview_stored_overtime_day(db,*,item_id,work_date,manual_hours,rate_divisor
         AttendanceDailyRecord.work_date==work_date).execution_options(populate_existing=True))
     scheduled,extra,issues=attendance_duration_diagnostic(row,work_date)
     preview=preview_overtime_day(work_date=work_date,basic_salary=item.salary_basis,
-        performance_bonus=item.performance_bonus,rate_divisor_hours=rate_divisor_hours,manual_hours=manual_hours,
+        rate_divisor_hours=rate_divisor_hours,manual_hours=manual_hours,
         attendance_date=work_date if extra is not None else None,attendance_extra_hours=extra,override_reason=override_reason)
     # Keep the more precise bounded pay-basis arithmetic, not legacy 50-digit math.
     from dataclasses import replace

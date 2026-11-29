@@ -26,7 +26,7 @@ def overtime_day_router(templates):
     def hourly_rate(item,divisor):
         with localcontext() as ctx:
             ctx.prec=250
-            return (Decimal(item.salary_basis)+Decimal(item.performance_bonus))/Decimal(30)/Decimal(divisor)
+            return Decimal(item.salary_basis)/Decimal(30)/Decimal(divisor)
     templates.env.globals['daily_ot_rate']=hourly_rate
     def identity(request,admin):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)

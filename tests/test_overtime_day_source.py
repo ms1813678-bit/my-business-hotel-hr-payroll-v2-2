@@ -27,7 +27,7 @@ def test_source_exact_day_no_effect_and_excess_reason(history_context):
     before=snapshot();audit=db.scalar(select(func.count()).select_from(AuditLog))
     result=preview_stored_overtime_day(db,**args(auth,item))
     assert result.diagnostic_extra_hours==2 and result.day_preview.variance_hours==1
-    assert result.day_preview.amount_before_rounding==Decimal('112.5')
+    assert result.day_preview.amount_before_rounding==Decimal('75')
     assert result.day_preview.review_issue=='excess_manual_hours_require_reason_and_authorized_review'
     reasoned=preview_stored_overtime_day(db,override_reason='Synthetic reason',**args(auth,item))
     assert reasoned.day_preview.review_issue=='excess_manual_hours_require_authorized_review'

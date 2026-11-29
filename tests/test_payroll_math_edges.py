@@ -35,19 +35,19 @@ def test_hourly_rate_rejects_negative_salary_and_nonpositive_hours():
 @pytest.mark.parametrize("bad", [9000, float("nan"), float("inf")])
 def test_ot_rate_rejects_non_decimal_or_non_finite_salary(bad):
     with pytest.raises(ValueError):
-        overtime_hourly_rate(bad, D("0"), D("8"))
+        overtime_hourly_rate(bad, D("8"))
 
-def test_ot_rate_rejects_non_finite_bonus_and_hours():
+def test_ot_rate_rejects_non_finite_hours():
     with pytest.raises(ValueError):
-        overtime_hourly_rate(D("9000"), float("nan"), D("8"))
+        overtime_hourly_rate(D("9000"), float("nan"))
     with pytest.raises(ValueError):
-        overtime_hourly_rate(D("9000"), D("0"), math.inf)
+        overtime_hourly_rate(D("9000"), math.inf)
 
-def test_ot_rate_rejects_negative_bonus_and_zero_hours():
+def test_ot_rate_rejects_negative_salary_and_zero_hours():
     with pytest.raises(ValueError):
-        overtime_hourly_rate(D("9000"), D("-1"), D("8"))
+        overtime_hourly_rate(D("-1"), D("8"))
     with pytest.raises(ValueError):
-        overtime_hourly_rate(D("9000"), D("0"), D("0"))
+        overtime_hourly_rate(D("9000"), D("0"))
 
 def test_lateness_at_exact_grace_boundary_yields_zero():
     # 10 late == late grace 10; 5 early == early grace 5 -> nothing chargeable.
@@ -104,7 +104,7 @@ def test_doubling_salary_doubles_outputs_within_one_cent():
     for fn in functions:
         assert abs(fn(D("9000")) * 2 - fn(D("18000"))) <= D("0.01")
 
-def test_overtime_rate_is_linear_in_salary_and_bonus():
-    base = overtime_hourly_rate(D("6000"), D("1200"), D("8"))
-    bumped = overtime_hourly_rate(D("6000") + D("800"), D("1200") + D("400"), D("8"))
-    assert base + (D("800") + D("400")) / (D(30) * D(8)) == bumped
+def test_overtime_rate_is_linear_in_basic_salary():
+    base = overtime_hourly_rate(D("6000"), D("8"))
+    bumped = overtime_hourly_rate(D("6000") + D("800"), D("8"))
+    assert base + D("800") / (D(30) * D(8)) == bumped

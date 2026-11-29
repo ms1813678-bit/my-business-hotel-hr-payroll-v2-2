@@ -1,46 +1,38 @@
-"""The termination screen passes the Cairo date as release_evaluated_on (frozen clock)."""
-from datetime import date
+"""The termination screen passes the Cairo date as release_evaluated_on (frozen clock).
 
-from fastapi.testclient import TestClient
-from sqlalchemy import select
+The check commits rows through the real login, so it runs in a throwaway database like the other
+HTTP acceptance checks, never in the shared test database."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+from uuid import uuid4
 
-from app import leave_termination_routes, main
-from app.db import SessionLocal
-from app.models import AdminAccount, EmployeeServicePeriod
-from app.security import hash_password
-from tests.test_department_workbook_store import context  # noqa
-from tests.test_leave_historical_evidence import history_context  # noqa
-from tests.test_leave_completed_year_source import prior_year  # noqa
-from tests.test_shift_day_http import token
+from sqlalchemy import create_engine, text
 
-PASSWORD = 'Synthetic-Termination-Only-1500!'
-FROZEN = date(2031, 2, 3)
+from app.db import engine
 
 
-def test_release_evaluated_on_is_cairo_today(prior_year, monkeypatch):
-    db, employee, kinds, args = prior_year
-    period = db.scalar(select(EmployeeServicePeriod).where(
-        EmployeeServicePeriod.employee_id == employee.id))
-    period.end_date = date(2025, 12, 31)
-    actor = db.get(AdminAccount, args['actor_id'])
-    actor.password_hash = hash_password(PASSWORD)
-    db.flush()
-    username, selection_id = actor.username, args['selection_id']
-    db.commit()
-    monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
-    monkeypatch.setattr(main, 'send_telegram_login_event', lambda *a, **k: None)
-    monkeypatch.setattr(leave_termination_routes, 'today_cairo', lambda: FROZEN)
-    seen = []
-    real = leave_termination_routes.read_termination_evidence
-
-    def spy(*a, **k):
-        seen.append(k['release_evaluated_on'])
-        return real(*a, **k)
-
-    monkeypatch.setattr(leave_termination_routes, 'read_termination_evidence', spy)
-    with TestClient(main.app) as client:
-        assert client.post('/login', data=dict(csrf_token=token(client.get('/login')), username=username,
-                           password=PASSWORD), follow_redirects=False).status_code == 303
-        page = client.get(f'/leave/termination-evidence/{selection_id}', params={'end_work_date': '2025-12-31'})
-        assert page.status_code == 200, page.text[:250]
-    assert seen == [FROZEN]
+def test_release_evaluated_on_is_cairo_today_in_scratch_database(tmp_path):
+    name = 'test_reldate_' + uuid4().hex[:12]
+    admin = create_engine(engine.url.set(database='postgres'), isolation_level='AUTOCOMMIT')
+    root = Path(__file__).resolve().parents[1]
+    try:
+        with admin.connect() as c:
+            c.execute(text(f'CREATE DATABASE "{name}"'))
+        env = {**os.environ, 'DATABASE_URL': engine.url.set(database=name).render_as_string(hide_password=False)}
+        for args in [['-m', 'alembic', 'upgrade', 'head'],
+                     ['-m', 'pytest', 'tests/termination_release_date_acceptance.py', '-q', '--tb=short',
+                      '--junitxml=' + str(tmp_path / 'http.xml')]]:
+            result = subprocess.run([sys.executable, *args], cwd=root, env=env,
+                                    capture_output=True, text=True, timeout=300, encoding='utf-8')
+            assert result.returncode == 0, result.stdout + result.stderr
+        from xml.etree import ElementTree
+        suites = list(ElementTree.parse(tmp_path / 'http.xml').getroot().iter('testsuite'))
+        assert suites and sum(int(x.attrib['tests']) for x in suites) == 1
+        assert all(int(x.attrib.get(k, '0')) == 0 for x in suites for k in ('errors', 'failures', 'skipped'))
+    finally:
+        with admin.connect() as c:
+            c.execute(text('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=:n AND pid<>pg_backend_pid()'), dict(n=name))
+            c.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+        admin.dispose()

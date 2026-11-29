@@ -41,11 +41,11 @@ FEB = NS(period_start=date(2027, 2, 1))    # 28-day month
 def test_full_month_hand_oracle():
     it = item()
     recompute_payroll_item(it, NOV)
-    # absence 6000/30*2 = 400.00 ; OT rate (6000+600)/(30*8)=27.5 -> 5h = 137.50
+    # absence 6000/30*2 = 400.00 ; OT rate on BASIC ONLY 6000/(30*8)=25 -> 5h = 125.00 (Mo 29 Nov 2026 9:06:51 AM, "1")
     assert it.absence_deduction == D("400.00")
-    assert it.overtime_amount == D("137.50")
-    # gross 6000+200+600+0+137.50+100+300 = 7337.50 ; deductions 400+50+300+100+25+1500+200 = 2575
-    assert it.net_pay == D("4762.50")
+    assert it.overtime_amount == D("125.00")
+    # gross 6000+200+600+0+125+100+300 = 7325 ; deductions 400+50+300+100+25+1500+200 = 2575
+    assert it.net_pay == D("4750.00")
 
 
 def test_absence_uses_actual_days_in_month_but_ot_uses_30():
@@ -54,26 +54,26 @@ def test_absence_uses_actual_days_in_month_but_ot_uses_30():
     recompute_payroll_item(b, FEB)
     assert a.absence_deduction == D("400.00")
     assert b.absence_deduction == D("428.57")     # 6000/28*2 = 428.571..
-    assert a.overtime_amount == b.overtime_amount == D("137.50")
+    assert a.overtime_amount == b.overtime_amount == D("125.00")
 
 
 def test_unapproved_overtime_pays_nothing():
     it = item(overtime_approved=False)
     recompute_payroll_item(it, NOV)
     assert it.overtime_amount == D("0.00")
-    assert it.net_pay == D("4625.00")             # 4762.50 - 137.50
+    assert it.net_pay == D("4625.00")             # 4750.00 - 125.00
 
 
 def test_reward_and_other_bonus_do_not_enter_overtime_basis():
     it = item(staff_reward_amount=D("5000"), other_bonus=D("5000"))
     recompute_payroll_item(it, NOV)
-    assert it.overtime_amount == D("137.50")      # basic + performance only
+    assert it.overtime_amount == D("125.00")      # basic only: no bonus of any kind (the 600 performance bonus is not in it either)
 
 
 def test_security_12h_divisor_changes_rate_only():
     it = item(daily_hours=D("12"))
     recompute_payroll_item(it, NOV)
-    assert it.overtime_amount == D("91.67")       # 6600/360*5 = 91.666..
+    assert it.overtime_amount == D("83.33")       # 6000/360*5 = 83.333..
 
 
 def test_overtime_ledger_amount_is_not_overwritten():

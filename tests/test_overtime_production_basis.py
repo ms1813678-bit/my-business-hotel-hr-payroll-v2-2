@@ -20,15 +20,18 @@ def actual_item():
         finally:db.rollback()
 
 def test_actual_basis_change_invalidates_and_reapproval_recomputes(actual_item):
+    """Overtime is on BASIC ONLY (Mo 29 Nov 2026 9:06:51 AM, "1"): the hours invalidate an approval, a bonus does not."""
     db,item,run=actual_item
     update_payroll_item(db,item,{'overtime_hours':2,'performance_bonus':1200},'synthetic')
     assert not item.overtime_approved and item.overtime_amount==0
-    approve_overtime(db,item,'synthetic');assert item.overtime_amount==Decimal('60.00')
+    approve_overtime(db,item,'synthetic');assert item.overtime_amount==Decimal('50.00')  # 6000/30/8*2, bonus not in it
     update_payroll_item(db,item,{'performance_bonus':2400},'synthetic')
+    assert item.overtime_approved and item.overtime_amount==Decimal('50.00') and item.overtime_approved_by=='synthetic'
+    update_payroll_item(db,item,{'overtime_hours':3},'synthetic')
     assert not item.overtime_approved and item.overtime_amount==0 and item.overtime_approved_by is None
-    approve_overtime(db,item,'synthetic');assert item.overtime_amount==Decimal('70.00')
+    approve_overtime(db,item,'synthetic');assert item.overtime_amount==Decimal('75.00')
     update_payroll_item(db,item,{'performance_bonus':2400,'other_bonus':999},'synthetic')
-    assert item.overtime_approved and item.overtime_amount==Decimal('70.00')
+    assert item.overtime_approved and item.overtime_amount==Decimal('75.00')
 
 @pytest.mark.parametrize('status',['approved','closed'])
 def test_actual_closed_approved_guard_preserved(actual_item,status):

@@ -14,7 +14,7 @@ PUBLIC = {"GET /language/{language}", "GET /health", "GET /login", "POST /login"
           "GET /login/recover", "POST /login/recover"}
 # Stage 3 device API: authenticated by a device token (or, for redeem, by the one-time code), not by a session.
 # No cookie is involved, so there is nothing for CSRF to protect on these two.
-DEVICE_API = {"POST /sync/pairing/redeem", "GET /sync/device/ping", "GET /sync/pull", "POST /sync/push"}
+DEVICE_API = {"POST /sync/pairing/redeem", "POST /sync/pairing/status", "GET /sync/device/ping", "GET /sync/pull", "POST /sync/push"}
 ADMIN = "require_system_admin"; PAY = "require_payroll_access"; AW = "require_attendance_write"
 AR = "require_attendance_read"; LR = "require_leave_read"; ER = "require_employee_read"; ANY = "get_current_admin"
 

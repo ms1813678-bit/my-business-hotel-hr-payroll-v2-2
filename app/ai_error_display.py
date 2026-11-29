@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from app.ai_errors import LocalizedMessage, LocalizedRuntimeError, LocalizedValueError, is_authored
+from app.advance_workflow import CapExceptionError
 from app.national_id import ERROR_MESSAGE
 from app.payroll_workflow import AbsenceLeaveConflictError, PayrollMonthNotEndedError
 
@@ -184,6 +185,31 @@ _PATTERNS = [
      ("قيمة غير رقمية.", "A value is not a number.", "数值无效。")),
 ]
 
+# Advance cap exception refusals (item 4): HR manager and finance manager only, regular advances only, reason required.
+_REASONS.update({
+    "Only the HR manager and the finance manager may approve a cap exception.": (
+        "لا يوافق على استثناء سقف السلفة إلا مدير الموارد البشرية والمدير المالي.",
+        "Only the HR manager and the finance manager may approve an advance cap exception.",
+        "只有人事经理和财务经理可以批准预支上限例外。"),
+    "A cap exception applies to a regular advance only.": (
+        "استثناء السقف يخص السلفة العادية فقط.",
+        "A cap exception applies to a regular advance only.",
+        "上限例外只适用于普通预支。"),
+    "A written reason is required for a cap exception.": (
+        "يجب كتابة سبب لاستثناء السقف.",
+        "A written reason is required for a cap exception.",
+        "上限例外必须填写书面原因。"),
+    "A cap exception reason was given without asking for the exception.": (
+        "تم إدخال سبب للاستثناء دون طلب الاستثناء.",
+        "A reason was entered without asking for a cap exception.",
+        "填写了原因，但没有申请上限例外。"),
+})
+_PATTERNS.append(
+    (re.compile(r"A cap exception cannot take the month's advances above ([0-9]{1,12}(?:\.[0-9]{1,4})?); already reserved: ([0-9]{1,12}(?:\.[0-9]{1,4})?)\.", re.ASCII),
+     ("استثناء السقف لا يتجاوز بالسلف الشهرية {0}؛ المحجوز بالفعل: {1}.",
+      "A cap exception cannot take the month's advances above {0}; already reserved: {1}.",
+      "上限例外不能使当月预支超过 {0}；已预留：{1}。")))
+
 _MAX_TEXT = 400
 _LANGS = {"ar": 0, "en": 1, "zh": 2}
 
@@ -203,7 +229,7 @@ def known_reason(exc: BaseException, language: str) -> str | None:
                 or not is_authored(exc.args[0], language) or str(exc) != exc.args[0]):
             return None
         return exc.args[0]
-    if type(exc) not in (ValueError, RuntimeError, AbsenceLeaveConflictError, PayrollMonthNotEndedError) or len(exc.args) != 1 or type(exc.args[0]) is not str:
+    if type(exc) not in (ValueError, RuntimeError, AbsenceLeaveConflictError, PayrollMonthNotEndedError, CapExceptionError) or len(exc.args) != 1 or type(exc.args[0]) is not str:
         return None
     if len(exc.args[0]) > _MAX_TEXT:
         return None

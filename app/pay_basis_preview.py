@@ -1,7 +1,7 @@
 """Owner policy pay-basis what-if only. Never changes payroll or awards money.
 
 Nov23 user rules: ordinary salary uses actual calendar month days; manual leave
-cashout and OT use basic plus selected-month performance only, divisor30. OT
+cashout and OT use BASIC ONLY (29 Nov 2026 rule), divisor30. OT
 8/9/12 are explicit rate divisors, not rosters or automatically approved hours.
 """
 from calendar import monthrange
@@ -53,10 +53,10 @@ def preview_pay_basis(*,month_start,basic_salary,performance_bonus,attendance_bo
     days=monthrange(month_start.year,month_start.month)[1]
     with localcontext() as context:
         context.prec=250
-        basis=basic_salary+performance_bonus
+        basis=basic_salary  # basic only everywhere; the performance bonus is shown but never in a basis
         ordinary=basic_salary/Decimal(days)
         daily=basis/Decimal(30)
-        hourly=daily/Decimal(overtime_divisor_hours)
+        hourly=basic_salary/Decimal(30)/Decimal(overtime_divisor_hours)  # overtime is on BASIC ONLY (Mo 9:06:51 AM 29 Nov 2026)
         cash=daily*cashout_days
         overtime=hourly*manual_overtime_hours
         excluded=attendance_bonus+occupancy_bonus+other_bonus+staff_reward_amount

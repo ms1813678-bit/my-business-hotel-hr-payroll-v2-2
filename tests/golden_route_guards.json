@@ -32,6 +32,9 @@
  "GET /attendance/shift-evidence/{comparison_id}/{employee_id}": [
   "require_system_admin"
  ],
+ "GET /employee-debts": [
+  "require_payroll_access"
+ ],
  "GET /employees": [
   "require_employee_read"
  ],
@@ -186,6 +189,9 @@
  "GET /sync/device/ping": [
   "require_sync_device"
  ],
+ "GET /sync/pairing/pending": [
+  "require_system_admin"
+ ],
  "GET /sync/pull": [
   "require_sync_device"
  ],
@@ -287,6 +293,10 @@
  "POST /employee-data-change-requests/{request_id}/review": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "POST /employee-debts/payments": [
+  "csrf_protect",
+  "require_payroll_access"
  ],
  "POST /employees": [
   "csrf_protect",
@@ -643,6 +653,17 @@
  ],
  "POST /sync/pairing/redeem": [
   "_raw_body"
+ ],
+ "POST /sync/pairing/status": [
+  "_raw_body"
+ ],
+ "POST /sync/pairing/{slot}/approve": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /sync/pairing/{slot}/reject": [
+  "csrf_protect",
+  "require_system_admin"
  ],
  "POST /sync/push": [
   "_capped_body",

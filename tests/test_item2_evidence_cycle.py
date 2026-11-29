@@ -30,7 +30,7 @@ def test_evidence_table_opening_earned_cash_into_net_once(monthly):
         ("basic salary", item.base_salary), ("performance bonus", item.performance_bonus),
         ("cash-out receipts for this item (counted)", db.scalar(select(func.count()).select_from(LeaveCashOut).where(LeaveCashOut.payroll_item_id == item.id))),
         ("cash days (input of this test, entered as 2/7)", "2/7"),
-        ("cash EGP = (basic + performance bonus) / 30 x days", receipt.cash_egp),
+        ("cash EGP = basic / 30 x days", receipt.cash_egp),
         ("payroll net before the cash line", net0),
         ("payroll net after sync (run twice)", item.net_pay),
     ]

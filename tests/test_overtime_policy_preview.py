@@ -8,18 +8,23 @@ from app.overtime_policy_preview import preview_overtime_day
 
 def args():
     return {'work_date': date(2026,11,23),'basic_salary': Decimal(9000),
-        'performance_bonus': Decimal(3000),'rate_divisor_hours': 8,'manual_hours': Decimal(2),
+        'rate_divisor_hours': 8,'manual_hours': Decimal(2),
         'attendance_date': date(2026,11,23),'attendance_extra_hours': Decimal(2)}
 
 
 @pytest.mark.parametrize('divisor,expected',[(8,Decimal(50)),(9,Decimal(400)/9),(12,Decimal(100)/3)])
-def test_explicit_base_plus_performance_divisor30_then_day_hours(divisor,expected):
+def test_explicit_basic_only_divisor30_then_day_hours(divisor,expected):
     with localcontext() as context:
         context.prec=50
         result=preview_overtime_day(**(args()|{'rate_divisor_hours':divisor}))
-        assert result.hourly_rate==Decimal(12000)/30/divisor
+        assert result.hourly_rate==Decimal(9000)/30/divisor  # basic only (Mo 29 Nov 2026 9:06:51 AM, "1")
         assert result.amount_before_rounding==result.hourly_rate*2
         assert result.review_issue is None
+
+
+def test_performance_bonus_can_no_longer_be_passed_in():
+    with pytest.raises(TypeError):
+        preview_overtime_day(**args(),performance_bonus=Decimal(3000))
 
 
 def test_other_bonus_categories_cannot_be_silently_included():

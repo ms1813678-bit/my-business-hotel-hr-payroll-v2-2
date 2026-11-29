@@ -27,7 +27,7 @@ def _nonnegative(value):
 
 
 def preview_overtime_day(*, work_date: date, basic_salary: Decimal,
-                         performance_bonus: Decimal, rate_divisor_hours: int,
+                         rate_divisor_hours: int,
                          manual_hours: Decimal, attendance_date: date | None,
                          attendance_extra_hours: Decimal | None,
                          override_reason: str | None = None) -> OvertimeDayPreview:
@@ -35,7 +35,7 @@ def preview_overtime_day(*, work_date: date, basic_salary: Decimal,
         raise ValueError('Explicit work date required.')
     if type(rate_divisor_hours) is not int or rate_divisor_hours not in {8, 9, 12}:
         raise ValueError('Explicit permitted hourly-rate divisor required.')
-    basic, bonus, hours = map(_nonnegative, (basic_salary, performance_bonus, manual_hours))
+    basic, hours = map(_nonnegative, (basic_salary, manual_hours))
     # Attendance from another day cannot be silently used as the comparison.
     if attendance_date is not None and attendance_date != work_date:
         raise ValueError('Attendance comparison must refer to the same day.')
@@ -46,7 +46,7 @@ def preview_overtime_day(*, work_date: date, basic_salary: Decimal,
         raise TypeError('Override reason must be text or unknown.')
     with localcontext() as context:
         context.prec = 50
-        rate = (basic + bonus) / Decimal(30) / Decimal(rate_divisor_hours)
+        rate = basic / Decimal(30) / Decimal(rate_divisor_hours)
         variance = None if extra is None else hours - extra
         amount = rate * hours
     issue = None
