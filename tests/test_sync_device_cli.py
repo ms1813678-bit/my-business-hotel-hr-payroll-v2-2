@@ -430,3 +430,89 @@ def test_a_pending_file_that_cannot_be_written_is_a_setup_error_without_the_toke
     monkeypatch.setattr(cli, "_write_json", boom)
     c, said, raw = go(["pair", "--url", "http://main", "--slot", slot, "--code-stdin"], env, tmp_path, stdin=code + "\n")
     assert (c, said["reason"]) == (2, "state_file_not_writable") and "/secret" not in raw and code not in raw
+
+
+# ---- P3a: the device remembers why a push did not go through and `status` shows it ----
+
+def _push_with(env, tmp_path, answer, state_kw=None, boom=None):
+    write_state(tmp_path, env.fin, **(state_kw or {}))
+    with env.factory() as db:
+        record_change(db, device_id=env.fin, entity="employees", uid=env.emp_uid, field="full_name", old="Ann", new="x")
+        spy = Spy(boom=boom) if boom else Spy(canned=lambda m, p: answer if m == "POST" else (200, {}))
+        out = io.StringIO()
+        c = cli.run(["push"], settings=settings(env.fin), env={"SYNC_DEVICE_STATE": str(tmp_path / "state.json")},
+                    session_factory=lambda: _Borrow(db), transport_factory=spy, out=out)
+        db.rollback()
+    return c, json.loads((tmp_path / "state.json").read_text())
+
+
+@pytest.mark.parametrize("answer,kind,reason", [
+    ((200, {"outcome": "returned", "reason": "returned_session"}), "returned", "returned_session"),
+    ((422, {"outcome": "refused", "reason": "employee_hours_or_salary_invalid"}), "refused", "employee_hours_or_salary_invalid"),
+    ((409, {"outcome": "blocked", "reason": "restore_epoch_changed"}), "blocked", "restore_epoch_changed"),
+    ((401, {}), "unauthorized", "unauthorized"),
+])
+def test_p3a_a_push_that_needs_a_person_is_remembered_with_its_reason_and_status_shows_it(env, tmp_path, answer, kind, reason):
+    c, data = _push_with(env, tmp_path, answer)
+    assert c == 1 and (data["last_push_kind"], data["last_push_reason"]) == (kind, reason)
+    c, said, raw = go(["status"], env, tmp_path, device=env.fin)
+    assert c == 0 and said["last_push_kind"] == kind and said["last_push_reason"] == reason and "tok-" not in raw
+
+
+def test_p3a_an_applied_push_clears_it_and_a_network_error_keeps_it(env, tmp_path):
+    stuck = dict(last_push_kind="returned", last_push_reason="returned_session")
+    c, data = _push_with(env, tmp_path, (200, {"outcome": "applied", "last_counter": 1}), stuck)
+    assert c == 0 and data["last_push_kind"] is None and data["last_push_reason"] is None
+    c, data = _push_with(env, tmp_path, None, stuck, boom=OSError("down"))
+    assert c == 1 and data["last_push_kind"] == "returned" and data["last_push_reason"] == "returned_session"
+    c, said, _ = go(["push"], env, tmp_path, device=env.fin)         # nothing left to send: nothing is stuck any more
+    assert c == 0 and json.loads((tmp_path / "state.json").read_text())["last_push_kind"] is None
+
+
+def test_p3a_main_repeating_returned_pending_keeps_the_original_returned_reason(env, tmp_path):
+    stuck = dict(last_push_kind="returned", last_push_reason="returned_session")
+    c, data = _push_with(env, tmp_path, (409, {"outcome": "blocked", "reason": "returned_pending"}), stuck)
+    assert c == 1 and (data["last_push_kind"], data["last_push_reason"]) == ("returned", "returned_session")
+    c, data = _push_with(env, tmp_path, (409, {"outcome": "blocked", "reason": "returned_pending"}))
+    assert (data["last_push_kind"], data["last_push_reason"]) == ("blocked", "returned_pending")   # nothing earlier to keep
+
+
+def test_p3a_a_reason_that_is_not_a_plain_code_is_not_stored(env, tmp_path):
+    c, data = _push_with(env, tmp_path, (200, {"outcome": "returned", "reason": "Ann owes <b>5000</b>"}))
+    assert (data["last_push_kind"], data["last_push_reason"]) == ("returned", None)
+
+
+@pytest.mark.parametrize("bad", [dict(last_push_kind="applied"), dict(last_push_kind="x"), dict(last_push_kind=5),
+                                 dict(last_push_kind="returned", last_push_reason="Bad Text"),
+                                 dict(last_push_kind="returned", last_push_reason=5),
+                                 dict(last_push_kind="returned", last_push_reason="a" * 61),
+                                 dict(last_push_kind=None, last_push_reason="returned_session")])
+def test_p3a_a_state_file_with_a_bad_push_note_is_unreadable(env, tmp_path, bad):
+    data = dict(device_id=env.adm, role="system_admin", token="t", main_epoch=None, last_synced_counter=0,
+                last_main_seq=0, url="http://m")
+    data.update(bad)
+    (tmp_path / "state.json").write_text(json.dumps(data))
+    assert go(["status"], env, tmp_path)[:2] == (2, {"cmd": "status", "kind": "setup", "reason": "state_file_unreadable"})
+
+
+def test_p3a_a_new_pairing_clears_the_note(wired, tmp_path):
+    env = wired
+    _revoked(env, tmp_path)
+    data = json.loads((tmp_path / "state.json").read_text())
+    data.update(last_push_kind="blocked", last_push_reason="restore_epoch_changed")
+    (tmp_path / "state.json").write_text(json.dumps(data))
+    slot = "rp-" + env.tag
+    code = _new_code(env, slot)
+    c, said, _ = go(["pair", "--url", "http://main", "--slot", slot, "--code-stdin"], env, tmp_path, stdin=code + "\n")
+    assert c == 3
+    _approve(env, slot)
+    c, said, _ = go(["pair", "--finish"], env, tmp_path)
+    after = json.loads((tmp_path / "state.json").read_text())
+    assert c == 0 and after["last_push_kind"] is None and after["last_push_reason"] is None
+
+
+def test_p3a_the_reason_length_limit_is_60(env, tmp_path):
+    c, data = _push_with(env, tmp_path, (200, {"outcome": "returned", "reason": "a" * 60}))
+    assert data["last_push_reason"] == "a" * 60
+    c, data = _push_with(env, tmp_path, (200, {"outcome": "returned", "reason": "a" * 61}))
+    assert data["last_push_reason"] is None

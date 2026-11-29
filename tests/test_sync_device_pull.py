@@ -326,3 +326,88 @@ def test_a_database_error_comes_back_as_a_reason_and_pull_once_does_not_raise(wi
     answer = lambda *a, **k: (200, bad)  # noqa: E731
     out = pull_once(answer, env.factory, state)
     assert (out.kind, out.reason) == (REFUSED, "database_rejected_a_value")
+
+
+# ---- P2 follow-up tests (reviewer 2): boundaries and normalisation ----
+
+class _FakeDB:
+    def __init__(self):
+        self.info = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def commit(self): pass
+    def rollback(self): pass
+
+
+def _page(seq, more, epoch=None, rows=()):
+    return (200, {"protocol_version": 1, "main_epoch": epoch, "rows": list(rows), "last_main_seq": seq, "has_more": more})
+
+
+def _pages(n):
+    """A main that has exactly n pages: page i answers last_main_seq i, has_more until the last."""
+    def transport(method, path, json_body=None, params=None, headers=None):
+        i = params["since"] + 1
+        return _page(i, i < n)
+    return transport
+
+
+def test_p2_the_default_page_cap_is_100_so_100_pages_apply_and_101_are_refused():
+    ok = DeviceState("d", "finance", "t")
+    res = pull_once(_pages(100), _FakeDB, ok)
+    assert (res.kind, res.reason, res.pages, ok.last_main_seq) == (APPLIED, None, 100, 100)
+    over = DeviceState("d", "finance", "t")
+    res = pull_once(_pages(101), _FakeDB, over)
+    assert (res.kind, res.reason, res.pages, over.last_main_seq) == (REFUSED, "too_many_pages", 100, 100)   # 100 committed, kept
+
+
+def test_p2_a_network_error_after_applied_pages_reports_what_was_applied_so_far():
+    state = DeviceState("d", "finance", "t")
+    calls = []
+
+    def transport(method, path, json_body=None, params=None, headers=None):
+        calls.append(params["since"])
+        if len(calls) == 3:
+            raise ConnectionError("down")
+        return _page(len(calls), True)
+    res = pull_once(transport, _FakeDB, state)
+    assert (res.kind, res.reason, res.rows_applied, res.pages) == (NETWORK, "network_error", 0, 2)
+    assert state.last_main_seq == 2
+
+
+@pytest.mark.parametrize("later,kind,reason", [
+    ((401, {}), UNAUTHORIZED, "unauthorized"),
+    ((409, {"detail": "epoch_mismatch"}), BLOCKED, "epoch_mismatch"),
+    ((500, {}), REFUSED, "not_acceptable"),
+])
+def test_p2_every_stop_after_an_applied_page_keeps_its_page_count_and_checkpoint(later, kind, reason):
+    state = DeviceState("d", "finance", "t")
+    n = []
+
+    def transport(method, path, json_body=None, params=None, headers=None):
+        n.append(1)
+        return _page(1, True) if len(n) == 1 else later
+    res = pull_once(transport, _FakeDB, state)
+    assert (res.kind, res.reason, res.pages) == (kind, reason, 1) and state.last_main_seq == 1
+
+
+@pytest.mark.parametrize("detail,reason", [("x" * 60, "x" * 60), ("x" * 61, "blocked"), ("", ""), (None, "blocked"),
+                                           (5, "blocked"), (["epoch_mismatch"], "blocked")])
+def test_p2_a_409_detail_is_kept_up_to_60_characters_otherwise_blocked(detail, reason):
+    state = DeviceState("d", "finance", "t")
+    res = pull_once(lambda *a, **k: (409, {"detail": detail}), None, state)
+    assert (res.kind, res.reason) == (BLOCKED, reason)
+
+
+@pytest.mark.parametrize("have,sent,kind", [(None, "", APPLIED), ("", None, APPLIED), (None, None, APPLIED), ("", "", APPLIED),
+                                            (None, "1-ab", BLOCKED), ("1-ab", None, BLOCKED), ("1-ab", "", BLOCKED),
+                                            ("1-ab", "1-ac", BLOCKED), ("1-ab", "1-ab", APPLIED)])
+def test_p2_an_empty_epoch_and_no_epoch_are_the_same_and_any_other_difference_blocks(have, sent, kind):
+    state = DeviceState("d", "finance", "t", main_epoch=have)
+    res = apply_pull_page(_FakeDB, state, _page(3, False, epoch=sent)[1])
+    assert res.kind == kind
+    assert state.last_main_seq == (3 if kind == APPLIED else 0)

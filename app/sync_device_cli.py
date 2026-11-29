@@ -44,7 +44,7 @@ from dataclasses import asdict, replace
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.sync_device_client import (APPLIED, DeviceClientError, DeviceState, PendingPairing, finish_pairing, push_once,
+from app.sync_device_client import (APPLIED, DeviceClientError, DeviceState, PendingPairing, finish_pairing, note_push, push_once,
                                     start_pairing, urllib_transport)
 from app.sync_device_pull import pull_once
 
@@ -236,6 +236,7 @@ def run(argv, *, settings, env, session_factory, transport_factory=urllib_transp
             with session_factory() as db:
                 res = push_once(transport, db, state)
                 db.rollback()   # the push only reads the local log
+            note_push(state, res)
             results["push"] = asdict(res)
             _save(path, state, url)   # the counter moves only on an applied answer
             if res.kind != APPLIED:

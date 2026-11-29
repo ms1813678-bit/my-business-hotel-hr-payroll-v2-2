@@ -151,7 +151,7 @@ def fingerprint(slot, device_id, code, credential_hash):
     """8-digit confirmation number shown on the new device AND on the main administrator screen (re-pairing, Mo Q18).
 
     SHA-256 of 'sync-pairing-fp' + slot + device_id + normalized code + credential_hash (the hash of the token the new device
-    made, Mo's design delta plus reviewer 1: a code holder cannot show the same digits with another credential), read as an unsigned big-endian integer, mod 1e8,
+    made, the sync design agent's delta plus reviewer 1: a code holder cannot show the same digits with another credential), read as an unsigned big-endian integer, mod 1e8,
     zero-padded, shown as 'XXXX XXXX'. Writer default: the code is normalized (dashes and case ignored) so both sides
     agree however it was typed. Plain concatenation, as specified; the slot and device id patterns cannot contain the
     code's characters at a position that makes two different triples collide in practice, and the 40-bit code is not known

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import urllib.error
 import urllib.parse
@@ -32,6 +33,9 @@ APPLIED, RETURNED, REFUSED, BLOCKED, UNAUTHORIZED, NETWORK = (
     "applied", "returned", "refused", "blocked", "unauthorized", "network")
 
 
+ATTENTION_KINDS = (RETURNED, REFUSED, BLOCKED, UNAUTHORIZED)
+
+
 class DeviceClientError(ValueError):
     """A local misuse or a pairing failure. The text never carries the code or the token."""
 
@@ -44,6 +48,10 @@ class DeviceState:
     main_epoch: str | None = None
     last_synced_counter: int = 0
     last_main_seq: int = 0
+    # The last push answer that needs a person (returned, refused, blocked, unauthorized): shown by `status` so a stuck
+    # device says why. Cleared by an applied push and by a new pairing. Writer default; no text, codes only.
+    last_push_kind: str | None = None
+    last_push_reason: str | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)
@@ -62,7 +70,11 @@ class DeviceState:
               and state.role in VALID_ROLES
               and (state.main_epoch is None or isinstance(state.main_epoch, str))
               and type(state.last_synced_counter) is int and state.last_synced_counter >= 0
-              and type(state.last_main_seq) is int and state.last_main_seq >= 0)
+              and type(state.last_main_seq) is int and state.last_main_seq >= 0
+              and (state.last_push_kind is None or state.last_push_kind in ATTENTION_KINDS)
+              and (state.last_push_reason is None or (isinstance(state.last_push_reason, str)
+                                                      and re.fullmatch(r"[a-z0-9_]{1,60}", state.last_push_reason)))
+              and (state.last_push_reason is None or state.last_push_kind is not None))
         if not ok:
             raise DeviceClientError("device state file is not in the expected form")
         return state
@@ -213,6 +225,20 @@ def send_push(transport, state: DeviceState, body: dict) -> PushResult:
     if status == 409 or outcome == "blocked":
         return PushResult(BLOCKED, reason, len(rows))
     return PushResult(REFUSED, reason or "not_acceptable", len(rows))
+
+
+def note_push(state: DeviceState, res: PushResult) -> None:
+    """Remember why the device is stuck. Applied clears it; a network error changes nothing; a main that only repeats
+    'returned_pending' keeps the original returned reason (that answer says a returned session is still waiting)."""
+    if res.kind == APPLIED:
+        state.last_push_kind = state.last_push_reason = None
+    elif res.kind == NETWORK:
+        return
+    elif res.kind == BLOCKED and res.reason == "returned_pending" and state.last_push_kind == RETURNED:
+        return
+    else:
+        reason = res.reason if isinstance(res.reason, str) and re.fullmatch(r"[a-z0-9_]{1,60}", res.reason) else None
+        state.last_push_kind, state.last_push_reason = res.kind, reason
 
 
 def push_once(transport, db, state: DeviceState, *, limit: int = MAX_ROWS) -> PushResult:
