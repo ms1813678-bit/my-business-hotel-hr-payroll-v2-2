@@ -55,7 +55,7 @@ def test_backup_archive_hash_and_photo_manifest_are_verified(tmp_path):
 
 
 def test_backup_creation_performs_no_automatic_retention_deletion():
-    # Owner decision (November 2026): no backup of any type or age is ever
+    # Writer default, not verified against Mo's messages (November 2026): no backup of any type or age is ever
     # deleted automatically; the user deletes old archives manually.
     import inspect
 
@@ -292,7 +292,7 @@ def test_restore_backup_rolls_back_after_selected_archive_failure(monkeypatch, t
 
 
 def test_every_backup_contains_the_admin_accounts():
-    # Owner decision (2026-11-23, item 84): the system administrator's account
+    # Writer default / not verified (older note dated 2026-11-23, item 84; no matching Mo message found): the system administrator's account
     # must appear in every backup. create_backup dumps the WHOLE database
     # (pg_dump custom format, no table/schema/data filtering), so the admin
     # accounts table is structurally inside every archive; verified live on

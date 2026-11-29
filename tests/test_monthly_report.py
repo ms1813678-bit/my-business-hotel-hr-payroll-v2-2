@@ -423,7 +423,7 @@ def test_previous_period_custom_range_unchanged(db_session):
 
 
 def test_approved_only_excludes_draft_payroll_and_unapproved_attendance(db_session):
-    """Owner decision 2026-11-23: the monthly PDF's payroll/attendance sections
+    """Writer default / not verified (older note dated 2026-11-23): the monthly PDF's payroll/attendance sections
     show approved data only; the custom engine (approved_only=False, the
     default) is unchanged."""
     dept = Department(name="قسم الفلترة", active=True)
@@ -501,7 +501,7 @@ def test_monthly_pdf_payroll_attendance_sections_carry_approved_note(db_session)
 
 
 def test_leave_aggregate_cross_month_clipped_charged_once(db_session):
-    """Owner decision 2026-11-23 (report-only): a leave spanning months shows
+    """Writer default / not verified (older note dated 2026-11-23) (report-only): a leave spanning months shows
     each month's own calendar days in that month; the admin-entered charged
     days count once, in the starting month. No balance/payroll change."""
     from app.models import LeaveRecord, LeaveType
