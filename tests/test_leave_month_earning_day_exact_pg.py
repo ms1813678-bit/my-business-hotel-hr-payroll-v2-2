@@ -143,3 +143,58 @@ def test_the_reviewed_digest_covers_the_segments(history_context):
         apply_month_earning(db, operation_id='d' * 64, reviewed_digest='0' * 64, human_confirmed=True,
             reason='Synthetic stale', **args(date(2027, 5, 1)))
     assert review['reviewed_digest'] != '0' * 64
+
+
+def test_insurance_counter_switches_to_30_on_the_exact_day_and_the_entry_date_is_bound(history_context):
+    """Mo 30 Nov 2026 12:43:22 and 12:45:45 AM: entered whole years grow one per completed year; 30 days from the day it reaches 10."""
+    db, _actor, auth, fact = history_context
+    employee, args, _mark = build(db, auth, fact, date(2018, 1, 1), date(2025, 3, 1), policy_flags={'tier30_by_insurance_years': True})
+    employee.prior_insurance_years = Decimal(7)
+    employee.insurance_years_entered_on = date(2022, 3, 20)
+    db.flush()
+    month = date(2025, 3, 1)
+    months = {(employee.id, date(2025, m, 1)): None for m in range(1, 4)}
+    review = review_month_earning(db, **{**args(month), 'current_insurance_years': months})
+    plan = review['plan']
+    assert plan['tier_segments'] == [[21, 1, 19], [30, 20, 31]] and plan['tier'] == 21
+    assert annual(plan) == Fraction(19, 31) * Fraction(21, 12) + Fraction(12, 31) * Fraction(30, 12)
+    employee.insurance_years_entered_on = date(2022, 3, 21)                    # one day later: the digest must change
+    db.flush()
+    other = review_month_earning(db, **{**args(month), 'current_insurance_years': months})
+    assert other['plan']['tier_segments'] == [[21, 1, 20], [30, 21, 31]] and other['reviewed_digest'] != review['reviewed_digest']
+
+
+def test_an_employee_without_an_entry_date_keeps_the_per_month_insurance_rule(history_context):
+    db, _actor, auth, fact = history_context
+    employee, args, _mark = build(db, auth, fact, date(2018, 1, 1), date(2025, 3, 1), policy_flags={'tier30_by_insurance_years': True})
+    employee.prior_insurance_years = Decimal(7)
+    db.flush()
+    months = {(employee.id, date(2025, m, 1)): Decimal(3) for m in range(1, 4)}
+    plan = review_month_earning(db, **{**args(date(2025, 3, 1)), 'current_insurance_years': months})['plan']
+    assert plan['tier'] == 30 and 'tier_rule' not in plan                        # 7 + 3 = 10 for the whole month, as before
+
+
+def test_no_entry_date_means_no_key_in_the_source_and_the_old_binding(history_context):
+    """An employee with no entry date keeps the exact pre-counter source shape and earning binding (older digests stay valid)."""
+    from app.department_workbook_source import read_workbook_source
+    from app.leave_month_earning import _earning_binding, digest
+    db, _actor, auth, fact = history_context
+    employee, _args, _mark = build(db, auth, fact, date(2018, 1, 1), date(2025, 3, 1))
+    employee.prior_insurance_years = Decimal(7)
+    db.flush()
+    month = date(2025, 3, 1)
+    facts = read_workbook_source(db, department_id=employee.department_id, employee_ids=(employee.id,), window_start=date(2025, 1, 1),
+        month_start=month, policy_digest='a' * 64, expected_epoch=auth['expected_epoch'])
+    source = json.loads(facts.canonical_json)
+    assert all('insurance_years_entered_on' not in e for e in source['employees'])
+    old = {'employees': [{k: e[k] for k in ('id', 'hire_date', 'birth_date', 'prior_insurance_years')} for e in source['employees']],
+        'service': [p for p in source['service_periods'] if date.fromisoformat(p['start_date']) <= date(2025, 3, 31) and (p['end_date'] is None or date.fromisoformat(p['end_date']) >= month)],
+        'register': [r for r in source['register'] if month <= date.fromisoformat(r['work_date']) <= date(2025, 3, 31)],
+        'holidays': [h for h in source['holidays'] if month <= date.fromisoformat(h['holiday_date']) <= date(2025, 3, 31)]}
+    assert _earning_binding(source, month) == digest(old)
+    employee.insurance_years_entered_on = date(2022, 3, 20)
+    db.flush()
+    with_date = json.loads(read_workbook_source(db, department_id=employee.department_id, employee_ids=(employee.id,), window_start=date(2025, 1, 1),
+        month_start=month, policy_digest='a' * 64, expected_epoch=auth['expected_epoch']).canonical_json)
+    assert with_date['employees'][0]['insurance_years_entered_on'] == '2022-03-20'
+    assert _earning_binding(with_date, month) != _earning_binding(source, month)

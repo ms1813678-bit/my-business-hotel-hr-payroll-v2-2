@@ -38,6 +38,14 @@ class WorkbookTierEvidence:
     segments: dict[tuple[int, date], tuple[tuple[int, int, int], ...]] = field(default_factory=dict)
 
 
+def counted_insurance_years(*, prior: Decimal | None, entered_on: date | None, day: date) -> Decimal | None:
+    """Insurance counter (Mo 30 Nov 2026 12:45:45 AM): entered whole years plus one per completed year since the entry date.
+    None when there is no counter on that day (no entry date, or a day before it), so the per-month value is used."""
+    if prior is None or entered_on is None or day < entered_on:
+        return None
+    return prior + (day.year - entered_on.year - ((day.month, day.day) < (entered_on.month, entered_on.day)))
+
+
 def day_tier(*, policy: LeavePolicy, hired: date, born: date | None, insured: Decimal | None, day: date) -> int:
     """The tier one calendar day carries. Unresolved evidence is handled by the caller before this is used."""
     # Known limit: service years count from hire_date only; separate EmployeeServicePeriod rows (rehire after a break) are not read.
@@ -56,12 +64,15 @@ def day_tier(*, policy: LeavePolicy, hired: date, born: date | None, insured: De
 
 
 def month_segments(*, policy: LeavePolicy, hired: date, born: date | None, insured: Decimal | None,
-                   month: date) -> tuple[tuple[int, int, int], ...]:
+                   month: date, prior: Decimal | None = None,
+                   entered_on: date | None = None) -> tuple[tuple[int, int, int], ...]:
     """(tier, from_day, to_day) runs covering day 1..last day of the month, adjacent equal tiers merged."""
     last = monthrange(month.year, month.month)[1]
     runs: list[list[int]] = []
     for n in range(1, last + 1):
-        tier = day_tier(policy=policy, hired=hired, born=born, insured=insured, day=date(month.year, month.month, n))
+        day = date(month.year, month.month, n)
+        counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=day)
+        tier = day_tier(policy=policy, hired=hired, born=born, insured=insured if counted is None else counted, day=day)
         if runs and runs[-1][0] == tier:
             runs[-1][2] = n
         else:
@@ -92,15 +103,18 @@ def resolve_workbook_tiers(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                 raise ValueError('Age evaluation date must be explicit and within its month.')
             if born is not None and born > evaluated:
                 raise ValueError('Birth date is after age evaluation date.')
+            entered_on = date.fromisoformat(employee['insurance_years_entered_on']) if employee.get('insurance_years_entered_on') else None
+            counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=evaluated)
             age = None if born is None else evaluated.year - born.year - ((evaluated.month, evaluated.day) < (born.month, born.day))
             # Tier change is in anniversary MONTH, not anniversary day.
             service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
             result = annual_tier_preview(service_year=service_year, age_years=age,
-                insured_years=insurance_years(prior, current_insurance_years[i, month]), policy=policy)
+                insured_years=counted if counted is not None else insurance_years(prior, current_insurance_years[i, month]), policy=policy)
             if result.unresolved_evidence:
                 unresolved.extend((i, month, key) for key in result.unresolved_evidence)
             else:
                 tiers[i, month] = result.tier
                 segments[i, month] = month_segments(policy=policy, hired=hired, born=born,
-                    insured=insurance_years(prior, current_insurance_years[i, month]), month=month)
+                    insured=insurance_years(prior, current_insurance_years[i, month]), month=month,
+                    prior=prior, entered_on=entered_on)
     return WorkbookTierEvidence(tiers, tuple(unresolved), segments)

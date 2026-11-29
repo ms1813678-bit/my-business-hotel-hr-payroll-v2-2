@@ -160,6 +160,47 @@ def test_a_full_year_at_one_tier_is_exactly_the_tier_and_a_change_year_is_a_weig
         assert 15 <= _year_total(AGE, date(2025, 6, 15), born, 2026) <= 30
 
 
+def count(policy, hired, month, prior, entered_on, born=None, insured=None):
+    return month_segments(policy=policy, hired=hired, born=born, insured=insured, month=month, prior=Decimal(prior), entered_on=entered_on)
+
+
+def test_insurance_counter_reaches_10_on_the_exact_day_and_a_month_without_entry_date_is_unchanged():
+    """Mo 30 Nov 2026 12:43:22 AM and 12:45:45 AM: whole years entered by HR, plus one per completed year; 30 days from the day it reaches 10."""
+    from app.department_workbook_tiers import counted_insurance_years
+    hired, entered = date(2022, 1, 1), date(2026, 3, 20)
+    assert counted_insurance_years(prior=Decimal(7), entered_on=entered, day=date(2026, 3, 19)) is None       # before the entry date
+    assert counted_insurance_years(prior=Decimal(7), entered_on=entered, day=date(2026, 3, 20)) == 7
+    assert counted_insurance_years(prior=Decimal(7), entered_on=entered, day=date(2029, 3, 19)) == 9
+    assert counted_insurance_years(prior=Decimal(7), entered_on=entered, day=date(2029, 3, 20)) == 10
+    assert count(INS, hired, date(2029, 3, 1), 7, entered) == ((21, 1, 19), (30, 20, 31))
+    assert count(INS, hired, date(2029, 2, 1), 7, entered) == ((21, 1, 28),)
+    assert count(INS, hired, date(2029, 4, 1), 7, entered) == ((30, 1, 30),)
+    assert count(OFF, hired, date(2029, 3, 1), 7, entered) == ((21, 1, 31),)                                # switch off
+    assert count(INS, hired, date(2029, 3, 1), 7, None) == ((21, 1, 31),)                                   # no entry date: per-month rule
+    assert count(INS, hired, date(2026, 3, 1), 10, entered, insured=Decimal(3)) == ((21, 1, 19), (30, 20, 31))
+
+
+def test_entered_ten_already_is_30_from_the_entry_date_and_a_leap_day_entry_counts_on_1_march():
+    hired, entered = date(2022, 1, 1), date(2026, 3, 20)
+    assert count(INS, hired, date(2026, 3, 1), 10, entered) == ((21, 1, 19), (30, 20, 31))
+    leap = date(2024, 2, 29)
+    assert count(INS, hired, date(2025, 2, 1), 9, leap) == ((21, 1, 28),)
+    assert count(INS, hired, date(2025, 3, 1), 9, leap) == ((30, 1, 31),)                                   # writer default: 1 March
+
+
+def test_earning_binding_covers_entry_date_and_ignores_absent_key():
+    from datetime import date
+    from app.leave_month_earning import _earning_binding
+    base={'id':1,'hire_date':'2020-01-01','birth_date':'1990-01-01','prior_insurance_years':'4'}
+    def src(**extra):
+        return {'employees':[{**base,**extra}],'service_periods':[],'register':[],'holidays':[]}
+    month=date(2026,5,1)
+    plain=_earning_binding(src(),month)
+    a=_earning_binding(src(insurance_years_entered_on='2026-01-01'),month)
+    b=_earning_binding(src(insurance_years_entered_on='2026-02-01'),month)
+    assert plain!=a and a!=b
+
+
 def test_year_total_edge_cases_exact_values():
     """Synthetic edge cases, checked by hand: day weight 1/(12 * days in month), switch day at the new tier, hire day counted."""
     assert _year_total(OFF, date(2026, 5, 15), None, 2027) == Fraction(5, 4) * 4 + Fraction(5, 4) * Fraction(14, 31) + Fraction(7, 4) * Fraction(17, 31) + Fraction(7, 4) * 7
@@ -169,3 +210,36 @@ def test_year_total_edge_cases_exact_values():
     late = _year_total(AGE, date(2020, 1, 1), date(1976, 12, 31), 2026)
     early = _year_total(AGE, date(2020, 1, 1), date(1976, 1, 1), 2026)
     assert early == 30 and 21 < late < 21.03 and early - late > 8.9
+
+
+@pytest.mark.parametrize('hired,entered,start,tier_day', [
+    (date(2020, 3, 15), (0, date(2020, 3, 15)), date(2019, 1, 1), date(2030, 3, 15)),      # service and insurance tie
+    (date(2020, 3, 15), (9, date(2025, 3, 14)), date(2019, 1, 1), date(2026, 3, 14)),      # one completed year after the entry date
+    (date(2015, 1, 1), (10, date(2024, 6, 1)), date(2019, 1, 1), date(2024, 6, 1)),        # 10 entered: applies from the entry date
+    (date(2022, 9, 1), (5, date(2020, 9, 1)), date(2022, 9, 1), date(2025, 9, 1)),         # entry date before hire
+    (date(2018, 4, 1), (2, date(2021, 4, 1)), date(2019, 1, 1), date(2028, 4, 1)),         # service wins
+    (date(2018, 1, 1), (5, date(2022, 1, 1)), date(2019, 1, 1), date(2027, 1, 1)),         # a later entry date delays the tier
+    (date(2019, 1, 1), (6, date(2020, 1, 1)), date(2019, 1, 1), date(2024, 1, 1)),         # edited years restart from the entry date
+    (date(2010, 5, 5), (12, date(2026, 1, 10)), date(2019, 1, 1), date(2020, 5, 5)),       # 10 service years passed before the entry date
+])
+def test_first_30_day_matches_independently_worked_dates(hired, entered, start, tier_day):
+    """Dates worked by hand and re-checked by a day scan (round-2 rows, no 29 Feb case), switch on, no age rule."""
+    from datetime import timedelta
+    from app.department_workbook_tiers import counted_insurance_years
+    day, first = start, None
+    while day <= date(2040, 1, 1) and first is None:
+        insured = counted_insurance_years(prior=Decimal(entered[0]), entered_on=entered[1], day=day)
+        if day_tier(policy=INS, hired=hired, born=None, insured=insured, day=day) == 30:
+            first = day
+        day += timedelta(days=1)
+    assert first == tier_day
+
+
+def test_29_february_entry_date_counts_on_1_march_in_a_non_leap_year():
+    """Writer default (not a decision by Mo): a 29 Feb entry date completes a year on 1 March when the year has no 29 Feb."""
+    from app.department_workbook_tiers import counted_insurance_years
+    entered = date(2024, 2, 29)
+    count = lambda d: counted_insurance_years(prior=Decimal(3), entered_on=entered, day=d)
+    assert count(date(2024, 2, 29)) == 3 and count(date(2025, 2, 28)) == 3 and count(date(2025, 3, 1)) == 4
+    assert count(date(2028, 2, 28)) == 6 and count(date(2028, 2, 29)) == 7
+    assert counted_insurance_years(prior=Decimal(3), entered_on=entered, day=date(2024, 2, 28)) is None

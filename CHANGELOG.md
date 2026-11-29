@@ -1,3 +1,14 @@
+## 2026-11-30, Leave: insurance-years counter (migration 0097; stacked on the day-exact tier patch 3f608764; tests below)
+
+- New nullable employees.insurance_years_entered_on (0097_insurance_entered_on, down 0096_leave_policy_year_2026; downgrade refuses when any row has a value). Delivered, not applied.
+- counted_insurance_years = prior_insurance_years + completed years since the entry date; None before the entry date or with no entry date (then the per-month value rule stays). Owner 30 Nov 2026 12:43:22 AM and 12:45:45 AM (secondary counter, whole years).
+- The key enters the source and the earning binding only when non-null, so older digests are byte-identical.
+- Writer default (not an owner decision): a later edit sets a new entry date, latest wins, posted months stay.
+- Adding an entry date to an employee with a receipt already posted this year blocks further earning for that employee until a correction ("Prior earned source changed"); posted receipts stay valid.
+- Validation to build in the HR screen: entry date not in the future; before the hire date is allowed (prior employment). 29 Feb entry dates complete a year on 1 March in a non-leap year (writer default).
+- Known gap: the what-if previews (leave_late_year_routes.py, leave_month_preview_routes.py) read prior_insurance_years directly, so they ignore the counter and the day-exact switch and can differ from real earning.
+- No HR entry screen exists for prior_insurance_years, birth_date or the entry date; that surface belongs to another lane.
+
 ## 2026-11-29, Docs: batch 14, owner decisions of 29 Nov 2026 written against the combined tree ci-assembly 550f50a (docs only; record from the tree and the owner's channel; tests not run; not acceptance)
 
 This entry replaces the unmerged batch 10, 12 and 13 diffs and the item 1 guide patch. Base: ci-assembly 550f50a255a97e580f99bd1ad9660850767098fe. ci-assembly is a temporary CI-only branch; nothing here is on ui-overhaul.
