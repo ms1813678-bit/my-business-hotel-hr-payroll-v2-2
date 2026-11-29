@@ -70,9 +70,15 @@ def test_alias_matching_ignores_incomplete_so_a_device_cannot_force_ambiguity():
         db.add(mk("AL-1", "Alias Owner", "active"))
         db.add(mk("PD-1", "Alias Owner", "incomplete"))     # same name as the active one
         db.flush()
-        aliases = _aliases(db)                              # must not raise ambiguous_employees
+        aliases, clashes = _aliases(db)                     # incomplete employee takes no part: no clash, name kept
         assert aliases == {"AL-1": 1, "Alias Owner": 1}
-        db.get(Employee, 2).status = "active"               # any other status still collides
+        assert clashes == []
+        db.get(Employee, 2).status = "active"               # any other status takes part: name left out, code kept
+        db.flush()
+        aliases, clashes = _aliases(db)                     # Mo Q16 (29 Nov 9:13:53): a shared name does not refuse
+        assert aliases == {"AL-1": 1, "PD-1": 2}
+        assert clashes == ["Alias Owner"]
+        db.get(Employee, 2).fingerprint_id = "AL-1"        # a number equal to another code still refuses
         db.flush()
         with pytest.raises(ValueError, match="ambiguous_employees"):
             _aliases(db)
