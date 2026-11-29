@@ -11,6 +11,9 @@
  "GET /applications": [
   "require_system_admin"
  ],
+ "GET /applications/blank.docx": [
+  "require_system_admin"
+ ],
  "GET /applications/new": [
   "require_system_admin"
  ],
