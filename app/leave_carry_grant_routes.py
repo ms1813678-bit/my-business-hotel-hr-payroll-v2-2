@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
+from app.open_month import today_cairo
 from app.dependencies import require_system_admin
 from app.department_workbook_store import _guard
 from app.department_workbook_guard import bounded_workbook_operation
@@ -89,7 +90,7 @@ def carry_grant_router(templates):
                 types = db.scalars(select(LeaveType).where(LeaveType.active, LeaveType.tracks_balance)
                     .order_by(LeaveType.id)).all()
                 return render(request, admin.username, selection_id=selection_id, employee=employee,
-                    types=types, source_year=monthly.month_start.year, today=date.today().isoformat())
+                    types=types, source_year=monthly.month_start.year, today=today_cairo().isoformat())
         except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
@@ -105,7 +106,7 @@ def carry_grant_router(templates):
             leave_type_id = int(values['leave_type_id'])
             start = date.fromisoformat(values['available_from']) if values['available_from'] else None
             end = date.fromisoformat(values['available_through']) if values['available_through'] else None
-            reviewed_on = date.today()
+            reviewed_on = today_cairo()
             auth = identity(request, admin)
             def transaction():
                 with SessionLocal() as db:

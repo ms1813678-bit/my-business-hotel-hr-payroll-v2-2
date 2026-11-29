@@ -38,6 +38,12 @@ class WrongPassphraseError(ValueError):
     """The supplied passphrase does not match the configured backup passphrase."""
 
 
+class WrongPassphraseOrArchiveError(WrongPassphraseError):
+    """The typed passphrase opens no key record for this archive. With key files
+    present, a damaged first chunk cannot be told apart from a wrong passphrase,
+    so callers show a message that names both causes."""
+
+
 class PassphraseRequiredError(ValueError):
     """The selected backup archive is encrypted and needs its passphrase."""
 

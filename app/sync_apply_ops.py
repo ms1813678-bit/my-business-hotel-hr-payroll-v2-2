@@ -23,6 +23,33 @@ from app.sync_change_log import SyncLogError, canonical_time
 
 KIND = {"create": "create", "set": "set", "delete": "delete"}
 
+# Key under which the executor hands the writer the plan-time base values (encoded text, as
+# build_context read them) in db.info, so the writer can re-verify them in its UPDATE (A5).
+PLAN_BASES_KEY = "sync_apply_plan_bases"
+
+
+class CreateInsertFailed(Exception):
+    """This session's insert for the op's (entity, uid) already failed with a unique collision and
+    became a recorded conflict. Any LATER row for the same new record in the same session is
+    consumed the same way (forgiving, reviewer 2 decision 29 Nov 2026 relayed via main): the chain
+    continues and the operator re-enters the record as a NEW row. Carries the op."""
+
+    def __init__(self, op):
+        super().__init__("create_insert_failed")
+        self.op = op
+
+
+class BaseMoved(Exception):
+    """The row's value on main no longer equals the base the plan verified: a concurrent writer
+    (an accepted conflict decision) moved it between the context read and the write. The executor
+    turns the op into a "base_moved" conflict instead of applying it (A5). Carries the op and the
+    value now on main (encoded text, like main_values)."""
+
+    def __init__(self, op, main_value):
+        super().__init__("base_moved")
+        self.op, self.main_value = op, main_value
+
+
 
 @dataclass(frozen=True)
 class Op:

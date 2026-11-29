@@ -131,6 +131,10 @@
       <span>أؤكد بنفسي مراجعة تغطية كل الموظفين والأيام وحل الفجوات.</span></label>
     <p class="muted">هذا تأكيدك الشخصي، ولا يمكن للمساعد تحديده نيابة عنك.</p>
     {% endif %}
+    {% if pending.zh_confirm_required %}
+    <label class="ai-human-check"><input type="checkbox" name="zh_confirmed" value="confirmed" required>
+      <span>هذا أمر باللغة الصينية. أؤكد مرة أخرى أنني أريد تنفيذه.</span></label>
+    {% endif %}
     <button type="submit" class="btn-primary">راجعت التفاصيل وأعتمد التنفيذ</button>
   </form>
   {% else %}

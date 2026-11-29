@@ -6,6 +6,7 @@ from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, For
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.payment_methods import METHOD_CHECK_SQL
 from app.sync_uid_mixin import SyncUidMixin, sync_uid_constraints
 
 # Single hotel deployment: all business timestamps are interpreted in Cairo
@@ -258,7 +259,8 @@ class SyncConflict(Base):
     __table_args__ = (
         UniqueConstraint("device_id", "origin_counter", name="uq_sync_conflicts_device_counter"),
         CheckConstraint(
-            "reason IN ('same_field_changed', 'delete_against_edit', 'edit_on_deleted', 'create_on_deleted')",
+            "reason IN ('same_field_changed', 'delete_against_edit', 'edit_on_deleted', 'create_on_deleted',"
+            " 'unique_collision')",
             name="ck_sync_conflicts_reason"),
         CheckConstraint("status IN ('pending', 'accepted', 'rejected')", name="ck_sync_conflicts_status"),
         CheckConstraint("origin_counter >= 1", name="ck_sync_conflicts_counter"),
@@ -819,6 +821,12 @@ class AdvanceRequest(Base):
             "status IN ('pending', 'approved', 'rejected', 'paid', 'deducted')",
             name="ck_advance_requests_status",
         ),
+        CheckConstraint(
+            "cap_exception = false OR (cap_exception_reason IS NOT NULL AND length(trim(cap_exception_reason)) >= 3 "
+            "AND cap_exception_by IS NOT NULL AND cap_exception_at IS NOT NULL AND cap_exception_over IS NOT NULL "
+            "AND cap_exception_over > 0 AND advance_type = 'regular')",
+            name="ck_advance_requests_cap_exception",
+        ),
         Index("ix_advance_requests_payroll_run_id", "payroll_run_id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -846,6 +854,13 @@ class AdvanceRequest(Base):
     late_payment_reason: Mapped[str | None] = mapped_column(Text)
     deducted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payroll_run_id: Mapped[int | None] = mapped_column(ForeignKey("payroll_runs.id", ondelete="RESTRICT"))
+    # Cap exception (upper limit 50% of the cap basis is Mo's decision, 29 Nov 2026 1:57:32 AM; WRITER DEFAULTS, still open for Mo: covers this one advance only, no second approver, the part above
+    # the cap is kept for reports. The reason is mandatory and only the HR manager and finance manager may set it.
+    cap_exception: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    cap_exception_reason: Mapped[str | None] = mapped_column(Text)
+    cap_exception_by: Mapped[str | None] = mapped_column(String(80))
+    cap_exception_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cap_exception_over: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 class AdvanceInstallment(Base):
     """Immutable repayment schedule entry consumed by exactly one payroll run at a time."""
@@ -1028,7 +1043,7 @@ class PayrollPayment(Base):
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_payroll_payments_amount_positive"),
         CheckConstraint(
-            "method IN ('cash', 'bank_transfer')",
+            METHOD_CHECK_SQL,
             name="ck_payroll_payments_method",
         ),
     )
@@ -1634,3 +1649,37 @@ class LeaveMonthCorrection(Base):
     result_json: Mapped[str] = mapped_column(Text, nullable=False)
     result_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class EmployeeDebt(Base):
+    """What a leaver still owes after all unpaid advance parts were deducted from his last payroll item (item 4).
+
+    One debt per payroll item. The settlement of the employee stays open while status is 'open'. WRITER DEFAULT: no write-off."""
+    __tablename__ = "employee_debts"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_employee_debts_amount"),
+        CheckConstraint("status IN ('open', 'paid')", name="ck_employee_debts_status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), nullable=False, index=True)
+    payroll_item_id: Mapped[int] = mapped_column(ForeignKey("payroll_items.id", ondelete="RESTRICT"), nullable=False, unique=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), default="open", nullable=False)
+    created_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EmployeeDebtPayment(Base):
+    __tablename__ = "employee_debt_payments"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_employee_debt_payments_amount"),
+        CheckConstraint(METHOD_CHECK_SQL, name="ck_employee_debt_payments_method"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    debt_id: Mapped[int] = mapped_column(ForeignKey("employee_debts.id", ondelete="RESTRICT"), nullable=False, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    method: Mapped[str] = mapped_column(String(20), nullable=False)
+    reference: Mapped[str | None] = mapped_column(String(200))
+    recorded_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

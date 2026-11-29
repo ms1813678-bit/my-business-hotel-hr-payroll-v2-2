@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
+from app.open_month import today_cairo
 from app.dependencies import require_system_admin
 from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import display_days
@@ -26,7 +27,7 @@ def month_preview_router(templates):
     def page(request: Request, month: str | None = None,
              admin: AdminAccount = Depends(require_system_admin)):
         try:
-            today = date.today()
+            today = today_cairo()
             first = date(today.year, today.month, 1)
             default = date(first.year if first.month > 1 else first.year - 1,
                            first.month - 1 if first.month > 1 else 12, 1)

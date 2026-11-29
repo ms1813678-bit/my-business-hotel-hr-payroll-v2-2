@@ -163,3 +163,49 @@ def test_restore_cli_wrong_passphrase_fails_before_restore(tmp_path, monkeypatch
     assert rc != 0
     assert called == []
     engine.dispose()
+
+
+def test_restore_cli_names_both_causes_when_only_own_passphrase_is_typed(tmp_path, monkeypatch, capsys):
+    """The install's own passphrase opens no key record beside another install's archive."""
+    import getpass
+
+    from app import restore_cli
+    from app.backup_crypto import encrypt_file, export_public_record, load_data_key, set_passphrase
+    from app.models import SystemSetting
+
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    src_engine = create_engine("sqlite://")
+    Base.metadata.create_all(src_engine)
+    with Session(src_engine) as src_db:
+        set_passphrase(src_db, "synthetic-passphrase-alice", actor="test")
+        src_db.commit()
+        record_a = export_public_record(src_db)
+        key_a = load_data_key(src_db)
+    src_engine.dispose()
+    plain = _make_backup(tmp_path / "plain.zip", "manual", datetime(2026, 11, 7, tzinfo=timezone.utc))
+    archive = backup_root / "manual" / "archived.zip.enc"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    encrypt_file(key_a, plain, archive)
+    (backup_root / "backup_encryption_key.json").write_text(json.dumps(record_a), encoding="utf-8")
+    engine = create_engine(f"sqlite:///{tmp_path / 'target.sqlite'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory.begin() as db:
+        set_passphrase(db, "synthetic-passphrase-bob", actor="cli-admin")
+        db.add(SystemSetting(key="backup_root", value=str(backup_root), updated_by="cli-admin"))
+
+    def should_not_run(*args, **kwargs):
+        raise AssertionError("restore must not start")
+
+    monkeypatch.setattr(restore_cli, "SessionLocal", factory)
+    monkeypatch.setattr(restore_cli, "_apply_migrations", lambda: None)
+    monkeypatch.setattr("app.db.SessionLocal", factory)
+    monkeypatch.setattr(backup_workflow, "_restore_archive_contents", should_not_run)
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "synthetic-passphrase-bob")
+    monkeypatch.setattr("builtins.input", lambda prompt="": "RESTORE")
+    rc = restore_cli.main(["--archive", str(archive), "--lang", "en"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "incorrect, or the backup file is damaged" in out
+    engine.dispose()

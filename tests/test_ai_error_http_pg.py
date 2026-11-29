@@ -93,7 +93,7 @@ def test_pg_http_actionable_business_refusal_no_partial_write(pg_http,lang,monke
     proof=receipt(review)
     with factory() as db:
         before=db.scalar(select(func.count()).select_from(AuditLog))
-    result=client.post("/ai/approve",data={"csrf_token":csrf_from(review),"token":token,"review_receipt":proof})
+    result=client.post("/ai/approve",data={"csrf_token":csrf_from(review),"token":token,"review_receipt":proof,**({"zh_confirmed":"confirmed"} if lang=="zh" else {})})
     assert result.status_code==200
     expected=known_reason(ValueError("Only a draft leave record can be confirmed."),lang)
     assert expected in unescape(result.text)
@@ -111,7 +111,7 @@ def test_pg_http_success_once_replay_and_actor_binding(pg_http,lang,monkeypatch)
     page=client.get("/ai")
     review=client.post("/ai/review",data={"csrf_token":csrf_from(page),"token":token})
     proof=receipt(review)
-    data={"csrf_token":csrf_from(review),"token":token,"review_receipt":proof}
+    data={"csrf_token":csrf_from(review),"token":token,"review_receipt":proof,**({"zh_confirmed":"confirmed"} if lang=="zh" else {})}
     result=client.post("/ai/approve",data=data)
     assert result.status_code==200
     with factory() as db:

@@ -13,7 +13,7 @@ import app.ai_hr_queries as q
 from app.db import Base
 from app.models import Department, Employee
 
-MAIN = pathlib.Path("app/main.py").read_text()
+MAIN = pathlib.Path("app/main.py").read_text(encoding="utf-8")
 
 
 def _db(monkeypatch):
@@ -61,6 +61,6 @@ def test_main_lists_filter_incomplete():
 
 
 def test_payroll_selects_by_service_period_only():
-    src = pathlib.Path("app/payroll_workflow.py").read_text()
+    src = pathlib.Path("app/payroll_workflow.py").read_text(encoding="utf-8")
     body = src[src.index("def create_payroll_run"):]
     assert "select(EmployeeServicePeriod)" in body and "select(Employee)" not in body.split("def ", 2)[1]

@@ -440,6 +440,44 @@ def list_sep(language: str) -> str:
     return {"en": ", ", "zh": "\u3001"}.get(language, "\u060c ")
 
 
+_SIGNATURE_LABELS = {"إعداد": {"en": "Prepared by", "zh": "编制"}, "مراجعة": {"en": "Reviewed by", "zh": "审核"}}
+
+
+def _signature_label(ar_label: str, L, language: str) -> str:
+    """Report signature lines are 'Prepared by'/'Reviewed by'; the shared dict keys serve the UI senses ('Set up'/'Review')."""
+    return _SIGNATURE_LABELS.get(ar_label, {}).get(language) or L(ar_label)
+
+
+def _employee_count_label(count: int, L, language: str) -> str:
+    """Scope-line 'N <employee>' with an English plural; ar/zh words do not inflect."""
+    word = ("Employee" if count == 1 else "Employees") if language == "en" else ("名员工" if language == "zh" else "موظف")
+    return f"{count} {word}"
+
+
+def _detail_col_widths(columns, available_width: float) -> list[float]:
+    """Equal column widths, with a floor for employee-name columns: long
+    Arabic+Latin names wrap into stray glyph fragments in very narrow cells.
+    The deficit is taken evenly from the other columns; if that would push any
+    of them below 18mm the table keeps equal widths (a wrapped name beats
+    clipped numbers)."""
+    from reportlab.lib.units import mm
+
+    count = max(1, len(columns))
+    widths = [available_width / count] * count
+    name_indexes = [i for i, col in enumerate(columns) if col[0] == "emp_name"]
+    others = [i for i in range(count) if i not in name_indexes]
+    minimum = 33 * mm
+    for i in name_indexes:
+        if widths[i] >= minimum or not others:
+            continue
+        take = (minimum - widths[i]) / len(others)
+        if all(widths[j] - take >= 18 * mm for j in others):
+            for j in others:
+                widths[j] -= take
+            widths[i] = minimum
+    return widths
+
+
 def _L(text, language: str):
     """Translate an authored Arabic string for exports; data passes through unchanged."""
     if not isinstance(text, str) or not text or language == "ar":
@@ -470,9 +508,19 @@ def _warning_text_ar(warning, language: str = "ar") -> str:
     if isinstance(warning, str):
         return _L(warning, language)
     if warning.get("kind") == "no_payroll":
-        return f"{warning['count']} {_L('موظف بدون راتب مسجل في الفترة:', language)} {str(warning['details']).replace(chr(0x60c) + ' ', list_sep(language))}"
+        label = _L("موظف بدون راتب مسجل في الفترة:", language)
+        if language == "en" and warning["count"] == 1 and label.startswith("employees"):
+            # English inflects; Arabic and Chinese forms already fit count 1.
+            label = "employee" + label[len("employees"):]
+        return f"{warning['count']} {label} {str(warning['details']).replace(chr(0x60c) + ' ', list_sep(language))}"
     if warning.get("kind") == "unreviewed_days":
         return f"{warning['count']} {_L('يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.', language)}"
+    if warning.get("kind") == "pending_advances":
+        return f"{warning['count']} {_L('طلب سلفة معلق بانتظار الاعتماد في الفترة.', language)}"
+    if warning.get("kind") == "draft_leave":
+        return f"{warning['count']} {_L('إجازة مسودة غير مؤكدة في الفترة.', language)}"
+    if warning.get("kind") == "draft_actions":
+        return f"{warning['count']} {_L('إجراء مسودة غير معتمد في الفترة لا يدخل في المبالغ المعتمدة.', language)}"
     return f"{warning['count']} {_L('يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.', language)}"
 
 
@@ -837,6 +885,8 @@ def _build_advances_result(db: Session, selection: ReportSelection, start: date,
         ("إجمالي المبالغ", f"{_fmt_number(total_amount)} ج.م"),
         ("مصروفة أو مخصومة", sum(1 for r in records if r.status in ("paid", "deducted"))),
     ]
+    pending = sum(1 for r in records if r.status == "pending")
+    warnings = [{"kind": "pending_advances", "count": pending, "details": ""}] if pending else []
     return ReportResult(
         report_type=selection.report_type,
         title="تقرير السلف",
@@ -849,7 +899,7 @@ def _build_advances_result(db: Session, selection: ReportSelection, start: date,
         totals={"amount": total_amount},
         summary=summary,
         comparison=None,
-        warnings=[],
+        warnings=warnings,
         generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
@@ -916,6 +966,9 @@ def _build_leave_result(db: Session, selection: ReportSelection, start: date, en
         ("مؤكدة", sum(1 for r in records if r.status == "confirmed")),
         ("إجمالي الأيام", sum(clipped_days[r.id] for r in records)),
     ]
+    # A drafts-only monthly section lists drafts by design, so it does not warn about them.
+    drafts = sum(1 for r in records if r.status == "draft") if selection.monthly_leave_status is None else 0
+    warnings = [{"kind": "draft_leave", "count": drafts, "details": ""}] if drafts else []
     return ReportResult(
         report_type=selection.report_type,
         title="تقرير الإجازات",
@@ -928,7 +981,7 @@ def _build_leave_result(db: Session, selection: ReportSelection, start: date, en
         totals={"calendar_days": sum(clipped_days[r.id] for r in records), "charged_days": (_monthly_leave_charged_total(charged_here[r.id] for r in records) if selection.monthly_leave_clipping else sum(float(charged_here[r.id] or 0) for r in records))},
         summary=summary,
         comparison=None,
-        warnings=[],
+        warnings=warnings,
         generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
@@ -973,6 +1026,8 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         ("مكافآت مالية معتمدة", f"{_fmt_number(rewards)} ج.م"),
         ("جزاءات مالية معتمدة", f"{_fmt_number(sanctions)} ج.م"),
     ]
+    drafts = sum(1 for r in records if r.status == "draft")
+    warnings = [{"kind": "draft_actions", "count": drafts, "details": ""}] if drafts else []
     return ReportResult(
         report_type=selection.report_type,
         title="تقرير الجزاءات والمكافآت",
@@ -985,7 +1040,7 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         totals={"amount": sum((row["amount"] or 0 for row in rows), Decimal(0))},
         summary=summary,
         comparison=None,
-        warnings=[],
+        warnings=warnings,
         generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
@@ -1160,8 +1215,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     meta_sheet.sheet_view.rightToLeft = rtl
     generated = result.generated_at.strftime('%d/%m/%Y %H:%M') if result.generated_at else ""
     meta_sheet.append([L("وقت استخراج التقرير"), generated])
-    meta_sheet.append([L("إعداد"), ""])
-    meta_sheet.append([L("مراجعة"), ""])
+    meta_sheet.append([_signature_label("إعداد", L, language), ""])
+    meta_sheet.append([_signature_label("مراجعة", L, language), ""])
     meta_sheet.column_dimensions["A"].width = 28
     meta_sheet.column_dimensions["B"].width = 30
 
@@ -1206,7 +1261,7 @@ class _NumberedCanvas:
                         self.drawRightString(self._pagesize[0] - 10 * mm, 7 * mm, cell(page_text))
                         self.drawString(10 * mm, 7 * mm, cell(footer_text))
                     else:
-                        from reportlab.platypus import Paragraph
+                        from app.reports import _cell_paragraph as Paragraph
                         from reportlab.lib.styles import ParagraphStyle
                         for text, x in [(footer_text, 10 * mm), (page_text, self._pagesize[0] - 55 * mm)]:
                             para = Paragraph(cell_renderer(text), ParagraphStyle("monthlyFooter", fontName=font_name, fontSize=7, leading=9))
@@ -1225,7 +1280,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     from reportlab.lib.pagesizes import A3, A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+    from reportlab.platypus import LongTable, SimpleDocTemplate, Spacer, TableStyle
+    from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
 
     from app.reports import _pdf_cell, _pdf_font_name
 
@@ -1251,7 +1307,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=TA_RIGHT, spaceAfter=3 * mm)
     meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_RIGHT, keepWithNext=True)
-    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=TA_RIGHT, wordWrap="CJK")
+    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=10, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
@@ -1269,7 +1325,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     )
     story = [
         Paragraph(cell_(f"{L(result.title)} — {L(result.period_label)}"), title_style),
-        Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {result.employee_count} {L('موظف')}"), meta_style),
+        Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
         Spacer(1, 3 * mm),
     ]
 
@@ -1319,7 +1375,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         table_rows.append(totals_cells)
 
     available_width = page_size[0] - document.leftMargin - document.rightMargin - 8
-    table = LongTable(table_rows, colWidths=[available_width / column_count] * column_count, repeatRows=1, hAlign="RIGHT")
+    table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign="RIGHT")
     style = TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
         ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -1388,7 +1444,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
             story.append(Paragraph(cell_(f"{L('تنبيه:')} {_warning_text_ar(warning, language)}"), meta_style))
 
     story.append(Spacer(1, 10 * mm))
-    signature_rows = [[Paragraph(cell_(L(label + ": ..............................")), meta_style) for label in paper["signatures"]]]
+    signature_rows = [[Paragraph(cell_(_signature_label(label, L, language) + ": .............................."), meta_style) for label in paper["signatures"]]]
     signature_table = LongTable(signature_rows, colWidths=[available_width / len(paper["signatures"])] * len(paper["signatures"]), hAlign="RIGHT")
     signature_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
     story.append(signature_table)
@@ -1587,7 +1643,7 @@ def _monthly_six_month_series(db: Session, month_start: date, report_type: str) 
     return series
 
 
-def _monthly_chart_drawing(series: list[tuple[str, float]], bar_color_hex: str):
+def _monthly_chart_drawing(series: list[tuple[str, float]], bar_color_hex: str, ltr: bool = False):
     from reportlab.graphics.shapes import Drawing, Rect, String
     from reportlab.lib import colors as _colors
 
@@ -1597,7 +1653,8 @@ def _monthly_chart_drawing(series: list[tuple[str, float]], bar_color_hex: str):
     slot = width / max(1, len(series))
     bar_w = min(48, slot * 0.6)
     for index, (label, value) in enumerate(series):
-        x = width - (index + 1) * slot + (slot - bar_w) / 2  # RTL: newest left
+        # RTL (Arabic): oldest month at the right. LTR (EN/ZH): oldest at the left.
+        x = (index * slot if ltr else width - (index + 1) * slot) + (slot - bar_w) / 2
         drawing.add(String(x + bar_w / 2, base_y - 12, label, fontName="Helvetica", fontSize=8, textAnchor="middle"))
         if value is None:  # no approved run this month: a gap, not a zero
             continue
@@ -1734,6 +1791,7 @@ def _monthly_chart_drawing_grouped(
     color_b_hex: str,
     legend_a: str,
     legend_b: str,
+    ltr: bool = False,
 ):
     """Two series per month (attendance vs absence), with legend and values."""
     from reportlab.graphics.shapes import Drawing, Rect, String
@@ -1745,7 +1803,8 @@ def _monthly_chart_drawing_grouped(
     slot = width / max(1, len(series_a))
     bar_w = min(22, slot * 0.28)
     for index, (label, value) in enumerate(series_a):
-        center = width - (index + 1) * slot + slot / 2  # RTL: newest left
+        # RTL (Arabic): oldest month at the right. LTR (EN/ZH): oldest at the left.
+        center = (index * slot if ltr else width - (index + 1) * slot) + slot / 2
         x_a, x_b = center - bar_w - 1.5, center + 1.5
         h_a = (value / maximum) * chart_h if value else 0.0
         v_b = series_b[index][1]
@@ -1797,7 +1856,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import KeepTogether, LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+    from reportlab.platypus import KeepTogether, LongTable, PageBreak, SimpleDocTemplate, Spacer, TableStyle
+    from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
 
     from app.reports import _pdf_cell, _pdf_font_name
 
@@ -1835,7 +1895,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     title_style = ParagraphStyle("MRTitle", parent=base_styles["Title"], fontName=font_name, fontSize=16, leading=20, alignment=TA_RIGHT, spaceAfter=3 * mm)
     section_style = ParagraphStyle("MRSection", parent=base_styles["Heading2"], fontName=font_name, fontSize=13, leading=17, alignment=TA_RIGHT, spaceAfter=2 * mm)
     meta_style = ParagraphStyle("MRMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_RIGHT)
-    cell_style = ParagraphStyle("MRCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=TA_RIGHT, wordWrap="CJK")
+    cell_style = ParagraphStyle("MRCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("MRHeader", parent=cell_style, fontSize=8, leading=10, alignment=TA_CENTER, textColor=colors.white)
 
     page_size = landscape(A4)
@@ -1868,7 +1928,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             story.append(PageBreak())
         first_section = False
         story.append(Paragraph(cell_(" · ".join(L(part) for part in result.title.split(" · "))), section_style))
-        story.append(Paragraph(cell_(f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · {result.employee_count} {L('موظف')}"), meta_style))
+        story.append(Paragraph(cell_(f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style))
         if approved_note:
             story.append(Paragraph(cell_(L("يعرض المعتمد فقط")), meta_style))
         if extra_note:
@@ -1897,7 +1957,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 else:
                     totals_cells.append(Paragraph("", cell_style))
             table_rows.append(totals_cells)
-        table = LongTable(table_rows, colWidths=[available_width / column_count] * column_count, repeatRows=1, hAlign="RIGHT")
+        table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign="RIGHT")
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -1980,7 +2040,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 absence_series = _monthly_six_month_series(db, month_start, "absence")
                 story.append(_monthly_chart_drawing_grouped(
                     series, absence_series, "#14495c", "#a33b32",
-                    L("الحضور"), L("الغياب"),
+                    L("الحضور"), L("الغياب"), ltr=language != "ar",
                 ))
                 story.append(Paragraph(cell_(L("الحضور (الشريط الأزرق): أيام بسجلات حضور معتمدة · الغياب (الشريط الأحمر): أيام غياب محتسبة في مسيرات رواتب معتمدة.")), meta_style))
                 story.append(Paragraph(cell_(L("عدد الحضور هو عدد سجلات الموظف/اليوم المعتمدة ذات مدة عمل موجبة، وليس إثبات اكتمال سجل الشهر.")), meta_style))
@@ -1988,7 +2048,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                     story.append(Paragraph(cell_(L("شهر بلا مسيرة رواتب معتمدة لا يظهر له عمود غياب (فجوة وليست صفرًا).")), meta_style))
             else:
                 color = "#8a6d1a"
-                story.append(_monthly_chart_drawing(series, color))
+                story.append(_monthly_chart_drawing(series, color, ltr=language != "ar"))
                 if all(value is None for _, value in series):
                     story.append(Paragraph(cell_(L("لا توجد بيانات معتمدة في هذه الفترة بعد.")), meta_style))
                 elif any(value is None for _, value in series):
@@ -2003,7 +2063,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             story.append(Paragraph(cell_(L("أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة")), meta_style))
             story.append(Spacer(1, 2 * mm))
             rows = _monthly_leave_aggregate(db, month_start, month_end, all_statuses=True, language=language)
-            header = [L("نوع الإجازة"), L("الحالة"), L("عدد الإجازات"), L("إجمالي الأيام"), L("أيام الخصم المسجلة")]
+            header = [L("نوع الإجازة"), L("الحالة"), "Leave count" if language == "en" else L("عدد الإجازات"), L("إجمالي الأيام"), L("أيام الخصم المسجلة")]
             table_rows = [[Paragraph(cell_(h), header_style) for h in header]]
             for row in rows:
                 table_rows.append([

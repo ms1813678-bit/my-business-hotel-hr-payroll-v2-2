@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base
 from app.models import AttendanceDailyRecord, Department, Employee
 import app.ai_hr_queries as queries
+from app.open_month import today_cairo
 import app.weekly_summary as weekly
 from app.usage_guide import is_usage_guide_request
 
@@ -23,7 +24,7 @@ def seeded(monkeypatch):
     )
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
-    today = date.today()
+    today = today_cairo()
     with factory.begin() as db:
         department = Department(name="الاستقبال", active=True)
         db.add(department)
@@ -245,14 +246,14 @@ def test_historical_dated_count_is_declined_not_answered_with_today(seeded):
 
 
 def test_yesterday_absence_routes_to_yesterday_day_mode(seeded):
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (today_cairo() - timedelta(days=1)).isoformat()
     answer = queries.answer_structured_hr_query("مين غايب امبارح؟", language="ar")
     assert yesterday in answer
     assert "لا يمكن الجزم بغياب من لا سجل له" in answer
 
 
 def test_tomorrow_absence_routes_to_tomorrow_day_mode(seeded):
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    tomorrow = (today_cairo() + timedelta(days=1)).isoformat()
     answer = queries.answer_structured_hr_query("مين غايب بكرة؟", language="ar")
     assert tomorrow in answer
 
@@ -455,7 +456,7 @@ def test_late_count_uses_payroll_clock_precedence_and_partial_coverage(seeded):
         rows = []
         for emp_id, clock_kind in ((1, "approved"), (2, "program"), (3, None)):
             row = AttendanceDailyRecord(
-                employee_id=emp_id, work_date=date.today(), status="approved",
+                employee_id=emp_id, work_date=today_cairo(), status="approved",
                 scheduled_start_at=datetime(2026, 11, 22, 9, 0, 0))
             if clock_kind == "approved":
                 row.approved_clock_in = datetime(2026, 11, 22, 9, 0, 0)   # on time
@@ -519,11 +520,11 @@ def test_sub_minute_drift_is_not_late(seeded):
     with seeded.begin() as db:
         db.query(AttendanceDailyRecord).delete()
         drift = AttendanceDailyRecord(
-            employee_id=1, work_date=date.today(), status="approved",
+            employee_id=1, work_date=today_cairo(), status="approved",
             scheduled_start_at=datetime(2026, 11, 22, 9, 0, 0),
             first_clock_in=datetime(2026, 11, 22, 9, 0, 30))
         late = AttendanceDailyRecord(
-            employee_id=2, work_date=date.today(), status="approved",
+            employee_id=2, work_date=today_cairo(), status="approved",
             scheduled_start_at=datetime(2026, 11, 22, 9, 0, 0),
             first_clock_in=datetime(2026, 11, 22, 9, 1, 0))
         db.add_all([drift, late])

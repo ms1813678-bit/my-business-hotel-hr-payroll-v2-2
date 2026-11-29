@@ -289,3 +289,189 @@ def test_restore_route_uses_preserved_key_record(backup_client, tmp_path, monkey
     assert response.headers["location"] == "/login?restored=1"
     # The preserved record's key opened the archive, not the canonical record's.
     assert captured[0] == (archive.name, key_a)
+
+
+def test_restore_route_names_both_causes_when_only_own_passphrase_is_typed(backup_client, tmp_path, monkeypatch):
+    """The install's own passphrase opens none of the key records beside another
+    install's archive: the page says the passphrase is wrong OR the file is damaged."""
+    from datetime import datetime, timezone
+
+    from app import backup_workflow
+    from app.backup_crypto import encrypt_file
+    from app.backup_workflow import sha256_file
+    from app.models import SystemSetting
+
+    client = backup_client
+    factory = client.test_session_factory
+    backup_root = tmp_path / "shared-backups"
+    backup_root.mkdir()
+    record_a, key_a = _standalone_record_and_key("synthetic-passphrase-alice")
+    plain = _fabricate_backup_archive(tmp_path / "plain.zip", "manual", datetime(2026, 11, 7, tzinfo=timezone.utc))
+    archive = backup_root / "manual" / "archived.zip.enc"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    encrypt_file(key_a, plain, archive)
+    with factory.begin() as db:
+        set_passphrase(db, "synthetic-passphrase-bob", actor="backup-admin")
+        db.add(SystemSetting(key="backup_root", value=str(backup_root), updated_by="backup-admin"))
+        run = BackupRun(
+            backup_type="manual", status="success", archive_path=str(archive),
+            sha256=sha256_file(archive), size_bytes=archive.stat().st_size,
+            created_at=datetime(2026, 11, 7, tzinfo=timezone.utc), initiated_by="backup-admin",
+        )
+        db.add(run)
+        db.flush()
+        backup_id = run.id
+    import json as jsonlib
+    (backup_root / "backup_encryption_key.json").write_text(jsonlib.dumps(record_a), encoding="utf-8")
+
+    def should_not_run(*args, **kwargs):
+        raise AssertionError("restore must not start")
+
+    monkeypatch.setattr("app.db.SessionLocal", factory)
+    monkeypatch.setattr(backup_workflow, "_restore_archive_contents", should_not_run)
+    login(client)
+    token = csrf(client.get("/settings/backup"))
+
+    def post(passphrase):
+        return client.post(
+            "/settings/backup/restore",
+            data={
+                "csrf_token": token, "backup_id": str(backup_id), "confirm_text": "RESTORE",
+                "reason": "Synthetic wrong-passphrase check", "passphrase": passphrase,
+                "current_password": "Backup-Test-Password-123!",
+            },
+            follow_redirects=False,
+        )
+
+    response = post("synthetic-passphrase-bob")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/settings/backup?error=passphrase_wrong_or_damaged"
+    page = client.get(response.headers["location"])
+    assert "غير صحيحة أو ملف النسخة تالف" in page.text
+    # A passphrase that opens no key at all keeps the plain wrong-passphrase page.
+    response = post("synthetic-passphrase-typo")
+    assert response.headers["location"] == "/settings/backup?error=passphrase_wrong"
+
+
+def _failing_restore_setup(client, tmp_path, monkeypatch, *, rollback_fails):
+    """A restore that fails after the pre-restore backup exists; returns (backup_id, pre_restore_archive)."""
+    from datetime import datetime, timezone
+
+    from app import backup_workflow
+    from app.backup_crypto import encrypt_file
+    from app.backup_workflow import sha256_file
+    from app.models import SystemSetting
+
+    factory = client.test_session_factory
+    backup_root = tmp_path / "drive-backups"
+    backup_root.mkdir()
+    from app.backup_crypto import load_data_key
+
+    plain = _fabricate_backup_archive(tmp_path / "plain.zip", "manual", datetime(2026, 11, 7, tzinfo=timezone.utc))
+    archive = backup_root / "manual" / "archived.zip.enc"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with factory.begin() as db:
+        set_passphrase(db, "synthetic-passphrase-alice", actor="backup-admin")
+        encrypt_file(load_data_key(db), plain, archive)
+        db.add(SystemSetting(key="backup_root", value=str(backup_root), updated_by="backup-admin"))
+        run = BackupRun(
+            backup_type="manual", status="success", archive_path=str(archive),
+            sha256=sha256_file(archive), size_bytes=archive.stat().st_size,
+            created_at=datetime(2026, 11, 7, tzinfo=timezone.utc), initiated_by="backup-admin",
+        )
+        db.add(run)
+        db.flush()
+        backup_id = run.id
+    snap = _fabricate_backup_archive(
+        backup_root / "pre_restore" / "snap.zip", "pre_restore", datetime(2026, 11, 8, tzinfo=timezone.utc)
+    )
+
+    def fake_create_backup(db, backup_type, actor):
+        run = BackupRun(
+            backup_type=backup_type, status="success", archive_path=str(snap), sha256=sha256_file(snap),
+            size_bytes=snap.stat().st_size, created_at=datetime(2026, 11, 8, tzinfo=timezone.utc), initiated_by=actor,
+        )
+        db.add(run)
+        db.flush()
+        return run
+
+    calls = []
+
+    def failing_restore(path, root, expected_sha256=None, data_key=None, **kwargs):
+        calls.append(path)
+        if len(calls) == 1 or rollback_fails:
+            raise RuntimeError("synthetic swap failure")
+
+    monkeypatch.setattr("app.db.SessionLocal", factory)
+    monkeypatch.setattr(backup_workflow, "create_backup", fake_create_backup)
+    monkeypatch.setattr(backup_workflow, "_restore_archive_contents", failing_restore)
+    return backup_id, snap
+
+
+def _post_restore(client, backup_id):
+    token = csrf(client.get("/settings/backup"))
+    return client.post(
+        "/settings/backup/restore",
+        data={
+            "csrf_token": token, "backup_id": str(backup_id), "confirm_text": "RESTORE",
+            "reason": "Synthetic failing restore", "passphrase": "synthetic-passphrase-alice",
+            "current_password": "Backup-Test-Password-123!",
+        },
+        follow_redirects=False,
+    )
+
+
+@pytest.mark.parametrize("rollback_fails", [False, True])
+def test_failed_restore_screen_shows_the_preserved_pre_restore_path(backup_client, tmp_path, monkeypatch, rollback_fails):
+    backup_id, snap = _failing_restore_setup(backup_client, tmp_path, monkeypatch, rollback_fails=rollback_fails)
+    login(backup_client)
+    response = _post_restore(backup_client, backup_id)
+    assert response.headers["location"] == "/settings/backup?error=restore"
+    page = backup_client.get(response.headers["location"])
+    assert str(snap.resolve()) in page.text
+    assert "نسخة ما قبل الاستعادة محفوظة" in page.text
+
+
+def test_restore_failure_note_is_not_shown_for_other_errors_or_stale(backup_client, tmp_path, monkeypatch):
+    backup_id, snap = _failing_restore_setup(backup_client, tmp_path, monkeypatch, rollback_fails=False)
+    login(backup_client)
+    _post_restore(backup_client, backup_id)
+    # Other error pages never show it.
+    assert "نسخة ما قبل الاستعادة محفوظة" not in backup_client.get("/settings/backup?error=path").text
+    assert "نسخة ما قبل الاستعادة محفوظة" not in backup_client.get("/settings/backup").text
+    # A later restore that fails before any pre-restore backup clears the old note.
+    response = backup_client.post(
+        "/settings/backup/restore",
+        data={
+            "csrf_token": csrf(backup_client.get("/settings/backup")), "backup_id": str(backup_id),
+            "confirm_text": "RESTORE", "reason": "second attempt", "passphrase": "synthetic-passphrase-typo",
+            "current_password": "Backup-Test-Password-123!",
+        },
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/settings/backup?error=passphrase_wrong"
+    from app.backup_workflow import LAST_RESTORE_FAILURE_FILE, get_backup_root
+
+    with backup_client.test_session_factory() as db:
+        assert not (get_backup_root(db) / LAST_RESTORE_FAILURE_FILE).exists()
+
+
+def test_restore_failure_note_outside_backup_folder_is_ignored(tmp_path):
+    import json as jsonlib
+
+    from app.backup_workflow import LAST_RESTORE_FAILURE_FILE, read_restore_failure_note
+
+    root = tmp_path / "drive"
+    root.mkdir()
+    outside = tmp_path / "elsewhere.zip.enc"
+    outside.write_bytes(b"x")
+    (root / LAST_RESTORE_FAILURE_FILE).write_text(
+        jsonlib.dumps({"pre_restore_archive": str(outside), "rolled_back": True}), encoding="utf-8")
+    assert read_restore_failure_note(root) is None
+    inside = root / "pre_restore" / "snap.zip.enc"
+    inside.parent.mkdir()
+    inside.write_bytes(b"x")
+    (root / LAST_RESTORE_FAILURE_FILE).write_text(
+        jsonlib.dumps({"pre_restore_archive": str(inside), "rolled_back": False}), encoding="utf-8")
+    assert read_restore_failure_note(root) == {"pre_restore_archive": str(inside.resolve()), "rolled_back": False}
+    assert read_restore_failure_note(None) is None

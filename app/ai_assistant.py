@@ -10,6 +10,7 @@ import functools
 import http.client
 import ipaddress
 import json
+import re
 import socket
 import ssl
 from urllib.parse import urlparse
@@ -153,7 +154,7 @@ def chat_options(kind: str) -> dict[str, Any]:
     """Sampling limits for a local chat call. ``plan`` (JSON commands) is deterministic;
     ``answer`` (free text) stays close to deterministic so numbers are not embellished."""
     if kind == "plan":
-        return {"temperature": 0, "num_ctx": 4096, "num_predict": 1024}
+        return {"temperature": 0, "num_ctx": 8192, "num_predict": 1024}
     return {"temperature": 0.2, "num_ctx": 4096, "num_predict": 768}
 
 
@@ -228,6 +229,52 @@ def build_system_prompt(language: str = "ar") -> str:
     return _SYSTEM_PROMPTS.get(language, _SYSTEM_PROMPTS["ar"])
 
 
+def _letter_shares(text: str) -> tuple[int, int, int]:
+    """Count (arabic, cjk, latin) letters."""
+    ar = cjk = lat = 0
+    for ch in text:
+        o = ord(ch)
+        if 0x0600 <= o <= 0x06FF or 0x0750 <= o <= 0x077F or 0xFB50 <= o <= 0xFEFF:
+            ar += 1
+        elif 0x4E00 <= o <= 0x9FFF or 0x3400 <= o <= 0x4DBF:
+            cjk += 1
+        elif ch.isascii() and ch.isalpha():
+            lat += 1
+    return ar, cjk, lat
+
+
+WRONG_SCRIPT_LIMIT = 0.30
+MAX_NAME_TOKENS = 10  # capitalised Latin words (names, codes) tolerated inside an Arabic/Chinese answer
+
+_QUOTED_RE = re.compile(r'\([^)]*\)|\[[^\]]*\]|"[^"]*"|\u201c[^\u201d]*\u201d|\u00ab[^\u00bb]*\u00bb|\uff08[^\uff09]*\uff09')
+_WORD_RE = re.compile(r"[A-Za-z]+|[\u0600-\u06FF\u0750-\u077F\uFB50-\uFEFF]+|[\u4E00-\u9FFF\u3400-\u4DBF]+")
+
+
+def answer_matches_language(answer: str, language: str, known_text: str = "") -> bool:
+    """True when at most WRONG_SCRIPT_LIMIT of the letters are in a script other than the UI
+    language's. Not counted as wrong: text in quotes/brackets, words that already appear in
+    ``known_text`` (the question and the system data sent to the model, so employee names the
+    model copied are fine), and, in Arabic/Chinese answers, up to MAX_NAME_TOKENS capitalised
+    Latin words such as names and codes. A whole answer in the wrong language is still refused."""
+    body = _QUOTED_RE.sub(" ", answer)
+    known = {w.casefold() for w in _WORD_RE.findall(known_text or "") if len(w) >= 2}
+    kept: list[str] = []
+    name_tokens = 0
+    for w in _WORD_RE.findall(body):
+        if w.casefold() in known:
+            continue
+        if language in ("ar", "zh") and w.isascii() and w[0].isupper() and name_tokens < MAX_NAME_TOKENS:
+            name_tokens += 1
+            continue
+        kept.append(w)
+    ar, cjk, lat = _letter_shares("".join(kept))
+    total = ar + cjk + lat
+    if total == 0:
+        return True
+    wanted = {"ar": ar, "en": lat, "zh": cjk}.get(language, ar)
+    return (total - wanted) / total <= WRONG_SCRIPT_LIMIT
+
+
 def ask_local_model(question: str, context: dict[str, Any], language: str = "ar") -> str:
     """Ask the configured local model; raises RuntimeError when unavailable."""
     from app.security_roster_compare import (
@@ -275,6 +322,9 @@ def ask_local_model(question: str, context: dict[str, Any], language: str = "ar"
     answer = str(message.get("content", "") if isinstance(message, dict) else "").strip()
     if not answer:
         raise RuntimeError("لم يُرجع النموذج المحلي إجابة.")
+    if not answer_matches_language(answer, language, question + " " + json.dumps(context, ensure_ascii=False)):
+        # Wrong-language or mixed answer: refuse it so the caller shows the deterministic fallback.
+        raise RuntimeError("لم يُرجع النموذج المحلي إجابة بلغة الواجهة.")  # caller shows the fallback; not user-facing
     return answer
 
 

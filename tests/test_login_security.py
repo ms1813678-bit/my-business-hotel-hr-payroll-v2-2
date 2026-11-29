@@ -145,6 +145,8 @@ def test_lockout_and_success_emit_webhook_alerts(client, monkeypatch):
         clear_attempts(db, "lock-admin", actor="test")
     assert post_login(client, PASSWORD).status_code == 303
 
+    from app.login_security import wait_for_webhook_alerts
+    assert wait_for_webhook_alerts(10)  # delivery is in the background
     events = [payload["event"] for payload in sent]
     assert "login_lockout" in events
     assert "login_success" in events

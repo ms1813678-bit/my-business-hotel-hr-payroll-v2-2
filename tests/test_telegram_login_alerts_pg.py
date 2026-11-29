@@ -1,8 +1,9 @@
 """Login alerts through the real login route and the real Telegram transport on migrated PostgreSQL.
 
 Only the network call (urllib.request.urlopen) is replaced. No real bot, token or chat is used.
-Policy under test (owner, Nov 26 2026): 3 wrong attempts lock that one account for 60 minutes;
-the owner gets one alert per successful login and one per lockout of a real account.
+Policy under test. Mo's words: voice note Thu 26 Nov 2026 19:12 EET (the lock is per employee: 3 wrong
+tries lock for 1 hour) and message Sun 22 Nov 2026 02:26 EET (every login sends him an alert at once, a
+lockout too). Writer defaults, not Mo's words: alerts only for names matching a real account.
 """
 import json
 import re

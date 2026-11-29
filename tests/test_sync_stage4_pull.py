@@ -282,17 +282,20 @@ def test_two_first_pulls_at_once_do_not_fail_on_the_numbering_lock():
         db.commit()
 
 
-def test_national_id_and_fingerprint_id_do_not_sync_and_references_travel_only_as_uid(env):
+def test_national_id_and_fingerprint_id_sync_now_and_references_travel_only_as_uid(env):
+    """Q3 (Mo, 29 Nov 2026): national id and fingerprint number sync to all devices."""
     from app.sync_change_log import SyncLogError
     with env() as db:
-        for field in ("national_id", "fingerprint_id", "department_id", "id", "sync_uid", "national_uid", "branch_id"):
+        for field in ("department_id", "id", "sync_uid", "national_uid", "branch_id"):
             with pytest.raises(SyncLogError):
                 add(db, env.main_id, field, None, "x")
+        assert add(db, env.main_id, "national_id", None, "29801010101011").field == "national_id"       # Q3: syncs
+        assert add(db, env.main_id, "fingerprint_id", None, "F9").field == "fingerprint_id"             # Q3: syncs
         assert add(db, env.main_id, "passport_number", None, "P1").field == "passport_number"   # unchanged: still syncs
         assert add(db, env.main_id, "department_uid", None, str(uuid.uuid4())).field == "department_uid"
 
 
-def test_hook_saves_an_employee_with_national_id_without_journaling_it(env):
+def test_hook_saves_an_employee_with_national_id_and_journals_it(env):   # Q3 (Mo, 29 Nov 2026)
     from datetime import date
     from app import sync_journal_hook as hook
     from app.models import Department, Employee
@@ -311,7 +314,7 @@ def test_hook_saves_an_employee_with_national_id_without_journaling_it(env):
             emp.national_id = "29801010101012"
             db.commit()
             fields = {r.field for r in db.query(SyncChangeLog).filter(SyncChangeLog.uid == emp_uid)}
-            assert "full_name" in fields and not fields & {"national_id", "fingerprint_id"}
+            assert "full_name" in fields and {"national_id", "fingerprint_id"} <= fields   # Q3: journaled
     finally:
         hook.uninstall(env)
 

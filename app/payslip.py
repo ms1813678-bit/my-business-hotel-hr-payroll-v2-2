@@ -22,7 +22,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+    from reportlab.platypus import LongTable, SimpleDocTemplate, Spacer, TableStyle
+    from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
 
     from app.reports import _pdf_cell, _pdf_font_name
 
@@ -45,7 +46,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     title_style = ParagraphStyle("PSTitle", parent=base_styles["Title"], fontName=font_name, fontSize=16, leading=20, alignment=TA_CENTER, spaceAfter=2 * mm)
     meta_style = ParagraphStyle("PSMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_CENTER)
     section_style = ParagraphStyle("PSSection", parent=base_styles["BodyText"], fontName=font_name, fontSize=11, leading=14, alignment=TA_RIGHT, spaceBefore=4 * mm, spaceAfter=1.5 * mm)
-    cell_style = ParagraphStyle("PSCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=9.5, leading=12.5, alignment=TA_RIGHT, wordWrap="CJK")
+    cell_style = ParagraphStyle("PSCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=9.5, leading=12.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("PSHeader", parent=cell_style, fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.white)
 
     output = BytesIO()
@@ -102,7 +103,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         if not _zero(amount):
             earnings.append((L(label), amount))
     if not _zero(item.overtime_amount):
-        earnings.append((f"{L('قيمة الإضافي')} ({_fmt_number(item.overtime_hours)} {L('ساعة')})", item.overtime_amount))
+        hours_word = L("ساعة")
+        if language == "en" and item.overtime_hours == 1 and hours_word == "hours":
+            # English inflects; Arabic and Chinese forms already fit count 1.
+            hours_word = "hour"
+        earnings.append((f"{L('قيمة الإضافي')} ({_fmt_number(item.overtime_hours)} {hours_word})", item.overtime_amount))
     gross = sum(float(amount) for _, amount in earnings)
 
     earn_rows = [[Paragraph(cell_(L("البند")), header_style), Paragraph(cell_(L("المبلغ")), header_style)]]
@@ -111,7 +116,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     deductions = []
     if not _zero(item.absence_deduction):
-        deductions.append((f"{L('خصم الغياب')} ({_fmt_number(item.absence_days)} {L('يوم')})", item.absence_deduction))
+        day_word = L("يوم")
+        if language == "en" and item.absence_days == 1 and day_word == "days":
+            # English inflects; Arabic and Chinese forms already fit count 1.
+            day_word = "day"
+        deductions.append((f"{L('خصم الغياب')} ({_fmt_number(item.absence_days)} {day_word})", item.absence_deduction))
     for label, amount in [
         ("خصم تأخير/انصراف مبكر", item.lateness_deduction),
         ("حصة التأمين", item.insurance_share),

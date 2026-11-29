@@ -1,7 +1,7 @@
 param(
-    [string]$DailyTime = "02:00",
-    [string]$WeeklyTime = "02:30",
-    [string]$QuarterlyTime = "03:00"
+    [string]$DailyTime = "14:00",
+    [string]$WeeklyTime = "14:30",
+    [string]$QuarterlyTime = "15:00"
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,9 +20,9 @@ if (-not (Test-Path $Runner)) {
 # (Mo's WhatsApp reply "أ" at 2026-11-27 21:00, option A, wamid ...QTU2ODlFQTJBRjYzOEFCMkRBMjcxMjdFN0FGM0VCQkUA,
 # relayed by the coordinator; earlier also his 17:29 reply agreeing with the recommendation). Editing these files in the user-owned program folder then gives no more
 # power than that user already has. They run while that user is signed in (no stored password).
-# Catch-up: Mo is not at the laptop at 02:00. A run missed because the laptop was off or nobody was signed in
+# Catch-up: the planned hour is 14:00 (Mo, 29 Nov 2026 9:08:38 AM, message "النسخ خليها 2 ظهرا"; then 9:15:44 AM "1" = all backups after noon: daily 14:00, weekly 14:30, quarterly 15:00, reply to the coordinator's question Q20). A run missed because the laptop was off or nobody was signed in
 # starts as soon as the laptop is on and the user is signed in (StartWhenAvailable). The laptop must be on and
-# signed in at night for a backup at the planned hour. Battery rules are removed so a laptop on battery still runs.
+# signed in at that hour, and the external backup drive must be connected then, for a backup at the planned hour. Battery rules are removed so a laptop on battery still runs.
 $RunAsUser = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 if ($RunAsUser.IsSystem) { throw "Run this script as the hotel's normal Windows user, not as SYSTEM." }
 $RunAsUser = $RunAsUser.Name

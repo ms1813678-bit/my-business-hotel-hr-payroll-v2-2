@@ -9,6 +9,7 @@ from app.leave_exact_amount import canonical_amount
 
 import hashlib
 import json
+import re
 import secrets
 from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
@@ -394,9 +395,27 @@ def recent_memory(actor: str, limit: int = 12) -> list[dict[str, str]]:
     ]
 
 
+HISTORY_ITEM_CHARS = 300     # each earlier turn is cut to this many characters in the plan prompt
+HISTORY_TOTAL_CHARS = 1500   # and the whole earlier-conversation block to this many (newest kept)
+
+
+def _bounded_history_text(history: list[dict[str, str]]) -> str:
+    """Earlier turns are context for understanding only. Bound them so 8 long turns (a question
+    may be 2000 characters) cannot push the plan prompt past the model's context window."""
+    lines = [f"{item['role']}: {str(item['content'])[:HISTORY_ITEM_CHARS]}" for item in history]
+    kept: list[str] = []
+    used = 0
+    for line in reversed(lines):          # newest first
+        if used + len(line) > HISTORY_TOTAL_CHARS:
+            break
+        kept.append(line)
+        used += len(line) + 1
+    return "\n".join(reversed(kept))
+
+
 def prepare_command(question: str, actor: str, language: str = "ar") -> dict[str, Any]:
     history = recent_memory(actor, limit=8)
-    history_text = "\n".join(f"{item['role']}: {item['content']}" for item in history)
+    history_text = _bounded_history_text(history)
     planning_question = question
     if history_text:
         planning_question = f"السياق السابق للمحادثة (للفهم فقط):\\n{history_text}\\n\\nالأمر الحالي: {question}"
@@ -528,9 +547,19 @@ def _lock_command_business_tables(db):
                         + " IN SHARE ROW EXCLUSIVE MODE"))
 
 
+_HAN = re.compile("[\u3400-\u4dbf\u4e00-\u9fff]")
+
+
+def zh_confirmation_required(question: str, language: str = "ar") -> bool:
+    """Owner decision (29 Nov 2026, option 3): every approval-type command given in Chinese needs an
+    extra explicit confirmation before it runs. "In Chinese" = the Chinese UI language, or a question
+    that contains Chinese characters. Arabic and English commands are unchanged."""
+    return language == "zh" or bool(_HAN.search(question or ""))
+
+
 def approve_command(token: str, actor: str, language: str = "ar", *,
-                    human_coverage_confirmed: bool = False) -> str:
-    if type(human_coverage_confirmed) is not bool:
+                    human_coverage_confirmed: bool = False, zh_confirmed: bool = False) -> str:
+    if type(human_coverage_confirmed) is not bool or type(zh_confirmed) is not bool:
         raise LocalizedValueError(_msg(language, "يلزم تأكيد صريح من مسؤول الموارد البشرية.", "Explicit human HR confirmation required.", "需要人力资源人员明确确认。"), language)
     now = datetime.now(UTC)
     terminal_error = None
@@ -550,6 +579,12 @@ def approve_command(token: str, actor: str, language: str = "ar", *,
                 "هذا الطلب سبق التعامل معه ولا يمكن تنفيذه مرة أخرى.",
                 "This request was already handled and cannot be executed again.",
                 "该请求已处理，无法再次执行。"), language)
+        if not zh_confirmed and zh_confirmation_required(approval.question, language):
+            # Refused without touching the request: it stays pending and can be approved with the confirmation.
+            raise LocalizedValueError(_msg(language,
+                "أمر باللغة الصينية: يلزم تأكيد إضافي صريح قبل التنفيذ. لم يتم تنفيذ أي شيء.",
+                "Chinese command: an extra explicit confirmation is required before it runs. Nothing was carried out.",
+                "中文指令：执行前需要额外的明确确认。未执行任何操作。"), language)
         if _as_utc(approval.expires_at) <= now:
             approval.status = "expired"
             terminal_error = _msg(language, "انتهت صلاحية طلب الموافقة.",
@@ -631,6 +666,7 @@ def review_command(token: str, actor: str, language: str = 'ar') -> dict:
                 if key != '_confirmation_snapshot'}, 'summary': str(plan.get('summary') or ''),
                 'old_values': preview['old_values'], 'new_values': preview['new_values'],
                 'risks': preview['risks'], 'expires_at': record.expires_at,
+                'zh_confirm_required': zh_confirmation_required(record.question, language),
                 'reviewed': True, 'review_receipt': review_receipt(token, actor, record.plan_hash)}
 
 

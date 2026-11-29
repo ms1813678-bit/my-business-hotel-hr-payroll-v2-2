@@ -8,7 +8,7 @@ from app.leave_exact_amount import display_days
 
 import re
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -190,6 +190,7 @@ def is_attendance_analysis_request(question: str) -> bool:
     # record-based analysis cannot answer; decline instead of reusing rows.
     negated_absence = any(term in q for term in (
         "مش غايب", "مش غائب", "ما غابش", "ماغابش", "موجود النهارده", "حضر النهارده",
+        "لم يغب", "لم يتغيب", "لم يغيبوا", "ما تغيبش",
         "not absent", "did not miss", "didn't miss", "came today", "present today",
         "没有缺席", "没缺席", "今天来了",
     ))
@@ -237,8 +238,26 @@ def is_staff_action_query_request(question: str) -> bool:
     )
 
 
+_SHORT_EMP_WORDS = ("employee", "staff member", "员工", "职员")
+# Any other subject next to the code means the question is about that subject, not the register entry.
+_SHORT_EMP_EXTRA_SUBJECTS = (
+    "bonus", "deduct", "overtime", "loan", "installment", "contract", "approve", "reject", "delete", "add ",
+    "奖金", "扣款", "加班", "贷款", "分期", "合同", "批准", "拒绝", "删除", "添加",
+)
+
+
+def _is_short_employee_lookup(q: str) -> bool:
+    """Owner decision 29 Nov 2026 (option 1): "employee MY-0001" / "查看员工 MY-0001" are register lookups.
+    Only with a concrete employee code (never a name or a group) and no other subject in the sentence."""
+    if not _CODE_RE.search(q) or not any(w in q for w in _SHORT_EMP_WORDS):
+        return False
+    return not any(t in q for t in _COUNT_DOMAIN_TERMS + _SHORT_EMP_EXTRA_SUBJECTS)
+
+
 def is_employee_query_request(question: str) -> bool:
     q = " ".join((question or "").casefold().split())
+    if _is_short_employee_lookup(q):
+        return True
     return any(term in q for term in (
         "بيانات الموظف", "تفاصيل الموظف", "سجل الموظف", "ابحث عن الموظف",
         "بيانات العامل", "هات بيانات", "عايز بيانات", "عاوز بيانات", "دور على موظف", "دوّر على موظف",
@@ -280,7 +299,9 @@ def is_employee_count_request(question: str) -> bool:
         return False
     # A count question qualified by a domain (late today, on leave, with an
     # advance...) asks about that domain's records, never the headcount.
-    return not any(term in q for term in _COUNT_DOMAIN_TERMS)
+    # "员工资料" (employee record) contains the substring "工资" (salary): not a salary question.
+    domain_q = q.replace("员工资料", "员工")
+    return not any(term in domain_q for term in _COUNT_DOMAIN_TERMS)
 
 
 _INACTIVE_TERMS = (
@@ -290,6 +311,14 @@ _INACTIVE_TERMS = (
 )
 
 _DEPARTMENT_TERMS = ("قسم", "department", "部门")
+
+# Employees still being entered (status "incomplete") are hidden from the assistant's data and
+# lists on purpose; a question about them gets the COUNT only, never names, codes or salaries.
+_INCOMPLETE_TERMS = (
+    "غير مكتمل", "غير المكتمل", "غير كامل", "ناقص", "بياناتهم ناقصة",
+    "incomplete", "unfinished", "pending entry",
+    "资料不全", "资料不完整", "未完成", "不完整", "待完善",
+)
 
 
 def _selection(truncated: bool) -> dict[str, Any]:
@@ -308,6 +337,10 @@ def _selection_warning(report: dict[str, Any], language: str) -> list[str]:
 
 def build_employee_count_report(question: str = "") -> dict[str, Any]:
     q = " ".join((question or "").casefold().split())
+    if any(term in q for term in _INCOMPLETE_TERMS):
+        with SessionLocal() as db:
+            n = db.scalar(select(func.count(Employee.id)).where(Employee.status == "incomplete")) or 0
+        return {"scope": "incomplete", "incomplete": int(n)}
     with SessionLocal() as db:
         base = select(func.count(Employee.id))
         active = db.scalar(base.where(Employee.status == "active")) or 0
@@ -383,6 +416,13 @@ def format_employee_count_report(report: dict[str, Any], language: str = "ar") -
             f"لم أتعرّف على نطاق «{report['candidate']}». الأقسام المسجلة: {known_ar}. حدد القسم باسمه المسجل أو اسأل عن العدد الإجمالي.",
             f"I could not recognize the scope '{report['candidate']}'. Registered departments: {known_en}. Use a registered department name or ask for the total count.",
             f"无法识别范围「{report['candidate']}」。已登记的部门：{known_en}。请使用已登记的部门名称，或询问总人数。",
+        )
+    if scope == "incomplete":
+        return _msg(
+            language,
+            f"عدد الموظفين غير مكتملي البيانات حاليًا: {report['incomplete']}. هذا العدد فقط؛ لا تُعرض أسماؤهم أو بياناتهم هنا.",
+            f"Employees with incomplete records right now: {report['incomplete']}. Count only; their names and details are not shown here.",
+            f"当前资料不完整的员工数：{report['incomplete']}。仅显示人数，此处不显示其姓名或详细信息。",
         )
     if scope == "department_inactive":
         return _msg(
@@ -877,12 +917,21 @@ def build_leave_balance_report(question: str) -> dict[str, Any]:
         return {"employees": result, "note": "note_readonly_leave", "selection": _selection(truncated)}
 
 
+def _is_exactly_one(value: Any) -> bool:
+    """English singular only for exactly 1 (also 1.0 / "1.00"); anything unparsable keeps the plural."""
+    try:
+        return Decimal(str(value)) == 1
+    except (InvalidOperation, ValueError):
+        return False
+
+
 def format_leave_balance(report: dict[str, Any], language: str = "ar") -> str:
     lang = language if language in _NOTE else "ar"
     lines = [_NOTE[lang][report.get("note", "note_readonly_leave")], *_selection_warning(report, language)]
     if not report.get("employees"):
         return lines[0]
     day_word = _msg(language, "يوم", "days", "天")
+    day_word_one = _msg(language, "يوم", "day", "天")
     for emp in report["employees"]:
         lines.append(_msg(language, f"الموظف {emp['code']} — {emp['name']}:",
                           f"Employee {emp['code']} — {emp['name']}:",
@@ -898,7 +947,7 @@ def format_leave_balance(report: dict[str, Any], language: str = "ar") -> str:
                 type_name = item["leave_type_zh"] or item["leave_type_en"] or item["leave_type_ar"]
             else:
                 type_name = item["leave_type_en"] or item["leave_type_ar"]
-            lines.append(f"   - {type_name}: {item['days']} {day_word}")
+            lines.append(f"   - {type_name}: {item['days']} {day_word_one if _is_exactly_one(item['days']) else day_word}")
     lines.append(_msg(language, "المصدر: سجل حركات أرصدة الإجازات.",
                       "Source: leave balance transaction ledger.", "来源：请假余额流水账。"))
     return "\n".join(line for line in lines if line)
@@ -1106,6 +1155,7 @@ def explicit_unsupported_answer(question: str, language: str = "ar") -> str | No
         )
     negated_absence = any(term in q for term in (
         "مش غايب", "مش غائب", "ما غابش", "ماغابش", "موجود النهارده", "حضر النهارده",
+        "لم يغب", "لم يتغيب", "لم يغيبوا", "ما تغيبش",
         "not absent", "did not miss", "didn't miss", "came today", "present today",
         "没有缺席", "没缺席", "今天来了",
     ))

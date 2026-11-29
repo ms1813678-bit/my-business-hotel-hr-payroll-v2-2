@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% set active_nav = "payroll" %}
+{% block title %}مديونيات الموظفين | M.Y. Business Hotel{% endblock %}
+{% block content %}
+<header class="topbar">
+    <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>مديونيات الموظفين بعد انتهاء الخدمة</h1>
+      <p class="muted">ما تبقى على الموظف بعد خصم كل السلف غير المسددة من مستحقاته</p></div>
+    <nav><a href="/">الرئيسية</a> · <a href="/employees">الموظفون</a> · <a href="/payroll">الرواتب</a></nav>
+  </header>
+  {% if done %}<section class="notice"><p>تم تسجيل السداد.</p></section>{% endif %}
+  {% if error %}<section class="notice error"><p>تعذر تسجيل السداد. تحقق من المديونية، ومن أن المبلغ موجب ولا يزيد على المتبقي، ومن طريقة السداد.</p></section>{% endif %}
+  {% if open_debts %}<section class="notice error"><p>التسوية النهائية للموظفين المذكورين مفتوحة حتى سداد المديونية كاملة.</p></section>{% endif %}
+  <section class="notice">
+    <h2>المديونيات</h2>
+    {% if debts %}
+    <div class="table-wrap"><table class="wide-table"><thead><tr><th>الموظف</th><th>شهر آخر راتب</th><th>قيمة المديونية</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody>
+      {% for d in debts %}
+      <tr><td><bdi>{{ d.code }}</bdi> — {{ d.name }}</td><td><bdi>{{ d.month }}</bdi></td><td>{{ "%.2f"|format(d.amount) }} <span>ج</span></td><td>{{ "%.2f"|format(d.paid) }} <span>ج</span></td><td><b>{{ "%.2f"|format(d.remaining) }} <span>ج</span></b></td><td>{% if d.open %}مفتوحة{% else %}مسددة{% endif %}</td></tr>
+      {% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="muted">لا توجد مديونيات.</p>{% endif %}
+  </section>
+  <section class="notice">
+    <h2>الدفعات المسجلة</h2>
+    {% if payments %}
+    <div class="table-wrap"><table class="wide-table"><thead><tr><th>الموظف</th><th>التاريخ</th><th>المبلغ</th><th>طريقة السداد</th><th>المرجع</th></tr></thead><tbody>
+      {% for p in payments %}
+      <tr><td><bdi>{{ p.code }}</bdi></td><td><bdi>{{ p.at|fmt_dt }}</bdi></td><td>{{ "%.2f"|format(p.amount) }} <span>ج</span></td><td>{{ p.method|method_label }}</td><td><bdi>{{ p.reference or "—" }}</bdi></td></tr>
+      {% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="muted">لا توجد دفعات مسجلة بعد.</p>{% endif %}
+  </section>
+  {% if open_debts %}
+  <section class="notice">
+    <h2>تسجيل سداد (مدير الموارد البشرية أو مدير المالية)</h2>
+    <form method="post" action="/employee-debts/payments">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <label>الموظف<select name="debt_id" required>{% for d in open_debts %}<option value="{{ d.id }}">{{ d.code }} · {{ "%.2f"|format(d.remaining) }}</option>{% endfor %}</select></label>
+        <label>المبلغ بالجنيه<input type="number" name="amount" min="0.01" step="0.01" required></label>
+        <label>طريقة السداد<select name="method" required>{% for m in PAYMENT_METHODS %}<option value="{{ m }}">{{ m|method_label }}</option>{% endfor %}</select></label>
+        <label>رقم مرجعي (اختياري)<input name="reference" maxlength="200"></label>
+      </div>
+      <button type="submit">تسجيل السداد</button>
+    </form>
+    <p class="muted small">لا يوجد إعفاء أو شطب داخل النظام: المديونية تبقى مفتوحة حتى سداد آخر جنيه، وأي إعفاء يتقرر خارج النظام كتابةً.</p>
+  </section>
+  {% endif %}
+{% endblock %}

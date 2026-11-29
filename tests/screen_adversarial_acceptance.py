@@ -46,6 +46,7 @@ from tests.test_department_workbook_store import context  # noqa: F401
 from tests.test_leave_completed_year_source import prior_year  # noqa: F401
 from tests.test_leave_historical_evidence import history_context  # noqa: F401
 from tests.test_shift_day_http import token
+from app.open_month import today_cairo
 
 PASSWORD = 'Synthetic-ScreenAdv-1500!'
 FORM = {'content-type': 'application/x-www-form-urlencoded'}
@@ -206,11 +207,11 @@ def test_carry_grant_screen_rejects_malformed_and_replayed_evidence(prior_year, 
         assert client.get('/leave/carry-grant/' + 'b' * 64).status_code == 400
         page = client.get(root)
         assert page.status_code == 200
-        good = dict(leave_type_id=str(weekly_id), available_from=date.today().isoformat(),
+        good = dict(leave_type_id=str(weekly_id), available_from=today_cairo().isoformat(),
                     available_through='2027-05-31', reason='Synthetic adversarial carry window')
         # duplicated form field refuses
         multi = ([('csrf_token', token(page))] + list(good.items())
-                 + [('available_from', date.today().isoformat())])
+                 + [('available_from', today_cairo().isoformat())])
         assert _post_raw_form(client, root + '/review', multi).status_code == 400
         # malformed dates and a reversed window refuse
         for change in (dict(leave_type_id='abc'), dict(available_from='not-a-date'),
@@ -245,7 +246,7 @@ def test_carry_grant_screen_rejects_malformed_and_replayed_evidence(prior_year, 
         wrong_salt = itsdangerous.URLSafeTimedSerializer(settings.session_secret,
                                                          salt='exact-adjustment-v1')
         foreign = wrong_salt.dumps(dict(selection_id=selection_id, values=dict(good),
-                                        reviewed_on=date.today().isoformat(), digest='0' * 64,
+                                        reviewed_on=today_cairo().isoformat(), digest='0' * 64,
                                         operation_id='1' * 64, identity={}))
         loads_spy = _spy(itsdangerous.URLSafeTimedSerializer.loads)
         monkeypatch.setattr(itsdangerous.URLSafeTimedSerializer, 'loads',

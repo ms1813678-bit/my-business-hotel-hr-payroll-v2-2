@@ -14,14 +14,18 @@ authentication.
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
+import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import alert_delivery
 from app.config import settings
 from sqlalchemy import func
 from app.models import AdminAccount, AuditLog, SystemSetting
@@ -203,15 +207,13 @@ def clear_attempts(db: Session, username: str, *, actor: str = "system") -> None
         db.commit()
 
 
-def send_login_alert(event: str, username: str, *, failed_attempts: int | None = None) -> bool:
-    """POST a login event to the configured alert webhook.
-
-    Returns True when the endpoint acknowledged the alert. Any network or
-    configuration problem is swallowed: alerting must never break sign-in.
-    """
+def _webhook_request(event: str, username: str, failed_attempts: int | None) -> urllib.request.Request | None:
+    """Build the webhook POST now (cheap, local); None when no webhook is configured."""
     url = (getattr(settings, "login_alert_webhook_url", "") or "").strip()
     if not url:
-        return False
+        return None
+    if urllib.parse.urlsplit(url).scheme.lower() not in ("http", "https"):
+        return None  # only http(s): a file: or ftp: URL must never be opened
     payload = {
         "event": event,
         "username": username,
@@ -221,17 +223,75 @@ def send_login_alert(event: str, username: str, *, failed_attempts: int | None =
     if event == "login_lockout":
         payload["failed_attempts"] = failed_attempts
         payload["locked_minutes"] = LOCKOUT_MINUTES
-    request = urllib.request.Request(
+    return urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+
+
+def _post_webhook_status(request: urllib.request.Request) -> str:
     try:
         with urllib.request.urlopen(request, timeout=_WEBHOOK_TIMEOUT_SECONDS) as response:
-            return 200 <= response.status < 300
-    except Exception:
+            return alert_delivery.OK if 200 <= response.status < 300 else alert_delivery.DROP
+    except urllib.error.HTTPError as exc:
+        return alert_delivery.RETRY if (exc.code == 429 or exc.code >= 500) else alert_delivery.DROP
+    except OSError:  # URLError, timeouts, refused connections
+        return alert_delivery.RETRY
+    except Exception:  # noqa: BLE001 - alerting must never break sign-in
+        return alert_delivery.DROP
+
+
+def _post_webhook(request: urllib.request.Request) -> bool:
+    return _post_webhook_status(request) == alert_delivery.OK
+
+
+def send_login_alert(event: str, username: str, *, failed_attempts: int | None = None) -> bool:
+    """POST a login event to the configured alert webhook and wait for the result.
+
+    Returns True when the endpoint acknowledged the alert. Any network or
+    configuration problem is swallowed: alerting must never break sign-in.
+    """
+    try:
+        request = _webhook_request(event, username, failed_attempts)
+    except Exception:  # noqa: BLE001
         return False
+    return False if request is None else _post_webhook(request)
+
+
+# Technical default (not an owner decision): the login request never waits for the webhook. The
+# request is built at the moment of the event and one daemon worker posts it. Bounded queue: when
+# full the newest alert is dropped. A short drain at normal program exit mirrors the Telegram alerts.
+_WEBHOOK_QUEUE_LIMIT = 50
+_WEBHOOK_SHUTDOWN_DRAIN_SECONDS = 2.0
+_webhook_outbox = alert_delivery.Outbox("webhook-alerts", _post_webhook_status, limit=_WEBHOOK_QUEUE_LIMIT)
+
+
+def send_login_alert_async(event: str, username: str, *, failed_attempts: int | None = None) -> bool:
+    """Queue a webhook alert for background delivery; never blocks on the network, never raises.
+
+    Returns True when queued (not when the endpoint acknowledged it).
+    """
+    try:
+        request = _webhook_request(event, username, failed_attempts)
+        if request is None:
+            return False
+        _webhook_outbox.put_nowait(request)
+        return True
+    except Exception:  # noqa: BLE001 - includes queue.Full
+        return False
+
+
+def wait_for_webhook_alerts(timeout: float = 10.0) -> bool:
+    """Block until the first try of every queued webhook alert was made (tests, clean shutdown).
+
+    Retries that are still waiting for their delay are not waited for.
+    """
+    return _webhook_outbox.wait_idle(timeout)
+
+
+atexit.register(lambda: wait_for_webhook_alerts(_WEBHOOK_SHUTDOWN_DRAIN_SECONDS))
 
 
 def recovery_lockout_remaining(db: Session, *, now: datetime | None = None) -> timedelta | None:

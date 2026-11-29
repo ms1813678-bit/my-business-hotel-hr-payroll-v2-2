@@ -5,14 +5,14 @@ WORKFLOW = Path(__file__).resolve().parents[1] / '.github/workflows/tests.yml'
 
 
 def test_linux_ci_migrates_before_complete_suite():
-    source = WORKFLOW.read_text()
+    source = WORKFLOW.read_text(encoding="utf-8")
     linux = source.split('  test:', 1)[1].split('  windows:', 1)[0]
     assert linux.index('python -m scripts.initialize_database') < linux.index('python -m scripts.run_ci_suite')
     assert 'postgres:16' in linux
 
 
 def test_windows_ci_uses_real_isolated_database_and_complete_suite():
-    source = WORKFLOW.read_text()
+    source = WORKFLOW.read_text(encoding="utf-8")
     windows = source.split('  windows:', 1)[1].split('  package-source:', 1)[0]
     assert 'ci_placeholder' not in windows
     assert '127.0.0.1:55432/hotel_test' in windows
@@ -27,7 +27,7 @@ def test_windows_ci_uses_real_isolated_database_and_complete_suite():
 
 
 def test_source_packaging_still_requires_both_verified_jobs():
-    source = WORKFLOW.read_text().split('  package-source:', 1)[1]
+    source = WORKFLOW.read_text(encoding="utf-8").split('  package-source:', 1)[1]
     assert 'needs: [test, windows]' in source
     assert 'Refusing to package local/private data' in source
     assert 'actions/upload-artifact@v4' not in source
@@ -42,20 +42,20 @@ def test_complete_inventory_dispatch_no_missing_files():
     assert sorted(files)==expected and len(files)==len(set(files))
     assert plan[0][0].startswith('synthetic_leave_') and plan[1][0].startswith('synthetic_cycle_')
     assert set(plan[1][1])==CYCLE_FILES
-    script=(root/'scripts/run_ci_suite.py').read_text()
+    script=(root/'scripts/run_ci_suite.py').read_text(encoding="utf-8")
     assert 'create_all' not in script and '--ignore' not in script and "'-k'" not in script
     assert "'CREATE DATABASE {}'" in script and "'DROP DATABASE {}'" in script
     assert 'if not files' in script and 'name already exists' in script
 
 
 def test_cleanup_metadata_precedes_windows_start():
-    windows=WORKFLOW.read_text().split('  windows:',1)[1].split('  package-source:',1)[0]
+    windows=WORKFLOW.read_text(encoding="utf-8").split('  windows:',1)[1].split('  package-source:',1)[0]
     assert windows.index('HONY_CI_PG_DATA=$cluster') < windows.index('-w start')
-    assert 'permissions:\n  contents: read' in WORKFLOW.read_text()
+    assert 'permissions:\n  contents: read' in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_windows_unicode_database_not_os_ansi_default():
-    assert '--encoding=UTF8 --locale=C' in WORKFLOW.read_text()
+    assert '--encoding=UTF8 --locale=C' in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
@@ -107,7 +107,7 @@ def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):
 
 def test_actual_initializer_uses_migration_not_schema_shortcut():
     root=WORKFLOW.parents[2]
-    source=(root/'scripts/initialize_database.py').read_text()
+    source=(root/'scripts/initialize_database.py').read_text(encoding="utf-8")
     assert 'command.upgrade(config, "head")' in source
     assert 'create_all' not in source and '.stamp(' not in source
 
@@ -190,7 +190,7 @@ def test_drop_failure_after_success_is_not_silent(monkeypatch):
 
 
 def test_windows_cleanup_does_not_stop_never_started_cluster():
-    source=WORKFLOW.read_text()
+    source=WORKFLOW.read_text(encoding="utf-8")
     cleanup=source.split('      - name: Stop isolated Windows PostgreSQL cluster',1)[1].split('  package-source:',1)[0]
     assert cleanup.index(' status') < cleanup.index('-m fast -w stop')
     assert '$status -eq 0' in cleanup and '$status -ne 3' in cleanup
@@ -201,17 +201,17 @@ def test_windows_cleanup_does_not_stop_never_started_cluster():
 
 
 def test_children_have_bounded_migration_and_suite_timeouts():
-    source=(WORKFLOW.parents[2]/'scripts/run_ci_suite.py').read_text()
+    source=(WORKFLOW.parents[2]/'scripts/run_ci_suite.py').read_text(encoding="utf-8")
     assert 'check=True,timeout=120' in source
     assert 'check=True,timeout=1800' in source
-    assert WORKFLOW.read_text().count('timeout-minutes: 45')==1
-    assert WORKFLOW.read_text().count('timeout-minutes: 75')==0
+    assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 45')==1
+    assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 75')==0
     # Windows job raised from 90 to 105 after run 45935465700 took about 85 min (same work, more margin).
-    assert WORKFLOW.read_text().count('timeout-minutes: 90')==1
-    assert WORKFLOW.read_text().count('timeout-minutes: 105')==1
-    assert 'timeout-minutes: 105' in WORKFLOW.read_text().split('  windows:',1)[1].split('steps:',1)[0]
-    assert 'timeout-minutes: 90' in WORKFLOW.read_text().split('  test:',1)[1].split('  windows:',1)[0]
-    assert '[version]$_.Name' not in WORKFLOW.read_text()
+    assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 90')==1
+    assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 105')==1
+    assert 'timeout-minutes: 105' in WORKFLOW.read_text(encoding="utf-8").split('  windows:',1)[1].split('steps:',1)[0]
+    assert 'timeout-minutes: 90' in WORKFLOW.read_text(encoding="utf-8").split('  test:',1)[1].split('  windows:',1)[0]
+    assert '[version]$_.Name' not in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_cleanup_connection_failure_preserves_primary(monkeypatch,capsys):
@@ -241,7 +241,7 @@ def test_cleanup_connection_failure_preserves_primary(monkeypatch,capsys):
 
 
 def test_windows_owned_leaf_validated_before_recursive_removal():
-    source=WORKFLOW.read_text()
+    source=WORKFLOW.read_text(encoding="utf-8")
     start=source.split('      - name: Initialize isolated Windows PostgreSQL cluster',1)[1].split('      - name: Apply full Windows',1)[0]
     assert start.index('HONY_CI_PG_OWNER=$owner') < start.index('& "$pgBin\\initdb.exe"')
     cleanup=source.split('      - name: Stop isolated Windows PostgreSQL cluster',1)[1].split('  package-source:',1)[0]
@@ -251,7 +251,7 @@ def test_windows_owned_leaf_validated_before_recursive_removal():
 
 
 def test_ci_has_no_hosted_artifact_or_dependency_cache_storage():
-    source=WORKFLOW.read_text()
+    source=WORKFLOW.read_text(encoding="utf-8")
     assert 'actions/upload-artifact' not in source
     assert 'actions/cache' not in source
     assert 'cache: pip' not in source
@@ -260,7 +260,7 @@ def test_ci_has_no_hosted_artifact_or_dependency_cache_storage():
 
 
 def test_linux_dump_restore_tools_match_service_major_and_fail_closed():
-    linux=WORKFLOW.read_text().split('  test:',1)[1].split('  windows:',1)[0]
+    linux=WORKFLOW.read_text(encoding="utf-8").split('  test:',1)[1].split('  windows:',1)[0]
     assert 'postgres:16' in linux
     assert 'pg_bin=/usr/lib/postgresql/16/bin' in linux
     assert 'postgresql-client-16' in linux
@@ -269,11 +269,11 @@ def test_linux_dump_restore_tools_match_service_major_and_fail_closed():
     assert '"$pg_bin/pg_restore" --version' in linux
     assert 'echo "$pg_bin" >> "$GITHUB_PATH"' in linux
     assert linux.index('Select PostgreSQL 16 client tools') < linux.index('python -m scripts.initialize_database')
-    assert '--exit-on-error' in (WORKFLOW.parents[2]/'tests/test_sync_uid_roundtrip.py').read_text()
+    assert '--exit-on-error' in (WORKFLOW.parents[2]/'tests/test_sync_uid_roundtrip.py').read_text(encoding="utf-8")
 
 
 def test_linux_next_step_verifies_effective_path_not_only_candidate_binary():
-    linux=WORKFLOW.read_text().split('  test:',1)[1].split('  windows:',1)[0]
+    linux=WORKFLOW.read_text(encoding="utf-8").split('  test:',1)[1].split('  windows:',1)[0]
     assert 'runs-on: ubuntu-24.04' in linux
     assert 'runs-on: ubuntu-latest' not in linux
     assert 'command -v pg_dump' in linux and 'command -v pg_restore' in linux

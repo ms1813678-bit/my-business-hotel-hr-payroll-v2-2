@@ -103,7 +103,11 @@ def test_workflow_is_one_path_read_only_and_never_prints_secrets():
     # secrets appear only in the env block of the single send step
     run_blocks = text.split("run: |")[-1]
     assert "secrets." not in run_blocks
-    assert not (ROOT / "verification" / "telegram_probe" / "RUN_ONCE.txt").exists()
+    # The one-shot trigger file stays on the branch after the probe ran (deleting it would start another
+    # failing run). It must stay a short plain note and never carry a secret.
+    trigger = ROOT / "verification" / "telegram_probe" / "RUN_ONCE.txt"
+    if trigger.exists():
+        assert _trigger_note_is_plain(trigger.read_text(encoding="utf-8"))
 
 
 def test_script_never_formats_secrets_into_output():
@@ -115,3 +119,37 @@ def test_script_never_formats_secrets_into_output():
     assert "sys.path.insert(0, root)" in source and "parents[2]" in source
     assert source.index("sys.path.insert(0, root)") < source.index("from app import telegram_alerts")
     assert "logging" not in source and "traceback" not in source and "httpx" not in source
+
+
+def _trigger_note_is_plain(note):
+    """One line of plain words: a fixed character set, no long alphanumeric run (tokens, hashes) and no id-like digits."""
+    note = note[:-1] if note.endswith("\n") else note
+    return (re.fullmatch(r"[A-Za-z0-9 .;:_/()-]{1,200}", note) is not None
+            and re.search(r"[A-Za-z0-9]{12,}", note) is None
+            and re.search(r"[0-9]{6,}|-[0-9]{5,}", note) is None)
+
+
+@pytest.mark.parametrize("note,ok", [
+    ("one-shot trigger for windows-telegram-probe.yml (second attempt); delete after the run\n", True),
+    ("second attempt", True),
+    ("", False),
+    ("a" * 201, False),
+    ("two\nlines", False),
+    ("ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4", False),
+    ("ghp_ABCDEFGHIJKLMN", False),
+    ("token-A1b2C3d4E5f6G7", False),
+    ("token_" + "0123456789abcdef", False),
+    ("hex 0123456789abcdef", False),
+    ("b64 QUJDREVGR0hJSktMTQ==", False),
+    ("token 123456789:AAAAAAAAAAAAAAAAAAAAAAAAA", False),
+    ("-1001234567890", False),
+    ("123456789", False),
+    ("chat id 1001234567890", False),
+    ("chat -10012", False),
+    ("sha " + "0123456789abcdef" * 4, False),
+    ("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=", False),
+    ("non ascii \u0645", False),
+    ("a=b", False),
+])
+def test_trigger_note_rule(note, ok):
+    assert _trigger_note_is_plain(note) is ok

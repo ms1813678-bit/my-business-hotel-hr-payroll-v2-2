@@ -15,6 +15,7 @@ All pushes are serialised by one database lock, so the inputs read for planning 
 Applied writes are not journaled by the stage 2 hook (the device rows are imported into the log with their own counters).
 Writer default (not a Mo decision): the epoch number is the part of the restore epoch before the dash.
 """
+import json
 import re
 from datetime import datetime, timezone
 
@@ -26,11 +27,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import SyncChangeLog, SyncDeviceState
+from app.models import SyncChangeLog, SyncDeviceState, SyncReturnedSession
 from app.restore_lock import read_restore_epoch
 from app.sync_journal_hook import SUPPRESS_KEY
-from app.sync_apply_writer import (OpRefused, apply_op, build_context, may_edit, pending_incomplete,
-                                   precheck, take_corrections, validate_touched)
+from app.sync_apply_writer import (MAIN_ONLY_EDIT_FIELDS, MAIN_ONLY_EDIT_MESSAGE, OpRefused, apply_op,
+                                   build_context, may_edit, pending_incomplete, precheck, take_corrections,
+                                   validate_touched)
 from app.sync_change_log import SyncLogError, record_change, stamp_main_seq
 from app.sync_executor import APPLIED, PROTOCOL_VERSION, RETURNED_SESSION, apply_session
 from app.sync_pairing_routes import require_sync_device
@@ -149,8 +151,17 @@ def sync_push_router(main_device_id="main"):
                               "protocol_version": PROTOCOL_VERSION, "main_epoch": main_text})
             if result.outcome == RETURNED_SESSION:
                 db.commit()
-                return _json({"outcome": "returned", "reason": result.reason,
-                              "session_digest": result.session_digest})
+                payload = {"outcome": "returned", "reason": result.reason,
+                           "session_digest": result.session_digest}
+                if result.reason == "not_editable":   # Q4: tell the operator the main-only rule
+                    stored = db.scalar(select(SyncReturnedSession).where(
+                        SyncReturnedSession.device_id == state.device_id,
+                        SyncReturnedSession.session_digest == result.session_digest))
+                    if stored is not None:
+                        warning = json.loads(stored.warning_json)
+                        if (warning.get("entity"), warning.get("field")) in MAIN_ONLY_EDIT_FIELDS:
+                            payload["message"] = MAIN_ONLY_EDIT_MESSAGE
+                return _json(payload)
             db.rollback()
             return _json({"outcome": result.outcome, "reason": result.reason}, 409)
         except OpRefused as exc:

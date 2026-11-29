@@ -163,7 +163,7 @@ def test_parallel_shared_gates_do_not_serialize():
 def test_operational_router_canonical_validation_precedes_exclusive_service():
     """APIRouter-aware AST pin; main.py decorator scanner cannot see handlers."""
     import ast
-    path=MAIN.parent/'shift_day_routes.py';tree=ast.parse(path.read_text())
+    path=MAIN.parent/'shift_day_routes.py';tree=ast.parse(path.read_text(encoding="utf-8"))
     handlers={v.name:v for v in ast.walk(tree) if isinstance(v,ast.AsyncFunctionDef) and v.name in ('prepare','confirm')}
     assert set(handlers)=={'prepare','confirm'}
     for name,node in handlers.items():

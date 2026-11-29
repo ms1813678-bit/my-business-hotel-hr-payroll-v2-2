@@ -15,7 +15,7 @@
 
 - Keep Windows Update enabled on the hotel machine. Apply cumulative updates
   monthly, outside working hours, and confirm the app, PostgreSQL service,
-  and the nightly backup scheduled task all start afterwards.
+  and the daily backup scheduled task all start afterwards.
 
 ## PostgreSQL version
 
@@ -26,7 +26,7 @@
 
 ## Backups
 
-- Encrypted nightly backups to USB remain manual-deletion only: the operator
+- Encrypted daily backups to USB remain manual-deletion only: the operator
   deletes old archives deliberately, the app never auto-deletes.
 - Keep `backup_encryption_key.json` with the backups and a second copy on a
   separate drive; keep the passphrase (12+ characters) in a separate safe
@@ -38,7 +38,7 @@
 - تحديث المكتبات كل شهر على نسخة التجربة الأول، وبعد نجاح الاختبارات على جهاز
   الفندق.
 - تحديثات ويندوز شهرية خارج ساعات العمل، والتأكد بعدها إن التطبيق وقاعدة
-  البيانات والمهمة الليلية شغالين.
+  البيانات والمهمة اليومية شغالين.
 - إصدار PostgreSQL المجرب هو 16؛ بعد تجربة جهاز الفندق سجّل الإصدار الفعلي
   هنا واعتبره المعتمد، والترقية تبقى قرار مدروس بعد نسخة احتياطية وتجربة
   استعادة.

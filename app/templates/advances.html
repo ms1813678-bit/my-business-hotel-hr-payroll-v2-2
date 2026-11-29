@@ -15,6 +15,7 @@
   {% if error %}
   <section class="notice error">
     {% if error == "request" %}تعذر تسجيل السلفة. تحقق من أن تاريخ الطلب بين يوم 15 و22، وأن الموظف نشط، وأن السلفة العادية ضمن حد 25% إذا كانت عادية.
+    {% elif error == "cap_exception" %}الاستثناء من الحد غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب، وللسلفة العادية فقط، ولا يتجاوز مجموع سلف الشهر الحد الأعلى للاستثناء.
     {% elif error == "approve" %}تعذر اعتماد السلفة. تحقق من حالتها، ومن عدد الأقساط للسلفة المقسطة، ومن حد 25% إذا كانت عادية.
     {% elif error == "reject" %}تعذر رفض الطلب. يجب إدخال سبب الرفض وأن تكون الحالة معلقة.
     {% elif error == "paid_blocked" %}لا يمكن تأكيد الصرف: سيتجاوز مبلغ السلفة الحد الشهري في شهر الخصم الفعلي، أو أن جدول أقساطها استُخدم بالفعل.
@@ -46,6 +47,17 @@
         </label>
         <label>المبلغ بالجنيه<input type="number" name="amount" min="0.01" step="0.01" required></label>
         <label>السبب<input name="reason" maxlength="2000" required></label>
+        {% if can_cap_exception %}
+        {# Cap exception rows: Mo chose option 1 (29 Nov 2026 1:58:45 AM): always visible to the HR manager and the finance manager. #}
+        <label class="cap-exception-row" style="grid-column:1/-1;display:flex;gap:10px;align-items:center;border:1px dashed #b45309;background:#fffbeb;padding:10px;border-radius:8px">
+          <input type="checkbox" name="cap_exception" value="1" style="width:auto">
+          <span><b>استثناء من حد 25%</b> <span class="muted">(لمدير الموارد البشرية ومدير المالية فقط)</span></span>
+        </label>
+        <label style="grid-column:1/-1;border:1px dashed #b45309;background:#fffbeb;padding:10px;border-radius:8px">سبب الاستثناء (إجباري عند الاستثناء)
+          <input name="cap_exception_reason" maxlength="2000">
+          <span class="muted small">الحد الأقصى مع الاستثناء: 50% من الراتب الأساسي.</span>
+        </label>
+        {% endif %}
       </div>
       <button type="submit">تسجيل الطلب</button>
     </form>
@@ -123,6 +135,7 @@
   <section class="notice">
     <p><strong>ملاحظة:</strong> ملخص السلف يفصل بين الرصيد العادي والرصيد المقسط. الـ25% يطبق على السلفة الشهرية العادية فقط. السلفة المقسطة لا تخضع له، ويمكن أن تتجاوز الراتب، وخصمها يتم حسب جدول الأقساط. هذه الوحدة تسجل السلفة واعتمادها وصرفها وجدول الأقساط والشهر المستحق لكل خصم. الخصم الفعلي لا يُسجل كمخصوم إلا عند إغلاق دورة الرواتب، ويمكن عكسه عند إعادة فتح الدورة.</p>
   </section>
+<span id="adv-request-date-rule" hidden>يجب أن يكون تاريخ طلب السلفة من يوم 15 إلى يوم 22 من الشهر.</span>
 <script>
 (() => {
   document.querySelectorAll("form").forEach((form) => {
@@ -132,7 +145,8 @@
         const day = Number(dateInput.value.split("-")[2]);
         if (!Number.isInteger(day) || day < 15 || day > 22) {
           event.preventDefault();
-          window.alert("يجب أن يكون تاريخ طلب السلفة من يوم 15 إلى يوم 22 من الشهر.");
+          const rule = document.getElementById("adv-request-date-rule");
+          if (rule) window.alert(rule.textContent.trim());
           dateInput.focus();
           return;
         }

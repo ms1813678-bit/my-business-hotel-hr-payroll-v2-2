@@ -275,7 +275,7 @@ def _json_plan(question: str, context: dict[str, Any], language: str = "ar") -> 
         "start_date, end_date, charged_days, full_name, national_id, phone, address, position, "
         "department_id, branch_id, hire_date, basic_salary, daily_hours, fingerprint_id, effective_date, request_date, payroll_month, coverage_confirmed. "
         + _SUMMARY_INSTRUCTIONS.get(language, _SUMMARY_INSTRUCTIONS["ar"])
-        + f"الأمر: {question}\nالبيانات المحلية: {json.dumps(context, ensure_ascii=False)}"
+        + f"الأمر: {question}\nالبيانات المحلية: {json.dumps(context, ensure_ascii=False, separators=(',', ':'))}"
     )
     from app.ai_assistant import GENERATION_TIMEOUT_SECONDS, KEEP_ALIVE, _post_json, chat_options
     try:
@@ -326,9 +326,49 @@ def _json_plan(question: str, context: dict[str, Any], language: str = "ar") -> 
     return plan
 
 
+PLAN_EMPLOYEE_CAP = 20      # employees sent when the question names nobody
+PLAN_MATCH_CAP = 20         # employees sent when the question names some
+PLAN_RECORD_CAP = 15        # newest rows kept per record list (advances, leave, staff actions, attendance)
+PLAN_PERIOD_CAP = 6         # newest attendance months / payroll runs kept
+
+
+def narrow_plan_context(context: dict[str, Any], question: str) -> dict[str, Any]:
+    """Keep the model's context small (4096 tokens): send only the employees the question
+    names (by code or any name word of 3+ letters) and the records that belong to them.
+    With no match, send the first PLAN_EMPLOYEE_CAP employees. Pure function, read-only."""
+    employees = context.get("employees")
+    if not isinstance(employees, list):
+        return context
+    q = " ".join((question or "").casefold().split())
+    matched = []
+    for e in employees:
+        code = str(e.get("code") or "").casefold()
+        words = [w for w in str(e.get("name") or "").casefold().split() if len(w) >= 3]
+        if (code and code in q) or any(w in q for w in words):
+            matched.append(e)
+    if matched:
+        chosen = matched[:PLAN_MATCH_CAP]
+    else:
+        chosen = employees[:PLAN_EMPLOYEE_CAP]
+    ids = {e.get("id") for e in chosen}
+    out = dict(context)
+    out["employees"] = chosen
+    out["employees_truncated"] = len(chosen) < len(employees)
+    for key in ("leave_records", "advances", "staff_actions", "attendance_records"):
+        if isinstance(out.get(key), list):
+            rows = out[key]
+            if matched:
+                rows = [x for x in rows if x.get("employee_id") in ids]
+            out[key] = rows[:PLAN_RECORD_CAP]   # lists arrive newest first
+    for key in ("attendance_months", "payroll_runs"):
+        if isinstance(out.get(key), list):
+            out[key] = out[key][:PLAN_PERIOD_CAP]
+    return out
+
+
 def build_plan(question: str, language: str = "ar") -> dict[str, Any]:
     with SessionLocal() as db:
-        return _json_plan(question, _plan_context(db), language=language)
+        return _json_plan(question, narrow_plan_context(_plan_context(db), question), language=language)
 
 
 @dataclass(frozen=True)

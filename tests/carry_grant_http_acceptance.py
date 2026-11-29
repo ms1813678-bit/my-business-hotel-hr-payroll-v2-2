@@ -4,7 +4,6 @@ Uses the real completed-year fixture chain (prior_year), then drives the real
 routes. Synthetic data only.
 """
 import re
-from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,6 +17,7 @@ from tests.test_department_workbook_store import context  # noqa
 from tests.test_leave_historical_evidence import history_context  # noqa
 from tests.test_leave_completed_year_source import prior_year  # noqa
 from tests.test_shift_day_http import token
+from app.open_month import today_cairo
 
 PASSWORD = 'Synthetic-Carry-Only-1500!'
 
@@ -42,7 +42,7 @@ def test_real_carry_grant_http_review_confirm_and_retry(prior_year, monkeypatch)
         page = client.get(root)
         assert page.status_code == 200 and page.headers['cache-control'] == 'no-store'
         data = dict(csrf_token=token(page), leave_type_id=str(weekly_id),
-                    available_from=date.today().isoformat(), available_through='2027-05-31',
+                    available_from=today_cairo().isoformat(), available_through='2027-05-31',
                     reason='Synthetic explicit carry window')
         assert client.post(root + '/review', data={k: v for k, v in data.items() if k != 'csrf_token'}).status_code == 403
         assert client.post(root + '/review', data=data | {'extra': '1'}).status_code == 400

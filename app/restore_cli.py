@@ -28,6 +28,7 @@ from app.backup_crypto import (
     EncryptionRecordError,
     PassphraseRequiredError,
     WrongPassphraseError,
+    WrongPassphraseOrArchiveError,
     has_passphrase,
     is_encrypted_archive,
 )
@@ -97,6 +98,11 @@ _MESSAGES = {
         "ar": "كلمة سر التشفير غير صحيحة.",
         "en": "The backup passphrase is incorrect.",
         "zh": "备份加密密码不正确。",
+    },
+    "wrong_passphrase_or_damaged": {
+        "ar": "كلمة سر التشفير غير صحيحة أو ملف النسخة تالف.",
+        "en": "The backup passphrase is incorrect, or the backup file is damaged.",
+        "zh": "备份加密密码不正确,或备份文件已损坏。",
     },
     "encryption_record_damaged": {
         "ar": "سجل التشفير المخزّن تالف؛ توقفت العملية دون إنتاج نسخة غير مشفّرة.",
@@ -222,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
             reason=args.reason,
             passphrase=passphrase,
         )
+    except WrongPassphraseOrArchiveError:
+        print(_msg("wrong_passphrase_or_damaged", lang))
+        return 1
     except WrongPassphraseError:
         print(_msg("wrong_passphrase", lang))
         return 1

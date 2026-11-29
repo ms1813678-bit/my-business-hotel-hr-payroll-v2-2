@@ -189,3 +189,82 @@ def test_nothing_but_loopback_was_contacted(fake, monkeypatch):
     ai.local_model_status()
     ai.ask_local_model(QUESTION, {}, "ar")
     assert seen and set(seen) == {"127.0.0.1"}
+
+
+# ---- language purity of free-text answers (AR/EN/ZH must not mix) ----
+@pytest.mark.parametrize("lang,good", [
+    ("ar", "عدد الموظفين النشطين ثلاثة."),
+    ("en", "There are three active employees."),
+    ("zh", "目前有三名在职员工。"),
+    ("en", "Ahmed Ali (أحمد علي) has 3 open advances."),
+])
+def test_answer_in_ui_language_is_returned(fake, lang, good):
+    fake.chat_reply = {"message": {"content": good}}
+    assert ai.ask_local_model(QUESTION, {}, lang) == good
+
+
+@pytest.mark.parametrize("lang,bad", [
+    ("ar", "There are three active employees in the hotel today."),
+    ("en", "عدد الموظفين النشطين ثلاثة في الفندق اليوم."),
+    ("zh", "There are three active employees."),
+    ("en", "目前有三名在职员工，全部在岗。"),
+    ("ar", "目前有三名在职员工。"),
+])
+def test_wrong_language_answer_is_refused_for_the_fallback(fake, lang, bad):
+    fake.chat_reply = {"message": {"content": bad}}
+    with pytest.raises(RuntimeError):
+        ai.ask_local_model(QUESTION, {}, lang)
+
+
+def test_language_check_edge_cases():
+    assert ai.answer_matches_language("", "ar")
+    assert ai.answer_matches_language("12345 !!!", "zh")
+    assert ai.answer_matches_language("ok", "unknown-lang") is False
+    assert ai.answer_matches_language("عدد 5", "ar")
+
+
+# ---- v2: names and codes inside an answer are not "wrong script" ----
+@pytest.mark.parametrize("lang,ans", [
+    ("zh", "员工 Ahmed Ali 有三笔未结预支。"),
+    ("ar", "عدد الموظفين 3 (Ahmed Ali, Sara)"),
+    ("ar", "الموظف Ahmed Ali لديه ثلاث سلف"),
+    ("zh", "MY-0005 的预支为 1500。"),
+    ("en", "Ahmed Ali (أحمد علي) has 3 open advances."),
+    ("ar", "الموظفون Ahmed و Sara و Omar و Ali و Hana و Mona و Sami و Yara"),
+    ("en", 'The employee "أحمد علي" has three open advances.'),
+    ("en", 'The assistant said "عدد الموظفين النشطين ثلاثة" about the count.'),
+])
+def test_names_codes_and_quoted_text_do_not_make_a_right_language_answer_wrong(lang, ans):
+    assert ai.answer_matches_language(ans, lang)
+
+
+@pytest.mark.parametrize("lang,ans", [
+    ("zh", "There are three active employees."),
+    ("ar", "There are three active employees in the hotel today."),
+    ("ar", "The Local AI Assistant Is Not Available Now Please Try Again"),   # Title Case is not a name list
+    ("zh", "Ahmed Ali has three open advances and Sara has two open advances."),
+    ("en", "عدد الموظفين النشطين ثلاثة في الفندق اليوم."),
+    ("en", "目前有三名在职员工，全部在岗。"),
+])
+def test_wrong_language_answers_stay_refused_even_with_names(lang, ans):
+    assert not ai.answer_matches_language(ans, lang)
+
+
+def test_words_copied_from_question_or_system_data_are_not_counted():
+    assert ai.answer_matches_language("عدد الموظفين المنتظرين حاليا ثلاثة", "en", "عدد الموظفين المنتظرين حاليا ثلاثة")
+    assert ai.answer_matches_language("لدى هنا سلفة واحدة", "ar", "")
+    assert not ai.answer_matches_language("hello there my friend", "ar", "unrelated")
+
+
+def test_ask_local_model_passes_question_and_context_as_known_text(fake):
+    fake.chat_reply = {"message": {"content": "hanan mostafa لديها سلفة واحدة مفتوحة"}}
+    out = ai.ask_local_model("اشرح لي وضع hanan mostafa", {"metrics": {}}, "ar")
+    assert "hanan" in out
+    fake.chat_reply = {"message": {"content": "hanan mostafa has one open advance with a long english sentence here"}}
+    with pytest.raises(RuntimeError):
+        ai.ask_local_model("اشرح لي حالة الموظفة", {"metrics": {}}, "ar")
+
+
+def test_language_limit_boundary_small_foreign_share_passes_large_fails():
+    assert ai.answer_matches_language("الموظف لديه ثلاث سلف مفتوحة open", "ar")          # ~15% foreign
+    assert not ai.answer_matches_language("الموظف لديه ثلاث سلف مفتوحة open advance requests now", "ar")  # >50%

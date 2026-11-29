@@ -5,8 +5,10 @@ from app import sync_visibility as sv
 from app.dependencies import ROLE_ASSISTANT, ROLE_FINANCE, ROLE_SYSTEM_ADMIN
 from app.sync_uid import ENTITIES, OUT_OF_SCOPE_REFS
 
+# Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id sync to ALL devices, the assistant
+# included; salary, contact data and the rest stay private to it.
 PRIVATE_FOR_ASSISTANT = {
-    "national_id", "passport_number", "basic_salary", "phone", "address", "birth_date", "fingerprint_id",
+    "passport_number", "basic_salary", "phone", "address", "birth_date",
     "prior_insurance_years", "probation_start_date", "probation_end_date", "daily_hours", "position",
 }
 
@@ -46,12 +48,16 @@ def test_assistant_employee_columns_equal_the_report_attendance_safe_fields():
                   "emp_nationality": "nationality", "emp_hire_date": "hire_date"}
     derived = {column_for[key] for key in _ATTENDANCE_SAFE_FIELDS if key.startswith("emp_")}
     # Mo's answer (voice note 2026-11-26 19:12:40): the assistant device also gets employee status.
-    assert derived | {"status", "branch_name"} == set(sv.visible_columns("employees", ROLE_ASSISTANT))
+    # Q3 (Mo, 29 Nov 2026): national id and fingerprint number sync to ALL devices.
+    assert derived | {"status", "branch_name", "national_id", "fingerprint_id"} == \
+        set(sv.visible_columns("employees", ROLE_ASSISTANT))
     assert "emp_id_proof" not in _ATTENDANCE_SAFE_FIELDS
 
 
-def test_assistant_never_receives_identifiers_salary_or_contact_data():
+def test_assistant_never_receives_salary_or_contact_data():
     assert not set(sv.visible_columns("employees", ROLE_ASSISTANT)) & PRIVATE_FOR_ASSISTANT
+    # Q3: the two identifiers Mo moved to all devices ARE there now.
+    assert {"national_id", "fingerprint_id"} <= set(sv.visible_columns("employees", ROLE_ASSISTANT))
 
 
 def test_admin_and_finance_employee_read_matches_the_route_bundle():
@@ -70,7 +76,7 @@ def test_unknown_entity_or_role_gets_nothing(entity, role):
 
 def test_project_drops_id_uid_unknown_and_denied_keys():
     row = {"id": 7, "sync_uid": "u", "full_name": "x", "national_id": "n", "photo_path": "p", "branch_id": 1, "zzz": 1}
-    assert sv.project("employees", ROLE_ASSISTANT, row) == {"full_name": "x"}
+    assert sv.project("employees", ROLE_ASSISTANT, row) == {"full_name": "x", "national_id": "n"}   # Q3
     assert set(sv.project("employees", ROLE_SYSTEM_ADMIN, row)) == {"full_name", "national_id"}
     assert sv.project("employees", ROLE_SYSTEM_ADMIN, "not a dict") == {}
 
@@ -84,10 +90,11 @@ def test_finance_device_gets_identity_and_contact_columns():
     assert {"national_id", "passport_number", "phone", "address", "birth_date"} <= cols
 
 
-def test_assistant_device_gets_employee_status_but_not_pay_or_identity():
+def test_assistant_device_gets_employee_status_and_ids_but_not_pay_or_contact():
     cols = sv.visible_columns("employees", ROLE_ASSISTANT)
     assert "status" in cols
-    assert not cols & {"basic_salary", "national_id", "passport_number", "phone", "address", "birth_date"}
+    assert {"national_id", "fingerprint_id"} <= cols   # Q3 (Mo, 29 Nov 2026): ids sync to all devices
+    assert not cols & {"basic_salary", "passport_number", "phone", "address", "birth_date"}
 
 
 def test_assistant_device_gets_leave_reasons_and_actor_names():

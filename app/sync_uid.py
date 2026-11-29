@@ -21,10 +21,11 @@ PARENT_REFS = {
 }
 # FKs to entities not yet replicated: a non-null value cannot be mapped, so it fails closed.
 OUT_OF_SCOPE_REFS = {"employees": {"branch_id": "branches"}}
-# Columns that do not sync for now, by explicit name. Until the stage 4a review they were kept out by an accident of
-# a "_id" suffix rule. WRITER DEFAULT, the decision is still open for Mo: national_id and fingerprint_id stay on the
-# main device. They are not journaled, not sent on pull and refused on push.
-NOT_SYNCED = {"employees": {"national_id", "fingerprint_id"}}
+# Columns that do not sync, by explicit name. Until the stage 4a review national_id and
+# fingerprint_id were kept out by an accident of a "_id" suffix rule, then named here as a writer
+# default. Q3 (Mo, 29 Nov 2026, relayed via main; his choice against the written recommendation):
+# national_id and fingerprint_id sync to ALL devices - journaled, sent on pull, accepted on push.
+NOT_SYNCED = {"employees": set()}
 
 
 class MalformedShape(SyncUidError):

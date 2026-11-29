@@ -106,7 +106,7 @@ Future modules, not part of the initial release: purchasing, inventory, accounti
 - Overtime requires management-requested additional work, not voluntary staying. HR reviews at month end and decides eligible hours. Same hourly rate; no multiplier.
 - One administrator previews and approves payroll. Attendance must be approved first.
 - Month closes after approval. Reopening requires a reason and audit record of old/new state.
-- Payment methods: cash or bank transfer. Track unpaid/partially paid/fully paid, amount, actual date, and method.
+- Payment methods (four, system-wide; Mo 29 Nov 2026 2:07:22 AM "كدا اربع طرق", mockup approved 5:25:31 AM "1"): cash, bank transfer, mobile wallet, WeChat. Track unpaid/partially paid/fully paid, amount, actual date, and method.
 - No transport or meal allowances.
 
 ## Advances

@@ -6,7 +6,7 @@
 <div class="strip">
   <div>
     <h1><span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0] }}</span> <span>{{ period_month[1] }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}</h1>
-    <div class="meta"><span>الفترة:</span> {{ result.start_date.strftime('%d/%m/%Y') }} – {{ result.end_date.strftime('%d/%m/%Y') }} · <span>{{ result.scope_label }}</span> · <span>{{ result.status_label }}</span> · {{ result.employee_count }} <span>موظف</span></div>
+    <div class="meta"><span>الفترة:</span> {{ result.start_date.strftime('%d/%m/%Y') }} – {{ result.end_date.strftime('%d/%m/%Y') }} · <span>{{ result.scope_label }}</span> · <span>{{ result.status_label }}</span> · {{ result.employee_count }} {% if request.state.language == 'en' and result.employee_count == 1 %}<span data-no-translate>Employee</span>{% elif request.state.language == 'en' %}<span data-no-translate>Employees</span>{% elif request.state.language == 'zh' %}<span data-no-translate>名员工</span>{% else %}<span>موظف</span>{% endif %}</div>
   </div>
   <div class="header-actions">
     <a class="btn-primary" style="text-decoration:none; display:inline-block;" href="/reports/export.xlsx?{{ query_string }}">Excel</a>
@@ -18,7 +18,7 @@
 
 {% if result.warnings %}
 <div class="warn-box">
-  {% for warning in result.warnings %}<div>⚠ {% if warning.kind == 'no_payroll' %}{{ warning.count }} <span>موظف بدون راتب مسجل في الفترة:</span> {{ warning.details|replace('، ', warning_sep) }}{% elif warning.kind == 'unreviewed_days' %}{{ warning.count }} <span>يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.</span>{% else %}{{ warning.count }} <span>يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.</span>{% endif %}</div>{% endfor %}
+  {% for warning in result.warnings %}<div>⚠ {% if warning.kind == 'no_payroll' %}{{ warning.count }} {% if warning.count == 1 and request.state.language == 'en' %}<span data-no-translate>employee with no payroll recorded in the period:</span>{% else %}<span>موظف بدون راتب مسجل في الفترة:</span>{% endif %} {{ warning.details|replace('، ', warning_sep) }}{% elif warning.kind == 'unreviewed_days' %}{{ warning.count }} <span>يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.</span>{% elif warning.kind == 'pending_advances' %}{{ warning.count }} <span>طلب سلفة معلق بانتظار الاعتماد في الفترة.</span>{% elif warning.kind == 'draft_leave' %}{{ warning.count }} <span>إجازة مسودة غير مؤكدة في الفترة.</span>{% elif warning.kind == 'draft_actions' %}{{ warning.count }} <span>إجراء مسودة غير معتمد في الفترة لا يدخل في المبالغ المعتمدة.</span>{% else %}{{ warning.count }} <span>يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.</span>{% endif %}</div>{% endfor %}
 </div>
 {% endif %}
 
@@ -143,6 +143,7 @@
   {% for label in paper.signatures %}<span>{{ label }}: ........................</span>{% endfor %}
 </div>
 
+<span id="bd-toggle-open" hidden>كيف تم التجميع؟</span><span id="bd-toggle-close" hidden>إخفاء التفصيل</span>
 <script>
 document.querySelectorAll('.breakdown-toggle').forEach(function (toggle) {
   toggle.addEventListener('click', function () {
@@ -150,7 +151,7 @@ document.querySelectorAll('.breakdown-toggle').forEach(function (toggle) {
     if (!row) return;
     var open = row.style.display !== 'none';
     row.style.display = open ? 'none' : '';
-    toggle.textContent = open ? 'كيف تم التجميع؟' : 'إخفاء التفصيل';
+    toggle.textContent = open ? document.getElementById('bd-toggle-open').textContent.trim() : document.getElementById('bd-toggle-close').textContent.trim();
   });
 });
 </script>

@@ -25,8 +25,11 @@ from decimal import Decimal
 import re
 
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 
+from app.national_id import ERROR_MESSAGE as NATIONAL_ID_ERROR, is_valid_egyptian_national_id
 from app.sync_change_log import MARKER_FIELD, SyncLogError, field_is_syncable, value_of
+from app.sync_apply_ops import PLAN_BASES_KEY, BaseMoved, CreateInsertFailed
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
 from app.snapshot_codec import encode_snapshot
@@ -37,6 +40,7 @@ from app.open_month import today_cairo
 
 ASSISTANT, FINANCE, ADMIN = "assistant_manager", "finance", "system_admin"
 PENDING_KEY = "sync_apply_pending"
+FAILED_INSERTS_KEY = "sync_apply_failed_inserts"   # (entity, uid) whose insert became a unique_collision conflict this session
 INCOMPLETE = "incomplete"   # 4c: status of an employee created on a device and not yet completed on main
 CREATED_KEY = "sync_apply_created_employees"   # employees this session inserted: later rows of the same session may finish them
 CORRECTIONS_KEY = "sync_apply_corrections"   # (entity, uid, field, device value, main value): main answers with its own row
@@ -44,6 +48,17 @@ LEAVE_AUTHORSHIP_FIELDS = {"confirmed_by", "confirmed_at", "cancelled_by", "canc
 STAMPED_FIELDS = {("leave_records", "created_by"), ("leave_records", "created_at")}  # main writes these, never the device
 
 SALARY_FIELDS = {("employees", "basic_salary")}
+# Q4 (Mo, 29 Nov 2026, relayed via main): position, department and daily-hours edits are blocked
+# on devices like salary; they stay main-device-only. The assistant branch in may_edit still allows
+# department_uid as a CREATE field of an incomplete employee (rule 8); the session precheck already
+# refuses assistant sets on existing employees (employee_edit_not_allowed), so the block below
+# reaches every device role for edits of existing records.
+MAIN_ONLY_EDIT_FIELDS = {("employees", "position"), ("employees", "department_uid"),
+                         ("employees", "daily_hours")}
+# Shown to the device's operator when a session is returned for one of those fields (wired into the
+# returned response in sync_push_routes); the English and Chinese renderings live in app/i18n.py
+# under this Arabic key.
+MAIN_ONLY_EDIT_MESSAGE = "الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط"
 CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records", "employees"}, FINANCE: set()}
 # 4c (WRITER DEFAULT): all an assistant device may say about a NEW employee. It never sees position or salary.
 ASSISTANT_EMPLOYEE_FIELDS = {"code", "full_name", "department_uid", "nationality", "hire_date", "status"}
@@ -70,6 +85,8 @@ def may_edit(role, entity, field):
         return entity in CREATABLE.get(role, set())
     if (entity, field) in SALARY_FIELDS:
         return False
+    if (entity, field) in MAIN_ONLY_EDIT_FIELDS and role != ASSISTANT:
+        return False
     if role == ADMIN:
         return True
     if role == ASSISTANT:
@@ -91,6 +108,22 @@ def precheck(role, rows):
             return {"reason": "field_not_synced", "origin_counter": r["origin_counter"]}
         if op == "set" and entity == "leave_records" and field in LEAVE_AUTHORSHIP_FIELDS:
             return {"reason": "leave_authorship_not_allowed", "origin_counter": r["origin_counter"]}
+        if op == "set" and (entity, field) == ("employees", "national_id"):
+            # Validated on push exactly like the screens (app/main.py employee forms): a non-empty
+            # value must be a structurally valid Egyptian national id, or the whole session is
+            # refused with the screens' own message (already trilingual in app/i18n.py) and nothing
+            # is stored. An empty value clears the field, as on the screens. fingerprint_id has no
+            # screen-side format check, so there is nothing to mirror for it.
+            try:
+                nid = value_of(r["new_value"], entity, r["uid"], field)
+            except SyncLogError:
+                return {"reason": "value_not_decodable", "origin_counter": r["origin_counter"]}
+            # screens strip before validating (app/main.py employee forms): do the same, so a
+            # padded valid id is accepted and a whitespace-only value clears, exactly as on screen
+            nid = nid.strip() or None if isinstance(nid, str) else nid
+            if nid and not is_valid_egyptian_national_id(nid):
+                return {"reason": "national_id_not_valid", "detail": NATIONAL_ID_ERROR,
+                        "origin_counter": r["origin_counter"]}
         if op == "set" and (entity, field) == ("employees", "status"):
             ok = role == ASSISTANT and r["uid"] in new_employees
             try:
@@ -225,6 +258,11 @@ def apply_op(db, op, as_decided=False):
     key = (entity, uid)
     if op.kind == "delete":
         raise OpRefused("delete_not_supported_yet", op.origin_counter)
+    if key in db.info.get(FAILED_INSERTS_KEY, ()):
+        # forgiving (reviewer 2, 29 Nov 2026, relayed via main): the record's insert already became
+        # a unique_collision conflict this session; consume follow-up rows for it the same way so
+        # the device chain continues - the operator re-enters the record as a NEW row
+        raise CreateInsertFailed(op)
     if op.kind == "create":
         if entity == "employees" and _device_role(db, op.origin_device_id) != ASSISTANT:
             raise OpRefused("employee_create_not_supported_yet", op.origin_counter)
@@ -245,7 +283,12 @@ def apply_op(db, op, as_decided=False):
             values[column] = value
         need = EMPLOYEE_REQUIRED_FROM_DEVICE if entity == "employees" else _required_columns(model)
         if entity == "employees" and need <= set(values):
-            _insert_incomplete_employee(db, op, uid, values)
+            try:
+                _insert_incomplete_employee(db, op, uid, values)
+            except IntegrityError:
+                pending.pop(key, None)   # the op becomes a conflict upstream; drop the half-built record
+                db.info.setdefault(FAILED_INSERTS_KEY, set()).add(key)   # later rows for it are consumed too
+                raise
             del pending[key]
         elif _required_columns(model) <= set(values):
             stamp = None
@@ -254,7 +297,12 @@ def apply_op(db, op, as_decided=False):
                 values["created_by"] = "sync:" + op.origin_device_id
             obj = model(sync_uid=uid, **values)
             db.add(obj)
-            db.flush()
+            try:
+                db.flush()
+            except IntegrityError:
+                pending.pop(key, None)   # the op becomes a conflict upstream; drop the half-built record
+                db.info.setdefault(FAILED_INSERTS_KEY, set()).add(key)   # later rows for it are consumed too
+                raise
             del pending[key]
             if stamp is not None:
                 corr = db.info.setdefault(CORRECTIONS_KEY, [])
@@ -280,6 +328,26 @@ def apply_op(db, op, as_decided=False):
         _check_type(model, column, value, op.origin_counter)
         new = value
     old = getattr(obj, column)
+    bases = db.info.get(PLAN_BASES_KEY)
+    if bases is not None and not fresh:
+        # A5: re-verify the plan-time base inside the UPDATE (compare-and-set). If a concurrent
+        # writer - an accepted conflict decision - moved the row after build_context read it, the
+        # WHERE matches nothing and the op becomes a "base_moved" conflict instead of overwriting
+        # the decision. The successful UPDATE holds the row lock to our commit, so nothing can
+        # move the row between this check and the flush below.
+        base_key = (entity, uid, op.field)
+        planned_text = bases.get(base_key)
+        planned = None if planned_text is None else value_of(planned_text, entity, uid, op.field)
+        if op.field.endswith("_uid") and planned is not None:
+            planned = uids_to_refs(db, entity, {op.field: planned})[column]
+        col = model.__table__.c[column]
+        condition = col.is_(None) if planned is None else col == planned
+        moved = db.execute(model.__table__.update().where(
+            model.__table__.c.sync_uid == uid, condition).values(**{column: new})).rowcount != 1
+        if moved:
+            raise BaseMoved(op, _main_text(db, entity, uid, op.field)[0])
+        bases[base_key] = op.new_value   # a later op on the same field builds on this write
+        old = planned   # the verified base is the history's old value, not a stale identity-map read
     setattr(obj, column, new)
     if entity == "employees" and old != new and not fresh:
         # Same history as the screen (WRITER DEFAULT): effective date is the day main applied it, the reason names the device.

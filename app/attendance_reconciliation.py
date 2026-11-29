@@ -7,6 +7,10 @@ from app.shift_matching import match_shift_by_clock
 from app.time_semantics import DST_WALL_FALLBACK_ISSUE, local_elapsed_minutes_detail
 
 
+ODD_PUNCH_COUNT_ISSUE = "odd_fingerprint_punch_count"
+SHORT_DAY_ISSUE = "short_day_over_two_hours"
+SHORT_DAY_ALERT_MINUTES = 120
+
 def shift_window(work_date: date, pattern: dict) -> tuple[datetime, datetime]:
     start_time = pattern.get("start_time")
     end_time = pattern.get("end_time")
@@ -82,6 +86,9 @@ def reconcile_attendance_day(
         issues.append("only_one_fingerprint_event")
     if not relevant and (program_clock_in is None or program_clock_out is None):
         issues.append("missing_fingerprint_evidence")
+    distinct_punches = len(set(relevant))   # an exact duplicate is device noise: it has its own alert and is not counted
+    if distinct_punches >= 3 and distinct_punches % 2 == 1:   # a lone punch already has only_one_fingerprint_event
+        issues.append(ODD_PUNCH_COUNT_ISSUE)   # Mo, 29 Nov 2026 9:12:43 (answer 3): alert only, no calculation change
     if program_clock_in and first_fingerprint and program_clock_in != first_fingerprint:
         issues.append("program_fingerprint_clock_in_mismatch")
     if program_clock_out and last_fingerprint and program_clock_out != last_fingerprint:
@@ -98,6 +105,8 @@ def reconcile_attendance_day(
         worked_minutes, basis = local_elapsed_minutes_detail(selected_in, selected_out)
         if basis == "wall_fallback":
             issues.append(DST_WALL_FALLBACK_ISSUE)
+        if int((scheduled_end - scheduled_start).total_seconds() // 60) - worked_minutes > SHORT_DAY_ALERT_MINUTES:
+            issues.append(SHORT_DAY_ISSUE)
     else:
         issues.append("incomplete_attendance_endpoints")
 
@@ -203,6 +212,7 @@ def build_monthly_reconciliation_proposals(
         all_punches = punches_by_employee.get(employee_id, [])
         non_security_candidates = {}
         non_security_unmatched_dates = set()
+        matched_shift_windows = []
 
         by_calendar_date = {}
         for punch in all_punches:
@@ -261,6 +271,10 @@ def build_monthly_reconciliation_proposals(
                     non_security_unmatched_dates.add(calendar_date)
                 continue
             work_date = first_result["work_date"]
+            # Remember this matched shift's own evidence window (shift +/- 120 minutes). Only punches inside it
+            # belong to that day's row; any other punch on the same calendar date stays visible for review.
+            own_start, own_end = shift_window(work_date, first_result["shift"])
+            matched_shift_windows.append((own_start - timedelta(minutes=120), own_end + timedelta(minutes=120)))
             if period_start <= work_date <= period_end:
                 candidate = non_security_candidates.get(work_date)
                 if candidate and candidate["shift"].get("id") != first_result["shift"].get("id"):
@@ -406,6 +420,9 @@ def build_monthly_reconciliation_proposals(
                 unassigned_fingerprint = [
                     punch for punch in all_punches
                     if work_date <= punch.date() <= work_date + timedelta(days=1)
+                    # Punches inside the evidence window of a shift that was already matched belong to that
+                    # day's own row, not to this one. A stray punch outside every matched window stays here.
+                    and not any(low <= punch <= high for low, high in matched_shift_windows)
                     and not (
                         previous_shift_window
                         and previous_shift_window[0] <= punch <= previous_shift_window[1]

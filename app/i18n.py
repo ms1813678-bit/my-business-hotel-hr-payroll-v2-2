@@ -82,7 +82,6 @@ EN = {
 "أدخل اسم المستخدم": "Enter your username",
 "كلمة المرور": "Password",
 "أدخل كلمة المرور": "Enter your password",
-"دخول": "Sign In",
 "تعليمات": "Instructions",
 "يعمل محليًا على Windows 10 و 11 — ولا يُعرض على الإنترنت.": "Runs locally on Windows 10 and 11 — not exposed to the internet.",
 "اسم المستخدم أو كلمة المرور غير صحيحة.": "The username or password is incorrect.",
@@ -172,7 +171,7 @@ EN = {
 "سبب النقل": "Transfer Reason",
 "تسجيل النقل": "Record Transfer",
 "طلب تصحيح بيانات": "Data change request",
-"البيان": "Field",
+"البيان": "Details",
 "القيمة المطلوبة": "Requested Value",
 "سبب الطلب": "Request Reason",
 "تسجيل الطلب": "Submit Request",
@@ -400,10 +399,9 @@ EN = {
 "كل المسيرات": "All Payroll Runs",
 "موعد الصرف المخطط:": "Planned Pay Date:",
 "مراحل اعتماد المسير": "Payroll Approval Workflow",
-"المسودة ← اعتماد الموارد البشرية ← إغلاق الشهر ← تسجيل الصرف النقدي أو التحويل البنكي. بعد الاعتماد يبقى المسير مقفلًا ولا يُعاد فتحه.": "Draft → HR approval → Close month → Record cash or bank transfer payment. After approval the run stays locked and cannot be reopened.",
+"المسودة ← اعتماد الموارد البشرية ← إغلاق الشهر ← تسجيل الصرف (نقدي أو تحويل بنكي أو محفظة أو WeChat). بعد الاعتماد يبقى المسير مقفلًا ولا يُعاد فتحه.": "Draft → HR approval → Close month → Record the payment (cash, bank transfer, mobile wallet or WeChat). After approval the run stays locked and cannot be reopened.",
 "اعتماد المسير": "Approve Payroll Run",
 "إغلاق الشهر": "Close Month",
-"تفاصيل الرواتب": "Employee Payroll Details",
 "الأساسي": "Basic",
 "بعد التناسب": "Prorated Amount",
 "إجمالي المستحقات": "Total earnings",
@@ -557,6 +555,7 @@ EN = {
 "تسجيل طلب سلفة": "Submit an Advance Request",
 "تُقبل الطلبات من يوم 15 إلى يوم 22 من الشهر فقط. السلفة الشهرية العادية فقط تخضع لحد 25% من الراتب الأساسي. السلفة المقسطة مستقلة عن هذا الحد ويمكن أن تتجاوز الراتب الشهري، ويحدد جدولها عدد الأقساط. يبدأ الخصم من راتب الشهر الذي يؤكد فيه المسؤول صرف السلفة، ويُدفع الراتب في اليوم الخامس من الشهر التالي.": "Requests are accepted only from the 15th through the 22nd. Only regular monthly advances are subject to the 25% of basic salary limit. Installment advances are independent of this limit and may exceed monthly salary; the installment schedule determines the number of payments. The deduction starts with the salary of the month in which HR confirms the payment, and payroll is paid on the fifth day of the following month.",
 "تاريخ الطلب": "Request Date",
+"يجب أن يكون تاريخ طلب السلفة من يوم 15 إلى يوم 22 من الشهر.": "The advance request date must be between day 15 and day 22 of the month.",
 "نوع السلفة": "Advance Type",
 "سلفة شهرية (تُخصم من راتب الشهر) — حد 25% من الأساسي": "Monthly Advance (deducted from the month's salary) — 25% of Basic Salary Limit",
 "سلفة مقسطة — بدون حد 25%": "Installment Advance — No 25% Limit",
@@ -602,7 +601,7 @@ EN = {
 "تحتوي النسخة على قاعدة بيانات PostgreSQL وصور الموظفين وملف تحقق ببصمات SHA-256. يتحقق النظام من سلامة ملف قاعدة البيانات قبل اعتبار النسخة ناجحة.": "The backup contains the PostgreSQL database, employee photos, and a SHA-256 integrity manifest. The system verifies the database file before marking the backup as successful.",
 "جدول النسخ": "Backup schedule",
 "لا تُحذف أي نسخة تلقائيًا مهما قدُمت. حذف النسخ القديمة يتم يدويًا بمعرفتك من مجلد النسخ.": "No backup is ever deleted automatically, no matter how old. You delete old backups yourself from the backup folder.",
-"المواعيد الافتراضية: يوميًا 02:00، الأحد 02:30، وأول يوم من كل ربع سنة 03:00. يمكن تعديلها من برنامج جدولة مهام Windows.": "Default schedule: daily at 02:00, Sundays at 02:30, and the first day of each quarter at 03:00. These can be changed in Windows Task Scheduler.",
+"المواعيد الافتراضية: يوميًا 14:00 (2 ظهرًا)، الأحد 14:30، وأول يوم من كل ربع سنة 15:00. يمكن تعديلها من برنامج جدولة مهام Windows.": "Default schedule: daily at 14:00, Sundays at 14:30, and the first day of each quarter at 15:00. These can be changed in Windows Task Scheduler.",
 "بعد تحديد مسار القرص الخارجي، يثبت مسؤول النظام مهام Windows مرة واحدة باستخدام ملف": "After selecting the external drive path, the system administrator installs the Windows tasks once using the file",
 "الاستعادة تستبدل بيانات النظام الحالية ببيانات تاريخ النسخة المختارة. ينشئ النظام نسخة كاملة من الحالة الحالية أولًا، ويتحقق منها، ثم ينفذ الاستعادة. بعد نجاحها ستحتاج إلى تسجيل الدخول مرة أخرى باستخدام بيانات المسؤول الموجودة في النسخة المستعادة.": "Restoring replaces current system data with data from the selected backup date. The system first creates and verifies a full backup of the current state, then performs the restore. After a successful restore, sign in again using the administrator credentials contained in the restored backup.",
 "تاريخ سريان التعديل": "Change Effective Date",
@@ -611,7 +610,6 @@ EN = {
 "أرشفة": "Archive",
 "إعادة التوظيف": "Rehire",
 "لا يوجد موظفون مسجلون بعد. أضف أول موظف من النموذج أعلاه.": "No employees have been registered yet. Add the first employee using the form above.",
-"مراجعة": "Reviewed by",
 "طلبات تصحيح البيانات الشخصية": "Personal Data Correction Requests",
 "القيمة المطلوبة:": "Requested Value:",
 "سبب القرار": "Decision Reason",
@@ -761,10 +759,9 @@ EN = {
 "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي": "ID Proof — National ID for Egyptians, passport for foreigners",
 "البدلات والحوافز": "Allowances & Bonuses",
 "الخصومات والجزاءات": "Deductions & Sanctions",
-"السلف المخصومة": "Deducted Advances",
+"السلف المخصومة": "Advances",
 "صافي المرتب": "Net Pay",
 "عدد أيام العمل": "Work Days",
-"أيام الحضور": "Attendance days",
 "أيام الغياب": "Absent Days",
 "التأخير (بالدقائق)": "Lateness (minutes)",
 "الإضافي (بالساعات)": "Overtime (hours)",
@@ -814,7 +811,6 @@ EN = {
 "إعداد:": "Prepared by:",
 "مراجعة:": "Reviewed by:",
 "اعتماد:": "Approved by:",
-"وقت الاستخراج:": "Extraction time:",
 "تنبيه:": "Note:",
 "تعديل الإعداد": "Edit setup",
 "طباعة": "Print",
@@ -834,6 +830,7 @@ EN = {
 "ممن لا يظهرون في الفترة الحالية ما زالوا نشطين؛ قد يعني ذلك عدم إصدار مسير الفترة بعد وليس مغادرتهم.": "of those not shown in the current period are still active; this may mean the period payroll has not been issued yet, not that they left.",
 "صافي المستمرين": "Continuing employees net",
 "كيف تم التجميع؟": "How was this calculated?",
+"إخفاء التفصيل": "Hide detail",
 "موظف بدون راتب مسجل في الفترة:": "employees with no payroll recorded in the period:",
 "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "unreviewed attendance day(s) in the period, not counted as work days.",
 "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "attendance day(s) pending review; absence and lateness are counted from approved payroll runs only.",
@@ -879,10 +876,10 @@ EN = {
 "مؤكدة": "Confirmed",
 "مرفوضة": "Rejected",
 "معلقة": "Pending",
-"ملغاة": "Canceled",
+"ملغاة": "Cancelled",
 "مسودة": "Draft",
 "معتمد": "Approved",
-"ملغي": "Canceled",
+"ملغي": "Cancelled",
 "مخصومة": "Deducted",
 "مصروفة": "Paid",
 "مصروفة أو مخصومة": "Paid or deducted",
@@ -899,7 +896,6 @@ EN = {
 "تفصيل الحساب": "Pay Breakdown",
 "تنبيهات": "Warnings",
 "بيانات الاستخراج": "Extraction Info",
-"إعداد": "Prepared by",
 "تنبيه": "Note",
 "الفترة السابقة": "Previous period",
 "مقارنة مثل بمثل مع الفترة السابقة": "Like-for-like comparison with the previous period",
@@ -1138,6 +1134,22 @@ EN = {
 "غير مكتمل: توجد بنود غير ممكنة": "Incomplete: some items are infeasible",
 "بنود غير ممكنة:": "Infeasible items:",
 
+
+# Leave-type names: these had Chinese translations only, so the English UI fell back to Arabic.
+'إجازة طارئة':'Emergency leave',
+'إجازة غير مدفوعة':'Unpaid leave',
+'إجازة أمومة':'Maternity leave',
+'إجازة أبوة':'Paternity leave',
+'إجازة حج':'Hajj leave',
+'سنوية':'Annual',
+'مرضية':'Sick',
+'طارئة':'Emergency',
+'غير مدفوعة':'Unpaid',
+'عارضة':'Casual leave',
+'إجازة عارضة':'Casual leave',
+'إجازة عطلة رسمية':'Official holiday leave',
+'عارضة / طارئة':'Casual / emergency',
+'بدون أجر':'Unpaid',
 }
 
 ZH = {
@@ -1212,7 +1224,6 @@ ZH = {
 "أدخل اسم المستخدم": "请输入用户名",
 "كلمة المرور": "密码",
 "أدخل كلمة المرور": "请输入密码",
-"دخول": "登录",
 "تعليمات": "说明",
 "يعمل محليًا على Windows 10 و 11 — ولا يُعرض على الإنترنت.": "在 Windows 10 和 11 本地运行，不对互联网开放。",
 "اسم المستخدم أو كلمة المرور غير صحيحة.": "用户名或密码不正确。",
@@ -1302,7 +1313,7 @@ ZH = {
 "سبب النقل": "调动原因",
 "تسجيل النقل": "记录调动",
 "طلب تصحيح بيانات": "资料更正申请",
-"البيان": "字段",
+"البيان": "详情",
 "القيمة المطلوبة": "申请更正的内容",
 "سبب الطلب": "申请原因",
 "تسجيل الطلب": "提交申请",
@@ -1373,7 +1384,6 @@ ZH = {
 "غير معروف": "未知",
 "غير محسوبة": "未计算",
 "تقرير البرنامج:": "系统报表：",
-"البصمة:": "指纹记录：",
 "إدخال HR اليدوي:": "人力资源手动录入：",
 "سبب الإدخال:": "录入原因：",
 "أدخله:": "录入人：",
@@ -1512,7 +1522,6 @@ ZH = {
 "مراحل اعتماد المسير": "工资审批流程",
 "اعتماد المسير": "批准工资批次",
 "إغلاق الشهر": "关闭月份",
-"تفاصيل الرواتب": "员工薪资明细",
 "الأساسي": "基本工资",
 "بعد التناسب": "按比例折算",
 "إجمالي المستحقات": "应发总额",
@@ -1633,6 +1642,7 @@ ZH = {
 "تسجيل طلب سلفة": "提交预支工资申请",
 "تُقبل الطلبات من يوم 15 إلى يوم 22 من الشهر فقط. السلفة الشهرية العادية فقط تخضع لحد 25% من الراتب الأساسي. السلفة المقسطة مستقلة عن هذا الحد ويمكن أن تتجاوز الراتب الشهري، ويحدد جدولها عدد الأقساط. يبدأ الخصم من راتب الشهر الذي يؤكد فيه المسؤول صرف السلفة، ويُدفع الراتب في اليوم الخامس من الشهر التالي.": "申请仅在每月15日至22日受理。只有普通月度预支受基本工资25%的上限限制。分期预支不受此限制，金额可以超过月薪；分期计划决定还款期数。扣款从管理员确认发放当月的工资开始，工资于次月5日发放。",
 "تاريخ الطلب": "申请日期",
+"يجب أن يكون تاريخ طلب السلفة من يوم 15 إلى يوم 22 من الشهر.": "预支申请日期必须是当月的15日至22日。",
 "نوع السلفة": "预支类型",
 "سلفة شهرية (تُخصم من راتب الشهر) — حد 25% من الأساسي": "月度预支（从当月工资扣除）— 基本工资的25%上限",
 "سلفة مقسطة — بدون حد 25%": "分期预支 — 不受25%上限限制",
@@ -1687,7 +1697,7 @@ ZH = {
 "تحتوي النسخة على قاعدة بيانات PostgreSQL وصور الموظفين وملف تحقق ببصمات SHA-256. يتحقق النظام من سلامة ملف قاعدة البيانات قبل اعتبار النسخة ناجحة.": "备份包含 PostgreSQL 数据库、员工照片和 SHA-256 校验清单。系统会验证数据库文件完整性后才将备份标记为成功。",
 "جدول النسخ": "备份计划",
 "لا تُحذف أي نسخة تلقائيًا مهما قدُمت. حذف النسخ القديمة يتم يدويًا بمعرفتك من مجلد النسخ.": "任何备份都不会被自动删除，无论多旧。您可以在备份文件夹中手动删除旧备份。",
-"المواعيد الافتراضية: يوميًا 02:00، الأحد 02:30، وأول يوم من كل ربع سنة 03:00. يمكن تعديلها من برنامج جدولة مهام Windows.": "默认计划：每天02:00、每周日02:30，以及每季度首日03:00。可在 Windows 任务计划程序中修改。",
+"المواعيد الافتراضية: يوميًا 14:00 (2 ظهرًا)، الأحد 14:30، وأول يوم من كل ربع سنة 15:00. يمكن تعديلها من برنامج جدولة مهام Windows.": "默认计划：每天14:00、每周日14:30，以及每季度首日15:00。可在 Windows 任务计划程序中修改。",
 "بعد تحديد مسار القرص الخارجي، يثبت مسؤول النظام مهام Windows مرة واحدة باستخدام ملف": "选择外部磁盘路径后，系统管理员只需使用以下文件安装一次 Windows 任务：",
 "الاستعادة تستبدل بيانات النظام الحالية ببيانات تاريخ النسخة المختارة. ينشئ النظام نسخة كاملة من الحالة الحالية أولًا، ويتحقق منها، ثم ينفذ الاستعادة. بعد نجاحها ستحتاج إلى تسجيل الدخول مرة أخرى باستخدام بيانات المسؤول الموجودة في النسخة المستعادة.": "恢复操作会将当前系统数据替换为所选备份日期的数据。系统会先创建并验证当前状态的完整备份，然后执行恢复。恢复成功后，您需要使用恢复备份中的管理员凭据重新登录。",
 "تاريخ سريان التعديل": "更改生效日期",
@@ -1741,7 +1751,7 @@ ZH = {
 "بعد إنشاء مسودة المطابقة ستظهر هنا الأيام التي تحتاج مراجعة الموارد البشرية.": "创建月度核对草稿后，需要人力资源审核的日期将显示在这里。",
 "تم حفظ مسار النسخ الاحتياطي.": "备份位置已保存。",
 "الرواتب": "工资",
-"المسودة ← اعتماد الموارد البشرية ← إغلاق الشهر ← تسجيل الصرف النقدي أو التحويل البنكي. بعد الاعتماد يبقى المسير مقفلًا ولا يُعاد فتحه.": "草稿 → 人力资源批准 → 关闭月份 → 记录现金或银行转账付款。批准后批次保持锁定，不能重新打开。",
+"المسودة ← اعتماد الموارد البشرية ← إغلاق الشهر ← تسجيل الصرف (نقدي أو تحويل بنكي أو محفظة أو WeChat). بعد الاعتماد يبقى المسير مقفلًا ولا يُعاد فتحه.": "草稿 → 人力资源批准 → 关闭月份 → 记录付款（现金、银行转账、手机钱包或微信）。批准后批次保持锁定，不能重新打开。",
 "تنزيل ملف PDF": "下载 PDF 文件",
 "تعذر إكمال العملية:": "无法完成操作：",
 "ارفع ملف .xlsx يحتوي على التاريخ وأسماء موظفي الأمن المسجلين. اكتب وقت بداية الوردية أو OFF. المعاينة لا تحفظ أي ورديات.": "上传包含日期和已登记安保员工姓名的 .xlsx 文件。请填写每个班次的开始时间或 OFF。预览不会保存任何班次。",
@@ -1913,7 +1923,6 @@ ZH = {
 "إعداد:": "编制：",
 "مراجعة:": "审核：",
 "اعتماد:": "批准：",
-"وقت الاستخراج:": "提取时间：",
 "تنبيه:": "提示：",
 "تعديل الإعداد": "修改设置",
 "طباعة": "打印",
@@ -1933,6 +1942,7 @@ ZH = {
 "ممن لا يظهرون في الفترة الحالية ما زالوا نشطين؛ قد يعني ذلك عدم إصدار مسير الفترة بعد وليس مغادرتهم.": "未出现在当前期间的人仍为在职状态；这可能只是本期工资单尚未发放，而非离职。",
 "صافي المستمرين": "延续员工净额",
 "كيف تم التجميع؟": "这笔金额是如何计算的？",
+"إخفاء التفصيل": "隐藏明细",
 "موظف بدون راتب مسجل في الفترة:": "名员工在本期无工资记录：",
 "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "天考勤未结算，未计入工作日。",
 "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "天考勤待审核；缺勤和迟到仅从已批准的工资单计算。",
@@ -1998,7 +2008,6 @@ ZH = {
 "تفصيل الحساب": "工资明细",
 "تنبيهات": "提醒",
 "بيانات الاستخراج": "提取信息",
-"إعداد": "编制",
 "تنبيه": "提示",
 "الفترة السابقة": "上期",
 "مقارنة مثل بمثل مع الفترة السابقة": "与上一期间的同口径比较",
@@ -2142,7 +2151,6 @@ ZH = {
 "نوع إجازة": "请假类型",
 "بند راتب": "工资项目",
 "دفعة راتب": "工资支付",
-"مسير رواتب": "工资单",
 "جدول أمن": "安保排班",
 "إجراء موظف": "员工奖惩",
 "إعداد: ........................": "编制：........................",
@@ -2325,7 +2333,6 @@ ZH.update({
 
 EN.update({
     'أساس الراتب المختار': 'Selected payroll basis',
-    'حالة المسير': 'Payroll run status',
     'مكافأة الأداء': 'Performance bonus',
     'توجد قيود بتاريخ إفراج أو بداية إجازة بعد آخر يوم عمل — راجع المصدر': 'Entries exist with a release or leave-start date after the last work day. Review the source',
     'هذا ليس دليلا على استخدام بعد إنهاء الخدمة، ولا يغني عن الرصيد حتى آخر يوم عمل.': 'This is not proof of use after termination, and it does not replace the balance through the last work day.',
@@ -2422,7 +2429,7 @@ class _Translator(HTMLParser):
             raw = re.sub(r'\bdir\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', f'dir="{direction}"', raw, count=1, flags=re.I)
         # Translate only authored presentation attributes. Never touch value/name/action/href.
         for name, value in attrs:
-            if value is None or name.lower() not in {"placeholder", "title", "aria-label"}:
+            if value is None or name.lower() not in {"placeholder", "title", "aria-label", "label", "data-label"}:
                 continue
             translated = _translate_value(value, self.language)
             if translated == value:
@@ -2485,7 +2492,7 @@ EN.update({
 "اسم الموظف":"Employee Name","رقم الموظف":"Employee Code","الجنسية (مصري / أجنبي)":"Nationality (Egyptian / Foreign)",
 "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي":"ID Proof — National ID for Egyptians, passport for foreigners",
 "تاريخ التعيين":"Hire Date","الأساسي":"Basic","البدلات والحوافز":"Allowances & Bonuses","الخصومات والجزاءات":"Deductions & Sanctions",
-"السلف المخصومة":"Deducted Advances","صافي المرتب":"Net Pay","عدد أيام العمل":"Work Days",
+"السلف المخصومة":"Advances","صافي المرتب":"Net Pay","عدد أيام العمل":"Work Days",
 "أيام الحضور":"Present Days","أيام الغياب":"Absent Days","التأخير (بالدقائق)":"Lateness (minutes)","الإضافي (بالساعات)":"Overtime (hours)",
 "عرض التقرير":"View Report","تصدير Excel مباشر":"Export to Excel","تصدير PDF":"Export PDF",
 "اختيارات جاهزة":"Saved Selections","لا توجد اختيارات محفوظة بعد.":"No saved selections yet.","اسم الاختيار…":"Selection name…","حفظ الاختيار الحالي":"Save Current Selection","حذف":"Delete","حذف هذا الاختيار؟":"Delete this selection?",
@@ -2542,9 +2549,9 @@ EN.update({
     "سبتمبر": "September", "أكتوبر": "October", "نوفمبر": "November", "ديسمبر": "December",
     "النشطون": "Active", "الكل": "All", "المؤرشفون": "Archived",
     "موظف محدد": "Selected employee", "قسم محدد": "Selected department",
-    "كل الأقسام": "All departments", "بدون قسم": "No department", "موظف": "employees",
+    "كل الأقسام": "All departments", "بدون قسم": "No department",
     "الفترة:": "Period:", "إعداد:": "Prepared by:", "مراجعة:": "Reviewed by:", "اعتماد:": "Approved by:",
-    "وقت الاستخراج:": "Extraction time:", "تنبيه:": "Note:",
+    "تنبيه:": "Note:",
     "تعديل الإعداد": "Edit setup", "طباعة": "Print",
     "التفاصيل مجمعة حسب القسم": "Details grouped by department",
     "الملخص": "Summary", "الإجمالي": "Total", "البند": "Item", "مقابل": "vs",
@@ -2564,7 +2571,7 @@ EN.update({
     "إجمالي المستحقات": "Total earnings", "إجمالي الاستقطاعات": "Total deductions",
     "صافي المرتبات": "Net pay", "الصافي": "Net", "عدد الموظفين": "Employees", "الموظفون": "Employees",
     "أيام الحضور المعتمدة": "Approved attendance days", "أيام غير محسومة": "Unsettled days",
-    "أيام الحضور": "Attendance days", "إجمالي الأيام": "Total days", "إجمالي المبالغ": "Total amounts",
+    "إجمالي الأيام": "Total days", "إجمالي المبالغ": "Total amounts",
     "عدد الإجازات": "Leave requests", "عدد الإجراءات": "Staff actions", "عدد الطلبات": "Requests",
     "الخصم من الرصيد": "Deducted from balance",
     "الفترة الحالية": "Current period", "التغير": "Change", "التغير مثل بمثل": "Like-for-like change",
@@ -2583,7 +2590,7 @@ EN.update({
     "تأمينات": "Insurance", "ضرائب": "Taxes", "خصم السلفة": "Advance deduction",
     "جزاءات مالية معتمدة": "Approved financial sanctions", "مكافآت مالية معتمدة": "Approved financial rewards",
     "معتمدة": "Approved", "مؤكدة": "Confirmed", "مرفوضة": "Rejected", "معلقة": "Pending",
-    "ملغاة": "Canceled", "مسودة": "Draft", "معتمد": "Approved", "ملغي": "Canceled",
+    "ملغاة": "Cancelled", "مسودة": "Draft", "معتمد": "Approved", "ملغي": "Cancelled",
     "مخصومة": "Deducted", "مصروفة": "Paid", "مصروفة أو مخصومة": "Paid or deducted",
     "مقسطة": "Installment", "شهرية": "Monthly",
     "جزاء": "Sanction", "مكافأة": "Reward", "جزاء مالي": "Financial sanction", "مكافأة مالية": "Financial reward",
@@ -2609,9 +2616,9 @@ ZH.update({
     "سبتمبر": "九月", "أكتوبر": "十月", "نوفمبر": "十一月", "ديسمبر": "十二月",
     "النشطون": "在职", "الكل": "全部", "المؤرشفون": "已归档",
     "موظف محدد": "指定员工", "قسم محدد": "指定部门",
-    "كل الأقسام": "所有部门", "بدون قسم": "无部门", "موظف": "名员工",
+    "كل الأقسام": "所有部门", "بدون قسم": "无部门",
     "الفترة:": "期间：", "إعداد:": "编制：", "مراجعة:": "审核：", "اعتماد:": "批准：",
-    "وقت الاستخراج:": "提取时间：", "تنبيه:": "提示：",
+    "تنبيه:": "提示：",
     "تعديل الإعداد": "修改设置", "طباعة": "打印",
     "التفاصيل مجمعة حسب القسم": "明细按部门分组",
     "الملخص": "摘要", "الإجمالي": "总计", "البند": "项目", "مقابل": "对比",
@@ -2667,7 +2674,7 @@ ZH.update({"ج.م": "埃及镑"})
 EN.update({
     "التقرير": "Report", "المقارنة": "Comparison", "تفصيل الحساب": "Pay Breakdown",
     "تنبيهات": "Warnings", "بيانات الاستخراج": "Extraction Info", "القيمة": "Value",
-    "إعداد": "Prepared by", "مراجعة": "Reviewed by", "تنبيه": "Note",
+    "تنبيه": "Note",
     "الفترة السابقة": "Previous period",
     "مقارنة مثل بمثل مع الفترة السابقة": "Like-for-like comparison with the previous period",
     "تفصيل حساب كل موظف": "Per-employee pay breakdown", "كيف تكوّن الصافي": "how the net is composed",
@@ -2678,7 +2685,7 @@ EN.update({
 ZH.update({
     "التقرير": "报表", "المقارنة": "比较", "تفصيل الحساب": "工资明细",
     "تنبيهات": "提醒", "بيانات الاستخراج": "提取信息", "القيمة": "值",
-    "إعداد": "编制", "مراجعة": "审核", "تنبيه": "提示",
+    "مراجعة": "审核", "تنبيه": "提示",
     "الفترة السابقة": "上期",
     "مقارنة مثل بمثل مع الفترة السابقة": "与上一期间的同口径比较",
     "تفصيل حساب كل موظف": "员工工资明细", "كيف تكوّن الصافي": "净额构成",
@@ -3002,7 +3009,7 @@ ZH.update({
 'نوع إجازة':'请假类型',
 'بند راتب':'工资项目',
 'دفعة راتب':'工资支付',
-'مسير رواتب':'工资单',
+
 'جدول أمن':'安保排班',
 'إجراء موظف':'员工奖惩',
 })
@@ -3030,7 +3037,7 @@ EN.update({
 "رصيد افتتاحي":"Opening balance",
 "استهلاك إجازة":"Leave usage",
 "استرجاع إجازة":"Leave reversal",
-"مصروفة":"Disbursed",
+
 "الاسم الكامل":"Full name",
 "الهاتف":"Phone",
 "الوظيفة":"Position",
@@ -3078,7 +3085,7 @@ EN.update({
 "سجلًا معلقًا":"pending records",
 })
 ZH.update({
-"نشط":"活跃",
+
 "مطبق":"已应用",
 "ملغى":"已取消",
 "مغلق":"已关闭",
@@ -3571,12 +3578,17 @@ EN.update({
 "أحداث مكررة في جدول البرنامج": "Duplicate events in the program schedule",
 "بصمات مكررة في هذا اليوم": "Duplicate fingerprint punches on this day",
 "بصمة واحدة فقط في هذا اليوم": "Only one fingerprint punch on this day",
+"عدد البصمات فردي؛ قد تكون بصمة ناقصة": "Odd number of punches; one may be missing",
+"اليوم أقصر من الوردية بأكثر من ساعتين": "Day is more than 2 hours shorter than the shift",
 "لا توجد بصمة مثبتة لهذا اليوم": "No fingerprint evidence for this day",
 "فرق بين وقت الحضور في البرنامج والبصمة": "Clock-in differs between the program schedule and the fingerprint",
 "فرق بين وقت الانصراف في البرنامج والبصمة": "Clock-out differs between the program schedule and the fingerprint",
 "وقت الانصراف ليس بعد وقت الحضور": "Clock-out is not after clock-in",
 "أوقات الحضور أو الانصراف غير مكتملة": "Incomplete clock-in or clock-out times",
 "المدة غير مؤكدة بسبب ساعة تغيير التوقيت الصيفي": "Duration uncertain because of the daylight-saving change hour",
+"بصمة في يوم عطلة رسمية مسجّلة": "Punch on a registered official holiday",
+"ملف الاستيراد فيه مشكلات لم تُحل بعد": "The import file still has unresolved issues",
+"بصمة في يوم إجازة أو راحة مؤكدة مسجّلة، رقم السجل:": "Punch on a day with a registered confirmed leave or rest day, record no.:",
 "إدخال حضور يدوي من الموارد البشرية في انتظار الاعتماد.": "Manual HR attendance entered and awaiting approval.",
 "قرار الموارد البشرية": "HR decision",
 })
@@ -3588,12 +3600,17 @@ ZH.update({
 "أحداث مكررة في جدول البرنامج": "排班表中有重复记录",
 "بصمات مكررة في هذا اليوم": "当天有重复指纹打卡",
 "بصمة واحدة فقط في هذا اليوم": "当天仅有一次指纹打卡",
+"عدد البصمات فردي؛ قد تكون بصمة ناقصة": "打卡次数为奇数，可能漏打一次",
+"اليوم أقصر من الوردية بأكثر من ساعتين": "当天时长比班次短超过2小时",
 "لا توجد بصمة مثبتة لهذا اليوم": "当天没有指纹打卡记录",
 "فرق بين وقت الحضور في البرنامج والبصمة": "排班表与指纹的上班时间不一致",
 "فرق بين وقت الانصراف في البرنامج والبصمة": "排班表与指纹的下班时间不一致",
 "وقت الانصراف ليس بعد وقت الحضور": "下班时间不在上班时间之后",
 "أوقات الحضور أو الانصراف غير مكتملة": "上下班时间不完整",
 "المدة غير مؤكدة بسبب ساعة تغيير التوقيت الصيفي": "因夏令时切换小时，时长无法确定",
+"بصمة في يوم عطلة رسمية مسجّلة": "在已登记的法定假日有打卡",
+"ملف الاستيراد فيه مشكلات لم تُحل بعد": "导入文件仍有未解决的问题",
+"بصمة في يوم إجازة أو راحة مؤكدة مسجّلة، رقم السجل:": "在已登记的已确认休假或休息日有打卡，记录编号：",
 "إدخال حضور يدوي من الموارد البشرية في انتظار الاعتماد.": "人工录入的考勤，等待批准。",
 "قرار الموارد البشرية": "人事决定",
 })
@@ -3994,12 +4011,11 @@ EN.update({
     "إجمالي الأساسي": "Total basic",
     "البدلات والحوافز": "Allowances and bonuses",
     "الخصومات والجزاءات": "Deductions and sanctions",
-    "السلف المخصومة": "Advances deducted",
+    "السلف المخصومة": "Advances",
     "الفترة السابقة:": "Previous period:",
     "إجمالي الإجازات المؤكدة حسب النوع — بدون بيانات الموظفين": "Confirmed leave totals by type — no employee details",
     "لا توجد إجازات مؤكدة في هذا الشهر.": "No confirmed leave this month.",
-    "عدد الإجازات": "Leave count",
-    "الخصم من الرصيد": "Charged to balance",
+        "الخصم من الرصيد": "Charged to balance",
     "التوزيع حسب القسم — صافي المرتبات": "Breakdown by department — net pay",
     "القسم": "Department",
 })
@@ -4054,8 +4070,7 @@ ZH.update({
     "التدبير المنزلي": "客房服务",
     "المطبخ": "厨房",
     "الصيانة": "工程维修",
-    "الإدارة": "管理层",
-    "المطعم": "餐厅",
+        "المطعم": "餐厅",
     "المقهى": "咖啡厅",
     "الحسابات": "财务",
     "المشتريات": "采购",
@@ -4204,6 +4219,7 @@ EN.update({
 'راجعت التفاصيل وأعتمد التنفيذ':'I reviewed the details and approve execution',
 'راجعت التفاصيل، انتقل للتأكيد':'Details reviewed, continue to confirmation',
 'أؤكد بنفسي مراجعة تغطية كل الموظفين والأيام وحل الفجوات.':'I personally confirm reviewing all employee and day coverage and resolving gaps.',
+'هذا أمر باللغة الصينية. أؤكد مرة أخرى أنني أريد تنفيذه.':'This is a Chinese-language command. I confirm again that I want it carried out.',
 'هذا تأكيدك الشخصي، ولا يمكن للمساعد تحديده نيابة عنك.':'This is your personal attestation. The assistant cannot select it for you.',
 'راجع التفاصيل قبل التأكيد.':'Review the details before confirmation.',
 'تغيرت البيانات. جهز معاينة جديدة.':'Data changed. Prepare a new preview.',
@@ -4219,6 +4235,7 @@ ZH.update({
 'راجعت التفاصيل وأعتمد التنفيذ':'已审核明细并批准执行',
 'راجعت التفاصيل، انتقل للتأكيد':'已审核明细,继续确认',
 'أؤكد بنفسي مراجعة تغطية كل الموظفين والأيام وحل الفجوات.':'我本人确认已审核所有员工及日期的出勤覆盖情况并解决缺漏。',
+'هذا أمر باللغة الصينية. أؤكد مرة أخرى أنني أريد تنفيذه.':'这是中文指令。我再次确认要执行。',
 'هذا تأكيدك الشخصي، ولا يمكن للمساعد تحديده نيابة عنك.':'这是您本人的确认,助手不能代为勾选。',
 'راجع التفاصيل قبل التأكيد.':'请先审核明细,再确认。',
 'تغيرت البيانات. جهز معاينة جديدة.':'数据已变更。请重新生成预览。',
@@ -4270,7 +4287,7 @@ ZH.update({
 'التأكيد غير متاح حتى استكمال المدخلات': '输入完整之前无法确认',
 'القيم الناقصة تظل غير معروفة. لا مبلغ تقديري أو اعتماد تلقائي.': '缺失数值保持未知。不估算金额，也不自动批准。',
 })
-EN.update({'اليوم': 'Day', 'المراجعة': 'Review', 'غير متاح': 'Unavailable'})
+EN.update({'اليوم': 'Day', 'المراجعة': 'Review'})
 ZH.update({'اليوم': '日期', 'المراجعة': '审核', 'غير متاح': '不可用'})
 EN.update({'تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات. الرصيد السالب مسموح ولا يمنع الاعتماد.': 'Could not confirm leave. Check the draft status and data. A negative balance is allowed and does not block confirmation.'})
 ZH.update({'تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات. الرصيد السالب مسموح ولا يمنع الاعتماد.': '无法确认休假。请检查草稿状态和数据。允许负余额，不会因此阻止确认。'})
@@ -4422,7 +4439,7 @@ EN.update({
 'ملاحظات المصدر':'Source notes','بصمات غير مرتبطة':'Unmatched punches','البصمات حسب التاريخ':'Calendar-date punches',
 'لا توجد بصمة مقروءة في هذا التاريخ':'No readable punch on this calendar date','مصدر غير مقروء، لا يعني غيابًا':'Unreadable source, not proof of absence',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'Explicit leave without a punch is not itself a discrepancy','يوم القسم غير معروف':'Unknown department day',
-'مؤكد بالمقارنة مع البصمة':'Confirmed by comparison with fingerprint','حالة المزامنة':'Sync status','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'Device sync is experimental and off by default. This page only shows the status and moves no data.','دور هذا الجهاز':'Role of this device','الجهاز الرئيسي':'Main device','جهاز ثانوي':'Secondary device','رقم عصر الاستعادة':'Restore epoch','تحتاج مراجعة الوردية والاتجاه والمصدر':'Needs shift, direction and source review','ملاحظة من المصدر الأصلي':'Original source note','بصمة غير مرتبطة':'Unmatched punch',
+'مؤكد بالمقارنة مع البصمة':'Confirmed by comparison with fingerprint','حالة المزامنة':'Sync status','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'Device sync is experimental and off by default. This page only shows the status and moves no data.','دور هذا الجهاز':'Role of this device','الجهاز الرئيسي':'Main device','جهاز ثانوي':'Secondary device','رقم عصر الاستعادة':'Restore epoch','تحتاج مراجعة الوردية والاتجاه والمصدر':'Needs shift, direction and source review','ملاحظة من المصدر الأصلي':'Original source note','بصمة غير مرتبطة':'Unmatched punch','الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط':'Position, department and daily hours are edited on the main device only',
 'ارفع ملف القسم المعاد وملف البصمة الأصلي. الربط بالكود أو رقم جهاز البصمة المسجل فقط، دون تخمين بالأسماء.':'Upload the returned department workbook and original fingerprint file. Links use registered employee codes or fingerprint IDs only, not name guesses.',
 'ملف البصمة الأصلي':'Original fingerprint file','مراجعة المصدرين دون تسجيل':'Review both sources without registration'})
 ZH.update({
@@ -4432,12 +4449,12 @@ ZH.update({
 'ملاحظات المصدر':'来源备注','بصمات غير مرتبطة':'未匹配指纹','البصمات حسب التاريخ':'自然日期指纹',
 'لا توجد بصمة مقروءة في هذا التاريخ':'此自然日期没有可读指纹','مصدر غير مقروء، لا يعني غيابًا':'来源不可读，不证明缺勤',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'明确休假但无指纹本身不构成差异','يوم القسم غير معروف':'部门日期状态未知',
-'مؤكد بالمقارنة مع البصمة':'已与指纹比对确认','حالة المزامنة':'同步状态','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'设备同步为试验功能，默认关闭。本页只显示状态，不传输任何数据。','دور هذا الجهاز':'本设备角色','الجهاز الرئيسي':'主设备','جهاز ثانوي':'从设备','رقم عصر الاستعادة':'恢复纪元编号','تحتاج مراجعة الوردية والاتجاه والمصدر':'需要审核班次、方向和来源','ملاحظة من المصدر الأصلي':'原始来源备注','بصمة غير مرتبطة':'未匹配指纹',
+'مؤكد بالمقارنة مع البصمة':'已与指纹比对确认','حالة المزامنة':'同步状态','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'设备同步为试验功能，默认关闭。本页只显示状态，不传输任何数据。','دور هذا الجهاز':'本设备角色','الجهاز الرئيسي':'主设备','جهاز ثانوي':'从设备','رقم عصر الاستعادة':'恢复纪元编号','تحتاج مراجعة الوردية والاتجاه والمصدر':'需要审核班次、方向和来源','ملاحظة من المصدر الأصلي':'原始来源备注','بصمة غير مرتبطة':'未匹配指纹','الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط':'职位、部门和每日工时只能在主设备上修改',
 'ارفع ملف القسم المعاد وملف البصمة الأصلي. الربط بالكود أو رقم جهاز البصمة المسجل فقط، دون تخمين بالأسماء.':'请上传回传部门工作簿及原始指纹文件。仅按已登记员工编号或指纹编号匹配，不按姓名猜测。',
 'ملف البصمة الأصلي':'原始指纹文件','مراجعة المصدرين دون تسجيل':'审核两个来源，不登记'})
 
 EN.update({'لا توجد موافقة تسجيل. العرض مقسم إلى صفحات، وليس مراجعة كاملة. الأصل محفوظ للمراجعة.':'No registration approval. This is a paged view, not a complete review. Original evidence is retained.','الأيام':'Days'})
-ZH.update({'لا توجد موافقة تسجيل. العرض مقسم إلى صفحات، وليس مراجعة كاملة. الأصل محفوظ للمراجعة.':'未批准登记。此为分页显示，并非完整审核。原始证据已保存。','الأيام':'日期'})
+ZH.update({'لا توجد موافقة تسجيل. العرض مقسم إلى صفحات، وليس مراجعة كاملة. الأصل محفوظ للمراجعة.':'未批准登记。此为分页显示，并非完整审核。原始证据已保存。',})
 
 EN.update({'المراجعات المحفوظة':'Saved reviews','السجل للمراجعة فقط، ولا يعني أن المصدر ما زال صالحًا أو أن التسجيل معتمد.':'History is for review only. It does not mean the source is still current or registration is approved.','فتح المراجعة':'Open review','لا توجد مراجعات محفوظة في الحالة الحالية.':'No saved reviews in the current state.','مراجعات أقدم':'Older reviews'})
 ZH.update({'المراجعات المحفوظة':'已保存审核','السجل للمراجعة فقط، ولا يعني أن المصدر ما زال صالحًا أو أن التسجيل معتمد.':'历史记录仅供审核，不表示来源仍有效或已批准登记。','فتح المراجعة':'打开审核','لا توجد مراجعات محفوظة في الحالة الحالية.':'当前状态没有已保存审核。','مراجعات أقدم':'更早审核'})
@@ -4494,7 +4511,7 @@ ZH.update({'عدد رموز الاستعمال الخام، وليس استعم�
 EN.update({'السجل يتجاوز فترة المقارنة؛ لم يُوزع على الفترة تلقائيًا.':'The record crosses the comparison period. No automatic allocation was made.','نوع السجل لا يتتبع رصيدًا.':'The record type does not track a balance.','ربط نوع الإجازة بتصنيف الرصيد غير فريد.':'The leave-type to balance-category mapping is not unique.','تصنيف رصيد السجل غير محسوم.':'The record balance category is unresolved.','مدة السجل تتجاوز نطاق المراجعة المحلية.':'The record duration exceeds the local review scope.','الأيام المخصومة والتقويمية غير متطابقة.':'Charged days and calendar days disagree.','توجد حركة مرتبطة من نوع غير متوقع.':'A linked transaction has an unexpected type.','السجل مؤكد وله حركة عكسية مرتبطة.':'The record is confirmed but has a linked reversal.','الحركة العكسية للسجل الملغى ناقصة أو مختلفة.':'The cancelled record reversal is missing or differs.'})
 ZH.update({'السجل يتجاوز فترة المقارنة؛ لم يُوزع على الفترة تلقائيًا.':'记录跨越比较期间，未自动分配。','نوع السجل لا يتتبع رصيدًا.':'记录类型不跟踪余额。','ربط نوع الإجازة بتصنيف الرصيد غير فريد.':'休假类型与余额类别的映射不唯一。','تصنيف رصيد السجل غير محسوم.':'记录余额类别未确定。','مدة السجل تتجاوز نطاق المراجعة المحلية.':'记录时长超出本地审查范围。','الأيام المخصومة والتقويمية غير متطابقة.':'扣除天数与日历天数不一致。','توجد حركة مرتبطة من نوع غير متوقع.':'关联交易类型异常。','السجل مؤكد وله حركة عكسية مرتبطة.':'记录已确认，但存在关联冲销。','الحركة العكسية للسجل الملغى ناقصة أو مختلفة.':'已取消记录的冲销缺失或不一致。'})
 EN.update({'معاينة سياسة أساس الأجر':'Pay-Basis Policy Preview','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'Hypothetical preview only. No changes, approval or payment. It does not establish leave cashout eligibility, overtime approval or attendance completeness.','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'Values come from a saved payroll item, not the employee current salary. Performance bonus is the saved amount for this month and may default to zero. It is not proof of an approved evaluation or confirmed entitlement.','مسير محفوظ':'Saved payroll run','بند محفوظ':'Saved payroll item','حالة المسير':'Run status','أيام الشهر الفعلية':'Actual calendar month days','أساسي الشهر المحفوظ':'Saved full-month basic salary','الأساسي المستحق المحفوظ':'Saved payable basic salary','مكافأة الأداء تدخل أساس الكاش والإضافي فقط مع الأساسي؛ مكافآت الحضور والإشغال والأخرى ومكافآت الموظفين منفصلة ومستبعدة من هذا الأساس.':'Basic salary plus performance bonus form the cashout and overtime basis. Attendance, occupancy, other bonuses and staff rewards stay separate and are excluded from this basis.','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'Hypothetical cashout days, not approved credit','ساعات إضافي يدوية، ليست معتمدة':'Manual overtime hours, not approved','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'Hourly-rate divisor, not a shift schedule','اختر صراحةً':'Choose explicitly','معاينة دون تعديل الراتب':'Preview without changing payroll','مقارنة افتراضية دون اعتماد':'Hypothetical comparison, no approval','سعر يوم الأساسي على أيام الشهر':'Basic daily rate using actual month days','أساس الكاش والإضافي':'Cashout and overtime basis','سعر يوم الكاش على 30':'Cashout daily rate using 30 days','قيمة الكاش الافتراضية قبل التقريب':'Hypothetical cashout amount before rounding','سعر ساعة الإضافي الافتراضي':'Hypothetical overtime hourly rate','الإضافي الافتراضي قبل التقريب':'Hypothetical overtime amount before rounding','الإضافي المحفوظ دون تعديل':'Stored overtime amount, unchanged','مكافآت أخرى مستبعدة من الأساس':'Other bonuses excluded from the basis','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8, 9 and 12 are rate divisors only. Hours beyond same-day attendance need separate review and a reason when awarded. This screen awards nothing.','القيمة الدقيقة قبل التقريب':'Exact value before rounding'})
-ZH.update({'معاينة سياسة أساس الأجر':'工资基数政策预览','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'仅为假设预览，不修改、不批准、不付款。不证明休假兑现资格、加班批准或考勤完整。','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'数值来自已保存工资项，不是员工当前工资。绩效奖金是本月已保存数值，可能默认为零，不证明已批准评估或已确认权益。','مسير محفوظ':'已保存工资单','بند محفوظ':'已保存工资项','حالة المسير':'工资单状态','أيام الشهر الفعلية':'当月实际天数','أساسي الشهر المحفوظ':'已保存全月基本工资','الأساسي المستحق المحفوظ':'已保存应付基本工资','مكافأة الأداء تدخل أساس الكاش والإضافي فقط مع الأساسي؛ مكافآت الحضور والإشغال والأخرى ومكافآت الموظفين منفصلة ومستبعدة من هذا الأساس.':'基本工资与绩效奖金构成休假兑现和加班基数。考勤、入住率、其他奖金和员工奖励保持独立，不计入此基数。','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'假设兑现天数，不是已批准余额','ساعات إضافي يدوية، ليست معتمدة':'手动加班小时，未批准','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'小时费率除数，不是排班','اختر صراحةً':'明确选择','معاينة دون تعديل الراتب':'预览，不更改工资','مقارنة افتراضية دون اعتماد':'假设比较，未批准','سعر يوم الأساسي على أيام الشهر':'按当月实际天数计算基本日薪','أساس الكاش والإضافي':'兑现和加班基数','سعر يوم الكاش على 30':'按30天计算兑现日薪','قيمة الكاش الافتراضية قبل التقريب':'舍入前假设兑现数额','سعر ساعة الإضافي الافتراضي':'假设加班小时费率','الإضافي الافتراضي قبل التقريب':'舍入前假设加班金额','الإضافي المحفوظ دون تعديل':'已保存加班金额，未更改','مكافآت أخرى مستبعدة من الأساس':'不计入基数的其他奖金','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8、9、12仅为费率除数。超过同日考勤的小时数需单独审查并在发放时说明原因。本页面不发放任何款项。','القيمة الدقيقة قبل التقريب':'舍入前精确值'})
+ZH.update({'معاينة سياسة أساس الأجر':'工资基数政策预览','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'仅为假设预览，不修改、不批准、不付款。不证明休假兑现资格、加班批准或考勤完整。','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'数值来自已保存工资项，不是员工当前工资。绩效奖金是本月已保存数值，可能默认为零，不证明已批准评估或已确认权益。','مسير محفوظ':'已保存工资单','بند محفوظ':'已保存工资项','أيام الشهر الفعلية':'当月实际天数','أساسي الشهر المحفوظ':'已保存全月基本工资','الأساسي المستحق المحفوظ':'已保存应付基本工资','مكافأة الأداء تدخل أساس الكاش والإضافي فقط مع الأساسي؛ مكافآت الحضور والإشغال والأخرى ومكافآت الموظفين منفصلة ومستبعدة من هذا الأساس.':'基本工资与绩效奖金构成休假兑现和加班基数。考勤、入住率、其他奖金和员工奖励保持独立，不计入此基数。','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'假设兑现天数，不是已批准余额','ساعات إضافي يدوية، ليست معتمدة':'手动加班小时，未批准','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'小时费率除数，不是排班','اختر صراحةً':'明确选择','معاينة دون تعديل الراتب':'预览，不更改工资','مقارنة افتراضية دون اعتماد':'假设比较，未批准','سعر يوم الأساسي على أيام الشهر':'按当月实际天数计算基本日薪','أساس الكاش والإضافي':'兑现和加班基数','سعر يوم الكاش على 30':'按30天计算兑现日薪','قيمة الكاش الافتراضية قبل التقريب':'舍入前假设兑现数额','سعر ساعة الإضافي الافتراضي':'假设加班小时费率','الإضافي الافتراضي قبل التقريب':'舍入前假设加班金额','الإضافي المحفوظ دون تعديل':'已保存加班金额，未更改','مكافآت أخرى مستبعدة من الأساس':'不计入基数的其他奖金','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8、9、12仅为费率除数。超过同日考勤的小时数需单独审查并在发放时说明原因。本页面不发放任何款项。','القيمة الدقيقة قبل التقريب':'舍入前精确值'})
 
 EN.update({'أساس الأداء المحفوظ لهذا الشهر':'Saved performance amount for this month'})
 ZH.update({'أساس الأداء المحفوظ لهذا الشهر':'本月已保存绩效金额'})
@@ -5030,7 +5047,7 @@ ZH['تعذر التحقق من قرارات الأيام الحالية مقاب
 
 # Monthly leave status reporting, owner choices 2026-11-25.
 for _ar, _en, _zh in [
- ("حالة الموظف الحالية", "Employment now", "当前在职状态"),
+ ("حالة الموظف الحالية", "Current status", "当前在职状态"),
  ("نشط", "Active", "在职"), ("غادر", "Left", "已离职"),
  ("كل حالات الإجازات حسب النوع والحالة — بدون بيانات الموظفين", "All leave statuses by type and status, without employee details", "按类型和状态列出全部休假，不含员工明细"),
  ("أيام الخصم المسجلة", "Recorded charge days", "登记扣减天数"),
@@ -5373,6 +5390,8 @@ EN.update({
     'صيغة الملف غير مدعومة. استخدم XLS أو XLSX.': 'Unsupported file type. Use XLS or XLSX.',
     'حجم الملف يجب ألا يتجاوز 5 ميجابايت.': 'The file must not exceed 5 MB.',
     'لا يوجد موظفون مسجلون لمطابقة أكواد البصمة.': 'No employees are registered to match fingerprint codes.',
+    'أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان.': 'Employee codes or fingerprint numbers are duplicated and cannot be matched safely.',
+    'أسماء تطابق أكثر من موظف، لذلك لم تُطابَق البصمات المعرَّفة بالاسم فقط:': 'Names shared by more than one employee, so punches identified only by name were not matched:',
     'أكواد أو أسماء الموظفين متكررة ولا يمكن مطابقتها بأمان.': 'Employee codes or names are duplicated and cannot be matched safely.',
     'تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.': 'The file could not be read as a punch report. Check the original file.',
 })
@@ -5399,6 +5418,8 @@ ZH.update({
     'حجم الملف يجب ألا يتجاوز 5 ميجابايت.': '文件不得超过 5 MB。',
     'لا يوجد موظفون مسجلون لمطابقة أكواد البصمة.': '没有已登记的员工可用于匹配打卡编号。',
     'أكواد أو أسماء الموظفين متكررة ولا يمكن مطابقتها بأمان.': '员工编号或姓名重复，无法安全匹配。',
+    'أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان.': '员工编号或指纹号重复，无法安全匹配。',
+    'أسماء تطابق أكثر من موظف، لذلك لم تُطابَق البصمات المعرَّفة بالاسم فقط:': '以下姓名对应多名员工，因此仅凭姓名识别的打卡未做匹配：',
     'تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.': '无法将文件作为打卡报表读取。请检查原始文件。',
 })
 
@@ -5655,7 +5676,6 @@ EN.update({
     'حجم الملف يتجاوز الحد.': 'The file size exceeds the bound.',
     'تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.': 'Could not read the legacy register file. Check the file and year.',
     'الأصل محفوظ': 'Original preserved',
-    'البصمة:': 'Digest:',
     '١ — الملف': '1 — File',
     '٢ — مطابقة الموظفين (تطابق تام فقط، بلا تخمين)': '2 — Employee matching (exact match only, no guessing)',
     'كود الملف': 'File code',
@@ -5702,7 +5722,6 @@ ZH.update({
     'حجم الملف يتجاوز الحد.': '文件大小超过限制。',
     'تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.': '无法读取旧登记文件。请检查文件和年份。',
     'الأصل محفوظ': '原件已保存',
-    'البصمة:': '摘要：',
     '١ — الملف': '1——文件',
     '٢ — مطابقة الموظفين (تطابق تام فقط، بلا تخمين)': '2——员工匹配（仅完全匹配，不做猜测）',
     'كود الملف': '文件编号',
@@ -5792,3 +5811,135 @@ ZH.update({
     'مراجعة رصيد أواخر السنة': '年末余额审核',
     'أدلة إجازات إنهاء الخدمة': '离职休假凭据',
 })
+
+EN.update({
+    'كلمة سر التشفير غير صحيحة أو ملف النسخة تالف.': 'The encryption passphrase is wrong, or the backup file is damaged.',
+    'نسخة ما قبل الاستعادة محفوظة في هذا الملف، لا تحذفه:': 'The pre-restore copy is saved in this file. Do not delete it:',
+})
+ZH.update({
+    'كلمة سر التشفير غير صحيحة أو ملف النسخة تالف.': '加密口令错误，或备份文件已损坏。',
+    'نسخة ما قبل الاستعادة محفوظة في هذا الملف، لا تحذفه:': '恢复前的副本保存在此文件中，请勿删除：',
+})
+
+# HTTPException details that reached users in Arabic under EN/ZH (28 Nov review findings).
+EN.update({
+    'يجب تغيير كلمة المرور المؤقتة قبل المتابعة.': 'You must change the temporary password before continuing.',
+    'الملف غير موجود.': 'File not found.',
+    'اكتمل استرجاع نسخة احتياطية أثناء تنفيذ الطلب، راجع البيانات وأعد المحاولة.': 'A backup restore completed while this request was running; review the data and try again.',
+})
+ZH.update({
+    'يجب تغيير كلمة المرور المؤقتة قبل المتابعة.': '必须先更改临时密码，然后再继续。',
+    'الملف غير موجود.': '未找到文件。',
+    'اكتمل استرجاع نسخة احتياطية أثناء تنفيذ الطلب، راجع البيانات وأعد المحاولة.': '请求处理期间备份恢复已完成，请检查数据后重试。',
+})
+
+# Cap exception screen (item 4): Mo chose the always-visible tick-box, 29 Nov 2026 1:58:45 AM
+EN.update({
+    'استثناء من حد 25%': 'Exception to the 25% limit',
+    '(لمدير الموارد البشرية ومدير المالية فقط)': '(HR manager and finance manager only)',
+    'سبب الاستثناء (إجباري عند الاستثناء)': 'Exception reason (required when the exception is ticked)',
+    'الحد الأقصى مع الاستثناء: 50% من الراتب الأساسي.': 'Maximum with the exception: 50% of basic salary.',
+    'الاستثناء من الحد غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب، وللسلفة العادية فقط، ولا يتجاوز مجموع سلف الشهر الحد الأعلى للاستثناء.': "The exception was not accepted: only the HR manager and the finance manager may use it, a written reason is required, it applies to regular advances only, and the month's advances may not pass the exception limit.",
+})
+
+# Cap exception screen (item 4): Mo chose the always-visible tick-box, 29 Nov 2026 1:58:45 AM
+ZH.update({
+    'استثناء من حد 25%': '突破25%上限的例外',
+    '(لمدير الموارد البشرية ومدير المالية فقط)': '（仅限人力资源经理和财务经理）',
+    'سبب الاستثناء (إجباري عند الاستثناء)': '例外原因（勾选例外时必填）',
+    'الحد الأقصى مع الاستثناء: 50% من الراتب الأساسي.': '例外后的最高限额：基本工资的50%。',
+    'الاستثناء من الحد غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب، وللسلفة العادية فقط، ولا يتجاوز مجموع سلف الشهر الحد الأعلى للاستثناء.': '例外未被接受：仅人力资源经理和财务经理可使用，必须填写书面原因，仅适用于普通预支，且当月预支总额不得超过例外上限。',
+})
+
+# Four payment methods (item 4): Mo 29 Nov 2026 2:07:22 AM and 5:25:31 AM (mockup approved)
+EN.update({
+    'محفظة': 'Mobile Wallet',
+    'WeChat': 'WeChat',
+})
+
+# Four payment methods (item 4): Mo 29 Nov 2026 2:07:22 AM and 5:25:31 AM (mockup approved)
+ZH.update({
+    'محفظة': '手机钱包',
+    'WeChat': '微信',
+})
+
+# Employee debts page (item 4): Mo 29 Nov 2026 2:05:03 AM (own page linked from payroll), 2:08:38 AM (no write-off)
+EN.update({
+    'مديونيات الموظفين': 'Employee debts',
+    'مديونيات الموظفين بعد انتهاء الخدمة': 'Employee debts after end of service',
+    'ما تبقى على الموظف بعد خصم كل السلف غير المسددة من مستحقاته': 'What the employee still owes after all unpaid advance parts were deducted from his dues',
+    'تم تسجيل السداد.': 'Payment recorded.',
+    'تعذر تسجيل السداد. تحقق من المديونية، ومن أن المبلغ موجب ولا يزيد على المتبقي، ومن طريقة السداد.': 'Could not record the payment. Check the debt, that the amount is positive and not more than the remaining debt, and the payment method.',
+    'المديونيات': 'Debts',
+    'شهر آخر راتب': 'Last salary month',
+    'قيمة المديونية': 'Debt amount',
+    'المسدد': 'Paid',
+    'المتبقي': 'Remaining',
+    'مفتوحة': 'Open',
+    'مسددة': 'Paid in full',
+    'لا توجد مديونيات.': 'No debts.',
+    'تسجيل سداد (مدير الموارد البشرية أو مدير المالية)': 'Record a payment (HR manager or finance manager)',
+    'طريقة السداد': 'Payment method',
+    'رقم مرجعي (اختياري)': 'Reference (optional)',
+    'تسجيل السداد': 'Record payment',
+    'لا يوجد إعفاء أو شطب داخل النظام: المديونية تبقى مفتوحة حتى سداد آخر جنيه، وأي إعفاء يتقرر خارج النظام كتابةً.': 'There is no waiver or write-off inside the system: the debt stays open until the last pound is paid, and any waiver is decided outside the system in writing.',
+})
+
+# Employee debts page (item 4): Mo 29 Nov 2026 2:05:03 AM (own page linked from payroll), 2:08:38 AM (no write-off)
+ZH.update({
+    'مديونيات الموظفين': '员工欠款',
+    'مديونيات الموظفين بعد انتهاء الخدمة': '员工离职后欠款',
+    'ما تبقى على الموظف بعد خصم كل السلف غير المسددة من مستحقاته': '在所有未还预支部分从应得款项中扣除后，员工仍欠的金额',
+    'تم تسجيل السداد.': '已记录还款。',
+    'تعذر تسجيل السداد. تحقق من المديونية، ومن أن المبلغ موجب ولا يزيد على المتبقي، ومن طريقة السداد.': '无法记录还款。请检查欠款、金额须为正数且不超过剩余欠款，以及还款方式。',
+    'المديونيات': '欠款',
+    'شهر آخر راتب': '最后工资月份',
+    'قيمة المديونية': '欠款金额',
+    'المسدد': '已还',
+    'المتبقي': '剩余',
+    'مفتوحة': '未结清',
+    'مسددة': '已结清',
+    'لا توجد مديونيات.': '没有欠款。',
+    'تسجيل سداد (مدير الموارد البشرية أو مدير المالية)': '记录还款（人力资源经理或财务经理）',
+    'طريقة السداد': '还款方式',
+    'رقم مرجعي (اختياري)': '参考编号（可选）',
+    'تسجيل السداد': '记录还款',
+    'لا يوجد إعفاء أو شطب داخل النظام: المديونية تبقى مفتوحة حتى سداد آخر جنيه، وأي إعفاء يتقرر خارج النظام كتابةً.': '系统内没有减免或核销：欠款保持未结清直到还清最后一分，任何减免须在系统外以书面决定。',
+})
+
+EN.update({
+    'مديونيات الموظفين | M.Y. Business Hotel': 'Employee debts | M.Y. Business Hotel',
+})
+
+ZH.update({
+    'مديونيات الموظفين | M.Y. Business Hotel': '员工欠款 | M.Y. Business Hotel',
+})
+
+EN.update({
+    'التسوية النهائية للموظفين المذكورين مفتوحة حتى سداد المديونية كاملة.': 'The final settlement of the employees listed stays open until the debt is paid in full.',
+    'الدفعات المسجلة': 'Recorded payments',
+    'لا توجد دفعات مسجلة بعد.': 'No payments recorded yet.',
+})
+
+ZH.update({
+    'التسوية النهائية للموظفين المذكورين مفتوحة حتى سداد المديونية كاملة.': '所列员工的最终结算保持未结状态，直到欠款全部还清。',
+    'الدفعات المسجلة': '已记录的还款',
+    'لا توجد دفعات مسجلة بعد.': '尚无已记录的还款。',
+})
+
+# Report section warnings: pending advances, draft leave, draft staff actions (item 8 gap-1 batch)
+EN.update({
+    'طلب سلفة معلق بانتظار الاعتماد في الفترة.': 'advance request(s) in the period still pending approval.',
+    'إجازة مسودة غير مؤكدة في الفترة.': 'leave record(s) in the period are unconfirmed drafts.',
+    'إجراء مسودة غير معتمد في الفترة لا يدخل في المبالغ المعتمدة.': 'draft staff action(s) in the period, not approved and excluded from approved totals.',
+})
+ZH.update({
+    'طلب سلفة معلق بانتظار الاعتماد في الفترة.': '个预支申请在期间内仍待批准。',
+    'إجازة مسودة غير مؤكدة في الفترة.': '条休假记录在期间内为未确认草稿。',
+    'إجراء مسودة غير معتمد في الفترة لا يدخل في المبالغ المعتمدة.': '条草稿人事记录在期间内未获批准，不计入已批准金额。',
+})
+
+# Legacy leave import screen: the file digest label no longer reads "Fingerprint"
+# (the attendance-review "البصمة:" keeps its own meaning and wording).
+EN.update({"البصمة الرقمية:": "File ID:"})
+ZH.update({"البصمة الرقمية:": "文件标识："})

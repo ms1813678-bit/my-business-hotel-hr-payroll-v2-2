@@ -1,4 +1,5 @@
 from app.pay_basis_routes import pay_basis_router
+from app.attendance_aliases import StrongAliasClash, build_aliases
 from app.leave_balance_explanation_routes import balance_explanation_router
 from app.leave_policy_routes import policy_editor_router
 from app.leave_policy_impact_routes import policy_impact_router
@@ -62,7 +63,7 @@ from app.login_security import (
     is_real_account,
     lockout_remaining,
     record_failed_attempt,
-    send_login_alert,
+    send_login_alert_async as send_login_alert,
 )
 from app.restore_lock import acquire_credential_write_lock
 from app.telegram_alerts import (
@@ -79,7 +80,8 @@ from app.security import _MIN_PASSWORD_LENGTH, hash_password, verify_password
 from app.employee_codes import allocate_employee_code
 from app.leave_workflow import add_balance_entry, cancel_leave, confirm_leave
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
-from app.advance_workflow import ADVANCE_CAP_RATE, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
+from app.payment_methods import PAYMENT_METHODS, method_label
+from app.advance_workflow import ADVANCE_CAP_RATE, CAP_EXCEPTION_ROLES, CapExceptionError, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
 from app.models import AdvanceInstallment, CAIRO_TZ
 from app.ai_error_display import known_reason, safe_failure_message
 from app.ai_errors import LocalizedValueError
@@ -132,10 +134,11 @@ from app.report_builder import (
 from app.backup_crypto import (
     PassphraseRequiredError,
     WrongPassphraseError,
+    WrongPassphraseOrArchiveError,
     has_passphrase as backup_has_passphrase,
     set_passphrase as set_backup_passphrase,
 )
-from app.backup_workflow import create_backup, export_key_file, get_backup_root, restore_backup, save_backup_root
+from app.backup_workflow import create_backup, export_key_file, get_backup_root, read_restore_failure_note, restore_backup, save_backup_root
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollMonthNotEndedError,
@@ -152,7 +155,7 @@ from app.payroll_workflow import (
 )
 from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
 from app.security_roster_import import parse_security_roster_xlsx
-from app.attendance_import import parse_attendance_workbook, normalize as normalize_attendance_alias
+from app.attendance_import import parse_attendance_workbook
 from app.attendance_workflow import persist_attendance_import, prepare_and_persist_monthly_reconciliation, approve_attendance_day, approve_attendance_month, approve_all_matching_attendance, bulk_approval_scope, BulkScopeMismatch, suggested_clock_pair, add_manual_attendance, resolve_unknown_attendance_employee, summarize_attendance_month_coverage
 from app.security_roster_workflow import prepare_security_roster, confirm_security_roster_day
 from app.ai_assistant import ask_local_model, local_fallback_answer, local_model_status
@@ -311,6 +314,12 @@ templates.env.filters["fmtnum"] = _report_fmt_number
 
 
 
+def _escape_like(term: str) -> str:
+    # Escape LIKE wildcards so a literal % or _ typed in a search box is
+    # matched as text, not as a pattern (pair with ilike(..., escape="\\")).
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _fmt_dt(value):
     """Display datetimes in Africa/Cairo wall time; naive values are already Cairo wall time."""
     if value is None:
@@ -374,14 +383,21 @@ _ATTENDANCE_NOTES_AR = {
     "duplicate_program_events": "أحداث مكررة في جدول البرنامج",
     "duplicate_fingerprint_events": "بصمات مكررة في هذا اليوم",
     "only_one_fingerprint_event": "بصمة واحدة فقط في هذا اليوم",
+    "odd_fingerprint_punch_count": "عدد البصمات فردي؛ قد تكون بصمة ناقصة",
+    "short_day_over_two_hours": "اليوم أقصر من الوردية بأكثر من ساعتين",
     "missing_fingerprint_evidence": "لا توجد بصمة مثبتة لهذا اليوم",
     "program_fingerprint_clock_in_mismatch": "فرق بين وقت الحضور في البرنامج والبصمة",
     "program_fingerprint_clock_out_mismatch": "فرق بين وقت الانصراف في البرنامج والبصمة",
     "clock_out_not_after_clock_in": "وقت الانصراف ليس بعد وقت الحضور",
     "incomplete_attendance_endpoints": "أوقات الحضور أو الانصراف غير مكتملة",
     "dst_wall_clock_duration_uncertain": "المدة غير مؤكدة بسبب ساعة تغيير التوقيت الصيفي",
+    "attendance_on_official_holiday": "بصمة في يوم عطلة رسمية مسجّلة",
+    "source_import_has_unresolved_issues": "ملف الاستيراد فيه مشكلات لم تُحل بعد",
     "Manual HR attendance entered and awaiting approval.": "إدخال حضور يدوي من الموارد البشرية في انتظار الاعتماد.",
 }
+
+
+_CONFIRMED_LEAVE_CONFLICT_PREFIX = "attendance_conflicts_with_confirmed_leave:records="
 
 
 def _attendance_notes_display(value, language):
@@ -391,6 +407,8 @@ def _attendance_notes_display(value, language):
     for part in str(value).split("; "):
         if part in _ATTENDANCE_NOTES_AR:
             parts.append(_translate_text(_ATTENDANCE_NOTES_AR[part], language))
+        elif part.startswith(_CONFIRMED_LEAVE_CONFLICT_PREFIX):
+            parts.append(_translate_text("بصمة في يوم إجازة أو راحة مؤكدة مسجّلة، رقم السجل:", language) + " " + part[len(_CONFIRMED_LEAVE_CONFLICT_PREFIX):])
         elif part.startswith("HR decision: "):
             parts.append(_translate_text("قرار الموارد البشرية", language) + ": " + part[len("HR decision: "):])
         else:
@@ -399,6 +417,8 @@ def _attendance_notes_display(value, language):
 
 
 templates.env.filters["fmt_dt"] = _fmt_dt
+templates.env.filters["method_label"] = method_label
+templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 templates.env.filters["fmt_d"] = _fmt_d
 templates.env.filters["fmt_m"] = _fmt_m
 templates.env.filters["status_label"] = _status_label
@@ -1114,6 +1134,7 @@ def ai_approve(
     token: str = Form(...),
     review_receipt: str = Form(""),
     human_coverage_confirmed: str = Form(""),
+    zh_confirmed: str = Form(""),
     admin: AdminAccount = Depends(require_system_admin),
 ):
     history = recent_memory(admin.username)
@@ -1121,7 +1142,8 @@ def ai_approve(
         if not verify_review_receipt(token.strip(), admin.username, review_receipt):
             raise LocalizedValueError(_ai_route_error("review_required", request.state.language), request.state.language)
         answer = approve_command(token.strip(), admin.username, language=request.state.language,
-                                 human_coverage_confirmed=human_coverage_confirmed == "confirmed")
+                                 human_coverage_confirmed=human_coverage_confirmed == "confirmed",
+                                 zh_confirmed=zh_confirmed == "confirmed")
         # structured execution results render fully in the UI language
         answer_language = request.state.language
     except (RuntimeError, ValueError, SQLAlchemyError) as exc:
@@ -1315,18 +1337,12 @@ def _security_roster_aliases(db):
 
 def _attendance_employee_aliases(db):
     employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.id)).all()
-    aliases = {}
-    owners = {}
-    for employee in employees:
-        for value in (employee.code, employee.fingerprint_id, employee.full_name):
-            if not value:
-                continue
-            key = normalize_attendance_alias(value)
-            owner = owners.get(key)
-            if owner is not None and owner != employee.id:
-                raise ValueError("employee_identifiers_are_ambiguous_for_attendance_import")
-            owners[key] = employee.id
-            aliases[str(value)] = employee.id
+    try:
+        # Owner decision 29 Nov 2026: a shared full name no longer blocks the import (its rows stay unmatched);
+        # a shared employee code or fingerprint number still does.
+        aliases, _name_clashes = build_aliases((e.id, e.code, e.fingerprint_id, e.full_name) for e in employees)
+    except StrongAliasClash as exc:
+        raise ValueError("employee_identifiers_are_ambiguous_for_attendance_import") from exc
     if not aliases:
         raise ValueError("no_employee_identifiers_configured")
     return aliases
@@ -2440,6 +2456,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 "employee_codes": {e.id: e.code for e in all_employees},
                 "category_labels": CATEGORY_LABELS_AR,
                 "today": today_cairo().isoformat(),
+                "can_cap_exception": admin.role in CAP_EXCEPTION_ROLES,
                 "submission_key": uuid4().hex,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
@@ -2457,6 +2474,8 @@ def create_advance_request(
     advance_type: str = Form("regular"),
     reason: str = Form(...),
     submission_key: str = Form(..., min_length=32, max_length=80),
+    cap_exception: str = Form(""),
+    cap_exception_reason: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
@@ -2470,7 +2489,12 @@ def create_advance_request(
                 advance_type=advance_type,
                 actor=admin.username,
                 submission_key=submission_key,
+                cap_exception=cap_exception == "1",
+                cap_exception_reason=cap_exception_reason,
+                actor_role=admin.role,
             )
+    except CapExceptionError:
+        return RedirectResponse("/advances?error=cap_exception", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse("/advances?error=request", status_code=303)
     return RedirectResponse("/advances", status_code=303)
@@ -2728,6 +2752,59 @@ def payroll_page(request: Request, admin: AdminAccount = Depends(require_payroll
                 "error": request.query_params.get("error"),
             },
         )
+
+
+@app.get("/employee-debts", response_class=HTMLResponse)
+def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_payroll_access)):
+    """Own page for what a leaver still owes (Mo, 29 Nov 2026 2:05:03 AM "توصياتك": own page linked from the payroll page; 2:08:38 AM "توصيتك":
+    no write-off inside the system). Four payment methods for the whole system (app/payment_methods.py)."""
+    from app.employee_debts import paid_total
+    from app.models import EmployeeDebt, EmployeeDebtPayment
+    with SessionLocal() as db:
+        rows = []
+        for debt in db.scalars(select(EmployeeDebt).order_by(EmployeeDebt.status.desc(), EmployeeDebt.id.desc())).all():
+            emp = db.get(Employee, debt.employee_id)
+            item = db.get(PayrollItem, debt.payroll_item_id)
+            run = db.get(PayrollRun, item.payroll_run_id) if item is not None else None
+            paid = paid_total(db, debt.id)
+            rows.append({
+                "id": debt.id, "code": emp.code if emp else "", "name": emp.full_name if emp else "",
+                "month": run.period_start.strftime("%Y-%m") if run else "",
+                "amount": Decimal(debt.amount), "paid": paid, "remaining": Decimal(debt.amount) - paid,
+                "open": debt.status == "open",
+            })
+        codes = {r["id"]: r["code"] for r in rows}
+        pays = db.scalars(select(EmployeeDebtPayment).order_by(EmployeeDebtPayment.id.desc())).all()
+        payments = [{"code": codes.get(x.debt_id, ""), "at": x.recorded_at, "amount": Decimal(x.amount), "method": x.method, "reference": x.reference} for x in pays]
+        return templates.TemplateResponse(
+            request=request,
+            name="employee_debts.html",
+            context={
+                "payments": payments,
+                "debts": rows,
+                "open_debts": [r for r in rows if r["open"]],
+                "csrf_token": get_csrf_token(request),
+                "error": request.query_params.get("error"),
+                "done": request.query_params.get("done"),
+            },
+        )
+
+
+@app.post("/employee-debts/payments", dependencies=[Depends(csrf_protect)])
+def employee_debt_payment_route(
+    debt_id: int = Form(...),
+    amount: Decimal = Form(...),
+    method: str = Form(...),
+    reference: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    from app.employee_debts import record_debt_payment
+    try:
+        with SessionLocal.begin() as db:
+            record_debt_payment(db, debt_id, amount, method, admin.username, reference.strip()[:200] or None)
+    except (ValueError, SQLAlchemyError, ArithmeticError):
+        return RedirectResponse("/employee-debts?error=payment", status_code=303)
+    return RedirectResponse("/employee-debts?done=1", status_code=303)
 
 
 @app.post("/payroll", dependencies=[Depends(csrf_protect)])
@@ -4471,11 +4548,11 @@ def audit_log_page(
     with SessionLocal() as db:
         query = select(AuditLog)
         if q.strip():
-            pattern = f"%{q.strip()}%"
+            pattern = f"%{_escape_like(q.strip())}%"
             query = query.where(
-                (AuditLog.action.ilike(pattern))
-                | (AuditLog.entity_id.ilike(pattern))
-                | (AuditLog.reason.ilike(pattern))
+                (AuditLog.action.ilike(pattern, escape="\\"))
+                | (AuditLog.entity_id.ilike(pattern, escape="\\"))
+                | (AuditLog.reason.ilike(pattern, escape="\\"))
             )
         if entity_type.strip():
             query = query.where(AuditLog.entity_type == entity_type.strip())
@@ -4518,6 +4595,7 @@ def backup_settings_page(
 ):
     with SessionLocal() as db:
         root = get_backup_root(db)
+        failure_note = read_restore_failure_note(root) if request.query_params.get("error") == "restore" else None
         runs = db.scalars(
             select(BackupRun).order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(50)
         ).all()
@@ -4528,6 +4606,7 @@ def backup_settings_page(
                 "backup_root": str(root) if root else "",
                 "runs": runs,
                 "encryption_enabled": backup_has_passphrase(db),
+                "restore_failure_note": failure_note,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
                 "success": request.query_params.get("success"),
@@ -4631,6 +4710,8 @@ def restore_backup_route(
             reason=reason,
             passphrase=passphrase or None,
         )
+    except WrongPassphraseOrArchiveError:
+        return RedirectResponse("/settings/backup?error=passphrase_wrong_or_damaged", status_code=303)
     except (PassphraseRequiredError, WrongPassphraseError):
         return RedirectResponse("/settings/backup?error=passphrase_wrong", status_code=303)
     except Exception:
@@ -4663,12 +4744,12 @@ def employees_page(
         stmt = select(Employee)
         query = q.strip()
         if query:
-            like = f"%{query}%"
+            like = f"%{_escape_like(query)}%"
             stmt = stmt.where(or_(
-                Employee.full_name.ilike(like),
-                Employee.code.ilike(like),
-                Employee.national_id.ilike(like),
-                Employee.phone.ilike(like),
+                Employee.full_name.ilike(like, escape="\\"),
+                Employee.code.ilike(like, escape="\\"),
+                Employee.national_id.ilike(like, escape="\\"),
+                Employee.phone.ilike(like, escape="\\"),
             ))
         if department_id:
             stmt = stmt.where(Employee.department_id == department_id)

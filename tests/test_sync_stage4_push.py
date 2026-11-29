@@ -165,19 +165,19 @@ def test_next_session_continues_the_chain_and_edits_the_draft(env):
 
 def test_admin_device_edits_an_employee_field(env):
     d = Dev(env.adm)
-    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "position", "clerk", "senior")])
+    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Anna")])
     assert r.json()["outcome"] == "applied"
     with env.factory() as db:
-        assert db.scalars(select(Employee.position).where(Employee.sync_uid == env.emp_uid)).one() == "senior"
+        assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == env.emp_uid)).one() == "Anna"
 
 
 def test_stale_base_value_is_a_conflict_and_the_row_is_not_changed(env):
     d = Dev(env.adm)
-    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "position", "manager", "senior")])
+    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "full_name", "Stranger", "Anna")])
     body = r.json()
     assert body["outcome"] == "applied" and body["conflicts"] == 1
     with env.factory() as db:
-        assert db.scalars(select(Employee.position).where(Employee.sync_uid == env.emp_uid)).one() == "clerk"
+        assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == env.emp_uid)).one() == "Ann"
         c = db.scalars(select(SyncConflict).where(SyncConflict.device_id == env.adm)).one()
         assert c.reason == "same_field_changed" and c.status == "pending"
 
@@ -340,7 +340,12 @@ def test_policy_table():
                    for f in ("name", "position", "reason", "*"))
     assert may_edit("assistant_manager", "leave_records", "reason") and not may_edit("assistant_manager", "employees", "position")
     assert not may_edit("assistant_manager", "leave_records", "confirmed_by")
-    assert may_edit("system_admin", "employees", "position") and not may_edit("system_admin", "employees", "basic_salary")
+    assert may_edit("system_admin", "employees", "full_name")
+    assert not may_edit("system_admin", "employees", "basic_salary")
+    # Q4 (Mo, 29 Nov 2026): position, department and daily hours are main-only from every device
+    assert not may_edit("system_admin", "employees", "position")
+    assert not may_edit("system_admin", "employees", "department_uid")
+    assert not may_edit("system_admin", "employees", "daily_hours")
     assert may_edit("assistant_manager", "leave_records", "*") and not may_edit("assistant_manager", "departments", "*")
     assert not may_edit("system_admin", "employees", "*") and not may_edit("nobody", "leave_records", "reason")
 
@@ -366,7 +371,7 @@ def test_wrong_value_type_on_an_existing_record_is_refused(env):
     assert leave(env, u).calendar_days == 2
 
 
-@pytest.mark.parametrize("field", ["national_id", "fingerprint_id", "department_id"])
+@pytest.mark.parametrize("field", ["department_id"])   # Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id sync now
 def test_fields_that_do_not_sync_and_raw_references_are_refused_by_name(env, field):
     d = Dev(env.adm)
     row = dict(d.row("set", "employees", env.emp_uid, "position", "clerk", "x"), field=field)
@@ -430,11 +435,10 @@ def _emp_edit(env, field, new, old=None):
 
 
 @pytest.mark.parametrize("field,old,new,reason", [
-    ("daily_hours", Decimal("8.00"), Decimal("0"), "employee_hours_or_salary_invalid"),
-    ("daily_hours", Decimal("8.00"), Decimal("25"), "employee_hours_or_salary_invalid"),
+    # Q4: daily_hours and position edits are main-only now, so their screen validation is no
+    # longer reachable through a device push (the session is returned with not_editable first).
     ("full_name", "Ann", "   ", "employee_text_invalid"),
     ("full_name", "Ann", " Ann", "employee_text_invalid"),
-    ("position", "clerk", "", "employee_text_invalid"),
     ("nationality", "egyptian", "martian", "employee_nationality_invalid"),
     ("nationality", "egyptian", "foreign", "employee_passport_required"),
     ("hire_date", date(2024, 1, 1), date(1800, 1, 1), "employee_hire_date_invalid"),
@@ -454,11 +458,11 @@ def test_employee_edits_get_the_screens_validation(env, field, old, new, reason)
 
 def test_employee_edit_leaves_the_same_history_as_the_screen(env):
     from app.models import AuditLog, EmployeeChange
-    assert _emp_edit(env, "position", "senior", "clerk").json()["outcome"] == "applied"
+    assert _emp_edit(env, "full_name", "Anna", "Ann").json()["outcome"] == "applied"
     with env.factory() as db:
         emp = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
         ch = db.scalars(select(EmployeeChange).where(EmployeeChange.employee_id == emp.id)).all()
-        assert [(c.field_name, c.old_value, c.new_value) for c in ch] == [("position", "clerk", "senior")]
+        assert [(c.field_name, c.old_value, c.new_value) for c in ch] == [("full_name", "Ann", "Anna")]
         assert "env.adm" not in ch[0].reason and env.adm in ch[0].reason and ch[0].effective_date is not None
         assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.entity_id == str(emp.id),
                                                                AuditLog.action == "employee_updated")) == 1
@@ -470,12 +474,23 @@ def test_department_names_must_be_clean_and_unique(env):
     with env.factory() as db:
         db.add(Department(name=other))
         db.commit()
-    for name, code in (("  ", 422), (" x", 422), (other, 409)):    # a duplicate is stopped by the database unique rule
+    for name in ("  ", " x"):
         r = push(env, env.adm, [d.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, name)])
-        assert r.status_code == code, name
-        if code == 422:
-            assert r.json()["reason"] == "department_name_invalid"
+        assert r.status_code == 422 and r.json()["reason"] == "department_name_invalid", name
         d = Dev(env.adm)   # nothing applied, so the counter chain starts again
+    # a duplicate name collides with the database unique rule: a recorded unique_collision conflict
+    # (imported unstamped), not a 409 - and the device's chain continues on the next session
+    hit = d.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, other)
+    r = push(env, env.adm, [hit])
+    assert r.status_code == 200 and r.json()["outcome"] == "applied" and r.json()["conflicts"] == 1, r.text
+    with env.factory() as db:
+        c = db.scalars(select(SyncConflict).where(SyncConflict.device_id == env.adm)).one()
+        assert c.reason == "unique_collision" and c.field == "name" and c.uid == env.dept_uid
+        assert db.scalars(select(Department.name).where(
+            Department.sync_uid == env.dept_uid)).one() == "dept-" + env.tag
+    nxt = d.row("set", "departments", env.dept_uid, "name", "dept-" + env.tag, "renamed-" + env.tag)
+    r = push(env, env.adm, [nxt])
+    assert r.json()["outcome"] == "applied" and r.json()["conflicts"] == 0, r.text
 
 
 @pytest.mark.parametrize("change,reason", [
@@ -568,6 +583,7 @@ def live():
     yield live
     with SessionLocal() as db:
         db.query(EmployeeChange).filter(EmployeeChange.employee_id == live.emp_id).delete()   # audit rows are immutable and stay
+        db.query(SyncConflict).filter(SyncConflict.device_id.in_((live.adm1, live.adm2))).delete()   # committed by these tests
         db.query(Employee).filter(Employee.id == live.emp_id).delete()
         db.query(Department).filter(Department.id == live.dept_id).delete()
         for dev in (live.adm1, live.adm2):
@@ -610,7 +626,7 @@ def test_two_devices_pushing_at_once_are_serialised_so_the_second_sees_the_first
     out, gate = {}, threading.Barrier(2)
 
     def go(dev, value):
-        row = Dev(dev).row("set", "employees", live.emp_uid, "position", "clerk", value, epoch=None)
+        row = Dev(dev).row("set", "employees", live.emp_uid, "full_name", "Live " + live.tag, value, epoch=None)
         gate.wait()
         out[dev] = _live_push(live, dev, [row], epoch)
 
@@ -621,7 +637,7 @@ def test_two_devices_pushing_at_once_are_serialised_so_the_second_sees_the_first
     assert sorted(v.json()["conflicts"] for v in out.values()) == [0, 1]          # the second one saw the first one's change
     winner = [k for k, v in out.items() if v.json()["conflicts"] == 0][0]
     with SessionLocal() as db:
-        assert db.scalars(select(Employee.position).where(Employee.sync_uid == live.emp_uid)).one() == \
+        assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == live.emp_uid)).one() == \
             ("A" if winner == live.adm1 else "B")
 
 
@@ -634,7 +650,7 @@ def test_a_revoke_during_a_push_waits_for_it_and_blocks_the_next_one(live, monke
     _slow_context(monkeypatch, 0.8)
     epoch = _read_epoch()
     d = Dev(live.adm1)
-    first = d.row("set", "employees", live.emp_uid, "position", "clerk", "first", epoch=None)
+    first = d.row("set", "employees", live.emp_uid, "full_name", "Live " + live.tag, "first", epoch=None)
     res, times = {}, {}
 
     def do_push():
@@ -654,7 +670,7 @@ def test_a_revoke_during_a_push_waits_for_it_and_blocks_the_next_one(live, monke
     assert res["push"].status_code == 200 and res["push"].json()["outcome"] == "applied", res["push"].text
     assert times["revoke"] >= times["push"] - 0.05          # the revoke had to wait for the push to commit
     monkeypatch.undo()
-    nxt = _live_push(live, live.adm1, [d.row("set", "employees", live.emp_uid, "position", "first", "second")], epoch)
+    nxt = _live_push(live, live.adm1, [d.row("set", "employees", live.emp_uid, "full_name", "first", "second")], epoch)
     assert nxt.status_code == 401
 
 
@@ -673,7 +689,7 @@ def test_employee_in_an_inactive_department_cannot_be_edited_from_a_device(env):
     with env.factory() as db:
         db.scalars(select(Department).where(Department.sync_uid == env.dept_uid)).one().active = False
         db.commit()
-    r = _emp_edit(env, "position", "senior", "clerk")
+    r = _emp_edit(env, "full_name", "Anna", "Ann")
     assert r.status_code == 422 and r.json()["reason"] == "employee_department_unavailable"
 
 
@@ -687,7 +703,7 @@ def test_a_device_revoked_after_auth_but_before_the_row_lock_is_refused(live):
     from app.sync_device_auth import revoke_with_credential
     epoch = _read_epoch()
     d = Dev(live.adm1)
-    row = d.row("set", "employees", live.emp_uid, "position", "clerk", "gap-" + live.tag, epoch=None)
+    row = d.row("set", "employees", live.emp_uid, "full_name", "Live " + live.tag, "gap-" + live.tag, epoch=None)
     res = {}
     blocker = SessionLocal()
     blocker.execute(text("SELECT pg_advisory_xact_lock(hashtext('sync:push'))"))
@@ -703,7 +719,7 @@ def test_a_device_revoked_after_auth_but_before_the_row_lock_is_refused(live):
     t.join()
     assert res["r"].status_code == 401, res["r"].text
     with SessionLocal() as db:
-        assert db.scalars(select(Employee.position).where(Employee.sync_uid == live.emp_uid)).one() != "gap-" + live.tag
+        assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == live.emp_uid)).one() != "gap-" + live.tag
 
 
 def test_the_body_cap_is_literally_five_mebibytes(env):
@@ -900,6 +916,76 @@ def test_completion_refused_when_the_employee_is_no_longer_incomplete(env):
 
 def test_dashboard_former_employee_counts_exclude_incomplete():
     import pathlib
-    src = pathlib.Path("app/main.py").read_text()
+    src = pathlib.Path("app/main.py").read_text(encoding="utf-8")
     assert src.count('Employee.status.notin_(["active", "incomplete"])') == 2
     assert 'func.count(Employee.id)).where(Employee.status != "active")' not in src
+
+
+def test_position_department_and_hours_edits_are_main_only_q4(env):
+    """Q4 (Mo, 29 Nov 2026, relayed via main): position, department and daily-hours edits are
+    blocked on devices like salary - the session is returned with not_editable, nothing is
+    written, and other employee fields still sync from an administrator device."""
+    devs = ["q4adm%d-%s" % (i, env.tag) for i in range(4)]
+    with env.factory() as db:
+        for dev in devs:
+            db.add(SyncDeviceState(device_id=dev, role="system_admin",
+                                   credential_hash=hash_token("tok-" + dev)))
+        db.commit()
+    random_dept_uid = str(uuid.uuid4())
+    attempts = [("position", "clerk", "boss"),
+                ("department_uid", env.dept_uid, random_dept_uid),
+                ("daily_hours", Decimal("8.00"), Decimal("9.00"))]
+    for dev, (field, old, new) in zip(devs, attempts):
+        r = push(env, dev, [Dev(dev).row("set", "employees", env.emp_uid, field, old, new)])
+        assert r.status_code == 200 and r.json()["outcome"] == "returned", (field, r.text)
+        assert r.json()["reason"] == "not_editable", field
+        # names only, never a value - the random department uid must not be echoed either
+        assert "boss" not in r.text and "9.00" not in r.text and random_dept_uid not in r.text
+    with env.factory() as db:
+        emp = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        assert emp.position == "clerk" and emp.daily_hours == Decimal("8.00")
+        assert emp.department_id == db.scalars(select(Department.id).where(
+            Department.sync_uid == env.dept_uid)).one()
+        assert db.query(SyncChangeLog).filter(
+            SyncChangeLog.origin_device_id.in_(devs)).count() == 0
+    ok = push(env, devs[3], [Dev(devs[3]).row("set", "employees", env.emp_uid,
+                                              "full_name", "Ann", "Anna")])
+    assert ok.json()["outcome"] == "applied"
+
+
+def test_q4_returned_session_for_a_main_only_field_carries_the_message(env):
+    """Q4 wiring: a session returned for a main-only field (position here) carries the operator
+    message in the response; a not_editable return for any OTHER field (a finance device editing
+    a normal field) does not, because the message names the main-only rule specifically."""
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "position", "clerk", "boss")])
+    assert r.json()["outcome"] == "returned" and r.json()["reason"] == "not_editable", r.text
+    assert r.json()["message"] == "الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط"
+    f = Dev(env.fin)
+    r2 = push(env, env.fin, [f.row("set", "employees", env.emp_uid, "full_name", "Ann", "Zed")])
+    assert r2.json()["outcome"] == "returned" and r2.json()["reason"] == "not_editable", r2.text
+    assert "message" not in r2.json()
+
+
+def test_employee_hours_or_salary_invalid_end_to_end(env):
+    """Q4 gap: employee_hours_or_salary_invalid had no end-to-end test. Main holds an employee
+    whose daily_hours is outside (0, 24] (legacy or hand-edited data); a device session TOUCHING
+    that employee is refused with that reason and applies nothing, and the device chains on the
+    last accepted row for its next session about another record."""
+    with env.factory() as db:
+        emp = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        emp.daily_hours = Decimal("25")
+        db.commit()
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Zed")])
+    assert r.status_code == 422 and r.json()["reason"] == "employee_hours_or_salary_invalid", r.text
+    with env.factory() as db:
+        assert db.scalars(select(Employee.full_name).where(
+            Employee.sync_uid == env.emp_uid)).one() == "Ann"
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.adm) == 0
+    # the device discards the refused row and chains on the last accepted row: a session about a
+    # healthy record still applies
+    d2 = Dev(env.adm)
+    ok = push(env, env.adm, [d2.row("set", "departments", env.dept_uid, "name",
+                                    "dept-" + env.tag, "renamed-" + env.tag)])
+    assert ok.json()["outcome"] == "applied", ok.text

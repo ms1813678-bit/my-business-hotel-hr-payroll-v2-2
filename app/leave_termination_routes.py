@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
+from app.open_month import today_cairo
 from app.dependencies import require_system_admin
 from app.leave_termination_evidence import read_termination_evidence, service_days_since_hire
 from app.models import AdminAccount, Employee, LeaveMonthEarning, LeaveOpeningSelection
@@ -80,7 +81,7 @@ def termination_router(templates):
                     evidence = read_termination_evidence(db, selection_id=selection_id,
                         department_id=employee.department_id, end_work_date=end,
                         current_insurance_years=insurance, age_evaluation_dates=age_dates,
-                        release_evaluated_on=date.today(),
+                        release_evaluated_on=today_cairo(),
                         **identity(request, admin))
                 except ValueError:
                     return render(request, admin.username, selection_id=selection_id,

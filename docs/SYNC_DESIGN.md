@@ -106,6 +106,7 @@ Open items (not decided, not built):
 - Seeded uids (`app/sync_uid_seed.py`): only reference rows made by migrations (leave types, key = code) get a uid derived from a fixed namespace and the natural key. Departments (user-entered, so two installs could collide silently) and branches (no uid yet) have derivation helpers marked as proposals; they are refused unless the caller passes `proposal=True`. Applying any seeded uid to existing rows needs a migration that does not exist yet.
 - A delete of a record that is already deleted (on main, or earlier in the same session) is a no-op listed in `SessionPlan.already_deleted`, not a conflict. Technical proposal; no business rule behind it.
 - Rows in a session are sorted by counter before checking; an identical repeat is kept once, the same counter with other content is an integrity failure.
+- Refusal and the chain: a refused session's rows never enter main's change log, so they must not anchor the device's next chain. The device discards a refused row (Mo's Q2: refused device edits are discarded) and builds its next session on the last row main accepted; a chain built on a refused row is refused again (`session_not_acceptable`).
 - `app/sync_apply_ops.py` fixes the shape of the ops list and of the returned-session record, and `is_expired` takes the number of days as a required argument; the 30-day figure above stays a proposal.
 - The next part (the executor) must record consumed conflict and already-deleted rows in the main's change log, so the device's counter chain continues without a gap.
 
@@ -159,7 +160,7 @@ Writer defaults, not Mo decisions. JSON only, no screen. Main device only, and o
 - Restore epoch (v2): the pull takes `device_epoch`, the epoch the device last saw. The pairing answer and every pull answer carry `main_epoch`. A different epoch gets 409 `epoch_mismatch`, so after a restore every older device is refused until an administrator decides what happens to it (rule 9, still open). Writer default.
 - Numbering (v2): the numbering lock is taken before the unnumbered rows are read, so two first pulls at once cannot collide. A test with two real sessions covers it.
 - `last_main_seq_acked` (v2, was `last_main_seq_sent`, same database column): the highest `main_seq` the device has asked for as `since`, which means it applied everything up to it. It is an acknowledgement, not what was sent.
-- **Fields that do not sync for now (v2): `employees.national_id` and `employees.fingerprint_id`.** Until v2 they were kept out only by a "_id" suffix rule, which also made a main-side save of an employee with a national id fail while sync was on. They are now named in `sync_uid.NOT_SYNCED`: not journaled, not sent, refused on push. The matrix in `sync_visibility` still lists `national_id` as readable for finance; whether they should sync is open for Mo (not asked yet). References travel only as `<x>_uid`, and only for real reference columns.
+- **National id and fingerprint number sync to ALL devices (Q3, Mo, 29 Nov 2026).** Until v2 they were kept out only by a "_id" suffix rule, then named in `sync_uid.NOT_SYNCED` as a writer default. Mo decided they sync to every role, the assistant included: journaled, sent on pull, accepted on push. His choice went against the written recommendation to keep them main-only. References travel only as `<x>_uid`, and only for real reference columns.
 - Limits: create and delete markers and the derived branch name are not sent yet. The push (device to main) side is stage 4b.
 
 ## Stage 4b writer defaults (push endpoint)
@@ -180,7 +181,7 @@ Writer defaults, not Mo decisions. JSON only, no screen. Main device only, `SYNC
 - History (v3): an employee field changed from a device writes the same `employee_changes` row as the screen (effective date = the day main applied it, reason names the device; writer default) plus an `employee_updated` audit row. A leave draft created from a device writes the `leave_record_created` audit row (actor `sync:<device id>`).
 - Size (v3): a request over 5 MB is refused with 413 before it is parsed (declared length, and the bytes as they arrive).
 - Resend flow after a returned session (what exists today, v3): the answer is 200 `returned` with a reason and a session digest; nothing is applied and a names-only record is kept. Every later push from that device gets 409 `returned_pending`. **No way to clear or discard a returned session exists yet (no function, no screen), so a returned device stays blocked until one is built.** Proposal for that step: the administrator clears the record (status `cleared` or `discarded`, who and when stamped, as the table already allows), the device removes the offending change from its own journal (a new chain from its last accepted counter) and sends again. Open for Mo: who may clear, and whether a device keeps its pre-return edits.
-- Open for Mo (reviewer note): an administrator device can edit payroll-relevant employee fields (position, department, hours, hire date, probation dates) with the same rights as the screen but without the screen's typed effective date and reason; salary stays refused. Not changed here.
+- Decided (Q4, Mo, 29 Nov 2026): position, department and daily-hours employee edits are blocked on devices like salary; they stay main-device-only. Hire date and probation dates keep screen rights on an administrator device; salary stays refused.
 - Limits: the "main changed this record since your last pull" check (`main_touched`) only matters for deletes, which are refused for now, so it is built and not yet exercised. Conflicts are recorded for the administrator; the screen to decide them does not exist yet. A returned session raises no alert yet (no alert channel).
 
 ## Stage 4c: employee create from an assistant device (writer default, migration 0089)
@@ -200,3 +201,41 @@ Source of the rules: Mo's decisions Q1 and Q5 as relayed by the parent agent (27
 - The employee edit screen never sets status, and rehire needs an archived employee, so nothing turns incomplete into active by hand.
 - Visibility (v3, writer default): an incomplete employee is left out of the attendance alias list, attendance import issue pages, the leave, staff action and request pickers and summaries, the reports page filter list, and the assistant (name and code lookup, employee counts). It stays visible in the employee list (status filter) so the administrator can find it. Payroll: `create_payroll_run` selects EmployeeServicePeriod rows and an incomplete employee has none until completion, so payroll cannot include it. Other code that lists every employee (for example attendance_workflow and leave previews) was not changed; those also work from service periods and were not individually proven.
 - Source of rules 7 and 8: this note records them as Mo's answers of 27 Nov; the originals were not seen when 4c was written, the parent agent relayed them as Q1 and Q5. The notebook and Mo's own messages win.
+
+## Stage 4d: a device refused after a restore loses its queued edits (Q2, decided 29 Nov 2026, 12:28:20 AM)
+
+Mo's decision (29 Nov 2026, 12:28:20 AM, Q2): when the restore guard refuses a device (rule 9),
+the edits it carried are discarded. Nothing applies automatically. The administrator sees a list
+of what the device had and can re-enter it by hand if wanted.
+
+Not built: today a refused session is only answered 409 and nothing is recorded or shown to the
+administrator.
+
+Design (writer default until reviewed):
+
+- At refusal time the route writes a names-only record: device id, refusal reason, and per row the
+  entity, uid, field, counter and local time. NEVER a value, old or new (the E5 names-only rule).
+- The refusal happens in two places and the record must cover both: `epoch_mismatch` in
+  sync_push_routes (same epoch number, different text) and the device-ahead refusal in
+  apply_session via restore_guard (the device is ahead of the restored main).
+- The record does NOT reuse SyncReturnedSession as first sketched; that table's contract fights
+  it. Its status check allows only returned/cleared/discarded, session_digest is UNIQUE (a device
+  retrying the same refused session would collide on the second try), row_count must be >= 1, and
+  a 'returned' row makes the executor answer every later push of that device with
+  returned_pending - a refused device would be blocked forever, exactly what the administrator's
+  rule 9 decision is meant to lift. The refused record therefore gets its own tables and its own
+  status that never blocks pushes; align with the kernels agent's design, which adds two new
+  tables via migration 0090 (one row per refused session, one per carried change row).
+- warning_json being names-only covers RETURNED warnings; it says nothing about a refused record,
+  so the names-only rule for the refused record is stated directly in the first bullet, not
+  inherited from that table.
+- A refused session that parses but carries zero rows is still recorded: device id and reason with
+  no per-row entries. The administrator sees that the device was refused, not only what it carried.
+- The device is told the session was refused (today's 409 answer); re-entry happens on main or on
+  the device as new edits, never by replaying the refused session.
+
+## Design choice: unique collisions on push become conflicts, follow-ups are consumed (reviewer 2, 29 Nov 2026, relayed via main - NOT a Mo decision)
+
+- A device value that collides with a UNIQUE field of ANOTHER record (national_id, fingerprint_id, code) no longer rolls the session back. Each op writes inside a SAVEPOINT; a collision (SQLSTATE 23505 only) becomes a recorded `unique_collision` conflict, imported unstamped like a moved row, and the rest of the session applies. Any other database error still refuses the whole session.
+- Forgiving variant for creates: when a create's insert becomes a `unique_collision` conflict, LATER rows for the same new record in the same session are consumed as `unique_collision` conflicts too (the record does not exist for this session), so the chain continues. The operator re-enters the record as a NEW row (new uid) in a later session. Reviewer 2 weighed the strict variant (refuse the follow-ups) as a re-send wedge and chose this one.
+- When the colliding op is a create's INSERT, the record's EARLIER rows of the same session (create marker and the sets accumulated into the pending record) are consumed unstamped as `unique_collision` conflicts too: they wrote nothing, and a stamped set-row for a record main never inserted would stop another device's pull page (reviewer 2 on delta v2).

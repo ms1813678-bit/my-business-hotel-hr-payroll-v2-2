@@ -13,6 +13,7 @@ from app.models import (
     LeaveType, PayrollRun,
 )
 import app.weekly_summary as weekly
+from app.open_month import today_cairo
 
 
 @pytest.fixture()
@@ -22,7 +23,7 @@ def seeded(monkeypatch):
     )
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
-    today = date.today()
+    today = today_cairo()
     with factory.begin() as db:
         department = Department(name="الاستقبال", active=True)
         db.add(department)
@@ -119,7 +120,7 @@ def test_staff_actions_bucketed_by_cairo_calendar_day(seeded):
     from datetime import datetime, time, timezone
     from sqlalchemy import select as _select
     from app.models import StaffAction
-    today = date.today()
+    today = today_cairo()
     with seeded.begin() as db:
         emp = db.scalars(_select(Employee)).first()
         # 22:30 UTC on (today-7) = 00:30 Cairo on (today-6): inside the window

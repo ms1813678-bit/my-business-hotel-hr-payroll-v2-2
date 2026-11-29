@@ -66,6 +66,11 @@ Remaining acceptance items are deliberately external to this code-only CI result
 - The approved program report remains the primary source for clock-in/out. Fingerprint punches fill a missing endpoint; when both sources disagree, both are retained and the day is marked `needs_review`.
 - Fingerprint timestamps are never rewritten. For an overnight shift, the work date is the date on which the shift started, not necessarily the calendar date of every punch.
 - Non-Security shift proposals use the first clock-in and the configured department patterns through `match_shift_by_clock`. An unmatched or ambiguous result remains in review.
+- Partial-day alerts (owner decision, 29 Nov 2026 at 9:12:43, answer "3"): a day gets the review alert `odd_fingerprint_punch_count` when it has three or more different punch times in an odd number (an exact duplicate punch is not counted; it has its own alert), and `short_day_over_two_hours` when the worked time is shorter than the scheduled shift by more than 120 minutes (exactly 120 is not alerted). Alerts only: first and last punch are still used, no worked time changes, and HR still approves every day. A lone punch keeps its own existing alert `only_one_fingerprint_event`.
 - Security never uses generic clock-in inference: the approved `SecurityShiftAssignment` for that employee and work date is authoritative. A missing or mismatched roster assignment remains in review.
 - Daily reconciliation proposals are saved as `ready_for_review` or `needs_review`; they are not approved records and cannot yet be used for payroll.
 - Individual import issues are retained in `AttendanceImportIssue`, rather than only incrementing a counter.
+
+### Blank days in the attendance review (owner decision)
+
+On 29 Nov 2026 at 9:11:44 the owner (Mo) answered "1" to the blank-day question, which means: adopt the fix. A day with no punches no longer gets an empty "needs review" row when the next day has valid punches that are matched to that day's own shift. Example: punches on 3 and 5 November and a day off on the 4th give two rows (3 and 5), not three. A stray punch outside the matched shift's evidence window (shift start minus 120 minutes to shift end plus 120 minutes) stays visible as a review row. Nothing is hidden and nothing is invented: a day with no shift and no evidence still creates no row.

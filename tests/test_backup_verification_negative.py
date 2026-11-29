@@ -46,7 +46,11 @@ def _build(path: Path, *, manifest_patch=None, dump=DUMP, extra=None, drop=()):
         if "manifest.json" not in drop:
             zf.writestr("manifest.json", json.dumps(manifest))
         for info, data in (extra or []):
-            zf.writestr(info, data)
+            # Windows zipfile turns "\\" into "/" when it builds the entry; set the name afterwards
+            # so a backslash entry reaches the verifier on every platform.
+            entry = zipfile.ZipInfo("placeholder")
+            entry.filename = info
+            zf.writestr(entry, data)
     return path
 
 

@@ -186,9 +186,9 @@ def test_reconcile_missing_and_single_punch_never_invent_the_other_end():
     assert both['selected_clock_in'] == at(7) and both['selected_clock_out'] == at(15) and both['worked_minutes'] == 480
 
 
-def test_reconcile_three_punches_takes_first_and_last_and_flags_nothing():
+def test_reconcile_three_punches_takes_first_and_last_and_flags_only_the_odd_count():
     r = rec(RECEPTION[0], punches=[at(7), at(11), at(15)])
-    assert r['selected_clock_in'] == at(7) and r['selected_clock_out'] == at(15) and r['issues'] == []
+    assert r['selected_clock_in'] == at(7) and r['selected_clock_out'] == at(15) and r['issues'] == ['odd_fingerprint_punch_count']
 
 
 def test_two_identical_punches_flag_duplicate_and_still_select_both_ends():

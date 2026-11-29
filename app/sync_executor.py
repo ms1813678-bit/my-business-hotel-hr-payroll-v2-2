@@ -12,7 +12,12 @@ Order inside the transaction (plan v3, sections C/L as amended):
   2. restore_guard (rule 9) before any row is looked at;
   3. a pending returned session blocks THIS device only (RET1);
   4. plan_session (pure) -> RETURNED: record names-only warning, stop;
-  5. plan_to_ops; apply ops sorted by (ENTITY_RANK, entity, uid, origin_counter) (L7);
+  5. plan_to_ops; apply ops sorted by (ENTITY_RANK, entity, uid, origin_counter) (L7).
+     The writer re-verifies each op's plan-time base in its UPDATE (A5); a base that moved
+     meanwhile becomes a "base_moved" conflict instead of an overwrite. Each op writes inside a
+     SAVEPOINT: a unique collision with another record (national_id, fingerprint_id, code) becomes
+     a recorded "unique_collision" conflict instead of rolling the session back, so the device is
+     never wedged resending a row that can only 409 again;
   6. record conflicts and already-deleted rows so the device counter chain
      continues without a gap (SYNC_DESIGN section 9);
   7. import every consumed row into the main change log with its original counter (import_consumed),
@@ -38,14 +43,23 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.models import SyncConflict, SyncDeviceState, SyncReturnedSession
 from app.sync_apply import READY, RETURNED, plan_session
-from app.sync_apply_ops import plan_to_ops, returned_record
+from app.sync_apply_ops import PLAN_BASES_KEY, BaseMoved, CreateInsertFailed, plan_to_ops, returned_record
 from app.sync_change_log import SyncLogError, import_consumed, stamp_main_seq
 from app.sync_rules import ADMIT, restore_guard
 
 APPLIED, RETURNED_SESSION, REFUSED, BLOCKED = "applied", "returned", "refused", "blocked"
+# SQLSTATE of a unique-constraint violation. Only this one becomes a recorded conflict; every
+# other database rejection (NOT NULL, foreign key, check) still refuses the whole session (rule 6).
+UNIQUE_VIOLATION_SQLSTATE = "23505"
+
+
+def _sqlstate(exc):
+    orig = getattr(exc, "orig", None)
+    return getattr(orig, "sqlstate", None) or getattr(getattr(orig, "diag", None), "sqlstate", None)
 # One fixed order for applying ops: parents before children (departments and leave types, then employees, then
 # leave records), then uid, then counter. Every session uses the same order, so two sessions cannot lock rows
 # crossways (L7). Proposal: a delete of a parent and its child in one session needs the reverse order (open item).
@@ -113,8 +127,47 @@ def apply_session(db, *, device_id, role, rows, applied, main_values, main_delet
         raise SyncLogError("unknown plan status")
     ops = plan_to_ops(plan, device_id=device_id,
                       applied_last_counter=state.last_counter_received, received_at=now)
+    db.info[PLAN_BASES_KEY] = dict(main_values)   # A5: the writer re-verifies these in its UPDATE
+    created_here = {(o.entity, o.uid) for o in ops.ops if o.kind == "create"}
+    late = []   # (op, reason, main_value): ops turned into recorded conflicts after planning
     for op in sorted(ops.ops, key=lambda o: (ENTITY_RANK[o.entity], o.entity, o.uid, o.origin_counter)):  # L7 lock order
-        apply_op(db, op)
+        # Each op writes inside a SAVEPOINT: on PostgreSQL one failed statement aborts the whole
+        # transaction, so without it a single colliding op would take the session down with it.
+        # The savepoint rolls back only this op, its EmployeeChange/AuditLog rows included.
+        try:
+            with db.begin_nested():
+                apply_op(db, op)
+        except CreateInsertFailed as failed:
+            # follow-up rows for a new record whose insert already collided this session:
+            # consumed like the colliding op itself, imported unstamped, chain continues
+            late.append((failed.op, "unique_collision", None))
+        except BaseMoved as moved:
+            # same reason the planner gives when it sees the moved base: the field changed on main
+            # under the device. ck_sync_conflicts_reason allows no other name for it.
+            late.append((moved.op, "same_field_changed", moved.main_value))
+        except IntegrityError as exc:
+            if _sqlstate(exc) != UNIQUE_VIOLATION_SQLSTATE:
+                raise   # a real database fault: the session refuses and the device resends
+            # The device's value collides with a UNIQUE field of ANOTHER record (national_id,
+            # fingerprint_id, code). Record it like a moved base - imported unstamped - so the
+            # device's counter chain continues and the corrected value arrives later as a NEW row.
+            # main_value is the plan-time base of the TARGET record, which the failed op never moved.
+            late.append((op, "unique_collision", main_values.get((op.entity, op.uid, op.field))))
+            if (op.entity, op.uid) in created_here:
+                # A failed INSERT: the record's EARLIER rows this session (create marker and the
+                # sets accumulated into the pending record) wrote nothing, and they must not
+                # propagate either - a stamped set-row for a record main never inserted would stop
+                # another device's pull page (record_not_found). Consumed unstamped too (reviewer 2).
+                late.extend((e, "unique_collision", None) for e in ops.ops
+                            if (e.entity, e.uid) == (op.entity, op.uid)
+                            and e.origin_counter < op.origin_counter
+                            and all(e.origin_counter != x.origin_counter for x, _, _ in late))
+    for op, reason, main_value in late:
+        db.add(SyncConflict(
+            device_id=device_id, origin_counter=op.origin_counter, entity=op.entity,
+            uid=op.uid, field=op.field, reason=reason,
+            device_old_value=op.old_value, device_new_value=op.new_value,
+            main_value=main_value, status="pending", received_at=now))
     for c in ops.conflicts:
         db.add(SyncConflict(
             device_id=device_id, origin_counter=c["origin_counter"], entity=c["entity"],
@@ -125,7 +178,11 @@ def apply_session(db, *, device_id, role, rows, applied, main_values, main_delet
     db.flush()
     # Section 9 duty: consumed rows (applied, conflicted, already-deleted) are
     # recorded in the main change log so the device counter chain has no gap.
-    applied_ids = {id(r) for r in plan.apply}
+    # A moved row is consumed exactly like a planner conflict: imported so the device's counter
+    # chain continues without a gap (its next session chains on it), but never main_seq-stamped,
+    # so it does not propagate (reviewer 7 on A5 v1).
+    moved_counters = {op.origin_counter for op, _, _ in late}
+    applied_ids = {id(r) for r in plan.apply if r["origin_counter"] not in moved_counters}
     consumed = list(plan.apply) + [r for r, _ in plan.conflicts] + list(plan.already_deleted)
     stamped = []
     for r in sorted(consumed, key=lambda r: r["origin_counter"]):
@@ -140,4 +197,4 @@ def apply_session(db, *, device_id, role, rows, applied, main_values, main_delet
     state.last_received_at = now
     db.flush()
     return SessionResult(APPLIED, "ok", last_counter=ops.last_counter,
-                         conflicts=len(ops.conflicts), session_digest=ops.session_digest)
+                         conflicts=len(ops.conflicts) + len(late), session_digest=ops.session_digest)

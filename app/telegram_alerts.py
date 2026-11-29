@@ -17,16 +17,16 @@ from __future__ import annotations
 import atexit
 import json
 import os
-import queue
 import secrets
 import threading
-import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from app import alert_delivery
 from app.models import SystemSetting
 
 SETTING_KEY = "telegram_alerts"
@@ -140,7 +140,8 @@ def save_config(
     _save_record(db, record, actor)
 
 
-def _api_call(token: str, method: str, payload: dict) -> dict | None:
+def _api_request(token: str, method: str, payload: dict) -> tuple[dict | None, str]:
+    """One Bot API call. Returns (body or None, OK / RETRY / DROP); RETRY marks a failure that may fix itself."""
     url = f"{_API_BASE}/bot{urllib.parse.quote(token, safe=':')}/{method}"
     request = urllib.request.Request(
         url,
@@ -151,9 +152,26 @@ def _api_call(token: str, method: str, payload: dict) -> dict | None:
     try:
         with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
             body = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return None, alert_delivery.RETRY if (exc.code == 429 or exc.code >= 500) else alert_delivery.DROP
+    except OSError:  # URLError, timeouts, refused connections
+        return None, alert_delivery.RETRY
     except Exception:
-        return None
-    return body if isinstance(body, dict) and body.get("ok") else None
+        return None, alert_delivery.DROP
+    if isinstance(body, dict) and body.get("ok"):
+        return body, alert_delivery.OK
+    code = body.get("error_code") if isinstance(body, dict) else None
+    transient = isinstance(code, int) and (code == 429 or code >= 500)
+    return None, alert_delivery.RETRY if transient else alert_delivery.DROP
+
+
+_last = threading.local()  # outcome class of the latest _api_call on this thread (read by the alert worker)
+
+
+def _api_call(token: str, method: str, payload: dict) -> dict | None:
+    body, status = _api_request(token, method, payload)
+    _last.status = status
+    return body
 
 
 def verify_token(token: str) -> str | None:
@@ -264,6 +282,14 @@ def send_message(token: str, chat_id: str, text: str) -> bool:
     return body is not None
 
 
+def _deliver(item: tuple[str, str, str]) -> str:
+    """Worker side: OK, or RETRY / DROP for a failure (see alert_delivery)."""
+    _last.status = None
+    if send_message(*item):
+        return alert_delivery.OK
+    return _last.status or alert_delivery.DROP
+
+
 def _prepare_login_event(event: str, username: str, *, failed_attempts: int | None,
                          locked_minutes: int | None, app_name: str) -> tuple[str, str, str] | None:
     """Read config and build the text now (fast, local); None when nothing should be sent."""
@@ -308,28 +334,11 @@ def send_login_event(event: str, username: str, *, failed_attempts: int | None =
 # cannot hold the exit for more than _SHUTDOWN_DRAIN_SECONDS.
 _QUEUE_LIMIT = 50
 _SHUTDOWN_DRAIN_SECONDS = 2.0
-_outbox: queue.Queue[tuple[str, str, str]] = queue.Queue(maxsize=_QUEUE_LIMIT)
-_worker_lock = threading.Lock()
-_worker: threading.Thread | None = None
-
-
-def _worker_loop() -> None:
-    while True:
-        token, chat_id, text = _outbox.get()
-        try:
-            send_message(token, chat_id, text)
-        except Exception:  # noqa: BLE001, S112 - alerting must never kill the worker
-            continue
-        finally:
-            _outbox.task_done()
+_outbox = alert_delivery.Outbox("telegram-alerts", _deliver, limit=_QUEUE_LIMIT)
 
 
 def _ensure_worker() -> None:
-    global _worker
-    with _worker_lock:
-        if _worker is None or not _worker.is_alive():
-            _worker = threading.Thread(target=_worker_loop, name="telegram-alerts", daemon=True)
-            _worker.start()
+    _outbox.ensure_worker()
 
 
 def send_login_event_async(event: str, username: str, *, failed_attempts: int | None = None,
@@ -345,7 +354,6 @@ def send_login_event_async(event: str, username: str, *, failed_attempts: int | 
         )
         if prepared is None:
             return False
-        _ensure_worker()
         _outbox.put_nowait(prepared)
         return True
     except Exception:
@@ -353,13 +361,11 @@ def send_login_event_async(event: str, username: str, *, failed_attempts: int | 
 
 
 def wait_for_alerts(timeout: float = 10.0) -> bool:
-    """Block until queued alerts were attempted (tests and clean shutdown); True when drained."""
-    end = time.monotonic() + timeout
-    while _outbox.unfinished_tasks:
-        if time.monotonic() >= end:
-            return False
-        time.sleep(0.01)
-    return True
+    """Block until the first try of every queued alert was made (tests and clean shutdown).
+
+    Retries that are still waiting for their delay are not waited for; see _outbox.pending_retries().
+    """
+    return _outbox.wait_idle(timeout)
 
 
 atexit.register(lambda: wait_for_alerts(_SHUTDOWN_DRAIN_SECONDS))

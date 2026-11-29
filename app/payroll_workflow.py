@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.payment_methods import PAYMENT_METHODS
 from app.models import CAIRO_TZ, utcnow
 from app.models import (
     AdvanceInstallment,
@@ -297,6 +298,41 @@ def review_absence_leave_conflict(db: Session, item: PayrollItem, actor: str) ->
     )
 
 
+def _leaver_ids_in_run(db: Session, run: PayrollRun, employee_ids) -> set[int]:
+    """Employees whose service ends inside the run month and who have no later or open service period (their last month)."""
+    ids = set(employee_ids)
+    if not ids:
+        return set()
+    ended = set(db.scalars(select(EmployeeServicePeriod.employee_id).where(
+        EmployeeServicePeriod.employee_id.in_(ids),
+        EmployeeServicePeriod.end_date >= run.period_start,
+        EmployeeServicePeriod.end_date <= run.period_end,
+    )).all())
+    continuing = set(db.scalars(select(EmployeeServicePeriod.employee_id).where(
+        EmployeeServicePeriod.employee_id.in_(ended or {-1}),
+        or_(EmployeeServicePeriod.end_date.is_(None), EmployeeServicePeriod.end_date > run.period_end),
+    )).all())
+    return ended - continuing
+
+
+def _leaver_later_installments(db: Session, run: PayrollRun, employee_ids, lock: bool = False):
+    """Item 4 (Mo, 29 Nov 12:35:02, quoted reply): at the end of service ALL unpaid installment parts of later months are
+    taken in the last month, outside the 25% cap. Returns (installment, advance) pairs."""
+    leavers = _leaver_ids_in_run(db, run, employee_ids)
+    if not leavers:
+        return []
+    q = (select(AdvanceInstallment, AdvanceRequest)
+         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
+         .where(AdvanceInstallment.payroll_month > run.period_start,
+                AdvanceInstallment.status.in_(("scheduled", "reversed")),
+                AdvanceInstallment.applied_payroll_run_id.is_(None),
+                AdvanceRequest.status == "paid",
+                AdvanceRequest.employee_id.in_(leavers)))
+    if lock:
+        q = q.with_for_update()
+    return list(db.execute(q).all())
+
+
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     overtime_rate = overtime_hourly_rate(
         Decimal(item.salary_basis), Decimal(item.performance_bonus), Decimal(item.daily_hours)
@@ -429,6 +465,10 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
     ).all()
     advances_by_employee: dict[int, Decimal] = {}
     for installment, advance in installments:
+        advances_by_employee[advance.employee_id] = (
+            advances_by_employee.get(advance.employee_id, Decimal("0.00")) + Decimal(installment.amount)
+        )
+    for installment, advance in _leaver_later_installments(db, run, set(periods_by_employee)):
         advances_by_employee[advance.employee_id] = (
             advances_by_employee.get(advance.employee_id, Decimal("0.00")) + Decimal(installment.amount)
         )
@@ -657,6 +697,8 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str) -> int:
     due: dict[int, Decimal] = {}
     for installment, advance in installments:
         due[advance.employee_id] = due.get(advance.employee_id, Decimal("0.00")) + Decimal(installment.amount)
+    for installment, advance in _leaver_later_installments(db, run, set(items)):
+        due[advance.employee_id] = due.get(advance.employee_id, Decimal("0.00")) + Decimal(installment.amount)
     for employee_id, item in items.items():
         if item_has_payment(db, item.id):
             continue
@@ -723,6 +765,14 @@ def _move_left_out_installments(db: Session, run: PayrollRun, target, actor: str
     it and this row is cancelled (one row per advance and month). Every move is audited.
     """
     employee_ids = set(db.scalars(select(PayrollItem.employee_id).where(PayrollItem.payroll_run_id == run.id)).all())
+
+    def _ended_service_ids():
+        # Item 4: an employee whose service has ended never slides: his unpaid parts stay put and stay visible (no month-by-month drift).
+        had = select(EmployeeServicePeriod.employee_id)
+        open_ = select(EmployeeServicePeriod.employee_id).where(
+            or_(EmployeeServicePeriod.end_date.is_(None), EmployeeServicePeriod.end_date > run.period_end))
+        return had.where(EmployeeServicePeriod.employee_id.not_in(open_))
+
     rows = db.scalars(
         select(AdvanceInstallment)
         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
@@ -732,6 +782,7 @@ def _move_left_out_installments(db: Session, run: PayrollRun, target, actor: str
             AdvanceInstallment.applied_payroll_run_id.is_(None),
             AdvanceRequest.status == "paid",
             AdvanceRequest.employee_id.not_in(employee_ids or {-1}),
+            AdvanceRequest.employee_id.not_in(_ended_service_ids()),
         )
         .with_for_update()
     ).all()
@@ -856,6 +907,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
         )
         .with_for_update()
     ).all()
+    run_installments = list(run_installments) + [i for i, _a in _leaver_later_installments(db, run, employee_ids, lock=True)]
 
     # Payroll items are the approved snapshot. A late payment/status change
     # after draft creation must never silently alter the amount consumed at close.
@@ -915,6 +967,8 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
     run.status = "closed"
     run.closed_by = actor
     run.closed_at = now
+    from app.employee_debts import create_debts_for_closed_run
+    create_debts_for_closed_run(db, run, items, _leaver_ids_in_run(db, run, employee_ids), actor)
     _audit(
         db, actor=actor, action="payroll_run_closed", entity_type="payroll_run",
         entity_id=str(run.id), old_value="approved", new_value="closed",
@@ -954,6 +1008,8 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
             raise ValueError(
                 "This month carries deductions into a later month that already exists; it cannot be reopened."
             )
+    from app.employee_debts import drop_debts_for_reopened_run
+    drop_debts_for_reopened_run(db, run.id, actor)
     _reverse_advance_installments_for_run(db, run, actor)
     run.status = "reopened"
     run.overtime_daily_required=True
@@ -1001,7 +1057,7 @@ def add_payroll_payment(
     if run.overtime_daily_required or item.overtime_daily_digest is not None:
         from app.overtime_day_award import verify_frozen_monthly_snapshot
         verify_frozen_monthly_snapshot(db,item)
-    if method not in {"cash", "bank_transfer"}:
+    if method not in PAYMENT_METHODS:
         raise ValueError("Invalid payment method.")
     if amount <= 0:
         raise ValueError("Payment amount must be positive.")

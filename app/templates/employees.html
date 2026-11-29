@@ -52,7 +52,7 @@
         <div class="employee-card-head">
           <div class="employee-avatar">
             {% if e.photo_path %}
-            <img src="/employees/{{ e.id }}/photo" alt="صورة {{ e.full_name }}">
+            <img src="/employees/{{ e.id }}/photo" alt="{% if request.state.language == 'en' %}Photo of{% elif request.state.language == 'zh' %}照片{% else %}صورة{% endif %} {{ e.full_name }}">
             {% else %}
             <span>{{ e.full_name[:1] }}</span>
             {% endif %}
@@ -275,7 +275,7 @@
   <div class="section-heading" style="margin-top:0">
     <div><span class="section-kicker">الهيكل</span><h2>الأقسام والفروع</h2></div>
   </div>
-  <h3>إضافة قسم</h3>
+  <h3>{% if request.state.language == 'en' %}<span data-no-translate>Add department</span>{% elif request.state.language == 'zh' %}<span data-no-translate>添加部门</span>{% else %}إضافة قسم{% endif %}</h3>
   <form method="post" action="/departments" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>اسم القسم<input name="name" required maxlength="100"></label>

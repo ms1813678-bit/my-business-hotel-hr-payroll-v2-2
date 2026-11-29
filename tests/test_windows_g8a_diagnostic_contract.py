@@ -17,7 +17,7 @@ def load():
 def test_fixed_scope_and_unchanged_windows_fixture_workflow():
     module=load()
     assert module.NODE=='tests/test_g8a_monthly_boundary_oracle.py::test_lower_edge_non_predecessor_sections_render'
-    workflow=(ROOT/'.github/workflows/windows-attendance-first-failure.yml').read_text()
+    workflow=(ROOT/'.github/workflows/windows-attendance-first-failure.yml').read_text(encoding="utf-8")
     assert 'timeout-minutes: 12' in workflow and 'runs-on: windows-latest' in workflow
     paths=workflow.split('    paths:',1)[1].split('  workflow_dispatch:',1)[0]
     assert paths.count('      - ')==2
@@ -76,7 +76,7 @@ def test_existing_database_collision_never_runs_or_drops(monkeypatch):
 
 def test_fixed_function_selects_exactly_seven_parameters():
     import ast
-    tree=ast.parse((ROOT/'tests/test_g8a_monthly_boundary_oracle.py').read_text())
+    tree=ast.parse((ROOT/'tests/test_g8a_monthly_boundary_oracle.py').read_text(encoding="utf-8"))
     node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='test_lower_edge_non_predecessor_sections_render')
     decorators=[d for d in node.decorator_list if isinstance(d,ast.Call)]
     assert len(decorators)==1 and ast.literal_eval(decorators[0].args[0])=='options'

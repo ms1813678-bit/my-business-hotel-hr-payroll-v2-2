@@ -22,7 +22,7 @@ def test_hire_after_end_or_unusable_dates_are_none_never_negative():
 
 
 def test_template_shows_incomplete_not_a_number():
-    src = (Path(__file__).resolve().parents[1] / 'app/templates/leave_termination.html').read_text()
+    src = (Path(__file__).resolve().parents[1] / 'app/templates/leave_termination.html').read_text(encoding="utf-8")
     row = next(l for l in src.splitlines() if 'أيام الخدمة منذ التعيين' in l)
     out = Environment().from_string(row).render
     assert INCOMPLETE in out(service_days=None)

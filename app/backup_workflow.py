@@ -23,6 +23,7 @@ from app.backup_crypto import (
     ENCRYPTED_SUFFIX,
     PassphraseRequiredError,
     WrongPassphraseError,
+    WrongPassphraseOrArchiveError,
     decrypt_file,
     encrypt_file,
     encrypted_archive_accepts_key,
@@ -48,6 +49,7 @@ _LEGACY_EVIDENCE_NAME = re.compile(r"[0-9a-f]{64}\.xlsx")
 BACKUP_SETTING_KEY = "backup_root"
 KEY_FILE_NAME = "backup_encryption_key.json"
 PRESERVED_KEY_FILE_PREFIX = "backup_encryption_key.prev-"
+LAST_RESTORE_FAILURE_FILE = "last_restore_failure.json"
 
 
 def _fsync_directory(path: Path) -> None:
@@ -260,26 +262,40 @@ def get_backup_root(db: Session) -> Path | None:
     return Path(setting.value).expanduser()
 
 
+def _drive_of(path: Path) -> str:
+    return path.resolve().drive.casefold()
+
+
+def _nearest_existing(path: Path) -> Path:
+    probe = path
+    while not probe.exists() and probe.parent != probe:
+        probe = probe.parent
+    return probe
+
+
 def validate_backup_root(path_value: str, *, require_external: bool = True) -> Path:
     path = Path(path_value).expanduser()
     if not path.is_absolute():
         raise ValueError("Backup location must be an absolute path on the external drive.")
-    path.mkdir(parents=True, exist_ok=True)
-    if not path.is_dir() or not os.access(path, os.W_OK):
-        raise ValueError("The backup location is not writable.")
 
+    # Every refusal happens BEFORE anything is created: a rejected path must
+    # not leave a new folder behind on the system or application drive.
     if require_external:
         if os.name == "nt":
-            app_drive = Path(PROJECT_ROOT).resolve().drive.casefold()
-            system_drive = Path(os.environ.get("SystemRoot", "C:\\Windows")).drive.casefold()
-            backup_drive = path.resolve().drive.casefold()
+            app_drive = _drive_of(Path(PROJECT_ROOT))
+            system_drive = _drive_of(Path(os.environ.get("SystemRoot", "C:\\Windows")))
+            backup_drive = _drive_of(path)
             if not backup_drive or backup_drive in {app_drive, system_drive}:
                 raise ValueError("Choose a drive different from both the Windows system drive and the application drive.")
         else:
             app_device = os.stat(PROJECT_ROOT).st_dev
-            backup_device = os.stat(path).st_dev
+            backup_device = os.stat(_nearest_existing(path)).st_dev
             if app_device == backup_device:
                 raise ValueError("The backup folder must be on a separate mounted drive.")
+
+    path.mkdir(parents=True, exist_ok=True)
+    if not path.is_dir() or not os.access(path, os.W_OK):
+        raise ValueError("The backup location is not writable.")
     return path.resolve()
 
 
@@ -921,6 +937,44 @@ def _reapply_security_state(db, snapshot: dict, *, actor: str) -> None:
         db.merge(SystemSetting(key=key, value=value, updated_by=actor))
 
 
+def _clear_restore_failure_note(backup_root: Path) -> None:
+    try:
+        (backup_root / LAST_RESTORE_FAILURE_FILE).unlink()
+    except OSError:
+        pass
+
+
+def _write_restore_failure_note(backup_root: Path, pre_restore_path: Path, *, rolled_back: bool) -> None:
+    """Remember where the pre-restore archive is so the failure screen can show it.
+
+    A file next to the backups, not a database row: when the rollback itself
+    fails the database may be half-restored. Best effort, never raises."""
+    try:
+        _atomic_write_json(backup_root / LAST_RESTORE_FAILURE_FILE, {
+            "pre_restore_archive": str(pre_restore_path),
+            "rolled_back": rolled_back,
+            "failed_at": datetime.now(timezone.utc).isoformat(),
+        })
+    except OSError:
+        pass
+
+
+def read_restore_failure_note(backup_root: Path | None) -> dict | None:
+    """The note written by the latest failed restore, or None.
+
+    Only an existing archive inside the backup folder is ever reported."""
+    if backup_root is None:
+        return None
+    try:
+        note = json.loads((backup_root / LAST_RESTORE_FAILURE_FILE).read_text(encoding="utf-8"))
+        archive = Path(note["pre_restore_archive"]).resolve()
+        if not archive.is_file() or not archive.is_relative_to(backup_root.resolve()):
+            return None
+        return {"pre_restore_archive": str(archive), "rolled_back": bool(note.get("rolled_back"))}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def restore_backup(
     archive_path: str | Path,
     expected_sha256: str,
@@ -947,6 +1001,8 @@ def restore_backup(
     if backup_root is None:
         raise ValueError("External backup location is not configured.")
     backup_root = backup_root.resolve()
+    # A note left by an earlier failed restore must never be shown for this one.
+    _clear_restore_failure_note(backup_root)
     with SessionLocal() as db:
         # The pre-restore snapshot is encrypted with THIS install's current
         # data key, which can differ from the selected archive's key (fresh
@@ -990,7 +1046,14 @@ def restore_backup(
                     selected_public_record = record
                     break
             if data_key is None:
-                if db_data_key is not None:
+                if db_data_key is not None and records:
+                    # The typed passphrase opens THIS install's own key (a fresh
+                    # install set its own passphrase) and no key record kept
+                    # beside the backups opens this archive: it is the wrong
+                    # passphrase for this archive. Say so, instead of the
+                    # misleading integrity-check failure.
+                    raise WrongPassphraseOrArchiveError("كلمة سر التشفير غير صحيحة أو ملف النسخة تالف.")
+                elif db_data_key is not None:
                     # As before, let archive verification report the failure.
                     data_key = db_data_key
                 elif not saw_file:
@@ -1063,10 +1126,12 @@ def restore_backup(
                         reason=f"Restore failed and previous database was restored: {restore_error}"[:4000],
                     ))
             except Exception as rollback_error:
+                _write_restore_failure_note(backup_root, pre_restore_path, rolled_back=False)
                 raise RuntimeError(
                     f"Restore failed: {restore_error}. Automatic rollback also failed: "
                     f"{rollback_error}. Preserve pre-restore archive: {pre_restore_path}"
                 ) from rollback_error
+            _write_restore_failure_note(backup_root, pre_restore_path, rolled_back=True)
             raise RuntimeError(
                 f"Restore failed; the previous database was restored from {pre_restore_path}: {restore_error}"
             ) from restore_error

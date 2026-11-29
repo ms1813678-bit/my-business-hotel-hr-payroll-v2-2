@@ -8,8 +8,10 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Department, Employee, EmployeeChange, EmployeeServicePeriod, LeaveRecord, SecurityShiftAssignment, ShiftPattern)
+from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Department, Employee, EmployeeChange, EmployeeServicePeriod, LeaveHoliday, LeaveRecord, SecurityShiftAssignment, ShiftPattern)
 from app.time_semantics import DST_WALL_FALLBACK_ISSUE, local_elapsed_minutes_detail
+
+OFFICIAL_HOLIDAY_NOTE = "attendance_on_official_holiday"
 
 
 def _department_history_by_date(db, employees, period_start: date, period_end: date):
@@ -620,6 +622,16 @@ def prepare_and_persist_monthly_reconciliation(
             proposal.setdefault("issues", []).append(
                 f"attendance_conflicts_with_confirmed_leave:records={leave_ids}"
             )
+
+    # An official holiday HR entered is only a note (owner decision 29 Nov 2026 9:16:54, answer "1"): the row, its status
+    # and the worked time stay as they are, and HR decides.
+    holiday_dates = set(db.scalars(
+        select(LeaveHoliday.holiday_date).where(
+            LeaveHoliday.holiday_date >= period_start, LeaveHoliday.holiday_date <= period_end)
+    ).all())
+    for item in proposals:
+        if item["proposal"]["work_date"] in holiday_dates:
+            item["proposal"].setdefault("issues", []).append(OFFICIAL_HOLIDAY_NOTE)
 
     import_issue_count = program_batch.issue_count + fingerprint_batch.issue_count
     if import_issue_count:

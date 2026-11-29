@@ -50,7 +50,7 @@
         {% if not account.active and account.pending_credential_reset %}
         <span class="badge badge-warning">يحتاج إعادة تعيين كلمة مرور</span>
         {% elif account.active %}
-        <span class="badge badge-success">نشط</span>
+        {% if request.state.language == 'zh' %}<span class="badge badge-success" data-no-translate>活跃</span>{% else %}<span class="badge badge-success">نشط</span>{% endif %}
         {% else %}
         <span class="badge badge-muted">معطّل</span>
         {% endif %}

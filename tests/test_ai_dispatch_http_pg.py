@@ -47,7 +47,12 @@ def test_new_polite_write_phrase_only_proposes_then_requires_explicit_review(pg_
  with factory() as db:assert db.get(LeaveRecord,rid).status=='draft'
  review=client.post('/ai/review',data={'token':token,'csrf_token':csrf_from(response)})
  proof=receipt(review)
- approved=client.post('/ai/approve',data={'token':token,'csrf_token':csrf_from(review),'review_receipt':proof})
+ if lang=='zh':  # owner decision 29 Nov 2026: Chinese commands need an extra explicit confirmation
+  client.post('/ai/approve',data={'token':token,'csrf_token':csrf_from(review),'review_receipt':proof})
+  with factory() as db:assert db.get(LeaveRecord,rid).status=='draft'
+  assert 'name="zh_confirmed"' in review.text
+ extra={'zh_confirmed':'confirmed'} if lang=='zh' else {}
+ approved=client.post('/ai/approve',data={'token':token,'csrf_token':csrf_from(review),'review_receipt':proof,**extra})
  assert approved.status_code==200
  with factory() as db:
   assert db.get(LeaveRecord,rid).status=='confirmed'

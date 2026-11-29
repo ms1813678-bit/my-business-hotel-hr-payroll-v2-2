@@ -430,7 +430,7 @@ _LEGACY_LABELS = {
     "Deducted at": ("وقت الخصم", "扣款时间"),
     "Month": ("الشهر", "月份"),
     "Pay date": ("تاريخ الصرف", "发放日期"),
-    "Run status": ("حالة المسير", "工资单状态"),
+    "Run status": ("حالة المسير", "工资批次状态"),
     "Basic": ("الأساسي", "基本工资"),
     "Base after proration": ("الأساسي بعد التناسب", "按比例折算后基本工资"),
     "Attendance bonus": ("بدل حضور", "出勤津贴"),
@@ -544,6 +544,63 @@ def _pdf_cell(value, *, reshape_arabic: bool = True) -> str:
     return escape(text).replace("\n", "<br/>")
 
 
+_ARABIC_RANGES = (
+    ("\u0600", "\u06ff"),   # Arabic
+    ("\u0750", "\u077f"),   # Arabic Supplement
+    ("\u08a0", "\u08ff"),   # Arabic Extended-A
+    ("\ufb50", "\ufdff"),   # Arabic Presentation Forms-A
+    ("\ufe70", "\ufeff"),   # Arabic Presentation Forms-B (shaped glyphs)
+)
+
+_RTL_PARAGRAPH_CLASS = None
+
+
+def _has_arabic(text: str) -> bool:
+    return any(lo <= char <= hi for char in text for lo, hi in _ARABIC_RANGES)
+
+
+def _rtl_paragraph_class():
+    """Built on first use so importing app.reports does not pull in reportlab."""
+    global _RTL_PARAGRAPH_CLASS
+    if _RTL_PARAGRAPH_CLASS is None:
+        from reportlab.platypus import Paragraph as _Base
+
+        class _RtlParagraph(_Base):
+            """A Paragraph whose wrapped Arabic lines are drawn in reading order.
+
+            Arabic cell text is pre-shaped to visual order before layout (see
+            _pdf_cell), so the paragraph's own greedy fill puts the END of the
+            text on the first line. Reversing the wrapped lines restores the
+            reading order; the words inside each line already read correctly
+            right to left. Single-line cells are untouched.
+            """
+
+            def wrap(self, availWidth, availHeight):  # noqa: N802 - reportlab API
+                width, height = super().wrap(availWidth, availHeight)
+                lines = getattr(self.blPara, "lines", None)
+                if lines and len(lines) > 1:
+                    lines.reverse()
+                return width, height
+
+            def split(self, availWidth, availHeight):  # noqa: N802 - reportlab API
+                # Paragraph.split slices the wrapped lines, which wrap() has
+                # already reversed, so a split paragraph would scramble across
+                # pages. Returning [] moves the whole paragraph to the next page.
+                return []
+
+        _RTL_PARAGRAPH_CLASS = _RtlParagraph
+    return _RTL_PARAGRAPH_CLASS
+
+
+def _cell_paragraph(text: str, style):
+    """PDF cell paragraph: RTL line order for Arabic text, plain otherwise."""
+    from reportlab.platypus import Paragraph
+
+    if _has_arabic(text):
+        return _rtl_paragraph_class()(text, style)
+    return Paragraph(text, style)
+
+
 def build_hr_pdf(
     db: Session,
     start_date: date,
@@ -560,7 +617,7 @@ def build_hr_pdf(
     from reportlab.lib.pagesizes import A3, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+    from reportlab.platypus import LongTable, PageBreak, SimpleDocTemplate, Spacer, TableStyle
 
     arabic_font = _pdf_font_name()
     if language == "zh":
@@ -596,7 +653,7 @@ def build_hr_pdf(
     )
     cell_style = ParagraphStyle(
         "MYReportCell", parent=base_styles["BodyText"], fontName=font_name,
-        fontSize=6, leading=7.2, alignment=TA_RIGHT, wordWrap="CJK",
+        fontSize=6, leading=7.2, alignment=TA_RIGHT, wordWrap=None,  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     )
     header_style = ParagraphStyle(
         "MYReportHeader", parent=cell_style, fontSize=6.5, leading=8,
@@ -616,20 +673,20 @@ def build_hr_pdf(
         intro_period = f"الفترة من {start_date.strftime('%d/%m/%Y')} إلى {end_date.strftime('%d/%m/%Y')}"
         intro_note = "هذا التقرير للعرض والطباعة فقط، ولا يغيّر أي بيانات داخل النظام."
     story = [
-        Paragraph(cell(intro_title), title_style),
-        Paragraph(cell(intro_period), section_style),
-        Paragraph(cell(intro_note), cell_style),
+        _cell_paragraph(cell(intro_title), title_style),
+        _cell_paragraph(cell(intro_period), section_style),
+        _cell_paragraph(cell(intro_note), cell_style),
         Spacer(1, 4 * mm),
     ]
     for sheet_index, sheet in enumerate(workbook.worksheets):
         rows = list(sheet.iter_rows(values_only=True))
         if not rows:
             continue
-        story.append(Paragraph(cell(sheet.title), section_style))
+        story.append(_cell_paragraph(cell(sheet.title), section_style))
         formatted = []
         for row_index, row in enumerate(rows):
             style = header_style if row_index == 0 else cell_style
-            formatted.append([Paragraph(cell(value), style) for value in row])
+            formatted.append([_cell_paragraph(cell(value), style) for value in row])
         col_count = max(1, len(rows[0]))
         available_width = page_size[0] - document.leftMargin - document.rightMargin
         widths = [available_width / col_count] * col_count

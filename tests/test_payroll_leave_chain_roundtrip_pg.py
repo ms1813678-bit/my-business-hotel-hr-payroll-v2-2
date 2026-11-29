@@ -28,7 +28,11 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     scripts = ScriptDirectory.from_config(Config(str(ROOT / 'alembic.ini')))
-    assert scripts.get_heads() == ['0089_sync_incomplete_employees']
+    assert scripts.get_heads() == ['0093_payment_methods_four']
+    assert scripts.get_revision('0093_payment_methods_four').down_revision == '0092_employee_debts'
+    assert scripts.get_revision('0092_employee_debts').down_revision == '0091_advance_cap_exception'
+    assert scripts.get_revision('0091_advance_cap_exception').down_revision == '0090_sync_conflict_unique_reason'
+    assert scripts.get_revision('0090_sync_conflict_unique_reason').down_revision == '0089_sync_incomplete_employees'
     assert scripts.get_revision('0089_sync_incomplete_employees').down_revision == '0088_sync_device_credentials'
     assert scripts.get_revision('0086_sync_executor_state').down_revision == '0085_late_entry_months'
     assert scripts.get_revision('0085_late_entry_months').down_revision == '0084_sync_change_log'
@@ -53,11 +57,11 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
                 assert ('leave_cash_amount' in got) is leave_cash
                 assert ({'carried_in_deduction', 'carried_out_amount'} <= got) is carry
                 assert bool(table(c)) is corr
-        step('upgrade', 'head', '0089_sync_incomplete_employees', True, True, True)
+        step('upgrade', 'head', '0093_payment_methods_four', True, True, True)
         step('downgrade', chain[1], chain[1], True, True, False)
         step('downgrade', chain[2], chain[2], True, False, False)
         step('downgrade', chain[3], chain[3], False, False, False)
-        step('upgrade', 'head', '0089_sync_incomplete_employees', True, True, True)
+        step('upgrade', 'head', '0093_payment_methods_four', True, True, True)
         eng.dispose()
     finally:
         with admin.connect() as c:

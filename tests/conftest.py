@@ -16,7 +16,10 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
+from tests import utf8_read_guard
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+utf8_read_guard.install()
 
 
 def _alembic_head() -> str:

@@ -11,6 +11,20 @@ from app.models import utcnow, AdvanceInstallment, AdvanceRequest, AuditLog, Emp
 
 RESERVING_STATUSES = ("pending", "approved", "paid")
 ADVANCE_CAP_RATE = Decimal("0.25")
+# Mo (29 Nov 2026, 12:42:42 AM): the cap exception is for the HR manager (system_admin) and the finance manager only.
+CAP_EXCEPTION_ROLES = ("system_admin", "finance")
+# Mo (29 Nov 2026 1:22:48 AM, "توصيتك", reply to the question whether the exception has an upper limit): the exception HAS an upper limit.
+# The number is Mo's decision: Mo, 29 Nov 2026 1:57:32 AM, text "جوبتك 50%" (exact spelling), a native reply to the assistant's 1:27:49 AM mockup message that said the 50% was provisional (Mo wrote only the 50%; "of basic, twice the 25% cap" is the assistant's reading, as the cap is on basic per Mo 12:41:54 AM). The month's total of regular advances, exception included, may not
+# exceed 50% of the same basis the 25% cap uses (twice the cap).
+CAP_EXCEPTION_MAX_RATE = Decimal("0.50")
+# Screen choice (Mo, 29 Nov 2026 1:58:45 AM, text "1", a native reply to the assistant's 1:27:49 AM mockup image, answering the 1:27:51 AM question
+# "1 = تظهر دايمًا لمدير الموارد ومدير المالية، زي الصورة (توصيتي، الأبسط) / 2 = تظهر بس لما المبلغ يعدّي 25%"; relayed by Main, the reply link
+# matches the same message as his 50% reply): the exception tick-box is ALWAYS visible to the HR manager and the finance manager, as in the mockup
+# (mockup-advances-cap-exception.png). The template is NOT changed yet: it is built when Main says start.
+
+
+class CapExceptionError(ValueError):
+    """The cap exception was asked for by a role that may not, without a reason, or where it makes no sense."""
 
 
 def payroll_month_for_advance(request_date: date) -> date:
@@ -66,6 +80,32 @@ def _audit(db: Session, *, actor: str, action: str, request: AdvanceRequest, old
     ))
 
 
+def _recheck_cap_exception(db: Session, request: AdvanceRequest, month: date, actor: str, message: str) -> None:
+    """A flagged request is re-checked against the exception limit in the month it will really be deducted (approve and paid steps).
+
+    The month's other reserved regular advances plus this one may not pass the exception limit. cap_exception_over is recomputed;
+    when the request now fits under the plain cap the flag is cleared (audited), because the stored check requires over > 0."""
+    basis = advance_cap_basis(db, request.employee_id, month, Decimal(request.salary_basis))
+    cap = (basis * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
+    limit = (basis * CAP_EXCEPTION_MAX_RATE).quantize(Decimal("0.01"))
+    others = reserved_amount(db, request.employee_id, month, exclude_id=request.id)
+    amount = Decimal(request.amount)
+    if others + amount > limit:
+        raise ValueError(message)
+    over = min(amount, others + amount - cap).quantize(Decimal("0.01"))
+    if over <= 0:
+        request.cap_exception = False
+        request.cap_exception_over = None
+        _audit(db, actor=actor, action="advance_cap_exception_cleared", request=request,
+               old=str(request.cap_exception_reason or ""), new="fits under the cap",
+               reason="The request fits under the plain cap in the deduction month; the exception flag was cleared.")
+    elif over != Decimal(request.cap_exception_over or 0):
+        _audit(db, actor=actor, action="advance_cap_exception_over_changed", request=request,
+               old=str(request.cap_exception_over), new=str(over),
+               reason="The part above the cap was recomputed for the deduction month.")
+        request.cap_exception_over = over
+
+
 def create_advance(
     db: Session,
     *,
@@ -76,7 +116,22 @@ def create_advance(
     advance_type: str,
     actor: str,
     submission_key: str | None = None,
+    cap_exception: bool = False,
+    cap_exception_reason: str | None = None,
+    actor_role: str | None = None,
 ) -> AdvanceRequest:
+    """cap_exception (upper limit 50% of the cap basis: Mo's decision, see CAP_EXCEPTION_MAX_RATE; WRITER DEFAULTS, questions open for Mo: covers this one advance, no second approver).
+    It needs a written reason and an actor_role of system_admin or finance; the part above the cap is stored for reports."""
+    reason_for_exception = (cap_exception_reason or "").strip()
+    if cap_exception:
+        if actor_role not in CAP_EXCEPTION_ROLES:
+            raise CapExceptionError("Only the HR manager and the finance manager may approve a cap exception.")
+        if advance_type != "regular":
+            raise CapExceptionError("A cap exception applies to a regular advance only.")
+        if len(reason_for_exception) < 3:
+            raise CapExceptionError("A written reason is required for a cap exception.")
+    elif reason_for_exception:
+        raise CapExceptionError("A cap exception reason was given without asking for the exception.")
     if request_date.day < 15 or request_date.day > 22:
         raise ValueError("Advance requests are allowed only from day 15 through day 22.")
     today = today_cairo()
@@ -123,13 +178,22 @@ def create_advance(
         raise ValueError("The employee must have a positive basic salary.")
 
     payroll_month = payroll_month_for_advance(request_date)
+    exception_over = None
     if advance_type == "regular":
         cap = (advance_cap_basis(db, employee_id, payroll_month, salary) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
         already_reserved = reserved_amount(db, employee_id, payroll_month)
         if already_reserved + amount > cap:
-            raise ValueError(
-                f"Monthly advance limit is {cap}; already reserved: {already_reserved}."
-            )
+            if not cap_exception:
+                raise ValueError(
+                    f"Monthly advance limit is {cap}; already reserved: {already_reserved}."
+                )
+            # Only this request's own share above the cap (an earlier exception already used up part of the room).
+            exception_over = min(amount, already_reserved + amount - cap).quantize(Decimal("0.01"))
+            limit = (advance_cap_basis(db, employee_id, payroll_month, salary) * CAP_EXCEPTION_MAX_RATE).quantize(Decimal("0.01"))
+            if already_reserved + amount > limit:
+                raise CapExceptionError(
+                    f"A cap exception cannot take the month's advances above {limit}; already reserved: {already_reserved}."
+                )
 
     request = AdvanceRequest(
         employee_id=employee_id,
@@ -142,6 +206,13 @@ def create_advance(
         status="pending",
         created_by=actor,
     )
+    if exception_over is not None:
+        # The flag is stored only when the request really goes over the cap; a request that fits is an ordinary one.
+        request.cap_exception = True
+        request.cap_exception_reason = reason_for_exception
+        request.cap_exception_by = actor
+        request.cap_exception_at = utcnow()
+        request.cap_exception_over = exception_over
     db.add(request)
     db.flush()
     _audit(
@@ -149,6 +220,17 @@ def create_advance(
         old="", new=f"{amount}|{payroll_month.isoformat()}",
         reason=reason.strip(),
     )
+    if cap_exception and exception_over is None:
+        _audit(
+            db, actor=actor, action="advance_cap_exception_not_needed", request=request,
+            old="", new=str(amount), reason=reason_for_exception,
+        )
+    if exception_over is not None:
+        _audit(
+            db, actor=actor, action="advance_cap_exception", request=request,
+            old="", new=f"{amount}|over={exception_over}",
+            reason=reason_for_exception,
+        )
     if submission_key is not None:
         db.add(AuditLog(
             actor=actor,
@@ -216,7 +298,9 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
     )
     if employee is None or employee.status != "active":
         raise ValueError("The employee is not active.")
-    if request.advance_type == "regular":
+    if request.advance_type == "regular" and request.cap_exception:
+        _recheck_cap_exception(db, request, request.payroll_month, actor, "The monthly advance limit would be exceeded.")
+    elif request.advance_type == "regular":
         cap = (advance_cap_basis(db, request.employee_id, request.payroll_month, Decimal(request.salary_basis)) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
         already_reserved = reserved_amount(
             db, request.employee_id, request.payroll_month, exclude_id=request.id
@@ -319,7 +403,9 @@ def mark_advance_paid(
             break
         moved_past_drafted.append(first_month)
         first_month = next_month(first_month)
-    if first_month != request.payroll_month and request.advance_type == "regular":
+    if first_month != request.payroll_month and request.advance_type == "regular" and request.cap_exception:
+        _recheck_cap_exception(db, request, first_month, actor, "The monthly advance limit would be exceeded in the deduction month.")
+    elif first_month != request.payroll_month and request.advance_type == "regular":
         cap = (advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
         if reserved_amount(db, request.employee_id, first_month, exclude_id=request.id) + Decimal(request.amount) > cap:
             raise ValueError("The monthly advance limit would be exceeded in the deduction month.")

@@ -14,7 +14,7 @@ Why parked: this needs a stored rounded-amount and remainder field (a migration)
 
 Status: not done, on purpose. No regeneration now.
 
-Context: `verification/desktop_native_prep/stage-source-manifest.json` already had 77 of 285 entries whose hashes differ from the files at the base commit, and the desktop-native-prep stage fixture was failing its own hash check before the housekeeping bundle. The workflow only runs when files under `verification/desktop_native_prep/` change, so pushes elsewhere never exercise it.
+Context: `verification/desktop_native_prep/stage-source-manifest.json` had 77 of 285 entries whose hashes differ from the files at an older base commit. Recomputed on 29 November 2026 at 8d9c366 (sha256 of all 285 listed paths against the working tree): 109 of 285 differ, none missing. The count moves as files change, and the desktop-native-prep stage fixture was failing its own hash check before the housekeeping bundle. The workflow only runs when files under `verification/desktop_native_prep/` change, so pushes elsewhere never exercise it.
 
 Next step: regenerate the manifest as its own reviewed change, immediately before any desktop-native-prep work starts.
 
@@ -28,7 +28,7 @@ The roster coverage check used a different department rule from the attendance h
 
 ## What setup seeds (decision by Mo, 27 Nov 17:35)
 
-Setup pre-creates only structure rows: 8 departments (Reception, Security, Housekeeping, Maintenance, Administration, HR, Finance, Purchasing) and the approved shift patterns for Administration, Reception, Security, Housekeeping and Maintenance. It creates no employees, no balances and no sample records. The administrator account is created from the password typed at setup. `tests/test_fresh_install_has_no_business_rows_pg.py` guards the schema step.
+Setup pre-creates only structure rows: 8 departments (Reception, Security, Housekeeping, Maintenance, Administration, HR, Finance, Purchasing) and the approved shift patterns for Administration, Reception, Security, Housekeeping and Maintenance. It creates no employees, no balances and no sample records. The administrator account is created from the password typed at setup. `tests/test_fresh_install_has_no_business_rows_pg.py` guards only the schema step (scripts.initialize_database), which leaves three system tables non-empty. The departments and shift patterns are added afterwards by scripts.seed_departments and scripts.seed_shifts, run from scripts/windows/setup.ps1 (lines 105 to 108).
 
 ## Four unused local variables left on purpose (triage one by one)
 
