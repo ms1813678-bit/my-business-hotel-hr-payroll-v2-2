@@ -6160,3 +6160,23 @@ for _k, _v in _FORMS_EN.items():
     EN.setdefault(_k, _v)
 for _k, _v in _FORMS_ZH.items():
     ZH.setdefault(_k, _v)
+
+# Item 8ج: work-start receipt download from the employee screen.
+_RECEIPT_DL_EN = {
+    "إيصال استلام عمل (Word)": "Work-start receipt (Word)",
+    "سجّل الرقم القومي أولًا لإصدار إيصال استلام العمل.": "Record the national ID first to issue the work-start receipt.",
+    "لا يمكن إصدار إيصال استلام العمل قبل تسجيل الرقم القومي للموظف.": "The work-start receipt cannot be issued before the employee's national ID is recorded.",
+    "قالب إيصال استلام العمل لم يُضف بعد.": "The work-start receipt template has not been added yet.",
+    "تنزيل إيصال استلام عمل": "Work-start receipt downloaded",
+}
+_RECEIPT_DL_ZH = {
+    "إيصال استلام عمل (Word)": "到岗确认表 (Word)",
+    "سجّل الرقم القومي أولًا لإصدار إيصال استلام العمل.": "请先登记身份证号，再开具到岗确认表。",
+    "لا يمكن إصدار إيصال استلام العمل قبل تسجيل الرقم القومي للموظف.": "无法在登记员工身份证号之前开具到岗确认表。",
+    "قالب إيصال استلام العمل لم يُضف بعد.": "尚未添加到岗确认表模板。",
+    "تنزيل إيصال استلام عمل": "下载到岗确认表",
+}
+for _k, _v in _RECEIPT_DL_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _RECEIPT_DL_ZH.items():
+    ZH.setdefault(_k, _v)
