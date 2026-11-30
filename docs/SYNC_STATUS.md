@@ -37,3 +37,12 @@ Read next to docs/SYNC_DESIGN.md. Written against base 89058d5 plus the device-l
 
 ## Sandbox smoke (not in the repo)
 Three processes (main on 8001, an admin device, a finance device) on one machine with three test databases passed 17 checks over real HTTP on an earlier base. The re-pairing, kill-during-pull, hidden-field and create-through-pull scenarios were not covered. Re-run it on this base before trusting any of it.
+
+## Pairing a new device in place of a refused one (item 6 a, Mo 30 Nov 2026, Q6.1 option 2)
+- Button "ربط جهاز جديد مكانه" on the refused-edits page (/sync/refused) and on the sync status page (/sync/status, which now lists the devices: name, role, state, last sync). The status page also has "+ ربط جهاز جديد" for a first device.
+- GET/POST /sync/devices/replace/{device_id} and GET/POST /sync/devices/new: main device, system admin, CSRF. Confirm step (new name suggested, old role kept), then the one-time code (10 minutes, shown once, never stored in clear or audited). Replacing revokes the old device in the same step. A new name must be a name never used.
+- Writer defaults: the new name is also the pairing slot; the code screen shows the LAN key fingerprint when this computer has a certificate.
+- Not built: a "stop device" button (the revoke route stays JSON only).
+
+## LAN switch (item 6 b, Mo 30 Nov 2026, Q6.2 option 2)
+No screen. The LAN listener stays a setting of the main computer's configuration file (SYNC_LAN_ENABLED, SYNC_LAN_HOST, SYNC_LAN_PORT, SYNC_TLS_DIR) and a separate process (`python -m app.sync_lan_server serve`), changed from the main computer only, as today. No migration 0103.

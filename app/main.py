@@ -5418,6 +5418,8 @@ from app.sync_push_routes import register_sync_push_routes
 register_sync_push_routes(app, enabled=serves_devices(settings), main_device_id=settings.sync_device_id)
 from app.sync_refused_routes import register_sync_refused_routes
 register_sync_refused_routes(app, templates, settings)
+from app.sync_device_pair_routes import register_sync_device_pair_routes
+register_sync_device_pair_routes(app, templates, settings)
 
 from app.leave_month_review_routes import monthly_review_router
 app.include_router(monthly_review_router(templates))
