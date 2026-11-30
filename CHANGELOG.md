@@ -1,3 +1,11 @@
+## 2026-11-30, Leave: annual settlement on the earned basis (no migration; i18n EN/ZH text updated; stacked on day-exact v3 and the counter patch)
+
+- Mo 30 Nov 2026 1:01:09 AM "يبقي 2" and 1:03:26 AM "توصيتك" (option 1): cash is up to half of the annual days actually earned that year, day-weighted, for every employee. A part-year hire who earned 7.5 gets cash up to 3.75.
+- annual_settlement_split still takes earned_year_days (exact Fraction) or an explicit 15/21/30, but only the earned basis is reachable from the service: review_annual_settlement, review_annual_settlement_apply and apply_annual_settlement refuse any explicit full_annual_entitlement (ValueError, at the store door before any read). Payload carries settlement_basis=earned_year_v1 and earned_year_days, and no full_annual_entitlement.
+- Earned days = sum of the verified monthly receipts' annual earned entries for the source year (year_earned_annual_days). The recorded-plan check recomputes it and refuses a forged value or a plan that carries both bases.
+- Verify-only: a recorded plan must carry settlement_basis=earned_year_v1 and no full_annual_entitlement, or it is refused ('violates the settlement rule'). This closes the forged downgrade (marker stripped, entitlement 15, cash 15/2 on a part-year plan). Older unmarked plans are therefore refused too; believed none was ever applied, not verified (no record found in memory or observations); nothing from this lane was delivered or applied, and a completed proof replayed after deploy refuses safely (request_json mismatch). The review/confirm routes pass no tier; the screen shows the earned days. HTTP test covers a 1 July 2025 hire: earned 7.5, cash 3.75, carry 3.75.
+- Unchanged: November/December hire preservation, zero or debt remainder must carry, 12 equal shares, basic salary for the cash value.
+
 ## 2026-11-30, Item 8ج: work-start receipt Word download from the employee screen (built, independently reviewed CLEAR by reviewer 5, patch sha256 e59db160a35328e90189e81c2d2e762923cfffb3c02252d824061dc02325f5fb; CI to confirm; not acceptance)
 
 - New route `GET /employees/{employee_id}/work-start-receipt.docx` (app/main.py), system_admin only like every other

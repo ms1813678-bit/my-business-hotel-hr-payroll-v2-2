@@ -90,7 +90,7 @@ def annual_settlement_router(templates):
             def transaction():
                 with SessionLocal() as db:
                     selected,employee,tier,items=source(db,selection_id,reviewed_on,auth,writing=True)
-                    result=review_annual_settlement_apply(db,source_selection=selected,full_annual_entitlement=tier,
+                    result=review_annual_settlement_apply(db,source_selection=selected,full_annual_entitlement=None,
                         payroll_item_id=item,available_from=start,available_through=end,reason=values['reason'])
                     proof=signer.dumps(dict(selection_id=selection_id,values=values,digest=result['reviewed_digest'],
                         operation_id=secrets.token_hex(32),identity=auth))
@@ -115,7 +115,7 @@ def annual_settlement_router(templates):
                 with SessionLocal() as db:
                     selected,employee,tier,items=source(db,selection_id,date.fromisoformat(values['reviewed_on']),auth,writing=True)
                     result=apply_annual_settlement(db,operation_id=proof['operation_id'],reviewed_digest=proof['digest'],human_confirmed=True,
-                        source_selection=selected,full_annual_entitlement=tier,payroll_item_id=int(values['payroll_item_id']) if values['payroll_item_id'] else None,
+                        source_selection=selected,full_annual_entitlement=None,payroll_item_id=int(values['payroll_item_id']) if values['payroll_item_id'] else None,
                         available_from=date.fromisoformat(values['available_from']) if values['available_from'] else None,
                         available_through=date.fromisoformat(values['available_through']) if values['available_through'] else None,reason=values['reason'])
                     response=render(request,actor,selection_id=selection_id,employee=employee,tier=tier,items=items,saved=result)

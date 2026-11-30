@@ -112,9 +112,9 @@ def test_cashless_zero_debt_and_late_hire_checkpoint_preserve_same_ledger(prior_
     _run,item=payroll(db,employee,start=date(2025,12,1),end=date(2025,12,31),status='draft')
     sources={c:{**args,'leave_type_id':kinds[c]} for c in kinds}
     from app.leave_annual_settlement_source import review_annual_settlement
-    annual=review_annual_settlement(db,source_selection=sources['A'],full_annual_entitlement=15,other_half_action='carry')['plan']
+    annual=review_annual_settlement(db,source_selection=sources['A'],full_annual_entitlement=None,other_half_action='carry')['plan']
     positive=Fraction(annual['carried_days'])>0
-    selection=dict(source_selection=sources['A'],full_annual_entitlement=15,payroll_item_id=None,
+    selection=dict(source_selection=sources['A'],full_annual_entitlement=None,payroll_item_id=None,
         available_from=date(2026,1,1) if positive else None,available_through=date(2026,4,30) if positive else None,reason='Synthetic cashless close')
     review=review_annual_settlement_apply(db,**selection)
     result=apply_annual_settlement(db,operation_id='f'*64,reviewed_digest=review['reviewed_digest'],human_confirmed=True,**selection)

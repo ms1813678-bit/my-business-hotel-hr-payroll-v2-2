@@ -18,7 +18,7 @@ FULL = date(2025, 1, 1)
 def settle(prior_year, carry_days=True, carry_end=date(2026,4,30)):
     db, employee, kinds, args = prior_year
     run, item = payroll(db, employee, start=date(2025, 12, 1), end=date(2025, 12, 31), status='draft')
-    sel = dict(source_selection={**args, 'leave_type_id': kinds['A']}, full_annual_entitlement=15, payroll_item_id=item.id,
+    sel = dict(source_selection={**args, 'leave_type_id': kinds['A']}, full_annual_entitlement=None, payroll_item_id=item.id,
                available_from=date(2026, 1, 1) if carry_days else None,
                available_through=carry_end if carry_days else None, reason='Synthetic annual close')
     reviewed = review_annual_settlement_apply(db, **sel)
@@ -94,7 +94,7 @@ def test_manual_cash_out_cannot_be_passed_off_as_annual_source_year_and_blocks_a
     apply_cash_out(db, operation_id='a' * 64, reviewed_digest=review['reviewed_digest'], human_confirmed=True, reason='Synthetic', **manual)
     with pytest.raises(ValueError):
         carry(db, employee, kinds, auth)       # tagged 2025 but no annual settlement: refuses
-    sel = dict(source_selection={**args, 'leave_type_id': kinds['A']}, full_annual_entitlement=15, payroll_item_id=item.id,
+    sel = dict(source_selection={**args, 'leave_type_id': kinds['A']}, full_annual_entitlement=None, payroll_item_id=item.id,
                available_from=date(2026, 1, 1), available_through=date(2026, 4, 30), reason='Synthetic')
     with pytest.raises(ValueError):
         review_annual_settlement_apply(db, **sel)   # and never pays the entitlement twice
