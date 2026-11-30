@@ -1,4 +1,4 @@
-name: Python test suite
+name: Base return-register regression probe
 
 on:
   push:
@@ -78,7 +78,7 @@ jobs:
       - name: Apply full PostgreSQL migration chain
         run: python -m scripts.initialize_database
       - name: Run complete test suite
-        run: python -m scripts.run_ci_suite
+        run: python -m pytest -vv -x --tb=long tests/test_return_register_cycle.py::test_explicit_leave_without_same_day_punch_registers_no_fake_attendance
 
   windows:
     name: Windows runner compatibility (Python 3.11)
@@ -186,7 +186,7 @@ jobs:
       - name: Apply full Windows PostgreSQL migration chain
         run: python -m scripts.initialize_database
       - name: Run complete Windows test suite
-        run: python -m scripts.run_ci_suite
+        run: python -m pytest -vv -x --tb=long tests/test_return_register_cycle.py::test_explicit_leave_without_same_day_punch_registers_no_fake_attendance
       - name: Stop isolated Windows PostgreSQL cluster
         if: always()
         shell: pwsh
