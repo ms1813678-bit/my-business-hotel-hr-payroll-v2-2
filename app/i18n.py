@@ -6180,6 +6180,56 @@ for _k, _v in _FORMS_EN.items():
 for _k, _v in _FORMS_ZH.items():
     ZH.setdefault(_k, _v)
 
+# Item 9: clearance dues wiring (connected screen).
+_CLEARANCE_DUES_EN = {
+    "تنبيه: الطباعة من هذه الشاشة بدون فتحها من ملف موظف لا تتحقق من وجود دين. منع الطباعة عند وجود دين يعمل فقط عند فتح النموذج من ملف الموظف.": "Note: printing from this screen without opening it from an employee record does not check for a debt. The block on printing when a debt is open works only when the form is opened from an employee record.",
+    "التسوية مفتوحة: على الموظف دين. لا تُطبع الورقة النهائية حتى سداده.": "Settlement is open: the employee owes a debt. The final sheet is not printed until it is paid.",
+    "بتاريخ": "on",
+    "بواسطة": "by",
+    "آخر يوم عمل غير مسجل في فترة خدمة الموظف. سجله أولاً.": "The last work day is not recorded in the employee's service period. Record it first.",
+    "التسوية مفتوحة: السلفة أكبر من المستحقات ويوجد دين على الموظف. لم يُملأ المبلغ المستلم.": "Settlement is open: the advance is larger than the dues and the employee owes a debt. The received amount was not filled in.",
+    "التسوية مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى سداده.": "Settlement is open: the employee owes a debt. The final clearance sheet is not printed until it is paid.",
+    "الموظف غير صالح.": "The employee is not valid.",
+    "الموظف غير موجود.": "The employee does not exist.",
+    "تعذر احتساب المستحقات تلقائياً. راجع البيانات المصدر.": "The dues could not be calculated automatically. Check the source data.",
+    "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.": "The dues and debt could not be confirmed. Complete the source data before printing.",
+    "تعذر حساب الراتب.": "The salary could not be calculated.",
+    "تغيرت بيانات قرار الإجازة بعد حفظه. أعد حفظ القرار من شاشة قرار الإجازة.": "The leave decision data changed after it was saved. Save the decision again from the leave decision screen.",
+    "تغيرت ساعات العمل اليومية داخل شهر الإخلاء ولا توجد قاعدة مسجلة. أدخل المبالغ بعد المراجعة.": "Daily working hours changed within the clearance month and no rule is recorded. Enter the amounts after review.",
+    "رصيد السلفة غير معروف.": "The advance balance is unknown.",
+    "سجل تغييرات الراتب غير متسق. راجع سجل الموظف قبل الحساب.": "The salary change history is inconsistent. Review the employee record before calculating.",
+    "قرار الإجازة المحفوظ غير مقروء. أعد حفظه من شاشة قرار الإجازة.": "The saved leave decision cannot be read. Save it again from the leave decision screen.",
+    "قرار الإجازة غير موجود أو غير مكتمل. احفظه من شاشة قرار الإجازة.": "The leave decision is missing or incomplete. Save it from the leave decision screen.",
+    "لم يُتحقق من قرار الإجازة بعد.": "The leave decision has not been checked yet.",
+    "يوجد قسط سلفة من شهر سابق لم يُخصم. راجع السلف قبل الحساب.": "An advance installment from an earlier month was not deducted. Review the advances before calculating.",
+}
+_CLEARANCE_DUES_ZH = {
+    "تنبيه: الطباعة من هذه الشاشة بدون فتحها من ملف موظف لا تتحقق من وجود دين. منع الطباعة عند وجود دين يعمل فقط عند فتح النموذج من ملف الموظف.": "注意：未从员工档案打开本表格而直接打印，不会检查欠款。仅当从员工档案打开表格时，才会在有欠款时禁止打印。",
+    "التسوية مفتوحة: على الموظف دين. لا تُطبع الورقة النهائية حتى سداده.": "结算未结清：员工有欠款。还清前不打印最终表格。",
+    "بتاريخ": "日期",
+    "بواسطة": "登记人",
+    "آخر يوم عمل غير مسجل في فترة خدمة الموظف. سجله أولاً.": "员工服务期未登记最后工作日，请先登记。",
+    "التسوية مفتوحة: السلفة أكبر من المستحقات ويوجد دين على الموظف. لم يُملأ المبلغ المستلم.": "结算未结清：预支款大于应得款项，员工有欠款。未填写实收金额。",
+    "التسوية مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى سداده.": "结算未结清：员工有欠款。还清前不打印最终离职清算表。",
+    "الموظف غير صالح.": "员工无效。",
+    "الموظف غير موجود.": "员工不存在。",
+    "تعذر احتساب المستحقات تلقائياً. راجع البيانات المصدر.": "无法自动计算应得款项，请检查来源数据。",
+    "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.": "无法确认应得款项和欠款。打印前请补全来源数据。",
+    "تعذر حساب الراتب.": "无法计算工资。",
+    "تغيرت بيانات قرار الإجازة بعد حفظه. أعد حفظ القرار من شاشة قرار الإجازة.": "假期决定保存后数据已变化。请在假期决定页面重新保存。",
+    "تغيرت ساعات العمل اليومية داخل شهر الإخلاء ولا توجد قاعدة مسجلة. أدخل المبالغ بعد المراجعة.": "离职当月每日工时发生变化且没有已登记规则。请复核后手动填写金额。",
+    "رصيد السلفة غير معروف.": "预支款余额未知。",
+    "سجل تغييرات الراتب غير متسق. راجع سجل الموظف قبل الحساب.": "工资变更记录不一致。计算前请复核员工档案。",
+    "قرار الإجازة المحفوظ غير مقروء. أعد حفظه من شاشة قرار الإجازة.": "已保存的假期决定无法读取。请在假期决定页面重新保存。",
+    "قرار الإجازة غير موجود أو غير مكتمل. احفظه من شاشة قرار الإجازة.": "假期决定缺失或不完整。请在假期决定页面保存。",
+    "لم يُتحقق من قرار الإجازة بعد.": "尚未核对假期决定。",
+    "يوجد قسط سلفة من شهر سابق لم يُخصم. راجع السلف قبل الحساب.": "有早期月份的预支分期尚未扣除。计算前请复核预支款。",
+}
+for _k, _v in _CLEARANCE_DUES_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _CLEARANCE_DUES_ZH.items():
+    ZH.setdefault(_k, _v)
+
 # Item 8ج: work-start receipt download from the employee screen.
 _RECEIPT_DL_EN = {
     "إيصال استلام عمل (Word)": "Work-start receipt (Word)",

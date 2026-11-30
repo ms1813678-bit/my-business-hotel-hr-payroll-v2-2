@@ -4,8 +4,10 @@
 <header class="topbar"><div><h1>نموذج إخلاء طرف موظف</h1><p><a href="/forms">النماذج</a></p></div></header>
 <section class="notice"><p>اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء ولا يتغير أي مبلغ في البرنامج.</p></section>
 {% if error %}<section class="notice"><p><span class="badge badge-warning" role="alert">{{ error }}</span></p></section>{% endif %}
+{% if not connected %}<section class="notice"><p>تنبيه: الطباعة من هذه الشاشة بدون فتحها من ملف موظف لا تتحقق من وجود دين. منع الطباعة عند وجود دين يعمل فقط عند فتح النموذج من ملف الموظف.</p></section>{% endif %}
+{% if connected and connected.debt_open %}<section class="notice"><p><span class="badge badge-warning">التسوية مفتوحة: على الموظف دين. لا تُطبع الورقة النهائية حتى سداده.</span></p></section>{% endif %}
 <section class="notice">
-<form method="post" action="/forms/clearance/print" id="clearance-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<form method="post" action="/forms/clearance/print" id="clearance-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% if connected %}<input type="hidden" name="employee_id" value="{{ connected.employee_id }}">{% endif %}
 <div class="form-grid">
 <label>التاريخ<input type="date" name="date" value="{{ values.get('date','') }}" required></label>
 <label>اسم الموظف<input name="employee_name" value="{{ values.get('employee_name','') }}" maxlength="120" required></label>
