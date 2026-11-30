@@ -18,6 +18,7 @@ from app.department_workbook_store import _guard
 from app.department_workbook_tiers import resolve_workbook_tiers
 from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import canonical_amount, ledger_amount, storage_amount
+from app.insurance_entries import employee_as_of
 from app.leave_exact_month import calculate_exact_month, calculate_exact_month_segments
 from app.leave_opening_receipt import verified_manual_opening
 from app.leave_opening_source import read_confirmed_opening_source
@@ -69,7 +70,7 @@ def _validate(month_start,evaluated_on,selection_id):
 
 def _earning_binding(source,month):
     end=date(month.year,month.month,monthrange(month.year,month.month)[1])
-    return digest({'employees': [{k:e[k] for k in ('id','hire_date','birth_date','prior_insurance_years','insurance_years_entered_on') if k in e} for e in source['employees']],'service': [p for p in source['service_periods'] if date.fromisoformat(p['start_date'])<=end and (p['end_date'] is None or date.fromisoformat(p['end_date'])>=month)],
+    return digest({'employees': [{k:e[k] for k in ('id','hire_date','birth_date','prior_insurance_years','insurance_years_entered_on') if k in e} for e in (employee_as_of(x,source.get('insurance_entries',{}).get(str(x['id'])),month) for x in source['employees'])],'service': [p for p in source['service_periods'] if date.fromisoformat(p['start_date'])<=end and (p['end_date'] is None or date.fromisoformat(p['end_date'])>=month)],
         'register': [r for r in source['register'] if month<=date.fromisoformat(r['work_date'])<=end],
         'holidays': [h for h in source['holidays'] if month<=date.fromisoformat(h['holiday_date'])<=end]})
 

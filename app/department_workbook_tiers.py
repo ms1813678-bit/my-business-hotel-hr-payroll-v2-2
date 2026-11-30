@@ -19,6 +19,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.department_workbook_source import WorkbookSourceFacts
+from app.insurance_entries import employee_as_of
 from app.leave_policy_preview import LeavePolicy, insurance_years
 from app.leave_tier_preview import annual_tier_preview
 
@@ -101,12 +102,14 @@ def resolve_workbook_tiers(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
     if set(current_insurance_years) != {(i, m) for i in ids for m in months}:
         raise ValueError('Explicit current insurance evidence coverage required.')
     tiers = {}; unresolved = []; segments = {}
-    for employee in source['employees']:
-        i = employee['id']
-        hired = date.fromisoformat(employee['hire_date'])
-        born = date.fromisoformat(employee['birth_date']) if employee['birth_date'] else None
-        prior = Decimal(employee['prior_insurance_years']) if employee['prior_insurance_years'] is not None else None
+    entries = source.get('insurance_entries', {})
+    for base in source['employees']:
+        i = base['id']
+        hired = date.fromisoformat(base['hire_date'])
         for month in months:
+            employee = employee_as_of(base, entries.get(str(i)), month)
+            born = date.fromisoformat(employee['birth_date']) if employee['birth_date'] else None
+            prior = Decimal(employee['prior_insurance_years']) if employee['prior_insurance_years'] is not None else None
             evaluated = age_evaluation_dates[month]
             if type(evaluated) is not date or (evaluated.year, evaluated.month) != (month.year, month.month):
                 raise ValueError('Age evaluation date must be explicit and within its month.')
