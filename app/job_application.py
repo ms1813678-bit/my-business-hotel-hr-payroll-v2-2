@@ -33,7 +33,7 @@ SECTIONS = {
 }
 MAX_SKILLS = 3
 TEXT_FIELDS = ("first_name", "father_name", "marital_status", "religion", "permanent_address",
-               "mobile", "work_phone", "home_phone", "email")
+               "mobile", "work_phone", "home_phone", "email", "position_applied", "start_date")
 REQUIRED = ("first_name", "father_name", "mobile")
 MAX_TEXT = 200
 MAX_ADDRESS = 400
@@ -45,6 +45,7 @@ LABELS_AR = {
     "first_name": "الاسم الأول", "father_name": "اسم الأب", "mobile": "الجوال",
     "work_phone": "هاتف العمل", "home_phone": "هاتف المنزل", "email": "البريد الإلكتروني",
     "marital_status": "الحالة الاجتماعية", "religion": "الديانة", "permanent_address": "العنوان الدائم",
+    "position_applied": "الوظيفة المتقدم لها", "start_date": "التاريخ المتاح لبدء العمل",
     "qualification": "المؤهل", "course": "الدورة", "employer": "جهة العمل", "language": "اللغة",
     "name": "الاسم", "speak": "التحدث", "write": "الكتابة", "read": "القراءة",
 }
@@ -65,6 +66,8 @@ class ApplicationData:
     work_phone: str = ""
     home_phone: str = ""
     email: str = ""
+    position_applied: str = ""
+    start_date: str = ""
     education: tuple = field(default_factory=tuple)
     courses: tuple = field(default_factory=tuple)
     experience: tuple = field(default_factory=tuple)
