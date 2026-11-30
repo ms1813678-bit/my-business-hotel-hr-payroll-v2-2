@@ -29,7 +29,6 @@ from app.employee_debts import open_debt_total, settlement_can_finalize
 from app.leave_termination_decision import employee_of_selection, latest_decision, through_date_information
 from app.models import (AdvanceInstallment, AdvanceRequest, Employee, EmployeeServicePeriod, PayrollItem,
                         PayrollRun)
-from app.payroll_math import money
 from app.payroll_workflow import _active_day_set, _employee_snapshot_on_date, _prorated_base_by_calendar_days
 
 PAYMENT_SOURCE_OPEN = 'open'  # payroll run vs clearance cash: not decided
