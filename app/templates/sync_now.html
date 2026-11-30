@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% set active_nav='settings' %}{% block title %}مزامنة هذا الجهاز{% endblock %}{% block content %}
+<h1>مزامنة هذا الجهاز</h1>
+{% if pressed == 'applied' %}<section class="notice"><p>تمت المزامنة.</p></section>
+{% elif pressed == 'network' %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.</p></section>
+{% elif pressed == 'busy' %}<section class="notice"><p>مزامنة أخرى قيد التنفيذ الآن.</p></section>
+{% elif pressed in ('attention', 'setup') %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>لم تكتمل المزامنة. أبلغ مدير النظام.</p></section>
+{% endif %}
+<section class="notice">
+  <p><span>آخر مزامنة ناجحة</span>: <strong dir="ltr">{% if last_ok %}{{ last_ok }}{% else %}-{% endif %}</strong>{% if not last_ok %} <span class="muted">(<span>لم تتم مزامنة منذ تشغيل البرنامج</span>)</span>{% endif %}</p>
+  <p><span>تغييرات لم تُرسل</span>: <strong dir="ltr">{% if unsent is none %}-{% else %}{{ unsent }}{% endif %}</strong></p>
+  <p><span>الاتصال بالجهاز الرئيسي</span>: <strong>{% if last_kind is none %}<span>لم يُجرَّب بعد</span>{% elif last_kind == 'network' %}<span>غير متاح</span>{% else %}<span>متاح</span>{% endif %}</strong></p>
+  <p><span>المزامنة التلقائية</span>: <span>كل 30 دقيقة من 08:00 إلى 18:00 بتوقيت القاهرة، فقط حين يكون الجهاز الرئيسي متاحا</span></p>
+  <p><span>الموعد التلقائي القادم</span>: <strong dir="ltr">{{ next_run }}</strong></p>
+  <form method="post" action="/sync/now" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-primary">زامن الآن</button>
+  </form>
+</section>
+{% endblock %}

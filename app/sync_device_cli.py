@@ -242,6 +242,29 @@ def _pair(args, path, settings, transport_factory, stdin, out):
     return 0
 
 
+def sync_cycle(cmd, path, state, url, pin, transport, session_factory):
+    """push, pull or sync (push, then pull only if the push applied). One function for the CLI, the button and the timer.
+    Returns (exit code, results). A refused or unreachable step changes nothing but what the step itself records."""
+    code = 0
+    results = {}
+    if cmd in ("push", "sync"):
+        with session_factory() as db:
+            res = push_once(transport, db, state)
+            db.rollback()   # the push only reads the local log
+        note_push(state, res)
+        results["push"] = asdict(res)
+        _save(path, state, url, pin)   # the counter moves only on an applied answer
+        if res.kind != APPLIED:
+            code = 1
+    if cmd == "pull" or (cmd == "sync" and code == 0):
+        res = pull_once(transport, session_factory, state)   # a fresh session per page
+        results["pull"] = asdict(res)
+        _save(path, state, url, pin)
+        if res.kind != APPLIED:
+            code = 1
+    return code, results
+
+
 def _say(out, **fields):
     out.write(json.dumps(fields, sort_keys=True) + "\n")
 
@@ -283,23 +306,7 @@ def run(argv, *, settings, env, session_factory, transport_factory=urllib_transp
             _say(out, cmd="rebaseline", kind=res.kind, reason=res.reason, known_counter=res.known_counter,
                  discarded=[list(x) for x in res.discarded], discarded_count=res.discarded_count)
             return 0 if res.kind in (REBASELINED, NOT_NEEDED) else 1
-        code = 0
-        results = {}
-        if args.cmd in ("push", "sync"):
-            with session_factory() as db:
-                res = push_once(transport, db, state)
-                db.rollback()   # the push only reads the local log
-            note_push(state, res)
-            results["push"] = asdict(res)
-            _save(path, state, url, pin)   # the counter moves only on an applied answer
-            if res.kind != APPLIED:
-                code = 1
-        if args.cmd == "pull" or (args.cmd == "sync" and code == 0):
-            res = pull_once(transport, session_factory, state)   # a fresh session per page
-            results["pull"] = asdict(res)
-            _save(path, state, url, pin)
-            if res.kind != APPLIED:
-                code = 1
+        code, results = sync_cycle(args.cmd, path, state, url, pin, transport, session_factory)
         _say(out, cmd=args.cmd, **results)
         return code
     except Setup as exc:
