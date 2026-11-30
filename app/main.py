@@ -5416,6 +5416,8 @@ register_sync_rebaseline_routes(app, enabled=serves_devices(settings))
 # Stage 4b: push endpoint (device to main), same switch, main device only.
 from app.sync_push_routes import register_sync_push_routes
 register_sync_push_routes(app, enabled=serves_devices(settings), main_device_id=settings.sync_device_id)
+from app.sync_refused_routes import register_sync_refused_routes
+register_sync_refused_routes(app, templates, settings)
 
 from app.leave_month_review_routes import monthly_review_router
 app.include_router(monthly_review_router(templates))
