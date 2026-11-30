@@ -421,7 +421,7 @@ def test_the_status_poll_gives_one_generic_answer_for_every_failure(env):
 
 
 @pytest.mark.parametrize("action", ["sync_device_repaired", "sync_device_repair_requested", "sync_device_repair_approved",
-                                    "sync_device_repair_rejected"])
+                                    "sync_device_repair_rejected", "sync_device_rebaseline_asked"])
 def test_re_pairing_audit_actions_have_a_label_in_all_three_languages(action):
     from app.audit_display import ACTION_LABELS
     from app.i18n import translate_text

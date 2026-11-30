@@ -5329,6 +5329,9 @@ register_sync_pairing_routes(app, enabled=serves_devices(settings), main_device_
                              templates=templates)
 # Stage 4a: pull endpoint (main to device), same switch, main device only.
 register_sync_pull_routes(app, enabled=serves_devices(settings), main_device_id=settings.sync_device_id)
+# Rebaseline info for a device refused after a restore (JSON only), same switch, main device only.
+from app.sync_rebaseline_routes import register_sync_rebaseline_routes
+register_sync_rebaseline_routes(app, enabled=serves_devices(settings))
 # Stage 4b: push endpoint (device to main), same switch, main device only.
 from app.sync_push_routes import register_sync_push_routes
 register_sync_push_routes(app, enabled=serves_devices(settings), main_device_id=settings.sync_device_id)

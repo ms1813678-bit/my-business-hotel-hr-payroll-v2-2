@@ -152,3 +152,16 @@ def after_month_end(monkeypatch):
     import datetime as _dt
     import app.payroll_workflow as _pw
     monkeypatch.setattr(_pw, "_approval_today", lambda: _dt.date(2099, 1, 10))
+
+
+@pytest.fixture(autouse=True)
+def _restore_app_lifespan_context():
+    """include_router replaces app.router.lifespan_context on every call, and tests only trim app.router.routes, so
+    wrapper layers pile up over a long single-process run until startup hits the recursion limit. Put it back."""
+    from app.main import app
+
+    saved = app.router.lifespan_context
+    try:
+        yield
+    finally:
+        app.router.lifespan_context = saved
