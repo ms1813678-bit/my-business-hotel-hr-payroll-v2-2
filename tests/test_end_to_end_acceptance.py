@@ -69,6 +69,7 @@ def test_complete_synthetic_hr_to_payroll_acceptance_flow(monkeypatch):
     import app.advance_workflow as advance_workflow
 
     monkeypatch.setattr(advance_workflow, "date", _FixedToday)
+    monkeypatch.setattr(advance_workflow, "today_cairo", lambda: date(2026, 11, 20))  # pin the clock: the month check reads today_cairo
 
     engine = create_engine(
         "sqlite://",

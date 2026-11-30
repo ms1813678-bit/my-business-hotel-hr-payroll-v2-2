@@ -106,6 +106,7 @@ def db(monkeypatch):
         def today(cls):
             return cls(2026, 11, 22)
     monkeypatch.setattr(aw, "date", FakeDate)
+    monkeypatch.setattr(aw, "today_cairo", lambda: date(2026, 11, 22))  # pin the clock: the month check reads today_cairo
     eng = create_engine("sqlite://")
     Base.metadata.create_all(eng)
     with Session(eng) as s:

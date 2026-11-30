@@ -267,6 +267,7 @@ def test_hand_month_with_paid_advance_reward_sanction_close_and_reopen(db, monke
         def today(cls):
             return cls(2026, 11, 20)
     monkeypatch.setattr(aw, "date", FakeDate)
+    monkeypatch.setattr(aw, "today_cairo", lambda: date(2026, 11, 20))  # pin the clock: the month check reads today_cairo
     adv = aw.create_advance(db, employee_id=1, request_date=date(2026, 11, 20), amount=D("1000"),
                             reason="r", advance_type="regular", actor="hr")
     aw.approve_advance(db, adv, "hr"); aw.mark_advance_paid(db, adv, "hr")
