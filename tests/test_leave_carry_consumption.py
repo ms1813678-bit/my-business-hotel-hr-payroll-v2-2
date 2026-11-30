@@ -195,7 +195,7 @@ def test_late_hire_annual_grant_is_available_anytime_within_next_year(prior_year
     from app.leave_annual_settlement_store import review_annual_settlement_apply,apply_annual_settlement
     from app.leave_carry_consumption import _grant
     db,employee,kinds,args=prior_year
-    call=dict(source_selection={**args,'leave_type_id':kinds['A']},full_annual_entitlement=15,payroll_item_id=None,
+    call=dict(source_selection={**args,'leave_type_id':kinds['A']},full_annual_entitlement=None,payroll_item_id=None,
         available_from=date(2026,1,1),available_through=date(2026,1,31),reason='Synthetic late hire preserve')
     review=review_annual_settlement_apply(db,**call)
     saved=apply_annual_settlement(db,operation_id='f'*64,reviewed_digest=review['reviewed_digest'],human_confirmed=True,**call)

@@ -14,8 +14,30 @@ from app.leave_month_earning import digest
 from app.models import Employee
 
 
+def year_earned_annual_days(db, *, employee_id, source_year):
+    """Annual days actually earned in the year: the sum of the verified monthly receipts' annual earned entries, exact."""
+    import json
+    from datetime import date
+    from sqlalchemy import select
+    from app.leave_month_earning import _verify_receipt
+    from app.models import LeaveMonthEarning
+    rows = db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee_id,
+        LeaveMonthEarning.month_start >= date(source_year, 1, 1), LeaveMonthEarning.month_start <= date(source_year, 12, 1))
+        .order_by(LeaveMonthEarning.month_start)).all()
+    total = Fraction()
+    for row in rows:
+        result = _verify_receipt(db, row)
+        total += sum((Fraction(item['amount']) for item in result['ledger']
+                      if item['category'] == 'A' and item['kind'] == 'earned'), Fraction())
+    return total
+
+
 @bounded_workbook_operation
 def review_annual_settlement(db, *, source_selection, full_annual_entitlement, other_half_action):
+    """Earned-year basis only (settlement_basis=earned_year_v1; Mo 30 Nov 2026 1:01:09 AM and 1:03:26 AM, every employee).
+    full_annual_entitlement must be None: an explicit 15/21/30 can no longer create a new settlement review or plan."""
+    if full_annual_entitlement is not None:
+        raise ValueError('Annual settlement uses the earned-year basis; an explicit full entitlement is not accepted.')
     if db.new or db.dirty or db.deleted:
         raise ValueError('Clean annual settlement review required.')
     # Annual-only dispatch, not a change to current earning or the old
@@ -41,26 +63,29 @@ def review_annual_settlement(db, *, source_selection, full_annual_entitlement, o
     if completed['source']['leave_type_code'] != 'annual':
         raise ValueError('Annual settlement requires the actual annual leave type.')
     covered = set(completed['covered_months'])
-    earned_tiers = {tier for month, tier in completed['current_tiers'] if month in covered}
-    if len(earned_tiers) != 1 or type(full_annual_entitlement) is not int or earned_tiers != {full_annual_entitlement}:
-        raise ValueError('Full annual entitlement must match one unambiguous verified earned-year tier.')
+    earned_basis = True
     employee = db.get(Employee, source_selection['employee_id'], populate_existing=True)
     total = exact_sum((source['amount'], source['held_annual']))
     released = source['held_annual'] == 0
-    split = annual_settlement_split(full_annual_entitlement=full_annual_entitlement,
+    earned_days = year_earned_annual_days(db, employee_id=employee.id, source_year=source_selection['source_year']) if earned_basis else None
+    split = annual_settlement_split(full_annual_entitlement=full_annual_entitlement, earned_year_days=earned_days,
         remaining=total, hire_date=employee.hire_date, source_year=source_selection['source_year'],
         other_half_action=other_half_action, annual_release_proven=released)
     # The owner's latest examples explicitly retain the full entitlement / 2
     # basis, cap it by positive unused days, then carry the unused amount left.
     payload = dict(employee_id=employee.id, leave_type_id=source_selection['leave_type_id'],
         source_year=source_selection['source_year'], source_digest=source['source_digest'],
-        source=source['source'], full_annual_entitlement=full_annual_entitlement,
+        source=source['source'],
         remaining=canonical_amount(total), released_remaining=canonical_amount(source['amount']),
         held_remaining=canonical_amount(source['held_annual']), other_half_action=other_half_action,
         cash_days=canonical_amount(split.cash_days), carried_days=canonical_amount(split.carried_days),
         cleared_days=canonical_amount(split.cleared_days), held_days=canonical_amount(split.held_days),
         late_year_preservation=split.late_year_preservation, ledger_delta='0/1',
         cash_payment_committed=False, operational_spending_allowed=False)
+    if earned_basis:
+        payload.update(settlement_basis='earned_year_v1', earned_year_days=canonical_amount(earned_days))
+    else:
+        payload['full_annual_entitlement'] = full_annual_entitlement
     if Fraction(payload['cash_days']) + Fraction(payload['carried_days']) + Fraction(payload['cleared_days']) != total:
         raise ValueError('Annual settlement does not conserve the verified unused source.')
     return dict(plan=payload, reviewed_digest=digest(payload), posting_allowed=False)

@@ -47,7 +47,7 @@ def test_stored_retry_tamper_refusals_and_identity_bound(prior_year, monkeypatch
     rx = review_carry_expiry(db, **ex)
     apply_carry_expiry(db, operation_id='8' * 64, reviewed_digest=rx['reviewed_digest'], human_confirmed=True, **ex)
     _run, item = payroll(db, prior_year[1], start=date(2026, 12, 1), end=date(2026, 12, 31), status='draft')
-    sel = dict(source_selection=sources['A'], full_annual_entitlement=21, payroll_item_id=item.id,
+    sel = dict(source_selection=sources['A'], full_annual_entitlement=None, payroll_item_id=item.id,
         available_from=date(2027, 1, 2), available_through=date(2027, 4, 30), reason='Synthetic 2026 annual close')
     rv = review_annual_settlement_apply(db, **sel)
     apply_annual_settlement(db, operation_id='5' * 64, reviewed_digest=rv['reviewed_digest'], human_confirmed=True, **sel)
