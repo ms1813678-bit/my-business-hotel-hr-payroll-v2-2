@@ -4,6 +4,7 @@
 {% else %}
 <h1>ربط جهاز جديد</h1>
 {% endif %}
+{{ page_intro('sync_device_pair') }}
 <section class="notice">
   {% if error == 'name' %}<p class="error">اسم الجهاز غير صالح. استخدم حروفا إنجليزية وأرقاما وشرطة فقط.</p>{% endif %}
   {% if error == 'taken' %}<p class="error">هذا الاسم مستخدم من قبل. اختر اسما جديدا.</p>{% endif %}
@@ -13,9 +14,9 @@
     {% if old_id %}
     <p><b>الدور:</b> <span>{{ role_label }}</span> (<span>نفس دور الجهاز القديم</span>)</p>
     {% else %}
-    <p><label><b>الدور:</b> <select name="intended_role">{% for value, label in roles %}<option value="{{ value }}"{% if value == role %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></p>
+    <p><label><b>الدور:</b> <span class="field-hint">{{ field_hint('sync_device_pair','intended_role') }}</span><select name="intended_role">{% for value, label in roles %}<option value="{{ value }}"{% if value == role %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></p>
     {% endif %}
-    <p><label><b>اسم الجهاز الجديد:</b> <input name="new_device_id" value="{{ suggestion }}" dir="ltr" style="max-width:20rem" maxlength="64" required pattern="[A-Za-z0-9][A-Za-z0-9._-]*"></label> <span class="muted">(اقتراح تلقائي، تقدر تغيره)</span></p>
+    <p><label><b>اسم الجهاز الجديد:</b> <span class="field-hint">{{ field_hint('sync_device_pair','new_device_id') }}</span><input name="new_device_id" value="{{ suggestion }}" dir="ltr" style="max-width:20rem" maxlength="64" required pattern="[A-Za-z0-9][A-Za-z0-9._-]*"></label> <span class="muted">(اقتراح تلقائي، تقدر تغيره)</span></p>
     {% if old_id %}
     <div class="notice">تعديلات الجهاز القديم التي لم تصل إلى الرئيسي تعتبر ضائعة، ويدخلها المساعد يدويا على الجهاز الجديد. الجهاز القديم يتوقف نهائيا ولا يعود.</div>
     {% else %}

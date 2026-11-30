@@ -120,3 +120,32 @@ def test_field_hint_returns_plain_arabic_text_and_page_intro_translates_pure():
     for language in ("en", "zh"):
         html = i18n.translate_html(f'<span class="field-hint">{out}</span>' + str(help_texts.page_intro("advances")), language)
         assert not ARABIC.search(html), (language, html)
+
+
+# ---- sync screens (30 Nov): pair-device, code, conflicts, incomplete employee, restore refusal ----
+SYNC_PAGES = ("sync_device_pair", "sync_device_code", "sync_repair_pending", "sync_now", "sync_status",
+              "sync_refused", "sync_conflicts", "sync_incomplete", "sync_restore_refused")
+
+
+def test_sync_screens_have_help_and_pending_screens_are_merged_into_i18n():
+    for page in SYNC_PAGES:
+        assert help_texts.help_for(page).get("intro"), page
+    for page, content in help_texts.PENDING_SCREEN_HELP.items():
+        assert page not in help_texts.PAGE_HELP
+        for ar, en, zh in [content["intro"], *content.get("fields", {}).values(), *content.get("disabled", {}).values()]:
+            assert i18n.EN[ar] == en and i18n.ZH[ar] == zh
+
+
+def test_pair_device_help_is_wired_into_both_templates_and_repair_text_names_the_8_digit_code():
+    pair = (ROOT / "app" / "templates" / "sync_device_pair.html").read_text(encoding="utf-8")
+    assert "page_intro('sync_device_pair')" in pair
+    assert "field_hint('sync_device_pair','intended_role')" in pair
+    assert "field_hint('sync_device_pair','new_device_id')" in pair
+    assert "page_intro('sync_device_code')" in (ROOT / "app" / "templates" / "sync_device_code.html").read_text(encoding="utf-8")
+    ar, en, zh = help_texts.PAGE_HELP["sync_repair_pending"]["intro"]
+    assert "8" in ar and "8-digit" in en and "8位" in zh
+
+
+def test_sync_help_uses_the_approved_hr_manager_term():
+    text = " ".join(ar for page in SYNC_PAGES for ar in [help_texts.help_for(page)["intro"]])
+    assert "مدير الموارد البشرية" in text

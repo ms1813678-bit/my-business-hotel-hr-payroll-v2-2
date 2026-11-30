@@ -228,9 +228,9 @@ PAGE_HELP: dict[str, dict] = {
     },
     "sync_repair_pending": {
         "intro": (
-            "تعرض هذه الصفحة طلبات ربط جهاز جديد بانتظار موافقتك. قارن رمز التأكيد (البصمة) الظاهر هنا بالأرقام على شاشة الجهاز الجديد. إذا تطابقت فاضغط «موافقة»، وإذا اختلفت فاضغط «رفض». لا يعمل الجهاز الجديد قبل الموافقة، وينتهي الطلب في الوقت المعروض.",
-            "This page lists requests to pair a new device that are waiting for your approval. Compare the confirmation code (fingerprint) shown here with the numbers on the new device screen. If they match, press \"Approve\"; if they differ, press \"Reject\". The new device does not work until you approve, and the request expires at the time shown.",
-            "此页面列出等待您批准的新设备绑定请求。请将此处显示的确认码（指纹）与新设备屏幕上的数字对比。一致则点击“批准”，不一致则点击“拒绝”。批准之前新设备无法使用，请求在所示时间到期。",
+            "تعرض هذه الصفحة طلبات ربط جهاز جديد بانتظار موافقتك. يظهر هنا رمز تأكيد من 8 أرقام (بصمة) على الشكل XXXX XXXX. قارنه بالأرقام الظاهرة على شاشة الجهاز الجديد. إذا تطابقت فاضغط «موافقة»، وإذا اختلفت ولو رقما واحدا فاضغط «رفض». لا يعمل الجهاز الجديد قبل الموافقة، وينتهي الطلب في الوقت المعروض.",
+            "This page lists requests to pair a new device that are waiting for your approval. It shows an 8-digit confirmation code (fingerprint) in the form XXXX XXXX. Compare it with the numbers on the new device screen. If they match, press \"Approve\"; if they differ, even by one digit, press \"Reject\". The new device does not work until you approve, and the request expires at the time shown.",
+            "此页面列出等待您批准的新设备绑定请求。页面显示8位确认码（指纹），格式为 XXXX XXXX。请与新设备屏幕上的数字对比。完全一致则点击“批准”，哪怕只有一位不同也点击“拒绝”。批准之前新设备无法使用，请求在所示时间到期。",
         ),
     },
     "sync_status": {
@@ -1121,9 +1121,104 @@ PAGE_HELP.update({
 })
 
 
+PAGE_HELP.update({
+    "sync_device_pair": {
+        "intro": (
+            "من هنا تنشئ رمز ربط لجهاز جديد. اختر دور الجهاز واسمه ثم اضغط «إنشاء رمز الربط». يظهر الرمز في الصفحة التالية مرة واحدة فقط. الجهاز الجديد يبدأ من نسخة من الجهاز الرئيسي، ولا يعمل قبل أن توافق على طلب ربطه.",
+            "Create a pairing code for a new device here. Choose the device role and name, then press \"Create pairing code\". The code is shown once on the next page. The new device starts from a copy of the main device and does not work until you approve its pairing request.",
+            "在此为新设备生成绑定码。选择设备角色和名称，然后点击“生成绑定码”。绑定码只会在下一页显示一次。新设备从主设备的副本开始，在您批准其绑定请求之前无法使用。",
+        ),
+        "fields": {
+            "intended_role": (
+                "اختر دور الجهاز الجديد. يحدد الدور البيانات التي يراها الجهاز ويرسلها. عند استبدال جهاز قديم يكون الدور هو دور الجهاز القديم نفسه.",
+                "Choose the role of the new device. The role decides which data the device can see and send. When you replace an old device, the role is the same as the old device.",
+                "选择新设备的角色。角色决定该设备可以查看和发送哪些数据。替换旧设备时，角色与旧设备相同。",
+            ),
+            "new_device_id": (
+                "اسم الجهاز الجديد: حروف إنجليزية وأرقام ونقطة وشرطة وشرطة سفلية فقط، حتى 64 حرفا. الاسم المقترح جاهز للاستخدام، ولا يمكن استخدام اسم موجود من قبل.",
+                "The name of the new device: English letters, digits, dot, dash and underscore only, up to 64 characters. The suggested name is ready to use. A name that already exists cannot be used.",
+                "新设备的名称：仅限英文字母、数字、点、短横线和下划线，最多64个字符。系统建议的名称可直接使用。已存在的名称不能重复使用。",
+            ),
+        },
+    },
+    "sync_device_code": {
+        "intro": (
+            "هذا هو رمز ربط الجهاز الجديد. اكتبه على الجهاز الجديد مع اسم الجهاز. الرمز صالح عشر دقائق ويستخدم مرة واحدة، ولن يظهر مرة أخرى بعد إغلاق هذه الصفحة. اكتب كذلك بصمة المفتاح الأمني لهذا الكمبيوتر إن ظهرت. بعد ذلك ينتظر الجهاز موافقتك في صفحة طلبات الربط.",
+            "This is the pairing code for the new device. Type it on the new device together with the device name. The code is valid for ten minutes and can be used once; it will not be shown again after you close this page. Also type the security key fingerprint of this computer if it is shown. After that the device waits for your approval on the pairing requests page.",
+            "这是新设备的绑定码。请在新设备上连同设备名称一起输入。绑定码有效期为十分钟且只能使用一次，关闭此页面后不会再次显示。如果页面显示了本电脑的安全密钥指纹，也请一并输入。之后新设备将在绑定请求页面等待您的批准。",
+        ),
+    },
+})
+
+# Screens that exist as service code only (no template yet). Same triples, same i18n merge; no template check.
+PENDING_SCREEN_HELP: dict[str, dict] = {
+    "sync_conflicts": {
+        "intro": (
+            "تعرض هذه الصفحة تعارضات المزامنة التي تنتظر قرارك. يحدث التعارض حين يغيّر جهازان القيمة نفسها، أو يحذف أحدهما سجلا عدّله الآخر. اختر «اعتماد» لتطبيق تعديل الجهاز على الجهاز الرئيسي، أو «رفض» لإبقاء ما في الجهاز الرئيسي. يُسجَّل كل قرار في سجل المراجعة باسمك دون القيم، ولا يمكن تغييره بعد اتخاذه.",
+            "This page lists sync conflicts waiting for your decision. A conflict happens when two devices change the same value, or one deletes a record the other edited. Choose \"Accept\" to apply the device change on the main device, or \"Reject\" to keep what the main device has. Every decision is recorded in the audit log under your name, without the values, and cannot be changed once made.",
+            "此页面列出等待您决定的同步冲突。当两台设备修改同一个值，或一台设备删除了另一台设备修改过的记录时，就会产生冲突。点击“接受”将设备上的更改应用到主设备，点击“拒绝”则保留主设备上的内容。每个决定都会以您的名字记入审计日志（不含具体数值），一经作出不能更改。",
+        ),
+        "fields": {
+            "decision": (
+                "اعتماد: يطبّق تعديل الجهاز. رفض: يُبقي ما في الجهاز الرئيسي ويهمل تعديل الجهاز. القرار يُطبَّق مرة واحدة فقط، والضغط المتكرر لا يكرره.",
+                "Accept: applies the device change. Reject: keeps what the main device has and discards the device change. A decision is applied only once; pressing again does not repeat it.",
+                "接受：应用设备上的更改。拒绝：保留主设备上的内容并丢弃设备上的更改。决定只会应用一次，重复点击不会再次执行。",
+            ),
+        },
+        "disabled": {
+            "accept": (
+                "زر «اعتماد» غير متاح حين يكون السجل قد حُذف في الجهاز الرئيسي، أو حين يتعارض الاسم أو الرقم مع سجل موجود، لأن النظام لا يعيد سجلا محذوفا. الخيار المتاح هنا هو «رفض» فقط.",
+                "The \"Accept\" button is not available when the record was deleted on the main device, or when a name or number collides with an existing record, because the system does not bring back a deleted record. Only \"Reject\" is available here.",
+                "当记录已在主设备上被删除，或名称、编号与现有记录冲突时，“接受”按钮不可用，因为系统不会恢复已删除的记录。此时只能选择“拒绝”。",
+            ),
+        },
+    },
+    "sync_incomplete": {
+        "intro": (
+            "تنبيه: يوجد موظف أُنشئ على جهاز ثانوي ولم تكتمل بياناته. لا يدخل هذا الموظف الرواتب ولا الحضور قبل أن يكمل مدير الموارد البشرية الوظيفة والراتب الأساسي وساعات العمل اليومية. بعد الإكمال يصبح الموظف نشطا وتبدأ فترة خدمته من تاريخ التعيين.",
+            "Alert: an employee was created on a secondary device and the details are not complete. This employee does not enter payroll or attendance until the HR manager completes the position, the basic salary and the daily working hours. After completion the employee becomes active and the service period starts on the hire date.",
+            "提醒：有一名员工是在辅助设备上创建的，资料尚未完整。在人力资源经理补全职位、基本工资和每日工作小时数之前，该员工不会进入工资和考勤。补全后员工转为在职，服务期从入职日期开始计算。",
+        ),
+        "fields": {
+            "position": (
+                "المسمى الوظيفي للموظف.",
+                "The employee's job title.",
+                "员工的职位名称。",
+            ),
+            "basic_salary": (
+                "الراتب الأساسي بالجنيه، ويجب أن يكون أكبر من صفر. يُسجَّل هنا كراتب افتتاحي دون تاريخ سريان أو سبب.",
+                "The basic salary in pounds; it must be above zero. It is recorded here as the opening salary, without an effective date or a reason.",
+                "基本工资（埃及镑），必须大于零。此处记录为起始工资，无需生效日期或原因。",
+            ),
+            "daily_hours": (
+                "ساعات العمل اليومية، أكبر من صفر وحتى 24 ساعة.",
+                "Daily working hours, above zero and up to 24 hours.",
+                "每日工作小时数，大于零且不超过24小时。",
+            ),
+        },
+    },
+    "sync_restore_refused": {
+        "intro": (
+            "رُفضت المزامنة لأن الجهاز الرئيسي استُرجع من نسخة احتياطية أقدم، فصار هذا الجهاز أحدث من الرئيسي. لم يُرسل ولم يُستقبل أي شيء، ولم يتغير شيء في الجهاز الرئيسي. التعديلات التي لم تصل إلى الرئيسي تعتبر ضائعة وتظهر في صفحة التعديلات المرفوضة بالاسم والحقل فقط. الحل هو ربط الجهاز برقم جديد ورمز ربط جديد، فيبدأ من نسخة من الرئيسي.",
+            "Sync was refused because the main device was restored from an older backup, so this device is now ahead of the main device. Nothing was sent or received, and nothing changed on the main device. Changes that did not reach the main device are treated as lost and are listed on the rejected changes page by name and field only. The fix is to pair the device again with a new device number and a new pairing code; it then starts from a copy of the main device.",
+            "同步被拒绝，因为主设备是用较旧的备份恢复的，导致本设备比主设备更新。没有发送或接收任何数据，主设备也没有任何变化。尚未到达主设备的更改视为丢失，并仅按名称和字段列在“被拒绝的更改”页面。解决办法是用新的设备编号和新的绑定码重新绑定该设备，它将从主设备的副本重新开始。",
+        ),
+    },
+}
+
+
+def _page(page: str) -> dict:
+    return PAGE_HELP.get(page) or PENDING_SCREEN_HELP.get(page, {})
+
+
+def _all_pages():
+    yield from PAGE_HELP.values()
+    yield from PENDING_SCREEN_HELP.values()
+
+
 def help_for(page: str) -> dict:
     """Arabic help structure for one page (the translator localizes it at render time)."""
-    page_help = PAGE_HELP.get(page, {})
+    page_help = _page(page)
     out: dict = {}
     if "intro" in page_help:
         out["intro"] = page_help["intro"][0]
@@ -1134,7 +1229,7 @@ def help_for(page: str) -> dict:
 
 
 def iter_triples():
-    for page_help in PAGE_HELP.values():
+    for page_help in _all_pages():
         if "intro" in page_help:
             yield page_help["intro"]
         for group in ("fields", "disabled"):
@@ -1156,14 +1251,14 @@ def field_hint(page: str, name: str) -> str:
     The template wraps it in <span class="field-hint">, so the static template audit sees a
     separate node and the runtime translator matches the Arabic text exactly.
     """
-    entry = PAGE_HELP.get(page, {}).get("fields", {}).get(name)
+    entry = _page(page).get("fields", {}).get(name)
     return entry[0] if entry else ""
 
 
 def page_intro(page: str):
     """Layout 1: the page help behind the existing info button (details.hint). Empty if none."""
     from markupsafe import Markup, escape
-    entry = PAGE_HELP.get(page, {}).get("intro")
+    entry = _page(page).get("intro")
     if not entry:
         return ""
     return (Markup('<details class="hint page-intro"><summary>تعليمات</summary><p class="muted">')

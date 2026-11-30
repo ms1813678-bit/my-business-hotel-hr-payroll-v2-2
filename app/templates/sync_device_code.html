@@ -1,5 +1,6 @@
 {% extends 'base.html' %}{% set active_nav='settings' %}{% block title %}رمز ربط الجهاز الجديد{% endblock %}{% block content %}
 <h1>رمز ربط الجهاز الجديد</h1>
+{{ page_intro('sync_device_code') }}
 <section class="notice">
   <p dir="ltr" style="font-size:2.6rem;letter-spacing:.3rem;font-family:monospace;text-align:center">{{ code }}</p>
   <p class="muted" style="text-align:center"><span>صالح</span> <span dir="ltr">{{ minutes }}</span> <span>دقائق، ويستخدم مرة واحدة. لن يظهر مرة أخرى بعد إغلاق الصفحة.</span></p>
