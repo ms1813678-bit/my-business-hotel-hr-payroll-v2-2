@@ -48,7 +48,7 @@ def test_year2_net_to_completed_source_to_annual_cash_to_post_cash_v2_compose_ex
     reviewed = review_carry_expiry(db, **expiry)
     apply_carry_expiry(db, operation_id='8' * 64, reviewed_digest=reviewed['reviewed_digest'], human_confirmed=True, **expiry)
     _run, item = payroll(db, prior_year[1], start=date(2026, 12, 1), end=date(2026, 12, 31), status='draft')
-    selection = dict(source_selection=args, full_annual_entitlement=21, payroll_item_id=item.id,
+    selection = dict(source_selection=args, full_annual_entitlement=None, payroll_item_id=item.id,
         available_from=date(2027, 1, 2), available_through=date(2027, 4, 30), reason='Synthetic year2 composition')
     review = review_annual_settlement_apply(db, **selection)
     annual = review['plan']['annual']

@@ -61,7 +61,7 @@ def test_year2_below_half_net_is_paid_out_whole_with_nothing_carried(prior_year,
     reviewed = review_carry_expiry(db, **expiry)
     apply_carry_expiry(db, operation_id='8' * 64, reviewed_digest=reviewed['reviewed_digest'], human_confirmed=True, **expiry)
     _run, item = payroll(db, prior_year[1], start=date(2026, 12, 1), end=date(2026, 12, 31), status='draft')
-    selection = dict(source_selection=args, full_annual_entitlement=21, payroll_item_id=item.id,
+    selection = dict(source_selection=args, full_annual_entitlement=None, payroll_item_id=item.id,
         available_from=None, available_through=None, reason='Synthetic year2 below-half composition')   # nothing carried: no window
     review = review_annual_settlement_apply(db, **selection)
     annual = review['plan']['annual']

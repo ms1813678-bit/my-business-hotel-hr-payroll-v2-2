@@ -5232,7 +5232,8 @@ for _ar,_en,_zh in [
 
 for _ar,_en,_zh in [
 ('التسوية السنوية','Annual Leave Settlement','年假结算'),
-('نقد عن نصف الاستحقاق السنوي الكامل أو الرصيد المتبقي، أيهما أقل، ثم ترحيل الباقي. السنوي الخاص بمعيني نوفمبر وديسمبر محفوظ وفق الاستثناء.','Cash for half the full annual entitlement or the unused balance, whichever is lower, then carry the remainder. The November/December new-hire exception remains.','按全年年假额度的一半或未用余额中的较低者折算，剩余结转。保留十一月和十二月新入职员工的例外。'),
+('نقد عن نصف ما استُحق فعلًا من السنوي خلال السنة (بالأيام) أو الرصيد المتبقي، أيهما أقل، ثم ترحيل الباقي. السنوي الخاص بمعيني نوفمبر وديسمبر محفوظ وفق الاستثناء.','Cash for half the annual days actually earned in the year (by days) or the unused balance, whichever is lower, then carry the remainder. The November/December new-hire exception remains.','按当年实际累计年假天数的一半（按天计）或未用余额中的较低者折算，剩余结转。保留十一月和十二月新入职员工的例外。'),
+('المستحق فعليًا في السنة','Actually earned in the year','当年实际累计'),
 ('التأكيد يسجل خصم أيام النقد والتزامًا ماليًا غير مدفوع، ويحفظ باقي الترحيل دون إضافة رصيد ثانية. لا تحويل أموال ولا اعتماد راتب.','Confirmation records a cash-day debit and an unpaid liability, preserving the carry remainder without a second credit. No money transfer or payroll approval.','确认将记录折算天数扣减和未付款负债，保留结转余款，不重复增加余额。不转账或批准工资。'),
 ('الاستحقاق الكامل','Full entitlement','全年额度'),
 ('المتبقي','Remaining','剩余'),

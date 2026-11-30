@@ -30,7 +30,7 @@ def test_year2_annual_settlement_exact_net_replay_after_cash_growth_and_refusals
     reviewed_expiry=review_carry_expiry(db,**expiry)
     apply_carry_expiry(db,operation_id='8'*64,reviewed_digest=reviewed_expiry['reviewed_digest'],human_confirmed=True,**expiry)
     _run, item = payroll(db, prior_year[1], start=date(2026,12,1), end=date(2026,12,31), status='draft')
-    selection=dict(source_selection=args, full_annual_entitlement=21, payroll_item_id=item.id,
+    selection=dict(source_selection=args, full_annual_entitlement=None, payroll_item_id=item.id,
         available_from=date(2027,1,2), available_through=date(2027,4,30), reason='Synthetic year2 annual settlement')
     review=review_annual_settlement_apply(db, **selection)
     annual=review['plan']['annual']
@@ -50,7 +50,7 @@ def test_year2_annual_settlement_exact_net_replay_after_cash_growth_and_refusals
     # Closed-year source now includes its own cash debit, so fresh derivation
     # is deliberately distinct from receipt-first replay above.
     with pytest.raises(ValueError, match='provenance'):
-        review_annual_settlement(db,source_selection=args,full_annual_entitlement=21,other_half_action='carry')
+        review_annual_settlement(db,source_selection=args,full_annual_entitlement=None,other_half_action='carry')
     # New backdated same-year rows change a fresh source, not the named pre-cash
     # recorded proof. Preserve receipt-first retry while still checking named rows.
     later=LeaveBalanceTransaction(employee_id=args['employee_id'],leave_type_id=args['leave_type_id'],
@@ -60,7 +60,7 @@ def test_year2_annual_settlement_exact_net_replay_after_cash_growth_and_refusals
     after=counts(db)
     assert apply_annual_settlement(db,**confirm)==first and counts(db)==after
     with pytest.raises(ValueError,match='unrelated ledger'):
-        review_annual_settlement(db,source_selection=args,full_annual_entitlement=21,other_half_action='carry')
+        review_annual_settlement(db,source_selection=args,full_annual_entitlement=None,other_half_action='carry')
     named_id=json.loads(row.result_json)['plan']['annual']['source']['own']['source']['selected_ids'][0]
     point=db.begin_nested()
     named=db.get(LeaveBalanceTransaction,named_id)

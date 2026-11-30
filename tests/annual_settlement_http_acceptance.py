@@ -15,8 +15,16 @@ from tests.test_leave_cash_out import payroll
 from tests.test_shift_day_http import token
 
 
-@pytest.mark.parametrize('prior_year',[{'hire_date':date(2025,1,1),'used_annual':6}],indirect=True)
-def test_real_annual_http_confirmed_cash_and_carry(prior_year,monkeypatch):
+@pytest.mark.parametrize('prior_year,shown,kept',[
+    ({'hire_date':date(2025,1,1),'used_annual':6},('7.50','1.50'),'1.5'),
+    # part-year hire (1 July 2025, earned 7.5): cash is half of what was earned, 3.75, not 7.5; the other 3.75 carries
+    ({'hire_date':date(2025,7,1)},('3.75','3.75'),'3.75'),
+],indirect=['prior_year'])
+def test_real_annual_http_confirmed_cash_and_carry(prior_year,shown,kept,monkeypatch):
+    exercise_annual_http(prior_year,shown,kept,monkeypatch)
+
+
+def exercise_annual_http(prior_year,shown=('7.50','1.50'),kept='1.5',monkeypatch=None):
     from pathlib import Path
     db,employee,kinds,args=prior_year
     actor=db.get(__import__('app.models',fromlist=['AdminAccount']).AdminAccount,args['actor_id'])
@@ -47,7 +55,7 @@ def test_real_annual_http_confirmed_cash_and_carry(prior_year,monkeypatch):
         assert client.post(root+'/review',data={k:v for k,v in data.items() if k!='csrf_token'}).status_code==403
         reviewed=client.post(root+'/review',data=data)
         assert reviewed.status_code==200,reviewed.text[:250]
-        assert 'id="annual-review"' in reviewed.text and '7.50' in reviewed.text and '1.50' in reviewed.text
+        assert 'id="annual-review"' in reviewed.text and all(x in reviewed.text for x in shown)
         proof=re.search('name="proof" value="([^"]+)"',reviewed.text).group(1)
         confirm=dict(csrf_token=token(reviewed),proof=proof,human_confirmed='yes')
         assert client.post(root+'/confirm',data={**confirm,'proof':proof+'x'}).status_code==400
@@ -64,7 +72,7 @@ def test_real_annual_http_confirmed_cash_and_carry(prior_year,monkeypatch):
         with SessionLocal() as check:
             assert check.scalar(select(func.count()).select_from(LeaveAnnualSettlement))==1
             assert check.scalar(select(func.count()).select_from(LeaveCashOut))==1
-            assert leave_balance(check,employee_id,type_id)==__import__('decimal').Decimal('1.5')
+            assert leave_balance(check,employee_id,type_id)==__import__('decimal').Decimal(kept)
         import os
         if os.environ.get('HR_PIXEL_DIR'):
             out=Path(os.environ['HR_PIXEL_DIR']);out.mkdir(parents=True,exist_ok=True)
