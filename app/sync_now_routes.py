@@ -4,7 +4,6 @@
 GET /sync/now shows the page, POST /sync/now (session + CSRF) runs one sync. Roles: system admin and assistant manager
 (writer default from 'admin/assistant as designed'; finance is refused). These are ordinary session routes, never device routes,
 and the sync-only LAN gate does not list them. No value from a change row is ever shown, only a count."""
-from datetime import timezone
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse

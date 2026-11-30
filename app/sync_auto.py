@@ -12,7 +12,6 @@ One function does the work for the CLI, the button and the timer (sync_device_cl
 from __future__ import annotations
 
 import asyncio
-import os
 import threading
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
