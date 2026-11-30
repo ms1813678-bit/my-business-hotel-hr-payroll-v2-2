@@ -85,6 +85,18 @@
       {% for label, path in answer | answer_links %}
       <a class="ai-answer-link" href="{{ path }}">{{ label }}: {{ path }}</a>
       {% endfor %}
+      {% if suggestions %}
+      <div class="ai-suggestions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        {% for option in suggestions %}
+        <form method="post" action="/ai">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="question" value="{{ question }}">
+          <input type="hidden" name="intent" value="{{ option.intent }}">
+          <button type="submit" class="secondary" data-no-translate>{{ option.label }}</button>
+        </form>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
     {% endif %}
   </div>
