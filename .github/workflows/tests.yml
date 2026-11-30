@@ -185,7 +185,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "CI database creation failed." }
       - name: Apply full Windows PostgreSQL migration chain
         run: python -m scripts.initialize_database
+      - name: Early probe, return-register cycle tests alone (diagnostic, not a gate)
+        # The item 4 Windows run once stopped logging after the last alphabetical tests and never printed why. This runs the
+        # cycle file on its own first, with a stack dump if one test stalls, so a hang names its test.
+        shell: pwsh
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          PGPASSWORD: test-only-password
+          PYTEST_ADDOPTS: -o faulthandler_timeout=300
+        run: |
+          $ErrorActionPreference = "Stop"
+          createdb.exe -h 127.0.0.1 -p 55432 -U hotel_test synthetic_cycle_probe
+          $env:DATABASE_URL = $env:DATABASE_URL -replace '/hotel_test$', '/synthetic_cycle_probe'
+          python -m scripts.initialize_database
+          python -m pytest -v tests/test_return_register_cycle.py
       - name: Run complete Windows test suite
+        # faulthandler prints the stack of any test that runs longer than ten minutes, so a stall is named in the log.
+        env:
+          PYTEST_ADDOPTS: -o faulthandler_timeout=600
         run: python -m scripts.run_ci_suite
       - name: Stop isolated Windows PostgreSQL cluster
         if: always()

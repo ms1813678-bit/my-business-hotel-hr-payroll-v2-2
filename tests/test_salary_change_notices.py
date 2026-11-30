@@ -109,10 +109,16 @@ def screens(lst):  # noqa: F811
     before = len(app.router.routes)
     lst.screen_settings = SimpleNamespace(sync_enabled=True, sync_device_role="main")
     register_salary_notice_routes(app, templates, lst.screen_settings)
+    added = app.router.routes[before:]
+    # These routes go first so they read screen_settings. Routes registered at import time read whichever settings object
+    # existed then, and a test that reloads app.main (test_routes_security) leaves that object different from app.main.settings.
+    del app.router.routes[before:]
+    app.router.routes[0:0] = added
     try:
         yield lst
     finally:
-        del app.router.routes[before:]
+        for route in added:
+            app.router.routes.remove(route)
 
 
 def _token(c, path="/salary-notices"):
@@ -165,9 +171,7 @@ def test_finance_form_on_main_applies_at_once_and_on_a_device_only_saves_a_pendi
         assert bad.status_code == 400
         ok = c.post("/salary-notices/new", data={**form, "csrf_token": _token(c)}, follow_redirects=False)
         assert ok.status_code == 303 and emp(env).basic_salary == Decimal("5300.00")
-    from app.main import settings as live   # the routes registered at import time read this object
-    monkeypatch.setattr(live, "sync_enabled", True)
-    monkeypatch.setattr(live, "sync_device_role", "secondary")   # the same computer, now a finance device
+    monkeypatch.setattr(env.screen_settings, "sync_device_role", "secondary")   # the same computer, now a finance device
     with TestClient(app) as c:
         _login(c, env.fin_user)
         r = c.post("/salary-notices/new", data={**form, "new_salary": "5400", "reason": "device raise", "csrf_token": _token(c)},

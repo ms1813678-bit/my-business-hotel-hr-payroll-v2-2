@@ -17,6 +17,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_payroll_access
 from app.models import AdminAccount, Employee, SalaryChangeNotice
+from app.open_month import today_cairo
 from app.salary_notices import (ADMIN, FINANCE, PROBLEM_MESSAGES, add_notice, apply_salary_change, salary_change_problem,
                                 seen_column, unseen_count)
 
@@ -50,7 +51,7 @@ def salary_notice_router(templates, settings):
         response = templates.TemplateResponse(request=request, name="salary_notices.html", status_code=status_code, context=dict(
             admin=admin.username, role=admin.role, csrf_token=get_csrf_token(request), rows=_rows(db, admin.role),
             unread=unseen_count(db, admin.role), employees=employees, error=error, done=done, on_device=is_device(),
-            today=date.today().isoformat()))
+            today=today_cairo().isoformat()))
         response.headers["Cache-Control"] = "no-store"
         return response
 

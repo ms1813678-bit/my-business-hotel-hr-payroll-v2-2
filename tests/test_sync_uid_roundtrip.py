@@ -87,7 +87,8 @@ def test_populated_all_four_entities_dump_restore_preserves_identity_and_enforce
         with source.connect() as c:
             before, identity, catalog = snapshot(c), uids(c), _catalog(c)
             assert all(identity[t] for t in TABLES)
-            assert len(catalog[0]) == 8 and len(catalog[1]) == 4 and len(catalog[2]) == 2 and len(catalog[3]) == 4
+            # five synced tables since 0103 (salary_change_notices): 2 constraints, 1 trigger and 1 default each, plus the 2 shared functions
+            assert len(catalog[0]) == 10 and len(catalog[1]) == 5 and len(catalog[2]) == 2 and len(catalog[3]) == 5
             audit = c.execute(text("SELECT to_jsonb(t) FROM audit_logs t ORDER BY id")).scalars().all()
         target_url = _make_db(target_name)
         target = create_engine(target_url)
