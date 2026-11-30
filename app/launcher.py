@@ -31,6 +31,9 @@ MSG_NO_APP_WINDOW = ("تعذّر فتح نافذة البرنامج، فسيُف
 MSG_START_FAILED = "تعذّر تشغيل البرنامج. اتصل بمدير النظام."
 MSG_NOT_READY = "البرنامج لم يجهز بعد. تأكد أن قاعدة البيانات تعمل ثم افتح البرنامج مرة أخرى، أو اتصل بمدير النظام."
 LOG_NAME = os.path.join("var", "launcher.log")
+# The running program writes its own process id here so scripts\windows\stop.ps1 can find exactly this program
+# (a command-line search cannot: a program started with "-m app.launcher" from this folder has no folder in its command line).
+PID_NAME = os.path.join("var", "launcher.pid")
 
 
 def show_message(text: str, *, info: bool = False) -> None:
@@ -80,6 +83,30 @@ def _open_when_ready(open_browser, is_up, deadline_s: float = 60.0, message=None
         time.sleep(poll_s)
     if message is not None:
         message(text("not_ready", MSG_NOT_READY) if text else MSG_NOT_READY)
+
+
+def write_pid_file(install_root, pid: int | None = None) -> bool:
+    """Record this process id under the install folder. Never fails the start."""
+    try:
+        path = os.path.join(os.fspath(install_root), PID_NAME)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="ascii") as f:
+            f.write(str(os.getpid() if pid is None else pid))
+        return True
+    except OSError:
+        return False
+
+
+def remove_pid_file(install_root, pid: int | None = None) -> None:
+    """Remove the id file, but only if it still names this process (a newer program may have written its own)."""
+    path = os.path.join(os.fspath(install_root), PID_NAME)
+    try:
+        with open(path, encoding="ascii") as f:
+            recorded = f.read().strip()
+        if recorded == str(os.getpid() if pid is None else pid):
+            os.remove(path)
+    except (OSError, ValueError):
+        pass
 
 
 def setup_logging(install_root) -> None:
@@ -188,7 +215,12 @@ def run(*, install_root=None, cwd=None, environ=None, serve=None, open_browser=N
 
             server = uvicorn.Server(build_config())
             holder["stop"] = lambda: setattr(server, "should_exit", True)
-            server.run()
+            root_for_pid = launch_guard.default_install_root() if install_root is None else install_root
+            write_pid_file(root_for_pid)
+            try:
+                server.run()
+            finally:
+                remove_pid_file(root_for_pid)
         setup_logging(launch_guard.default_install_root() if install_root is None else install_root)
     threading.Thread(target=_open_when_ready, args=(open_browser, app_answers),
                      kwargs={"message": message, "text": t}, daemon=True).start()

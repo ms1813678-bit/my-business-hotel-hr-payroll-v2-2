@@ -113,3 +113,51 @@ def test_windows_probe_and_workflow_exist_and_are_manual_only():
     assert [line.strip() for line in on_block.splitlines() if line.strip()] == ["workflow_dispatch:"]
     assert "persist-credentials: false" in wf
     compile(probe, "stop_script_probe.py", "exec")
+
+
+def test_recorded_pid_file_is_read_and_matched_by_process_id():
+    """Root cause of the failed Windows launcher probe: a launcher started as "pythonw -m app.launcher" from the
+    install folder has neither the folder in its command line nor its Python under the folder (the CI Python is in a
+    tool cache), so the root-only rule found nothing and stop.ps1 exited 0 without stopping it. The program now
+    writes var\\launcher.pid and stop.ps1 matches that id too."""
+    assert 'Join-Path $root "var\\launcher.pid"' in CODE
+    assert "Get-Content -LiteralPath $pidFile" in CODE and "[int]::TryParse" in CODE
+    assert "$recorded -gt 0 -and $_.ProcessId -eq $recorded" in CODE
+    # the id alone is never enough: still pythonw.exe with app.launcher on the command line (pid reuse guard)
+    block = CODE[pos("$launchers = @("):pos("$wins = @(")]
+    assert "Name = 'pythonw.exe'" in block and 'IndexOf("app.launcher"' in block
+
+
+def _model(proc, root, recorded):
+    """Python model of the launcher filter in stop.ps1 (same boolean structure), for the cases that matter."""
+    cmd, exe, pid = proc["cmd"], proc.get("exe") or "", proc["pid"]
+    if proc["name"].lower() != "pythonw.exe" or "app.launcher" not in cmd.lower():
+        return False
+    return ((recorded > 0 and pid == recorded) or exe.lower().startswith((root + "\\").lower())
+            or (root + "\\").lower() in cmd.lower())
+
+
+ROOT_WIN = "D:\\a\\repo\\repo"
+CI_PROC = {"name": "pythonw.exe", "pid": 4242, "exe": "C:\\hostedtoolcache\\windows\\Python\\3.11\\x64\\pythonw.exe",
+           "cmd": '"C:\\hostedtoolcache\\windows\\Python\\3.11\\x64\\pythonw.exe" -m app.launcher'}
+
+
+def test_model_the_ci_probe_launcher_is_found_only_with_the_pid_record():
+    assert _model(CI_PROC, ROOT_WIN, 0) is False      # the failure on d696425 and b5d2335
+    assert _model(CI_PROC, ROOT_WIN, 4242) is True    # fixed
+
+
+def test_model_pid_record_does_not_reach_other_programs():
+    other = dict(CI_PROC, name="notepad.exe")
+    assert _model(other, ROOT_WIN, 4242) is False
+    unrelated = dict(CI_PROC, cmd='"C:\\x\\pythonw.exe" -m something_else')
+    assert _model(unrelated, ROOT_WIN, 4242) is False
+    assert _model(CI_PROC, ROOT_WIN, 9999) is False   # stale id of another process
+    sibling = dict(CI_PROC, pid=7, exe="D:\\a\\repo\\repo2\\.venv\\Scripts\\pythonw.exe",
+                   cmd='"D:\\a\\repo\\repo2\\.venv\\Scripts\\pythonw.exe" -m app.launcher')
+    assert _model(sibling, ROOT_WIN, 4242) is False
+
+
+def test_real_probe_checks_the_pid_file():
+    probe = (ROOT / "verification" / "launcher_windows" / "probe.py").read_text(encoding="utf-8")
+    assert "launcher wrote var/launcher.pid" in probe

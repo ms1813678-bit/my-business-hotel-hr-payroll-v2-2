@@ -118,3 +118,59 @@ def test_log_is_rotating_file_handler(tmp_path):
         for h in added:
             logging.getLogger().removeHandler(h)
             h.close()
+
+
+def test_pid_file_is_written_under_var_and_removed_only_by_its_owner(tmp_path):
+    from app import launcher
+    assert launcher.write_pid_file(tmp_path, 1234) is True
+    path = tmp_path / "var" / "launcher.pid"
+    assert path.read_text() == "1234"
+    launcher.remove_pid_file(tmp_path, 999)       # another process: leave it
+    assert path.exists()
+    launcher.remove_pid_file(tmp_path, 1234)
+    assert not path.exists()
+    launcher.remove_pid_file(tmp_path, 1234)      # missing file: no error
+
+
+def test_pid_file_defaults_to_this_process(tmp_path):
+    import os
+    from app import launcher
+    launcher.write_pid_file(tmp_path)
+    assert (tmp_path / "var" / "launcher.pid").read_text() == str(os.getpid())
+
+
+def test_pid_file_failure_never_stops_the_start(tmp_path):
+    from app import launcher
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert launcher.write_pid_file(blocker) is False   # "var" cannot be made under a file
+
+
+def test_default_serve_writes_the_pid_file_while_running_and_removes_it_after(tmp_path, monkeypatch):
+    import os
+    import sys
+    import types
+    from app import launcher
+
+    root = make_root(tmp_path)
+    seen = {}
+
+    class FakeServer:
+        should_exit = False
+
+        def __init__(self, config):
+            pass
+
+        def run(self):
+            p = root / "var" / "launcher.pid"
+            seen["during"] = p.read_text() if p.exists() else None
+
+    fake = types.SimpleNamespace(Server=FakeServer, Config=lambda *a, **k: object())
+    monkeypatch.setitem(sys.modules, "uvicorn", fake)
+    monkeypatch.setattr(launcher, "build_config", lambda: object())
+    code = launcher.run(install_root=root, cwd=root, environ={}, open_browser=lambda url: None,
+                        message=lambda *a, **k: None, notice=lambda *a, **k: None,
+                        port_busy=lambda: False, app_answers=lambda: False)
+    assert code == 0
+    assert seen.get("during") == str(os.getpid())
+    assert not (root / "var" / "launcher.pid").exists()
