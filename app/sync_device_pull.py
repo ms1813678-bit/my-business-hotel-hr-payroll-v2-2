@@ -12,8 +12,14 @@ Rules kept here (writer defaults unless marked):
   push main's own values back to main as if it had edited them.
 - Main's values win on this device. A local edit not yet pushed to the same field is overwritten here; main decides at the
   next push whether that edit is a conflict (design rules 3 and 4). A device should push before it pulls.
-- A row for a record this device does not have stops the page (`record_not_found`): create markers are not sent yet, and
-  skipping the row would lose data silently. This is a known limit until creates travel through pull (open design point).
+- A row for a record this device does not have creates it (Mo, 30 Nov 2026, Q-A option 1: new employees reach devices on
+  every sync). The record is built from the field rows main sent, and inserted once its required columns are all there
+  (employees: code, full name, department, hire date; the columns this role may not read get the same never-real
+  placeholders main uses: position "-", salary 0, hours 8). Nothing is inserted half-built and no hidden value is
+  invented. A record whose fields run over the end of a page is left for the next page: the checkpoint stops just
+  before its first row, so those rows are fetched again (a set is idempotent). A record that never gets its required
+  columns refuses the page (`new_record_incomplete`); a page too small to hold one whole record refuses with
+  `record_split_across_pages`. Same security rules as before: main already filtered what this role may read.
 - Nothing here reads or writes a salary rule: main already filters what this role may read, and the device stores what main sent.
 """
 from __future__ import annotations
@@ -23,7 +29,9 @@ from dataclasses import dataclass
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.sync_apply_writer import OpRefused, _check_type, _column_name, _find, _model
+from app.sync_apply_writer import (EMPLOYEE_REQUIRED_FROM_DEVICE, PLACEHOLDER_HOURS, PLACEHOLDER_POSITION,
+                                   PLACEHOLDER_SALARY, OpRefused, _check_type, _column_name, _find, _model,
+                                   _required_columns)
 from app.sync_change_log import SyncLogError, field_is_syncable, value_of
 from app.sync_device_client import (APPLIED, BLOCKED, NETWORK, PROTOCOL_VERSION, REFUSED, UNAUTHORIZED, DeviceState,
                                     _auth)
@@ -49,7 +57,22 @@ class _Refused(Exception):
         self.reason = reason
 
 
-def _apply_row(db, row):
+def _build_pending(db, entity, uid, values):
+    """Insert a new record once its required columns are present. Returns True when inserted."""
+    model = _model(entity)
+    if entity == "employees":
+        if not EMPLOYEE_REQUIRED_FROM_DEVICE <= set(values):
+            return False
+        values = {"position": PLACEHOLDER_POSITION, "basic_salary": PLACEHOLDER_SALARY,
+                  "daily_hours": PLACEHOLDER_HOURS, **values}
+    elif not _required_columns(model) <= set(values):
+        return False
+    db.add(model(sync_uid=uid, **values))
+    db.flush()
+    return True
+
+
+def _apply_row(db, row, pending=None):
     if not isinstance(row, dict):
         raise _Refused("row_not_acceptable")
     entity, uid, field, op = row.get("entity"), row.get("uid"), row.get("field"), row.get("op", "set")   # main's answer has no op key
@@ -65,8 +88,9 @@ def _apply_row(db, row):
         raise
     except (SyncLogError, ValueError, TypeError):
         raise _Refused("value_not_decodable") from None
-    obj = _find(db, entity, uid)
-    if obj is None:
+    key = (entity, uid)
+    obj = None if pending is not None and key in pending else _find(db, entity, uid)
+    if obj is None and pending is None:
         raise _Refused("record_not_found")
     column = _column_name(field)
     try:
@@ -78,6 +102,14 @@ def _apply_row(db, row):
         raise _Refused(exc.reason) from None
     except UnknownParent:
         raise _Refused("parent_not_found") from None
+    if obj is None:   # a record this device does not have yet: collect its fields, insert when complete
+        entry = pending.setdefault(key, {"values": {}, "seqs": []})
+        entry["values"][column] = value
+        seq = row.get("main_seq")
+        entry["seqs"].append(seq if type(seq) is int else None)
+        if _build_pending(db, entity, uid, entry["values"]):
+            del pending[key]
+        return
     setattr(obj, column, value)
     db.flush()
 
@@ -98,15 +130,26 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
     if (body.get("main_epoch") or None) != (state.main_epoch or None):
         return PullResult(BLOCKED, "epoch_mismatch")
     rows = body["rows"]
+    checkpoint = last
     with session_factory() as db:
         previous = db.info.get(SUPPRESS_KEY, _MISSING)
         db.info[SUPPRESS_KEY] = True
         try:
             try:
+                pending = {}
                 for i, row in enumerate(rows):
                     if fault is not None:
                         fault("row", i)
-                    _apply_row(db, row)
+                    _apply_row(db, row, pending)
+                if pending:
+                    seqs = [q for e in pending.values() for q in e["seqs"]]
+                    if not body.get("has_more"):
+                        raise _Refused("new_record_incomplete")
+                    if not seqs or None in seqs:
+                        raise _Refused("record_split_across_pages")
+                    checkpoint = min(seqs) - 1   # fetch this record's rows again with the next page
+                    if checkpoint <= state.last_main_seq:
+                        raise _Refused("record_split_across_pages")
                 if fault is not None:
                     fault("before_commit", len(rows))
                 db.commit()
@@ -124,7 +167,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                 db.info.pop(SUPPRESS_KEY, None)
             else:
                 db.info[SUPPRESS_KEY] = previous
-    state.last_main_seq = last
+    state.last_main_seq = checkpoint
     return PullResult(APPLIED, None, len(rows), 1)
 
 
