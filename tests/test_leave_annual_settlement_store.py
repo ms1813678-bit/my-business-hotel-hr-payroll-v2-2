@@ -18,7 +18,7 @@ from tests.test_leave_cash_out import payroll
 def test_actual_annual_cash_debit_obligation_and_carry_remainder_atomic(prior_year,cash,carry):
     db,employee,kinds,args=prior_year
     run,item=payroll(db,employee,start=date(2025,12,1),end=date(2025,12,31),status='draft')
-    selection=dict(source_selection={**args,'leave_type_id':kinds['A']},full_annual_entitlement=15,
+    selection=dict(source_selection={**args,'leave_type_id':kinds['A']},full_annual_entitlement=None,
         payroll_item_id=item.id,available_from=date(2026,1,1) if Fraction(carry)>0 else None,
         available_through=date(2026,4,30) if Fraction(carry)>0 else None,reason='Synthetic actual annual close')
     reviewed=review_annual_settlement_apply(db,**selection)
@@ -48,7 +48,7 @@ def test_actual_annual_cash_debit_obligation_and_carry_remainder_atomic(prior_ye
 def test_annual_audit_failure_rolls_back_cash_debit_obligation_and_decision(prior_year,monkeypatch):
     db,employee,kinds,args=prior_year
     run,item=payroll(db,employee,start=date(2025,12,1),end=date(2025,12,31),status='draft')
-    selection=dict(source_selection={**args,'leave_type_id':kinds['A']},full_annual_entitlement=15,
+    selection=dict(source_selection={**args,'leave_type_id':kinds['A']},full_annual_entitlement=None,
         payroll_item_id=item.id,available_from=date(2026,1,1),available_through=date(2026,4,30),reason='Synthetic rollback')
     reviewed=review_annual_settlement_apply(db,**selection); before=leave_balance(db,employee.id,kinds['A'])
     real_flush=db.flush

@@ -8,7 +8,7 @@ from tests.test_leave_completed_year_source import prior_year  # noqa
 def test_actual_november_hire_keeps_specific_preservation_not_cash(prior_year):
     db, employee, kinds, args = prior_year
     reviewed = review_annual_settlement(db, source_selection={**args, 'leave_type_id': kinds['A']},
-        full_annual_entitlement=15, other_half_action='carry')
+        full_annual_entitlement=None, other_half_action='carry')
     assert reviewed['plan']['remaining'] == '3/2'
     assert reviewed['plan']['cash_days'] == '0/1'
     assert reviewed['plan']['carried_days'] == '3/2'
@@ -17,10 +17,10 @@ def test_actual_november_hire_keeps_specific_preservation_not_cash(prior_year):
     assert not (db.new or db.dirty or db.deleted)
 
 
-@pytest.mark.parametrize('entitlement', [True, 21, 30, 7.5])
+@pytest.mark.parametrize('entitlement', [True, 15, 21, 30, 7.5])
 def test_entitlement_cannot_be_caller_invented(prior_year, entitlement):
     db, employee, kinds, args = prior_year
-    with pytest.raises(ValueError, match='verified earned-year tier'):
+    with pytest.raises(ValueError, match='earned-year basis'):
         review_annual_settlement(db, source_selection={**args, 'leave_type_id': kinds['A']},
             full_annual_entitlement=entitlement, other_half_action='carry')
 
@@ -28,7 +28,7 @@ def test_entitlement_cannot_be_caller_invented(prior_year, entitlement):
 def test_nonannual_type_cannot_take_annual_cash_rule(prior_year):
     db, employee, kinds, args = prior_year
     with pytest.raises(ValueError, match='actual annual leave type'):
-        review_annual_settlement(db, source_selection=args, full_annual_entitlement=15, other_half_action='carry')
+        review_annual_settlement(db, source_selection=args, full_annual_entitlement=None, other_half_action='carry')
 
 
 @pytest.mark.parametrize('prior_year,expected_cash,expected_carry', [
@@ -38,7 +38,7 @@ def test_nonannual_type_cannot_take_annual_cash_rule(prior_year):
 def test_owner_examples_from_actual_full_year_earned_and_used_register(prior_year, expected_cash, expected_carry):
     db, employee, kinds, args = prior_year
     result = review_annual_settlement(db, source_selection={**args, 'leave_type_id': kinds['A']},
-        full_annual_entitlement=15, other_half_action='carry')
+        full_annual_entitlement=None, other_half_action='carry')
     assert result['plan']['cash_days'] == expected_cash
     assert result['plan']['carried_days'] == expected_carry
     assert not result['plan']['late_year_preservation']

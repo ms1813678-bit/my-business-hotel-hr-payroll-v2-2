@@ -9,7 +9,7 @@ from tests.test_leave_completed_year_source import prior_year  # noqa
 FULL = date(2025, 1, 1)
 
 
-def plan(prior_year, action='carry', entitlement=15):
+def plan(prior_year, action='carry', entitlement=None):
     db, employee, kinds, args = prior_year
     result = review_annual_settlement(db, source_selection={**args, 'leave_type_id': kinds['A']},
         full_annual_entitlement=entitlement, other_half_action=action)

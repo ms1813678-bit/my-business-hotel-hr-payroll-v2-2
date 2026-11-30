@@ -1,8 +1,9 @@
 """Exact approved annual cash-day split, no payroll/ledger posting.
 
-Full annual entitlement basis is explicit. Caller resolves actual tier/year and
-remaining source. Current confirmed policy: half full entitlement, capped by
-positive remaining, with November/December new-hire annual preservation.
+Two bases. Earlier receipts: half of the full annual entitlement (15/21/30), explicit.
+Current basis (earned_year_v1, Mo 30 Nov 2026 1:01:09 AM "يبقي 2" and 1:03:26 AM "توصيتك"): half of the annual days
+actually earned that year, day-weighted, for every employee including a part-year hire. Both cap cash by the positive
+remaining and keep the November/December new-hire annual preservation.
 """
 from dataclasses import dataclass
 from datetime import date
@@ -17,14 +18,20 @@ class AnnualSettlementSplit:
     carried_days: Fraction
     cleared_days: Fraction
     held_days: Fraction
-    annual_full_entitlement: int
+    annual_full_entitlement: int | None
     late_year_preservation: bool
 
 
-def annual_settlement_split(*, full_annual_entitlement, remaining, hire_date,
+def annual_settlement_split(*, full_annual_entitlement=None, remaining, hire_date,
                             source_year, other_half_action,
-                            annual_release_proven):
-    if (type(full_annual_entitlement) is not int or full_annual_entitlement not in (15, 21, 30)
+                            annual_release_proven, earned_year_days=None):
+    earned_basis = full_annual_entitlement is None
+    if earned_basis:
+        if not isinstance(earned_year_days, Fraction) or earned_year_days < 0:
+            raise ValueError('Earned-year basis needs the exact nonnegative earned annual days.')
+    elif earned_year_days is not None:
+        raise ValueError('One settlement basis only: entitlement or earned year.')
+    if ((not earned_basis and (type(full_annual_entitlement) is not int or full_annual_entitlement not in (15, 21, 30)))
             or type(source_year) is not int or not 1 <= source_year <= 9998
             or type(hire_date) is not date or hire_date > date(source_year, 12, 31)
             or type(annual_release_proven) is not bool):
@@ -46,7 +53,7 @@ def annual_settlement_split(*, full_annual_entitlement, remaining, hire_date,
         raise ValueError('Unreleased annual remainder is not cash eligible.')
     if other_half_action not in ('carry', 'zero'):
         raise ValueError('Explicit HR carry or zero selection required.')
-    cash = min(amount, Fraction(full_annual_entitlement, 2))
+    cash = min(amount, earned_year_days / 2 if earned_basis else Fraction(full_annual_entitlement, 2))
     excess = amount - cash
     return AnnualSettlementSplit(cash, excess if other_half_action == 'carry' else Fraction(),
                                  excess if other_half_action == 'zero' else Fraction(),

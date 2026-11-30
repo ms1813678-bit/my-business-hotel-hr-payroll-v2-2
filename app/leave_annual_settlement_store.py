@@ -56,7 +56,15 @@ def _verify_plan_rule(db, annual, row):
         source_year=row.source_year, carried_amount=annual['released_remaining'], held_annual=annual['held_remaining']),
         employee_id=row.employee_id, leave_type_id=row.leave_type_id)
     employee = db.get(Employee, row.employee_id, populate_existing=True)
-    split = annual_settlement_split(full_annual_entitlement=annual['full_annual_entitlement'],
+    # Earned-year basis only. A plan without the marker (the earlier explicit-entitlement shape) is refused: none was ever
+    # applied outside synthetic tests, and an unmarked plan cannot be told apart from a forged downgrade of a part-year plan.
+    if annual.get('settlement_basis') != 'earned_year_v1' or 'full_annual_entitlement' in annual:
+        raise ValueError('Annual recorded plan violates the settlement rule.')
+    from app.leave_annual_settlement_source import year_earned_annual_days
+    earned_days = year_earned_annual_days(db, employee_id=row.employee_id, source_year=row.source_year)
+    if canonical_amount(earned_days) != annual.get('earned_year_days'):
+        raise ValueError('Annual recorded plan violates the settlement rule.')
+    split = annual_settlement_split(full_annual_entitlement=None, earned_year_days=earned_days,
         remaining=Fraction(annual['remaining']), hire_date=employee.hire_date, source_year=row.source_year,
         other_half_action='carry', annual_release_proven=Fraction(annual['held_remaining']) == 0)
     expected = dict(cash_days=canonical_amount(split.cash_days), carried_days=canonical_amount(split.carried_days),
@@ -68,6 +76,8 @@ def _verify_plan_rule(db, annual, row):
 
 @bounded_workbook_operation
 def review_annual_settlement_apply(db, **selection):
+    if selection.get('full_annual_entitlement') is not None:
+        raise ValueError('Annual settlement uses the earned-year basis; an explicit full entitlement is not accepted.')
     if db.new or db.dirty or db.deleted:
         raise ValueError('Clean annual transaction required.')
     payload = _review(db, **selection)
@@ -76,6 +86,8 @@ def review_annual_settlement_apply(db, **selection):
 
 @bounded_workbook_operation
 def apply_annual_settlement(db, *, operation_id, reviewed_digest, human_confirmed, **selection):
+    if selection.get('full_annual_entitlement') is not None:
+        raise ValueError('Annual settlement uses the earned-year basis; an explicit full entitlement is not accepted.')
     if db.new or db.dirty or db.deleted:
         raise ValueError('Clean annual transaction required.')
     if (not isinstance(operation_id,str) or re.fullmatch('[0-9a-f]{64}',operation_id) is None
