@@ -350,3 +350,19 @@ Command: `python -m app.sync_device_cli rebaseline`. Main route: `POST /sync/reb
   (today: delete both files and pair every device again), certificate expiry after 10 years, token expiry.
 - What this closes from the threat list: item 2 (spoofed main) and the plain-HTTP gap in items 1 and 3, for a device that pinned the key.
   Not closed: token expiry, signed pulled rows (they rely on TLS), and a stolen device that holds both token and pin.
+
+## Step 2: sync-now button and automatic sync (B2, mockup B-m1b; source: lead's relay of Mo's B2 answer)
+Page `/sync/now` on a secondary device only (enabled sync, role secondary; the routes do not exist on the main device). `POST /sync/now`
+needs the session and the CSRF token. Roles: system admin and assistant manager; finance is refused (writer default: the existing
+`require_attendance_write` bundle is reused for its role set, so the pinned dependencies file and the role matrix stay as they are).
+The page shows only: last successful sync, count of unsent changes, whether main answered last time, the automatic-sync rule, the next
+automatic time, and the sync-now button. A red message shows when main could not be reached. No value of any change is shown.
+One function does the work for the command line, the button and the timer (`sync_device_cli.sync_cycle`): push, then pull only if the push applied.
+Automatic sync (writer defaults, Mo not asked): slots at :00 and :30 from 08:00 to 18:00 inclusive on the Cairo clock, every day of the
+week, started from the app lifespan on a secondary device. The timer looks at the clock every minute and runs a slot once (a marker of the
+last slot attempted, whatever the outcome); a slot missed while the computer slept still runs once if it is under 30 minutes old, never a burst
+of old ones, nothing after hours; a start inside a slot does not run it; 'only while main is reachable' means the run is attempted and an unreachable
+main changes nothing until the next slot (no separate probe); runs never overlap (one lock, a press during a run answers busy); the
+last-result record is in memory, so after a restart the page says no sync has run yet; every press writes one audit row (name of the
+account, no values). The sync-only LAN listener does not list these routes. Not covered: two processes (command line and app) syncing at the
+same moment; the state file is written by whichever finishes last.
