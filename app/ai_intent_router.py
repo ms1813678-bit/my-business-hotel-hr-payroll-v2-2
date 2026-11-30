@@ -182,7 +182,7 @@ _WANT_OPENERS = frozenset("عايز عاوز عايزه عاوزه محتاج م
 _WRITE_ZH_PREFIX = ("添加", "新增", "删除", "修改", "创建", "登记", "批准", "取消", "更改", "录入")
 _ZH_LEAD = ("请", "帮我", "帮忙", "我要", "我想", "我想要", "麻烦")
 _ZH_REPORT = ("报告", "汇总")
-_HOWTO_LEADS = frozenset("ازاي كيف فين طريقه خطوات الخطوات".split())
+_HOWTO_LEADS = frozenset("ازاي كيف فين طريقه خطوات الخطوات اشرح اشرحلي فسر فسرلي وضح وضحلي explain".split())
 
 
 def _is_write_verb(words: list[str], j: int, lead: bool) -> bool:
@@ -224,13 +224,13 @@ def is_write_like(question: str) -> bool:
 
 
 def is_howto_like(question: str) -> bool:
-    """"How do I ..." / "where is the button ..." questions are guide questions, never a report request."""
+    """"How do I ...", "where is the button ..." and "explain ..." questions go to the guide/model, never a report."""
     words = normalize(question).split()
     if any(w in _HOWTO_LEADS for w in words[:2]):
         return True
     if words[:1] in (["how"], ["where"]) and words[1:2] and words[1] not in ("many", "much", "long", "old"):
         return True
-    return bool(words) and words[0].startswith(("怎么", "如何", "在哪"))
+    return bool(words) and words[0].startswith(("怎么", "如何", "在哪", "解释", "请解释"))
 
 
 def _grams(text: str) -> Counter:
