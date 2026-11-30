@@ -38,4 +38,4 @@ jobs:
           SESSION_SECRET: ci-test-only-session-secret-not-for-production
         run: |
           python -m pip install -e ".[dev]"
-          python -m pytest tests/test_packaged_file_reading.py -q -p no:cacheprovider
+          python -m pytest tests/test_packaged_file_reading.py -q --noconftest -p no:cacheprovider
