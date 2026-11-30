@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from app.db import engine
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = '0109_employee_latin_name'  # 0099 adds the debt repayment plan columns, 0098 adds the refused-push record (0097 adds employees.insurance_years_entered_on)
+HEAD = '0110_branch_localized_names'  # 0099 adds the debt repayment plan columns, 0098 adds the refused-push record (0097 adds employees.insurance_years_entered_on)
 
 
 def alembic(env, *a):

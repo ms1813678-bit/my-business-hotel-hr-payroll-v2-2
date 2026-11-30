@@ -35,6 +35,8 @@ class Branch(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
     name: Mapped[str] = mapped_column(String(100))
+    name_en: Mapped[str | None] = mapped_column(String(100))
+    name_zh: Mapped[str | None] = mapped_column(String(100))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     department: Mapped[Department] = relationship()
     __table_args__ = (UniqueConstraint("department_id", "name"),)

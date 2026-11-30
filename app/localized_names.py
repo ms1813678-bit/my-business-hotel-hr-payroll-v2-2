@@ -41,3 +41,7 @@ def item_employee_name(item, language: str) -> str:
         if latin:
             return latin
     return item.employee_name_snapshot or ""
+
+
+def branch_name(branch, language: str) -> str:
+    return localized(branch.name, branch.name_en, branch.name_zh, language)

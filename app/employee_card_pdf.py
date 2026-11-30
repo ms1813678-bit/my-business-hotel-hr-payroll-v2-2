@@ -15,7 +15,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models import AttendanceDailyRecord, Branch, Employee, LeaveType, PayrollItem, PayrollRun
-from app.localized_names import department_name, employee_name, employee_position
+from app.localized_names import branch_name, department_name, employee_name, employee_position
 from app.report_builder import _L
 
 CREAM = "#FAF8F4"
@@ -285,7 +285,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         [(T("code"), employee.code), (T("status"), status)],
         [(T("department"), department_name(employee.department, language)), (T("position"), employee_position(employee, language))],
         [(T("hire"), employee.hire_date.strftime("%d/%m/%Y") if employee.hire_date else "—"), (T("years"), years)],
-        [(T("branch"), figures["branch"] or "—"), (T("fingerprint"), employee.fingerprint_id or "—")],
+        [(T("branch"), (branch_name(db.get(Branch, employee.branch_id), language) if employee.branch_id and db.get(Branch, employee.branch_id) else "—")), (T("fingerprint"), employee.fingerprint_id or "—")],
     ]
 
     # Name row spans the full block: key + wide value.

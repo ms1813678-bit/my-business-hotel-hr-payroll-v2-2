@@ -542,54 +542,32 @@ def test_installment_advance_exceeds_regular_cap_and_uses_request_month_schedule
 
 
 
-def test_custom_leave_type_chinese_name_and_fallback(leave_client):
-    """A custom type with a Chinese name shows it on the ZH page; without one
-    the ZH page falls back to the stored English name, never to Arabic."""
+def test_custom_leave_type_requires_all_three_names(leave_client):
+    """Mo, 1 Dec 2026: a new leave type needs Arabic, English and Chinese names; each language page shows its own."""
     client = leave_client
     login(client)
     token = csrf(client.get("/leave"))
-    created = client.post(
+    refused = client.post(
         "/leave/types",
-        data={
-            "code": "study",
-            "name_ar": "دراسة",
-            "name_en": "Study",
-            "name_zh": "学习假",
-            "is_paid": "yes",
-            "csrf_token": token,
-        },
+        data={"code": "hajj", "name_ar": "حج", "name_en": "Hajj", "is_paid": "yes", "csrf_token": token},
         follow_redirects=False,
     )
-    assert created.status_code == 303
+    assert refused.status_code == 303 and "error=type" in refused.headers["location"]
     token = csrf(client.get("/leave"))
     created = client.post(
         "/leave/types",
-        data={
-            "code": "hajj",
-            "name_ar": "حج",
-            "name_en": "Hajj",
-            "is_paid": "yes",
-            "csrf_token": token,
-        },
+        data={"code": "study", "name_ar": "دراسة", "name_en": "Study", "name_zh": "学习假", "is_paid": "yes", "csrf_token": token},
         follow_redirects=False,
     )
-    assert created.status_code == 303
+    assert created.status_code == 303 and "error" not in created.headers["location"]
 
     client.get("/language/zh", follow_redirects=False)
     page = client.get("/leave")
-    assert "学习假" in page.text
-    assert "Hajj" in page.text  # English fallback, Arabic must not leak
-    assert "حج" not in page.text
-    assert "Chinese Name (optional)" not in page.text  # label is localized
-    assert "中文名称（可选）" in page.text
-
+    assert "学习假" in page.text and "دراسة" not in page.text and "حج" not in page.text
     client.get("/language/en", follow_redirects=False)
-    page = client.get("/leave")
-    assert "Study" in page.text and "Hajj" in page.text
-
+    assert "Study" in client.get("/leave").text
     client.get("/language/ar", follow_redirects=False)
-    page = client.get("/leave")
-    assert "دراسة" in page.text and "حج" in page.text
+    assert "دراسة" in client.get("/leave").text
 
 
 def test_negative_opening_writer_refuses_before_ledger_or_audit_mutation(leave_client):

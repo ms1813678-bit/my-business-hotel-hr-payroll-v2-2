@@ -122,7 +122,7 @@
         <label>الكود<span class="field-hint">{{ field_hint('leave','code') }}</span><input name="code" required maxlength="40" placeholder="مثال: study"></label>
         <label>الاسم بالعربية<input name="name_ar" required maxlength="100"></label>
         <label>الاسم بالإنجليزية<input name="name_en" required maxlength="100"></label>
-        <label>الاسم بالصينية (اختياري)<input name="name_zh" maxlength="100"></label>
+        <label>الاسم بالصينية<input name="name_zh" required maxlength="100"></label>
         <label><input type="checkbox" name="is_paid" value="yes"> مدفوعة</label><span class="field-hint">{{ field_hint('leave','is_paid') }}</span>
         <label><input type="checkbox" name="tracks_balance" value="yes"> تخصم من رصيد</label><span class="field-hint">{{ field_hint('leave','tracks_balance') }}</span>
       </div>

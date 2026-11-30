@@ -811,7 +811,7 @@ def test_department_branch_management_and_employee_transfer_history(client):
 
     created_branch = client.post(
         "/branches",
-        data={"csrf_token": token, "department_id": destination_id, "name": "Destination Branch"},
+        data={"csrf_token": token, "department_id": destination_id, "name": "Destination Branch", "name_en": "Destination Branch EN", "name_zh": "Destination Branch ZH"},
         follow_redirects=False,
     )
     assert created_branch.status_code == 303

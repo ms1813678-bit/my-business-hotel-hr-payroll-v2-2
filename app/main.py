@@ -437,6 +437,8 @@ templates.env.filters["method_label"] = method_label
 templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 templates.env.globals["print_logo_url"] = print_logo_url
 from app.localized_names import department_name as _dept_label, employee_position as _pos_label
+from app.localized_names import branch_name as _branch_label
+templates.env.globals["branch_label"] = _branch_label
 from app.localized_names import employee_name as _name_label
 templates.env.globals["name_label"] = _name_label
 templates.env.globals["dept_label"] = _dept_label
@@ -2089,11 +2091,15 @@ def edit_department(
 def create_branch(
     department_id: int = Form(...),
     name: str = Form(...),
+    name_en: str = Form(""),
+    name_zh: str = Form(""),
     admin: AdminAccount = Depends(require_system_admin),
 ):
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="اسم الفرع مطلوب.")
+    if not name_en.strip() or not name_zh.strip():
+        raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
     with SessionLocal.begin() as db:
         department = db.get(Department, department_id)
         if department is None or not department.active:
@@ -2103,13 +2109,13 @@ def create_branch(
         ))
         if duplicate:
             raise HTTPException(status_code=409, detail="اسم الفرع مستخدم داخل هذا القسم.")
-        branch = Branch(department_id=department_id, name=name, active=True)
+        branch = Branch(department_id=department_id, name=name, name_en=name_en.strip(), name_zh=name_zh.strip(), active=True)
         db.add(branch)
         db.flush()
         db.add(AuditLog(
             actor=admin.username, action="branch_created",
             entity_type="branch", entity_id=str(branch.id),
-            new_value=f"{department.name}/{name}", reason="Branch created by HR",
+            new_value=f"{department.name}/{name}; name_en={name_en.strip()}; name_zh={name_zh.strip()}", reason="Branch created by HR",
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -2119,6 +2125,8 @@ def edit_branch(
     branch_id: int,
     department_id: int = Form(...),
     name: str = Form(...),
+    name_en: str | None = Form(None),
+    name_zh: str | None = Form(None),
     active: bool = Form(False),
     admin: AdminAccount = Depends(require_system_admin),
 ):
@@ -2129,6 +2137,11 @@ def edit_branch(
         branch = db.get(Branch, branch_id)
         if branch is None:
             raise HTTPException(status_code=404, detail="الفرع غير موجود.")
+        # An omitted field keeps the stored value. Required only when the Arabic name changes or one of EN/ZH is filled.
+        name_en = branch.name_en or "" if name_en is None else name_en
+        name_zh = branch.name_zh or "" if name_zh is None else name_zh
+        if (name != branch.name or name_en.strip() != (branch.name_en or "") or name_zh.strip() != (branch.name_zh or "")) and (not name_en.strip() or not name_zh.strip()):
+            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
         department = db.get(Department, department_id)
         if department is None or not department.active:
             raise HTTPException(status_code=400, detail="القسم المحدد غير متاح.")
@@ -2149,15 +2162,17 @@ def edit_branch(
         ).limit(1))
         if not active and active_assignment is not None:
             raise HTTPException(status_code=409, detail="انقل الموظفين النشطين من هذا الفرع قبل إيقافه.")
-        old_value = f"department_id={branch.department_id}; name={branch.name}; active={branch.active}"
+        old_value = f"department_id={branch.department_id}; name={branch.name}; name_en={branch.name_en or ''}; name_zh={branch.name_zh or ''}; active={branch.active}"
         branch.department_id = department_id
         branch.name = name
+        branch.name_en = name_en.strip() or None
+        branch.name_zh = name_zh.strip() or None
         branch.active = active
         db.add(AuditLog(
             actor=admin.username, action="branch_updated",
             entity_type="branch", entity_id=str(branch.id),
             old_value=old_value,
-            new_value=f"department_id={department_id}; name={name}; active={active}",
+            new_value=f"department_id={department_id}; name={name}; name_en={name_en.strip()}; name_zh={name_zh.strip()}; active={active}",
             reason="Branch settings updated",
         ))
     return RedirectResponse("/employees", status_code=303)
@@ -2314,13 +2329,13 @@ def create_leave_type(
     code: str = Form(...),
     name_ar: str = Form(...),
     name_en: str = Form(...),
-    name_zh: str | None = Form(None),
+    name_zh: str = Form(""),
     is_paid: str | None = Form(None),
     tracks_balance: str | None = Form(None),
     admin: AdminAccount = Depends(require_attendance_write),
 ):
     normalized_code = code.strip().lower()
-    if not name_ar.strip() or not name_en.strip():
+    if not name_ar.strip() or not name_en.strip() or not name_zh.strip():
         return RedirectResponse("/leave?error=type", status_code=303)
     if not normalized_code or not normalized_code.replace("_", "").isalnum():
         return RedirectResponse("/leave?error=type", status_code=303)
@@ -2331,7 +2346,7 @@ def create_leave_type(
             code=normalized_code,
             name_ar=name_ar.strip(),
             name_en=name_en.strip(),
-            name_zh=(name_zh or "").strip() or None,
+            name_zh=name_zh.strip(),
             is_paid=is_paid == "yes",
             tracks_balance=tracks_balance == "yes",
             active=True,

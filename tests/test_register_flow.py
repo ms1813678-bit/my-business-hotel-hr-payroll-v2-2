@@ -142,3 +142,41 @@ def test_edit_without_translation_fields_keeps_stored_values(client):
         emp = db.get(Employee, eid)
         assert (emp.full_name_latin, emp.position_en, emp.position_zh) == ("Keep Me", "Keep EN", "保留")
         assert not [c for c in db.scalars(select(EmployeeChange)) if c.field_name in ("full_name_latin", "position_en", "position_zh")]
+
+
+def test_approved_translations_script_fills_only_empty_known(factory):
+    from scripts.apply_approved_translations import apply
+    from app.models import Department, Employee
+    with factory() as db:
+        dep = db.scalar(select(Department)); emp = db.scalar(select(Employee))
+        dep.name = "الاستقبال"; emp.position = "موظف استقبال"; emp.position_en = "Custom"
+        db.commit()
+        result = apply(db)
+        assert result["filled"] == {"departments": 1, "employees": 1}
+        db.refresh(dep); db.refresh(emp)
+        assert (dep.name_en, dep.name_zh) == ("Reception", "前台")
+        assert (emp.position_en, emp.position_zh) == ("Custom", "前台接待员")  # existing value kept
+        assert apply(db)["filled"] == {"departments": 0, "employees": 0}
+
+
+def test_branch_names_localized_and_required(client):
+    from app.localized_names import branch_name
+    from app.models import Branch, Department
+    from tests.test_payslip import csrf
+    login(client)
+    tok = csrf(client.get("/employees"))
+    with client.test_session_factory() as db:
+        dep_id = db.scalar(select(Department.id))
+    bad = client.post("/branches", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "name_en": "Branch"}, follow_redirects=False)
+    assert bad.status_code == 400
+    ok = client.post("/branches", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "name_en": "Branch", "name_zh": "分店"}, follow_redirects=False)
+    assert ok.status_code == 303
+    with client.test_session_factory() as db:
+        b = db.scalar(select(Branch).where(Branch.name == "فرع"))
+        assert (branch_name(b, "ar"), branch_name(b, "en"), branch_name(b, "zh")) == ("فرع", "Branch", "分店")
+        bid = b.id
+    # edit that omits EN/ZH keeps them; changing the Arabic name without EN/ZH is refused only when translations would be blank
+    keep = client.post(f"/branches/{bid}/edit", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "active": "true"}, follow_redirects=False)
+    assert keep.status_code == 303
+    with client.test_session_factory() as db:
+        assert db.get(Branch, bid).name_en == "Branch"
