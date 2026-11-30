@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = '0106_advance_policy'
-down_revision = '0105_PLACEHOLDER_REPLACE_AT_INTEGRATION'
+down_revision = '0105_leave_tier_recalc_batches'
 branch_labels = None
 depends_on = None
 

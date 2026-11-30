@@ -2,14 +2,14 @@
 
 Mo's decision (relayed by the lead, 30 Nov 2026 8:01 PM): the data-entry applicant feature is removed and only
 the blank printable form stays. Chain/number note: the integrator sets the number and down_revision at assembly
-(0100_insurance_entries is the head here). Refuses to drop while any row exists, so no applicant data is deleted
+(0103_salary_change_notices is the predecessor). Refuses to drop while any row exists, so no applicant data is deleted
 silently. Migration 0095 stays untouched because 0096 chains to it.
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = '0104_drop_job_applications'
-down_revision = '0100_insurance_entries'
+down_revision = '0103_salary_change_notices'
 branch_labels = None
 depends_on = None
 

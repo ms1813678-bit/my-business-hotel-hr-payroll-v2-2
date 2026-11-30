@@ -50,7 +50,7 @@ def test_migration_drops_with_row_guard_and_downgrade_recreates():
     values = {t.id: n.value.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
               for t in n.targets if isinstance(t, ast.Name)}
     assert values["revision"] == "0104_drop_job_applications"
-    assert values["down_revision"] == "0100_insurance_entries"
+    assert values["down_revision"] == "0103_salary_change_notices"
     funcs = {n.name: ast.get_source_segment(MIGRATION.read_text(encoding="utf-8"), n) for n in tree.body if isinstance(n, ast.FunctionDef)}
     up, down = funcs["upgrade"], funcs["downgrade"]
     assert "SELECT count(*) FROM job_applications" in up and "raise RuntimeError" in up

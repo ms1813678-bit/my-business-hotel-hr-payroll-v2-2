@@ -7,7 +7,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = '0103_salary_change_notices'
-down_revision = '0100_insurance_entries'
+down_revision = '0102_payroll_allowances'
 branch_labels = None
 depends_on = None
 

@@ -9,8 +9,8 @@ down_revision to the real head when 0101 (item 4) and 0102 (allowances) are in p
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0103_leave_tier_recalc_batches'
-down_revision = '0100_insurance_entries'
+revision = '0105_leave_tier_recalc_batches'
+down_revision = '0104_drop_job_applications'
 branch_labels = None
 depends_on = None
 
