@@ -19,6 +19,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.department_workbook_source import WorkbookSourceFacts
+from app.insurance_entries import employee_as_of
 from app.leave_policy_preview import LeavePolicy, insurance_years
 from app.leave_tier_preview import annual_tier_preview
 
@@ -47,11 +48,16 @@ def completed_years(start: date, day: date) -> int:
     return day.year - start.year - ((day.month, day.day) < (month, mday))
 
 
-def counted_insurance_years(*, prior: Decimal | None, entered_on: date | None, day: date) -> Decimal | None:
+def counted_insurance_years(*, prior: Decimal | None, entered_on: date | None, day: date,
+                            hold_before: bool = False) -> Decimal | None:
     """Insurance counter (Mo 30 Nov 2026 12:45:45 AM): entered whole years plus one per completed year since the entry date.
     None when there is no counter on that day (no entry date, or a day before it), so the per-month value is used."""
-    if prior is None or entered_on is None or day < entered_on:
+    if prior is None or entered_on is None:
         return None
+    if day < entered_on:
+        # Mo 30 Nov 2026 11:09 (Q1, option 1): a typed HR entry applies from the first day of its still-open month, so
+        # days before its typed date count the typed whole years without growth. Rows without entries keep None.
+        return prior if hold_before else None
     return prior + completed_years(entered_on, day)
 
 
@@ -74,13 +80,13 @@ def day_tier(*, policy: LeavePolicy, hired: date, born: date | None, insured: De
 
 def month_segments(*, policy: LeavePolicy, hired: date, born: date | None, insured: Decimal | None,
                    month: date, prior: Decimal | None = None,
-                   entered_on: date | None = None) -> tuple[tuple[int, int, int], ...]:
+                   entered_on: date | None = None, hold_before: bool = False) -> tuple[tuple[int, int, int], ...]:
     """(tier, from_day, to_day) runs covering day 1..last day of the month, adjacent equal tiers merged."""
     last = monthrange(month.year, month.month)[1]
     runs: list[list[int]] = []
     for n in range(1, last + 1):
         day = date(month.year, month.month, n)
-        counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=day)
+        counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=day, hold_before=hold_before)
         tier = day_tier(policy=policy, hired=hired, born=born, insured=insured if counted is None else counted, day=day)
         if runs and runs[-1][0] == tier:
             runs[-1][2] = n
@@ -101,19 +107,22 @@ def resolve_workbook_tiers(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
     if set(current_insurance_years) != {(i, m) for i in ids for m in months}:
         raise ValueError('Explicit current insurance evidence coverage required.')
     tiers = {}; unresolved = []; segments = {}
-    for employee in source['employees']:
-        i = employee['id']
-        hired = date.fromisoformat(employee['hire_date'])
-        born = date.fromisoformat(employee['birth_date']) if employee['birth_date'] else None
-        prior = Decimal(employee['prior_insurance_years']) if employee['prior_insurance_years'] is not None else None
+    entries = source.get('insurance_entries', {})
+    for base in source['employees']:
+        i = base['id']
+        hired = date.fromisoformat(base['hire_date'])
         for month in months:
+            employee = employee_as_of(base, entries.get(str(i)), month)
+            born = date.fromisoformat(employee['birth_date']) if employee['birth_date'] else None
+            prior = Decimal(employee['prior_insurance_years']) if employee['prior_insurance_years'] is not None else None
             evaluated = age_evaluation_dates[month]
             if type(evaluated) is not date or (evaluated.year, evaluated.month) != (month.year, month.month):
                 raise ValueError('Age evaluation date must be explicit and within its month.')
             if born is not None and born > evaluated:
                 raise ValueError('Birth date is after age evaluation date.')
             entered_on = date.fromisoformat(employee['insurance_years_entered_on']) if employee.get('insurance_years_entered_on') else None
-            counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=evaluated)
+            hold = bool(employee.get('_hold_before_entry'))
+            counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=evaluated, hold_before=hold)
             age = None if born is None else evaluated.year - born.year - ((evaluated.month, evaluated.day) < (born.month, born.day))
             # Tier change is in anniversary MONTH, not anniversary day.
             service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
@@ -125,5 +134,5 @@ def resolve_workbook_tiers(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                 tiers[i, month] = result.tier
                 segments[i, month] = month_segments(policy=policy, hired=hired, born=born,
                     insured=insurance_years(prior, current_insurance_years[i, month]), month=month,
-                    prior=prior, entered_on=entered_on)
+                    prior=prior, entered_on=entered_on, hold_before=hold)
     return WorkbookTierEvidence(tiers, tuple(unresolved), segments)
