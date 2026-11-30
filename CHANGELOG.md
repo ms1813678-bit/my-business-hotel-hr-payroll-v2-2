@@ -1,3 +1,9 @@
+## 2026-11-30, Installer: compile fix and stop the program on uninstall (item 1; installer script and one text test only)
+
+- `SourceRoot` is now `".."` (relative to the .iss folder). The old `__FILE__` form gave `\..` on the Windows runner and the compile failed with "No files found matching".
+- New `[UninstallRun]` entry runs `scripts\windows\stop.ps1` hidden before uninstall removes files (flags `runhidden waituntilterminated skipifdoesntexist`, `RunOnceId`). No `[UninstallDelete]`: data, .env and var stay. Test added in `tests/test_packaged_file_reading.py`.
+- Source: Muse diff 1c784178 (sha256 6cd77274f5b9c96f9856cffed5d85983c15686bf41cac3d914015709c4c75cd9), independent review CLEAR reviewer3 relayed by Main 30 Nov 21:43. Compile succeeded on GitHub Windows (temp branch run 46497335877); not run or installed on a hotel device.
+
 ## 2026-11-30, Leave: 2026 tier recalculation review (migration 0103, number to be set by the integrator; i18n EN/ZH; HR Manager approval)
 
 - Mo's Q9 answer "2" (WhatsApp, 30 Nov 2026), relayed by Main: recalculate the 2026 months posted before the day-exact rule, show the differences, and let the HR Manager (internal role system_admin) approve per employee before anything is applied.
