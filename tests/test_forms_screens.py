@@ -262,3 +262,176 @@ def test_sidebar_link_only_for_system_admin(forms_client):
     client.cookies.clear()
     login(client, "forms-finance")
     assert 'href="/forms"' not in client.get("/reports").text
+
+
+# ---- clearance dues prefill wiring (?employee_id=) ----------------------------
+
+def _seed_leaver(client):
+    from datetime import date
+    from decimal import Decimal
+    from app.models import Department, Employee, EmployeeServicePeriod
+    with client.factory() as db:
+        dep = Department(name="Reception"); db.add(dep); db.flush()
+        db.add(Employee(code="E1", full_name="Dummy Leaver", department_id=dep.id, position="Receptionist",
+                        national_id="00000000000001", hire_date=date(2025, 1, 1), basic_salary=Decimal("3000"),
+                        daily_hours=Decimal("8"), sync_uid="11111111-1111-4111-8111-111111111111"))
+        db.flush()
+        db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1), end_date=date(2026, 3, 15), start_reason="s"))
+        db.commit()
+
+
+def test_prefill_without_leave_decision_shows_reason_and_no_amounts(forms_client):
+    login(forms_client); _seed_leaver(forms_client)
+    html = forms_client.get("/forms/clearance?employee_id=1").text
+    assert "Dummy Leaver" in html and "Receptionist" in html
+    assert "قرار الإجازة غير موجود أو غير مكتمل" in html
+    assert 'name="amount_received" value=""' in html and 'name="basic_salary" value=""' in html
+
+
+def test_prefill_complete_fills_amounts_and_print_path_is_unchanged(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client)
+    payload = dict(operation_id="a" * 64, evidence_sha256="b" * 64, mode="none", days="0", under_six_months=False,
+                   entitlement_cancelled=False, information_valuation=None, basis=None, deduction_valuation=None)
+    monkeypatch.setattr("app.clearance_prefill.latest_decision", lambda db, e, end: payload)
+    monkeypatch.setattr("app.clearance_prefill.check_leave_fresh", lambda db, e, ident: True)
+    html = forms_client.get("/forms/clearance?employee_id=1").text
+    assert 'name="basic_salary" value="3000.00"' in html and 'name="amount_received" value="1451.61"' in html
+    assert 'name="date" value="2026-03-15"' in html
+    # nothing is stored or posted by the screen
+    assert post(forms_client, "/forms/clearance/print", GOOD).status_code == 200
+
+
+def test_prefill_unknown_employee_and_plain_form_unchanged(forms_client):
+    login(forms_client)
+    assert "الموظف غير موجود" in forms_client.get("/forms/clearance?employee_id=999").text
+    plain = forms_client.get("/forms/clearance").text
+    assert 'value="resignation"' in plain or "resignation" in plain
+
+
+# ---- print gate: unknown or open debt (Mo, 30 Nov 10:15 and 10:36) -------------
+
+def _complete(monkeypatch):
+    payload = dict(operation_id="a" * 64, evidence_sha256="b" * 64, mode="none", days="0", under_six_months=False,
+                   entitlement_cancelled=False, information_valuation=None, basis=None, deduction_valuation=None)
+    monkeypatch.setattr("app.clearance_prefill.latest_decision", lambda db, e, end: payload)
+    monkeypatch.setattr("app.clearance_prefill.check_leave_fresh", lambda db, e, ident: True)
+
+
+def _tok(client, emp=1):
+    return token(client.get(f"/forms/clearance?employee_id={emp}")), None
+
+
+
+
+
+
+def test_print_refused_while_a_debt_is_open(forms_client, monkeypatch):
+    from decimal import Decimal
+    from datetime import date, datetime
+    from app.models import AdvanceInstallment, AdvanceRequest
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    with forms_client.factory() as db:
+        adv = AdvanceRequest(employee_id=1, request_date=date(2026, 1, 18), payroll_month=date(2026, 1, 1), amount=Decimal("2000"),
+                             salary_basis=Decimal("3000"), reason="r", status="paid", created_by="t")
+        db.add(adv); db.flush()
+        db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=1, amount=Decimal("2000"), payroll_month=date(2026, 3, 1),
+                                  scheduled_payment_date=date(2026, 3, 5), status="scheduled", created_at=datetime.utcnow()))
+        db.commit()
+    csrf, _ = _tok(forms_client)
+    r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert "التسوية مفتوحة" in r.text and "ورقة إخلاء الطرف النهائية" in r.text
+    w = forms_client.post("/forms/clearance/docx", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert w.headers["content-type"].startswith("text/html") and "التسوية مفتوحة" in w.text   # Word is blocked too
+
+
+def _advance(client, amount, month=(2026, 3)):
+    from decimal import Decimal
+    from datetime import date, datetime
+    from app.models import AdvanceInstallment, AdvanceRequest
+    with client.factory() as db:
+        adv = AdvanceRequest(employee_id=1, request_date=date(2026, 1, 18), payroll_month=date(2026, 1, 1), amount=Decimal(amount),
+                             salary_basis=Decimal("3000"), reason="r", status="paid", created_by="t")
+        db.add(adv); db.flush()
+        db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=1, amount=Decimal(amount),
+                                  payroll_month=date(*month, 1), scheduled_payment_date=date(*month, 5), status="scheduled",
+                                  created_at=datetime.utcnow()))
+        db.commit()
+
+
+
+
+def test_a_one_cent_debt_still_blocks_and_zero_net_does_not(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "1451.62")                       # salary 1451.61: shortfall 0.01
+    csrf, _ = _tok(forms_client)
+    r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert "التسوية مفتوحة" in r.text
+
+
+def test_zero_net_without_debt_prints(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "1451.61")                       # net exactly 0.00
+    csrf, _ = _tok(forms_client)
+    r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert "التسوية مفتوحة" not in r.text and r.status_code == 200 and "<section" in r.text
+
+
+
+
+
+
+
+
+
+
+
+
+def test_bad_employee_id_is_handled_not_500(forms_client):
+    login(forms_client)
+    csrf = token(forms_client.get("/forms/clearance"))
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        r = forms_client.post(path, data={**GOOD, "employee_id": "abc", "csrf_token": csrf})
+        assert r.status_code == 200 and "الموظف غير صالح" in r.text
+
+
+def test_typed_page_shows_the_convenience_gate_notice(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    assert "لا تتحقق من وجود دين" in forms_client.get("/forms/clearance").text
+    assert "لا تتحقق من وجود دين" not in forms_client.get("/forms/clearance?employee_id=1").text
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_connected_clearance_screen_and_its_messages_are_one_language(forms_client, monkeypatch, language):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    csrf, _ = _tok(forms_client)
+    forms_client.cookies.set("my_hr_language", language)
+    _advance(forms_client, "2000")                                   # debt: the open-settlement messages
+    pages = [forms_client.get("/forms/clearance?employee_id=1"), forms_client.get("/forms/clearance"),
+             forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}),
+             forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "abc", "csrf_token": csrf})]
+    for page in pages:
+        body = re.sub(r"<(script|style)\b.*?</\1>", "", page.text, flags=re.S)
+        visible = re.sub(r"<[^>]+>", " ", body)
+        assert not ARABIC.search(visible), (language, ARABIC.findall(visible)[:8], visible[:0])
+
+
+def test_connected_print_and_word_refuse_when_the_dues_cannot_be_computed(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "100", month=(2026, 2))           # earlier-month installment never applied: result incomplete
+    csrf, _ = _tok(forms_client)
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+        assert "تعذر التأكد من المستحقات والدين" in r.text and "<section class=\"sheet" not in r.text
+
+
+def test_connected_print_and_word_refuse_on_a_stale_leave_decision(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client)
+    payload = dict(operation_id="a" * 64, evidence_sha256="b" * 64, mode="none", days="0", under_six_months=False,
+                   entitlement_cancelled=False, information_valuation=None, basis=None, deduction_valuation=None)
+    monkeypatch.setattr("app.clearance_prefill.latest_decision", lambda db, e, end: payload)   # check_leave_fresh stays real
+    csrf, _ = _tok(forms_client)
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+        assert "تعذر التأكد من المستحقات والدين" in r.text and "<section class=\"sheet" not in r.text

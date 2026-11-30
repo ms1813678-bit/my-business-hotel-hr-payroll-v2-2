@@ -1,20 +1,25 @@
 # ruff: noqa: B008
 """HR form screens: clearance (item 9ب) and work-start receipt (9أ).
 
-system_admin only, real CSRF. Stateless: nothing is stored and no payroll,
-leave or ledger value is read or changed; HR types the values and prints.
+system_admin only, real CSRF. Clearance: with ?employee_id=N the dues fields are prefilled from recorded
+sources (app/clearance_prefill.py). The fields stay editable (HR reviews). Salary is paid by payroll, not
+here. The connected screen records nothing: print and Word are refused while a debt is open or cannot be
+confirmed (Mo, 30 Nov 10:15 option A; 10:36 refined: until HR decides the repayment method, not yet built).
+The typed screen without employee_id is unchanged. Nothing posts to payroll, leave or any ledger.
 The print page has the Arabic sheet on the front and the Chinese sheet on the back.
 """
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
+from sqlalchemy.orm import Session
 
-from app import forms_clearance, forms_print
+from app import clearance_prefill, forms_clearance, forms_print
 from app.csrf import csrf_protect, get_csrf_token
+from app.db import get_db
 from app.dependencies import require_system_admin
 from app.form_engine import TemplateFillError
-from app.models import AdminAccount
+from app.models import AdminAccount, Employee
 
 CLEARANCE_FIELDS = ("date", "employee_name", "job_title", "national_id", "reason", "reason_other",
                     "advance_deduction", "basic_salary", "amount_received")
@@ -45,17 +50,87 @@ def forms_router(templates):
     def forms_index(request: Request, admin: AdminAccount = Depends(require_system_admin)):
         return page(request, admin, "forms_index.html")
 
+    def employee_id_of(form):
+        try:
+            return int(str(form.get("employee_id", "")).strip())
+        except ValueError:
+            return None
+
+    def identity_of(request, admin):
+        return dict(actor_id=admin.id, session_id=request.session.get("admin_session_id"),
+                    session_version=request.session.get("admin_session_version"),
+                    expected_epoch=getattr(request.state, "restore_epoch", None))
+
+    def debt_open(result):
+        """Known open debt: recorded debt rows, or a computed shortfall. Unknown stays unblocked (not guessed)."""
+        return result.recorded_open_debt > 0 or (result.net is not None and result.net.debt_owed_by_employee > 0)
+
+    def clearance_view(request, admin, db, employee_id, values=None, error=None):
+        values = dict(values) if values else dict(reason="resignation")
+        employee = db.get(Employee, employee_id) if employee_id is not None else None
+        connected = None
+        if employee is not None:
+            fresh = clearance_prefill.check_leave_fresh(db, employee.id, identity_of(request, admin))
+            result = clearance_prefill.prefill(db, employee.id, leave_fresh=fresh)
+            if not values.get("employee_name"):
+                values.update(employee_name=employee.full_name, job_title=employee.position or "",
+                              national_id=employee.national_id or "")
+            if result.status == "complete" and not values.get("basic_salary"):
+                values.update(date=result.last_work_day.isoformat(), basic_salary=str(result.basic_salary),
+                              advance_deduction=str(result.advance_unrecovered))
+                if result.net.net >= 0:
+                    values["amount_received"] = str(result.net.net)
+            if error is None and result.status != "complete":
+                error = clearance_prefill.reason_ar(result.reason)
+            if error is None and result.net is not None and result.net.net < 0:
+                error = "التسوية مفتوحة: السلفة أكبر من المستحقات ويوجد دين على الموظف. لم يُملأ المبلغ المستلم."
+            connected = dict(employee_id=employee.id, last_work_day=result.last_work_day,
+                             debt_open=debt_open(result),
+                             calculated_net=None if result.net is None else str(result.net.net))
+        elif employee_id is not None:
+            error = clearance_prefill.reason_ar("employee_not_found")
+        return page(request, admin, "forms_clearance.html", values=values, error=error, connected=connected)
+
+    def gate(db, form, ident):
+        """For the connected screen: refuse while a debt is open or the debt cannot be confirmed. Returns (error, None)."""
+        raw = form.get("employee_id")
+        if raw is None or str(raw) == "":
+            return None, None
+        employee_id = employee_id_of(form)
+        if employee_id is None:
+            return "الموظف غير صالح.", None
+        employee = db.get(Employee, employee_id)
+        end = clearance_prefill.last_service_end(db, employee_id) if employee else None
+        if employee is None or end is None:
+            return clearance_prefill.reason_ar("last_work_day_not_recorded"), None
+        result = clearance_prefill.prefill(db, employee_id,
+                                           leave_fresh=clearance_prefill.check_leave_fresh(db, employee_id, ident))
+        if result.status != "complete" and not debt_open(result):
+            return "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.", None
+        if debt_open(result):
+            return "التسوية مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى سداده.", None
+        return None, None
+
+    def connected_form(db, form, ident):
+        """(blocked message or None, form dict). The paper prints what was posted; nothing is recorded."""
+        error, _ = gate(db, form, ident)
+        return error, dict(form)
+
     @router.get("/forms/clearance")
-    def clearance_form(request: Request, admin: AdminAccount = Depends(require_system_admin)):
-        return page(request, admin, "forms_clearance.html", values=dict(reason="resignation"))
+    def clearance_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
+                       admin: AdminAccount = Depends(require_system_admin)):
+        return clearance_view(request, admin, db, employee_id)
 
     @router.get("/forms/receipt")
     def receipt_form(request: Request, admin: AdminAccount = Depends(require_system_admin)):
         return page(request, admin, "forms_receipt.html")
 
     @router.post("/forms/clearance/print", dependencies=[Depends(csrf_protect)])
-    async def clearance_print(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    async def clearance_print(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         form = await request.form()
+        blocked, form = connected_form(db, form, identity_of(request, admin))
+        if blocked:
+            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         try:
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
@@ -63,8 +138,11 @@ def forms_router(templates):
         return sheets_page(request, *forms_print.clearance_sheets(data), back="/forms/clearance")
 
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
-    async def clearance_docx(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         form = await request.form()
+        blocked, form = connected_form(db, form, identity_of(request, admin))
+        if blocked:
+            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         try:
             data = forms_print.parse_clearance(form)
             body = forms_clearance.render_clearance_docx(data)
