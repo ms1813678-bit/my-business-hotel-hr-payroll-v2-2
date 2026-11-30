@@ -209,6 +209,7 @@ def test_approval_words_are_writes_only_as_the_lead_command():
 
 @pytest.mark.parametrize("q", [
     "فين ازرار تسجيل الاجازه", "ازاي اشوف الغياب", "طريقه طباعة المرتبات", "ايه الخطوات عشان استورد الحضور",
+    "اشرح ملخص الحضور", "وضحلي رصيد الاجازات", "فسرلي الجزاءات", "explain the attendance summary", "解释考勤汇总", "请解释工资报表",
     "how do I see absences", "where is the backup button", "如何备份", "怎么添加员工", "在哪里看考勤",
 ])
 def test_how_to_questions_never_run_a_report(q):

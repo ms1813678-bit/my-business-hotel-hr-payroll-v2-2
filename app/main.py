@@ -1089,7 +1089,7 @@ def ai_ask(
                 }
             }
         decision = ai_intent_router.Decision("none")
-        chosen = intent.strip()
+        chosen = intent.strip() if isinstance(intent, str) else ""  # direct callers may pass a Form default
         if chosen and chosen not in ai_intent_router.READ_INTENTS:
             chosen = ""  # forged or unknown value: ignore it
         if not chosen and not is_structured_hr_query(question):
