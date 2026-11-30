@@ -30,6 +30,7 @@ def _create(db, employee_id, amount, kind='installment'):
 def test_installment_advance_nonfinite_or_huge_never_persists_on_postgres(history_context, monkeypatch, text):  # noqa: F811
     db, _actor, _auth, fact = history_context
     monkeypatch.setattr(advance_workflow, 'date', _Day)
+    monkeypatch.setattr(advance_workflow, 'today_cairo', lambda: datetime.date(2026, 11, 20))  # pin the clock: the month check reads it
     employee = db.get(Employee, fact.employee_id)
     employee.status = 'active'
     db.flush()
