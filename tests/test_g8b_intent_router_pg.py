@@ -75,3 +75,21 @@ def test_write_like_phrase_missed_by_the_gate_gets_no_report_over_http(pgapp, cl
     r = _post(pgapp, "3ayez a3mel egaza le mahmoud")
     assert r.status_code == 200 and "Traceback" not in r.text
     assert "فهمت سؤالك" not in page_text(r.text) and 'name="intent"' not in r.text
+
+
+def test_direct_call_without_intent_argument_uses_the_form_default_safely(monkeypatch):
+    """tests/test_ai_route_errors.py calls main.ai_ask(...) directly, so `intent` is the raw Form default object."""
+    from types import SimpleNamespace
+    from starlette.requests import Request
+    import app.main as m
+    monkeypatch.setattr(m, "recent_memory", lambda *a: [])
+    monkeypatch.setattr(m, "local_model_status", lambda *a: {"available": False, "message": "", "model": "Local"})
+    monkeypatch.setattr(m, "build_smart_scan", lambda *a: [])
+    monkeypatch.setattr(m, "get_csrf_token", lambda r: "t")
+    monkeypatch.setattr(m, "record_exchange", lambda *a, **k: None)
+    req = Request({"type": "http", "method": "POST", "path": "/ai", "headers": [], "query_string": b"",
+                   "state": {"language": "ar", "admin_role": "system_admin"}, "app": m.app,
+                   "scheme": "http", "server": ("t", 80), "client": ("1.1.1.1", 1), "root_path": ""})
+    admin = SimpleNamespace(username="synthetic", display_name="Synthetic", role="system_admin")
+    resp = m.ai_ask(req, question="هو احنا كام نفر في الشركة", admin=admin)  # no intent argument
+    assert resp.status_code == 200 and 'name="intent" value="count"' in bytes(resp.body).decode("utf-8")
