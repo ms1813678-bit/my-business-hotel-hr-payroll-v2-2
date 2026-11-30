@@ -97,10 +97,10 @@ def test_no_allowances_matches_prechange_bytes(case):
     expected = json.loads(FIXTURE.read_text(encoding='utf-8'))[case]
     actual = capture(case)
     assert set(actual['payslip_sha256']) == {'ar', 'en', 'zh'}   # a payslip PDF is still built in every language
-    if os.environ.get('ALLOWANCES_FIXTURE_PDF_BYTES') != '1':
+    if os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('ALLOWANCES_FIXTURE_PDF_BYTES') != '1':
         # PDF bytes depend on fonts and the renderer. The fixture was captured in one environment (see its README), and
         # the GitHub Linux and Windows runners produce other bytes for unchanged code. The money fields stay exact.
-        # Set ALLOWANCES_FIXTURE_PDF_BYTES=1 in the fixture's original environment to compare the PDF hashes as well.
+        # Outside GitHub Actions the PDF hashes are compared too; ALLOWANCES_FIXTURE_PDF_BYTES=1 forces that on a runner.
         actual.pop('payslip_sha256')
         expected = {k: v for k, v in expected.items() if k != 'payslip_sha256'}
     assert json.dumps(actual, sort_keys=True).encode() == json.dumps(expected, sort_keys=True).encode()

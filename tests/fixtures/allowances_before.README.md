@@ -46,5 +46,5 @@ refresh. Retain the independent Decimal checks and existing payroll tests.
 
 On the GitHub Linux and Windows runners the payslip PDF hashes differ from this fixture while the money fields and the
 production modules (checked against d6e868b) are unchanged. `test_no_allowances_matches_prechange_bytes` therefore compares
-the money fields always, and the PDF hashes only when `ALLOWANCES_FIXTURE_PDF_BYTES=1` is set in the environment this
-fixture was captured in. A payslip is still built in ar, en and zh in every run.
+the money fields always, and the PDF hashes everywhere except GitHub Actions (`GITHUB_ACTIONS=true`), where they are
+skipped unless `ALLOWANCES_FIXTURE_PDF_BYTES=1` is set. A payslip is still built in ar, en and zh in every run.
