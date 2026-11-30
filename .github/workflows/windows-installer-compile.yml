@@ -4,6 +4,8 @@ name: windows-installer-compile
 # password), does not touch any hotel device, and uses no secrets.
 on:
   workflow_dispatch:
+  push:
+    branches: [ci-installer-compile-item1]
 permissions:
   contents: read
 jobs:
