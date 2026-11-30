@@ -16,7 +16,6 @@ from app.models import Employee
 
 def year_earned_annual_days(db, *, employee_id, source_year):
     """Annual days actually earned in the year: the sum of the verified monthly receipts' annual earned entries, exact."""
-    import json
     from datetime import date
     from sqlalchemy import select
     from app.leave_month_earning import _verify_receipt
