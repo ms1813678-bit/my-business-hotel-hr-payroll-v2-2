@@ -5887,19 +5887,23 @@ ZH.update({
 # Cap exception screen (item 4): Mo chose the always-visible tick-box, 29 Nov 2026 1:58:45 AM
 EN.update({
     'استثناء من حد 25%': 'Exception to the 25% limit',
+    'استثناء من فترة الطلب (15 إلى 22)': 'Exception to the request window (day 15 to 22)',
     '(لمدير الموارد البشرية ومدير المالية فقط)': '(HR manager and finance manager only)',
     'سبب الاستثناء (إجباري عند الاستثناء)': 'Exception reason (required when the exception is ticked)',
     'الحد الأقصى مع الاستثناء: 50% من الراتب الأساسي.': 'Maximum with the exception: 50% of basic salary.',
     'الاستثناء من الحد غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب، وللسلفة العادية فقط، ولا يتجاوز مجموع سلف الشهر الحد الأعلى للاستثناء.': "The exception was not accepted: only the HR manager and the finance manager may use it, a written reason is required, it applies to regular advances only, and the month's advances may not pass the exception limit.",
+    'الاستثناء من فترة الطلب غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب.': 'The window exception was not accepted: only the HR manager and the finance manager may use it, and a written reason is required.',
 })
 
 # Cap exception screen (item 4): Mo chose the always-visible tick-box, 29 Nov 2026 1:58:45 AM
 ZH.update({
     'استثناء من حد 25%': '突破25%上限的例外',
+    'استثناء من فترة الطلب (15 إلى 22)': '请求期间例外（每月15日至22日）',
     '(لمدير الموارد البشرية ومدير المالية فقط)': '（仅限人力资源经理和财务经理）',
     'سبب الاستثناء (إجباري عند الاستثناء)': '例外原因（勾选例外时必填）',
     'الحد الأقصى مع الاستثناء: 50% من الراتب الأساسي.': '例外后的最高限额：基本工资的50%。',
     'الاستثناء من الحد غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب، وللسلفة العادية فقط، ولا يتجاوز مجموع سلف الشهر الحد الأعلى للاستثناء.': '例外未被接受：仅人力资源经理和财务经理可使用，必须填写书面原因，仅适用于普通预支，且当月预支总额不得超过例外上限。',
+    'الاستثناء من فترة الطلب غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب.': '期间例外未被接受：仅人力资源经理和财务经理可使用，且必须填写书面原因。',
 })
 
 # Four payment methods (item 4): Mo 29 Nov 2026 2:07:22 AM and 5:25:31 AM (mockup approved)

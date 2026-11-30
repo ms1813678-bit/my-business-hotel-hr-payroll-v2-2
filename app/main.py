@@ -84,7 +84,7 @@ from app.leave_workflow import add_balance_entry, cancel_leave, confirm_leave
 from app import forms_receipt
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
 from app.payment_methods import PAYMENT_METHODS, method_label
-from app.advance_workflow import ADVANCE_CAP_RATE, CAP_EXCEPTION_ROLES, CapExceptionError, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
+from app.advance_workflow import ADVANCE_CAP_RATE, CAP_EXCEPTION_ROLES, WINDOW_EXCEPTION_ROLES, CapExceptionError, WindowExceptionError, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
 from app.models import AdvanceInstallment, CAIRO_TZ
 from app.ai_error_display import known_reason, safe_failure_message
 from app.ai_errors import LocalizedValueError
@@ -2539,6 +2539,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 "category_labels": CATEGORY_LABELS_AR,
                 "today": today_cairo().isoformat(),
                 "can_cap_exception": admin.role in CAP_EXCEPTION_ROLES,
+                "can_window_exception": admin.role in WINDOW_EXCEPTION_ROLES,
                 "submission_key": uuid4().hex,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
@@ -2558,6 +2559,8 @@ def create_advance_request(
     submission_key: str = Form(..., min_length=32, max_length=80),
     cap_exception: str = Form(""),
     cap_exception_reason: str = Form(""),
+    window_exception: str = Form(""),
+    window_exception_reason: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
@@ -2574,9 +2577,13 @@ def create_advance_request(
                 cap_exception=cap_exception == "1",
                 cap_exception_reason=cap_exception_reason,
                 actor_role=admin.role,
+                window_exception=window_exception == "1",
+                window_exception_reason=window_exception_reason,
             )
     except CapExceptionError:
         return RedirectResponse("/advances?error=cap_exception", status_code=303)
+    except WindowExceptionError:
+        return RedirectResponse("/advances?error=window_exception", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse("/advances?error=request", status_code=303)
     return RedirectResponse("/advances", status_code=303)

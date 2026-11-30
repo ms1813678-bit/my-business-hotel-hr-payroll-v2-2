@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 
 from app.ai_errors import LocalizedMessage, LocalizedRuntimeError, LocalizedValueError, is_authored
-from app.advance_workflow import CapExceptionError
+from app.advance_workflow import CapExceptionError, WindowExceptionError
 from app.national_id import ERROR_MESSAGE
 from app.payroll_workflow import AbsenceLeaveConflictError, PayrollMonthNotEndedError
 
@@ -204,6 +204,21 @@ _REASONS.update({
         "A reason was entered without asking for a cap exception.",
         "填写了原因，但没有申请上限例外。"),
 })
+# Advance window exception refusals (item 4, letter j): roles as WINDOW_EXCEPTION_ROLES, reason required.
+_REASONS.update({
+    "Only the HR manager and the finance manager may approve a window exception.": (
+        "لا يوافق على استثناء فترة طلب السلفة إلا مدير الموارد البشرية والمدير المالي.",
+        "Only the HR manager and the finance manager may approve an advance window exception.",
+        "只有人事经理和财务经理可以批准预支申请期间例外。"),
+    "A written reason is required for a window exception.": (
+        "يجب كتابة سبب لاستثناء فترة الطلب.",
+        "A written reason is required for a window exception.",
+        "期间例外必须填写书面原因。"),
+    "A window exception reason was given without asking for the exception.": (
+        "تم إدخال سبب لاستثناء الفترة دون طلب الاستثناء.",
+        "A reason was entered without asking for a window exception.",
+        "填写了原因，但没有申请期间例外。"),
+})
 _PATTERNS.append(
     (re.compile(r"A cap exception cannot take the month's advances above ([0-9]{1,12}(?:\.[0-9]{1,4})?); already reserved: ([0-9]{1,12}(?:\.[0-9]{1,4})?)\.", re.ASCII),
      ("استثناء السقف لا يتجاوز بالسلف الشهرية {0}؛ المحجوز بالفعل: {1}.",
@@ -229,7 +244,7 @@ def known_reason(exc: BaseException, language: str) -> str | None:
                 or not is_authored(exc.args[0], language) or str(exc) != exc.args[0]):
             return None
         return exc.args[0]
-    if type(exc) not in (ValueError, RuntimeError, AbsenceLeaveConflictError, PayrollMonthNotEndedError, CapExceptionError) or len(exc.args) != 1 or type(exc.args[0]) is not str:
+    if type(exc) not in (ValueError, RuntimeError, AbsenceLeaveConflictError, PayrollMonthNotEndedError, CapExceptionError, WindowExceptionError) or len(exc.args) != 1 or type(exc.args[0]) is not str:
         return None
     if len(exc.args[0]) > _MAX_TEXT:
         return None

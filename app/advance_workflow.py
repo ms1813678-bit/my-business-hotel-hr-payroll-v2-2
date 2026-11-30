@@ -13,6 +13,9 @@ RESERVING_STATUSES = ("pending", "approved", "paid")
 ADVANCE_CAP_RATE = Decimal("0.25")
 # Mo (29 Nov 2026, 12:42:42 AM): the cap exception is for the HR manager (system_admin) and the finance manager only.
 CAP_EXCEPTION_ROLES = ("system_admin", "finance")
+# Window exception (item 4, letter j): the day 15-22 window stays the rule. Roles that may grant the exception: system admin and finance
+# manager (answer to Q4.1 relayed by Main on 30 Nov 2026 17:56, option 2). Change this one line to change the roles.
+WINDOW_EXCEPTION_ROLES = ("system_admin", "finance")
 # Mo (29 Nov 2026 1:22:48 AM, "توصيتك", reply to the question whether the exception has an upper limit): the exception HAS an upper limit.
 # The number is Mo's decision: Mo, 29 Nov 2026 1:57:32 AM, text "جوبتك 50%" (exact spelling), a native reply to the assistant's 1:27:49 AM mockup message that said the 50% was provisional (Mo wrote only the 50%; "of basic, twice the 25% cap" is the assistant's reading, as the cap is on basic per Mo 12:41:54 AM). The month's total of regular advances, exception included, may not
 # exceed 50% of the same basis the 25% cap uses (twice the cap).
@@ -25,6 +28,10 @@ CAP_EXCEPTION_MAX_RATE = Decimal("0.50")
 
 class CapExceptionError(ValueError):
     """The cap exception was asked for by a role that may not, without a reason, or where it makes no sense."""
+
+
+class WindowExceptionError(ValueError):
+    """The window exception was asked for by a role that may not, without a reason, or with a reason but no flag."""
 
 
 def payroll_month_for_advance(request_date: date) -> date:
@@ -113,9 +120,14 @@ def create_advance(
     cap_exception: bool = False,
     cap_exception_reason: str | None = None,
     actor_role: str | None = None,
+    window_exception: bool = False,
+    window_exception_reason: str | None = None,
 ) -> AdvanceRequest:
     """cap_exception (upper limit 50% of the cap basis: Mo's decision, see CAP_EXCEPTION_MAX_RATE; WRITER DEFAULTS, questions open for Mo: covers this one advance, no second approver).
-    It needs a written reason and an actor_role of system_admin or finance; the part above the cap is stored for reports."""
+    It needs a written reason and an actor_role of system_admin or finance; the part above the cap is stored for reports.
+    window_exception (item 4, letter j): skips ONLY the day 15-22 window; the current-month and not-in-future checks below still apply.
+    It needs a written reason and an actor_role in WINDOW_EXCEPTION_ROLES; both advance types may use it (the window rule blocks both).
+    The flag is stored only when the request date really falls outside the window."""
     reason_for_exception = (cap_exception_reason or "").strip()
     if cap_exception:
         if actor_role not in CAP_EXCEPTION_ROLES:
@@ -126,7 +138,16 @@ def create_advance(
             raise CapExceptionError("A written reason is required for a cap exception.")
     elif reason_for_exception:
         raise CapExceptionError("A cap exception reason was given without asking for the exception.")
-    if request_date.day < 15 or request_date.day > 22:
+    reason_for_window_exception = (window_exception_reason or "").strip()
+    if window_exception:
+        if actor_role not in WINDOW_EXCEPTION_ROLES:
+            raise WindowExceptionError("Only the HR manager and the finance manager may approve a window exception.")
+        if len(reason_for_window_exception) < 3:
+            raise WindowExceptionError("A written reason is required for a window exception.")
+    elif reason_for_window_exception:
+        raise WindowExceptionError("A window exception reason was given without asking for the exception.")
+    outside_window = request_date.day < 15 or request_date.day > 22
+    if outside_window and not window_exception:
         raise ValueError("Advance requests are allowed only from day 15 through day 22.")
     today = today_cairo()
     if request_date > today:
@@ -207,6 +228,12 @@ def create_advance(
         request.cap_exception_by = actor
         request.cap_exception_at = utcnow()
         request.cap_exception_over = exception_over
+    if window_exception and outside_window:
+        # The flag is stored only when the request date really falls outside the window; one dated inside is an ordinary request.
+        request.window_exception = True
+        request.window_exception_reason = reason_for_window_exception
+        request.window_exception_by = actor
+        request.window_exception_at = utcnow()
     db.add(request)
     db.flush()
     _audit(
@@ -224,6 +251,16 @@ def create_advance(
             db, actor=actor, action="advance_cap_exception", request=request,
             old="", new=f"{amount}|over={exception_over}",
             reason=reason_for_exception,
+        )
+    if window_exception and not outside_window:
+        _audit(
+            db, actor=actor, action="advance_window_exception_not_needed", request=request,
+            old="", new=request_date.isoformat(), reason=reason_for_window_exception,
+        )
+    if window_exception and outside_window:
+        _audit(
+            db, actor=actor, action="advance_window_exception", request=request,
+            old="day 15-22", new=request_date.isoformat(), reason=reason_for_window_exception,
         )
     if submission_key is not None:
         db.add(AuditLog(

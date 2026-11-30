@@ -829,6 +829,11 @@ class AdvanceRequest(Base):
             "AND cap_exception_over > 0 AND advance_type = 'regular')",
             name="ck_advance_requests_cap_exception",
         ),
+        CheckConstraint(
+            "window_exception = false OR (window_exception_reason IS NOT NULL AND length(trim(window_exception_reason)) >= 3 "
+            "AND window_exception_by IS NOT NULL AND window_exception_at IS NOT NULL)",
+            name="ck_advance_requests_window_exception",
+        ),
         Index("ix_advance_requests_payroll_run_id", "payroll_run_id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -863,6 +868,14 @@ class AdvanceRequest(Base):
     cap_exception_by: Mapped[str | None] = mapped_column(String(80))
     cap_exception_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cap_exception_over: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    # Window exception (item 4, letter j): Mo's request of 28 Nov 2026 20:11:44 ("اضيف للسلفة لو هعمل استثناء للقاعدة اللي هي من 15 لـ22",
+    # read in meaning, relayed by Main): the 15-22 request window stays the rule, and an exception to it exists. The mandatory written
+    # reason mirrors the cap-exception decision (29 Nov 2026 00:44:47); the roles that may grant it are an OPEN QUESTION to Mo (sent
+    # 30 Nov 2026 16:58), so the set is parameterised in advance_workflow.WINDOW_EXCEPTION_ROLES.
+    window_exception: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    window_exception_reason: Mapped[str | None] = mapped_column(Text)
+    window_exception_by: Mapped[str | None] = mapped_column(String(80))
+    window_exception_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 class AdvanceInstallment(Base):
     """Immutable repayment schedule entry consumed by exactly one payroll run at a time."""
