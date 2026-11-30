@@ -84,6 +84,8 @@ def test_exemption_table_has_no_unknown_entries():
     expected_exact = {
         ("POST", "/login"),
         ("POST", "/leave/opening/review"),
+        ("GET", "/leave/tier-recalc"),
+        ("POST", "/leave/tier-recalc/batches"),
         ("POST", "/leave/departments/export"),
         ("POST", "/leave/departments/return"),
         ("POST", "/leave/departments/compare"),
@@ -108,7 +110,7 @@ def test_exemption_table_has_no_unknown_entries():
     # state, and a mid-window read of that state is exactly what the gate
     # exists to block (peer finding on bc74a88).
     assert not restore_gate_exempt("GET", "/settings/password")
-    assert len(GATE_EXEMPT_POST_PATTERNS) == 16  # +1: termination decision POST
+    assert len(GATE_EXEMPT_POST_PATTERNS) == 17  # +1: termination decision POST
     sel = 'a' * 64
     assert restore_gate_exempt('GET', '/leave/termination-decision/' + sel)
     assert restore_gate_exempt('POST', '/leave/termination-decision/' + sel)
@@ -264,4 +266,15 @@ def test_insurance_years_routes_stay_behind_the_normal_restore_gate():
     """The insurance years screen takes the middleware's shared gate like any normal route: nothing is exempt."""
     base = '/leave/insurance-years'
     for method, path in [('GET', base), ('GET', base + '/1'), ('POST', base + '/1/review'), ('POST', base + '/1/save')]:
+        assert not restore_gate_exempt(method, path)
+
+
+def test_tier_recalc_routes_are_exempt_because_they_take_their_own_exclusive_gate():
+    base = '/leave/tier-recalc'
+    batch = 'a' * 64
+    for method, path in [('GET', base), ('POST', base + '/batches'), ('GET', f'{base}/batches/{batch}'),
+                         ('POST', f'{base}/batches/{batch}/decide')]:
+        assert restore_gate_exempt(method, path)
+    for method, path in [('POST', base), ('GET', base + '/batches'), ('GET', f'{base}/batches/xyz'),
+                         ('GET', f'{base}/batches/{batch}/decide'), ('POST', f'{base}/batches/{batch}')]:
         assert not restore_gate_exempt(method, path)

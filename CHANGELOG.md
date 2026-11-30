@@ -1,3 +1,11 @@
+## 2026-11-30, Leave: 2026 tier recalculation review (migration 0103, number to be set by the integrator; i18n EN/ZH; HR Manager approval)
+
+- Mo's Q9 answer "2" (WhatsApp, 30 Nov 2026), relayed by Main: recalculate the 2026 months posted before the day-exact rule, show the differences, and let the HR Manager (internal role system_admin) approve per employee before anything is applied.
+- Migration `0103_leave_tier_recalc_batches` (down_revision must be re-chained after 0101 and 0102): immutable `leave_recalc_batches`, `leave_recalc_items`, `leave_recalc_decisions` with update/delete/truncate refusal.
+- Screen `/leave/tier-recalc` (employee cards, accept or reject per employee). Preview is read-only; creating a batch freezes the numbers; an accept re-checks the evidence and applies through the existing month correction (reversal plus replacement), or reports the item stale. Closed, payroll-locked and held-annual months are shown as blocked and never applied. No money is shown.
+- Routes are exempt from the shared restore gate (they take their own bounded exclusive gate, 3 s lock timeout); pin tests updated.
+- Engine fixes needed to recompute earlier months: leave_month_earning `_derive` compares only receipts up to the selected month and knows verified correction ledger rows; leave_month_correction no longer mixes Decimal and Fraction on a downward correction.
+
 ## 2026-11-30, Arabic vocabulary change (text only; no migration, no route; EN and ZH values unchanged)
 
 - Change relayed by Main as Mo's approval of 30 Nov 2026 15:36 (original message not found by me in phone_messages; plan file from the AI team): سنين -> سنوات, شريحة -> فئة (leave tier), التسوية -> المخالصة only where it means the end-of-service settlement.

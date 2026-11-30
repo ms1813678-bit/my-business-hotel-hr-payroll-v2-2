@@ -28,10 +28,8 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     scripts = ScriptDirectory.from_config(Config(str(ROOT / 'alembic.ini')))
-    assert scripts.get_heads() == ['0102_payroll_allowances']
+    assert scripts.get_heads() == ['0103_leave_tier_recalc_batches']
     assert scripts.get_revision('0100_insurance_entries').down_revision == '0099_debt_repayment_plan'
-    assert scripts.get_revision('0101_advance_window_exception').down_revision == '0100_insurance_entries'
-    assert scripts.get_revision('0102_payroll_allowances').down_revision == '0101_advance_window_exception'
     assert scripts.get_revision('0099_debt_repayment_plan').down_revision == '0098_sync_refused_pushes'
     assert scripts.get_revision('0098_sync_refused_pushes').down_revision == '0097_insurance_entered_on'
     assert scripts.get_revision('0097_insurance_entered_on').down_revision == '0096_leave_policy_year_2026'
@@ -66,11 +64,11 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
                 assert ('leave_cash_amount' in got) is leave_cash
                 assert ({'carried_in_deduction', 'carried_out_amount'} <= got) is carry
                 assert bool(table(c)) is corr
-        step('upgrade', 'head', '0102_payroll_allowances', True, True, True)
+        step('upgrade', 'head', '0103_leave_tier_recalc_batches', True, True, True)
         step('downgrade', chain[1], chain[1], True, True, False)
         step('downgrade', chain[2], chain[2], True, False, False)
         step('downgrade', chain[3], chain[3], False, False, False)
-        step('upgrade', 'head', '0102_payroll_allowances', True, True, True)
+        step('upgrade', 'head', '0103_leave_tier_recalc_batches', True, True, True)
         eng.dispose()
     finally:
         with admin.connect() as c:

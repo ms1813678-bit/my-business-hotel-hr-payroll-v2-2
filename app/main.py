@@ -5463,6 +5463,8 @@ app.include_router(reconciliation_editor_router(templates))
 
 from app.insurance_years_routes import insurance_years_router
 app.include_router(insurance_years_router(templates))
+from app.leave_tier_recalc_routes import leave_tier_recalc_router
+app.include_router(leave_tier_recalc_router(templates))
 
 from app.leave_payroll_day_routes import payroll_day_handoff_router
 app.include_router(payroll_day_handoff_router(templates))

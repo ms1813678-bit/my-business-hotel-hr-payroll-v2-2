@@ -149,7 +149,8 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     for receipt in existing_receipts:
         verified_result=_verify_receipt(db,receipt)
         known_ledger.update(item['id'] for item in verified_result['ledger'])
-        if receipt.month_start.year==month_start.year and json.loads(receipt.source_json)['earning_binding']!=_earning_binding(source,receipt.month_start):
+        # Only months up to the selected one: the source window ends with that month, so a later receipt cannot be compared (tier recalculation review re-derives posted earlier months).
+        if receipt.month_start.year==month_start.year and receipt.month_start<=month_start and json.loads(receipt.source_json)['earning_binding']!=_earning_binding(source,receipt.month_start):
             raise ValueError('Prior earned source changed; separate correction required before release.')
     release_audits=db.scalars(select(AuditLog).where(AuditLog.action=='leave_annual_released',AuditLog.entity_type=='leave_annual_release')).all()
     for audit in release_audits:
@@ -180,6 +181,8 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
         known_ledger.add(cash_receipt.ledger_id)
     from app.leave_zero_decision import verified_zero_ledger_ids
     known_ledger.update(verified_zero_ledger_ids(db,employee_id))
+    from app.leave_month_correction import verified_correction_ledger_ids
+    known_ledger.update(verified_correction_ledger_ids(db,employee_id))  # receipt-proven reversal/replacement rows of reviewed month corrections
     from app.models import LeaveCarryExpiry
     from app.leave_carry_expiry import verify_expiry_receipt
     for expiry in db.scalars(select(LeaveCarryExpiry).where(LeaveCarryExpiry.employee_id==employee_id)).all():

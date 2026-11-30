@@ -137,3 +137,10 @@ def test_golden_matrix_unchanged():
     """Any new/removed route or changed guard fails here and needs a conscious golden update."""
     golden = json.load(open(os.path.join(HERE, "golden_route_guards.json"), encoding="utf-8"))
     assert by_key == golden
+
+
+def test_tier_recalc_routes_are_system_admin_only():
+    keys = [k for k in by_key if "/leave/tier-recalc" in k]
+    assert len(keys) == 4
+    for k in keys:
+        assert roles_of(by_key[k]) == {"system_admin"}, k

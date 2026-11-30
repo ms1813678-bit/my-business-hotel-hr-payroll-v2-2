@@ -769,5 +769,19 @@
  "POST /forms/salary-certificate/issue": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "GET /leave/tier-recalc": [
+  "require_system_admin"
+ ],
+ "GET /leave/tier-recalc/batches/{batch_id}": [
+  "require_system_admin"
+ ],
+ "POST /leave/tier-recalc/batches": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/tier-recalc/batches/{batch_id}/decide": [
+  "csrf_protect",
+  "require_system_admin"
  ]
 }

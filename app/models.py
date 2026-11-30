@@ -1753,6 +1753,50 @@ class LeaveMonthCorrection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class LeaveRecalcBatch(Base):
+    """Immutable review batch of recomputed 2026 leave months (id = digest of its content). No balance effect by itself."""
+    __tablename__ = 'leave_recalc_batches'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey('admin_accounts.id', ondelete='RESTRICT'), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class LeaveRecalcItem(Base):
+    """One employee-month of a review batch: the recorded value, the recomputed value and the tier change behind it."""
+    __tablename__ = 'leave_recalc_items'
+    __table_args__ = (UniqueConstraint('batch_id', 'employee_id', 'month_start', name='uq_leave_recalc_item'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    batch_id: Mapped[str] = mapped_column(ForeignKey('leave_recalc_batches.id', ondelete='RESTRICT'), nullable=False)
+    employee_id: Mapped[int] = mapped_column(ForeignKey('employees.id', ondelete='RESTRICT'), nullable=False)
+    month_start: Mapped[date] = mapped_column(Date, nullable=False)
+    state: Mapped[str] = mapped_column(String(12), nullable=False)
+    old_amount: Mapped[str | None] = mapped_column(String(64))
+    new_amount: Mapped[str | None] = mapped_column(String(64))
+    delta: Mapped[str | None] = mapped_column(String(64))
+    switch_day: Mapped[int | None] = mapped_column(Integer)
+    tier_from: Mapped[int | None] = mapped_column(Integer)
+    tier_to: Mapped[int | None] = mapped_column(Integer)
+    blocked_reason: Mapped[str | None] = mapped_column(String(40))
+    item_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class LeaveRecalcDecision(Base):
+    """The HR manager's one decision on one item. Accepted items are applied through the month correction path."""
+    __tablename__ = 'leave_recalc_decisions'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey('leave_recalc_items.id', ondelete='RESTRICT'), nullable=False, unique=True)
+    decision: Mapped[str] = mapped_column(String(10), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(10), nullable=False)
+    decided_by: Mapped[int] = mapped_column(ForeignKey('admin_accounts.id', ondelete='RESTRICT'), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    operation_id: Mapped[str | None] = mapped_column(String(64))
+    result_digest: Mapped[str | None] = mapped_column(String(64))
+    error_code: Mapped[str | None] = mapped_column(String(40))
+
+
 class EmployeeDebt(Base):
     """What a leaver still owes after all unpaid advance parts were deducted from his last payroll item (item 4).
 

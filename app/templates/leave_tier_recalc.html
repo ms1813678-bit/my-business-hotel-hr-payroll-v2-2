@@ -1,0 +1,28 @@
+{% extends 'base.html' %}{% set active_nav='leave' %}
+{% block title %}أثر تغيير الفئة على إجازات 2026{% endblock %}
+{% block content %}
+<header class="topbar"><div><h1>أثر تغيير الفئة على إجازات 2026</h1><p class="muted">مراجعة الأشهر المسجلة التي بها يوم تغيّرت فيه الفئة. الاعتماد لمدير الموارد البشرية فقط.</p></div></header>
+{% if error or error_code %}<section class="notice" id="recalc-error" role="alert"><p>{% if error_code == 'nothing_to_review' %}<span>لا يوجد شهر مسجل به فرق يحتاج مراجعة.</span>{% elif error_code == 'nothing_pending' %}<span>لا يوجد ما ينتظر القرار لهذا الموظف.</span>{% elif error_code == 'batch_integrity' %}<span>دفعة المراجعة لا تطابق محتواها المحفوظ. لا تعتمدها.</span>{% elif error_code == 'batch' %}<span>لم يتم العثور على دفعة المراجعة.</span>{% elif error_code == 'input' %}<span>البيانات المرسلة غير صحيحة.</span>{% elif error_code == 'identity' %}<span>تعذّر التحقق من هويتك. سجّل الدخول من جديد.</span>{% elif error_code == 'role' %}<span>هذه الصفحة لمدير الموارد البشرية فقط.</span>{% elif error_code == 'transaction' %}<span>تعذّر تنفيذ الطلب الآن. أعد المحاولة.</span>{% elif error_code == 'year' %}<span>السنة غير صحيحة.</span>{% elif error_code %}<span>تعذّر تنفيذ الطلب.</span>{% else %}<span>{{ error }}</span>{% endif %}</p></section>{% endif %}
+{% if saved %}<section class="notice" id="recalc-saved" role="status"><p>تم تسجيل القرار.</p></section>{% endif %}
+<section class="notice"><p>هذه الصفحة لا تغيّر أي رصيد قبل الاعتماد. لا تُفتح الأشهر المقفولة ولا تُعدَّل المرتبات. الأيام الأسبوعية والرسمية لا تتأثر بالفئة.</p><p>عند القبول يُسجَّل الفرق بقيد عكسي وقيد بديل، وتبقى القيم الأصلية كما هي في السجل.</p></section>
+{% if mode == 'preview' %}
+<section class="notice" id="recalc-counts"><p><span>أشهر بها فرق</span>: <strong><bdi>{{ counts.actionable }}</bdi></strong> · <span>أشهر لا تُطبَّق</span>: <bdi>{{ counts.blocked }}</bdi> · <span>أشهر بلا يوم تغيّر</span>: <bdi>{{ counts.unaffected }}</bdi> · <span>أشهر محسوبة بالأيام أصلا</span>: <bdi>{{ counts.skip }}</bdi></p></section>
+{% elif mode == 'batch' %}
+<section class="notice" id="recalc-batch"><h2>دفعة المراجعة</h2><p><span>رقم الدفعة</span>: <bdi dir="ltr">{{ short_id }}</bdi> · <span>أُنشئت</span>: <bdi dir="ltr">{{ created_at.strftime('%Y-%m-%d %H:%M') }}</bdi></p><p>الدفعة مجمّدة ولا تُعدَّل. إن تغيّرت المصادر بعد إنشائها يُرفض التطبيق وتلزم معاينة جديدة.</p></section>
+{% endif %}
+{% for card in cards %}
+<article class="notice" id="employee-{{ card.employee_id }}" style="margin:14px 0"><h3><bdi>{{ card.name }}</bdi> · <bdi>{{ card.code }}</bdi>{% if card.total_text %} <span class="tag"><span>إجمالي الفرق</span>: <strong style="{% if card.total_negative %}color:#b91c1c{% else %}color:#15803d{% endif %}"><bdi dir="ltr">{{ card.total_text }}</bdi></strong> <span>يوم</span></span>{% endif %}</h3>
+{% for r in card.rows %}<div style="padding:8px 0;border-top:1px solid #e6ebf2"><bdi dir="ltr">{{ r.month }}</bdi>
+{% if r.state == 'actionable' %} · <span>كان</span> <bdi dir="ltr">{{ r.old_text }}</bdi> <span>صار</span> <bdi dir="ltr">{{ r.new_text }}</bdi> · <span>الفرق</span> <strong style="{% if r.negative %}color:#b91c1c{% else %}color:#15803d{% endif %}"><bdi dir="ltr">{{ r.delta_text }}</bdi></strong>
+<span class="tag"><span>تغيّرت الفئة يوم</span> <bdi dir="ltr">{{ r.switch_day }}</bdi> (<bdi dir="ltr">{{ r.tier_from }} → {{ r.tier_to }}</bdi>)</span>
+{% if mode == 'batch' and r.decision %} <span class="tag">{% if r.decision[0] == 'rejected' %}<span>مرفوض، بقي كما سُجّل</span>{% elif r.decision[1] == 'applied' %}<span>قُبل وطُبّق</span>{% else %}<span>قُبل ولم يُطبّق</span> {% if r.decision[2] == 'closed_month' %}<span>الشهر مقفول</span>{% elif r.decision[2] == 'payroll_locked' %}<span>يوجد مسير مرتبات معتمد للشهر</span>{% elif r.decision[2] == 'balance_consumed' %}<span>الرصيد مستهلك بالفعل</span>{% elif r.decision[2] == 'annual_held' %}<span>الرصيد السنوي لم يُفرج عنه</span>{% elif r.decision[2] == 'evidence_changed' %}<span>تغيّرت المصادر بعد إنشاء الدفعة</span>{% else %}<span>رُفض التطبيق</span>{% endif %}{% endif %}</span>{% endif %}
+{% else %} · <span class="tag">{% if r.reason == 'closed_month' %}<span>الشهر مقفول، لا يُطبّق</span>{% elif r.reason == 'payroll_locked' %}<span>يوجد مسير مرتبات معتمد، لا يُطبّق</span>{% elif r.reason == 'annual_held' %}<span>الرصيد السنوي لم يُفرج عنه، أفرجه أولا</span>{% else %}<span>تعذرت إعادة الحساب من المصادر الحالية</span>{% endif %}</span>{% endif %}</div>{% endfor %}
+{% if mode == 'batch' and card.pending %}
+<form method="post" action="/leave/tier-recalc/batches/{{ batch_id }}/decide" style="margin-top:10px"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ card.employee_id }}">
+<label>سبب القرار<textarea name="reason" required maxlength="800"></textarea></label>
+<label><input style="width:auto" type="checkbox" name="human_confirmed" value="yes" required> أؤكد مراجعة الأيام المعروضة لهذا الموظف</label>
+<button class="primary" name="decision" value="accepted">قبول وتطبيق</button> <button class="btn-soft" name="decision" value="rejected">رفض</button></form>
+{% endif %}</article>
+{% else %}<section class="notice"><p>لا توجد أشهر مسجلة بها يوم تغيّر فيه الفئة وتحتاج مراجعة.</p></section>{% endfor %}
+{% if mode == 'preview' and counts.actionable %}<form method="post" action="/leave/tier-recalc/batches"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="primary">إنشاء دفعة مراجعة مجمّدة</button></form>{% endif %}
+{% endblock %}

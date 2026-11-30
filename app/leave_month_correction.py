@@ -98,7 +98,7 @@ def _plan(db, *, employee_id, month_start, corrected_earned, evaluated_on, reaso
         if new == old:
             continue
         if new < old:
-            projected = leave_balance(db, employee_id, kinds[code]) + (new - old)
+            projected = as_fraction(leave_balance(db, employee_id, kinds[code])) + (new - old)   # the ledger read is a Decimal when every row is a plain decimal
             if projected < 0:
                 raise ValueError('Correction would drop the balance below what is already consumed '
                                  '(cash-out, zero decision, carry or usage); reverse that consumption first.')

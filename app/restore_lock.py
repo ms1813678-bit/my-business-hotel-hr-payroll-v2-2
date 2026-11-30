@@ -143,6 +143,8 @@ def open_direct_connection(*, autocommit: bool = True):
 GATE_EXEMPT_EXACT = {
     ("POST", "/login"),
     ("POST", "/leave/opening/review"),
+    ("GET", "/leave/tier-recalc"),
+    ("POST", "/leave/tier-recalc/batches"),
     ("POST", "/leave/departments/export"),
     ("POST", "/leave/departments/return"),
     ("POST", "/leave/departments/compare"),
@@ -177,6 +179,8 @@ GATE_EXEMPT_POST_PATTERNS = (
     re.compile(r'/leave/cash-out/[1-9][0-9]*/(?:review|confirm)'),
     # Takes its own bounded exclusive gate (_guard) before reading the termination evidence.
     re.compile(r'/leave/termination-decision/[0-9a-f]{64}'),
+    # 2026 tier recalculation: the decision takes its own bounded exclusive gate (_locks/_guard) first.
+    re.compile(r'/leave/tier-recalc/batches/[0-9a-f]{64}/decide'),
     re.compile(r'/payroll/items/[1-9][0-9]*/overtime-days/(?:review|confirm|monthly)'),
     re.compile(r'/leave/month-review/register-(?:review|confirm)'),
     # Exact monthly routes acquire their own bounded exclusive gate through
@@ -205,6 +209,9 @@ def restore_gate_exempt(method: str, path: str) -> bool:
     # Termination decision reads the same evidence under the same own bounded table
     # locks and _guard (read_termination_evidence), so it needs the same exemption.
     if method == "GET" and re.fullmatch(r'/leave/termination-decision/[0-9a-f]{64}',path):
+        return True
+    # The batch page re-reads the evidence under the same own exclusive gate (read_batch).
+    if method == "GET" and re.fullmatch(r'/leave/tier-recalc/batches/[0-9a-f]{64}',path):
         return True
     if method == "POST" and any(pattern.fullmatch(path) for pattern in GATE_EXEMPT_POST_PATTERNS):
         return True
