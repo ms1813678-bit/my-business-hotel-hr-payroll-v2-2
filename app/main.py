@@ -436,6 +436,9 @@ templates.env.filters["fmt_dt"] = _fmt_dt
 templates.env.filters["method_label"] = method_label
 templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 templates.env.globals["print_logo_url"] = print_logo_url
+from app.help_texts import field_hint as _field_hint, page_intro as _page_intro
+templates.env.globals["field_hint"] = _field_hint
+templates.env.globals["page_intro"] = _page_intro
 templates.env.filters["fmt_d"] = _fmt_d
 templates.env.filters["fmt_m"] = _fmt_m
 templates.env.filters["status_label"] = _status_label

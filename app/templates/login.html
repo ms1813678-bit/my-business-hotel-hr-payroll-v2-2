@@ -24,10 +24,10 @@
       {% if error %}<p class="error">{{ error }}{% if lockout_minutes %} <span class="lockout-minutes">{{ lockout_minutes }}</span> <span class="lockout-unit">{{ lockout_unit }}</span>{% endif %}</p>{% endif %}
       {% if recovered %}<p class="success-note">تمت استعادة كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.</p>{% endif %}
       <label>اسم المستخدم
-        <input name="username" autocomplete="username" required maxlength="80" placeholder="أدخل اسم المستخدم" dir="rtl">
+        <span class="field-hint">{{ field_hint('login','username') }}</span><input name="username" autocomplete="username" required maxlength="80" placeholder="أدخل اسم المستخدم" dir="rtl">
       </label>
       <label>كلمة المرور
-        <input name="password" type="password" autocomplete="current-password" required placeholder="أدخل كلمة المرور" dir="rtl">
+        <span class="field-hint">{{ field_hint('login','password') }}</span><input name="password" type="password" autocomplete="current-password" required placeholder="أدخل كلمة المرور" dir="rtl">
         {% if backup_passphrase_required %}
         <div class="alert-panel"><p>تم استرجاع نسخة احتياطية. لتأكيد هويتك، أدخل كلمة مرور النسخ الاحتياطية مع بيانات دخولك في أول تسجيل بعد الاسترجاع.</p></div>
         <input name="backup_passphrase" type="password" placeholder="كلمة مرور النسخ الاحتياطية" required autocomplete="off">

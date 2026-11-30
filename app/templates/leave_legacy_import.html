@@ -2,8 +2,9 @@
 {% block title %}استيراد سجل إجازات قديم{% endblock %}
 {% block content %}
 <header class="topbar"><div><h1>استيراد سجل إجازات قديم (ملف إكسل)</h1></div></header>
+{{ page_intro('leave_legacy_import') }}
 <section class="notice"><p>يُحفظ الملف الأصلي كما هو مع بصمته قبل أي مراجعة. لا يُستورد شيء قبل حسم كل البنود.</p></section>
-<section class="notice"><form method="post" action="/leave/legacy-import" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>الملف<input type="file" name="file" accept=".xlsx" required></label><label>السنة<input type="number" name="year" min="2000" max="2100" value="{{ year }}" required></label><button class="primary">مراجعة</button></form></section>
+<section class="notice"><form method="post" action="/leave/legacy-import" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>الملف<input type="file" name="file" accept=".xlsx" required></label><label>السنة<span class="field-hint">{{ field_hint('leave_legacy_import','year') }}</span><input type="number" name="year" min="2000" max="2100" value="{{ year }}" required></label><button class="primary">مراجعة</button></form></section>
 {% if error %}<section class="notice"><p><span class="badge badge-warning">{{ error }}</span></p></section>{% endif %}
 {% if review %}
 <section class="notice"><h2>١ — الملف</h2><p>الملف: <bdi>{{ evidence.source_identity }}</bdi></p><p>البصمة الرقمية: <bdi>{{ evidence.source_sha256[:8] }}…{{ evidence.source_sha256[-4:] }}</bdi> <span class="badge badge-success">الأصل محفوظ</span></p></section>

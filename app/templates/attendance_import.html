@@ -22,12 +22,12 @@
       <form method="post" action="/attendance/import" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label for="source_type">نوع الملف</label>
-        <select id="source_type" name="source_type" required>
+        <span class="field-hint">{{ field_hint('attendance_import','source_type') }}</span><select id="source_type" name="source_type" required>
           <option value="program_report">تقرير برنامج الحضور (المصدر الأساسي)</option>
           <option value="fingerprint">تقرير جهاز البصمة (استكمال النواقص)</option>
         </select>
         <label for="file">ملف الحضور</label>
-        <span class="file-picker">
+        <span class="field-hint">{{ field_hint('attendance_import','file') }}</span><span class="file-picker">
           <input id="file" class="file-picker-input" type="file" name="file" accept=".csv,.xls,.xlsx" required>
           <label for="file" class="file-picker-btn">اختر الملف</label>
           <span class="file-picker-name">لم يُختر ملف بعد</span>

@@ -6361,3 +6361,12 @@ for _k, _v in _INSURANCE_YEARS_EN.items():
     EN.setdefault(_k, _v)
 for _k, _v in _INSURANCE_YEARS_ZH.items():
     ZH.setdefault(_k, _v)
+
+
+from app.help_texts import catalogs as _help_catalogs
+
+_HELP_EN, _HELP_ZH = _help_catalogs()
+for _k, _v in _HELP_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _HELP_ZH.items():
+    ZH.setdefault(_k, _v)

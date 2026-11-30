@@ -9,11 +9,12 @@
     <p class="muted">كل إجراء مهم في النظام مرتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.</p>
   </div>
 </header>
+{{ page_intro('audit') }}
 
 <section class="panel">
   <form method="get" action="/settings/audit" class="form-grid">
     <label>بحث في الإجراء أو المعرّف
-      <input name="q" value="{{ filters.q }}" maxlength="80" placeholder="مثال: رواتب أو MY-0001">
+      <span class="field-hint">{{ field_hint('audit','q') }}</span><input name="q" value="{{ filters.q }}" maxlength="80" placeholder="مثال: رواتب أو MY-0001">
     </label>
     <label>نوع العنصر
       <select name="entity_type">

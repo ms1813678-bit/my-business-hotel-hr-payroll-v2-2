@@ -12,6 +12,7 @@
     <a class="button-link btn-soft" href="/">العودة للوحة التحكم</a>
   </div>
 </header>
+{{ page_intro('ai') }}
 
 <section class="ai-status {{ 'ai-ready' if status.available else 'ai-offline' }}">
   <div>
@@ -45,7 +46,7 @@
   <form method="post" action="/ai" class="stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>الأمر أو السؤال
-      <textarea name="question" rows="4" maxlength="2000" required placeholder="مثال: نفذ: اعتمد مسير الرواتب رقم 3">{% if question %}{{ question }}{% endif %}</textarea>
+      <span class="field-hint">{{ field_hint('ai','question') }}</span><textarea name="question" rows="4" maxlength="2000" required placeholder="مثال: نفذ: اعتمد مسير الرواتب رقم 3">{% if question %}{{ question }}{% endif %}</textarea>
     </label>
     <div class="actions">
       <button type="submit" class="btn-primary">إرسال</button>

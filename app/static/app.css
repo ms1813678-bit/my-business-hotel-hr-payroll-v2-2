@@ -1280,3 +1280,6 @@ a.rep-run:not(.btn-primary) { border: 1.5px solid var(--border-strong); color: v
   /* the header carries the title on paper, so the screen title is not printed twice */
   body.report-print .strip h1 { display: none; }
 }
+
+/* Item 8ث, layout 1: short hint line under a field label, always visible. */
+.field-hint { display: block; font-size: 12.5px; font-weight: 400; color: var(--text-muted); line-height: 1.6; margin: 2px 0 4px; }

@@ -66,8 +66,8 @@
       <label class="chip"><input type="radio" name="period" value="custom" {% if selection.period_choice == 'custom' %}checked{% endif %}> فترة مخصصة</label>
     </div>
     <div class="period-row">
-      <label>من <input type="date" name="start_date" value="{{ start_date }}"></label>
-      <label>إلى <input type="date" name="end_date" value="{{ end_date }}"></label>
+      <label>من <span class="field-hint">{{ field_hint('reports','start_date') }}</span><input type="date" name="start_date" value="{{ start_date }}"></label>
+      <label>إلى <span class="field-hint">{{ field_hint('reports','end_date') }}</span><input type="date" name="end_date" value="{{ end_date }}"></label>
     </div>
     <p class="muted" style="font-size:12px; margin-bottom:0;">التاريخان يُستخدمان مع «فترة مخصصة» فقط.</p>
   </div>
@@ -76,7 +76,7 @@
     <h2>نطاق التقرير</h2>
     <div class="scope-grid">
       <label>القسم
-        <select name="department_id">
+        <span class="field-hint">{{ field_hint('reports','department_id') }}</span><select name="department_id">
           <option value="">كل الأقسام</option>
           {% for department in departments %}
           <option value="{{ department.id }}" {% if selection.department_id == department.id %}selected{% endif %}>{{ department.name }}</option>
@@ -84,7 +84,7 @@
         </select>
       </label>
       <label>الموظف
-        <select name="employee_id">
+        <span class="field-hint">{{ field_hint('reports','employee_id') }}</span><select name="employee_id">
           <option value="">كل الموظفين</option>
           {% for employee in employees %}
           <option value="{{ employee.id }}" {% if selection.employee_id == employee.id %}selected{% endif %}>{{ employee.code }} — {{ employee.full_name }}</option>
@@ -111,7 +111,7 @@
       <div class="fld-group" data-group="{{ group_key }}">
         <div class="fld-group-head"><strong>{{ field_group_defs[group_key][0] }}</strong><a data-select-all="{{ group_key }}">تحديد الكل</a></div>
         {% for field_key, field_label in field_group_defs[group_key][1] %}
-        <label><input type="checkbox" name="fields" value="{{ field_key }}" {% if field_key in selection.fields %}checked{% endif %}> {{ field_label }}</label>
+        <label><input type="checkbox" name="fields" value="{{ field_key }}" {% if field_key in selection.fields %}checked{% endif %}> {{ field_label }}</label><span class="field-hint">{{ field_hint('reports','fields') }}</span>
         {% endfor %}
       </div>
       {% endfor %}

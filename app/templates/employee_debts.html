@@ -7,6 +7,7 @@
       <p class="muted">ما تبقى على الموظف بعد خصم كل السلف غير المسددة من مستحقاته</p></div>
     <nav><a href="/">الرئيسية</a> · <a href="/employees">الموظفون</a> · <a href="/payroll">الرواتب</a></nav>
   </header>
+{{ page_intro('employee_debts') }}
   {% if done %}<section class="notice"><p>تم تسجيل السداد.</p></section>{% endif %}
   {% if error %}<section class="notice error"><p>تعذر تسجيل السداد. تحقق من المديونية، ومن أن المبلغ موجب ولا يزيد على المتبقي، ومن طريقة السداد.</p></section>{% endif %}
   {% if open_debts %}<section class="notice error"><p>المخالصة النهائية للموظفين المذكورين مفتوحة حتى سداد المديونية كاملة.</p></section>{% endif %}
@@ -36,10 +37,10 @@
     <form method="post" action="/employee-debts/payments">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
-        <label>الموظف<select name="debt_id" required>{% for d in open_debts %}<option value="{{ d.id }}">{{ d.code }} · {{ "%.2f"|format(d.remaining) }}</option>{% endfor %}</select></label>
-        <label>المبلغ بالجنيه<input type="number" name="amount" min="0.01" step="0.01" required></label>
-        <label>طريقة السداد<select name="method" required>{% for m in PAYMENT_METHODS %}<option value="{{ m }}">{{ m|method_label }}</option>{% endfor %}</select></label>
-        <label>رقم مرجعي (اختياري)<input name="reference" maxlength="200"></label>
+        <label>الموظف<span class="field-hint">{{ field_hint('employee_debts','debt_id') }}</span><select name="debt_id" required>{% for d in open_debts %}<option value="{{ d.id }}">{{ d.code }} · {{ "%.2f"|format(d.remaining) }}</option>{% endfor %}</select></label>
+        <label>المبلغ بالجنيه<span class="field-hint">{{ field_hint('employee_debts','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01" required></label>
+        <label>طريقة السداد<span class="field-hint">{{ field_hint('employee_debts','method') }}</span><select name="method" required>{% for m in PAYMENT_METHODS %}<option value="{{ m }}">{{ m|method_label }}</option>{% endfor %}</select></label>
+        <label>رقم مرجعي (اختياري)<span class="field-hint">{{ field_hint('employee_debts','reference') }}</span><input name="reference" maxlength="200"></label>
       </div>
       <button type="submit">تسجيل السداد</button>
     </form>

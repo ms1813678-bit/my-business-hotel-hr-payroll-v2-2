@@ -30,16 +30,16 @@
         <select name="employee_id" id="adj-emp" required>
           {% for e in employees %}<option value="{{ e.id }}" data-basic="{{ basic_salaries[e.id] }}">{{ e.code }} - {{ e.full_name }}</option>{% endfor %}
         </select></label>
-      <label>شهر الحضور الخاطئ <input type="month" name="attendance_month" id="adj-month" required></label>
+      <label>شهر الحضور الخاطئ <span class="field-hint">{{ field_hint('staff_actions','attendance_month') }}</span><input type="month" name="attendance_month" id="adj-month" required></label>
       <label>نوع التسوية
         <select name="adjustment" required>
           <option value="overpaid">أيام احتُسبت حضورًا بالخطأ (خصم)</option>
           <option value="missed">أيام لم تُحتسب (إضافة)</option>
         </select></label>
-      <label>عدد الأيام (يقبل نصف يوم) <input type="number" name="days" id="adj-days" min="0.5" step="0.5" required></label>
-      <label>المبلغ المقترح (جنيه) <input type="number" name="amount" id="adj-amount" min="0.01" step="0.01"></label>
+      <label>عدد الأيام (يقبل نصف يوم) <span class="field-hint">{{ field_hint('staff_actions','days') }}</span><input type="number" name="days" id="adj-days" min="0.5" step="0.5" required></label>
+      <label>المبلغ المقترح (جنيه) <span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" id="adj-amount" min="0.01" step="0.01"></label>
       <p class="muted small">المبلغ المقترح = عدد الأيام × الراتب الأساسي ÷ عدد أيام ذلك الشهر. يمكنك تعديله قبل الحفظ.</p>
-      <label>السبب (مطلوب) <input type="text" name="reason" maxlength="500" required></label>
+      <label>السبب (مطلوب) <span class="field-hint">{{ field_hint('staff_actions','reason') }}</span><input type="text" name="reason" maxlength="500" required></label>
       <p class="muted small">سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع مرتب الشهر الحالي.</p>
       <button type="submit">تسجيل التسوية</button>
     </form>
@@ -154,11 +154,11 @@
           <label>الموظف
             <select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }}</option>{% endfor %}</select>
           </label>
-          <label>عنوان الإجراء<input name="title" maxlength="200" required></label>
-          <label class="fin-field">المبلغ بالجنيه<input type="number" name="amount" min="0.01" step="0.01"></label>
-          <label class="fin-field">شهر الرواتب<input type="date" name="payroll_month"></label>
+          <label>عنوان الإجراء<span class="field-hint">{{ field_hint('staff_actions','title') }}</span><input name="title" maxlength="200" required></label>
+          <label class="fin-field">المبلغ بالجنيه<span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01"></label>
+          <label class="fin-field">شهر الرواتب<span class="field-hint">{{ field_hint('staff_actions','payroll_month') }}</span><input type="date" name="payroll_month"></label>
         </div>
-        <label>السبب والتفاصيل<textarea name="reason" rows="3" maxlength="4000" required></textarea></label>
+        <label>السبب والتفاصيل<span class="field-hint">{{ field_hint('staff_actions','reason') }}</span><textarea name="reason" rows="3" maxlength="4000" required></textarea></label>
         <label id="is-fin-checkbox-wrap"><input type="checkbox" name="is_financial" id="is-fin-checkbox" value="yes"> إجراء مالي</label>
         <button type="submit">حفظ كمسودة</button>
       </section>

@@ -11,6 +11,7 @@
   </div>
   <a class="button-link" href="/">لوحة التحكم</a>
 </header>
+{{ page_intro('employees') }}
 
 {% if request.state.admin_role == 'system_admin' %}
 <input type="checkbox" id="add-employee-toggle" class="modal-toggle" aria-hidden="true">
@@ -145,13 +146,13 @@
               <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}" {% if d.id == e.department_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
               <label>الفرع<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}" {% if b.id == e.branch_id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
               <label>المسمى الوظيفي<input name="position" required maxlength="120" value="{{ e.position }}"></label>
-              <label>الراتب الأساسي<input name="basic_salary" type="number" min="0" step="0.01" required value="{{ e.basic_salary }}"></label>
-              <label>ساعات العمل اليومية<input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required value="{{ e.daily_hours }}"></label>
-              <label>رقم البصمة<input name="fingerprint_id" maxlength="50" value="{{ e.fingerprint_id or '' }}"></label>
+              <label>الراتب الأساسي<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required value="{{ e.basic_salary }}"></label>
+              <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required value="{{ e.daily_hours }}"></label>
+              <label>رقم البصمة<span class="field-hint">{{ field_hint('employees','fingerprint_id') }}</span><input name="fingerprint_id" maxlength="50" value="{{ e.fingerprint_id or '' }}"></label>
               <label>بداية فترة الاختبار<input name="probation_start_date" type="date" value="{{ e.probation_start_date or '' }}"></label>
-              <label>نهاية فترة الاختبار<input name="probation_end_date" type="date" value="{{ e.probation_end_date or '' }}"></label>
-              <label>تاريخ سريان التعديل<input name="effective_date" type="date" required></label>
-              <label>سبب التعديل<input name="reason" required maxlength="1000"></label>
+              <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date" value="{{ e.probation_end_date or '' }}"></label>
+              <label>تاريخ سريان التعديل<span class="field-hint">{{ field_hint('employees','effective_date') }}</span><input name="effective_date" type="date" required></label>
+              <label>سبب التعديل<span class="field-hint">{{ field_hint('employees','reason') }}</span><input name="reason" required maxlength="1000"></label>
             </div>
             <button type="submit" class="btn-primary">حفظ التعديلات</button>
           </form>
@@ -164,8 +165,8 @@
             <div class="form-grid">
               <label>القسم الجديد<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
               <label>الفرع الجديد<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
-              <label>تاريخ سريان النقل<input type="date" name="effective_date" required></label>
-              <label>سبب النقل<input name="reason" required></label>
+              <label>تاريخ سريان النقل<span class="field-hint">{{ field_hint('employees','effective_date') }}</span><input type="date" name="effective_date" required></label>
+              <label>سبب النقل<span class="field-hint">{{ field_hint('employees','reason') }}</span><input name="reason" required></label>
             </div>
             <button type="submit">تسجيل النقل</button>
           </form>
@@ -255,7 +256,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>سبب القرار<input name="decision_reason" required maxlength="1000"></label>
-        <label>تاريخ السريان (للموافقة)<input type="date" name="effective_date"></label>
+        <label>تاريخ السريان (للموافقة)<span class="field-hint">{{ field_hint('employees','effective_date') }}</span><input type="date" name="effective_date"></label>
       </div>
       <button type="submit" name="decision" value="apply" class="btn-primary">تطبيق التعديل</button>
       <button type="submit" name="decision" value="reject" class="btn-danger">رفض الطلب</button>
@@ -336,14 +337,14 @@
       <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
       <label>الفرع<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
       <label>المسمى الوظيفي<input name="position" required maxlength="120"></label>
-      <label>تاريخ التعيين<input name="hire_date" type="date" required></label>
+      <label>تاريخ التعيين<span class="field-hint">{{ field_hint('employees','hire_date') }}</span><input name="hire_date" type="date" required></label>
       <label>بداية فترة الاختبار<input name="probation_start_date" type="date"></label>
-      <label>نهاية فترة الاختبار<input name="probation_end_date" type="date"></label>
-      <label>الراتب الأساسي بالجنيه<input name="basic_salary" type="number" min="0" step="0.01" required></label>
-      <label>ساعات العمل اليومية<input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required></label>
-      <label>رقم البصمة<input name="fingerprint_id" maxlength="50"></label>
+      <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date"></label>
+      <label>الراتب الأساسي بالجنيه<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required></label>
+      <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required></label>
+      <label>رقم البصمة<span class="field-hint">{{ field_hint('employees','fingerprint_id') }}</span><input name="fingerprint_id" maxlength="50"></label>
       <label for="emp-photo">الصورة الشخصية (اختياري JPG/PNG/WEBP، حد 5MB)</label>
-      <span class="file-picker">
+      <span class="field-hint">{{ field_hint('employees','photo') }}</span><span class="file-picker">
         <input id="emp-photo" class="file-picker-input" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
         <label for="emp-photo" class="file-picker-btn">اختر الملف</label>
         <span class="file-picker-name">لم يُختر ملف بعد</span>

@@ -9,6 +9,7 @@
     <p class="muted">إنشاء الحسابات الشخصية وصلاحياتها. كل حساب باسم صاحبه، وكل إنشاء أو تعطيل يتسجل بسببه ووقته ومنفذه في سجل المراجعة.</p>
   </div>
 </header>
+{{ page_intro('accounts') }}
 
 <section class="panel">
   {% if error == "missing" %}<p class="error">أكمل كل الحقول بما فيها سبب الإجراء.</p>{% endif %}
@@ -137,25 +138,25 @@
   <form method="post" action="/settings/accounts" class="form-grid" style="max-width:520px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>اسم الشخص
-      <input name="display_name" type="text" required maxlength="120">
+      <span class="field-hint">{{ field_hint('accounts','display_name') }}</span><input name="display_name" type="text" required maxlength="120">
     </label>
     <label>اسم المستخدم (للدخول)
-      <input name="username" type="text" required maxlength="80" autocomplete="off">
+      <span class="field-hint">{{ field_hint('accounts','username') }}</span><input name="username" type="text" required maxlength="80" autocomplete="off">
     </label>
     <label>الصلاحية
-      <select name="role" required>
+      <span class="field-hint">{{ field_hint('accounts','role') }}</span><select name="role" required>
         <option value="assistant_manager">مساعد المدير — الحضور والإجازات وورديات الأمن فقط، دون أي ظهور للرواتب</option>
         <option value="finance">مدير المالية — الرواتب والسلف والجزاءات كاملة، والحضور قراءة فقط</option>
       </select>
     </label>
     <label>كلمة مرور أولية
-      <input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="200">
+      <span class="field-hint">{{ field_hint('accounts','password') }}</span><input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="200">
     </label>
     <label>تأكيد كلمة المرور
-      <input name="confirm_password" type="password" autocomplete="new-password" required minlength="12" maxlength="200">
+      <span class="field-hint">{{ field_hint('accounts','confirm_password') }}</span><input name="confirm_password" type="password" autocomplete="new-password" required minlength="12" maxlength="200">
     </label>
     <label>سبب الإنشاء
-      <input name="reason" type="text" required maxlength="200">
+      <span class="field-hint">{{ field_hint('accounts','reason') }}</span><input name="reason" type="text" required maxlength="200">
     </label>
     <div><button type="submit" class="btn-primary">إنشاء الحساب</button></div>
   </form>

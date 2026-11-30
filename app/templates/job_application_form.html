@@ -7,23 +7,24 @@
     <p class="muted">بيانات المتقدم شخصية، ولا تُرسل لأي جهة خارجية.</p></div>
   <nav><a href="/applications">كل الطلبات</a><a href="/applications/blank.docx">طباعة نموذج فاضل</a></nav>
 </header>
+{{ page_intro('job_application_form') }}
 {% if error %}<section class="notice error"><p>{{ error }}</p></section>{% endif %}
 <form method="post" action="{% if application %}/applications/{{ application.id }}{% else %}/applications{% endif %}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <section class="notice"><h2>المعلومات الشخصية</h2>
     <div class="form-grid">
-      <label>الاسم الأول<input type="text" name="first_name" maxlength="200" required value="{{ values.first_name }}"></label>
-      <label>اسم الأب<input type="text" name="father_name" maxlength="200" required value="{{ values.father_name }}"></label>
-      <label>الحالة الاجتماعية<select name="marital_status"><option value="">—</option>
+      <label>الاسم الأول<span class="field-hint">{{ field_hint('job_application_form','first_name') }}</span><input type="text" name="first_name" maxlength="200" required value="{{ values.first_name }}"></label>
+      <label>اسم الأب<span class="field-hint">{{ field_hint('job_application_form','father_name') }}</span><input type="text" name="father_name" maxlength="200" required value="{{ values.father_name }}"></label>
+      <label>الحالة الاجتماعية<span class="field-hint">{{ field_hint('job_application_form','marital_status') }}</span><select name="marital_status"><option value="">—</option>
         {% for m in marital %}<option value="{{ m }}" {% if values.marital_status == m %}selected{% endif %}>{% if m == 'single' %}أعزب{% elif m == 'married' %}متزوج{% elif m == 'divorced' %}مطلق{% else %}أرمل{% endif %}</option>{% endfor %}</select></label>
-      <label>الديانة<input type="text" name="religion" maxlength="200" value="{{ values.religion }}"></label>
-      <label>العنوان الدائم<input type="text" name="permanent_address" maxlength="400" value="{{ values.permanent_address }}"></label>
-      <label>الجوال<input type="text" name="mobile" maxlength="30" required value="{{ values.mobile }}"></label>
-      <label>هاتف العمل<input type="text" name="work_phone" maxlength="30" value="{{ values.work_phone }}"></label>
-      <label>هاتف المنزل<input type="text" name="home_phone" maxlength="30" value="{{ values.home_phone }}"></label>
-      <label>البريد الإلكتروني<input type="email" name="email" maxlength="200" value="{{ values.email }}"></label>
-      <label>الوظيفة المتقدم لها<input type="text" name="position_applied" maxlength="200" value="{{ values.position_applied }}"></label>
-      <label>التاريخ المتاح لبدء العمل<input type="text" name="start_date" maxlength="200" value="{{ values.start_date }}"></label>
+      <label>الديانة<span class="field-hint">{{ field_hint('job_application_form','religion') }}</span><input type="text" name="religion" maxlength="200" value="{{ values.religion }}"></label>
+      <label>العنوان الدائم<span class="field-hint">{{ field_hint('job_application_form','permanent_address') }}</span><input type="text" name="permanent_address" maxlength="400" value="{{ values.permanent_address }}"></label>
+      <label>الجوال<span class="field-hint">{{ field_hint('job_application_form','mobile') }}</span><input type="text" name="mobile" maxlength="30" required value="{{ values.mobile }}"></label>
+      <label>هاتف العمل<span class="field-hint">{{ field_hint('job_application_form','work_phone') }}</span><input type="text" name="work_phone" maxlength="30" value="{{ values.work_phone }}"></label>
+      <label>هاتف المنزل<span class="field-hint">{{ field_hint('job_application_form','home_phone') }}</span><input type="text" name="home_phone" maxlength="30" value="{{ values.home_phone }}"></label>
+      <label>البريد الإلكتروني<span class="field-hint">{{ field_hint('job_application_form','email') }}</span><input type="email" name="email" maxlength="200" value="{{ values.email }}"></label>
+      <label>الوظيفة المتقدم لها<span class="field-hint">{{ field_hint('job_application_form','position_applied') }}</span><input type="text" name="position_applied" maxlength="200" value="{{ values.position_applied }}"></label>
+      <label>التاريخ المتاح لبدء العمل<span class="field-hint">{{ field_hint('job_application_form','start_date') }}</span><input type="text" name="start_date" maxlength="200" value="{{ values.start_date }}"></label>
     </div></section>
   <section class="notice"><h2>المؤهلات العلمية</h2>
     <div class="table-wrap"><table><thead><tr><th>المؤهل</th><th>الجهة</th><th>السنة</th></tr></thead><tbody>

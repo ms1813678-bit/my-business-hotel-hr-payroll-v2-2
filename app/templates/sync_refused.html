@@ -1,5 +1,6 @@
 {% extends 'base.html' %}{% set active_nav='settings' %}{% block title %}تعديلات جهاز رُفضت بعد استرجاع نسخة{% endblock %}{% block content %}
 <h1>تعديلات جهاز رُفضت بعد استرجاع نسخة</h1>
+{{ page_intro('sync_refused') }}
 {% if not items %}
 <section class="notice"><p>لا توجد تعديلات مرفوضة تنتظر المراجعة.</p></section>
 {% endif %}

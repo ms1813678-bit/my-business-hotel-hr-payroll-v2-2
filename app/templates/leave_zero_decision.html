@@ -2,6 +2,7 @@
 {% block title %}تصفير رصيد الراحة والعطلة{% endblock %}
 {% block content %}
 <header class="topbar"><div><h1>تصفير رصيد الراحة والعطلة</h1><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
+{{ page_intro('leave_zero_decision') }}
 <section class="notice"><p>قرار صريح من الموارد البشرية لموظف واحد: تصفير المتبقي الموجب من الراحة الأسبوعية أو العطلة الرسمية لسنة مكتملة بدل ترحيله.</p><p>التصفير لا يدفع نقدًا. الصرف النقدي اليدوي لأي نوع يبقى منفصلًا. الرصيد السالب لا يُمحى ولا يصفّر.</p></section>
 {% macro type_name(kind) %}{% set names={'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{{ names[kind.code][request.state.language] }}{% endmacro %}
 {% if review or saved %}{% set plan=review.plan if review else saved %}
@@ -12,8 +13,8 @@
 {% if review %}<form method="post" action="/leave/zero-decision/{{ employee.id }}/confirm"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="proof" value="{{ proof }}"><label><input type="checkbox" style="width:auto" name="human_confirmed" value="yes" required> أؤكد تصفير الأيام المعروضة وعدم ترحيلها</label><button class="primary">حفظ التصفير بعد المراجعة</button></form>{% endif %}
 </section>{% endif %}
 {% if not saved %}<section class="notice"><form method="post" action="/leave/zero-decision/{{ employee.id }}/review"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="form-grid">
-<label>النوع والسنة المكتملة<select name="choice" required><option value="">اختر النوع والسنة</option>{% for c in choices %}<option value="{{ c.value }}" {% if c.value==choice %}selected{% endif %}>{{ type_name(c.kind) }} · {{ c.year }}</option>{% endfor %}</select></label>
-<label>تاريخ المراجعة<input type="date" name="reviewed_on" value="{{ reviewed_on }}" required></label></div>
-<label>سبب المراجعة<textarea name="reason" maxlength="1000" required>{{ reason }}</textarea></label><button class="primary">مراجعة التصفير</button></form>
+<label>النوع والسنة المكتملة<span class="field-hint">{{ field_hint('leave_zero_decision','choice') }}</span><select name="choice" required><option value="">اختر النوع والسنة</option>{% for c in choices %}<option value="{{ c.value }}" {% if c.value==choice %}selected{% endif %}>{{ type_name(c.kind) }} · {{ c.year }}</option>{% endfor %}</select></label>
+<label>تاريخ المراجعة<span class="field-hint">{{ field_hint('leave_zero_decision','reviewed_on') }}</span><input type="date" name="reviewed_on" value="{{ reviewed_on }}" required></label></div>
+<label>سبب المراجعة<span class="field-hint">{{ field_hint('leave_zero_decision','reason') }}</span><textarea name="reason" maxlength="1000" required>{{ reason }}</textarea></label><button class="primary">مراجعة التصفير</button></form>
 {% if not choices %}<p>تحتاج سنة مكتملة بمصدر رصيد مثبت.</p>{% endif %}</section>{% endif %}
 {% endblock %}

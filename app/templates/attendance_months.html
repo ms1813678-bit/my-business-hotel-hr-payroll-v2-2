@@ -45,7 +45,7 @@
       <form method="post" action="/attendance/months/{{ month.id }}/approve">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label for="reason-{{ month.id }}">سبب إغلاق الشهر</label>
-        <input id="reason-{{ month.id }}" name="reason" type="text" minlength="3" maxlength="500" required>
+        <span class="field-hint">{{ field_hint('attendance_months','reason') }}</span><input id="reason-{{ month.id }}" name="reason" type="text" minlength="3" maxlength="500" required>
         <label>
           <input type="checkbox" name="coverage_confirmed" value="true" required>
           أؤكد أنني راجعت تغطية جميع الموظفين والأيام، وراجعت النواقص بين التقرير والبصمة، ولم أعتبر الخانات الفارغة غيابًا تلقائيًا.

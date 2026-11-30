@@ -2,6 +2,7 @@
 {% block title %}نموذج إخلاء طرف موظف{% endblock %}
 {% block content %}
 <header class="topbar"><div><h1>نموذج إخلاء طرف موظف</h1><p><a href="/forms">النماذج</a></p></div></header>
+{{ page_intro('forms_clearance') }}
 <section class="notice"><p>اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء ولا يتغير أي مبلغ في البرنامج.</p></section>
 {% if error %}<section class="notice"><p><span class="badge badge-warning" role="alert">{{ error }}</span></p></section>{% endif %}
 {% if not connected %}<section class="notice"><p>تنبيه: الطباعة من هذه الشاشة بدون فتحها من ملف موظف لا تتحقق من وجود دين. منع الطباعة عند وجود دين يعمل فقط عند فتح النموذج من ملف الموظف.</p></section>{% endif %}
@@ -12,27 +13,27 @@
 <input type="hidden" name="employee_id" value="{{ connected.employee_id }}"><input type="hidden" name="debt_id" value="{{ d.id }}">
 <p><span>الدين المتبقي على الموظف:</span> <strong>{{ d.amount }}</strong></p>
 {% if d.plan %}<p><span>طريقة السداد المسجلة:</span> <strong>{% if d.plan == 'cash_office' %}نقداً في المكتب{% elif d.plan == 'bank_transfer' %}تحويل بنكي{% elif d.plan == 'deduct_later' %}خصم من مستحق لاحق{% else %}أخرى{% endif %}</strong>{% if d.note %} ({{ d.note }}){% endif %} <span>بواسطة</span> {{ d.by }} {{ d.at }}</p>{% endif %}
-<label>طريقة السداد<select name="plan" required><option value="">اختر</option>
+<label>طريقة السداد<span class="field-hint">{{ field_hint('forms_clearance','plan') }}</span><select name="plan" required><option value="">اختر</option>
 <option value="cash_office"{% if d.plan == 'cash_office' %} selected{% endif %}>نقداً في المكتب</option>
 <option value="bank_transfer"{% if d.plan == 'bank_transfer' %} selected{% endif %}>تحويل بنكي</option>
 <option value="deduct_later"{% if d.plan == 'deduct_later' %} selected{% endif %}>خصم من مستحق لاحق</option>
 <option value="other"{% if d.plan == 'other' %} selected{% endif %}>أخرى</option></select></label>
-<label>ملاحظة (عند اختيار أخرى)<input name="note" value="{{ d.note }}" maxlength="200"></label>
+<label>ملاحظة (عند اختيار أخرى)<span class="field-hint">{{ field_hint('forms_clearance','note') }}</span><input name="note" value="{{ d.note }}" maxlength="200"></label>
 <button type="submit">حفظ طريقة السداد</button>
 <p><span>الحفظ لا يغيّر المبلغ ولا يعني أن الدين سُدّد.</span></p>
 </form>{% endfor %}</section>{% endif %}
 <section class="notice">
 <form method="post" action="/forms/clearance/print" id="clearance-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% if connected %}<input type="hidden" name="employee_id" value="{{ connected.employee_id }}">{% endif %}
 <div class="form-grid">
-<label>التاريخ<input type="date" name="date" value="{{ values.get('date','') }}" required></label>
-<label>اسم الموظف<input name="employee_name" value="{{ values.get('employee_name','') }}" maxlength="120" required></label>
-<label>المسمى الوظيفي<input name="job_title" value="{{ values.get('job_title','') }}" maxlength="120" required></label>
-<label>الرقم القومي<input name="national_id" value="{{ values.get('national_id','') }}" maxlength="20" required></label>
-<label>سبب انتهاء الخدمة<select name="reason">{% for key, label in reasons %}<option value="{{ key }}"{% if values.get('reason') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label>سبب آخر (عند اختيار أخرى)<input name="reason_other" value="{{ values.get('reason_other','') }}" maxlength="120"></label>
-<label>السلفة المخصومة<input name="advance_deduction" value="{{ values.get('advance_deduction','') }}" inputmode="decimal" maxlength="13"></label>
-<label>الراتب الأساسي<input name="basic_salary" value="{{ values.get('basic_salary','') }}" inputmode="decimal" maxlength="13" required></label>
-<label>المبلغ المستلم<input name="amount_received" value="{{ values.get('amount_received','') }}" inputmode="decimal" maxlength="13" required></label>
+<label>التاريخ<span class="field-hint">{{ field_hint('forms_clearance','date') }}</span><input type="date" name="date" value="{{ values.get('date','') }}" required></label>
+<label>اسم الموظف<span class="field-hint">{{ field_hint('forms_clearance','employee_name') }}</span><input name="employee_name" value="{{ values.get('employee_name','') }}" maxlength="120" required></label>
+<label>المسمى الوظيفي<span class="field-hint">{{ field_hint('forms_clearance','job_title') }}</span><input name="job_title" value="{{ values.get('job_title','') }}" maxlength="120" required></label>
+<label>الرقم القومي<span class="field-hint">{{ field_hint('forms_clearance','national_id') }}</span><input name="national_id" value="{{ values.get('national_id','') }}" maxlength="20" required></label>
+<label>سبب انتهاء الخدمة<span class="field-hint">{{ field_hint('forms_clearance','reason') }}</span><select name="reason">{% for key, label in reasons %}<option value="{{ key }}"{% if values.get('reason') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>سبب آخر (عند اختيار أخرى)<span class="field-hint">{{ field_hint('forms_clearance','reason_other') }}</span><input name="reason_other" value="{{ values.get('reason_other','') }}" maxlength="120"></label>
+<label>السلفة المخصومة<span class="field-hint">{{ field_hint('forms_clearance','advance_deduction') }}</span><input name="advance_deduction" value="{{ values.get('advance_deduction','') }}" inputmode="decimal" maxlength="13"></label>
+<label>الراتب الأساسي<span class="field-hint">{{ field_hint('forms_clearance','basic_salary') }}</span><input name="basic_salary" value="{{ values.get('basic_salary','') }}" inputmode="decimal" maxlength="13" required></label>
+<label>المبلغ المستلم<span class="field-hint">{{ field_hint('forms_clearance','amount_received') }}</span><input name="amount_received" value="{{ values.get('amount_received','') }}" inputmode="decimal" maxlength="13" required></label>
 </div>
 <button class="primary" type="submit">معاينة وطباعة</button>
 <button type="submit" formaction="/forms/clearance/docx">تنزيل ملف Word</button>

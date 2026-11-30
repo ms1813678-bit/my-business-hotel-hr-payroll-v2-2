@@ -3,6 +3,7 @@
 {% block content %}
 <style>#insurance-table bdi[dir=ltr]{white-space:nowrap}</style>
 <header class="topbar"><div><h1>سنوات التأمينات</h1><p class="muted">أدخل عدد السنوات الكاملة وتاريخ الإدخال. النظام يزيد سنة تلقائيا كل سنة مكتملة من تاريخ الإدخال، فلا تدخل شيئا لزيادة السنة. استعمل التعديل فقط لتصحيح رقم خاطئ أو للإدخال أول مرة.</p></div></header>
+{{ page_intro('insurance_years') }}
 {% if secondary %}<section class="notice" id="insurance-unavailable"><p>غير متاح على هذا الجهاز. سنوات التأمينات تعرض وتدخل على الجهاز الرئيسي فقط.</p></section>
 {% else %}
 {% if error %}<section class="notice" id="insurance-error" role="alert"><p>{{ error }}</p></section>{% endif %}
@@ -31,14 +32,14 @@
 <p>يسري من أول شهر لم يُقفل: <bdi dir="ltr">{{ preview.month.strftime('%Y-%m') }}</bdi></p>
 <p>السنوات المدخلة تعد من أول يوم في هذا الشهر. الشهور المقفولة لا تتغير.</p>
 <form method="post" action="/leave/insurance-years/{{ edit.id }}/save"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="years" value="{{ preview.years }}"><input type="hidden" name="entered_on" value="{{ preview.entered_on }}"><input type="hidden" name="birth_date" value="{{ preview.birth }}"><input type="hidden" name="reason" value="{{ preview.reason }}">
-<label><input type="checkbox" style="width:auto" name="human_confirmed" value="yes" required> أؤكد البيانات كما هي معروضة</label>
+<label><input type="checkbox" style="width:auto" name="human_confirmed" value="yes" required> أؤكد البيانات كما هي معروضة</label><span class="field-hint">{{ field_hint('insurance_years','human_confirmed') }}</span>
 <button class="primary">احفظ</button> <a href="/leave/insurance-years">إلغاء</a></form>
 {% else %}
 <form method="post" action="/leave/insurance-years/{{ edit.id }}/review"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="form-grid">
-<label>السنوات المدخلة<input name="years" dir="ltr" inputmode="numeric" value="{{ edit.years if edit.years is not none else '' }}"></label>
-<label>تاريخ الإدخال<input type="date" name="entered_on" value="{{ edit.entered_on or '' }}"></label>
-<label>تاريخ الميلاد<input type="date" name="birth_date" value="{{ edit.birth or '' }}"></label></div>
-<label>سبب التعديل (إلزامي)<textarea name="reason" maxlength="1000" required></textarea></label>
+<label>السنوات المدخلة<span class="field-hint">{{ field_hint('insurance_years','years') }}</span><input name="years" dir="ltr" inputmode="numeric" value="{{ edit.years if edit.years is not none else '' }}"></label>
+<label>تاريخ الإدخال<span class="field-hint">{{ field_hint('insurance_years','entered_on') }}</span><input type="date" name="entered_on" value="{{ edit.entered_on or '' }}"></label>
+<label>تاريخ الميلاد<span class="field-hint">{{ field_hint('insurance_years','birth_date') }}</span><input type="date" name="birth_date" value="{{ edit.birth or '' }}"></label></div>
+<label>سبب التعديل (إلزامي)<span class="field-hint">{{ field_hint('insurance_years','reason') }}</span><textarea name="reason" maxlength="1000" required></textarea></label>
 <input type="hidden" name="human_confirmed" value="no">
 <button class="primary">معاينة الحفظ</button> <a href="/leave/insurance-years">إلغاء</a></form>
 {% endif %}</section>{% endif %}

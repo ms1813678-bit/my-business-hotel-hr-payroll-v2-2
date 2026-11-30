@@ -87,17 +87,17 @@
       <form method="post" action="/payroll/items/{{ item.id }}/update" class="payroll-item-edit">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="form-grid">
-          <label>مكافأة حضور<input type="number" name="attendance_bonus" min="0" step="0.01" value="{{ item.attendance_bonus }}"></label>
-          <label>مكافأة أداء<input type="number" name="performance_bonus" min="0" step="0.01" value="{{ item.performance_bonus }}"></label>
-          <label>مكافأة إشغال<input type="number" name="occupancy_bonus" min="0" step="0.01" value="{{ item.occupancy_bonus }}"></label>
-          {% if not run.overtime_daily_required and not item.overtime_daily_digest %}<label>ساعات إضافي<input type="number" name="overtime_hours" min="0" step="0.25" value="{{ item.overtime_hours }}"></label>{% else %}<p>ساعات الإضافي من مراجعة الأيام: {{ item.overtime_hours }} · <a href="/payroll/items/{{ item.id }}/overtime-days">مراجعة وتأكيد الأيام</a></p>{% endif %}
-          <label>مكافآت أخرى<input type="number" name="other_bonus" min="0" step="0.01" value="{{ item.other_bonus }}"></label>
-          <label>أيام غياب معتمدة<input type="number" name="absence_days" min="0" max="31" step="0.25" value="{{ item.absence_days }}"></label>
-          <label>خصم تأخير/انصراف مبكر<input type="number" name="lateness_deduction" min="0" step="0.01" value="{{ item.lateness_deduction }}"></label>
-          <label>حصة التأمين<input type="number" name="insurance_share" min="0" step="0.01" value="{{ item.insurance_share }}"></label>
-          <label>الضرائب<input type="number" name="taxes" min="0" step="0.01" value="{{ item.taxes }}"></label>
-          <label>خصومات أخرى<input type="number" name="other_deductions" min="0" step="0.01" value="{{ item.other_deductions }}"></label>
-          <label>ملاحظات<input name="note" value="{{ item.note or '' }}"></label>
+          <label>مكافأة حضور<span class="field-hint">{{ field_hint('payroll_run','attendance_bonus') }}</span><input type="number" name="attendance_bonus" min="0" step="0.01" value="{{ item.attendance_bonus }}"></label>
+          <label>مكافأة أداء<span class="field-hint">{{ field_hint('payroll_run','performance_bonus') }}</span><input type="number" name="performance_bonus" min="0" step="0.01" value="{{ item.performance_bonus }}"></label>
+          <label>مكافأة إشغال<span class="field-hint">{{ field_hint('payroll_run','occupancy_bonus') }}</span><input type="number" name="occupancy_bonus" min="0" step="0.01" value="{{ item.occupancy_bonus }}"></label>
+          {% if not run.overtime_daily_required and not item.overtime_daily_digest %}<label>ساعات إضافي<span class="field-hint">{{ field_hint('payroll_run','overtime_hours') }}</span><input type="number" name="overtime_hours" min="0" step="0.25" value="{{ item.overtime_hours }}"></label>{% else %}<p>ساعات الإضافي من مراجعة الأيام: {{ item.overtime_hours }} · <a href="/payroll/items/{{ item.id }}/overtime-days">مراجعة وتأكيد الأيام</a></p>{% endif %}
+          <label>مكافآت أخرى<span class="field-hint">{{ field_hint('payroll_run','other_bonus') }}</span><input type="number" name="other_bonus" min="0" step="0.01" value="{{ item.other_bonus }}"></label>
+          <label>أيام غياب معتمدة<span class="field-hint">{{ field_hint('payroll_run','absence_days') }}</span><input type="number" name="absence_days" min="0" max="31" step="0.25" value="{{ item.absence_days }}"></label>
+          <label>خصم تأخير/انصراف مبكر<span class="field-hint">{{ field_hint('payroll_run','lateness_deduction') }}</span><input type="number" name="lateness_deduction" min="0" step="0.01" value="{{ item.lateness_deduction }}"></label>
+          <label>حصة التأمين<span class="field-hint">{{ field_hint('payroll_run','insurance_share') }}</span><input type="number" name="insurance_share" min="0" step="0.01" value="{{ item.insurance_share }}"></label>
+          <label>الضرائب<span class="field-hint">{{ field_hint('payroll_run','taxes') }}</span><input type="number" name="taxes" min="0" step="0.01" value="{{ item.taxes }}"></label>
+          <label>خصومات أخرى<span class="field-hint">{{ field_hint('payroll_run','other_deductions') }}</span><input type="number" name="other_deductions" min="0" step="0.01" value="{{ item.other_deductions }}"></label>
+          <label>ملاحظات<span class="field-hint">{{ field_hint('payroll_run','note') }}</span><input name="note" value="{{ item.note or '' }}"></label>
         </div>
         <button type="submit">حفظ ومراجعة الصافي</button>
         {% if item.overtime_hours > 0 and not run.overtime_daily_required and not item.overtime_daily_digest %}
@@ -168,10 +168,10 @@
       <form method="post" action="/payroll/items/{{ item.id }}/payments">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="form-grid">
-          <label>المبلغ المدفوع<input type="number" name="amount" min="0.01" max="{{ p[1] }}" step="0.01" required></label>
-          <label>تاريخ الصرف<input type="date" name="paid_date" required></label>
-          <label>طريقة الصرف<select name="method">{% for m in PAYMENT_METHODS %}<option value="{{ m }}">{{ m|method_label }}</option>{% endfor %}</select></label>
-          <label>مرجع / رقم إيصال<input name="reference"></label>
+          <label>المبلغ المدفوع<span class="field-hint">{{ field_hint('payroll_run','amount') }}</span><input type="number" name="amount" min="0.01" max="{{ p[1] }}" step="0.01" required></label>
+          <label>تاريخ الصرف<span class="field-hint">{{ field_hint('payroll_run','paid_date') }}</span><input type="date" name="paid_date" required></label>
+          <label>طريقة الصرف<span class="field-hint">{{ field_hint('payroll_run','method') }}</span><select name="method">{% for m in PAYMENT_METHODS %}<option value="{{ m }}">{{ m|method_label }}</option>{% endfor %}</select></label>
+          <label>مرجع / رقم إيصال<span class="field-hint">{{ field_hint('payroll_run','reference') }}</span><input name="reference"></label>
         </div>
         <button type="submit">تسجيل دفعة</button>
       </form>

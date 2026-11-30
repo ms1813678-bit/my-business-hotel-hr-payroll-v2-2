@@ -37,7 +37,7 @@
     <form method="post" action="/settings/backup/root">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>مسار القرص الخارجي
-        <input name="backup_root" value="{{ backup_root }}" placeholder="مثال: E:\M.Y. Business Hotel Backups" required>
+        <span class="field-hint">{{ field_hint('backup','backup_root') }}</span><input name="backup_root" value="{{ backup_root }}" placeholder="مثال: E:\M.Y. Business Hotel Backups" required>
       </label>
       <button type="submit">حفظ المسار</button>
     </form>
@@ -62,7 +62,7 @@
       </label>
       {% endif %}
       <label>كلمة السر الجديدة
-        <input type="password" name="new_passphrase" required minlength="8" autocomplete="new-password">
+        <span class="field-hint">{{ field_hint('backup','new_passphrase') }}</span><input type="password" name="new_passphrase" required minlength="8" autocomplete="new-password">
       </label>
       <label>تأكيد كلمة السر الجديدة
         <input type="password" name="confirm_passphrase" required minlength="8" autocomplete="new-password">

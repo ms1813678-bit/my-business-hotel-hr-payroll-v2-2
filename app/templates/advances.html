@@ -37,25 +37,25 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>الموظف
-          <select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }} ({{ e.basic_salary }})</option>{% endfor %}</select>
+          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }} ({{ e.basic_salary }})</option>{% endfor %}</select>
         </label>
-        <label>تاريخ الطلب<input type="date" name="request_date" max="{{ today }}" required></label>
+        <label>تاريخ الطلب<span class="field-hint">{{ field_hint('advances','request_date') }}</span><input type="date" name="request_date" max="{{ today }}" required></label>
         <label>نوع السلفة
-          <select name="advance_type" required>
+          <span class="field-hint">{{ field_hint('advances','advance_type') }}</span><select name="advance_type" required>
             <option value="regular">سلفة شهرية (تُخصم من راتب الشهر) — حد 25% من الأساسي</option>
             <option value="installment">سلفة مقسطة — بدون حد 25%</option>
           </select>
         </label>
-        <label>المبلغ بالجنيه<input type="number" name="amount" min="0.01" step="0.01" required></label>
-        <label>السبب<input name="reason" maxlength="2000" required></label>
+        <label>المبلغ بالجنيه<span class="field-hint">{{ field_hint('advances','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01" required></label>
+        <label>السبب<span class="field-hint">{{ field_hint('advances','reason') }}</span><input name="reason" maxlength="2000" required></label>
         {% if can_cap_exception %}
         {# Cap exception rows: Mo chose option 1 (29 Nov 2026 1:58:45 AM): always visible to the HR manager and the finance manager. #}
         <label class="cap-exception-row" style="grid-column:1/-1;display:flex;gap:10px;align-items:center;border:1px dashed #b45309;background:#fffbeb;padding:10px;border-radius:8px">
           <input type="checkbox" name="cap_exception" value="1" style="width:auto">
           <span><b>استثناء من حد 25%</b> <span class="muted">(لمدير الموارد البشرية ومدير المالية فقط)</span></span>
-        </label>
+        </label><span class="field-hint">{{ field_hint('advances','cap_exception') }}</span>
         <label style="grid-column:1/-1;border:1px dashed #b45309;background:#fffbeb;padding:10px;border-radius:8px">سبب الاستثناء (إجباري عند الاستثناء)
-          <input name="cap_exception_reason" maxlength="2000">
+          <span class="field-hint">{{ field_hint('advances','cap_exception_reason') }}</span><input name="cap_exception_reason" maxlength="2000">
           <span class="muted small">الحد الأقصى مع الاستثناء: 50% من الراتب الأساسي.</span>
         </label>
         {% endif %}
