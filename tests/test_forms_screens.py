@@ -435,3 +435,150 @@ def test_connected_print_and_word_refuse_on_a_stale_leave_decision(forms_client,
         r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
         assert "تعذر التأكد من المستحقات والدين" in r.text and "<section class=\"sheet" not in r.text
+
+
+# ---- repayment plan: print unblocks when every open debt has a plan (Mo, 30 Nov 10:36 and 10:50) ----
+
+def _debt(client, amount="550.00", status="open", employee_id=1, item_id=1):
+    from decimal import Decimal
+    from app.models import EmployeeDebt
+    with client.factory() as db:
+        d = EmployeeDebt(employee_id=employee_id, payroll_item_id=item_id, amount=Decimal(amount), status=status, created_by="t")
+        db.add(d); db.commit()
+        return d.id
+
+
+def _plan(client, csrf, debt_id, plan="cash_office", note="", employee_id="1"):
+    return client.post("/forms/clearance/repayment-plan", data=dict(csrf_token=csrf, employee_id=employee_id,
+                       debt_id=str(debt_id), plan=plan, note=note), follow_redirects=False)
+
+
+def test_open_debt_blocks_until_a_plan_is_saved_then_print_and_word_open(forms_client, monkeypatch):
+    from app.models import AuditLog, EmployeeDebt
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    debt_id = _debt(forms_client)
+    csrf, _ = _tok(forms_client)
+    page = forms_client.get("/forms/clearance?employee_id=1").text
+    assert "حتى تحديد طريقة السداد" in page and "550.00" in page
+    blocked = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert "حتى تحديد طريقة السداد" in blocked.text
+    assert _plan(forms_client, csrf, debt_id, "deduct_later").status_code == 303
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        ok = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+        assert ok.status_code == 200 and "حتى تحديد طريقة السداد" not in ok.text
+    with forms_client.factory() as db:
+        d = db.get(EmployeeDebt, debt_id)
+        assert (d.status, str(d.amount), d.repayment_plan, d.repayment_plan_by) == ("open", "550.00", "deduct_later", "forms-admin")
+        assert d.paid_at is None
+        rows = db.scalars(select(AuditLog).where(AuditLog.action == "employee_debt_repayment_plan")).all()
+        assert len(rows) == 1 and rows[0].new_value == "deduct_later"
+
+
+def test_plan_validation_and_ownership(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    from datetime import date
+    from decimal import Decimal
+    from app.models import Employee
+    with forms_client.factory() as db:                     # a second, real employee: the debt of employee 1 is not his
+        db.add(Employee(code="E2", full_name="Dummy Two", department_id=1, position="p", national_id="00000000000002",
+                        hire_date=date(2025, 1, 1), basic_salary=Decimal("3000"), daily_hours=Decimal("8"),
+                        sync_uid="22222222-2222-4222-8222-222222222222"))
+        db.commit()
+    debt_id = _debt(forms_client)
+    paid_id = _debt(forms_client, status="paid", item_id=2)
+    csrf, _ = _tok(forms_client)
+    for kw in (dict(plan="cash"), dict(plan=""), dict(plan="other", note=" "), dict(plan="other", note="x" * 201),
+               dict(plan="cash_office", employee_id="2"), dict(plan="cash_office", employee_id="abc")):
+        r = _plan(forms_client, csrf, debt_id, **kw)
+        assert r.status_code == 200, kw
+    assert _plan(forms_client, csrf, paid_id).status_code == 200            # a paid debt takes no plan
+    assert _plan(forms_client, csrf, "zzz").status_code == 200
+    assert _plan(forms_client, csrf, 999).status_code == 200
+    blocked = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert "حتى تحديد طريقة السداد" in blocked.text
+    assert _plan(forms_client, csrf, debt_id, "other", "family guarantor").status_code == 303
+
+
+def test_a_plan_does_not_unblock_incomplete_dues_or_a_shortfall_without_a_debt_row(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    debt_id = _debt(forms_client)
+    _advance(forms_client, "100", month=(2026, 2))           # incomplete dues
+    csrf, _ = _tok(forms_client)
+    assert _plan(forms_client, csrf, debt_id).status_code == 303
+    r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert "تعذر التأكد من المستحقات والدين" in r.text
+
+
+def test_computed_shortfall_without_a_debt_row_stays_blocked(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "2000")                           # shortfall, no EmployeeDebt row yet
+    csrf, _ = _tok(forms_client)
+    r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert "حتى تحديد طريقة السداد" in r.text
+    assert "/forms/clearance/repayment-plan" not in forms_client.get("/forms/clearance?employee_id=1").text
+
+
+def test_two_debts_need_two_plans(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    first = _debt(forms_client); second = _debt(forms_client, "10.00", item_id=2)
+    csrf, _ = _tok(forms_client)
+    _plan(forms_client, csrf, first)
+    assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
+    _plan(forms_client, csrf, second, "bank_transfer")
+    assert "حتى تحديد طريقة السداد" not in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_repayment_plan_screen_and_messages_are_one_language(forms_client, monkeypatch, language):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    debt_id = _debt(forms_client)
+    csrf, _ = _tok(forms_client)
+    forms_client.cookies.set("my_hr_language", language)
+    pages = [forms_client.get("/forms/clearance?employee_id=1"), _plan(forms_client, csrf, debt_id, "other", ""),
+             _plan(forms_client, csrf, debt_id, "cash"), _plan(forms_client, csrf, 999)]
+    _plan(forms_client, csrf, debt_id, "other", "ok")
+    pages.append(forms_client.get("/forms/clearance?employee_id=1"))
+    for page in pages:
+        body = re.sub(r"<(script|style)\b.*?</\1>", "", page.text, flags=re.S)
+        visible = re.sub(r"<[^>]+>", " ", body)
+        assert not ARABIC.search(visible), (language, ARABIC.findall(visible)[:8])
+
+
+def test_unrelated_small_planned_debt_does_not_clear_a_large_shortfall(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    debt_id = _debt(forms_client, "10.00")
+    _advance(forms_client, "5000")                           # shortfall about 3548.39, far above the 10.00 debt
+    csrf, _ = _tok(forms_client)
+    assert _plan(forms_client, csrf, debt_id).status_code == 303
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+        assert "حتى تحديد طريقة السداد" in r.text
+
+
+def test_planned_debt_equal_to_the_shortfall_prints_and_is_not_double_counted(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "2000")                           # shortfall 548.39 (2000 - 1451.61)
+    debt_id = _debt(forms_client, "548.39")
+    csrf, _ = _tok(forms_client)
+    assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
+    assert _plan(forms_client, csrf, debt_id).status_code == 303
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+        assert "حتى تحديد طريقة السداد" not in r.text and r.status_code == 200
+
+
+def test_planned_debt_one_cent_below_the_shortfall_stays_blocked(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "2000")
+    debt_id = _debt(forms_client, "548.38")
+    csrf, _ = _tok(forms_client)
+    _plan(forms_client, csrf, debt_id)
+    assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
+
+
+def test_paid_debt_drops_out_of_the_cover(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "2000")
+    _debt(forms_client, "548.39", status="paid")
+    csrf, _ = _tok(forms_client)
+    assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text

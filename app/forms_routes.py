@@ -3,18 +3,18 @@
 
 system_admin only, real CSRF. Clearance: with ?employee_id=N the dues fields are prefilled from recorded
 sources (app/clearance_prefill.py). The fields stay editable (HR reviews). Salary is paid by payroll, not
-here. The connected screen records nothing: print and Word are refused while a debt is open or cannot be
-confirmed (Mo, 30 Nov 10:15 option A; 10:36 refined: until HR decides the repayment method, not yet built).
+here. The connected screen records nothing: print and Word are refused while a debt is open and has no repayment plan,
+or when debt cannot be confirmed (Mo, 30 Nov 10:36 and 10:50 as relayed by the lead). A plan is not a payment.
 The typed screen without employee_id is unchanged. Nothing posts to payroll, leave or any ledger.
 The print page has the Arabic sheet on the front and the Chinese sheet on the back.
 """
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app import clearance_prefill, forms_clearance, forms_print
+from app import clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance, forms_print
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_system_admin
@@ -65,6 +65,15 @@ def forms_router(templates):
         """Known open debt: recorded debt rows, or a computed shortfall. Unknown stays unblocked (not guessed)."""
         return result.recorded_open_debt > 0 or (result.net is not None and result.net.debt_owed_by_employee > 0)
 
+    def plan_ok(db, employee_id, result):
+        shortfall = result.net.debt_owed_by_employee if result.net is not None else None
+        return debt_repayment_plan.plans_cover(db, employee_id, shortfall)
+
+    def debts_view(db, employee_id):
+        return [dict(id=d.id, amount=str(employee_debts.remaining(db, d)), plan=d.repayment_plan, note=d.repayment_note or "", by=d.repayment_plan_by,
+                     at=d.repayment_plan_at.date().isoformat() if d.repayment_plan_at else "")
+                for d in debt_repayment_plan.open_debts(db, employee_id)]
+
     def clearance_view(request, admin, db, employee_id, values=None, error=None):
         values = dict(values) if values else dict(reason="resignation")
         employee = db.get(Employee, employee_id) if employee_id is not None else None
@@ -85,7 +94,8 @@ def forms_router(templates):
             if error is None and result.net is not None and result.net.net < 0:
                 error = "التسوية مفتوحة: السلفة أكبر من المستحقات ويوجد دين على الموظف. لم يُملأ المبلغ المستلم."
             connected = dict(employee_id=employee.id, last_work_day=result.last_work_day,
-                             debt_open=debt_open(result),
+                             debt_open=debt_open(result) and not plan_ok(db, employee.id, result),
+                             debts=debts_view(db, employee.id),
                              calculated_net=None if result.net is None else str(result.net.net))
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")
@@ -105,10 +115,10 @@ def forms_router(templates):
             return clearance_prefill.reason_ar("last_work_day_not_recorded"), None
         result = clearance_prefill.prefill(db, employee_id,
                                            leave_fresh=clearance_prefill.check_leave_fresh(db, employee_id, ident))
-        if result.status != "complete" and not debt_open(result):
+        if debt_open(result) and not plan_ok(db, employee_id, result):
+            return "التسوية مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.", None
+        if result.status != "complete":
             return "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.", None
-        if debt_open(result):
-            return "التسوية مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى سداده.", None
         return None, None
 
     def connected_form(db, form, ident):
@@ -120,6 +130,26 @@ def forms_router(templates):
     def clearance_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
                        admin: AdminAccount = Depends(require_system_admin)):
         return clearance_view(request, admin, db, employee_id)
+
+    @router.post("/forms/clearance/repayment-plan", dependencies=[Depends(csrf_protect)])
+    async def clearance_repayment_plan(request: Request, db: Session = Depends(get_db),
+                                       admin: AdminAccount = Depends(require_system_admin)):
+        form = await request.form()
+        employee_id = employee_id_of(form)
+        try:
+            if employee_id is None or db.get(Employee, employee_id) is None:
+                raise debt_repayment_plan.PlanError("الموظف غير صالح.")
+            try:
+                debt_id = int(str(form.get("debt_id", "")).strip())
+            except ValueError:
+                raise debt_repayment_plan.PlanError("الدين غير موجود لهذا الموظف.")
+            debt_repayment_plan.set_plan(db, employee_id=employee_id, debt_id=debt_id, plan=str(form.get("plan", "")),
+                                         note=str(form.get("note", "")), actor=admin.username)
+            db.commit()
+        except debt_repayment_plan.PlanError as exc:
+            db.rollback()
+            return clearance_view(request, admin, db, employee_id, error=str(exc))
+        return RedirectResponse(f"/forms/clearance?employee_id={employee_id}", status_code=303)
 
     @router.get("/forms/receipt")
     def receipt_form(request: Request, admin: AdminAccount = Depends(require_system_admin)):
