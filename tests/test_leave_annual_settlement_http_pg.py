@@ -11,8 +11,9 @@ from sqlalchemy import create_engine, text
 from app.db import engine
 
 
+@pytest.mark.parametrize('case',['prior_year0','prior_year1'])  # full-year and part-year hire, each in its own fresh database
 @pytest.mark.parametrize('language',['ar','en','zh'])
-def test_normal_leave_annual_settlement_http(tmp_path,language):
+def test_normal_leave_annual_settlement_http(tmp_path,language,case):
     name = 'test_annual_' + uuid4().hex[:12]
     admin = create_engine(engine.url.set(database='postgres'), isolation_level='AUTOCOMMIT')
     root = Path(__file__).resolve().parents[1]
@@ -23,7 +24,7 @@ def test_normal_leave_annual_settlement_http(tmp_path,language):
         if os.environ.get('HR_PIXEL_DIR'):
             env['HR_PIXEL_DIR']=str(Path(os.environ['HR_PIXEL_DIR'])/language)
         for args in [['-m', 'alembic', 'upgrade', 'head'],
-                     ['-m', 'pytest', 'tests/annual_settlement_http_acceptance.py', '-q', '--tb=short',
+                     ['-m', 'pytest', 'tests/annual_settlement_http_acceptance.py', '-q', '--tb=short', '-k', case,
                       '--junitxml=' + str(tmp_path / 'http.xml')]]:
             result = subprocess.run([sys.executable, *args], cwd=root, env=env,
                                     capture_output=True, text=True, timeout=300)

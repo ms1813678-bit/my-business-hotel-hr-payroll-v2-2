@@ -19,7 +19,7 @@ def selection(prior_year, reviewed_on=None):
     db, employee, kinds, args = prior_year
     run, item = payroll(db, employee, start=date(2025, 12, 1), end=date(2025, 12, 31), status='draft')
     source = {**args, 'leave_type_id': kinds['A']}
-    return dict(source_selection=source, full_annual_entitlement=15, payroll_item_id=item.id,
+    return dict(source_selection=source, full_annual_entitlement=None, payroll_item_id=item.id,
         available_from=date(2026, 1, 1), available_through=date(2026, 4, 30), reason='Synthetic annual close'), item
 
 
