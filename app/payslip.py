@@ -14,7 +14,7 @@ GOLD = "#B79A5B"
 GOLD_DARK = "#8A7340"
 INK = "#1C2430"
 LINE = "#E5DEC9"
-RED = "#9B3B2E"
+NAVY = "#2F4163"
 HOTEL_NAME = "M.Y. Business Hotel"
 
 
@@ -182,7 +182,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         return table
 
     earn_panel = panel(L("المستحقات"), earn_rows[1:], GOLD_DARK)
-    ded_panel = panel(L("الخصومات"), ded_rows[1:], RED)
+    ded_panel = panel(L("الخصومات"), ded_rows[1:], NAVY)
     # Left-to-right outer table: earnings land on the right, as in an Arabic page.
     outer = LongTable([[ded_panel, "", earn_panel]], colWidths=[panel_width, gap, panel_width], hAlign="RIGHT")
     outer.setStyle(TableStyle([

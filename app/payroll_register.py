@@ -22,7 +22,7 @@ GOLD_DARK = "#8A7340"
 INK = "#1C2430"
 LINE = "#E5DEC9"
 SOFT = "#F3EDE0"
-RED = "#9B3B2E"
+NAVY = "#2F4163"
 MUTED = "#B6AE98"
 HOTEL_NAME = "M.Y. Business Hotel"
 
@@ -258,7 +258,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     table.setStyle(TableStyle([
         ("SPAN", (e_a, 0), (e_b, 0)), ("SPAN", (d_a, 0), (d_b, 0)),
         ("BACKGROUND", (e_a, 0), (e_b, 0), colors.HexColor(GOLD_DARK)),
-        ("BACKGROUND", (d_a, 0), (d_b, 0), colors.HexColor(RED)),
+        ("BACKGROUND", (d_a, 0), (d_b, 0), colors.HexColor(NAVY)),
         ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor(SOFT)),
         ("LINEBELOW", (0, 1), (-1, 1), 1.0, colors.HexColor(GOLD)),
         ("LINEBELOW", (0, 2), (-1, last - 1), 0.4, colors.HexColor(LINE)),
