@@ -1,0 +1,31 @@
+{% extends 'base.html' %}{% block title %}{{ print_text('title') }}{% endblock %}{% block content %}
+<h1>{{ print_text('title') }}</h1>
+{% if error and error != 'no_printers' and not job %}
+<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>{{ print_text('err_unknown') }}</p></section>
+<p><a class="btn-soft" href="/">{{ print_text('back') }}</a></p>
+{% elif done %}
+<section class="notice"><p role="status">{{ print_text('done') }}</p>
+  <p><span>{{ print_text('document') }}</span>: <strong dir="ltr">{{ done.name }}</strong></p>
+  <p><span>{{ print_text('printer') }}</span>: <strong dir="ltr">{{ done.printer }}</strong></p></section>
+<p><a class="btn-primary" href="/">{{ print_text('back') }}</a></p>
+{% else %}
+{% if error %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>{{ print_text('err_' ~ error) }}</p></section>{% endif %}
+<section class="notice">
+  <p>{{ print_text('confirm_intro') }}</p>
+  <p><span>{{ print_text('document') }}</span>: <strong dir="ltr">{{ job.name }}</strong></p>
+  <p><span>{{ print_text('type') }}</span>: <strong>{{ print_text('type_' ~ job.kind) }}</strong></p>
+  {% if printers %}
+  <form method="post" action="/print/confirm/{{ token }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <p><label><b>{{ print_text('printer') }}</b>
+      <select name="printer" required>{% for p in printers %}<option value="{{ p.name }}"{% if p.default %} selected{% endif %}>{{ p.name }}{% if p.default %} {{ print_text('default_mark') }}{% endif %}</option>{% endfor %}</select></label></p>
+    <p><button type="submit" class="btn-primary">{{ print_text('print_now') }}</button></p>
+  </form>
+  {% endif %}
+  <form method="post" action="/print/cancel/{{ token }}" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-soft">{{ print_text('cancel') }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -438,6 +438,9 @@ templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 templates.env.globals["print_logo_url"] = print_logo_url
 from app.help_texts import field_hint as _field_hint, page_intro as _page_intro
 templates.env.globals["field_hint"] = _field_hint
+from app.print_texts import t as _print_text
+templates.env.globals["print_text"] = _print_text
+templates.env.globals["direct_print_enabled"] = settings.direct_print_enabled
 templates.env.globals["page_intro"] = _page_intro
 templates.env.filters["fmt_d"] = _fmt_d
 templates.env.filters["fmt_m"] = _fmt_m
@@ -5429,6 +5432,8 @@ def _salary_notice_badge(role):
         return unseen_count(_db, role)
 templates.env.globals["salary_notice_badge"] = _salary_notice_badge
 register_sync_routes(app, templates, enabled=settings.sync_enabled, role=settings.sync_device_role)
+from app.direct_print_routes import register_direct_print_routes
+register_direct_print_routes(app, templates, settings)
 from app.sync_now_routes import register_sync_now_routes
 register_sync_now_routes(app, templates, settings, SYNC_RUNNER)
 # Stage 3: pairing endpoints and device credential (JSON only), same switch, main device only.

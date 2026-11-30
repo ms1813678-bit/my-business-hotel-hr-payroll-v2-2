@@ -50,6 +50,7 @@ ACTION_LABELS = {
     "sync_push_refused_after_restore": "رفض دفعة من جهاز بعد استرجاع نسخة",
     "sync_refused_push_reviewed": "تأكيد إدخال تعديلات جهاز مرفوض يدويا",
     "sync_now_pressed": "ضغط زر المزامنة الآن",
+    "direct_print": "طباعة مباشرة لمستند",
     "sync_device_rebaseline_asked": "طلب جهاز المزامنة إعادة تأسيس بعد استرجاع",
     "login_lockout": "قفل الدخول بعد محاولات غير صحيحة",
     "advance_approved": "اعتماد سلفة",

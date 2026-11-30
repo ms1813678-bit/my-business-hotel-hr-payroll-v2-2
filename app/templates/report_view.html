@@ -14,6 +14,7 @@
     <a class="btn-primary" style="text-decoration:none; display:inline-block;" href="/reports/export.xlsx?{{ query_string }}">Excel</a>
     <a class="btn-soft" style="text-decoration:none; display:inline-block; border-radius:999px; padding:10px 20px; font-weight:700;" href="/reports/export.pdf?{{ query_string }}">PDF</a>
     <button type="button" onclick="window.print()">طباعة</button>
+    {% if direct_print_enabled %}<button type="button" data-direct-print="/reports/export.pdf?{{ query_string }}" data-csrf="{{ get_csrf_token(request) }}">{{ print_text('button') }}</button>{% endif %}
     <a href="/reports?{{ query_string }}"><button type="button">تعديل الإعداد</button></a>
   </div>
 </div>

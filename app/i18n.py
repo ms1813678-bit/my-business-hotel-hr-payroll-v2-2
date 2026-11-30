@@ -6321,6 +6321,14 @@ for _k, _v in _INSURANCE_YEARS_ZH.items():
     ZH.setdefault(_k, _v)
 
 
+from app.print_texts import catalogs as _print_catalogs
+
+_PRINT_EN, _PRINT_ZH = _print_catalogs()
+for _k, _v in _PRINT_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _PRINT_ZH.items():
+    ZH.setdefault(_k, _v)
+
 from app.help_texts import catalogs as _help_catalogs
 
 _HELP_EN, _HELP_ZH = _help_catalogs()

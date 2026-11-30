@@ -162,6 +162,21 @@
  "GET /payroll/runs/{run_id}/items/{item_id}/payslip.pdf": [
   "require_payroll_access"
  ],
+ "POST /print/cancel/{token}": [
+  "csrf_protect",
+  "get_current_admin"
+ ],
+ "GET /print/confirm/{token}": [
+  "get_current_admin"
+ ],
+ "POST /print/confirm/{token}": [
+  "csrf_protect",
+  "get_current_admin"
+ ],
+ "POST /print/stage": [
+  "csrf_protect",
+  "get_current_admin"
+ ],
  "GET /reports": [
   "get_current_admin"
  ],

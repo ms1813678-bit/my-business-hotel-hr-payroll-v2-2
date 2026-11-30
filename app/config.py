@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     sync_lan_host: str = ""
     sync_lan_port: int = 8443
     sync_tls_dir: str = "sync_tls"
+    # Direct printing to a Windows printer (app/direct_print.py). OFF by default; browser print always works.
+    direct_print_enabled: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
