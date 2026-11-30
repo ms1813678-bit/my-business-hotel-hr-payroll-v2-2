@@ -47,6 +47,8 @@ ACTION_LABELS = {
     "sync_device_repair_requested": "طلب إعادة ربط جهاز المزامنة",
     "sync_device_repair_approved": "الموافقة على إعادة ربط جهاز المزامنة",
     "sync_device_repair_rejected": "رفض إعادة ربط جهاز المزامنة",
+    "sync_push_refused_after_restore": "رفض دفعة من جهاز بعد استرجاع نسخة",
+    "sync_refused_push_reviewed": "تأكيد إدخال تعديلات جهاز مرفوض يدويا",
     "sync_now_pressed": "ضغط زر المزامنة الآن",
     "sync_device_rebaseline_asked": "طلب جهاز المزامنة إعادة تأسيس بعد استرجاع",
     "login_lockout": "قفل الدخول بعد محاولات غير صحيحة",
