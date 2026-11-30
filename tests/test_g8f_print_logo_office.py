@@ -21,7 +21,6 @@ import app.print_layout as print_layout
 import app.report_builder as rb
 from app.db import Base
 from app.forms_clearance import dummy_clearance_data, render_clearance_docx
-from app.job_application import dummy_data, render_docx
 from test_g8f_print_logo_everywhere import _factory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +35,7 @@ def _parts(docx: bytes):
     return z, z.read("word/document.xml").decode("utf-8")
 
 
-@pytest.mark.parametrize("name", ["clearance.docx", "job_application.docx"])
+@pytest.mark.parametrize("name", ["clearance.docx"])
 def test_template_carries_the_transparent_logo(name):
     blob = (FORMS / name).read_bytes()
     assert has_logo(blob)
@@ -52,13 +51,6 @@ def test_template_carries_the_transparent_logo(name):
     assert z.testzip() is None
 
 
-def test_application_logo_paragraph_is_small_and_tight():
-    # 1.3 cm tall with no paragraph spacing keeps the one-page form on one page (see test_page_counts)
-    doc = _parts((FORMS / "job_application.docx").read_bytes())[1]
-    assert 'cy="468000"' in doc
-    assert '<w:spacing w:before="0" w:after="0"/>' in doc.split("</w:p>")[0]
-
-
 def test_clearance_old_white_backed_picture_is_gone():
     z, _ = _parts((FORMS / "clearance.docx").read_bytes())
     media = [n for n in z.namelist() if n.startswith("word/media/")]
@@ -66,7 +58,7 @@ def test_clearance_old_white_backed_picture_is_gone():
 
 
 def test_filled_downloads_keep_the_logo_and_leave_no_placeholder():
-    for blob in (render_clearance_docx(dummy_clearance_data()), render_docx(dummy_data())):
+    for blob in (render_clearance_docx(dummy_clearance_data()),):
         assert has_logo(blob)
         assert "{{" not in _parts(blob)[1]
 
@@ -126,7 +118,7 @@ def test_page_counts_do_not_grow(tmp_path):
     result = subprocess.run([sys.executable, "-m", "scripts.verify_office_logo"], cwd=ROOT,
                             capture_output=True, text=True, timeout=110)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "application_with_logo: 1" in result.stdout
+    assert "OK: the logo adds no printed page" in result.stdout
 
 
 def test_hr_workbook_has_one_logo_per_sheet_and_header_stays_in_row_1():

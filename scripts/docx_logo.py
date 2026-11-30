@@ -4,9 +4,8 @@ Run from the repo root:  python -m scripts.docx_logo
 - clearance.docx already carried an opaque, white-backed logo picture (word/media/image1.png).
   Its bytes are replaced by the transparent logo drawing, the frame gets the drawing's aspect
   ratio, and the soft-edge effect (which would blur the drawing) is removed.
-- job_application.docx had no picture. A media part, a relationships part, a PNG content type
-  and one centered logo paragraph at the top of the body are added.
-The check that proves both are in place is tests/test_g8f_print_logo_everywhere.py.
+The job application form is no longer a template: app/forms_job_application.py builds it and adds its own logo.
+The check that proves the clearance logo is in place is tests/test_g8f_print_logo_everywhere.py.
 """
 from __future__ import annotations
 
@@ -73,30 +72,6 @@ def _paragraph(w: int, h: int) -> str:
     )
 
 
-def _application(parts):
-    png = LOGO.read_bytes()
-    w, h = _size(png)
-    parts["word/media/hotel-logo.png"] = (None, png)
-    parts["word/_rels/document.xml.rels"] = (None, (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        f'<Relationship Id="{REL_ID}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/hotel-logo.png"/>'
-        '</Relationships>').encode("utf-8"))
-    info, types = parts["[Content_Types].xml"]
-    xml = types.decode("utf-8").replace(
-        '<Default Extension="xml"', '<Default Extension="png" ContentType="image/png"/><Default Extension="xml"', 1)
-    parts["[Content_Types].xml"] = (info, xml.encode("utf-8"))
-    info, doc = parts["word/document.xml"]
-    xml = doc.decode("utf-8").replace("<w:body>", "<w:body>" + _paragraph(w, h), 1)
-    parts["word/document.xml"] = (info, xml.encode("utf-8"))
-    return parts
-
-
-def add_application_logo(path: Path) -> None:
-    """Add the logo to a freshly built job_application template (used by its build script)."""
-    _rewrite(path, _application)
-
-
 def has_logo(docx: bytes) -> bool:
     """True when the .docx carries the transparent logo picture (used by the tests)."""
     with zipfile.ZipFile(BytesIO(docx)) as z:
@@ -108,7 +83,7 @@ def has_logo(docx: bytes) -> bool:
 
 
 def main() -> int:
-    for name, edit in (("clearance.docx", _clearance), ("job_application.docx", _application)):
+    for name, edit in (("clearance.docx", _clearance),):
         path = FORMS / name
         if has_logo(path.read_bytes()):
             print(name, "already has the logo")

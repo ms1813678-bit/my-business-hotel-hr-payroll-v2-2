@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal
 
-from sqlalchemy import text, JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, Numeric, String, Text, Time, UniqueConstraint, event
+from sqlalchemy import text, BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, Numeric, String, Text, Time, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -1792,28 +1792,6 @@ class EmployeeDebtPayment(Base):
     reference: Mapped[str | None] = mapped_column(String(200))
     recorded_by: Mapped[str] = mapped_column(String(80), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-
-class JobApplication(Base):
-    """A job application (Personal History Form), ledger item 11. Personal data: system_admin only, never sent to AI.
-
-    Decided (Mo, WhatsApp 2026-11-30 00:15, wamid ...QTU3MzI5MzE2ODBBRUM2NjY0MTREMTI2QTQ2RDZCRDIA): the form is only printed or exported and is not linked to anything, so there is no employee_id and no convert button."""
-    __tablename__ = "job_applications"
-    __table_args__ = (
-        CheckConstraint("status IN ('new', 'reviewing', 'accepted', 'rejected')", name="ck_job_applications_status"),
-        CheckConstraint("length(trim(first_name)) > 0 AND length(trim(father_name)) > 0 AND length(trim(mobile)) > 0",
-                        name="ck_job_applications_required"),
-    )
-    id: Mapped[int] = mapped_column(primary_key=True)
-    first_name: Mapped[str] = mapped_column(String(200), nullable=False)
-    father_name: Mapped[str] = mapped_column(String(200), nullable=False)
-    mobile: Mapped[str] = mapped_column(String(200), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), default="new", server_default="new", nullable=False, index=True)
-    data: Mapped[dict] = mapped_column(JSON, nullable=False)
-    created_by: Mapped[str] = mapped_column(String(80), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_by: Mapped[str | None] = mapped_column(String(80))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SyncRefusedPush(Base):

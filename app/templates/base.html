@@ -31,7 +31,6 @@
         <div class="nav-group-title">الرئيسية</div>
         {% if request.state.admin_role != 'assistant_manager' %}<a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="/"><span class="dot"></span>لوحة التحكم</a>{% endif %}
         {% if request.state.admin_role == 'system_admin' %}<a class="nav-link {% if active_nav == 'ai' %}active{% endif %}" href="/ai"><span class="dot"></span>مساعد الذكاء الاصطناعي</a>{% endif %}
-        {% if request.state.admin_role == 'system_admin' %}<a class="nav-link {% if active_nav == 'applications' %}active{% endif %}" href="/applications"><span class="dot"></span>طلبات التوظيف</a>{% endif %}
       </div>
 
       <div class="nav-group">

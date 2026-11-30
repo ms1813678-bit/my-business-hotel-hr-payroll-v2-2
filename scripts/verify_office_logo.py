@@ -3,7 +3,6 @@
 Run from the repo root with the same DATABASE_URL/SESSION_SECRET as the tests:
     python -m scripts.verify_office_logo
 It renders, through `soffice --headless --convert-to pdf`, synthetic G8F data only:
-  - job_application.docx filled, with and without the logo template  (must both be 1 page)
   - the custom report .xlsx with no logo, XLSX_LOGO_MODE "in_table" (V1) and "outside" (V2)
 Exit code 1 when a count differs from its logo-less baseline.
 """
@@ -27,31 +26,6 @@ def pages(blob: bytes, suffix: str) -> int:
                        check=True, capture_output=True, timeout=120)
         info = subprocess.run(["pdfinfo", str(Path(tmp) / "f.pdf")], check=True, capture_output=True, text=True).stdout
     return int(next(line for line in info.splitlines() if line.startswith("Pages:")).split()[1])
-
-
-def application_counts() -> dict[str, int]:
-    from app.job_application import TEMPLATE_PATH, dummy_data, render_docx
-    import zipfile
-    from io import BytesIO
-
-    now = render_docx(dummy_data())
-    # the same template without the logo: drop the first body paragraph (the logo paragraph)
-    source = zipfile.ZipFile(BytesIO(TEMPLATE_PATH.read_bytes()))
-    out = BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
-        for info in source.infolist():
-            data = source.read(info.filename)
-            if info.filename == "word/document.xml":
-                xml = data.decode("utf-8")
-                start = xml.index("<w:body>") + len("<w:body>")
-                end = xml.index("</w:p>", start) + len("</w:p>")
-                xml = xml[:start] + xml[end:]
-                data = xml.encode("utf-8")
-            target.writestr(info, data)
-    tmp = Path(tempfile.mkdtemp()) / "nologo.docx"
-    tmp.write_bytes(out.getvalue())
-    return {"application_no_logo": pages(render_docx(dummy_data(), tmp), ".docx"),
-            "application_with_logo": pages(now, ".docx")}
 
 
 def custom_xlsx_counts() -> dict[str, int]:
@@ -87,10 +61,10 @@ def custom_xlsx_counts() -> dict[str, int]:
 
 
 def main() -> int:
-    counts = {**application_counts(), **custom_xlsx_counts()}
+    counts = custom_xlsx_counts()
     for key, value in counts.items():
         print(f"{key}: {value}")
-    ok = counts["application_with_logo"] == counts["application_no_logo"] and all(
+    ok = all(
         counts[f"xlsx_{n}_{v}"] == counts[f"xlsx_{n}_no_logo"] for n in ("2col", "5col") for v in ("V1_in_table", "V2_outside"))
     print("OK: the logo adds no printed page" if ok else "FAIL: a page count changed")
     return 0 if ok else 1

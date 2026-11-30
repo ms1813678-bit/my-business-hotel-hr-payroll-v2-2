@@ -8,20 +8,8 @@
  "GET /ai": [
   "require_system_admin"
  ],
- "GET /applications": [
-  "require_system_admin"
- ],
  "GET /applications/blank.docx": [
-  "require_system_admin"
- ],
- "GET /applications/new": [
-  "require_system_admin"
- ],
- "GET /applications/{application_id}": [
-  "require_system_admin"
- ],
- "GET /applications/{application_id}/form.docx": [
-  "require_system_admin"
+  "get_current_admin"
  ],
  "GET /attendance/import": [
   "require_attendance_read"
@@ -260,18 +248,6 @@
   "require_system_admin"
  ],
  "POST /ai/review": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "POST /applications": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "POST /applications/{application_id}": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "POST /applications/{application_id}/status": [
   "csrf_protect",
   "require_system_admin"
  ],

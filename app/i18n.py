@@ -6064,69 +6064,17 @@ _SALARY_NOTICE_ZH = {'إشعارات الرواتب': '薪资通知', 'إشعا�
 EN.update({k: v for k, v in _SALARY_NOTICE_EN.items() if k not in EN})
 ZH.update({k: v for k, v in _SALARY_NOTICE_ZH.items() if k not in ZH})
 
-# Job applications (Personal History Form), ledger item 11.
-_JOB_APPLICATION_EN = {
-    'طلبات التوظيف': 'Job applications',
-    'طلبات التوظيف | M.Y. Business Hotel': 'Job applications | M.Y. Business Hotel',
-    'استمارة التوظيف | M.Y. Business Hotel': 'Application form | M.Y. Business Hotel',
-    'استمارة التوظيف (نموذج السيرة الذاتية)': 'Job application (Personal History Form)',
-    'استمارة بيانات شخصية لكل متقدم. البيانات للموارد البشرية فقط.': 'One personal history form per applicant. The data is for HR only.',
-    'بيانات المتقدم شخصية، ولا تُرسل لأي جهة خارجية.': 'Applicant data is personal and is never sent to any outside party.',
-    'طلب جديد': 'New application', 'كل الطلبات': 'All applications', 'المتقدم': 'Applicant',
-    'تاريخ التسجيل': 'Registered on', 'لا توجد طلبات توظيف بعد.': 'No job applications yet.',
-    'جديد': 'New', 'قيد المراجعة': 'Under review', 'مقبول': 'Accepted', 'مرفوض': 'Rejected',
-    'المعلومات الشخصية': 'Personal information', 'الاسم الأول': 'First name', 'اسم الأب': "Father's name",
-    'الحالة الاجتماعية': 'Marital status', 'الديانة': 'Religion', 'العنوان الدائم': 'Permanent address',
-    'الجوال': 'Mobile', 'هاتف العمل': 'Work phone', 'هاتف المنزل': 'Home phone', 'البريد الإلكتروني': 'Email',
-    'أعزب': 'Single', 'متزوج': 'Married', 'مطلق': 'Divorced', 'أرمل': 'Widowed',
-    'المؤهلات العلمية': 'Education', 'المؤهل': 'Qualification', 'الجهة': 'Institution', 'السنة': 'Year',
-    'الدورات التدريبية': 'Training courses', 'الدورة': 'Course',
-    'الخبرة العملية': 'Work experience', 'جهة العمل': 'Employer', 'الوظيفة': 'Job title', 'من': 'From', 'إلى': 'To',
-    'سبب الترك': 'Reason for leaving', 'المهارات': 'Skills', 'المهارة': 'Skill',
-    'اللغات': 'Languages', 'اللغة': 'Language', 'التحدث': 'Speaking', 'الكتابة': 'Writing', 'القراءة': 'Reading',
-    'ضعيف': 'Weak', 'متوسط': 'Average', 'جيد': 'Good',
-    'الأشخاص للاتصال عند الضرورة': 'Emergency contacts', 'الاسم': 'Name', 'صلة القرابة': 'Relation', 'الهاتف': 'Phone',
-    'حفظ الطلب': 'Save application', 'حالة الطلب والطباعة': 'Application status and printing',
-    'الحالة': 'Status', 'تحديث الحالة': 'Update status', 'فتح': 'Open',
-    'تنزيل الاستمارة (Word) للطباعة': 'Download the form (Word) for printing',
-    'طباعة نموذج فاضل': 'Print a blank form',
-    'الوظيفة المتقدم لها': 'Position applied for', 'التاريخ المتاح لبدء العمل': 'Available start date',
-    'ربط المتقدم المقبول بسجل موظف غير متاح بعد.': 'Linking an accepted applicant to an employee record is not available yet.',
-    'تعذر حفظ الطلب. راجع الحقول المطلوبة وصيغة الأرقام والبريد.': 'The application could not be saved. Check the required fields and the phone and email formats.',
-    'الطلب غير موجود.': 'Application not found.', 'حالة الطلب غير صالحة.': 'Invalid application status.',
+# Print-only blank job application form (ledger item 11).
+_BLANK_APPLICATION_EN = {
+    'نموذج طلب توظيف (فاضل للطباعة)': 'Job application form (blank, for printing)',
+    'عربي': 'Arabic', 'English': 'English', '中文': '中文',
 }
-_JOB_APPLICATION_ZH = {
-    'طلبات التوظيف': '求职申请',
-    'طلبات التوظيف | M.Y. Business Hotel': '求职申请 | M.Y. Business Hotel',
-    'استمارة التوظيف | M.Y. Business Hotel': '求职申请表 | M.Y. Business Hotel',
-    'استمارة التوظيف (نموذج السيرة الذاتية)': '求职申请表（个人履历表）',
-    'استمارة بيانات شخصية لكل متقدم. البيانات للموارد البشرية فقط.': '每位应聘者一份个人履历表。数据仅供人力资源使用。',
-    'بيانات المتقدم شخصية، ولا تُرسل لأي جهة خارجية.': '应聘者数据属于个人信息，不会发送给任何外部方。',
-    'طلب جديد': '新申请', 'كل الطلبات': '全部申请', 'المتقدم': '应聘者',
-    'تاريخ التسجيل': '登记日期', 'لا توجد طلبات توظيف بعد.': '暂无求职申请。',
-    'جديد': '新', 'قيد المراجعة': '审核中', 'مقبول': '已录用', 'مرفوض': '已拒绝',
-    'المعلومات الشخصية': '个人信息', 'الاسم الأول': '名', 'اسم الأب': '父亲姓名',
-    'الحالة الاجتماعية': '婚姻状况', 'الديانة': '宗教', 'العنوان الدائم': '永久地址',
-    'الجوال': '手机', 'هاتف العمل': '工作电话', 'هاتف المنزل': '家庭电话', 'البريد الإلكتروني': '电子邮箱',
-    'أعزب': '未婚', 'متزوج': '已婚', 'مطلق': '离异', 'أرمل': '丧偶',
-    'المؤهلات العلمية': '学历', 'المؤهل': '学历资格', 'الجهة': '院校/机构', 'السنة': '年份',
-    'الدورات التدريبية': '培训课程', 'الدورة': '课程',
-    'الخبرة العملية': '工作经历', 'جهة العمل': '用人单位', 'الوظيفة': '职位', 'من': '自', 'إلى': '至',
-    'سبب الترك': '离职原因', 'المهارات': '技能', 'المهارة': '技能',
-    'اللغات': '语言', 'اللغة': '语言', 'التحدث': '口语', 'الكتابة': '写作', 'القراءة': '阅读',
-    'ضعيف': '弱', 'متوسط': '中', 'جيد': '好',
-    'الأشخاص للاتصال عند الضرورة': '紧急联系人', 'الاسم': '姓名', 'صلة القرابة': '关系', 'الهاتف': '电话',
-    'حفظ الطلب': '保存申请', 'حالة الطلب والطباعة': '申请状态与打印',
-    'الحالة': '状态', 'تحديث الحالة': '更新状态', 'فتح': '打开',
-    'تنزيل الاستمارة (Word) للطباعة': '下载申请表（Word）用于打印',
-    'طباعة نموذج فاضل': '打印空白表格',
-    'الوظيفة المتقدم لها': '应聘职位', 'التاريخ المتاح لبدء العمل': '可到岗日期',
-    'ربط المتقدم المقبول بسجل موظف غير متاح بعد.': '暂不支持将已录用的应聘者关联到员工档案。',
-    'تعذر حفظ الطلب. راجع الحقول المطلوبة وصيغة الأرقام والبريد.': '无法保存申请。请检查必填项以及电话和邮箱格式。',
-    'الطلب غير موجود.': '未找到申请。', 'حالة الطلب غير صالحة.': '申请状态无效。',
+_BLANK_APPLICATION_ZH = {
+    'نموذج طلب توظيف (فاضل للطباعة)': '求职申请表(空白,供打印)',
+    'عربي': '阿拉伯文', 'English': '英文', '中文': '中文',
 }
-EN.update({k: v for k, v in _JOB_APPLICATION_EN.items() if k not in EN})
-ZH.update({k: v for k, v in _JOB_APPLICATION_ZH.items() if k not in ZH})
+EN.update({k: v for k, v in _BLANK_APPLICATION_EN.items() if k not in EN})
+ZH.update({k: v for k, v in _BLANK_APPLICATION_ZH.items() if k not in ZH})
 
 # HR forms screens (clearance and work-start receipt). The printed sheets are not translated
 # here: they are fixed Arabic (front) and Chinese (back) and carry data-no-translate.
