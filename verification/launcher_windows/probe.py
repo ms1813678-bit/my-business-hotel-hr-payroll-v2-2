@@ -81,6 +81,10 @@ core("log file written under var", log.is_file() and log.stat().st_size > 0)
 if log.is_file():
     observe("log tail", log.read_text(encoding="utf-8", errors="replace")[-4000:].replace("\n", " | "))
 
+pidfile = REPO / "var" / "launcher.pid"
+core("launcher wrote var/launcher.pid", pidfile.is_file() and pidfile.read_text(encoding="ascii").strip().isdigit(),
+     pidfile.read_text(encoding="ascii") if pidfile.is_file() else "missing")
+observe("pid file vs Popen pid", f"file={pidfile.read_text(encoding='ascii').strip() if pidfile.is_file() else None} popen={srv.pid}")
 # 3. stop.ps1 ends it.
 r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                     str(REPO / "scripts" / "windows" / "stop.ps1")], capture_output=True, text=True, timeout=60)
