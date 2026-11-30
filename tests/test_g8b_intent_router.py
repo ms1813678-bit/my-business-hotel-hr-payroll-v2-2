@@ -220,3 +220,24 @@ def test_how_to_questions_never_run_a_report(q):
 @pytest.mark.parametrize("q", ["how many employees do we have", "how much is the payroll", "مين غايب فين", "كام سلفه"])
 def test_how_many_and_plain_reads_are_not_howto(q):
     assert R.is_howto_like(q) is False
+
+
+def test_eval_script_imports_and_runs_without_the_unix_resource_module(monkeypatch, capsys):
+    """Windows has no `resource`: importing the eval script must not need it, and it must print a placeholder."""
+    import builtins
+    import importlib
+    import sys
+    real_import = builtins.__import__
+
+    def no_resource(name, *a, **k):
+        if name == "resource":
+            raise ImportError("No module named 'resource'")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", no_resource)
+    monkeypatch.delitem(sys.modules, "scripts.ai_router_eval", raising=False)
+    monkeypatch.delitem(sys.modules, "resource", raising=False)
+    mod = importlib.import_module("scripts.ai_router_eval")
+    assert mod.resource is None
+    assert mod.main() == 0
+    assert "peak process RSS unavailable on this platform" in capsys.readouterr().out

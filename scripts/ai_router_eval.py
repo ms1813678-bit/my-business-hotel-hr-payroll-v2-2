@@ -8,11 +8,15 @@ Prints per set: how each phrase ended, memory and time. Synthetic phrases writte
 """
 from __future__ import annotations
 
-import resource
 import sys
 import time
 from collections import Counter
 from pathlib import Path
+
+try:  # POSIX only; Windows has no `resource` module
+    import resource
+except ImportError:
+    resource = None
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
@@ -70,8 +74,9 @@ def main() -> int:
     for q, _ in TEST * 5:
         R.decide(q)
     per = (time.perf_counter() - t0) / (len(TEST) * 5) * 1000
-    print(f"\nfirst-call build {warm * 1000:.1f} ms; {per:.3f} ms per question; peak process RSS "
-          f"{resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} MB (includes the whole app import)")
+    rss = (f"{resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} MB (includes the whole app import)"
+           if resource is not None else "unavailable on this platform")
+    print(f"\nfirst-call build {warm * 1000:.1f} ms; {per:.3f} ms per question; peak process RSS {rss}")
     return 0
 
 
