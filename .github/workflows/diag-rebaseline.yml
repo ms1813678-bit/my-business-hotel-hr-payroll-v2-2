@@ -1,0 +1,75 @@
+name: Diagnostic rebaseline Windows (throwaway)
+on:
+  push:
+    branches: [ci-diag-rb]
+permissions:
+  contents: read
+jobs:
+  diag:
+    name: Diagnostic rebaseline Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      DATABASE_URL: postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:55432/synthetic_leave_ci
+      SESSION_SECRET: ci-test-only-session-secret-not-for-production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install project and development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Initialize isolated Windows PostgreSQL cluster
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pgRoot = Join-Path $env:ProgramFiles "PostgreSQL"
+          if (-not (Test-Path -LiteralPath $pgRoot -PathType Container)) {
+            throw "Runner PostgreSQL installation directory is missing; migrated tests cannot run."
+          }
+          $installations = @(Get-ChildItem -LiteralPath $pgRoot -Directory |
+            Where-Object { Test-Path (Join-Path $_.FullName "bin\initdb.exe") } |
+            Where-Object { $_.Name -match '^[0-9]+$' } |
+            Sort-Object { [int]$_.Name } -Descending)
+          if ($installations.Count -eq 0) {
+            throw "Runner PostgreSQL binaries are missing; full migrated tests are required."
+          }
+          $pgBin = Join-Path $installations[0].FullName "bin"
+          $cluster = Join-Path $env:RUNNER_TEMP "hony-ci-postgres"
+          $passwordFile = Join-Path $env:RUNNER_TEMP "hony-ci-postgres-password.txt"
+          if (Test-Path $cluster) { throw "Refusing to reuse an existing CI cluster." }
+          # Own this fresh leaf before initdb so partial initialization can be
+          # identified and removed without touching any pre-existing cluster.
+          $ownerFile = Join-Path $env:RUNNER_TEMP "hony-ci-postgres-owner.txt"
+          if (Test-Path $ownerFile) { throw "Refusing stale CI ownership marker." }
+          $owner = "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          [IO.File]::WriteAllText($ownerFile, $owner, [Text.UTF8Encoding]::new($false))
+          "HONY_CI_PG_OWNER=$owner" >> $env:GITHUB_ENV
+          "HONY_CI_PG_BIN=$pgBin" >> $env:GITHUB_ENV
+          "$pgBin" >> $env:GITHUB_PATH
+          "HONY_CI_PG_DATA=$cluster" >> $env:GITHUB_ENV
+          try {
+            [IO.File]::WriteAllText($passwordFile, "test-only-password", [Text.UTF8Encoding]::new($false))
+            & "$pgBin\initdb.exe" -D $cluster -U hotel_test --encoding=UTF8 --locale=C --auth=scram-sha-256 --pwfile=$passwordFile
+            if ($LASTEXITCODE -ne 0) { throw "initdb failed." }
+          } finally {
+            Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
+          }
+          & "$pgBin\pg_ctl.exe" -D $cluster -l "$env:RUNNER_TEMP\hony-ci-postgres.log" -o "-h 127.0.0.1 -p 55432" -w start
+          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL startup failed." }
+          $env:PGPASSWORD = "test-only-password"
+          & "$pgBin\createdb.exe" -h 127.0.0.1 -p 55432 -U hotel_test synthetic_leave_ci
+          if ($LASTEXITCODE -ne 0) { throw "CI database creation failed." }
+      - name: Apply migrations
+        run: python -m scripts.initialize_database
+      - name: Session 11 same order, no -x
+        continue-on-error: true
+        run: python -m pytest -v --tb=native -p no:cacheprovider --deselect tests/test_pyflakes_gate.py::test_no_unused_imports_redefinitions_or_repeated_dict_keys --deselect tests/test_report_language_purity_separator.py tests/test_payroll_history_controlled_refusal.py tests/test_payroll_leave_cash_0081_migration_pg.py tests/test_payroll_leave_chain_roundtrip_pg.py tests/test_payroll_math.py tests/test_payroll_math_edges.py tests/test_payroll_routes.py tests/test_payroll_simulation.py tests/test_payslip.py tests/test_peer_manual_1003.py tests/test_pending_manual_label.py tests/test_postgres_migrations.py tests/test_pre_payroll_review.py tests/test_pyflakes_gate.py tests/test_rebind_owner_adversarial.py tests/test_rebind_replay_fix_owner.py tests/test_receipt_form_skeleton.py tests/test_receipt_tier_rule_callers_pg.py tests/test_reconciliation_approval.py tests/test_reconciliation_receipt_archive.py tests/test_recovery.py tests/test_recovery_hardening.py tests/test_recovery_login_proof.py tests/test_recovery_restore_gate.py tests/test_recovery_throttle_edges.py tests/test_reopen_removed.py tests/test_report_builder.py tests/test_report_language_purity_separator.py tests/test_report_period_department.py tests/test_report_preset_pg_qualified.py tests/test_reports.py tests/test_requirements_lock_consistency.py tests/test_restore_cli_keyfile.py tests/test_restore_epoch_guard.py tests/test_restore_epoch_rebind.py tests/test_restore_fresh_install_passphrase_message.py tests/test_restore_gate_bounds.py tests/test_restore_interruption.py tests/test_restore_lock.py tests/test_restore_read_gate.py tests/test_restore_rebind_0080_downgrade_pg.py tests/test_restore_reconciliation.py tests/test_return_register.py tests/test_return_register_http_pg.py tests/test_review_hardening.py tests/test_role_matrix_static.py tests/test_roles.py tests/test_rotated_actual_cli.py tests/test_rotation_source_cycle.py tests/test_routes_security.py tests/test_salary_change_closed_month.py tests/test_security.py tests/test_security_roster.py tests/test_security_roster_compare.py tests/test_security_roster_import.py tests/test_security_roster_workflow.py tests/test_selected_theme_branding.py tests/test_sessions.py tests/test_settings_hub.py tests/test_settlement_year_sources_extra.py tests/test_shift_8_12_extra.py tests/test_shift_day_http.py tests/test_shift_evidence_preview.py tests/test_shift_evidence_source.py tests/test_shift_matching.py tests/test_snapshot_codec.py tests/test_snapshot_codec_adversarial.py tests/test_staff_actions_routes.py tests/test_stop_script.py tests/test_sync_adversarial.py tests/test_sync_apply.py tests/test_sync_apply_ops.py tests/test_sync_can_write_rename.py tests/test_sync_change_log.py tests/test_sync_conflict_decisions.py tests/test_sync_conflict_decisions_pg.py tests/test_sync_conflict_unique_reason_downgrade_guard_pg.py tests/test_sync_device_cli.py tests/test_sync_device_client.py tests/test_sync_device_end_to_end.py tests/test_sync_device_export.py tests/test_sync_device_pull.py tests/test_sync_device_rebaseline.py tests/test_sync_executor_pg.py tests/test_sync_executor_state_pg.py tests/test_sync_identity_fields.py tests/test_sync_ids_backfill_cli.py tests/test_sync_journal_hook.py tests/test_sync_pairing.py tests/test_sync_pairing_store_pg.py tests/test_sync_randomized.py tests/test_sync_randomized_guard.py tests/test_sync_refused_push_record.py tests/test_sync_repair_approval_pg.py tests/test_sync_rules.py tests/test_sync_snapshot_pg.py tests/test_sync_stage1_status.py tests/test_sync_stage3_pairing.py tests/test_sync_stage4_pull.py tests/test_sync_stage4_push.py
+      - name: Stop PostgreSQL
+        if: always()
+        shell: pwsh
+        run: |
+          & "$env:HONY_CI_PG_BIN\pg_ctl.exe" -D $env:HONY_CI_PG_DATA -m fast -w stop
+          exit 0
