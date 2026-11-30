@@ -3,6 +3,8 @@ import ast
 import io
 import json
 import re
+import shutil
+import subprocess
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace as S
@@ -158,10 +160,100 @@ def test_render_blank_docx_keeps_structure_and_empties_every_value():
         assert needle not in text and needle in dummy
 
 
+def _load_template_builder():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_tpl", ROOT / "scripts" / "build_job_application_template.py")
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
+
+
+def test_blank_form_height_budget_fits_one_a4_page():
+    """Mo (30 Nov 2026): the blank form prints on one sheet. Deterministic guard that runs in CI."""
+    module = _load_template_builder()
+    assert module.estimated_height_twips() <= module.CONTENT_H
+
+
+def test_blank_form_renders_to_exactly_one_a4_page(tmp_path):
+    """The real check: convert the blank form to PDF with LibreOffice and count the pages."""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        pytest.skip("LibreOffice not installed here; the height-budget test above still guards the fit")
+    docx = tmp_path / "blank.docx"
+    docx.write_bytes(ja.render_blank_docx())
+    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(docx)],
+                   check=True, capture_output=True, timeout=120)
+    pdf = (tmp_path / "blank.pdf").read_bytes()
+    assert len(re.findall(rb"/Type\s*/Page(?!s)", pdf)) == 1
+
+
+def test_rows_grow_for_long_text_instead_of_clipping():
+    """Reviewer 3 (30 Nov 2026): table rows are hRule=atLeast, so long entered text is never cut."""
+    xml = zipfile.ZipFile(ja.TEMPLATE_PATH).read("word/document.xml").decode()
+    rules = re.findall(r'w:trHeight w:val="\d+" w:hRule="(\w+)"', xml)
+    assert rules and set(rules) == {"atLeast"}
+
+
+def test_name_line_keeps_exact_one_line_pitch():
+    """The name paragraph keeps an exact 220-twip line pitch; a very long name wraps, never grows the pitch."""
+    xml = zipfile.ZipFile(ja.TEMPLATE_PATH).read("word/document.xml").decode()
+    chunk = next(p for p in xml.split("<w:p>") if "{{full_name}}" in p)
+    assert 'w:line="220" w:lineRule="exact"' in chunk
+
+
+def test_realistic_filled_form_renders_to_one_a4_page(tmp_path):
+    """A normally filled form still prints on one sheet (LibreOffice page count)."""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        pytest.skip("LibreOffice not installed here")
+    docx = tmp_path / "filled.docx"
+    docx.write_bytes(ja.render_docx(ja.dummy_data()))
+    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(docx)],
+                   check=True, capture_output=True, timeout=120)
+    pdf = (tmp_path / "filled.pdf").read_bytes()
+    assert len(re.findall(rb"/Type\s*/Page(?!s)", pdf)) == 1
+
+
+def test_long_entries_are_never_dropped_from_the_file():
+    """Worst case (200 Arabic chars per field): every character survives in the rendered file."""
+    long_text = ("خبرة عملية طويلة " * 11).strip()  # 186 chars, under the 200-char field cap
+    raw = base(first_name=long_text, father_name=long_text, religion=long_text,
+               permanent_address=long_text, position_applied=long_text, start_date=long_text)
+    for name, (fields, _key, limit) in ja.SECTIONS.items():
+        if name == "languages":  # level cells only accept weak/average/good
+            raw[name] = [{"language": long_text, "speak": "good", "write": "average", "read": "weak"}
+                         for _ in range(limit)]
+        elif name == "contacts":  # the phone cell only accepts a phone number
+            raw[name] = [{"name": long_text, "relation": long_text, "phone": "01000000000"}
+                         for _ in range(limit)]
+        else:
+            raw[name] = [{f: long_text for f in fields} for _ in range(limit)]
+    raw["skills"] = [long_text] * ja.MAX_SKILLS
+    text = docx_text(ja.render_docx(ja.validate(raw)))
+    table_cells = 3 * 4 + 3 * 4 + 5 * 5 + 1 * 4 + 2 * 3  # education + courses + experience + languages + contacts
+    expected = 6 + 2 + ja.MAX_SKILLS + table_cells
+    assert text.count(long_text) == expected  # 6 own cells + 2 on the name line + skills + every table cell
+
+
+def test_form_page_has_position_and_start_date_inputs():
+    """Reviewer 3's surviving mutant: the two optional fields must be real inputs on the form page."""
+    html = (ROOT / "app" / "templates" / "job_application_form.html").read_text(encoding="utf-8")
+    assert 'name="position_applied"' in html and 'name="start_date"' in html
+
+
 def test_filename_is_safe():
     d = ja.validate(base(first_name='a/b\\c:"d"', father_name="x\ny"))
     name = ja.filename(d)
     assert not re.search(r'[/\\:*?"<>|\r\n]', name) and name.endswith(".docx")
+
+
+def test_position_and_start_date_validate_render_and_round_trip():
+    d = ja.validate(base(position_applied="موظف استقبال", start_date="2026-12-01"))
+    assert d.position_applied == "موظف استقبال" and d.start_date == "2026-12-01"
+    assert ja.from_storage(ja.to_storage(d)) == d
+    text = docx_text(ja.render_docx(d))
+    assert "موظف استقبال" in text and "2026-12-01" in text
+    blank = docx_text(ja.render_blank_docx())
+    assert "موظف استقبال" not in blank and "2026-12-01" not in blank
 
 
 # ---- screens in ar / en / zh ----------------------------------------------------------------
