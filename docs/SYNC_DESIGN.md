@@ -311,7 +311,7 @@ Command: `python -m app.sync_device_cli rebaseline`. Main route: `POST /sync/reb
   run changes nothing and waits for the next slot; a run never overlaps another (one at a time).
 - B3, refused-device list (mockup 2, approved as drawn): admin-only screen showing the device name and, per discarded edit, its record
   and field only. No old or new values are shown. Status "not entered" with a "entered by hand" button, and a button to pair a new
-  device in its place. Not built. Needs the refused-push record table on main (separate patch). The rebaseline answer
+  device in its place. Built in step 3 except the pairing button (see "Step 3" below); the record table is migration 0098. The rebaseline answer
   (`discarded` list) already carries the same names-only fields.
 - B4, LAN access and transport security (mockup 3). The owner's answer was "I want high security" (not a numbered choice); it is
   mapped here to option 1, TLS with a pinned key and a fingerprint typed once at pairing, which was the recommended option. The LAN
@@ -366,3 +366,15 @@ main changes nothing until the next slot (no separate probe); runs never overlap
 last-result record is in memory, so after a restart the page says no sync has run yet; every press writes one audit row (name of the
 account, no values). The sync-only LAN listener does not list these routes. Not covered: two processes (command line and app) syncing at the
 same moment; the state file is written by whichever finishes last.
+
+## Step 3: refused-push record and the refused-device list (B3 as relayed by the lead)
+Record: migration 0098 adds `sync_refused_pushes` (one header per refusal: device, role, time, reason, both epochs, row count, status open or
+reviewed) and `sync_refused_push_rows` (counter, entity, record uid, field name, operation). No value column exists. A push refused after a
+restore (epoch older, newer, mismatched, or counter ahead) writes one record in its own transaction after the refusal is decided; a fault
+while writing never changes the answer; a retry of the same push adds nothing (unique device, reason, device epoch, highest counter).
+Screen: `GET /sync/refused` on the main device only, system admin only, names only; `POST /sync/refused/{id}/reviewed` (session + CSRF)
+marks one refusal as entered by hand and writes one audit row. Writer defaults: the record column shows the kind of record and, for an
+employee, department or leave type, its CURRENT name from main's own table by uid (the mockup shows an employee name); nothing the
+device sent is shown; at most 200 lines per refusal, the rest counted; the mockup's per-line tag follows the one button. NOT built: the
+'pair a new device in its place' button, because no screen issues a pairing code yet (the issue step is a JSON route). It needs its own
+mockup. The migration number is the writer's to re-chain at assembly.

@@ -1710,3 +1710,44 @@ class JobApplication(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(80))
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SyncRefusedPush(Base):
+    """A push refused after a restore (migration 0098). NAMES ONLY: there is no value column, so none can be stored."""
+
+    __tablename__ = "sync_refused_pushes"
+    __table_args__ = (
+        UniqueConstraint("device_id", "reason", "device_epoch", "max_origin_counter", name="uq_sync_refused_pushes_retry"),
+        CheckConstraint("reason IN ('device_epoch_newer', 'device_counter_ahead', 'device_epoch_older_decision_needed', "
+                        "'epoch_mismatch')", name="ck_sync_refused_pushes_reason"),
+        CheckConstraint("status IN ('open', 'reviewed')", name="ck_sync_refused_pushes_status"),
+        CheckConstraint("(status = 'open') = (reviewed_by IS NULL AND reviewed_at IS NULL)", name="ck_sync_refused_pushes_reviewed"),
+        Index("ix_sync_refused_pushes_open", "status", "refused_at"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str] = mapped_column(String(64), nullable=False)
+    device_epoch: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    main_epoch: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    max_origin_counter: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    refused_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="open")
+    reviewed_by: Mapped[str | None] = mapped_column(String(80))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SyncRefusedPushRow(Base):
+    __tablename__ = "sync_refused_push_rows"
+    __table_args__ = (
+        CheckConstraint("op IN ('set', 'create', 'delete')", name="ck_sync_refused_push_rows_op"),
+        Index("ix_sync_refused_push_rows_push", "push_id"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    push_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("sync_refused_pushes.id", ondelete="CASCADE"), nullable=False)
+    origin_counter: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    entity: Mapped[str] = mapped_column(String(40), nullable=False)
+    uid: Mapped[str] = mapped_column(String(36), nullable=False)
+    field: Mapped[str] = mapped_column(String(80), nullable=False)
+    op: Mapped[str] = mapped_column(String(10), nullable=False)
