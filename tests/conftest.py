@@ -154,14 +154,36 @@ def after_month_end(monkeypatch):
     monkeypatch.setattr(_pw, "_approval_today", lambda: _dt.date(2099, 1, 10))
 
 
+def _live_fastapi_apps():
+    """Every FastAPI object a test module can register routes on: the current app.main.app and the module-level `app` (or
+    `application`) of every loaded module. test_routes_security reloads app.main, so older app objects stay alive in the
+    test modules that imported them at collection time."""
+    import sys
+
+    from fastapi import FastAPI
+
+    found = {}
+    for module in list(sys.modules.values()):
+        namespace = getattr(module, "__dict__", None)
+        if not namespace:
+            continue
+        for name in ("app", "application"):
+            candidate = namespace.get(name)
+            if isinstance(candidate, FastAPI):
+                found[id(candidate)] = candidate
+    return list(found.values())
+
+
 @pytest.fixture(autouse=True)
 def _restore_app_lifespan_context():
     """include_router replaces app.router.lifespan_context on every call, and tests only trim app.router.routes, so
-    wrapper layers pile up over a long single-process run until startup hits the recursion limit. Put it back."""
-    from app.main import app
+    wrapper layers pile up over a long single-process run until startup hits the recursion limit. Put it back, on every
+    app object (not only the current app.main.app: after a reload of app.main the sync tests still register on the old one)."""
+    import app.main  # noqa: F401  (make sure the application module is loaded, as before)
 
-    saved = app.router.lifespan_context
+    saved = [(application, application.router.lifespan_context) for application in _live_fastapi_apps()]
     try:
         yield
     finally:
-        app.router.lifespan_context = saved
+        for application, context in saved:
+            application.router.lifespan_context = context
