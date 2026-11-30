@@ -1,0 +1,69 @@
+"""Monthly allowance writes. Caller commits the transaction, never this module."""
+import json
+import re
+from decimal import Decimal
+
+from sqlalchemy import select, text
+
+from app.allowance_catalog import KINDS
+from app.models import AuditLog, PayrollItem, PayrollItemAllowance, PayrollRun
+from app.overtime_day_award import authority, item_has_payment
+from app.leave_preview_segments import effective_device_role
+from app.config import settings
+from app.department_workbook_guard import bounded_workbook_operation
+
+
+def parse_amount(value):
+    if not isinstance(value, str) or re.fullmatch(r'[0-9]{1,10}(\.[0-9]{1,2})?', value) is None:
+        raise ValueError('أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.')
+    return Decimal(value).quantize(Decimal('.01'))
+
+
+@bounded_workbook_operation
+def save_allowances(db, *, item_id, amounts, other_note, identity):
+    if set(amounts) != set(KINDS):
+        raise ValueError('قائمة البدلات غير مكتملة.')
+    parsed = {kind: parse_amount(value) for kind, value in amounts.items()}
+    if not isinstance(other_note, str) or len(other_note) > 200 or any(ord(c) < 32 for c in other_note):
+        raise ValueError('اسم وسبب البدل الآخر غير صحيح.')
+    note = other_note.strip()
+    if parsed['other'] and not note:
+        raise ValueError('اكتب اسم وسبب البدل الآخر.')
+    if effective_device_role(settings) == 'secondary':
+        raise ValueError('سجّل البدلات على الجهاز الرئيسي فقط.')
+    actor = authority(db, identity)
+    if actor.role != 'system_admin':
+        raise ValueError('تعديل البدلات متاح لمدير الموارد البشرية فقط.')
+    # Existing approval/payment paths may not take row locks. A shared table
+    # write lock serializes against their UPDATE/INSERT as well as this writer.
+    db.execute(text('LOCK TABLE payroll_runs, payroll_items, payroll_payments, payroll_item_allowances IN SHARE ROW EXCLUSIVE MODE'))
+    item = db.get(PayrollItem, item_id, populate_existing=True)
+    if item is None:
+        raise ValueError('بند المرتب غير موجود.')
+    run = db.get(PayrollRun, item.payroll_run_id, populate_existing=True)
+    if run is None or run.status not in {'draft', 'reopened'} or item_has_payment(db, item.id):
+        raise ValueError('لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.')
+    rows = {r.kind: r for r in db.scalars(select(PayrollItemAllowance).where(PayrollItemAllowance.payroll_item_id == item.id))}
+    before = {k: {'amount': str(v.amount), 'note': v.note} for k, v in rows.items()}
+    for kind in KINDS:
+        row = rows.get(kind)
+        if not parsed[kind]:
+            if row is not None:
+                db.delete(row)
+            continue
+        if row is None:
+            row = PayrollItemAllowance(payroll_item_id=item.id, kind=kind, created_by=actor.username)
+            db.add(row)
+        row.amount = parsed[kind]
+        row.note = note if kind == 'other' else ''
+        row.updated_by = actor.username
+    db.flush()
+    db.expire(item, ['allowances'])
+    from app.payroll_workflow import recompute_payroll_item
+    recompute_payroll_item(item, run)
+    after = {r.kind: {'amount': str(r.amount), 'note': r.note} for r in item.allowances}
+    if before != after:
+        db.add(AuditLog(actor=actor.username, action='payroll_allowances_updated', entity_type='payroll_item',
+                        entity_id=str(item.id), old_value=json.dumps(before, sort_keys=True),
+                        new_value=json.dumps(after, sort_keys=True), reason='Monthly allowance review.'))
+    return item.payroll_run_id

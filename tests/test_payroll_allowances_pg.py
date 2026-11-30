@@ -1,0 +1,225 @@
+# ruff: noqa: F811
+"""New allowance integration against freshly migrated disposable PostgreSQL."""
+from decimal import Decimal as D
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+
+from app.allowance_catalog import KINDS, total
+from app.models import AdminAccount, AuditLog, PayrollItem
+from app.payroll_simulation import _transient_copy
+from app.report_builder import _item_earnings
+from app.salary_certificate import certificate_source
+from app.salary_words import currency_words
+from tests.test_g4_payroll_real_pg_flow import pgapp, _csrf, _login  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def route_factories(pgapp, monkeypatch):
+    monkeypatch.setattr('app.allowance_routes.SessionLocal', pgapp.factory)
+    monkeypatch.setattr('app.salary_certificate_routes.SessionLocal', pgapp.factory)
+
+def create(c):
+    _login(c)
+    tok = _csrf(c.get('/payroll'))
+    r = c.post('/payroll', data={'csrf_token': tok, 'year':'2026','month':'10'}, follow_redirects=False)
+    assert r.status_code == 303 and 'error' not in r.headers['location']
+    with c.factory() as db:
+        item = db.scalar(select(PayrollItem))
+        return tok, item.id, item.payroll_run_id
+
+
+def payload(tok, **overrides):
+    values = {k:'0.00' for k in KINDS}
+    values.update(csrf_token=tok, other_note='', housing='1500.25', transport='500.50')
+    values.update(overrides)
+    return values
+
+
+def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp):
+    c=pgapp; tok,item_id,run_id=create(c)
+    with c.factory() as db:
+        before=db.get(PayrollItem,item_id)
+        original=before.net_pay
+        ot=before.overtime_amount
+    for _ in range(2):
+        r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok),follow_redirects=False)
+        assert r.headers['location']==f'/payroll/runs/{run_id}', r.headers
+    with c.factory() as db:
+        item=db.get(PayrollItem,item_id)
+        delta=D('1500.25')+D('500.50')
+        assert total(item)==delta
+        assert item.net_pay==original+delta
+        assert item.overtime_amount==ot
+        assert total(_transient_copy(item))==delta
+        assert _item_earnings(item)==sum((item.base_salary,item.attendance_bonus,item.performance_bonus,
+            item.occupancy_bonus,item.other_bonus,item.staff_reward_amount,item.leave_cash_amount,item.overtime_amount))+delta
+        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='payroll_allowances_updated'))))==1
+    for step in ('approve','close'):
+        r=c.post(f'/payroll/runs/{run_id}/{step}',data={'csrf_token':tok},follow_redirects=False)
+        assert r.status_code==303 and 'error' not in r.headers['location']
+    r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,housing='9999'),follow_redirects=False)
+    assert 'error=save' in r.headers['location']
+    with c.factory() as db:
+        item=db.get(PayrollItem,item_id)
+        assert total(item)==delta and item.net_pay==original+delta
+        source,values=certificate_source(db,item.employee_id)
+        assert D(values['salary'])==item.salary_basis+delta
+        assert source['month']=='2026-10-01'
+    with pytest.raises(DBAPIError):
+        with c.factory.begin() as db:
+            db.execute(text('UPDATE payroll_item_allowances SET amount=9999 WHERE payroll_item_id=:i'),{'i':item_id})
+
+
+@pytest.mark.parametrize('bad', ['-1','NaN','Infinity','1e3','1.001','10000000000.00',''])
+def test_invalid_amount_rolls_back_everything(pgapp,bad):
+    c=pgapp;tok,item_id,_=create(c)
+    r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,housing=bad),follow_redirects=False)
+    assert 'error=save' in r.headers['location']
+    with c.factory() as db:
+        assert not db.get(PayrollItem,item_id).allowances
+        assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='payroll_allowances_updated')))
+
+
+def test_other_requires_name_and_finance_cannot_write(pgapp):
+    c=pgapp;tok,item_id,_=create(c)
+    r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,other='20'),follow_redirects=False)
+    assert 'error=save' in r.headers['location']
+    with c.factory.begin() as db:
+        admin=db.scalar(select(AdminAccount));admin.role='finance'
+    assert c.get(f'/payroll/items/{item_id}/allowances').status_code==403
+    assert c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok),follow_redirects=False).status_code==403
+    assert c.get('/forms/salary-certificate').status_code==403
+
+
+def test_certificate_no_closed_month_refuses_and_get_never_issues(pgapp):
+    c=pgapp;_,item_id,_=create(c)
+    with c.factory() as db:
+        employee_id=db.get(PayrollItem,item_id).employee_id
+        with pytest.raises(ValueError,match='لا يوجد شهر'):
+            certificate_source(db,employee_id)
+    r=c.get(f'/forms/salary-certificate?employee_id={employee_id}')
+    assert r.status_code==200 and 'لا يوجد شهر' in r.text
+    with c.factory() as db:
+        assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
+
+
+def test_currency_words_exact_sample_and_fractional_suggestion():
+    ar,zh=currency_words(D('15000'))
+    assert ar=='خمسة عشر ألف جنيه مصري لا غير'
+    assert zh=='壹万伍仟埃及镑整'
+    assert currency_words(D('10001.25'))[1]=='壹万零壹埃及镑贰拾伍皮阿斯特'
+    for value in ('NaN','-1','1.001'):
+        with pytest.raises(ValueError): currency_words(value)
+
+
+def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
+    from app.salary_certificate_text import FIELDS
+    from zipfile import ZipFile
+    from io import BytesIO
+    c=pgapp;tok,item_id,run_id=create(c)
+    from app.models import Employee
+    with c.factory.begin() as db:
+        item=db.get(PayrollItem,item_id)
+        employee=db.get(Employee,item.employee_id);employee.national_id='00000000000000'
+        employee_id=employee.id
+    for step in ('approve','close'):
+        r=c.post(f'/payroll/runs/{run_id}/{step}',data={'csrf_token':tok},follow_redirects=False)
+        assert r.status_code==303 and 'error' not in r.headers['location']
+    with c.factory() as db:
+        source,values=certificate_source(db,employee_id)
+    values.update(latin_name='Synthetic Employee',bank_ar='بنك تجريبي',bank_zh='示例银行')
+    data={k:values[k] for k in FIELDS}
+    data.update(csrf_token=tok,employee_id=str(employee_id),digest=source['digest'],confirmed='yes',output='print')
+    # GET review is read-only, POST requires the explicit checkbox and CSRF.
+    assert c.post('/forms/salary-certificate/issue',data={**data,'confirmed':''}).status_code==400
+    assert c.post('/forms/salary-certificate/issue',data={**data,'csrf_token':'bad'}).status_code==403
+    r=c.post('/forms/salary-certificate/issue',data=data)
+    assert r.status_code==200 and '工资证明' in r.text and '6,000.00' in r.text
+    assert '示例银行' in r.text and 'بنك تجريبي' in r.text
+    r=c.post('/forms/salary-certificate/issue',data={**data,'output':'docx'})
+    assert r.status_code==200
+    with ZipFile(BytesIO(r.content)) as z:
+        xml=z.read('word/document.xml').decode()
+        assert '示例银行' in xml and 'w:w="11906"' in xml
+        assert 'Synthetic Employee' in xml
+    with c.factory() as db:
+        issues=list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
+        assert len(issues)==2
+    assert c.post('/forms/salary-certificate/issue',data={**data,'digest':'0'*64}).status_code==400
+    with c.factory() as db:
+        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
+
+
+def test_database_constraints_downgrade_and_delete_audit(pgapp):
+    from app.models import PayrollPayment, PayrollRun
+    from importlib.util import spec_from_file_location,module_from_spec
+    from pathlib import Path
+    from unittest.mock import patch
+    from datetime import datetime,timezone
+    c=pgapp;tok,item_id,run_id=create(c)
+    assert 'error' not in c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok),follow_redirects=False).headers['location']
+    for sql in (
+        "UPDATE payroll_item_allowances SET amount=-1 WHERE payroll_item_id=:i",
+        "UPDATE payroll_item_allowances SET kind='family' WHERE payroll_item_id=:i",
+        "UPDATE payroll_item_allowances SET kind='other',note='' WHERE kind='housing' AND payroll_item_id=:i",
+    ):
+        with pytest.raises(DBAPIError):
+            with c.factory.begin() as db: db.execute(text(sql),{'i':item_id})
+    spec=spec_from_file_location('allowance_migration',Path(__file__).resolve().parents[1]/'alembic/versions/0102_payroll_allowances.py')
+    migration=module_from_spec(spec);spec.loader.exec_module(migration)
+    with c.factory() as db:
+        with patch.object(migration.op,'get_bind',return_value=db.connection()):
+            with pytest.raises(RuntimeError,match='Refusing downgrade'):migration.downgrade()
+    zeros=payload(tok,**{k:'0.00' for k in KINDS})
+    assert 'error' not in c.post(f'/payroll/items/{item_id}/allowances',data=zeros,follow_redirects=False).headers['location']
+    with c.factory() as db:
+        assert total(db.get(PayrollItem,item_id))==0
+        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='payroll_allowances_updated'))))==2
+    # Payment existence, not paid totals or its status, freezes an item.
+    with c.factory.begin() as db:
+        db.add(PayrollPayment(payroll_item_id=item_id,amount=D('1'),paid_at=datetime.now(timezone.utc),method='cash',created_by='synthetic'))
+    assert 'error' in c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok),follow_redirects=False).headers['location']
+    with c.factory() as db:
+        assert db.get(PayrollRun,run_id).status=='draft'
+        assert not db.get(PayrollItem,item_id).allowances
+
+
+def test_currency_zero_groups_do_not_duplicate_zero():
+    assert currency_words('100000001')[1]=='壹亿零壹埃及镑整'
+    assert currency_words('100010001')[1]=='壹亿零壹万零壹埃及镑整'
+
+
+def test_certificate_monthly_basis_and_latest_closed_not_latest_draft(pgapp):
+    from app.models import PayrollRun
+    from datetime import date
+    c=pgapp;_,item_id,run_id=create(c)
+    with c.factory.begin() as db:
+        item=db.get(PayrollItem,item_id)
+        item.base_salary=D('123.45')  # partial-month pay is not monthly salary
+        run=db.get(PayrollRun,run_id);run.status='closed'
+        employee_id=item.employee_id
+        db.add(PayrollRun(period_start=date(2026,11,1),period_end=date(2026,11,30),pay_date=date(2026,12,5),status='draft',created_by='synthetic'))
+    with c.factory() as db:
+        source,values=certificate_source(db,employee_id)
+        assert source['run_id']==run_id
+        assert D(values['salary'])==D('6000.00')
+
+
+def test_integral_amount_retry_does_not_duplicate_audit(pgapp):
+    c=pgapp;tok,item_id,_=create(c)
+    for _ in range(2):
+        r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,housing='100',transport='0'),follow_redirects=False)
+        assert 'error' not in r.headers['location']
+    with c.factory() as db:
+        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='payroll_allowances_updated'))))==1
+    with pytest.raises(DBAPIError):
+        with c.factory.begin() as db:
+            db.execute(text("UPDATE payroll_item_allowances SET amount='NaN'::numeric WHERE payroll_item_id=:i"),{'i':item_id})
+
+
+def test_overlong_certificate_refused_instead_of_clipped():
+    from app.salary_certificate_text import paragraphs
+    values=dict(employee_name='Synthetic',national_id='00000000000000',start_date='2020-01-01',date='2026-11-30',salary='100.00',salary_words_ar='كلمة '*70,salary_words_zh='壹佰埃及镑整',latin_name='Synthetic',bank_ar='بنك تجريبي',bank_zh='示例银行')
+    with pytest.raises(ValueError):paragraphs(values)

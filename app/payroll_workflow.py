@@ -350,7 +350,9 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         run.period_start.month,
         Decimal(item.absence_days),
     )
+    from app.allowance_catalog import total as allowance_total
     gross = (
+        allowance_total(item) +
         Decimal(item.base_salary)
         + Decimal(item.attendance_bonus)
         + Decimal(item.performance_bonus)

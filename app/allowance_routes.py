@@ -1,0 +1,50 @@
+# ruff: noqa: B008
+"""Allowance entry for system admin, payroll-sheet reads retain payroll roles."""
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.allowance_catalog import KINDS, total, label
+from app.csrf import csrf_protect, get_csrf_token
+from app.db import SessionLocal
+from app.dependencies import require_system_admin
+from app.models import AdminAccount, PayrollItem, PayrollRun
+from app.payroll_allowances import save_allowances
+
+
+def allowance_router(templates):
+    router = APIRouter()
+
+    @router.get('/payroll/items/{item_id}/allowances')
+    def entry(item_id: int, request: Request, admin: AdminAccount = Depends(require_system_admin)):
+        with SessionLocal() as db:
+            item = db.get(PayrollItem, item_id)
+            if item is None:
+                raise HTTPException(404)
+            run = db.get(PayrollRun, item.payroll_run_id)
+            amounts = {row.kind: str(row.amount) for row in item.allowances}
+            note = next((row.note for row in item.allowances if row.kind == 'other'), '')
+            response = templates.TemplateResponse(request=request, name='payroll_allowances.html', context=dict(
+                item=item, run=run, catalog=[(k, label(k, request.state.language)) for k in KINDS], amounts=amounts, other_note=note, allowance_total=total(item),
+                csrf_token=get_csrf_token(request), error=request.query_params.get('error')))
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+
+    @router.post('/payroll/items/{item_id}/allowances', dependencies=[Depends(csrf_protect)])
+    async def save(item_id: int, request: Request, admin: AdminAccount = Depends(require_system_admin)):
+        form = await request.form()
+        allowed = {'csrf_token', 'other_note'} | set(KINDS)
+        if set(form) - allowed or any(len(form.getlist(k)) != 1 for k in form):
+            raise HTTPException(400, 'قائمة البدلات غير مكتملة.')
+        try:
+            with SessionLocal.begin() as db:
+                run_id = save_allowances(db, item_id=item_id, amounts={k: str(form.get(k, '')) for k in KINDS},
+                    other_note=str(form.get('other_note', '')),
+                    identity=dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
+                                  session_version=request.session.get('admin_session_version'),
+                                  expected_epoch=getattr(request.state, 'restore_epoch', None)))
+        except (ValueError, SQLAlchemyError):
+            return RedirectResponse(f'/payroll/items/{item_id}/allowances?error=save', status_code=303)
+        return RedirectResponse(f'/payroll/runs/{run_id}', status_code=303)
+
+    return router

@@ -1052,6 +1052,28 @@ class PayrollItem(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
+    allowances: Mapped[list['PayrollItemAllowance']] = relationship(back_populates='item', order_by='PayrollItemAllowance.id', lazy='selectin')
+
+
+class PayrollItemAllowance(Base):
+    __tablename__ = "payroll_item_allowances"
+    __table_args__ = (
+        UniqueConstraint('payroll_item_id', 'kind', name='uq_payroll_allowance_kind'),
+        CheckConstraint("kind IN ('housing','transport','meal','communication','job_nature','supervisory','cost_of_living','shift','uniform','other')", name='ck_payroll_allowance_kind'),
+        CheckConstraint('amount >= 0 AND amount <= 9999999999.99', name='ck_payroll_allowance_amount'),
+        CheckConstraint("kind <> 'other' OR length(trim(note)) > 0", name='ck_payroll_allowance_other_note'),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payroll_item_id: Mapped[int] = mapped_column(ForeignKey('payroll_items.id', ondelete='RESTRICT'), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    note: Mapped[str] = mapped_column(String(200), nullable=False, default='')
+    created_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+    item: Mapped['PayrollItem'] = relationship(back_populates='allowances')
+
 
 class PayrollPayment(Base):
     __tablename__ = "payroll_payments"

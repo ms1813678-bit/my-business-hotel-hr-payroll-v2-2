@@ -1,0 +1,81 @@
+# ruff: noqa: B008
+"""Salary-certificate review and issue. No salary or employee edits are persisted."""
+import json
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.csrf import csrf_protect, get_csrf_token
+from app.db import SessionLocal
+from app.dependencies import require_system_admin
+from app.models import AdminAccount, AuditLog, Employee
+from app.overtime_day_award import authority
+from app.salary_certificate import certificate_source
+from app.salary_certificate_text import FIELDS, paragraphs, validate, word_document
+
+
+def certificate_router(templates):
+    router = APIRouter()
+
+    def identity(request, admin):
+        return dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
+                    session_version=request.session.get('admin_session_version'),
+                    expected_epoch=getattr(request.state, 'restore_epoch', None))
+
+    @router.get('/forms/salary-certificate')
+    def review(request: Request, employee_id: int | None = None, admin: AdminAccount = Depends(require_system_admin)):
+        source, values, error = None, {}, None
+        with SessionLocal() as db:
+            employees = db.scalars(select(Employee).where(Employee.status == 'active').order_by(Employee.full_name)).all()
+            if employee_id is not None:
+                try:
+                    source, values = certificate_source(db, employee_id)
+                except ValueError as exc:
+                    error = str(exc)
+            response = templates.TemplateResponse(request=request, name='salary_certificate.html', context=dict(
+                employees=employees, selected=employee_id, source=source, values=values, error=error,
+                csrf_token=get_csrf_token(request)))
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+
+    @router.post('/forms/salary-certificate/issue', dependencies=[Depends(csrf_protect)])
+    async def issue(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+        form = await request.form()
+        allowed = set(FIELDS) | {'csrf_token', 'employee_id', 'digest', 'confirmed', 'output'}
+        if set(form) - allowed or any(len(form.getlist(k)) != 1 for k in form) or form.get('confirmed') != 'yes':
+            raise HTTPException(400, 'راجع البيانات وأكد إصدار الشهادة.')
+        output = form.get('output', 'print')
+        if output not in {'print', 'docx'}:
+            raise HTTPException(400)
+        try:
+            values = validate({k: str(form.get(k, '')) for k in FIELDS})
+            employee_id = int(str(form.get('employee_id', '')))
+            with SessionLocal.begin() as db:
+                actor = authority(db, identity(request, admin))
+                if actor.role != 'system_admin':
+                    raise ValueError('إصدار الشهادة متاح لمدير الموارد البشرية فقط.')
+                from sqlalchemy import text
+                db.execute(text('LOCK TABLE employees, employee_service_periods, payroll_runs, payroll_items, payroll_item_allowances IN SHARE MODE'))
+                source, initial = certificate_source(db, employee_id)
+                if str(form.get('digest', '')) != source['digest']:
+                    raise ValueError('تغير مصدر البيانات. افتح المراجعة من جديد قبل الإصدار.')
+                ar, zh = paragraphs(values)
+                if output == 'docx':
+                    response = Response(word_document(values), media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                                        headers={'Content-Disposition': 'attachment; filename="salary-certificate.docx"'})
+                else:
+                    response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
+                                                          context=dict(ar=ar, zh=zh, title='مفردات مرتب      工资证明', signatures=('المدير العام / 总经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________')))
+                db.add(AuditLog(actor=actor.username, action='salary_certificate_issued', entity_type='employee',
+                    entity_id=str(employee_id), old_value=json.dumps(source, ensure_ascii=True, sort_keys=True),
+                    new_value=json.dumps(dict(values=values, output=output), ensure_ascii=True, sort_keys=True),
+                    reason='HR Manager reviewed and confirmed certificate issue.'))
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except SQLAlchemyError as exc:
+            raise HTTPException(409, 'تعذر إصدار الشهادة. لم يُسجّل أي إصدار. أعد فتح المراجعة.') from exc
+
+    return router

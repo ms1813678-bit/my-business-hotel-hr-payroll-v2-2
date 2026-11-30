@@ -1,0 +1,22 @@
+{% extends 'base.html' %}{% set active_nav='payroll' %}
+{% block title %}جدول البدلات{% endblock %}
+{% block content %}
+<header class="topbar"><div><h1>جدول البدلات</h1><p>{{ item.employee_code_snapshot }} · {{ item.employee_name_snapshot }} · {{ run.period_start|fmt_d }}</p></div></header>
+<section class="notice"><p>البدلات خاصة بالموظف وهذا الشهر. منفصلة عن المكافآت، وتدخل في الإجمالي والصافي.</p></section>
+{% if error %}<section class="notice error"><p role="alert">تعذر حفظ البدلات. راجع المبالغ وحالة المسير ثم أعد المحاولة. لم يُحفظ أي تغيير.</p></section>{% endif %}
+<section class="notice">
+<form method="post" action="/payroll/items/{{ item.id }}/allowances">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<div class="form-grid">{% for code, display_label in catalog %}<label><span data-no-translate>{{ display_label }}</span><input type="number" name="{{ code }}" value="{{ amounts.get(code,'0.00') }}" min="0" max="9999999999.99" step="0.01" required{% if run.status not in ['draft','reopened'] %} disabled{% endif %}></label>{% endfor %}</div>
+<label>اسم وسبب البدل الآخر<input name="other_note" maxlength="200" value="{{ other_note }}"{% if run.status not in ['draft','reopened'] %} disabled{% endif %}></label>
+<p><span>إجمالي البدلات</span>: <strong id="allowance-total">{{ "%.2f"|format(allowance_total) }}</strong></p>
+<p>اكتب اسم وسبب البدل الآخر إذا سجلت له مبلغا.</p>
+{% if run.status in ['draft','reopened'] %}<button type="submit">حفظ البدلات</button>{% endif %}
+<a class="button-link" href="/payroll/runs/{{ run.id }}">رجوع لمسير الرواتب</a>
+</form>
+<p>الإدخال والتعديل لمدير الموارد البشرية فقط. تُقفل التعديلات عند اعتماد المسير، ويُسجّل كل تغيير في سجل التدقيق.</p>
+</section>
+<script>
+(function(){const inputs=Array.from(document.querySelectorAll('input[type="number"]'));const total=document.getElementById('allowance-total');inputs.forEach(function(input){input.addEventListener('input',function(){let cents=0;let valid=true;inputs.forEach(function(field){if(!/^[0-9]+(\.[0-9]{1,2})?$/.test(field.value)){valid=false;return;}const parts=field.value.split('.');cents+=Number(parts[0])*100+Number(((parts[1]||'')+'00').slice(0,2));});total.textContent=valid?(cents/100).toFixed(2):'…';});});})();
+</script>
+{% endblock %}
