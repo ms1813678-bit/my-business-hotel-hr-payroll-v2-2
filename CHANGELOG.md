@@ -1,3 +1,10 @@
+## 2026-11-30, Arabic vocabulary change (text only; no migration, no route; EN and ZH values unchanged)
+
+- Change relayed by Main as Mo's approval of 30 Nov 2026 15:36 (original message not found by me in phone_messages; plan file from the AI team): سنين -> سنوات, شريحة -> فئة (leave tier), التسوية -> المخالصة only where it means the end-of-service settlement.
+- Forms done together with their derived forms: السنين -> السنوات; الشريحة/شرائح/الشرائح -> الفئة/فئات/الفئات; "التسوية مفتوحة", "التسوية النهائية", "القرار عند التسوية", "عند تسوية إنهاء الخدمة" -> المخالصة. The Arabic text is the key of the EN and ZH dictionaries, so the keys moved with the text (key set checked old vs new: no collision, all EN/ZH values identical).
+- Kept as they were: تسوية meaning a value correction (leave balance adjustment, attendance adjustment, pre-payroll review), التسوية السنوية (annual leave settlement) and التسوية النقدية في نهاية السنة. Old history files (ledger, notebook, evidence register) and old CHANGELOG entries are not rewritten.
+- New test tests/test_vocabulary_2026_11_30.py: old words absent from app text, new keys present in EN and ZH, other meanings kept.
+
 ## 2026-11-30, Leave: insurance years entry screen and history (migration 0100; i18n EN/ZH; routes need the two main.py lines)
 
 - Migration `0100_insurance_entries` (down_revision `0099_debt_repayment_plan`): append-only `employee_insurance_entries` (baseline copy of each employee's three values, then HR entries with the first month that has no earning receipt as their effective month). Row and TRUNCATE refusal, baseline-first and monotone insert check, and a commit-time guard that an employee with an HR entry carries the latest entry in the employees columns (an employee with only the baseline copy is not guarded, so secondary-device mirror pulls keep working). Downgrade refuses once an HR entry exists.

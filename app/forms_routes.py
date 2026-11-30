@@ -93,7 +93,7 @@ def forms_router(templates):
             if error is None and result.status != "complete":
                 error = clearance_prefill.reason_ar(result.reason)
             if error is None and result.net is not None and result.net.net < 0:
-                error = "التسوية مفتوحة: السلفة أكبر من المستحقات ويوجد دين على الموظف. لم يُملأ المبلغ المستلم."
+                error = "المخالصة مفتوحة: السلفة أكبر من المستحقات ويوجد دين على الموظف. لم يُملأ المبلغ المستلم."
             connected = dict(employee_id=employee.id, last_work_day=result.last_work_day,
                              debt_open=debt_open(result) and not plan_ok(db, employee.id, result),
                              debts=debts_view(db, employee.id),
@@ -117,7 +117,7 @@ def forms_router(templates):
         result = clearance_prefill.prefill(db, employee_id,
                                            leave_fresh=clearance_prefill.check_leave_fresh(db, employee_id, ident))
         if debt_open(result) and not plan_ok(db, employee_id, result):
-            return "التسوية مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.", None
+            return "المخالصة مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.", None
         if result.status != "complete":
             return "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.", None
         return None, None

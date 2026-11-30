@@ -1,5 +1,5 @@
 # ruff: noqa: B008
-"""سنين التأمينات: one standalone table page for every employee (owner picked option 1, 30 Nov 2026).
+"""سنوات التأمينات: one standalone table page for every employee (owner picked option 1, 30 Nov 2026).
 
 HR types whole years, the date entered and the birth date. system_admin and assistant_manager write, finance only reads,
 and only on the main laptop. Review first, then save; the service owns the locks, the month and the audit row."""
@@ -20,9 +20,9 @@ from app.insurance_entry_service import (InsuranceEntryRefused, WRITER_ROLES, ef
 from app.leave_preview_segments import effective_device_role
 from app.models import AdminAccount, Employee
 
-FAIL = 'تعذر حفظ سنين التأمينات. لم يُحفظ أي تغيير. أعد المحاولة.'
+FAIL = 'تعذر حفظ سنوات التأمينات. لم يُحفظ أي تغيير. أعد المحاولة.'
 BUSY = 'النظام مشغول بعملية أخرى. لم يُحفظ أي تغيير. أعد المحاولة بعد لحظات.'
-NEEDS_MAIN = 'أدخل سنين التأمينات على الجهاز الرئيسي فقط.'
+NEEDS_MAIN = 'أدخل سنوات التأمينات على الجهاز الرئيسي فقط.'
 FIELDS = {'csrf_token', 'years', 'entered_on', 'birth_date', 'reason', 'human_confirmed'}
 
 

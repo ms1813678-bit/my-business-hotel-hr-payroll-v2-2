@@ -69,7 +69,7 @@ def record_insurance_entry(db, *, employee_id: int, role: str, actor: str, actor
     if role not in WRITER_ROLES:
         raise InsuranceEntryRefused('هذا الإجراء متاح لمدير النظام ومساعد المدير فقط.')
     if effective_device_role(settings) == 'secondary':
-        raise InsuranceEntryRefused('أدخل سنين التأمينات على الجهاز الرئيسي فقط.')
+        raise InsuranceEntryRefused('أدخل سنوات التأمينات على الجهاز الرئيسي فقط.')
     if db.get_bind().dialect.name != 'postgresql':
         raise InsuranceEntryRefused('يلزم قاعدة بيانات PostgreSQL.')
     reason = (reason or '').strip()

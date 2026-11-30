@@ -44,7 +44,7 @@ def test_empty_page_and_link_from_payroll(advance_client):
 def test_open_debt_shows_red_line_table_and_four_methods(advance_client):
     c = advance_client; login(c); _seed(c)
     t = c.get("/employee-debts").text
-    assert "التسوية النهائية للموظفين المذكورين مفتوحة حتى سداد المديونية كاملة" in t and "300.00" in t and "مفتوحة" in t
+    assert "المخالصة النهائية للموظفين المذكورين مفتوحة حتى سداد المديونية كاملة" in t and "300.00" in t and "مفتوحة" in t
     for m in ("cash", "bank_transfer", "wallet", "wechat"):
         assert f'<option value="{m}">' in t
     assert "لا يوجد إعفاء أو شطب" in t and "لا يمكن إنهاؤها" not in t
@@ -59,7 +59,7 @@ def test_payments_by_wallet_and_wechat_close_the_debt(advance_client):
         assert [(p.method, p.reference) for p in db.scalars(select(EmployeeDebtPayment).order_by(EmployeeDebtPayment.id))] == [("wallet", "VC-1"), ("wechat", None)]
         assert db.scalars(select(AuditLog).where(AuditLog.action == "employee_debt_payment")).all()
     t = c.get("/employee-debts").text
-    assert "مسددة" in t and "التسوية النهائية للموظفين المذكورين مفتوحة" not in t and "تسجيل سداد" not in t
+    assert "مسددة" in t and "المخالصة النهائية للموظفين المذكورين مفتوحة" not in t and "تسجيل سداد" not in t
 
 
 @pytest.mark.parametrize("kw", [dict(amount="0"), dict(amount="-5"), dict(amount="300.01"), dict(method="cheque"), dict(method=""), dict(debt_id=999)],

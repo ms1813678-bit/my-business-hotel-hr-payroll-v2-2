@@ -71,7 +71,7 @@ def test_real_month_preview_http_readonly(prior_year, monkeypatch):
         assert 'SYN-MIDMONTH' in page.text
         # The fixture employee carries no age/insurance evidence, so the annual-tier
         # warning badge is expected; computed numbers still render alongside it.
-        assert 'شريحة السنوي بأدلة ناقصة' in page.text
+        assert 'فئة السنوي بأدلة ناقصة' in page.text
         assert client.get('/leave/month-preview', params={'month': 'bad'}).status_code == 400
         assert client.get('/leave/month-preview', params={'month': '2025-13'}).status_code == 400
     with SessionLocal() as check:

@@ -339,9 +339,9 @@ def test_print_refused_while_a_debt_is_open(forms_client, monkeypatch):
         db.commit()
     csrf, _ = _tok(forms_client)
     r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
-    assert "التسوية مفتوحة" in r.text and "ورقة إخلاء الطرف النهائية" in r.text
+    assert "المخالصة مفتوحة" in r.text and "ورقة إخلاء الطرف النهائية" in r.text
     w = forms_client.post("/forms/clearance/docx", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
-    assert w.headers["content-type"].startswith("text/html") and "التسوية مفتوحة" in w.text   # Word is blocked too
+    assert w.headers["content-type"].startswith("text/html") and "المخالصة مفتوحة" in w.text   # Word is blocked too
 
 
 def _advance(client, amount, month=(2026, 3)):
@@ -365,7 +365,7 @@ def test_a_one_cent_debt_still_blocks_and_zero_net_does_not(forms_client, monkey
     _advance(forms_client, "1451.62")                       # salary 1451.61: shortfall 0.01
     csrf, _ = _tok(forms_client)
     r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
-    assert "التسوية مفتوحة" in r.text
+    assert "المخالصة مفتوحة" in r.text
 
 
 def test_zero_net_without_debt_prints(forms_client, monkeypatch):
@@ -373,7 +373,7 @@ def test_zero_net_without_debt_prints(forms_client, monkeypatch):
     _advance(forms_client, "1451.61")                       # net exactly 0.00
     csrf, _ = _tok(forms_client)
     r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
-    assert "التسوية مفتوحة" not in r.text and r.status_code == 200 and "<section" in r.text
+    assert "المخالصة مفتوحة" not in r.text and r.status_code == 200 and "<section" in r.text
 
 
 

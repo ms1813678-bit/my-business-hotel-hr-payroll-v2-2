@@ -15,7 +15,7 @@
 </tbody></table>
 {% if info.later_entries %}<p><span class="badge badge-warning">توجد قيود بتاريخ إفراج أو بداية إجازة بعد آخر يوم عمل — راجع المصدر</span> <bdi>{{ info.later_entries }}</bdi></p><p>هذا ليس دليلا على استخدام بعد إنهاء الخدمة، ولا يغني عن الرصيد حتى آخر يوم عمل.</p>{% endif %}
 <p>الرصيد محسوب من الأرصدة الافتتاحية والاستحقاق والاستخدام المسجل حتى آخر يوم عمل، ويُحتسب منه الرصيد المُفرج عنه فقط بتاريخ تقييم الإفراج المعروض أعلاه. شاشة أدلة إنهاء الخدمة تقيّم الإفراج بتاريخ اليوم، فقد تختلف الأرقام.</p>
-{% if info.short is none %}{% elif info.entitlement_cancelled %}<p><span class="badge badge-warning">أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)</span></p><p>استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.</p><table><tbody><tr><td>الإجازة السنوية المأخوذة (تُخصم)</td><td><bdi>{{ info.deduction_days_text }}</bdi></td></tr><tr><td>مبلغ الخصم للعلم (الأساسي فقط على ٣٠، بدون أي علاوة)</td><td>{% if deduction is none %}غير متاح — اختر بند راتب وأياما مأخوذة{% else %}<bdi>{{ deduction.cash_egp }}</bdi>{% endif %}</td></tr></tbody></table><p>للعلم فقط: لا تغذي شاشات المستحقات بعد (بند 9) ولا تُرحّل.</p>{% else %}<p><span class="badge badge-muted">ستة أشهر أو أكثر — القرار عند التسوية</span></p>{% endif %}
+{% if info.short is none %}{% elif info.entitlement_cancelled %}<p><span class="badge badge-warning">أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)</span></p><p>استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.</p><table><tbody><tr><td>الإجازة السنوية المأخوذة (تُخصم)</td><td><bdi>{{ info.deduction_days_text }}</bdi></td></tr><tr><td>مبلغ الخصم للعلم (الأساسي فقط على ٣٠، بدون أي علاوة)</td><td>{% if deduction is none %}غير متاح — اختر بند راتب وأياما مأخوذة{% else %}<bdi>{{ deduction.cash_egp }}</bdi>{% endif %}</td></tr></tbody></table><p>للعلم فقط: لا تغذي شاشات المستحقات بعد (بند 9) ولا تُرحّل.</p>{% else %}<p><span class="badge badge-muted">ستة أشهر أو أكثر — القرار عند المخالصة</span></p>{% endif %}
 {% if blockers %}<p><span class="badge badge-warning">لا يمكن تسجيل أيام موجبة قبل حل هذه النقاط</span></p><ul>{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
 </section>
 <section class="notice"><h2>القرار</h2>
@@ -26,7 +26,7 @@
 <label>بند الراتب للأساس (للعلم)<select name="payroll_item_id"><option value="">بدون</option>{% for item, run in items %}<option value="{{ item.id }}"{% if payroll_item_id == item.id|string %} selected{% endif %}>{{ run.period_start }} — {{ run.period_end }}</option>{% endfor %}</select></label>
 <label>السبب<input name="reason" value="{{ reason }}" maxlength="1000"></label>
 </div>
-<label><input type="checkbox" name="human_confirmed" value="yes"> أؤكد أن هذا قراري عند تسوية إنهاء الخدمة</label>
+<label><input type="checkbox" name="human_confirmed" value="yes"> أؤكد أن هذا قراري عند مخالصة إنهاء الخدمة</label>
 <button class="primary" name="intent" value="save">حفظ القرار</button> <button name="intent" value="preview" formnovalidate>معاينة</button></form>
 </section>
 <section class="notice"><h2>المبلغ للعلم فقط</h2>
