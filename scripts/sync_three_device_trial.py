@@ -617,8 +617,8 @@ def s_known_gaps(env, admin, uids, assistant, finance):
               get_emp(env, "main", uids[5])["name"] != "Edited By Assistant" and get_emp(env, "main", uids[5])["salary"] != Decimal("9999.00"))
 
 
-def s_creation_does_not_propagate(env, admin, uids, assistant, finance):
-    log("--- scenario: a record created on main after a device copy was made (SYNC_STATUS known limit, measured here)")
+def s_new_employee_from_main(env, admin, uids, assistant, finance):
+    log("--- scenario: a record created on main after a device copy was made reaches devices")
     from datetime import date as d
     from sqlalchemy import select
     from app.models import Department, Employee, EmployeeCodeCounter, LeaveRecord
@@ -636,16 +636,31 @@ def s_creation_does_not_propagate(env, admin, uids, assistant, finance):
                         hire_date=d(2025, 2, 1), status="active", basic_salary=Decimal("4000"), daily_hours=Decimal("8"),
                         national_id="29901010999998"))
         db.commit()
+    def emp_of(db_name):
+        with sessionmaker_for(env, db_name, None)() as db:
+            e = db.scalar(select(Employee).where(Employee.code == "MY-0009"))
+            return None if e is None else dict(name=e.full_name, salary=e.basic_salary, position=e.position, nid=e.national_id)
+    # Mo, 30 Nov 2026 (Q-A option 1): new employees reach devices on every sync, same visibility rules as before.
     r = dev.sync()
     pull = r[1].get("pull", {})
-    finding("a NEW employee added on main reaches a device that already holds a copy", f"pull kind={pull.get('kind')} reason={pull.get('reason')} exit={r[0]}")
+    check("a NEW employee added on main reaches a finance device that already holds a copy", pull.get("kind") == "applied" and r[0] == 0,
+          f"pull kind={pull.get('kind')} reason={pull.get('reason')} exit={r[0]}")
+    got = emp_of("finance_w2")
+    check("the finance device holds the new employee with the real salary and position (finance may read them)",
+          got is not None and got["name"] == "Created On Main Later" and got["salary"] == Decimal("4000") and got["position"] == "Clerk (test)", str(got))
     with main_session(env)() as db:
-        db.scalar(select(LeaveRecord).where(LeaveRecord.sync_uid == uids["leave0"])).reason = "main edit after the failed page"
+        db.scalar(select(LeaveRecord).where(LeaveRecord.sync_uid == uids["leave0"])).reason = "main edit after the new employee"
         db.commit()
     r2 = dev.sync()
-    pull2 = r2[1].get("pull", {})
-    finding("after that, an ordinary edit of an existing record on main reaches the same device",
-            f"pull kind={pull2.get('kind')} reason={pull2.get('reason')} applied_on_device={leave_of(env, 'finance_w2', uids['leave0'])['reason']!r}")
+    check("after that, an ordinary edit of an existing record on main reaches the same device (the pull is not wedged)",
+          r2[1].get("pull", {}).get("kind") == "applied" and leave_of(env, "finance_w2", uids["leave0"])["reason"] == "main edit after the new employee",
+          str(r2[1].get("pull")))
+    ra = assistant.sync()
+    got = emp_of(assistant.db_name)
+    check("the assistant device also receives the new employee", ra[1].get("pull", {}).get("kind") == "applied" and got is not None,
+          f"{ra[1].get('pull')} {got}")
+    check("the assistant device never receives the salary or position (placeholders only: salary 0, position '-')",
+          got is not None and got["salary"] == 0 and got["position"] == "-", str(got))
 
 
 def s_restore_and_replace(env, admin, uids, assistant, finance):
@@ -770,8 +785,8 @@ def run_all(env: Env, args) -> None:
     s_assistant_creates(env, admin, uids, assistant, finance)
     s_main_down_during_push(env, admin, uids, assistant, finance)
     s_known_gaps(env, admin, uids, assistant, finance)
+    s_new_employee_from_main(env, admin, uids, assistant, finance)
     s_restore_and_replace(env, admin, uids, assistant, finance)
-    s_creation_does_not_propagate(env, admin, uids, assistant, finance)
     if args.firewall_check:
         s_firewall(env, admin, uids, assistant, finance)
 

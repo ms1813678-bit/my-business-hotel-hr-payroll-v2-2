@@ -21,7 +21,7 @@ Read next to docs/SYNC_DESIGN.md. Written against base 89058d5 plus the device-l
 - The 3-device trial on real PCs (needs Mo on site; procedure drafted in three-device-trial-procedure.md, outside the repo).
 
 ## Known limits
-- Pull cannot create a record the device lacks (create markers are not sent); the page stops with `record_not_found`.
+- Creates now travel through pull (Mo, 30 Nov 2026, Q-A option 1). The device builds a record it lacks from the field rows main sends and inserts it once its required columns are present (employees: code, full name, department, hire date; columns the role may not read get placeholders: position "-", salary 0, hours 8). A record split over a page end is fetched again with the next page. A record that never gets its required columns refuses the page (`new_record_incomplete`); a page too small to hold one record refuses with `record_split_across_pages`. Deletes still do not travel.
 - Pull pages commit independently; a later page failing keeps the earlier ones. A device should push before it pulls.
 - After a returned push the device keeps its rejected edit and main blocks the next push (`returned_pending`) until the administrator clears the returned session on main. There is no screen for that yet.
 - A same-id replacement of a device is refused for good (rule a: new hardware pairs under a new id). Whether a same-id replacement is ever needed is open (Q5).

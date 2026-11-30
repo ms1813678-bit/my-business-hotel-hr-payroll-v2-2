@@ -118,7 +118,7 @@ def test_a_row_that_cannot_be_applied_refuses_the_whole_page(wired):
     bad["rows"].append({"entity": "employees", "uid": ghost, "field": "full_name", "op": "set",
                         "value": _encode("employees", ghost, "full_name", "x"), "origin_counter": 9, "main_seq": 99})
     res = apply_pull_page(env.factory, state, bad)
-    assert (res.kind, res.reason) == (REFUSED, "record_not_found")
+    assert (res.kind, res.reason) == (REFUSED, "new_record_incomplete")   # one field is not enough to create a record
     assert _local(env) == before and state.last_main_seq < body["last_main_seq"]
 
 
@@ -411,3 +411,91 @@ def test_p2_an_empty_epoch_and_no_epoch_are_the_same_and_any_other_difference_bl
     res = apply_pull_page(_FakeDB, state, _page(3, False, epoch=sent)[1])
     assert res.kind == kind
     assert state.last_main_seq == (3 if kind == APPLIED else 0)
+
+
+# ---- Mo, 30 Nov 2026 (Q-A option 1): a record the device does not have is created from main's rows ---------------------
+
+def _new_emp_rows(env, uid, *, code="MY-9001", start=1000, skip=()):
+    fields = [("code", code), ("full_name", "New Person"), ("department_uid", env.dept_uid),
+              ("hire_date", __import__("datetime").date(2026, 5, 1)), ("nationality", "egyptian"), ("status", "active")]
+    rows = []
+    for n, (field, value) in enumerate(f for f in fields if f[0] not in skip):
+        rows.append({"entity": "employees", "uid": uid, "field": field, "op": "set",
+                     "value": _encode("employees", uid, field, value), "origin_counter": n + 1, "main_seq": start + n})
+    return rows
+
+
+def _new_page(env, rows, *, has_more=False, last=None):
+    state = st(env.asst, last_main_seq=_base(env))
+    state.role = "assistant_manager"
+    body = {"protocol_version": 1, "main_epoch": state.main_epoch, "rows": rows,
+            "last_main_seq": last if last is not None else rows[-1]["main_seq"], "has_more": has_more}
+    return state, body
+
+
+def _new(env, uid):
+    with env.factory() as db:
+        return db.scalar(select(Employee).where(Employee.sync_uid == uid))
+
+
+def test_a_new_employee_is_created_from_main_rows_with_placeholders_for_hidden_columns(wired):
+    import uuid
+    env = wired
+    uid = str(uuid.uuid4())
+    state, body = _new_page(env, _new_emp_rows(env, uid))
+    body["protocol_version"] = __import__("app.sync_device_client", fromlist=["PROTOCOL_VERSION"]).PROTOCOL_VERSION
+    logged = _log_count(env)
+    res = apply_pull_page(env.factory, state, body)
+    assert res.kind == APPLIED, res
+    emp = _new(env, uid)
+    assert (emp.code, emp.full_name, emp.position, emp.basic_salary, emp.daily_hours) == ("MY-9001", "New Person", "-", 0, 8)
+    assert state.last_main_seq == body["last_main_seq"] and _log_count(env) == logged   # not journaled back
+
+
+def test_a_new_employee_split_over_pages_waits_for_the_next_page(wired):
+    import uuid
+    env = wired
+    uid = str(uuid.uuid4())
+    rows = _new_emp_rows(env, uid)
+    state, body = _new_page(env, rows[:3], has_more=True)       # code, name, department: hire date is on the next page
+    body["protocol_version"] = __import__("app.sync_device_client", fromlist=["PROTOCOL_VERSION"]).PROTOCOL_VERSION
+    res = apply_pull_page(env.factory, state, body)
+    # nothing half-built is stored; the checkpoint stops just before this record's first row so the next fetch repeats it
+    assert res.kind == APPLIED and _new(env, uid) is None and state.last_main_seq == rows[0]["main_seq"] - 1
+    body2 = dict(body, rows=rows, has_more=False, last_main_seq=rows[-1]["main_seq"])
+    assert apply_pull_page(env.factory, state, body2).kind == APPLIED and _new(env, uid) is not None
+    assert state.last_main_seq == rows[-1]["main_seq"]
+
+
+def test_a_record_larger_than_the_page_refuses_instead_of_looping(wired):
+    import uuid
+    env = wired
+    uid = str(uuid.uuid4())
+    rows = _new_emp_rows(env, uid, start=_base(env) + 1)
+    state, body = _new_page(env, rows[:3], has_more=True)
+    body["protocol_version"] = __import__("app.sync_device_client", fromlist=["PROTOCOL_VERSION"]).PROTOCOL_VERSION
+    res = apply_pull_page(env.factory, state, body)
+    assert (res.kind, res.reason) == (REFUSED, "record_split_across_pages") and _new(env, uid) is None
+
+
+def test_a_split_record_after_other_work_moves_the_checkpoint_to_just_before_it(wired):
+    import uuid
+    env = wired
+    state, body, before = _main_edits(env)
+    uid = str(uuid.uuid4())
+    partial = _new_emp_rows(env, uid, start=body["last_main_seq"] + 1)[:2]
+    body["rows"] = body["rows"] + partial
+    body["has_more"], body["last_main_seq"] = True, partial[-1]["main_seq"]
+    res = apply_pull_page(env.factory, state, body)
+    assert res.kind == APPLIED and _local(env) == ("Zed", "Kenyan") and _new(env, uid) is None
+    assert state.last_main_seq == partial[0]["main_seq"] - 1
+
+
+def test_a_new_record_that_never_gets_its_required_fields_refuses_the_page(wired):
+    import uuid
+    env = wired
+    uid = str(uuid.uuid4())
+    state, body = _new_page(env, _new_emp_rows(env, uid, skip=("hire_date",)))
+    body["protocol_version"] = __import__("app.sync_device_client", fromlist=["PROTOCOL_VERSION"]).PROTOCOL_VERSION
+    res = apply_pull_page(env.factory, state, body)
+    assert (res.kind, res.reason) == (REFUSED, "new_record_incomplete") and _new(env, uid) is None
