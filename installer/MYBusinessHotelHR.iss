@@ -4,7 +4,7 @@
 #define AppName "M.Y. Business Hotel HR"
 #define AppVersion "2.2.0"
 #define AppPublisher "M.Y. Business Hotel"
-#define SourceRoot AddBackslash(ExtractFileDir(__FILE__)) + ".."
+#define SourceRoot ".."
 
 [Setup]
 AppId={{A6D9A82B-3D1F-4C90-9E6C-2C9B6D5A22F2}
@@ -49,6 +49,10 @@ Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powersh
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows\setup.ps1"""; Description: "Configure Python, PostgreSQL, the local database, and the first administrator"; Flags: waituntilterminated
+
+[UninstallRun]
+; Stop the running program first so uninstall is not blocked by files in use. stop.ps1 changes no data.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\windows\stop.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "StopMYBusinessHotelHR"
 
 ; Intentionally no UninstallDelete entries: runtime .env, .venv, var data and reports
 ; must not be recursively removed by an application uninstall or upgrade.

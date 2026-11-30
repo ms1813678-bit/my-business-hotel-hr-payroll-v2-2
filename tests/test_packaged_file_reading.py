@@ -55,6 +55,16 @@ def test_installer_never_deletes_user_data_on_uninstall():
     assert "UninstallDelete" not in re.sub(r"^;.*$", "", ISS, flags=re.M)
 
 
+def test_uninstall_stops_the_running_program_first_and_deletes_nothing():
+    body = re.sub(r"^;.*$", "", ISS, flags=re.M)
+    m = re.search(r"\[UninstallRun\]\s*\n(Filename:.*)", body)
+    assert m, "uninstall must run stop.ps1 before files are removed"
+    line = m.group(1)
+    assert r"scripts\windows\stop.ps1" in line and "runhidden" in line and "waituntilterminated" in line
+    assert 'RunOnceId: "' in line
+    assert "UninstallDelete" not in body
+
+
 def test_reader_modules_import_in_the_environment():
     import openpyxl, xlrd  # noqa: F401
 
