@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 from io import BytesIO
 
-from app.localized_names import item_department, item_position
+from app.localized_names import item_department, item_employee_name, item_position
 from app.report_builder import _L, _NumberedCanvas, _fmt_number
 
 
@@ -88,7 +88,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     ]
 
     info_rows = [
-        [L("كود الموظف"), item.employee_code_snapshot, L("الموظف"), item.employee_name_snapshot],
+        [L("كود الموظف"), item.employee_code_snapshot, L("الموظف"), item_employee_name(item, language)],
         [L("القسم"), item_department(item, language), L("المسمى الوظيفي"), item_position(item, language)],
     ]
     info_table = LongTable(

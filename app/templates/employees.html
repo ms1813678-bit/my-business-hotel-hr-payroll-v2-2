@@ -60,7 +60,7 @@
           </div>
           <div class="employee-title">
             <div class="employee-title-row">
-              <strong>{{ e.full_name }}</strong>
+              <strong>{{ name_label(e, request.state.language) }}</strong>
               <span class="badge {% if e.status == 'active' %}badge-success{% else %}badge-muted{% endif %}">
                 {{ e.status|status_label }}
               </span>
@@ -139,6 +139,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="form-grid">
               <label>الاسم بالكامل<input name="full_name" required maxlength="200" value="{{ e.full_name }}"></label>
+              <label>الاسم بالحروف اللاتينية<input name="full_name_latin" maxlength="200" dir="ltr" value="{{ e.full_name_latin or '' }}" data-no-translate></label>
               <label>الجنسية<select name="nationality"><option value="egyptian" {% if (e.nationality or 'egyptian') == 'egyptian' %}selected{% endif %}>مصري</option><option value="foreign" {% if e.nationality == 'foreign' %}selected{% endif %}>أجنبي</option></select></label>
               <label>الرقم القومي<input name="national_id" maxlength="20" value="{{ e.national_id or '' }}"></label>
               <label>رقم الباسبور (للأجانب)<input name="passport_number" maxlength="20" value="{{ e.passport_number or '' }}"></label>
@@ -336,6 +337,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-grid">
       <label>الاسم بالكامل<input name="full_name" required maxlength="200"></label>
+      <label>الاسم بالحروف اللاتينية<input name="full_name_latin" required maxlength="200" dir="ltr" data-no-translate></label>
       <label>الجنسية<select name="nationality"><option value="egyptian" selected>مصري</option><option value="foreign">أجنبي</option></select></label>
       <label>الرقم القومي<input name="national_id" maxlength="20"></label>
       <label>رقم الباسبور (للأجانب)<input name="passport_number" maxlength="20"></label>

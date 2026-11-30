@@ -100,3 +100,26 @@ def test_localized_names_fallback_and_pdfs(factory):
         assert item_department(item, "en") == "Reception" and item_position(item, "zh") == item.position_snapshot
         for lang in ("ar", "en", "zh"):
             assert build_payslip_pdf(run, item, (0, item.net_pay, "unpaid"), datetime.now(timezone.utc), language=lang).startswith(b"%PDF")
+
+
+def test_latin_name_used_on_en_zh_pdfs_with_arabic_fallback(factory):
+    from app.localized_names import employee_name, item_employee_name
+    from app.models import Employee
+    with factory() as db:
+        emp = db.scalar(select(Employee)); run, item = objs(db)
+        assert employee_name(emp, "en") == emp.full_name  # legacy row without a Latin name
+        emp.full_name_latin = "Test Employee"
+        item.employee_name_latin_snapshot = "Test Employee"
+        assert employee_name(emp, "en") == employee_name(emp, "zh") == "Test Employee"
+        assert employee_name(emp, "ar") == emp.full_name
+        assert item_employee_name(item, "zh") == "Test Employee" and item_employee_name(item, "ar") == item.employee_name_snapshot
+
+
+def test_new_employee_requires_latin_name(client):
+    import re
+    login(client)
+    from tests.test_payslip import csrf
+    tok = csrf(client.get("/employees"))
+    r = client.post("/employees", data={"csrf_token": tok, "full_name": "اسم", "position": "x", "position_en": "x", "position_zh": "x",
+                    "department_id": "1", "hire_date": "2026-01-01", "basic_salary": "1", "daily_hours": "8"}, follow_redirects=False)
+    assert r.status_code == 400

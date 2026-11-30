@@ -6656,6 +6656,8 @@ _REGISTER_FLOW = {
     "تسجيل الاستلام وطباعة": ("Record receipt and print", "记录领取并打印"),
     "طباعة بدون تسجيل": ("Print without recording", "不记录直接打印"),
     "قسيمة المرتب": ("Payslip", "工资单"),
+    "الاسم بالحروف اللاتينية": ("Name in Latin letters", "姓名（拉丁字母）"),
+    "أدخل الاسم بالعربية وبالحروف اللاتينية قبل الحفظ.": ("Enter the name in Arabic and in Latin letters before saving.", "保存前请输入阿拉伯语姓名和拉丁字母姓名。"),
     "أدخل الاسم بالعربية والإنجليزية والصينية قبل الحفظ.": ("Enter the name in Arabic, English and Chinese before saving.", "保存前请输入阿拉伯语、英语和中文名称。"),
     "المسمى الوظيفي بالإنجليزية": ("Job title (English)", "职位（英文）"),
     "المسمى الوظيفي بالصينية": ("Job title (Chinese)", "职位（中文）"),

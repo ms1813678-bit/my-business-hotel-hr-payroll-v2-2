@@ -225,7 +225,7 @@ def test_employee_creation_requires_auth_and_valid_csrf(client):
 
     data = {
         "csrf_token": token,
-        "full_name": "Synthetic Test Employee",
+        "full_name": "Synthetic Test Employee", "full_name_latin": "Synthetic Test Employee Latin",
         "national_id": "",
         "phone": "",
         "department_id": str(client.test_department_id),
@@ -259,7 +259,7 @@ def test_employee_nationality_and_passport_rules(client):
 
     base = {
         "csrf_token": token,
-        "full_name": "Synthetic Foreign Employee",
+        "full_name": "Synthetic Foreign Employee", "full_name_latin": "Synthetic Foreign Employee Latin",
         "national_id": "",
         "phone": "",
         "department_id": str(client.test_department_id),
@@ -319,7 +319,7 @@ def test_attendance_review_page_is_paginated(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Attendance Pagination Employee",
+            "full_name": "Attendance Pagination Employee", "full_name_latin": "Attendance Pagination Employee Latin",
             "department_id": str(client.test_department_id),
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -364,7 +364,7 @@ def test_manual_attendance_is_prefilled_and_visible_in_review(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Manual Attendance Review Employee",
+            "full_name": "Manual Attendance Review Employee", "full_name_latin": "Manual Attendance Review Employee Latin",
             "department_id": str(client.test_department_id),
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -550,7 +550,7 @@ def test_employee_archive_and_rehire_preserve_service_history(client):
     token = csrf_from(page)
     employee_data = {
         "csrf_token": token,
-        "full_name": "Service History Test",
+        "full_name": "Service History Test", "full_name_latin": "Service History Test Latin",
         "national_id": "",
         "phone": "",
         "department_id": str(client.test_department_id),
@@ -623,7 +623,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
     token = csrf_from(client.get("/employees"))
     create_data = {
         "csrf_token": token,
-        "full_name": "Profile Edit Test",
+        "full_name": "Profile Edit Test", "full_name_latin": "Profile Edit Test Latin",
         "national_id": "29001011501101",
         "phone": "01000000000",
         "address": "Old address",
@@ -644,7 +644,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
 
     edit_data = {
         "csrf_token": token,
-        "full_name": "Profile Edit Test Updated",
+        "full_name": "Profile Edit Test Updated", "full_name_latin": "Profile Edit Test Updated Latin",
         "national_id": "29001011501101",
         "phone": "01111111111",
         "address": "New address",
@@ -683,7 +683,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
         assert employee.basic_salary == Decimal("1250.50")
         assert employee.daily_hours == Decimal("7.50")
         assert {change.field_name for change in changes} == {
-            "full_name", "phone", "address", "position", "position_en", "position_zh", "basic_salary", "daily_hours"
+            "full_name", "full_name_latin", "phone", "address", "position", "position_en", "position_zh", "basic_salary", "daily_hours"
         }
         assert all(change.effective_date == EDIT_DATE for change in changes)
         assert all(change.reason == "Approved employee data correction" for change in changes)
@@ -717,7 +717,7 @@ def test_employee_profile_edit_rejects_future_effective_date(client):
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Future Effective Test Updated",
+            "full_name": "Future Effective Test Updated", "full_name_latin": "Future Effective Test Updated Latin",
             "national_id": "",
             "phone": "",
             "address": "",
@@ -761,7 +761,7 @@ def test_employee_edit_rejects_branch_from_another_department(client):
     token = csrf_from(client.get("/employees"))
     create_data = {
         "csrf_token": token,
-        "full_name": "Branch Validation Test",
+        "full_name": "Branch Validation Test", "full_name_latin": "Branch Validation Test Latin",
         "department_id": str(client.test_department_id),
         "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
         "hire_date": date.today().isoformat(),
@@ -777,7 +777,7 @@ def test_employee_edit_rejects_branch_from_another_department(client):
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Branch Validation Test",
+            "full_name": "Branch Validation Test", "full_name_latin": "Branch Validation Test Latin",
             "department_id": str(client.test_department_id),
             "branch_id": str(wrong_branch_id),
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
@@ -824,7 +824,7 @@ def test_department_branch_management_and_employee_transfer_history(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Transfer History Test",
+            "full_name": "Transfer History Test", "full_name_latin": "Transfer History Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -887,7 +887,7 @@ def test_branch_cannot_be_deactivated_while_active_employee_is_assigned(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Occupied Branch Employee",
+            "full_name": "Occupied Branch Employee", "full_name_latin": "Occupied Branch Employee Latin",
             "department_id": client.test_department_id,
             "branch_id": branch_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
@@ -919,7 +919,7 @@ def test_employee_creation_audits_record_and_rejects_duplicate_identifiers(clien
     token = csrf_from(client.get("/employees"))
     data = {
         "csrf_token": token,
-        "full_name": "Unique Employee",
+        "full_name": "Unique Employee", "full_name_latin": "Unique Employee Latin",
         "national_id": "29001011502001",
         "phone": "01000000001",
         "address": "Hotel address",
@@ -964,7 +964,7 @@ def test_employee_probation_dates_are_optional_validated_and_audited(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Probation Dates Test",
+            "full_name": "Probation Dates Test", "full_name_latin": "Probation Dates Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -986,7 +986,7 @@ def test_employee_probation_dates_are_optional_validated_and_audited(client):
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Probation Dates Test",
+            "full_name": "Probation Dates Test", "full_name_latin": "Probation Dates Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "basic_salary": "1000.00",
@@ -1004,7 +1004,7 @@ def test_employee_probation_dates_are_optional_validated_and_audited(client):
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Probation Dates Test",
+            "full_name": "Probation Dates Test", "full_name_latin": "Probation Dates Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "basic_salary": "1000.00",
@@ -1039,7 +1039,7 @@ def test_employee_data_change_request_can_be_reviewed_and_applied(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Change Request Employee",
+            "full_name": "Change Request Employee", "full_name_latin": "Change Request Employee Latin",
             "department_id": client.test_department_id,
             "position": "Receptionist", "position_en": "Receptionist EN", "position_zh": "Receptionist ZH",
             "hire_date": "2025-01-01",
@@ -1129,7 +1129,7 @@ def test_employee_photo_upload_is_validated_and_served_only_to_admin(client, mon
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Photo Employee",
+            "full_name": "Photo Employee", "full_name_latin": "Photo Employee Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -1155,7 +1155,7 @@ def test_employee_photo_upload_is_validated_and_served_only_to_admin(client, mon
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Invalid Photo Employee",
+            "full_name": "Invalid Photo Employee", "full_name_latin": "Invalid Photo Employee Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -1186,7 +1186,7 @@ def test_employee_photo_exif_orientation_is_applied(client, monkeypatch, tmp_pat
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "EXIF Employee",
+            "full_name": "EXIF Employee", "full_name_latin": "EXIF Employee Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -1208,7 +1208,7 @@ def test_employee_photo_exif_orientation_is_applied(client, monkeypatch, tmp_pat
 def _employee_form(token, **overrides):
     data = {
         "csrf_token": token,
-        "full_name": "ID Test Employee",
+        "full_name": "ID Test Employee", "full_name_latin": "ID Test Employee Latin",
         "national_id": "",
         "nationality": "egyptian",
         "passport_number": "",

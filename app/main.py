@@ -437,6 +437,8 @@ templates.env.filters["method_label"] = method_label
 templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 templates.env.globals["print_logo_url"] = print_logo_url
 from app.localized_names import department_name as _dept_label, employee_position as _pos_label
+from app.localized_names import employee_name as _name_label
+templates.env.globals["name_label"] = _name_label
 templates.env.globals["dept_label"] = _dept_label
 templates.env.globals["pos_label"] = _pos_label
 from app.help_texts import field_hint as _field_hint, page_intro as _page_intro
@@ -524,6 +526,7 @@ templates.env.globals["get_csrf_token"] = get_csrf_token
 from app.i18n import translate_html, translate_text as _translate_text
 
 SUPPORTED_LANGUAGES = {"ar", "en", "zh"}
+NAMES_LATIN_REQUIRED = "أدخل الاسم بالعربية وبالحروف اللاتينية قبل الحفظ."
 NAMES_3_LANG_REQUIRED = "أدخل الاسم بالعربية والإنجليزية والصينية قبل الحفظ."
 
 @app.middleware("http")
@@ -5127,6 +5130,7 @@ _DUPLICATE_FIELD_AR = {"national_id": "الرقم القومي", "fingerprint_id
 def create_employee(
     request: Request,
     full_name: str = Form(...),
+    full_name_latin: str = Form(""),
     national_id: str = Form(""),
     nationality: str = Form("egyptian"),
     passport_number: str = Form(""),
@@ -5152,6 +5156,8 @@ def create_employee(
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
     full_name = full_name.strip()
     position = position.strip()
+    if not full_name or not full_name_latin.strip():
+        raise HTTPException(status_code=400, detail=NAMES_LATIN_REQUIRED)
     if not position or not position_en.strip() or not position_zh.strip():
         raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
     national_id = national_id.strip() or None
@@ -5182,7 +5188,7 @@ def create_employee(
                 raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR[field_name]} مستخدمة لموظف آخر.")
         photo_path = _store_employee_photo(photo)
         employee = Employee(
-            code=allocate_employee_code(db), full_name=full_name,
+            code=allocate_employee_code(db), full_name=full_name, full_name_latin=full_name_latin.strip(),
             national_id=national_id, nationality=nationality, passport_number=passport_number,
             phone=phone.strip() or None,
             address=address.strip() or None, department_id=department_id,
@@ -5207,6 +5213,7 @@ def create_employee(
 def edit_employee(
     employee_id: int,
     full_name: str = Form(...),
+    full_name_latin: str = Form(""),
     national_id: str = Form(""),
     nationality: str = Form("egyptian"),
     passport_number: str = Form(""),
@@ -5255,6 +5262,8 @@ def edit_employee(
             if branch is None or not branch.active or branch.department_id != department_id:
                 raise HTTPException(status_code=400, detail="الفرع المحدد غير تابع للقسم المختار أو غير متاح.")
 
+        if full_name != employee.full_name and not full_name_latin.strip():
+            raise HTTPException(status_code=400, detail=NAMES_LATIN_REQUIRED)
         if (position != employee.position or position_en.strip() or position_zh.strip()) and (not position_en.strip() or not position_zh.strip()):
             raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
         nationality = nationality.strip() or "egyptian"
@@ -5277,6 +5286,7 @@ def edit_employee(
             raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
         normalized = {
             "full_name": full_name,
+            "full_name_latin": full_name_latin.strip() or None,
             "national_id": normalized_national_id,
             "nationality": nationality,
             "passport_number": passport_number,

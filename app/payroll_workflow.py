@@ -543,6 +543,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
             employee_id=employee_id,
             employee_code_snapshot=employee.code,
             employee_name_snapshot=employee_snapshot["full_name"],
+            employee_name_latin_snapshot=(employee.full_name_latin if employee.full_name == employee_snapshot["full_name"] else None),
             department_name_snapshot=(
                 db.get(Department, employee_snapshot["department_id"]).name
                 if employee_snapshot["department_id"] is not None

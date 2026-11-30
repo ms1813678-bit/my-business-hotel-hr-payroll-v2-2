@@ -15,7 +15,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models import AttendanceDailyRecord, Branch, Employee, LeaveType, PayrollItem, PayrollRun
-from app.localized_names import department_name, employee_position
+from app.localized_names import department_name, employee_name, employee_position
 from app.report_builder import _L
 
 CREAM = "#FAF8F4"
@@ -124,6 +124,7 @@ _LOG_FIELDS = {
     "hire_date": ("تاريخ التعيين", "Hire date", "入职日期"),
     "daily_hours": ("ساعات العمل اليومية", "Daily work hours", "每日工作小时"),
     "fingerprint_id": ("رقم البصمة", "Fingerprint no.", "指纹编号"),
+    "full_name_latin": ("الاسم (لاتيني)", "Name (Latin)", "姓名（拉丁字母）"),
     "position_en": ("المسمى الوظيفي (إنجليزي)", "Job title (English)", "职位（英文）"),
     "position_zh": ("المسمى الوظيفي (صيني)", "Job title (Chinese)", "职位（中文）"),
     "nationality": ("الجنسية", "Nationality", "国籍"),
@@ -280,7 +281,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     status = T("active") if employee.status == "active" else T("inactive")
     years = "—" if figures["service_years"] is None else figures["service_years"]
     info_rows = [
-        [(T("name"), employee.full_name)],
+        [(T("name"), employee_name(employee, language))],
         [(T("code"), employee.code), (T("status"), status)],
         [(T("department"), department_name(employee.department, language)), (T("position"), employee_position(employee, language))],
         [(T("hire"), employee.hire_date.strftime("%d/%m/%Y") if employee.hire_date else "—"), (T("years"), years)],

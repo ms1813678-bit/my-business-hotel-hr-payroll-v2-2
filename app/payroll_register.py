@@ -12,7 +12,7 @@ from io import BytesIO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.localized_names import item_department
+from app.localized_names import item_department, item_employee_name
 from app.models import PayrollItem, PayrollRun
 from app.report_builder import _AR_MONTHS, _L, _NumberedCanvas
 
@@ -217,7 +217,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         d_total = sum(_dec(g(item)) for g in ded_getters.values())
         row = [
             Paragraph(str(number), num_style),
-            Paragraph(cell_(f"{item.employee_name_snapshot}\n{item.employee_code_snapshot} · {item_department(item, language)}"), name_style),
+            Paragraph(cell_(f"{item_employee_name(item, language)}\n{item.employee_code_snapshot} · {item_department(item, language)}"), name_style),
         ]
         row += [num(g(item)) for g in earn_getters.values()] + [num(e_total)]
         row += [num(g(item)) for g in ded_getters.values()] + [num(d_total)]
