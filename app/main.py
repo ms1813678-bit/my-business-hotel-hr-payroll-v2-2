@@ -163,7 +163,8 @@ from app.security_roster_workflow import prepare_security_roster, confirm_securi
 from app.ai_assistant import ask_local_model, local_fallback_answer, local_model_status
 from app.ai_agent import is_command_request
 from app.ai_smart_scan import build_smart_scan
-from app.ai_hr_queries import is_structured_hr_query, answer_structured_hr_query
+from app.ai_hr_queries import is_structured_hr_query, answer_structured_hr_query, answer_for_intent
+from app import ai_intent_router
 from app.ai_gateway import review_command, verify_review_receipt, prepare_command, approve_command, reject_command, recent_memory, record_exchange
 
 SECURITY_ROSTER_MAX_BYTES = 5 * 1024 * 1024
@@ -1039,6 +1040,7 @@ def ai_page(request: Request, admin: AdminAccount = Depends(require_system_admin
 def ai_ask(
     request: Request,
     question: str = Form(...),
+    intent: str = Form(""),
     admin: AdminAccount = Depends(require_system_admin),
 ):
     question = question.strip()
@@ -1047,6 +1049,7 @@ def ai_ask(
 
     pending = None
     answer = None
+    suggestions: list[dict] = []
     answer_language = request.state.language
     # Fetch the thread before the gateway persists this turn, so the template
     # does not render the current exchange twice (once from memory, once as
@@ -1085,18 +1088,34 @@ def ai_ask(
                     )) or 0,
                 }
             }
-        if is_structured_hr_query(question):
+        decision = ai_intent_router.Decision("none")
+        chosen = intent.strip()
+        if chosen and chosen not in ai_intent_router.READ_INTENTS:
+            chosen = ""  # forged or unknown value: ignore it
+        if not chosen and not is_structured_hr_query(question):
+            decision = ai_intent_router.decide(question)
+        if chosen or is_structured_hr_query(question) or decision.kind == "run":
             try:
-                answer = answer_structured_hr_query(question, language=request.state.language)
+                if chosen:
+                    answer = answer_for_intent(chosen, question, language=request.state.language)
+                elif decision.kind == "run":
+                    answer = (ai_intent_router.understood_as(decision.intent, request.state.language) + "\n"
+                              + answer_for_intent(decision.intent, question, language=request.state.language))
+                else:
+                    answer = answer_structured_hr_query(question, language=request.state.language)
             except (RuntimeError, ValueError, SQLAlchemyError) as exc:
                 answer = _ai_failure(exc, "hr_query", request.state.language)
+        elif decision.kind == "suggest":
+            answer = ai_intent_router.suggest_title(request.state.language)
+            suggestions = [{"intent": k, "label": ai_intent_router.label(k, request.state.language)}
+                           for k, _ in decision.candidates]
         else:
             try:
                 answer = ask_local_model(question, context, language=request.state.language)
             except RuntimeError:
                 answer = local_fallback_answer(question, context, language=request.state.language)
 
-    if answer is not None and pending is None:
+    if answer is not None and pending is None and not suggestions:
         record_exchange(admin.username, question, answer, language=answer_language)
     return templates.TemplateResponse(
         request=request,
@@ -1108,6 +1127,7 @@ def ai_ask(
             "scan": build_smart_scan(request.state.language),
             "question": question,
             "answer": answer,
+            "suggestions": suggestions,
             "answer_language": answer_language,
             "pending": pending,
             "memory": history,

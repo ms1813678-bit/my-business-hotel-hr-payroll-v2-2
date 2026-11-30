@@ -1169,6 +1169,29 @@ def explicit_unsupported_answer(question: str, language: str = "ar") -> str | No
     return None
 
 
+def _attendance_answer(question: str, language: str) -> str:
+    """Attendance analysis for the day/month the question names (shared by the keyword and router paths)."""
+    q = question or ""
+    normalized = " ".join(q.casefold().split())
+    is_month = "شهر" in normalized or "month" in normalized or "月份" in normalized
+    asks_today = any(term in normalized for term in ("النهارده", "النهاردة", "اليوم", "today", "今天", "今日"))
+    asks_yesterday = any(term in normalized for term in ("امبارح", "أمس", "امس", "yesterday", "昨天"))
+    asks_tomorrow = any(term in normalized for term in ("بكرة", "بكره", "غدا", "غدًا", "tomorrow", "明天"))
+    if asks_today and not is_month:
+        report = build_attendance_analysis(work_date=today_cairo(), month_start=None, question=q)
+    elif asks_yesterday and not is_month:
+        report = build_attendance_analysis(
+            work_date=today_cairo() - timedelta(days=1), month_start=None, question=q)
+    elif asks_tomorrow and not is_month:
+        report = build_attendance_analysis(
+            work_date=today_cairo() + timedelta(days=1), month_start=None, question=q)
+    elif _DATE_RE.search(q) and "شهر" not in q:
+        report = build_attendance_analysis(work_date=_parse_date(q), month_start=None, question=q)
+    else:
+        report = build_attendance_analysis(work_date=None, month_start=_parse_month(q), question=q)
+    return format_attendance_analysis(report, language)
+
+
 def answer_structured_hr_query(question: str, language: str = "ar") -> str:
     """Dispatch a natural-language HR question to the matching read-only report."""
     if _is_weekly_summary(question):
@@ -1200,25 +1223,7 @@ def answer_structured_hr_query(question: str, language: str = "ar") -> str:
     if is_payroll_query_request(question):
         return format_payroll_report(build_payroll_report(question), language)
     if is_attendance_analysis_request(question):
-        q = question or ""
-        normalized = " ".join(q.casefold().split())
-        is_month = "شهر" in normalized or "month" in normalized or "月份" in normalized
-        asks_today = any(term in normalized for term in ("النهارده", "النهاردة", "اليوم", "today", "今天", "今日"))
-        asks_yesterday = any(term in normalized for term in ("امبارح", "أمس", "امس", "yesterday", "昨天"))
-        asks_tomorrow = any(term in normalized for term in ("بكرة", "بكره", "غدا", "غدًا", "tomorrow", "明天"))
-        if asks_today and not is_month:
-            report = build_attendance_analysis(work_date=today_cairo(), month_start=None, question=q)
-        elif asks_yesterday and not is_month:
-            report = build_attendance_analysis(
-                work_date=today_cairo() - timedelta(days=1), month_start=None, question=q)
-        elif asks_tomorrow and not is_month:
-            report = build_attendance_analysis(
-                work_date=today_cairo() + timedelta(days=1), month_start=None, question=q)
-        elif _DATE_RE.search(q) and "شهر" not in q:
-            report = build_attendance_analysis(work_date=_parse_date(q), month_start=None, question=q)
-        else:
-            report = build_attendance_analysis(work_date=None, month_start=_parse_month(q), question=q)
-        return format_attendance_analysis(report, language)
+        return _attendance_answer(question, language)
     if is_leave_balance_request(question):
         return format_leave_balance(build_leave_balance_report(question), language)
     if is_advance_query_request(question):
@@ -1229,3 +1234,36 @@ def answer_structured_hr_query(question: str, language: str = "ar") -> str:
         "لم أتعرّف على نوع الاستعلام. جرّب: تحليل حضور، رصيد إجازة، سلف، أو جزاءات.",
         "I could not recognize the query type. Try: attendance analysis, leave balance, advances, or sanctions.",
         "无法识别查询类型。请尝试：考勤分析、请假余额、预支或奖惩。")
+
+
+def answer_for_intent(intent: str, question: str, language: str = "ar") -> str:
+    """Run ONE named read-only report for a question (used by the intent router and its buttons).
+
+    Only the nine read intents are accepted; anything else raises ValueError. Nothing here writes.
+    """
+    from app.ai_intent_router import READ_INTENTS
+
+    if intent not in READ_INTENTS:
+        raise ValueError("unsupported intent")
+    if intent == "weekly":
+        from app.weekly_summary import build_weekly_summary, format_weekly_summary
+
+        return format_weekly_summary(build_weekly_summary(), language)
+    if intent == "count":
+        return format_employee_count_report(build_employee_count_report(question), language)
+    if intent == "employee":
+        return format_employee_report(build_employee_report(question), language)
+    if intent == "prepay":
+        from app.pre_payroll_review import build_pre_payroll_review, format_pre_payroll_review
+
+        month = _parse_month(question) or today_cairo().replace(day=1)
+        return format_pre_payroll_review(build_pre_payroll_review(month), language)
+    if intent == "payroll":
+        return format_payroll_report(build_payroll_report(question), language)
+    if intent == "attendance":
+        return _attendance_answer(question, language)
+    if intent == "leave":
+        return format_leave_balance(build_leave_balance_report(question), language)
+    if intent == "advance":
+        return format_advance_report(build_advance_report(question), language)
+    return format_staff_actions(build_staff_actions_report(question), language)
