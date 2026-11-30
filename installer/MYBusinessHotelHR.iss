@@ -4,6 +4,8 @@
 #define AppName "M.Y. Business Hotel HR"
 #define AppVersion "2.2.0"
 #define AppPublisher "M.Y. Business Hotel"
+; Relative to this .iss file (the compiler resolves Source paths from the script folder). Do not build this from __FILE__:
+; on a Windows runner ISCC gave "\.." (compile failed: No files found matching \..\app\*).
 #define SourceRoot ".."
 
 [Setup]

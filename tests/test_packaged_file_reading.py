@@ -65,6 +65,20 @@ def test_uninstall_stops_the_running_program_first_and_deletes_nothing():
     assert "UninstallDelete" not in body
 
 
+def test_installer_source_root_is_relative_to_the_script_and_every_source_exists():
+    import glob
+    body = re.sub(r"^;.*$", "", ISS, flags=re.M)
+    assert "__FILE__" not in body, "__FILE__ resolved to a bare backslash on the Windows runner"
+    assert re.search(r'^#define SourceRoot "\.\."\s*$', body, re.M)
+    script_dir = ROOT / "installer"
+    sources = re.findall(r'^Source: "\{#SourceRoot\}\\([^"]+)"', body, re.M)
+    assert len(sources) >= 10
+    for src in sources:
+        pattern = str(script_dir / ".." / src.replace("\\", "/"))
+        assert glob.glob(pattern), f"ISCC would find no files for {src}"
+    assert "OutputDir=..\\dist" in body
+
+
 def test_reader_modules_import_in_the_environment():
     import openpyxl, xlrd  # noqa: F401
 

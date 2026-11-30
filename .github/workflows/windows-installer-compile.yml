@@ -28,8 +28,11 @@ jobs:
           name: MYBusinessHotelHR-Setup
           path: dist/*.exe
           if-no-files-found: error
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - name: Run packaged-file test (temp branch only)
         shell: pwsh
         run: |
-          python -m pip install pytest openpyxl xlrd
+          python -m pip install -e ".[dev]"
           python -m pytest tests/test_packaged_file_reading.py -q -p no:cacheprovider
