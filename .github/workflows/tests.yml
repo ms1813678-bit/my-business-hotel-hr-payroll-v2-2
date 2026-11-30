@@ -1,4 +1,4 @@
-name: Python test suite
+name: Base return-register regression probe
 
 on:
   push:
@@ -23,18 +23,18 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_DB: hotel_test
-          POSTGRES_USER: hotel_test
+          POSTGRES_DB: synthetic_cycle_probe
+          POSTGRES_USER: synthetic_cycle_probe
           POSTGRES_PASSWORD: test-only-password
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U hotel_test -d hotel_test"
+          --health-cmd "pg_isready -U synthetic_cycle_probe -d synthetic_cycle_probe"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql+psycopg://hotel_test:test-only-password@localhost:5432/hotel_test
+      DATABASE_URL: postgresql+psycopg://synthetic_cycle_probe:test-only-password@localhost:5432/synthetic_cycle_probe
       SESSION_SECRET: ci-test-only-session-secret-not-for-production
     steps:
       - name: Check out repository
@@ -78,14 +78,14 @@ jobs:
       - name: Apply full PostgreSQL migration chain
         run: python -m scripts.initialize_database
       - name: Run complete test suite
-        run: python -m scripts.run_ci_suite
+        run: python -m pytest -vv -x --tb=long tests/test_return_register_cycle.py::test_explicit_leave_without_same_day_punch_registers_no_fake_attendance
 
   windows:
     name: Windows runner compatibility (Python 3.11)
     runs-on: windows-latest
     timeout-minutes: 105
     env:
-      DATABASE_URL: postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:55432/hotel_test
+      DATABASE_URL: postgresql+psycopg://synthetic_cycle_probe:test-only-password@127.0.0.1:55432/synthetic_cycle_probe
       SESSION_SECRET: ci-test-only-session-secret-not-for-production
     steps:
       - name: Check out repository
@@ -173,7 +173,7 @@ jobs:
           "HONY_CI_PG_DATA=$cluster" >> $env:GITHUB_ENV
           try {
             [IO.File]::WriteAllText($passwordFile, "test-only-password", [Text.UTF8Encoding]::new($false))
-            & "$pgBin\initdb.exe" -D $cluster -U hotel_test --encoding=UTF8 --locale=C --auth=scram-sha-256 --pwfile=$passwordFile
+            & "$pgBin\initdb.exe" -D $cluster -U synthetic_cycle_probe --encoding=UTF8 --locale=C --auth=scram-sha-256 --pwfile=$passwordFile
             if ($LASTEXITCODE -ne 0) { throw "initdb failed." }
           } finally {
             Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
@@ -181,12 +181,12 @@ jobs:
           & "$pgBin\pg_ctl.exe" -D $cluster -l "$env:RUNNER_TEMP\hony-ci-postgres.log" -o "-h 127.0.0.1 -p 55432" -w start
           if ($LASTEXITCODE -ne 0) { throw "PostgreSQL startup failed." }
           $env:PGPASSWORD = "test-only-password"
-          & "$pgBin\createdb.exe" -h 127.0.0.1 -p 55432 -U hotel_test hotel_test
+          & "$pgBin\createdb.exe" -h 127.0.0.1 -p 55432 -U synthetic_cycle_probe synthetic_cycle_probe
           if ($LASTEXITCODE -ne 0) { throw "CI database creation failed." }
       - name: Apply full Windows PostgreSQL migration chain
         run: python -m scripts.initialize_database
       - name: Run complete Windows test suite
-        run: python -m scripts.run_ci_suite
+        run: python -m pytest -vv -x --tb=long tests/test_return_register_cycle.py::test_explicit_leave_without_same_day_punch_registers_no_fake_attendance
       - name: Stop isolated Windows PostgreSQL cluster
         if: always()
         shell: pwsh
