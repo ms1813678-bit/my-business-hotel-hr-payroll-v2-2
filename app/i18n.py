@@ -6067,11 +6067,11 @@ ZH.update({k: v for k, v in _SALARY_NOTICE_ZH.items() if k not in ZH})
 # Print-only blank job application form (ledger item 11).
 _BLANK_APPLICATION_EN = {
     'نموذج طلب توظيف (فاضل للطباعة)': 'Job application form (blank, for printing)',
-    'عربي': 'Arabic', 'English': 'English', '中文': '中文',
+    'عربي': 'Arabic', 'إنجليزي': 'English', 'صيني': 'Chinese',
 }
 _BLANK_APPLICATION_ZH = {
     'نموذج طلب توظيف (فاضل للطباعة)': '求职申请表(空白,供打印)',
-    'عربي': '阿拉伯文', 'English': '英文', '中文': '中文',
+    'عربي': '阿拉伯语', 'إنجليزي': '英语', 'صيني': '中文',
 }
 EN.update({k: v for k, v in _BLANK_APPLICATION_EN.items() if k not in EN})
 ZH.update({k: v for k, v in _BLANK_APPLICATION_ZH.items() if k not in ZH})

@@ -607,3 +607,22 @@ def test_one_cent_shortfall_with_an_open_unplanned_debt_blocks_then_a_plan_opens
     assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
     assert _plan(forms_client, csrf, debt_id).status_code == 303
     assert "حتى تحديد طريقة السداد" not in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
+
+
+@pytest.mark.parametrize("language,labels", [
+    ("ar", ["عربي", "إنجليزي", "صيني"]),
+    ("en", ["Arabic", "English", "Chinese"]),
+    ("zh", ["阿拉伯语", "英语", "中文"]),
+])
+def test_application_form_links_are_labelled_in_the_page_language(forms_client, language, labels):
+    client = forms_client
+    login(client)
+    client.cookies.set("my_hr_language", language)
+    text = client.get("/forms").text
+    for code, label in zip(("ar", "en", "zh"), labels):
+        assert re.search(rf'href="/applications/blank\.docx\?lang={code}"[^>]*>\s*{re.escape(label)}\s*</a>', text), (language, code)
+    visible = re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b.*?</\1>", "", text, flags=re.S))
+    if language == "en":
+        assert not ARABIC.search(visible) and not CHINESE.search(visible.replace("米亚酒店", ""))
+    if language == "ar":
+        assert not CHINESE.search(visible.replace("米亚酒店", ""))
