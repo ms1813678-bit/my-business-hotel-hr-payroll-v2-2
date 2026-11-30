@@ -39,7 +39,8 @@ TITLES = {
 
 
 def apply(db, dry_run: bool = False) -> dict:
-    from app.models import Department, Employee
+    from app.models import AuditLog, Department, Employee
+    ACTOR = "system:approved-translations"
     done = {"departments": 0, "employees": 0}
     unknown = {"departments": set(), "titles": set()}
     for d in db.scalars(select(Department)):
@@ -48,8 +49,12 @@ def apply(db, dry_run: bool = False) -> dict:
             unknown["departments"].add(d.name)
             continue
         if not d.name_en or not d.name_zh:
+            old = f"name_en={d.name_en or ''}; name_zh={d.name_zh or ''}"
             d.name_en = d.name_en or pair[0]
             d.name_zh = d.name_zh or pair[1]
+            db.add(AuditLog(actor=ACTOR, action="department_translation_backfill", entity_type="department", entity_id=str(d.id),
+                            old_value=old, new_value=f"name_en={d.name_en}; name_zh={d.name_zh}",
+                            reason="Approved translation list (Mo, 1 Dec 2026)"))
             done["departments"] += 1
     for e in db.scalars(select(Employee)):
         pair = TITLES.get((e.position or "").strip())
@@ -57,8 +62,12 @@ def apply(db, dry_run: bool = False) -> dict:
             unknown["titles"].add(e.position)
             continue
         if not e.position_en or not e.position_zh:
+            old = f"position_en={e.position_en or ''}; position_zh={e.position_zh or ''}"
             e.position_en = e.position_en or pair[0]
             e.position_zh = e.position_zh or pair[1]
+            db.add(AuditLog(actor=ACTOR, action="employee_title_translation_backfill", entity_type="employee", entity_id=str(e.id),
+                            old_value=old, new_value=f"position_en={e.position_en}; position_zh={e.position_zh}",
+                            reason="Approved translation list (Mo, 1 Dec 2026)"))
             done["employees"] += 1
     if dry_run:
         db.rollback()

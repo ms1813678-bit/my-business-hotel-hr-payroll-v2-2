@@ -156,6 +156,8 @@ def test_approved_translations_script_fills_only_empty_known(factory):
         db.refresh(dep); db.refresh(emp)
         assert (dep.name_en, dep.name_zh) == ("Reception", "前台")
         assert (emp.position_en, emp.position_zh) == ("Custom", "前台接待员")  # existing value kept
+        from app.models import AuditLog
+        assert {a.action for a in db.scalars(select(AuditLog))} >= {"department_translation_backfill", "employee_title_translation_backfill"}
         assert apply(db)["filled"] == {"departments": 0, "employees": 0}
 
 
