@@ -19,3 +19,12 @@ def test_router_routes_equal_the_golden_entries():
     golden = json.loads((ROOT / 'tests' / 'golden_route_guards.json').read_text())
     mine = {k for k in golden if '/leave/insurance-years' in k}
     assert mounted == mine and len(mine) == 4
+
+
+def test_real_app_registers_the_four_insurance_years_routes():
+    from app.main import app as real_app
+    golden = json.loads((ROOT / 'tests' / 'golden_route_guards.json').read_text())
+    mine = {k for k in golden if '/leave/insurance-years' in k}
+    mounted = {f'{m.upper()} {path}' for path, ops in real_app.openapi()['paths'].items() for m in ops
+               if '/leave/insurance-years' in path}
+    assert mounted == mine and len(mine) == 4
