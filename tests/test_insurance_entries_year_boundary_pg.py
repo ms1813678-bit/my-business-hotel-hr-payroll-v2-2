@@ -15,7 +15,7 @@ from tests.test_leave_year_transition import prepared, prior_year, history_conte
 @pytest.mark.parametrize('prior_year', [{'hire_date': date(2025, 1, 1), 'used_annual': 6}], indirect=True)
 def test_year_transition_after_a_correction_on_an_entry_backed_employee(prior_year):  # noqa: F811
     db, sources = prepared(prior_year)
-    employee = db.scalars(select(Employee)).first()
+    employee = db.get(Employee, sources['W']['employee_id'])
     months = sorted(db.scalars(select(LeaveMonthEarning.month_start).where(LeaveMonthEarning.employee_id == employee.id)).all())
     call = dict(source_selections=sources, reason='Synthetic transition checkpoint')
     before = review_year_transition(db, **call)

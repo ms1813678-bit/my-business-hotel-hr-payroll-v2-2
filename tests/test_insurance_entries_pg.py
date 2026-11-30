@@ -9,9 +9,12 @@ from sqlalchemy.exc import DBAPIError
 from app.db import SessionLocal
 from app.insurance_entry_service import InsuranceEntryRefused, effective_month_for, record_insurance_entry
 from app.models import AuditLog, Employee, EmployeeInsuranceEntry
-from insurance_pg_helpers import MAIN, SECONDARY, add_receipts, make_employee
+from insurance_pg_helpers import MAIN, SECONDARY, add_receipts, make_employee, insurance_leak_cleanup  # noqa: F401
 
 TODAY = date(2026, 11, 30)
+
+
+pytestmark = pytest.mark.usefixtures('insurance_leak_cleanup')
 
 
 def record(emp, years=Decimal(10), entered=date(2026, 11, 20), birth=date(1990, 5, 1), reason='تصحيح', role='system_admin',

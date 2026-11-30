@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import text
 
 from app.db import SessionLocal
@@ -38,3 +39,27 @@ def add_receipts(employee_id, months):
                             "VALUES (:i,:e,'x',:m,1,'s',1,'d','d','{}','{}','d',now())"),
                        dict(i=uuid.uuid4().hex, e=employee_id, m=m))
         db.commit()
+
+
+def _pk_ids(conn):
+    tables = conn.execute(text("SELECT c.relname, a.attname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "JOIN pg_index i ON i.indrelid = c.oid AND i.indisprimary JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0] "
+        "WHERE n.nspname = 'public' AND c.relkind = 'r' AND i.indnatts = 1")).all()
+    return {t: (col, set(conn.execute(text(f'SELECT "{col}" FROM "{t}"')).scalars())) for t, col in tables}
+
+
+@pytest.fixture
+def insurance_leak_cleanup():
+    """These tests commit rows (the services commit, as in production). Remove exactly what the test added so no later test in
+    the shared database sees it (append-only guards and foreign keys are skipped with the replica role, test cleanup only)."""
+    from app.db import engine
+    with engine.connect() as conn:
+        before = _pk_ids(conn)
+    yield
+    with engine.begin() as conn:
+        conn.execute(text('SET LOCAL session_replication_role = replica'))
+        after = _pk_ids(conn)
+        for table, (col, ids) in after.items():
+            new = ids - before.get(table, (col, set()))[1]
+            if new:
+                conn.execute(text(f'DELETE FROM "{table}" WHERE "{col}" = ANY(:ids)'), dict(ids=list(new)))

@@ -13,7 +13,10 @@ from sqlalchemy.exc import DBAPIError
 from app.backup_workflow import _find_pg_tool
 from app.db import SessionLocal, engine
 from app.insurance_entry_service import record_insurance_entry
-from insurance_pg_helpers import MAIN, make_employee
+from insurance_pg_helpers import MAIN, make_employee, insurance_leak_cleanup  # noqa: F401
+
+
+pytestmark = pytest.mark.usefixtures('insurance_leak_cleanup')
 
 
 def _major(tool):

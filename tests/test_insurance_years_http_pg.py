@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from insurance_pg_helpers import insurance_leak_cleanup  # noqa: F401
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -16,6 +17,9 @@ from app.models import AdminAccount, AuditLog, Department, Employee, EmployeeIns
 from app.security import hash_password
 
 PASSWORD = 'Synthetic-Insurance-Only-77!'
+
+
+pytestmark = pytest.mark.usefixtures('insurance_leak_cleanup')
 
 
 @pytest.fixture(scope='module', autouse=True)
