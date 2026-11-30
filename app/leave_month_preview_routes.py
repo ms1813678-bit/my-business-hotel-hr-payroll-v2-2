@@ -15,7 +15,10 @@ from app.leave_exact_read import exact_ledger_balance
 from app.leave_month_preview import preview_month_balances
 from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
+from types import SimpleNamespace
+from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
+from app.leave_preview_segments import DEVICE_HISTORY_UNAVAILABLE, effective_device_role, preview_month_segments
 from app.models import (AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
     LeaveRegisterEntry, LeaveType)
 
@@ -64,15 +67,37 @@ def month_preview_router(templates):
                             LeaveRegisterEntry.work_date >= month_start,
                             LeaveRegisterEntry.work_date <= end,
                             LeaveRegisterEntry.code == 'S')).all())
-                        hire = employee.hire_date
-                        service_year = max(1, month_start.year - hire.year
-                            - ((month_start.month, 1) < (hire.month, hire.day)) + 1)
-                        age = None
-                        if employee.birth_date is not None:
-                            b = employee.birth_date
-                            age = month_start.year - b.year - ((month_start.month, 1) < (b.month, b.day))
-                        tier = annual_tier_preview(service_year=service_year, age_years=age,
-                            insured_years=employee.prior_insurance_years, policy=policy)
+                        unpaid = set(db.scalars(select(LeaveRegisterEntry.work_date).where(
+                            LeaveRegisterEntry.employee_id == employee.id,
+                            LeaveRegisterEntry.work_date >= month_start,
+                            LeaveRegisterEntry.work_date <= end,
+                            LeaveRegisterEntry.code == 'U')).all())
+                        # The same day-exact tier code the month earning uses. A secondary device holds no insurance
+                        # history and cannot know the open month or whether its mirror is current: no figure there.
+                        shown = preview_month_segments(employee=dict(hire_date=employee.hire_date,
+                            birth_date=employee.birth_date, prior_insurance_years=employee.prior_insurance_years,
+                            insurance_years_entered_on=employee.insurance_years_entered_on),
+                            entries=None, month=month_start, policy=policy,
+                            device_role=effective_device_role(settings))
+                        if shown.reason == DEVICE_HISTORY_UNAVAILABLE:
+                            row.update(blocked=True,
+                                note='غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي')
+                            rows.append(row)
+                            continue
+                        if shown.segments is None:
+                            # Unresolved age/insurance evidence: the existing provisional whole-month tier with its
+                            # visible warning badge, exactly as before. Never presented as a resolved tier.
+                            hire = employee.hire_date
+                            service_year = max(1, month_start.year - hire.year
+                                - ((month_start.month, 1) < (hire.month, hire.day)) + 1)
+                            age = None
+                            if employee.birth_date is not None:
+                                b = employee.birth_date
+                                age = month_start.year - b.year - ((month_start.month, 1) < (b.month, b.day))
+                            tier = annual_tier_preview(service_year=service_year, age_years=age,
+                                insured_years=employee.prior_insurance_years, policy=policy)
+                        else:
+                            tier = SimpleNamespace(tier=shown.segments[0][0], unresolved_evidence=())
                         from fractions import Fraction
                         openings = {c: Fraction(exact_ledger_balance(db, employee.id, kinds[c].id))
                             for c in codes if c in kinds}
@@ -82,7 +107,8 @@ def month_preview_router(templates):
                             month_start=month_start, employed=employed, holidays=holidays,
                             sick_dates=sick, opening_weekly=Decimal(0),
                             opening_holiday=Decimal(0),
-                            opening_annual=Decimal(0), policy=policy)
+                            opening_annual=Decimal(0), policy=policy,
+                            annual_segments=shown.segments, unpaid_dates=unpaid if shown.segments else None)
                         row.update(worked=evidence.employed_days,
                             weekly_accrued=display_days(result.weekly_accrued),
                             holiday_accrued=display_days(result.holiday_credited),
