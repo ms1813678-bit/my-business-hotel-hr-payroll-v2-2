@@ -1,3 +1,4 @@
+import os
 from app.pay_basis_routes import pay_basis_router
 from app.attendance_aliases import StrongAliasClash, build_aliases
 from app.leave_balance_explanation_routes import balance_explanation_router
@@ -232,14 +233,26 @@ async def _security_roster_cleanup_loop() -> None:
         await asyncio.sleep(SECURITY_ROSTER_CLEANUP_INTERVAL_SECONDS)
 
 
+from app.sync_auto import SyncRunner
+SYNC_RUNNER = SyncRunner(settings, os.environ, SessionLocal)
+
+
 @asynccontextmanager
 async def _app_lifespan(application):
     from app.sync_journal_hook import install_if_enabled
     install_if_enabled(settings)  # registers nothing unless SYNC_ENABLED=true
     cleanup_task = asyncio.create_task(_security_roster_cleanup_loop())
+    from app.sync_auto import auto_loop, serves_auto_sync
+    auto_task = asyncio.create_task(auto_loop(SYNC_RUNNER)) if serves_auto_sync(settings) else None
     try:
         yield
     finally:
+        if auto_task is not None:
+            auto_task.cancel()
+            try:
+                await auto_task
+            except asyncio.CancelledError:
+                pass
         cleanup_task.cancel()
         try:
             await cleanup_task
@@ -5388,6 +5401,8 @@ app.include_router(punch_review_router(templates))
 # Device sync stage 1: registered only when SYNC_ENABLED is true (default false).
 from app.sync_status_routes import register_sync_routes
 register_sync_routes(app, templates, enabled=settings.sync_enabled, role=settings.sync_device_role)
+from app.sync_now_routes import register_sync_now_routes
+register_sync_now_routes(app, templates, settings, SYNC_RUNNER)
 # Stage 3: pairing endpoints and device credential (JSON only), same switch, main device only.
 from app.sync_pull_routes import register_sync_pull_routes, serves_devices
 from app.sync_pairing_routes import register_sync_pairing_routes
