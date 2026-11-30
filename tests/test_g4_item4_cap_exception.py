@@ -247,7 +247,7 @@ def _login_as(c, name, role):
 def test_screen_shows_the_tick_box_and_reason_to_the_hr_manager(advance_client):
     c = advance_client; login(c)
     html = c.get("/advances").text
-    assert 'name="cap_exception"' in html and 'name="cap_exception_reason"' in html and "استثناء من حد 25%" in html
+    assert 'name="cap_exception"' in html and 'name="cap_exception_reason"' in html and "استثناء من الحد المسجل للسلفة" in html
     tag = _re.search(r'<input[^>]*name="cap_exception"[^>]*>', html).group(0)
     assert "checked" not in tag  # never pre-ticked: the manager chooses it per request
 
@@ -266,7 +266,7 @@ def test_screen_hides_the_exception_from_other_roles(advance_client):
     assert 'name="cap_exception"' not in res.text  # redirected or refused: the page never carries the rows
 
 
-@pytest.mark.parametrize("lang, needle", [("en", "Exception to the 25% limit"), ("zh", "突破25%上限的例外")])
+@pytest.mark.parametrize("lang, needle", [("en", "Exception to the recorded advance limit"), ("zh", "突破预支记录上限的例外")])
 def test_screen_labels_are_pure_in_english_and_chinese(advance_client, lang, needle):
     c = advance_client; login(c)
     c.cookies.set("my_hr_language", lang)

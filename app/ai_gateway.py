@@ -192,7 +192,7 @@ def build_confirmation_preview(plan: dict[str, Any], *, session=None) -> dict[st
             if action == "create_advance":
                 new_values = {key: _display_value(plan.get(key)) for key in
                               ("employee_id", "amount", "advance_type", "request_date", "installment_count")}
-                risks.append("السلفة العادية تخضع لحد 25% ونافذة 15–22؛ سلفة التقسيط مستقلة وتحتاج جدولًا من 1 إلى 36 قسطًا.")
+                risks.append("السلفة العادية تخضع للنسب الحالية وقت الطلب ونافذة 15–22؛ سلفة التقسيط مستقلة وتحتاج جدولًا من 1 إلى 36 قسطًا.")
             elif action == "approve_advance":
                 new_values = {"status": "approved", "installment_count": _display_value(plan.get("installment_count"))}
                 risks.append("الاعتماد ينشئ جدول الأقساط أو يحجز حد السلفة وفق نوعها.")

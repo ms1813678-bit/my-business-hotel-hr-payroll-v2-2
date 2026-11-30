@@ -783,5 +783,12 @@
  "POST /leave/tier-recalc/batches/{batch_id}/decide": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "GET /settings/advance-policy": [
+  "require_payroll_access"
+ ],
+ "POST /settings/advance-policy": [
+  "csrf_protect",
+  "require_payroll_access"
  ]
 }

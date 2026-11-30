@@ -844,11 +844,28 @@ class LeaveBalanceTransaction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class AdvancePolicyChange(Base):
+    __tablename__ = 'advance_policy_changes'
+    __table_args__ = (
+        CheckConstraint('ordinary_percent > 0 AND ordinary_percent <= exceptional_percent AND exceptional_percent <= 100', name='ck_advance_policy_percent'),
+        CheckConstraint('length(trim(reason)) > 0', name='ck_advance_policy_reason'),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ordinary_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    exceptional_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    previous_ordinary: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    previous_exceptional: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    changed_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+
+
 class AdvanceRequest(Base):
     __tablename__ = "advance_requests"
     __table_args__ = (
         CheckConstraint("advance_type IN ('regular', 'installment')", name="ck_advance_requests_type"),
         CheckConstraint("amount > 0", name="ck_advance_requests_amount_positive"),
+        CheckConstraint("ordinary_percent_snapshot > 0 AND ordinary_percent_snapshot <= exceptional_percent_snapshot AND exceptional_percent_snapshot <= 100", name="ck_advance_request_policy_percent"),
         CheckConstraint("salary_basis > 0", name="ck_advance_requests_salary_positive"),
         CheckConstraint(
             "status IN ('pending', 'approved', 'rejected', 'paid', 'deducted')",
@@ -892,6 +909,8 @@ class AdvanceRequest(Base):
     late_payment_reason: Mapped[str | None] = mapped_column(Text)
     deducted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payroll_run_id: Mapped[int | None] = mapped_column(ForeignKey("payroll_runs.id", ondelete="RESTRICT"))
+    ordinary_percent_snapshot: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=25, server_default='25')
+    exceptional_percent_snapshot: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=50, server_default='50')
     # Cap exception (upper limit 50% of the cap basis is Mo's decision, 29 Nov 2026 1:57:32 AM; WRITER DEFAULTS, still open for Mo: covers this one advance only, no second approver, the part above
     # the cap is kept for reports. The reason is mandatory and only the HR manager and finance manager may set it.
     cap_exception: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)

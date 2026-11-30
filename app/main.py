@@ -84,7 +84,7 @@ from app.leave_workflow import add_balance_entry, cancel_leave, confirm_leave
 from app import forms_receipt
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
 from app.payment_methods import PAYMENT_METHODS, method_label
-from app.advance_workflow import ADVANCE_CAP_RATE, CAP_EXCEPTION_ROLES, WINDOW_EXCEPTION_ROLES, CapExceptionError, WindowExceptionError, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
+from app.advance_workflow import CAP_EXCEPTION_ROLES, WINDOW_EXCEPTION_ROLES, CapExceptionError, WindowExceptionError, advance_cap_basis, payroll_month_for_advance, approve_advance, create_advance, mark_advance_paid, reject_advance
 from app.models import AdvanceInstallment, CAIRO_TZ
 from app.ai_error_display import known_reason, safe_failure_message
 from app.ai_errors import LocalizedValueError
@@ -2479,6 +2479,8 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 AdvanceRequest.request_date.desc(), AdvanceRequest.id.desc()
             ).offset((page - 1) * page_size).limit(page_size)
         ).all()
+        from app.advance_policy import current_policy
+        ordinary_percent, exceptional_percent, _policy_id = current_policy(db)
         advance_summary = {}
         for employee in employees:
             employee_requests = [item for item in summary_rows if item.employee_id == employee.id]
@@ -2500,7 +2502,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 (Decimal(item.amount) for item in employee_requests),
                 Decimal("0.00"),
             )
-            cap = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
+            cap = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100)).quantize(Decimal("0.01"))
             advance_summary[employee.id] = {
                 "latest": employee_requests[0] if employee_requests else None,
                 "total": total,
@@ -2513,7 +2515,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
             }
         for employee in employees:
             if advance_summary.get(employee.id) is None:
-                default_limit = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * ADVANCE_CAP_RATE).quantize(Decimal("0.01"))
+                default_limit = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100)).quantize(Decimal("0.01"))
                 advance_summary[employee.id] = {
                     "latest": None,
                     "total": Decimal("0.00"),
@@ -2537,6 +2539,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 "tab": tab,
                 "tab_counts": tab_counts,
                 "advance_summary": advance_summary,
+                "ordinary_percent": ordinary_percent, "exceptional_percent": exceptional_percent,
                 "employee_names": {e.id: e.full_name for e in all_employees},
                 "employee_codes": {e.id: e.code for e in all_employees},
                 "category_labels": CATEGORY_LABELS_AR,
@@ -5506,3 +5509,5 @@ app.include_router(allowance_router(templates))
 
 from app.salary_certificate_routes import certificate_router
 app.include_router(certificate_router(templates))
+from app.advance_policy_routes import advance_policy_router
+app.include_router(advance_policy_router(templates))
