@@ -85,7 +85,7 @@ def test_a_wrong_code_exits_1_writes_nothing_and_does_not_echo_the_code(wired, t
     assert c == 2 and said["reason"] == "code_required"
 
 
-@pytest.mark.parametrize("cmd", ["pair", "push", "pull", "sync", "status"])
+@pytest.mark.parametrize("cmd", ["pair", "push", "pull", "sync", "status", "rebaseline"])
 @pytest.mark.parametrize("cfg", [dict(enabled=False), dict(role="main")])
 def test_a_device_that_is_not_an_enabled_secondary_does_nothing(env, tmp_path, cmd, cfg):
     spy = Spy()
@@ -516,3 +516,62 @@ def test_p3a_the_reason_length_limit_is_60(env, tmp_path):
     assert data["last_push_reason"] == "a" * 60
     c, data = _push_with(env, tmp_path, (200, {"outcome": "returned", "reason": "a" * 61}))
     assert data["last_push_reason"] is None
+
+
+@pytest.fixture()
+def wired_rb(wired):
+    from tests.test_sync_device_client import app   # the same app object `real` and `wired` use (test_routes_security reloads app.main)
+    from app.sync_rebaseline_routes import register_sync_rebaseline_routes
+    before = len(app.router.routes)
+    register_sync_rebaseline_routes(app, enabled=True)
+    try:
+        yield wired
+    finally:
+        del app.router.routes[before:]
+
+
+def _restored_main(env, epoch="1764331200-ab12cd"):
+    from app.models import SystemSetting
+    from app.restore_lock import RESTORE_EPOCH_KEY
+    from tests.test_sync_stage4_push import Dev, push
+    d = Dev(env.adm)
+    rows = [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "B1")]
+    assert push(env, env.adm, rows).status_code == 200
+    with env.factory() as db:
+        db.add(SystemSetting(key=RESTORE_EPOCH_KEY, value=epoch, updated_by="test"))
+        db.commit()
+
+
+def test_rebaseline_saves_the_new_numbers_prints_json_and_exits_0(wired_rb, tmp_path):
+    env = wired_rb
+    _restored_main(env)
+    write_state(tmp_path, env.adm, last_synced_counter=1, last_main_seq=9)
+    c, said, text = go(["rebaseline"], env, tmp_path)
+    assert c == 0 and said == {"cmd": "rebaseline", "kind": "rebaselined", "reason": None, "known_counter": 1,
+                               "discarded": [], "discarded_count": 0}, said
+    data = json.loads((tmp_path / "state.json").read_text())
+    assert data["main_epoch"] == "1764331200-ab12cd" and data["last_main_seq"] == 0 and "tok-" not in text
+    c, said, _ = go(["rebaseline"], env, tmp_path)
+    assert c == 0 and said["kind"] == "not_needed"
+
+
+def test_rebaseline_that_needs_a_new_identity_exits_1_lists_names_only_and_keeps_the_state_file(wired_rb, tmp_path):
+    env = wired_rb
+    _restored_main(env)
+    with env.factory() as db:
+        record_change(db, device_id=env.adm, entity="employees", uid=env.emp_uid, field="full_name", old="B1", new="SECRET-NAME")
+        db.commit()
+    write_state(tmp_path, env.adm, last_synced_counter=1, last_main_seq=9)
+    before = (tmp_path / "state.json").read_text()
+    c, said, text = go(["rebaseline"], env, tmp_path)
+    assert c == 1 and said["kind"] == "needs_new_identity" and said["reason"] == "device_has_edits_main_lacks"
+    assert said["discarded_count"] == 1 and said["discarded"][0][:2] == ["employees", env.emp_uid] and "SECRET-NAME" not in text
+    assert (tmp_path / "state.json").read_text() == before
+
+
+def test_rebaseline_without_a_state_or_with_an_unreachable_main_changes_nothing(env, tmp_path):
+    assert go(["rebaseline"], env, tmp_path)[:2] == (2, {"cmd": "rebaseline", "kind": "setup", "reason": "not_paired"})
+    write_state(tmp_path, env.adm, last_synced_counter=3)
+    before = (tmp_path / "state.json").read_text()
+    c, said, _ = go(["rebaseline"], env, tmp_path, spy=Spy(boom=ConnectionError("x")))
+    assert c == 1 and said["kind"] == "network" and (tmp_path / "state.json").read_text() == before

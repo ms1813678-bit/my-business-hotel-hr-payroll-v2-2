@@ -6000,6 +6000,8 @@ EN.update({'طلب إعادة ربط جهاز المزامنة': 'Sync device re
 ZH.update({'طلب إعادة ربط جهاز المزامنة': '已请求同步设备重新配对',
            'الموافقة على إعادة ربط جهاز المزامنة': '已批准同步设备重新配对',
            'رفض إعادة ربط جهاز المزامنة': '已拒绝同步设备重新配对'})
+EN.update({'طلب جهاز المزامنة إعادة تأسيس بعد استرجاع': 'Sync device asked to rebaseline after a restore'})
+ZH.update({'طلب جهاز المزامنة إعادة تأسيس بعد استرجاع': '同步设备在恢复备份后请求重新建立基线'})
 
 # Re-pairing approval page (Mo Q22, mockup approved). Existing keys keep their older translation.
 _REPAIR_PAGE_EN = {

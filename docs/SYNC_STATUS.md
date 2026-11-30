@@ -14,7 +14,7 @@ Read next to docs/SYNC_DESIGN.md. Written against base 89058d5 plus the device-l
 - Ids that sync (Q3: national_id and fingerprint_id to all roles) and the main-only fields (Q4: position, department, daily hours) are enforced by main.
 
 ## Not built
-- Device handling after a restore: the rebaseline command and the discard of refused edits (Q2) on the device. Main-side record of refused pushes is a separate patch and its list screen needs a mockup.
+- Device handling after a restore: `rebaseline` is built (docs/SYNC_DESIGN.md, "Rebaseline after a restore"). Not built: rolling the device's own data back after discarded edits (needs a copy of main's backup, new device id). Main-side record of refused pushes is a separate patch and its list screen needs a mockup.
 - Screens that still need Mo's mockup: conflict list, incomplete-employee alert and completion, returned-session clear, refused-push list, restore-refusal notice, received_at display, a sync-now button.
 - LAN access setting and transport security (pinned-key TLS). Until then the device talks plain http, so use it on a trusted network with fake data only.
 - A timer. Sync is a command.

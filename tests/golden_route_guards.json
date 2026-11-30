@@ -216,6 +216,9 @@
  "GET /sync/pull": [
   "require_sync_device"
  ],
+ "POST /sync/rebaseline": [
+  "require_sync_device"
+ ],
  "GET /sync/status": [
   "require_system_admin"
  ],

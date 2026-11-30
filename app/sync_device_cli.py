@@ -1,7 +1,7 @@
 """Device side of sync, part P4: a command line for a secondary install. No screen, no route, no migration, no timer.
 
     python -m app.sync_device_cli pair --url http://MAIN:8000 --slot SLOT --code-stdin
-    python -m app.sync_device_cli push | pull | sync | status
+    python -m app.sync_device_cli push | pull | sync | status | rebaseline
 
 Needs SYNC_ENABLED=true, SYNC_DEVICE_ROLE=secondary and this device's own SYNC_DEVICE_ID in .env, and the device's own
 database. The credential and counters live in one state file (SYNC_DEVICE_STATE, default ./sync_device_state.json), written
@@ -47,6 +47,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.sync_device_client import (APPLIED, DeviceClientError, DeviceState, PendingPairing, finish_pairing, note_push, push_once,
                                     start_pairing, urllib_transport)
 from app.sync_device_pull import pull_once
+from app.sync_device_rebaseline import REBASELINED, NOT_NEEDED, rebaseline_once
 
 DEFAULT_STATE = "sync_device_state.json"
 
@@ -211,7 +212,7 @@ def run(argv, *, settings, env, session_factory, transport_factory=urllib_transp
     p.add_argument("--slot")
     p.add_argument("--code-stdin", action="store_true")
     p.add_argument("--finish", action="store_true")
-    for name in ("push", "pull", "sync", "status"):
+    for name in ("push", "pull", "sync", "status", "rebaseline"):
         sub.add_parser(name)
     try:
         args = parser.parse_args(argv)
@@ -230,6 +231,13 @@ def run(argv, *, settings, env, session_factory, transport_factory=urllib_transp
             _say(out, cmd="status", url=url, **data)
             return 0
         transport = _transport(transport_factory, url)
+        if args.cmd == "rebaseline":
+            res = rebaseline_once(transport, session_factory, state)
+            if res.kind == REBASELINED:
+                _save(path, state, url)
+            _say(out, cmd="rebaseline", kind=res.kind, reason=res.reason, known_counter=res.known_counter,
+                 discarded=[list(x) for x in res.discarded], discarded_count=res.discarded_count)
+            return 0 if res.kind in (REBASELINED, NOT_NEEDED) else 1
         code = 0
         results = {}
         if args.cmd in ("push", "sync"):
