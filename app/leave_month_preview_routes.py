@@ -18,6 +18,7 @@ from app.leave_read_model import register_evidence_summary
 from types import SimpleNamespace
 from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
+from app.insurance_entry_service import load_entries
 from app.leave_preview_segments import DEVICE_HISTORY_UNAVAILABLE, effective_device_role, preview_month_segments
 from app.models import (AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
     LeaveRegisterEntry, LeaveType)
@@ -77,7 +78,7 @@ def month_preview_router(templates):
                         shown = preview_month_segments(employee=dict(hire_date=employee.hire_date,
                             birth_date=employee.birth_date, prior_insurance_years=employee.prior_insurance_years,
                             insurance_years_entered_on=employee.insurance_years_entered_on),
-                            entries=None, month=month_start, policy=policy,
+                            entries=load_entries(db, employee.id), month=month_start, policy=policy,
                             device_role=effective_device_role(settings))
                         if shown.reason == DEVICE_HISTORY_UNAVAILABLE:
                             row.update(blocked=True,

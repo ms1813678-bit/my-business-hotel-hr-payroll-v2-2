@@ -1,0 +1,105 @@
+"""Real HTTP, real auth, real PostgreSQL: the insurance years screen (option 1). The router is mounted at test time with
+the same call the assembler adds to main.py. Synthetic data only."""
+import re
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app import main
+from app.config import settings
+from app.db import SessionLocal
+from app.insurance_years_routes import insurance_years_router
+from app.models import AdminAccount, AuditLog, Department, Employee, EmployeeInsuranceEntry
+from app.security import hash_password
+
+PASSWORD = 'Synthetic-Insurance-Only-77!'
+
+
+@pytest.fixture(scope='module', autouse=True)
+def mounted():
+    if not any(getattr(r, 'path', '') == '/leave/insurance-years' for r in main.app.routes):
+        main.app.include_router(insurance_years_router(main.templates))
+
+
+def csrf(response):
+    m = re.search(r'name="csrf_token" value="([^"]+)"', response.text)
+    assert m, 'CSRF field missing'
+    return m.group(1)
+
+
+def login(client, username):
+    assert client.post('/login', data=dict(csrf_token=csrf(client.get('/login')), username=username, password=PASSWORD),
+                       follow_redirects=False).status_code == 303
+
+
+def seed(tag):
+    with SessionLocal() as db:
+        for role in ('system_admin', 'assistant_manager', 'finance'):
+            db.add(AdminAccount(username=f'syn-ins-{role}-{tag}', password_hash=hash_password(PASSWORD), role=role, active=True))
+        d = Department(name='syn-ins-' + tag, active=True)
+        db.add(d); db.flush()
+        e = Employee(code='SYN-INS-' + tag, full_name='Synthetic ins ' + tag, department_id=d.id, position='Synthetic',
+                     hire_date=date(2024, 3, 15), status='active', basic_salary=Decimal(3000), daily_hours=Decimal(8),
+                     nationality='Synthetic', prior_insurance_years=Decimal(5), insurance_years_entered_on=date(2025, 1, 1),
+                     birth_date=date(1990, 5, 1))
+        db.add(e); db.commit()
+        return e.id, e.code
+
+
+def test_screen_roles_review_save_and_secondary(monkeypatch):
+    monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
+    monkeypatch.setattr(main, 'send_telegram_login_event', lambda *a, **k: None)
+    tag = 'a1'
+    eid, code = seed(tag)
+    url = '/leave/insurance-years'
+    with TestClient(main.app) as anon:
+        assert anon.get(url).status_code in (401, 403)
+        assert anon.post(f'{url}/{eid}/save', data={}).status_code in (401, 403)
+    # finance: reads (sees the birth date), never writes
+    with TestClient(main.app) as fin:
+        login(fin, f'syn-ins-finance-{tag}')
+        page = fin.get(url)
+        assert page.status_code == 200 and code in page.text and '1990-05-01' in page.text
+        assert f'{url}/{eid}' not in page.text                         # no edit link for finance
+        assert page.headers['cache-control'] == 'no-store'
+        assert fin.get(f'{url}/{eid}').status_code == 403
+        assert fin.post(f'{url}/{eid}/review', data=dict(csrf_token=csrf(page))).status_code == 403
+        assert fin.post(f'{url}/{eid}/save', data=dict(csrf_token=csrf(page))).status_code == 403
+    # assistant: types, reviews, saves
+    with TestClient(main.app) as asst:
+        login(asst, f'syn-ins-assistant_manager-{tag}')
+        page = asst.get(url)
+        assert f'{url}/{eid}' in page.text and '1990-05-01' in page.text
+        form = asst.get(f'{url}/{eid}')
+        assert form.status_code == 200 and 'insurance-edit' in form.text
+        token = csrf(form)
+        fields = dict(csrf_token=token, years='9', entered_on='2026-11-20', birth_date='1990-05-01', reason='Synthetic fix',
+                      human_confirmed='no')
+        assert asst.post(f'{url}/{eid}/review', data={k: v for k, v in fields.items() if k != 'csrf_token'}).status_code == 403
+        review = asst.post(f'{url}/{eid}/review', data=fields)
+        assert review.status_code == 200 and 'insurance-preview' in review.text and '2026-11-20' in review.text
+        with SessionLocal() as db:   # review writes nothing
+            assert db.scalars(select(EmployeeInsuranceEntry).where(EmployeeInsuranceEntry.employee_id == eid)).all() == []
+        no_confirm = asst.post(f'{url}/{eid}/save', data={**fields, 'csrf_token': csrf(review)})
+        assert no_confirm.status_code == 400
+        bad = asst.post(f'{url}/{eid}/save', data={**fields, 'csrf_token': csrf(review), 'human_confirmed': 'yes', 'reason': ' '})
+        assert bad.status_code == 400
+        monkeypatch.setattr(settings, 'sync_enabled', True)
+        monkeypatch.setattr(settings, 'sync_device_role', 'secondary')
+        sec = asst.post(f'{url}/{eid}/save', data={**fields, 'csrf_token': csrf(review), 'human_confirmed': 'yes'})
+        assert sec.status_code == 400 and 'الجهاز الرئيسي' in sec.text
+        listing = asst.get(url)
+        assert 'insurance-unavailable' in listing.text and code not in listing.text   # no numbers on a secondary
+        monkeypatch.setattr(settings, 'sync_device_role', 'main')
+        monkeypatch.setattr(settings, 'sync_enabled', False)
+        done = asst.post(f'{url}/{eid}/save', data={**fields, 'csrf_token': csrf(review), 'human_confirmed': 'yes'})
+        assert done.status_code == 200 and 'insurance-saved' in done.text and '2024-03' in done.text
+    with SessionLocal() as db:
+        e = db.get(Employee, eid)
+        assert (e.prior_insurance_years, e.insurance_years_entered_on) == (Decimal('9.0000'), date(2026, 11, 20))
+        rows = db.scalars(select(EmployeeInsuranceEntry).where(EmployeeInsuranceEntry.employee_id == eid).order_by(EmployeeInsuranceEntry.id)).all()
+        assert [r.kind for r in rows] == ['baseline', 'entry'] and rows[1].reason == 'Synthetic fix'
+        assert db.scalars(select(AuditLog).where(AuditLog.entity_id == str(eid), AuditLog.action == 'insurance_entry_recorded')).one().actor.endswith(tag)

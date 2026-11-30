@@ -1,0 +1,46 @@
+{% extends 'base.html' %}{% set active_nav='leave' %}
+{% block title %}سنين التأمينات{% endblock %}
+{% block content %}
+<style>#insurance-table bdi[dir=ltr]{white-space:nowrap}</style>
+<header class="topbar"><div><h1>سنين التأمينات</h1><p class="muted">أدخل عدد السنين الكاملة وتاريخ الإدخال. النظام يزيد سنة تلقائيا كل سنة مكتملة من تاريخ الإدخال، فلا تدخل شيئا لزيادة السنة. استعمل التعديل فقط لتصحيح رقم خاطئ أو للإدخال أول مرة.</p></div></header>
+{% if secondary %}<section class="notice" id="insurance-unavailable"><p>غير متاح على هذا الجهاز. سنين التأمينات تعرض وتدخل على الجهاز الرئيسي فقط.</p></section>
+{% else %}
+{% if error %}<section class="notice" id="insurance-error" role="alert"><p>{{ error }}</p></section>{% endif %}
+{% if saved %}<section class="notice" id="insurance-saved"><h2>تم الحفظ</h2><p>الموظف: <bdi>{{ saved.employee.code }} · {{ saved.employee.name }}</bdi></p><p>تسري القيم الجديدة من أول شهر لم يُقفل: <bdi dir="ltr">{{ saved.month.strftime('%Y-%m') }}</bdi></p><p>الشهور المقفولة تبقى كما هي.</p></section>{% endif %}
+<section class="notice"><p>التعديل يسري من أول شهر لم يُقفل، والشهور المقفولة تبقى كما هي. آخر تاريخ إدخال هو الذي يُحسب منه.</p></section>
+<div class="table-wrap"><table id="insurance-table"><thead><tr><th>الموظف</th><th>تاريخ التعيين</th><th>السنين المدخلة</th><th>تاريخ الإدخال</th><th>تاريخ الميلاد</th><th>المحسوب اليوم</th><th>تبدأ شريحة 30 يوما</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr{% if edit and edit.id == r.id %} class="hl"{% endif %}><td><bdi>{{ r.code }} · {{ r.name }}</bdi></td><td><bdi dir="ltr">{{ r.hire }}</bdi></td>
+<td>{% if r.years is none %}<span class="muted">لم تدخل</span>{% else %}<bdi>{{ r.years }}</bdi>{% endif %}</td>
+<td>{% if r.entered_on is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.entered_on }}</bdi>{% endif %}</td>
+<td>{% if r.birth is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.birth }}</bdi>{% endif %}</td>
+<td>{% if r.counted is none %}<span class="muted">-</span>{% else %}<strong><bdi>{{ r.counted }}</bdi></strong>{% endif %}</td>
+<td>{% if r.ten is none %}<span class="muted">-</span>{% elif r.ten == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ r.ten }}</bdi>{% endif %}</td>
+<td>{% if can_write %}<a class="btn" href="/leave/insurance-years/{{ r.id }}">{% if r.years is none and r.entered_on is none %}إدخال{% else %}تعديل{% endif %}</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">لا يوجد موظفون</td></tr>{% endfor %}
+</tbody></table></div>
+{% if edit and can_write %}
+<section class="notice" id="insurance-edit"><h2>إدخال سنين التأمينات</h2><p>الموظف: <bdi>{{ edit.code }} · {{ edit.name }}</bdi></p>
+{% if preview %}<h3>معاينة قبل الحفظ</h3>
+<table id="insurance-preview"><thead><tr><th>البند</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+<tr><td>السنين المدخلة</td><td><bdi>{{ preview.before.years if preview.before.years is not none else '-' }}</bdi></td><td><strong><bdi>{{ preview.after.years if preview.after.years is not none else '-' }}</bdi></strong></td></tr>
+<tr><td>تاريخ الإدخال</td><td><bdi dir="ltr">{{ preview.before.entered_on or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.entered_on or '-' }}</bdi></strong></td></tr>
+<tr><td>تاريخ الميلاد</td><td><bdi dir="ltr">{{ preview.before.birth or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.birth or '-' }}</bdi></strong></td></tr>
+<tr><td>المحسوب اليوم</td><td><bdi>{{ preview.before.counted if preview.before.counted is not none else '-' }}</bdi></td><td><strong><bdi>{{ preview.after.counted if preview.after.counted is not none else '-' }}</bdi></strong></td></tr>
+<tr><td>تبدأ شريحة 30 يوما</td><td>{% if preview.before.ten == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ preview.before.ten or '-' }}</bdi>{% endif %}</td><td>{% if preview.after.ten == 'started' %}بدأت{% else %}<strong><bdi dir="ltr">{{ preview.after.ten or '-' }}</bdi></strong>{% endif %}</td></tr>
+</tbody></table>
+<p>يسري من أول شهر لم يُقفل: <bdi dir="ltr">{{ preview.month.strftime('%Y-%m') }}</bdi></p>
+<p>السنين المدخلة تعد من أول يوم في هذا الشهر. الشهور المقفولة لا تتغير.</p>
+<form method="post" action="/leave/insurance-years/{{ edit.id }}/save"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="years" value="{{ preview.years }}"><input type="hidden" name="entered_on" value="{{ preview.entered_on }}"><input type="hidden" name="birth_date" value="{{ preview.birth }}"><input type="hidden" name="reason" value="{{ preview.reason }}">
+<label><input type="checkbox" style="width:auto" name="human_confirmed" value="yes" required> أؤكد البيانات كما هي معروضة</label>
+<button class="primary">احفظ</button> <a href="/leave/insurance-years">إلغاء</a></form>
+{% else %}
+<form method="post" action="/leave/insurance-years/{{ edit.id }}/review"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="form-grid">
+<label>السنين المدخلة<input name="years" dir="ltr" inputmode="numeric" value="{{ edit.years if edit.years is not none else '' }}"></label>
+<label>تاريخ الإدخال<input type="date" name="entered_on" value="{{ edit.entered_on or '' }}"></label>
+<label>تاريخ الميلاد<input type="date" name="birth_date" value="{{ edit.birth or '' }}"></label></div>
+<label>سبب التعديل (إلزامي)<textarea name="reason" maxlength="1000" required></textarea></label>
+<input type="hidden" name="human_confirmed" value="no">
+<button class="primary">معاينة الحفظ</button> <a href="/leave/insurance-years">إلغاء</a></form>
+{% endif %}</section>{% endif %}
+{% endif %}
+{% endblock %}

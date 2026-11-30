@@ -15,6 +15,7 @@ from sqlalchemy import String, cast, select, text
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_day_calculations import employed_dates
 from app.models import (
+    EmployeeInsuranceEntry,
     Department,
     Employee,
     EmployeeServicePeriod,
@@ -62,7 +63,7 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
     acquire_credential_write_lock(db, expected_epoch=expected_epoch)
     db.execute(text('LOCK TABLE departments, employees, employee_service_periods, '
                     'leave_register_entries, leave_holidays, leave_month_close, '
-                    'leave_balance_transactions, leave_types IN SHARE MODE'))
+                    'leave_balance_transactions, leave_types, employee_insurance_entries IN SHARE MODE'))
     if db.connection().get_isolation_level() != 'READ COMMITTED':
         raise RuntimeError('Fresh READ COMMITTED transaction required.')
     end = date(month_start.year, month_start.month, monthrange(month_start.year, month_start.month)[1])
@@ -76,6 +77,36 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
                          cast(Employee.prior_insurance_years, String).label('prior_insurance_years'),
                          Employee.insurance_years_entered_on)
                          .where(Employee.id.in_(ids)).order_by(Employee.id))
+        entry_rows = rows(select(EmployeeInsuranceEntry.id, EmployeeInsuranceEntry.employee_id, EmployeeInsuranceEntry.kind,
+                                 cast(EmployeeInsuranceEntry.whole_years, String).label('whole_years'),
+                                 EmployeeInsuranceEntry.entered_on, EmployeeInsuranceEntry.birth_date,
+                                 EmployeeInsuranceEntry.effective_month)
+                          .where(EmployeeInsuranceEntry.employee_id.in_(ids)).order_by(EmployeeInsuranceEntry.id))
+        by_employee = {}
+        for entry in entry_rows:
+            by_employee.setdefault(entry['employee_id'], []).append(entry)
+        entries_key = {}
+        for e in employees:
+            mine = by_employee.get(e['id'], [])
+            if not any(x['kind'] == 'entry' for x in mine):
+                continue  # no HR entry (a baseline is only a copy): the employee row (the mirror) is the source, byte for byte
+            # An employee with an HR entry never reads the mirror: the three fields come from the entry in force for M.
+            visible = [{k: v for k, v in x.items() if k != 'employee_id'} for x in mine
+                       if x['effective_month'] is None or x['effective_month'] <= month_start]
+            if any(x['kind'] == 'entry' for x in visible):
+                entries_key[str(e['id'])] = visible
+            force = None
+            for x in visible:
+                if x['effective_month'] is None:
+                    rank = (0, date.min, x['id'])
+                else:
+                    rank = (1, x['effective_month'], x['id'])
+                if force is None or rank > force[0]:
+                    force = (rank, x)
+            force = force[1] if force else None
+            e['birth_date'] = force['birth_date'] if force else None
+            e['prior_insurance_years'] = force['whole_years'] if force else None
+            e['insurance_years_entered_on'] = force['entered_on'] if force else None
         # An unset entry date is left out, so every source built before the counter keeps its exact shape and digest.
         employees = [{k: v for k, v in e.items() if not (k == 'insurance_years_entered_on' and v is None)} for e in employees]
         if not department or len(employees) != len(ids) or any(e['department_id'] != department_id for e in employees):
@@ -123,6 +154,8 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
     source = {'version': 1, 'department': department, 'employees': employees, 'service_periods': periods,
         'register': register, 'ledger': ledger, 'leave_types': kinds, 'holidays': holidays, 'closures': closures,
         'window_start': window_start, 'month_start': month_start, 'policy_digest': policy_digest}
+    if entries_key:
+        source['insurance_entries'] = entries_key  # only when an HR entry exists, so older digests stay byte-identical
     canonical = json.dumps(source, sort_keys=True, ensure_ascii=False, separators=(',', ':'),
                            default=lambda value: value.isoformat() if type(value) is date else (_ for _ in ()).throw(TypeError()))
     return WorkbookSourceFacts(canonical, sha256(canonical.encode()).hexdigest(), employed, missing)

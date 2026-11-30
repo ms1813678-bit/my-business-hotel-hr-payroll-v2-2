@@ -4485,7 +4485,7 @@ EN.update({
 'ملاحظات المصدر':'Source notes','بصمات غير مرتبطة':'Unmatched punches','البصمات حسب التاريخ':'Calendar-date punches',
 'لا توجد بصمة مقروءة في هذا التاريخ':'No readable punch on this calendar date','مصدر غير مقروء، لا يعني غيابًا':'Unreadable source, not proof of absence',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'Explicit leave without a punch is not itself a discrepancy','يوم القسم غير معروف':'Unknown department day',
-'مؤكد بالمقارنة مع البصمة':'Confirmed by comparison with fingerprint','حالة المزامنة':'Sync status','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'Device sync is experimental and off by default. This page only shows the status and moves no data.','دور هذا الجهاز':'Role of this device','الجهاز الرئيسي':'Main device','جهاز ثانوي':'Secondary device','رقم عصر الاستعادة':'Restore epoch','تحتاج مراجعة الوردية والاتجاه والمصدر':'Needs shift, direction and source review','ملاحظة من المصدر الأصلي':'Original source note','بصمة غير مرتبطة':'Unmatched punch','الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط':'Position, department and daily hours are edited on the main device only',
+'مؤكد بالمقارنة مع البصمة':'Confirmed by comparison with fingerprint','حالة المزامنة':'Sync status','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'Device sync is experimental and off by default. This page only shows the status and moves no data.','دور هذا الجهاز':'Role of this device','الجهاز الرئيسي':'Main device','جهاز ثانوي':'Secondary device','رقم عصر الاستعادة':'Restore epoch','تحتاج مراجعة الوردية والاتجاه والمصدر':'Needs shift, direction and source review','ملاحظة من المصدر الأصلي':'Original source note','بصمة غير مرتبطة':'Unmatched punch','الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط':'Position, department and daily hours are edited on the main device only','سنوات التأمينات وتاريخ الإدخال وتاريخ الميلاد تُدخل من الجهاز الرئيسي فقط':'Insurance years, the date entered and the birth date are entered on the main device only',
 'ارفع ملف القسم المعاد وملف البصمة الأصلي. الربط بالكود أو رقم جهاز البصمة المسجل فقط، دون تخمين بالأسماء.':'Upload the returned department workbook and original fingerprint file. Links use registered employee codes or fingerprint IDs only, not name guesses.',
 'ملف البصمة الأصلي':'Original fingerprint file','مراجعة المصدرين دون تسجيل':'Review both sources without registration'})
 ZH.update({
@@ -4495,7 +4495,7 @@ ZH.update({
 'ملاحظات المصدر':'来源备注','بصمات غير مرتبطة':'未匹配指纹','البصمات حسب التاريخ':'自然日期指纹',
 'لا توجد بصمة مقروءة في هذا التاريخ':'此自然日期没有可读指纹','مصدر غير مقروء، لا يعني غيابًا':'来源不可读，不证明缺勤',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'明确休假但无指纹本身不构成差异','يوم القسم غير معروف':'部门日期状态未知',
-'مؤكد بالمقارنة مع البصمة':'已与指纹比对确认','حالة المزامنة':'同步状态','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'设备同步为试验功能，默认关闭。本页只显示状态，不传输任何数据。','دور هذا الجهاز':'本设备角色','الجهاز الرئيسي':'主设备','جهاز ثانوي':'从设备','رقم عصر الاستعادة':'恢复纪元编号','تحتاج مراجعة الوردية والاتجاه والمصدر':'需要审核班次、方向和来源','ملاحظة من المصدر الأصلي':'原始来源备注','بصمة غير مرتبطة':'未匹配指纹','الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط':'职位、部门和每日工时只能在主设备上修改',
+'مؤكد بالمقارنة مع البصمة':'已与指纹比对确认','حالة المزامنة':'同步状态','مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.':'设备同步为试验功能，默认关闭。本页只显示状态，不传输任何数据。','دور هذا الجهاز':'本设备角色','الجهاز الرئيسي':'主设备','جهاز ثانوي':'从设备','رقم عصر الاستعادة':'恢复纪元编号','تحتاج مراجعة الوردية والاتجاه والمصدر':'需要审核班次、方向和来源','ملاحظة من المصدر الأصلي':'原始来源备注','بصمة غير مرتبطة':'未匹配指纹','الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط':'职位、部门和每日工时只能在主设备上修改','سنوات التأمينات وتاريخ الإدخال وتاريخ الميلاد تُدخل من الجهاز الرئيسي فقط':'保险年数、录入日期和出生日期只能在主设备上录入',
 'ارفع ملف القسم المعاد وملف البصمة الأصلي. الربط بالكود أو رقم جهاز البصمة المسجل فقط، دون تخمين بالأسماء.':'请上传回传部门工作簿及原始指纹文件。仅按已登记员工编号或指纹编号匹配，不按姓名猜测。',
 'ملف البصمة الأصلي':'原始指纹文件','مراجعة المصدرين دون تسجيل':'审核两个来源，不登记'})
 
@@ -6282,4 +6282,78 @@ _RECEIPT_DL_ZH = {
 for _k, _v in _RECEIPT_DL_EN.items():
     EN.setdefault(_k, _v)
 for _k, _v in _RECEIPT_DL_ZH.items():
+    ZH.setdefault(_k, _v)
+
+# Insurance years screen (/leave/insurance-years): authored Arabic text nodes and messages.
+_INSURANCE_YEARS_EN = {
+    "سنين التأمينات": "Insurance years",
+    "أدخل عدد السنين الكاملة وتاريخ الإدخال. النظام يزيد سنة تلقائيا كل سنة مكتملة من تاريخ الإدخال، فلا تدخل شيئا لزيادة السنة. استعمل التعديل فقط لتصحيح رقم خاطئ أو للإدخال أول مرة.": "Enter the whole years and the date entered. The system adds one year automatically for each completed year since the date entered, so do not enter anything to add a year. Use edit only to correct a wrong number or for the first entry.",
+    "غير متاح على هذا الجهاز. سنين التأمينات تعرض وتدخل على الجهاز الرئيسي فقط.": "Not available on this device. Insurance years are shown and entered on the main device only.",
+    "تم الحفظ": "Saved",
+    "الموظف:": "Employee:",
+    "تسري القيم الجديدة من أول شهر لم يُقفل:": "The new values apply from the first month not yet closed:",
+    "الشهور المقفولة تبقى كما هي.": "Closed months stay as they are.",
+    "التعديل يسري من أول شهر لم يُقفل، والشهور المقفولة تبقى كما هي. آخر تاريخ إدخال هو الذي يُحسب منه.": "An edit applies from the first month not yet closed, and closed months stay as they are. The latest date entered is the one used.",
+    "الموظف": "Employee", "تاريخ التعيين": "Hire date", "السنين المدخلة": "Years entered", "تاريخ الإدخال": "Date entered",
+    "تاريخ الميلاد": "Birth date", "المحسوب اليوم": "Counted today", "تبدأ شريحة 30 يوما": "30-day tier starts",
+    "لم تدخل": "Not entered", "بدأت": "Started", "إدخال": "Enter", "تعديل": "Edit", "لا يوجد موظفون": "No employees",
+    "إدخال سنين التأمينات": "Enter insurance years", "معاينة قبل الحفظ": "Preview before saving", "البند": "Item",
+    "قبل": "Before", "بعد": "After", "يسري من أول شهر لم يُقفل:": "Applies from the first month not yet closed:",
+    "السنين المدخلة تعد من أول يوم في هذا الشهر. الشهور المقفولة لا تتغير.": "The years entered count from the first day of this month. Closed months do not change.",
+    "أؤكد البيانات كما هي معروضة": "I confirm the data as shown", "احفظ": "Save", "إلغاء": "Cancel",
+    "سبب التعديل (إلزامي)": "Reason for the change (required)", "معاينة الحفظ": "Preview the save",
+    "أدخل أرقاما وتواريخ صحيحة.": "Enter valid numbers and dates.",
+    "أدخل سنين التأمينات على الجهاز الرئيسي فقط.": "Enter insurance years on the main device only.",
+    "أدخل عدد السنوات وتاريخ الإدخال معا أو اتركهما فارغين.": "Enter the years and the date entered together, or leave both empty.",
+    "أكّد البيانات كما هي معروضة قبل الحفظ.": "Confirm the data as shown before saving.",
+    "الموظف غير موجود.": "Employee not found.",
+    "النظام مشغول بعملية أخرى. لم يُحفظ أي تغيير. أعد المحاولة بعد لحظات.": "The system is busy with another operation. Nothing was saved. Try again in a moment.",
+    "تاريخ الإدخال لا يكون في المستقبل.": "The date entered cannot be in the future.",
+    "تاريخ الميلاد غير صحيح.": "The birth date is not valid.",
+    "تعذر حفظ سنين التأمينات. لم يُحفظ أي تغيير. أعد المحاولة.": "Could not save the insurance years. Nothing was saved. Try again.",
+    "سبب التعديل مطلوب.": "A reason for the change is required.",
+    "عدد السنوات رقم صحيح من 0 إلى 80، وتاريخ الإدخال ليس في المستقبل.": "The years must be a whole number from 0 to 80, and the date entered cannot be in the future.",
+    "عدد السنوات يجب أن يكون رقما صحيحا من 0 إلى 80.": "The years must be a whole number from 0 to 80.",
+    "لا يوجد تغيير في القيم.": "No value has changed.",
+    "هذا الإجراء متاح لمدير النظام ومساعد المدير فقط.": "This action is for the system admin and the assistant manager only.",
+    "يلزم قاعدة بيانات PostgreSQL.": "A PostgreSQL database is required.",
+    "يوجد شهر ناقص في سجل الاستحقاق. سجّل الشهر الناقص أولا ثم أعد المحاولة.": "A month is missing from the earning record. Post the missing month first, then try again.",
+}
+_INSURANCE_YEARS_ZH = {
+    "سنين التأمينات": "保险年数",
+    "أدخل عدد السنين الكاملة وتاريخ الإدخال. النظام يزيد سنة تلقائيا كل سنة مكتملة من تاريخ الإدخال، فلا تدخل شيئا لزيادة السنة. استعمل التعديل فقط لتصحيح رقم خاطئ أو للإدخال أول مرة.": "录入整年数和录入日期。自录入日期起，每满一年系统会自动加一年，无需为加一年而录入。仅在更正错误数字或首次录入时使用修改。",
+    "غير متاح على هذا الجهاز. سنين التأمينات تعرض وتدخل على الجهاز الرئيسي فقط.": "此设备不可用。保险年数只能在主设备上查看和录入。",
+    "تم الحفظ": "已保存",
+    "الموظف:": "员工：",
+    "تسري القيم الجديدة من أول شهر لم يُقفل:": "新值从第一个未结账的月份起生效：",
+    "الشهور المقفولة تبقى كما هي.": "已结账的月份保持不变。",
+    "التعديل يسري من أول شهر لم يُقفل، والشهور المقفولة تبقى كما هي. آخر تاريخ إدخال هو الذي يُحسب منه.": "修改从第一个未结账的月份起生效，已结账的月份保持不变。以最新的录入日期为准。",
+    "الموظف": "员工", "تاريخ التعيين": "入职日期", "السنين المدخلة": "已录入年数", "تاريخ الإدخال": "录入日期",
+    "تاريخ الميلاد": "出生日期", "المحسوب اليوم": "今日计算", "تبدأ شريحة 30 يوما": "30天档开始",
+    "لم تدخل": "未录入", "بدأت": "已开始", "إدخال": "录入", "تعديل": "修改", "لا يوجد موظفون": "没有员工",
+    "إدخال سنين التأمينات": "录入保险年数", "معاينة قبل الحفظ": "保存前预览", "البند": "项目",
+    "قبل": "之前", "بعد": "之后", "يسري من أول شهر لم يُقفل:": "从第一个未结账的月份起生效：",
+    "السنين المدخلة تعد من أول يوم في هذا الشهر. الشهور المقفولة لا تتغير.": "录入的年数从该月第一天起计算。已结账的月份不变。",
+    "أؤكد البيانات كما هي معروضة": "我确认所示数据", "احفظ": "保存", "إلغاء": "取消",
+    "سبب التعديل (إلزامي)": "修改原因（必填）", "معاينة الحفظ": "预览保存",
+    "أدخل أرقاما وتواريخ صحيحة.": "请输入有效的数字和日期。",
+    "أدخل سنين التأمينات على الجهاز الرئيسي فقط.": "保险年数只能在主设备上录入。",
+    "أدخل عدد السنوات وتاريخ الإدخال معا أو اتركهما فارغين.": "年数和录入日期请同时填写，或同时留空。",
+    "أكّد البيانات كما هي معروضة قبل الحفظ.": "保存前请确认所示数据。",
+    "الموظف غير موجود.": "未找到该员工。",
+    "النظام مشغول بعملية أخرى. لم يُحفظ أي تغيير. أعد المحاولة بعد لحظات.": "系统正忙于其他操作，未保存任何更改。请稍后重试。",
+    "تاريخ الإدخال لا يكون في المستقبل.": "录入日期不能在未来。",
+    "تاريخ الميلاد غير صحيح.": "出生日期无效。",
+    "تعذر حفظ سنين التأمينات. لم يُحفظ أي تغيير. أعد المحاولة.": "无法保存保险年数，未保存任何更改。请重试。",
+    "سبب التعديل مطلوب.": "必须填写修改原因。",
+    "عدد السنوات رقم صحيح من 0 إلى 80، وتاريخ الإدخال ليس في المستقبل.": "年数必须是0到80的整数，且录入日期不能在未来。",
+    "عدد السنوات يجب أن يكون رقما صحيحا من 0 إلى 80.": "年数必须是0到80的整数。",
+    "لا يوجد تغيير في القيم.": "数值没有变化。",
+    "هذا الإجراء متاح لمدير النظام ومساعد المدير فقط.": "此操作仅限系统管理员和助理经理。",
+    "يلزم قاعدة بيانات PostgreSQL.": "需要 PostgreSQL 数据库。",
+    "يوجد شهر ناقص في سجل الاستحقاق. سجّل الشهر الناقص أولا ثم أعد المحاولة.": "收益记录中缺少某个月份。请先登记缺少的月份，然后重试。",
+}
+for _k, _v in _INSURANCE_YEARS_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _INSURANCE_YEARS_ZH.items():
     ZH.setdefault(_k, _v)

@@ -1,3 +1,11 @@
+## 2026-11-30, Leave: insurance years entry screen and history (migration 0100; i18n EN/ZH; routes need the two main.py lines)
+
+- Migration `0100_insurance_entries` (down_revision `0099_debt_repayment_plan`): append-only `employee_insurance_entries` (baseline copy of each employee's three values, then HR entries with the first month that has no earning receipt as their effective month). Row and TRUNCATE refusal, baseline-first and monotone insert check, and a commit-time guard that an employee with an HR entry carries the latest entry in the employees columns (an employee with only the baseline copy is not guarded, so secondary-device mirror pulls keep working). Downgrade refuses once an HR entry exists.
+- Service `record_insurance_entry`: locks the receipts and entries tables and the employee, checks receipts are contiguous, validates (whole years, years and date together, no future dates, reason required, a real change), writes the entry, the mirror and an audit row. system_admin and assistant_manager write, finance reads, main laptop only.
+- The workbook source reads the entry in force for the month; an employee with an HR entry never reads the mirror (a baseline-only employee reads the mirror as before), and the `insurance_entries` key exists only when an HR entry applies, so older digests stay byte-identical.
+- Screen `/leave/insurance-years` (option 1, standalone table: review, then save). Birth date: admin and assistant type and see it, finance sees it. Secondary devices show an unavailable state.
+- Device pushes of the three fields are refused for every role (writer default, see docs/SYNC_DESIGN.md).
+
 ## 2026-11-30, Leave: annual settlement on the earned basis (no migration; i18n EN/ZH text updated; stacked on day-exact v3 and the counter patch)
 
 - Mo 30 Nov 2026 1:01:09 AM "يبقي 2" and 1:03:26 AM "توصيتك" (option 1): cash is up to half of the annual days actually earned that year, day-weighted, for every employee. A part-year hire who earned 7.5 gets cash up to 3.75.

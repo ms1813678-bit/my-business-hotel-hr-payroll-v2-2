@@ -59,6 +59,12 @@ MAIN_ONLY_EDIT_FIELDS = {("employees", "position"), ("employees", "department_ui
 # returned response in sync_push_routes); the English and Chinese renderings live in app/i18n.py
 # under this Arabic key.
 MAIN_ONLY_EDIT_MESSAGE = "الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط"
+# WRITER DEFAULT (not an owner decision): insurance years, the date entered and the birth date are typed only on the main
+# laptop (app/insurance_entry_service.py), so a device push of them is refused for every role, system_admin included.
+# Pulls to a device are unchanged and the main's own mirror write is not a push.
+INSURANCE_MAIN_ONLY_FIELDS = {("employees", "prior_insurance_years"), ("employees", "insurance_years_entered_on"),
+                              ("employees", "birth_date")}
+INSURANCE_MAIN_ONLY_MESSAGE = "سنوات التأمينات وتاريخ الإدخال وتاريخ الميلاد تُدخل من الجهاز الرئيسي فقط"
 CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records", "employees"}, FINANCE: set()}
 # 4c (WRITER DEFAULT): all an assistant device may say about a NEW employee. It never sees position or salary.
 ASSISTANT_EMPLOYEE_FIELDS = {"code", "full_name", "department_uid", "nationality", "hire_date", "status"}
@@ -83,7 +89,7 @@ def may_edit(role, entity, field):
         return False
     if field == MARKER_FIELD:  # create or delete marker; delete is refused earlier by precheck
         return entity in CREATABLE.get(role, set())
-    if (entity, field) in SALARY_FIELDS:
+    if (entity, field) in SALARY_FIELDS or (entity, field) in INSURANCE_MAIN_ONLY_FIELDS:
         return False
     if (entity, field) in MAIN_ONLY_EDIT_FIELDS and role != ASSISTANT:
         return False
@@ -100,6 +106,9 @@ def precheck(role, rows):
     new_employees = {r["uid"] for r in rows if r["op"] == "create" and r["entity"] == "employees"}
     for r in sorted(rows, key=lambda r: r["origin_counter"]):
         op, entity, field = r["op"], r["entity"], r["field"]
+        if op == "set" and (entity, field) in INSURANCE_MAIN_ONLY_FIELDS:
+            return {"reason": "insurance_fields_main_only", "detail": INSURANCE_MAIN_ONLY_MESSAGE,
+                    "origin_counter": r["origin_counter"]}
         if entity == "employees" and role == ASSISTANT and op == "set" and r["uid"] not in new_employees:
             return {"reason": "employee_edit_not_allowed", "origin_counter": r["origin_counter"]}
         if op == "delete":

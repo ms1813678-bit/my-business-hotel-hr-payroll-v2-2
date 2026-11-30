@@ -740,5 +740,19 @@
  "POST /sync/refused/{push_id}/reviewed": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "GET /leave/insurance-years": [
+  "require_leave_read"
+ ],
+ "GET /leave/insurance-years/{employee_id}": [
+  "require_attendance_write"
+ ],
+ "POST /leave/insurance-years/{employee_id}/review": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /leave/insurance-years/{employee_id}/save": [
+  "csrf_protect",
+  "require_attendance_write"
  ]
 }
