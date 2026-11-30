@@ -146,10 +146,10 @@ def test_out_of_scope_branch_fails_closed_and_ensure_uid_is_noop_when_present(db
         su.uids_to_refs(db, "employees", {"department_uid": str(uuid.uuid4()), "branch_id": 3})
 
 
-def test_metadata_adds_sync_uid_to_exactly_the_four_scoped_tables():
+def test_metadata_adds_sync_uid_to_exactly_the_five_scoped_tables():
     from app.db import Base
     with_uid = {t.name for t in Base.metadata.sorted_tables if "sync_uid" in t.c}
-    assert with_uid == {"departments", "employees", "leave_types", "leave_records"}
+    assert with_uid == {"departments", "employees", "leave_types", "leave_records", "salary_change_notices"}
     for name in with_uid:
         c = Base.metadata.tables[name].c.sync_uid
         t = Base.metadata.tables[name]

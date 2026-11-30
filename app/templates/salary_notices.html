@@ -1,0 +1,43 @@
+{% extends 'base.html' %}{% set active_nav='salary_notices' %}{% block title %}إشعارات تعديل الرواتب{% endblock %}{% block content %}
+<h1>إشعارات تعديل الرواتب</h1>
+{% if done == 'applied' %}<p class="alert-panel" style="border-color:#14532d;color:#14532d">تم تعديل الراتب وإرسال إشعار للطرف الآخر.</p>{% endif %}
+{% if done == 'pending' %}<p class="alert-panel" style="border-color:#664d03;color:#664d03">تم حفظ طلب تعديل الراتب على هذا الجهاز. سيسري على الجهاز الرئيسي عند المزامنة القادمة، ويصل الإشعار للطرف الآخر وقتها.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<section class="notice">
+  {% if not rows %}<p>لا توجد إشعارات.</p>{% else %}
+  <div class="table-scroll"><table class="data-table">
+    <thead><tr><th>الموظف</th><th>الراتب</th><th>سريان من</th><th>السبب</th><th>من عدّل</th><th>متى</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr{% if r.unread %} style="background:#fff3cd"{% endif %}>
+      <td>{{ r.employee }}</td>
+      <td dir="ltr">{{ r.old if r.old is not none else '-' }} &rarr; {{ r.new }}</td>
+      <td dir="ltr">{{ r.effective }}</td>
+      <td>{{ r.reason }}</td>
+      <td>{{ r.who }}{% if r.device %} <small dir="ltr">({{ r.device }})</small>{% endif %}</td>
+      <td dir="ltr">{{ r.when|fmt_dt }}</td>
+      <td>{% if r.status == 'pending' %}<span class="badge badge-warning">بانتظار المزامنة</span>
+        {% elif r.unread %}<form method="post" action="/salary-notices/{{ r.uid }}/seen"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">تم الاطلاع</button></form>
+        {% elif r.seen_by %}<span class="muted">اطلع عليه: {{ r.seen_by }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  <p class="muted">التعديل يسري فورا ويسجل في سجل الموظف وسجل المراجعة. هذا الإشعار للعلم فقط ولا يحتاج موافقة. كل طرف يرى إشعارات تعديلات الطرف الآخر. مساعد المدير لا يرى هذه الصفحة.</p>
+</section>
+{% if role == 'finance' %}
+<h2>تعديل راتب</h2>
+<section class="notice">
+  {% if on_device %}<p class="muted">على هذا الجهاز يحفظ الطلب ويسري على الجهاز الرئيسي عند المزامنة.</p>{% endif %}
+  <form method="post" action="/salary-notices/new">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>الموظف<select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.full_name }} ({{ e.code }})</option>{% endfor %}</select></label>
+    <label>الراتب الأساسي الجديد<input name="new_salary" type="number" min="0" step="0.01" required></label>
+    <label>تاريخ السريان<input name="effective_date" type="date" max="{{ today }}" required value="{{ today }}"></label>
+    <label>سبب التعديل<input name="reason" required></label>
+    <button class="btn-primary" type="submit">حفظ التعديل</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

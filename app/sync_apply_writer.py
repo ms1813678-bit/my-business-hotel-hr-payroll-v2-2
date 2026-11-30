@@ -37,6 +37,7 @@ from app.sync_snapshot import read_uid_snapshot
 from app.models import (AuditLog, Department, Employee, EmployeeChange, EmployeeCodeCounter, LeaveRecord, LeaveType,
                         SyncChangeLog, SyncDeviceState, SyncIncompleteEmployee)
 from app.open_month import today_cairo
+from app.salary_notices import salary_change_problem
 
 ASSISTANT, FINANCE, ADMIN = "assistant_manager", "finance", "system_admin"
 PENDING_KEY = "sync_apply_pending"
@@ -45,7 +46,14 @@ INCOMPLETE = "incomplete"   # 4c: status of an employee created on a device and 
 CREATED_KEY = "sync_apply_created_employees"   # employees this session inserted: later rows of the same session may finish them
 CORRECTIONS_KEY = "sync_apply_corrections"   # (entity, uid, field, device value, main value): main answers with its own row
 LEAVE_AUTHORSHIP_FIELDS = {"confirmed_by", "confirmed_at", "cancelled_by", "cancelled_at", "cancellation_reason"}
-STAMPED_FIELDS = {("leave_records", "created_by"), ("leave_records", "created_at")}  # main writes these, never the device
+NOTICES = "salary_change_notices"
+# Mo, 30 Nov 2026 (option 1): a finance device sends a salary edit as ONE notice record (employee, new salary, effective date,
+# reason). Main validates it like the screen, applies the salary with history and audit, and stamps who, which device, the
+# old salary and the status; the device's own values for those are replaced (main answers with its own rows).
+NOTICE_DEVICE_FIELDS = {"employee_uid", "new_salary", "effective_date", "reason", "actor_role", "actor_label", "status", "created_at"}
+NOTICE_STAMPED = {"actor_role", "actor_label", "status", "created_at"}
+STAMPED_FIELDS = {("leave_records", "created_by"), ("leave_records", "created_at"),
+                  *{(NOTICES, f) for f in NOTICE_STAMPED}}  # main writes these, never the device
 
 SALARY_FIELDS = {("employees", "basic_salary")}
 # Q4 (Mo, 29 Nov 2026, relayed via main): position, department and daily-hours edits are blocked
@@ -65,7 +73,7 @@ MAIN_ONLY_EDIT_MESSAGE = "الوظيفة والقسم وساعات العمل ا
 INSURANCE_MAIN_ONLY_FIELDS = {("employees", "prior_insurance_years"), ("employees", "insurance_years_entered_on"),
                               ("employees", "birth_date")}
 INSURANCE_MAIN_ONLY_MESSAGE = "سنوات التأمينات وتاريخ الإدخال وتاريخ الميلاد تُدخل من الجهاز الرئيسي فقط"
-CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records", "employees"}, FINANCE: set()}
+CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records", "employees"}, FINANCE: {NOTICES}}
 # 4c (WRITER DEFAULT): all an assistant device may say about a NEW employee. It never sees position or salary.
 ASSISTANT_EMPLOYEE_FIELDS = {"code", "full_name", "department_uid", "nationality", "hire_date", "status"}
 # Q5a (Mo, 30 Nov 2026, option 2): what an assistant device may change on an EXISTING employee. Phone and address are now
@@ -89,7 +97,11 @@ class OpRefused(SyncLogError):
 
 
 def may_edit(role, entity, field):
-    if role == FINANCE or entity not in ENTITIES:
+    if entity not in ENTITIES:
+        return False
+    if entity == NOTICES:   # only a finance device writes one, as a NEW record; nobody edits a notice afterwards
+        return role == FINANCE and (field == MARKER_FIELD or field in NOTICE_DEVICE_FIELDS)
+    if role == FINANCE:
         return False
     if field == MARKER_FIELD:  # create or delete marker; delete is refused earlier by precheck
         return entity in CREATABLE.get(role, set())
@@ -108,6 +120,7 @@ def may_edit(role, entity, field):
 def precheck(role, rows):
     """None, or {"reason", "origin_counter"} naming the first row this version cannot take. No values."""
     new_employees = {r["uid"] for r in rows if r["op"] == "create" and r["entity"] == "employees"}
+    new_notices = {r["uid"] for r in rows if r["op"] == "create" and r["entity"] == NOTICES}
     for r in sorted(rows, key=lambda r: r["origin_counter"]):
         op, entity, field = r["op"], r["entity"], r["field"]
         if op == "set" and (entity, field) in INSURANCE_MAIN_ONLY_FIELDS:
@@ -116,6 +129,8 @@ def precheck(role, rows):
         if (entity == "employees" and role == ASSISTANT and op == "set" and r["uid"] not in new_employees
                 and field not in ASSISTANT_EDIT_EXISTING):
             return {"reason": "employee_edit_not_allowed", "origin_counter": r["origin_counter"]}
+        if entity == NOTICES and op == "set" and r["uid"] not in new_notices:
+            return {"reason": "salary_notice_not_editable", "origin_counter": r["origin_counter"]}
         if op == "delete":
             return {"reason": "delete_not_supported_yet", "origin_counter": r["origin_counter"]}
         if op == "set" and not field_is_syncable(entity, field):
@@ -263,6 +278,32 @@ def _insert_incomplete_employee(db, op, uid, values):
         db.info.setdefault(CORRECTIONS_KEY, []).append(("employees", uid, "code", wanted, result.code))
 
 
+def _apply_salary_notice(db, op, uid, values):
+    """A finance device's salary edit. Same rules as the HR manager's edit screen: reason required, date not in the future,
+    not before the hire date, not in a closed payroll month, a real change. Applies the salary with the same history and audit
+    rows, fills the notice's old salary, actor and status (main's own values), and queues main's answering rows."""
+    n = op.origin_counter
+    emp = db.get(Employee, values["employee_id"])
+    if emp is None:
+        raise OpRefused("salary_notice_employee_not_found", n)
+    new, reason, when = values["new_salary"], values["reason"], values["effective_date"]
+    problem = salary_change_problem(db, emp, new, reason, when)
+    if problem:
+        raise OpRefused("salary_notice_" + problem, n)
+    old = emp.basic_salary
+    device = op.origin_device_id
+    emp.basic_salary = new
+    db.add(EmployeeChange(employee_id=emp.id, field_name="basic_salary", old_value=str(old), new_value=str(new),
+                          effective_date=when, reason=reason))
+    db.add(AuditLog(actor="sync:" + device, action="employee_updated", entity_type="employee", entity_id=str(emp.id),
+                    old_value=f"basic_salary={old}", new_value=f"basic_salary={new}", reason=reason))
+    values.pop("created_at", None)
+    values.update(old_salary=old, actor_role=FINANCE, actor_label=device, status="applied")
+    corr = db.info.setdefault(CORRECTIONS_KEY, [])
+    corr.append(("employees", emp.sync_uid, "basic_salary", old, new))
+    corr.append((NOTICES, uid, "old_salary", None, old))
+
+
 def apply_op(db, op, as_decided=False):
     """One business write. Raises OpRefused (names only) or a database error; the caller rolls back."""
     entity, uid = op.entity, op.uid
@@ -309,6 +350,8 @@ def apply_op(db, op, as_decided=False):
             if entity == "leave_records":   # authorship is main's: the device's created_by/created_at are replaced
                 stamp = (values.get("created_by"), values.pop("created_at", None))
                 values["created_by"] = "sync:" + op.origin_device_id
+            if entity == NOTICES:
+                _apply_salary_notice(db, op, uid, values)
             obj = model(sync_uid=uid, **values)
             db.add(obj)
             try:

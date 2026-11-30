@@ -195,7 +195,7 @@ def test_populated_downgrade_refuses_without_touching_anything(iso):
     assert version(iso) == HEAD
     with iso.connect() as c:
         assert uids(c) == before
-        assert c.execute(text("SELECT count(*) FROM pg_trigger g JOIN pg_class k ON k.oid=g.tgrelid WHERE k.relnamespace=current_schema()::regnamespace AND g.tgname LIKE 'trg_%_sync_uid_immutable'")).scalar() == 4
+        assert c.execute(text("SELECT count(*) FROM pg_trigger g JOIN pg_class k ON k.oid=g.tgrelid WHERE k.relnamespace=current_schema()::regnamespace AND g.tgname LIKE 'trg_%_sync_uid_immutable'")).scalar() == 5   # four from 0067 and the salary_change_notices one from 0103
 
 
 def test_clean_empty_downgrade_removes_only_candidate_objects_and_reupgrade_is_safe(iso):

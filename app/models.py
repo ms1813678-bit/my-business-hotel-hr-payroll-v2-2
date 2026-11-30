@@ -159,6 +159,37 @@ class EmployeeChange(Base):
     reason: Mapped[str] = mapped_column(Text)
 
 
+class SalaryChangeNotice(SyncUidMixin, Base):
+    """One salary edit and the notice for the other manager (Mo, 30 Nov 2026, option 1; migration 0103).
+
+    The HR manager or the finance manager edits a salary and it applies at once; this row is the notice for the other one.
+    A finance DEVICE creates it with status 'pending' (the salary on main changes only when main applies the record, then
+    main answers with status 'applied', old_salary and the stamped actor). Seen marks are local to each database."""
+
+    __tablename__ = "salary_change_notices"
+    __table_args__ = (
+        CheckConstraint("new_salary >= 0", name="ck_salary_change_notices_new_salary"),
+        CheckConstraint("actor_role IN ('system_admin','finance')", name="ck_salary_change_notices_actor_role"),
+        CheckConstraint("status IN ('pending','applied')", name="ck_salary_change_notices_status"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_salary_change_notices_reason"),
+        *sync_uid_constraints("salary_change_notices"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), nullable=False, index=True)
+    old_salary: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    new_salary: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    effective_date: Mapped[date] = mapped_column(Date, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(30), default="system_admin", nullable=False)
+    actor_label: Mapped[str | None] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(10), default="applied", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    hr_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    hr_seen_by: Mapped[str | None] = mapped_column(String(80))
+    finance_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finance_seen_by: Mapped[str | None] = mapped_column(String(80))
+
+
 class EmployeeDataChangeRequest(Base):
     __tablename__ = "employee_data_change_requests"
     id: Mapped[int] = mapped_column(primary_key=True)

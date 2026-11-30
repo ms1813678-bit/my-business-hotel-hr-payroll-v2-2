@@ -36,15 +36,23 @@ _LEAVE_RECORD = frozenset({
     "cancelled_by", "cancelled_at", "cancellation_reason",
 })
 
+# Salary change notices (Mo, 30 Nov 2026, option 1, relayed via main): the HR manager and the finance manager see them,
+# the assistant never does (salary is hidden from that device in every case).
+_SALARY_NOTICE = frozenset({"employee_id", "old_salary", "new_salary", "effective_date", "reason", "actor_role",
+                            "actor_label", "status", "created_at"})
+
 READABLE = {
     "employees": {ROLE_ADMIN: _EMPLOYEE_ALL, ROLE_FINANCE: _EMPLOYEE_ALL, ROLE_ASSISTANT: _EMPLOYEE_ASSISTANT},
     "departments": {role: _DEPARTMENT for role in ROLES},
     "leave_types": {role: _LEAVE_TYPE for role in ROLES},
     "leave_records": {role: _LEAVE_RECORD for role in ROLES},
+    "salary_change_notices": {ROLE_ADMIN: _SALARY_NOTICE, ROLE_FINANCE: _SALARY_NOTICE, ROLE_ASSISTANT: frozenset()},
 }
 
 # Columns that never leave the master for any role, with the source reason.
 DENIED_ALL = {
+    **{("salary_change_notices", c): "read marks are local to each database and never sync"
+       for c in ("hr_seen_at", "hr_seen_by", "finance_seen_at", "finance_seen_by")},
     ("employees", "branch_id"): "no stable UID for branches in the foundation (sync_uid.OUT_OF_SCOPE_REFS)",
     ("employees", "photo_path"): "local filesystem path; the photo file is not a synced object here",
 }

@@ -50,3 +50,7 @@ No screen. The LAN listener stays a setting of the main computer's configuration
 ## Assistant edit rights (Q5a, Mo 30 Nov 2026)
 - The assistant device sees and edits name, nationality, national id, fingerprint number, phone and address of existing employees. Salary stays hidden from it in every case. Hire date and status are not editable from it.
 - A device copy for the assistant must keep phone and address (only salary and the other hidden columns are blanked).
+
+## Salary notices (Q5, option 1)
+- Built: migration 0103 (`salary_change_notices`), synced entity, `/salary-notices` page and menu counter, finance salary form (main: applies at once; device: pending until main applies), the HR manager's employee edit screen writes the notice, 3-device trial scenario `s_salary_notice`.
+- Not built: the HR manager has no separate device-side salary form (edits happen on main). No push of notices to the phone.

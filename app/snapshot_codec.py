@@ -57,7 +57,7 @@ __all__ = [
 ]
 
 _VERSION = 1
-_ENTITIES = frozenset({"departments", "employees", "leave_types", "leave_records"})
+_ENTITIES = frozenset({"departments", "employees", "leave_types", "leave_records", "salary_change_notices"})
 _RESERVED_FIELDS = frozenset({"id", "sync_uid"})
 _MAX_FIELDS = 128
 _MAX_FIELD_CODEPOINTS = 128

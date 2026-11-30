@@ -672,6 +672,63 @@ def s_new_employee_from_main(env, admin, uids, assistant, finance):
           got is not None and got["salary"] == 0 and got["position"] == "-", str(got))
 
 
+def s_salary_notice(env, admin, uids, assistant, finance):
+    log("--- scenario: salary edit with a notice for the other manager (Mo, 30 Nov 2026, option 1)")
+    from sqlalchemy import select, func
+    from app.models import Employee, EmployeeChange, SalaryChangeNotice
+    from app.open_month import today_cairo
+    from app.salary_notices import add_notice, unseen_count
+    uid = uids[3]
+    clone_database(env, "main", "finance_w3", blank_salary=False)
+    dev = Device(env, "finance-w3", "finance_w3", "finance")
+    (code, out, text), _ = pair(env, admin, dev, "slot-finance-w3", "finance")
+    if code != 0:
+        check("throwaway device pairs: finance-w3", False, text[-200:])
+        return
+    def salary(db_name):
+        with sessionmaker_for(env, db_name, None)() as db:
+            return db.scalar(select(Employee.basic_salary).where(Employee.sync_uid == uid))
+    start = salary("main")
+    new = start + 250
+    with sessionmaker_for(env, "finance_w3", "finance-w3")() as db:
+        emp = db.scalar(select(Employee).where(Employee.sync_uid == uid))
+        add_notice(db, emp, None, new, today_cairo(), "trial annual raise", actor_role="finance", actor_label="finance-user", status="pending")
+        db.commit()
+    check("the finance device keeps the old salary until main answers", salary("finance_w3") == start)
+    r = dev.sync()
+    push = r[1].get("push", {})
+    check("a salary edit from a finance device is accepted by main", push.get("kind") == "applied" and r[0] == 0,
+          f"push kind={push.get('kind')} reason={push.get('reason')} exit={r[0]}")
+    check("main applied the new salary", salary("main") == new, f"{salary('main')} vs {new}")
+    with sessionmaker_for(env, "main", None)() as db:
+        ch = db.scalar(select(func.count()).select_from(EmployeeChange).where(
+            EmployeeChange.field_name == "basic_salary", EmployeeChange.reason == "trial annual raise"))
+        n = db.scalar(select(SalaryChangeNotice).where(SalaryChangeNotice.reason == "trial annual raise"))
+        check("main wrote the history row and a notice stamped with the device", ch == 1 and n is not None and n.status == "applied"
+              and n.actor_label == "finance-w3" and n.old_salary == start, str(None if n is None else (n.status, n.actor_label, n.old_salary)))
+        check("the HR manager has an unread notice about it", unseen_count(db, "system_admin") == 1)
+    r2 = dev.sync()
+    check("the device then receives its own answer (salary, status applied)", salary("finance_w3") == new, str(r2[1].get("pull")))
+    with sessionmaker_for(env, "finance_w3", None)() as db:
+        mine = db.scalar(select(SalaryChangeNotice).where(SalaryChangeNotice.reason == "trial annual raise"))
+        check("its notice shows applied with the old salary", mine is not None and mine.status == "applied" and mine.old_salary == start,
+              str(None if mine is None else (mine.status, mine.old_salary)))
+    with main_session(env)() as db:   # the HR manager's own edit: the finance device must get the notice at its next sync
+        emp = db.scalar(select(Employee).where(Employee.sync_uid == uid))
+        add_notice(db, emp, new, new + 100, today_cairo(), "trial hr correction", actor_role="system_admin", actor_label="hr", status="applied")
+        emp.basic_salary = new + 100
+        db.commit()
+    dev.sync()
+    with sessionmaker_for(env, "finance_w3", None)() as db:
+        got = db.scalar(select(SalaryChangeNotice).where(SalaryChangeNotice.reason == "trial hr correction"))
+        check("the finance device gets the HR manager's notice at its next sync, unread",
+              got is not None and unseen_count(db, "finance") == 1 and salary("finance_w3") == new + 100,
+              str(None if got is None else (got.new_salary, got.status)))
+    assistant.sync()
+    with sessionmaker_for(env, assistant.db_name, None)() as db:
+        check("the assistant device never receives any salary notice", db.scalar(select(func.count()).select_from(SalaryChangeNotice)) == 0)
+
+
 def s_restore_and_replace(env, admin, uids, assistant, finance):
     log("--- scenario: main restored from an older backup, device refused, new device in its place")
     from datetime import date as d
@@ -795,6 +852,7 @@ def run_all(env: Env, args) -> None:
     s_main_down_during_push(env, admin, uids, assistant, finance)
     s_known_gaps(env, admin, uids, assistant, finance)
     s_new_employee_from_main(env, admin, uids, assistant, finance)
+    s_salary_notice(env, admin, uids, assistant, finance)
     s_restore_and_replace(env, admin, uids, assistant, finance)
     if args.firewall_check:
         s_firewall(env, admin, uids, assistant, finance)

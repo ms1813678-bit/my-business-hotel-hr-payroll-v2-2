@@ -47,6 +47,7 @@
         {% if request.state.admin_role != 'assistant_manager' %}<div class="nav-group-title">الرواتب والمالية</div>{% endif %}
         {% if request.state.admin_role != 'assistant_manager' %}<a class="nav-link {% if active_nav == 'payroll' %}active{% endif %}" href="/payroll"><span class="dot"></span>مسيرات الرواتب</a>
         <a class="nav-link {% if active_nav == 'advances' %}active{% endif %}" href="/advances"><span class="dot"></span>السلف</a>{% endif %}
+        {% if salary_notice_badge is defined and request.state.admin_role in ('system_admin', 'finance') %}{% set _sn = salary_notice_badge(request.state.admin_role) %}<a class="nav-link {% if active_nav == 'salary_notices' %}active{% endif %}" href="/salary-notices"><span class="dot"></span>إشعارات الرواتب{% if _sn %} <span class="badge badge-danger">{{ _sn }}</span>{% endif %}</a>{% endif %}
         <a class="nav-link {% if active_nav == 'reports' %}active{% endif %}" href="/reports"><span class="dot"></span>التقارير</a>
         {% if request.state.admin_role == 'system_admin' %}<a class="nav-link {% if active_nav == 'forms' %}active{% endif %}" href="/forms"><span class="dot"></span>النماذج</a>{% endif %}
       </div>
