@@ -6,9 +6,10 @@ Returns unresolved evidence rather than silently accepting provisional15/21.
 
 Day-exact tier switch (Mo 30 Nov 2026 00:41, option 1: "the switch happens on the anniversary day, pro rata by days"):
 `segments` splits each month into (tier, from_day, to_day) runs. The service-year step happens ON the anniversary day and
-the age-50 step ON the birthday. A 29 February anniversary or birthday falls on 1 March in a non-leap year (writer
-default). Insurance years keep today's rule: one value per month, so a qualifying month is tier 30 for the whole month
-(no day is guessed; the exact day the 10th insured year is reached is an open question for Mo). `tiers` keeps the
+the age-50 step ON the birthday. A 29 February anniversary counts on 28 February in a non-leap year (Mo 30 Nov 2026
+5:08 AM, "28 فبراير", answering the hire-anniversary question; the same rule is applied to the birthday and the insurance
+entry date as a writer default, not asked separately). Insurance years: HR enters whole years plus the entry date and the counter grows one per completed year, so the
+30-day tier starts on the exact day the 10th insured year completes (Mo, counter answers 00:43 and 00:45). `tiers` keeps the
 whole-month tier that earlier receipts recorded, so receipts posted before this rule still verify.
 """
 import json
@@ -38,25 +39,33 @@ class WorkbookTierEvidence:
     segments: dict[tuple[int, date], tuple[tuple[int, int, int], ...]] = field(default_factory=dict)
 
 
+def completed_years(start: date, day: date) -> int:
+    """Whole years from start to day. A 29 February start completes its year on 28 February in a year without 29 February."""
+    month, mday = start.month, start.day
+    if (month, mday) == (2, 29) and monthrange(day.year, 2)[1] == 28:
+        mday = 28
+    return day.year - start.year - ((day.month, day.day) < (month, mday))
+
+
 def counted_insurance_years(*, prior: Decimal | None, entered_on: date | None, day: date) -> Decimal | None:
     """Insurance counter (Mo 30 Nov 2026 12:45:45 AM): entered whole years plus one per completed year since the entry date.
     None when there is no counter on that day (no entry date, or a day before it), so the per-month value is used."""
     if prior is None or entered_on is None or day < entered_on:
         return None
-    return prior + (day.year - entered_on.year - ((day.month, day.day) < (entered_on.month, entered_on.day)))
+    return prior + completed_years(entered_on, day)
 
 
 def day_tier(*, policy: LeavePolicy, hired: date, born: date | None, insured: Decimal | None, day: date) -> int:
     """The tier one calendar day carries. Unresolved evidence is handled by the caller before this is used."""
     # Known limit: service years count from hire_date only; separate EmployeeServicePeriod rows (rehire after a break) are not read.
-    completed = day.year - hired.year - ((day.month, day.day) < (hired.month, hired.day))
+    completed = completed_years(hired, day)
     service_year = max(1, completed + 1)
     # Mo 30 Nov 2026 00:43: the 30-day tier also applies at 10 years of service in the hotel, on the 10th anniversary day.
     # Mo 30 Nov 2026 (relayed 1:25 AM): independent of the insurance-years switch, 10 completed service years give 30 on their own.
     if completed >= 10:
         return 30
     if policy.tier30_by_age_50 and born is not None:
-        if day.year - born.year - ((day.month, day.day) < (born.month, born.day)) >= 50:
+        if completed_years(born, day) >= 50:
             return 30
     if policy.tier30_by_insurance_years and insured is not None and insured >= 10:
         return 30

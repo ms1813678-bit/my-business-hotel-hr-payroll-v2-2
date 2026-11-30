@@ -2,8 +2,8 @@
 anniversary day, pro rata"; 12:41:15 AM answer "1" = change the switch to the exact day; 12:43:22 AM 30 days at 10 years of service
 or 10 insurance years). Synthetic data only.
 
-Writer defaults (not Mo's words): months stay 12 equal shares; a 29 February anniversary or birthday is 1 March in a non-leap
-year; the 10-years-of-service 30-day tier follows the tier30_by_insurance_years switch; insurance years stay one value per month."""
+Writer defaults (not Mo's words): months stay 12 equal shares; (Mo 5:08 AM "28 فبراير" for the hire anniversary; the
+birthday and the entry date follow the same rule as a writer default) a 29 February anniversary counts on 28 February in a non-leap year; the 10-years-of-service 30-day tier follows the tier30_by_insurance_years switch; insurance years stay one value per month."""
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
@@ -33,10 +33,12 @@ def test_15_may_hire_switches_on_15_may_2027_and_not_before_or_after():
     assert day_tier(policy=OFF, hired=hired, born=None, insured=None, day=date(2027, 5, 15)) == 21
 
 
-def test_first_of_month_anniversary_does_not_split_and_leap_day_is_1_march():
+def test_first_of_month_anniversary_does_not_split_and_leap_day_anniversary_is_28_february():
     assert seg(OFF, date(2026, 5, 1), date(2027, 5, 1)) == ((21, 1, 31),)
-    assert seg(OFF, date(2024, 2, 29), date(2025, 2, 1)) == ((15, 1, 28),)       # before the first anniversary
-    assert seg(OFF, date(2024, 2, 29), date(2025, 3, 1)) == ((21, 1, 31),)       # writer default: 1 March
+    assert seg(OFF, date(2024, 2, 29), date(2025, 1, 1)) == ((15, 1, 31),)       # before the first anniversary
+    assert seg(OFF, date(2024, 2, 29), date(2025, 2, 1)) == ((15, 1, 27), (21, 28, 28))   # Mo: 28 February in a common year
+    assert seg(OFF, date(2024, 2, 29), date(2025, 3, 1)) == ((21, 1, 31),)
+    assert seg(OFF, date(2024, 2, 29), date(2028, 2, 1)) == ((21, 1, 29),)       # leap year: the 29th is the day itself
 
 
 def test_age_50_switches_on_the_birthday_only_when_the_switch_is_on():
@@ -180,12 +182,12 @@ def test_insurance_counter_reaches_10_on_the_exact_day_and_a_month_without_entry
     assert count(INS, hired, date(2026, 3, 1), 10, entered, insured=Decimal(3)) == ((21, 1, 19), (30, 20, 31))
 
 
-def test_entered_ten_already_is_30_from_the_entry_date_and_a_leap_day_entry_counts_on_1_march():
+def test_entered_ten_already_is_30_from_the_entry_date_and_a_leap_day_entry_counts_on_28_february():
     hired, entered = date(2022, 1, 1), date(2026, 3, 20)
     assert count(INS, hired, date(2026, 3, 1), 10, entered) == ((21, 1, 19), (30, 20, 31))
     leap = date(2024, 2, 29)
-    assert count(INS, hired, date(2025, 2, 1), 9, leap) == ((21, 1, 28),)
-    assert count(INS, hired, date(2025, 3, 1), 9, leap) == ((30, 1, 31),)                                   # writer default: 1 March
+    assert count(INS, hired, date(2025, 2, 1), 9, leap) == ((21, 1, 27), (30, 28, 28))                      # 28 February in a common year
+    assert count(INS, hired, date(2025, 3, 1), 9, leap) == ((30, 1, 31),)
 
 
 def test_earning_binding_covers_entry_date_and_ignores_absent_key():
@@ -235,11 +237,18 @@ def test_first_30_day_matches_independently_worked_dates(hired, entered, start, 
     assert first == tier_day
 
 
-def test_29_february_entry_date_counts_on_1_march_in_a_non_leap_year():
-    """Writer default (not a decision by Mo): a 29 Feb entry date completes a year on 1 March when the year has no 29 Feb."""
+def test_29_february_entry_date_counts_on_28_february_in_a_non_leap_year():
+    """Mo (5:08 AM) decided 28 February for a hire anniversary; the same rule for the entry date is a writer extension."""
     from app.department_workbook_tiers import counted_insurance_years
     entered = date(2024, 2, 29)
     count = lambda d: counted_insurance_years(prior=Decimal(3), entered_on=entered, day=d)
-    assert count(date(2024, 2, 29)) == 3 and count(date(2025, 2, 28)) == 3 and count(date(2025, 3, 1)) == 4
+    assert count(date(2024, 2, 29)) == 3 and count(date(2025, 2, 27)) == 3 and count(date(2025, 2, 28)) == 4 and count(date(2025, 3, 1)) == 4
     assert count(date(2028, 2, 28)) == 6 and count(date(2028, 2, 29)) == 7
     assert counted_insurance_years(prior=Decimal(3), entered_on=entered, day=date(2024, 2, 28)) is None
+
+
+def test_29_february_birthday_turns_50_on_28_february_in_a_common_year():
+    """Writer extension of Mo's 28 February answer (asked for the hire anniversary only)."""
+    born, hired = date(1976, 2, 29), date(2020, 1, 1)
+    assert seg(AGE, hired, date(2026, 2, 1), born=born) == ((21, 1, 27), (30, 28, 28))
+    assert seg(AGE, hired, date(2026, 3, 1), born=born) == ((30, 1, 31),)
