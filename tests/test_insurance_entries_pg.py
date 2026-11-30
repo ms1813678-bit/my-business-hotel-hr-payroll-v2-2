@@ -75,7 +75,7 @@ def test_validation_and_role_refusals():
     assert 'صحيحا' in refused(emp, years=Decimal(-1))
     assert 'المستقبل' in refused(emp, entered=date(2026, 12, 1))
     assert 'الميلاد' in refused(emp, birth=date(2027, 1, 1))
-    assert 'مدير النظام' in refused(emp, role='finance')
+    assert 'مدير الموارد البشرية' in refused(emp, role='finance')
     assert 'الجهاز الرئيسي' in refused(emp, settings=SECONDARY)
     record(emp)
     assert 'تغيير' in refused(emp)  # same values again

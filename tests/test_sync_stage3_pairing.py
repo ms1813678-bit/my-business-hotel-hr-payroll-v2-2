@@ -335,7 +335,7 @@ def test_a_revoked_device_waits_for_the_administrator_and_only_the_approve_butto
         page = admin.get("/sync/pairing/pending")
         fp = sync_pairing.fingerprint("s1", "fin-pc", code, hashlib.sha256(b"dev-own-token").hexdigest())
         assert page.status_code == 200 and fp in page.text and "fin-pc" in page.text
-        assert "مدير النظام" not in page.text.split("fin-pc")[1][:200]
+        assert "مدير الموارد البشرية" not in page.text.split("fin-pc")[1][:200]
         assert "مساعد المدير" in page.text                                   # the role picked, in the app's own label
         assert admin.post("/sync/pairing/s1/approve", data={}).status_code in (400, 403)   # CSRF needed
         assert _status(dev).status_code == 202

@@ -22,7 +22,7 @@
   {% if error == "stale" %}<p class="error">تغيرت بيانات الحسابات أثناء تنفيذ الإجراء (ربما بعد استرجاع نسخة احتياطية). راجع القائمة وأعد المحاولة.</p>{% endif %}
   {% if error == "actor" %}<p class="error">تغيرت صلاحية حسابك أثناء تنفيذ الإجراء. سجل الدخول من جديد وأعد المحاولة.</p>{% endif %}
   {% if error == "self" %}<p class="error">لا يمكنك تعطيل حسابك الحالي.</p>{% endif %}
-  {% if error == "last_admin" %}<p class="error">لا يمكن تعطيل حساب مدير النظام الوحيد.</p>{% endif %}
+  {% if error == "last_admin" %}<p class="error">لا يمكن تعطيل حساب مدير الموارد البشرية الوحيد.</p>{% endif %}
   {% if error == "reset_required" %}<p class="error">هذا الحساب رجع من نسخة احتياطية قديمة وكلمة مروره القديمة غير موثوقة. لا يمكن تفعيله كما هو: اضغط «إعادة تعيين كلمة المرور» بجانبه، وسيُفعَّل تلقائيًا بكلمة المرور الجديدة.</p>{% endif %}
   {% if saved == "created" %}<p class="success-note">تم إنشاء الحساب وتسجيل الإجراء.</p>{% endif %}
   {% if saved == "deactivated" %}<p class="success-note">تم تعطيل الحساب وإغلاق جلساته وتسجيل الإجراء.</p>{% endif %}
@@ -96,7 +96,7 @@
   </section>
   {% endif %}
 
-  <h2 id="account-recovery">رموز استعادة مدير النظام</h2>
+  <h2 id="account-recovery">رموز استعادة مدير الموارد البشرية</h2>
   <p class="muted">لو نسيت كلمة مرورك، تستعيد الدخول من صفحة تسجيل الدخول برمز من رموز الاستعادة؛ كل رمز يعمل مرة واحدة. الرموز غير المستخدمة حاليًا: <bdi>{{ unused_recovery_codes }}</bdi>. إنشاء رموز جديدة يبطل كل الرموز السابقة.</p>
   <form method="post" action="/settings/accounts/recovery-codes" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

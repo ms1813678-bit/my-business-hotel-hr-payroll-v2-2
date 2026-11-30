@@ -28,7 +28,7 @@ def factory(monkeypatch):
     Base.metadata.create_all(bind=engine)
     with factory() as db:
         db.add(AdminAccount(username="guard-admin", password_hash=hash_password(ADMIN_PW),
-                            display_name="مدير النظام التجريبي", role="system_admin", active=True))
+                            display_name="مدير الموارد البشرية التجريبي", role="system_admin", active=True))
         db.add(AdminAccount(username="finance-demo", password_hash=hash_password(ADMIN_PW),
                             display_name="مالية تجريبية", role="finance", active=True))
         db.add(AdminSession(id="live-session-1", admin_account_id=1,

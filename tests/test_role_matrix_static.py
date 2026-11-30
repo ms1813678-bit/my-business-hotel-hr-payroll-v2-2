@@ -47,7 +47,7 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("dca6efb196447579dd75")  # e60b73f app/dependencies.py
+    assert h.startswith("e0df96d372ebc7c3efb5")  # app/dependencies.py after the HR-manager display rename (was dca6efb196447579dd75 at e60b73f/d6e868b)
 
 
 def test_bundles_match_owner_split():

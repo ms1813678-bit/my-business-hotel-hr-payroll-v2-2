@@ -41,7 +41,7 @@ def role_client(monkeypatch):
             AdminAccount(
                 username="guard-admin",
                 password_hash=hash_password(ADMIN_PW),
-                display_name="مدير النظام التجريبي",
+                display_name="مدير الموارد البشرية التجريبي",
                 role="system_admin",
                 active=True,
             ),

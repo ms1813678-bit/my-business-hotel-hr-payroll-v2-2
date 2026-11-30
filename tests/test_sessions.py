@@ -28,7 +28,7 @@ def make_client(monkeypatch):
         db.add(AdminAccount(
             username="guard-admin",
             password_hash=hash_password(ADMIN_PW),
-            display_name="مدير النظام التجريبي",
+            display_name="مدير الموارد البشرية التجريبي",
             role="system_admin",
             active=True,
         ))
@@ -84,7 +84,7 @@ def test_login_records_session_and_accounts_page_lists_it(make_client):
         assert page.status_code == 200
         assert "الجلسات المفتوحة" in page.text
         assert "جلستك الحالية" in page.text
-        assert "مدير النظام التجريبي" in page.text
+        assert "مدير الموارد البشرية التجريبي" in page.text
 
 
 CHROME_MAC_UA = (

@@ -353,8 +353,8 @@ def test_the_button_needs_csrf_runs_one_sync_audits_and_shows_the_result(page):
     assert [(x.actor, x.entity_type) for x in rows] == [("n-asst", "sync_device")]
 
 
-@pytest.mark.parametrize("kind,word", [("network", "غير متاح الآن"), ("busy", "قيد التنفيذ"), ("attention", "أبلغ مدير النظام"),
-                                       ("setup", "أبلغ مدير النظام")])
+@pytest.mark.parametrize("kind,word", [("network", "غير متاح الآن"), ("busy", "قيد التنفيذ"), ("attention", "أبلغ مدير الموارد البشرية"),
+                                       ("setup", "أبلغ مدير الموارد البشرية")])
 def test_each_answer_has_its_own_message_and_the_unreachable_one_is_red(page, kind, word):
     page.stub.kind = kind
     with TestClient(app) as c:

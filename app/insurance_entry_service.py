@@ -67,7 +67,7 @@ def current_values(db, employee):
 def record_insurance_entry(db, *, employee_id: int, role: str, actor: str, actor_id: int | None, whole_years, entered_on,
                            birth_date, reason: str, settings, today: date | None = None):
     if role not in WRITER_ROLES:
-        raise InsuranceEntryRefused('هذا الإجراء متاح لمدير النظام ومساعد المدير فقط.')
+        raise InsuranceEntryRefused('هذا الإجراء متاح لمدير الموارد البشرية ومساعد المدير فقط.')
     if effective_device_role(settings) == 'secondary':
         raise InsuranceEntryRefused('أدخل سنوات التأمينات على الجهاز الرئيسي فقط.')
     if db.get_bind().dialect.name != 'postgresql':

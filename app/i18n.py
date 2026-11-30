@@ -3708,7 +3708,7 @@ EN.update({
 "اسم المستخدم مستخدم بالفعل أو الحساب غير موجود.": "The username is already taken or the account does not exist.",
 "كلمة المرور يجب ألا تقل عن 12 حرفًا.": "The password must be at least 12 characters.",
 "لا يمكنك تعطيل حسابك الحالي.": "You cannot deactivate your current account.",
-"لا يمكن تعطيل حساب مدير النظام الوحيد.": "The sole system administrator account cannot be deactivated.",
+"لا يمكن تعطيل حساب مدير الموارد البشرية الوحيد.": "The sole HR Manager account cannot be deactivated.",
 "تم إنشاء الحساب وتسجيل الإجراء.": "Account created and the action recorded.",
 "تم تعطيل الحساب وإغلاق جلساته وتسجيل الإجراء.": "Account deactivated, its sessions closed and the action recorded.",
 "تمت إعادة تفعيل الحساب وتسجيل الإجراء.": "Account reactivated and the action recorded.",
@@ -3730,7 +3730,7 @@ EN.update({
 "تأكيد كلمة المرور": "Confirm password",
 "سبب الإنشاء": "Reason for creation",
 "إنشاء الحساب": "Create account",
-"مدير النظام": "System administrator",
+"مدير الموارد البشرية": "HR Manager",
 "مدير المالية": "Finance manager",
 "مساعد المدير": "Assistant manager",
 "هذا الجزء غير متاح لصلاحية حسابك.": "This section is not available for your account's role.",
@@ -3745,7 +3745,7 @@ ZH.update({
 "اسم المستخدم مستخدم بالفعل أو الحساب غير موجود.": "用户名已被使用或账户不存在。",
 "كلمة المرور يجب ألا تقل عن 12 حرفًا.": "密码不得少于 12 个字符。",
 "لا يمكنك تعطيل حسابك الحالي.": "不能停用当前账户。",
-"لا يمكن تعطيل حساب مدير النظام الوحيد.": "不能停用唯一的系统管理员账户。",
+"لا يمكن تعطيل حساب مدير الموارد البشرية الوحيد.": "不能停用唯一的人力资源经理账户。",
 "تم إنشاء الحساب وتسجيل الإجراء.": "账户已创建，操作已记录。",
 "تم تعطيل الحساب وإغلاق جلساته وتسجيل الإجراء.": "账户已停用，其会话已关闭，操作已记录。",
 "تمت إعادة تفعيل الحساب وتسجيل الإجراء.": "账户已重新启用，操作已记录。",
@@ -3767,7 +3767,7 @@ ZH.update({
 "تأكيد كلمة المرور": "确认密码",
 "سبب الإنشاء": "创建原因",
 "إنشاء الحساب": "创建账户",
-"مدير النظام": "系统管理员",
+"مدير الموارد البشرية": "人力资源经理",
 "مدير المالية": "财务经理",
 "مساعد المدير": "经理助理",
 "هذا الجزء غير متاح لصلاحية حسابك.": "此部分不适用于您账户的权限。",
@@ -3798,7 +3798,7 @@ ZH.update({
 "تعطيل حساب دخول": "停用登录账户",
 })
 
-# Account password reset (per-account, by the system administrator)
+# Account password reset (per-account, by the HR Manager)
 EN.update({
 "كلمة مرور جديدة لحساب": "New password for the account",
 "تظهر هذه الكلمة مرة واحدة فقط ولا تُحفظ مقروءة. سلّمها لصاحب الحساب، وسيغيّرها بنفسه من صفحة «تغيير كلمة المرور» بعد أول دخول.": "This password is shown once only and is never stored readable. Hand it to the account owner; they change it themselves from the \"Change password\" page after first login.",
@@ -3814,10 +3814,10 @@ ZH.update({
 
 # Forced password change after a reset
 EN.update({
-"مدير النظام أعاد تعيين كلمة مرورك. غيّرها الآن بكلمة خاصة بك قبل متابعة العمل.": "The system administrator reset your password. Change it now to a password of your own before continuing.",
+"مدير الموارد البشرية أعاد تعيين كلمة مرورك. غيّرها الآن بكلمة خاصة بك قبل متابعة العمل.": "The HR Manager reset your password. Change it now to a password of your own before continuing.",
 })
 ZH.update({
-"مدير النظام أعاد تعيين كلمة مرورك. غيّرها الآن بكلمة خاصة بك قبل متابعة العمل.": "系统管理员已重置您的密码。请先设置您自己的新密码，然后再继续操作。",
+"مدير الموارد البشرية أعاد تعيين كلمة مرورك. غيّرها الآن بكلمة خاصة بك قبل متابعة العمل.": "人力资源经理已重置您的密码。请先设置您自己的新密码，然后再继续操作。",
 })
 
 EN.update({
@@ -3841,10 +3841,10 @@ ZH.update({
 # Sole-sysadmin recovery codes
 EN.update({
 "رموز الاستعادة الجديدة": "New recovery codes",
-"هذه الرموز تظهر مرة واحدة فقط ولا يمكن إعادة عرضها، ولا تُحفظ مقروءة في النظام. احفظها الآن في مكان آمن منفصل عن جهاز الفندق — كل رمز يعمل مرة واحدة لاستعادة دخول مدير النظام إذا نسي كلمة المرور. إنشاء هذه الرموز أبطل كل الرموز السابقة.": "These codes are shown once only, cannot be displayed again, and are never stored readable. Save them now in a safe place away from the hotel PC — each code works once to recover the system administrator's sign-in if the password is forgotten. Generating these codes invalidated all previous codes.",
+"هذه الرموز تظهر مرة واحدة فقط ولا يمكن إعادة عرضها، ولا تُحفظ مقروءة في النظام. احفظها الآن في مكان آمن منفصل عن جهاز الفندق — كل رمز يعمل مرة واحدة لاستعادة دخول مدير الموارد البشرية إذا نسي كلمة المرور. إنشاء هذه الرموز أبطل كل الرموز السابقة.": "These codes are shown once only, cannot be displayed again, and are never stored readable. Save them now in a safe place away from the hotel PC — each code works once to recover the HR Manager's sign-in if the password is forgotten. Generating these codes invalidated all previous codes.",
 "حفظت الرموز — العودة للحسابات": "I saved the codes — back to accounts",
 "استعادة كلمة المرور": "Password recovery",
-"لمدير النظام فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.": "For the system administrator only: enter the username, one saved recovery code, and a new password. Each code works once.",
+"لمدير الموارد البشرية فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.": "For the HR Manager only: enter the username, one saved recovery code, and a new password. Each code works once.",
 "رمز الاستعادة": "Recovery code",
 "استعادة الدخول": "Recover access",
 "العودة لتسجيل الدخول": "Back to sign-in",
@@ -3852,21 +3852,21 @@ EN.update({
 "تمت استعادة كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.": "Password recovered. Sign in with the new password.",
 "بيانات الاستعادة غير صحيحة.": "The recovery details are incorrect.",
 "تم إيقاف الاستعادة مؤقتًا بعد كثرة المحاولات. حاول مرة أخرى بعد": "Recovery is paused after too many attempts. Try again in",
-"رموز استعادة مدير النظام": "System administrator recovery codes",
+"رموز استعادة مدير الموارد البشرية": "HR Manager recovery codes",
 "لو نسيت كلمة مرورك، تستعيد الدخول من صفحة تسجيل الدخول برمز من رموز الاستعادة؛ كل رمز يعمل مرة واحدة. الرموز غير المستخدمة حاليًا:": "If you forget your password, you recover sign-in from the sign-in page with one of the recovery codes; each code works once. Currently unused codes:",
 "إنشاء رموز جديدة يبطل كل الرموز السابقة.": "Generating new codes invalidates all previous codes.",
 "إنشاء رموز استعادة جديدة": "Generate new recovery codes",
-"كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن. لاستعادة دخول مدير النظام عند نسيانها: رموز الاستعادة من صفحة «حسابات الدخول».": "The password must be at least 12 characters. Keep it somewhere safe. To recover the system administrator's sign-in if forgotten: recovery codes from the \"Login accounts\" page.",
-"إنشاء رموز استعادة مدير النظام": "Recovery codes generated",
-"استعادة كلمة مرور مدير النظام برمز استعادة": "Administrator password recovered with a recovery code",
+"كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن. لاستعادة دخول مدير الموارد البشرية عند نسيانها: رموز الاستعادة من صفحة «حسابات الدخول».": "The password must be at least 12 characters. Keep it somewhere safe. To recover the HR Manager's sign-in if forgotten: recovery codes from the \"Login accounts\" page.",
+"إنشاء رموز استعادة مدير الموارد البشرية": "Recovery codes generated",
+"استعادة كلمة مرور مدير الموارد البشرية برمز استعادة": "HR Manager password recovered with a recovery code",
 "إيقاف الاستعادة مؤقتًا بعد كثرة المحاولات": "Recovery paused after too many attempts",
 })
 ZH.update({
 "رموز الاستعادة الجديدة": "新的恢复代码",
-"هذه الرموز تظهر مرة واحدة فقط ولا يمكن إعادة عرضها، ولا تُحفظ مقروءة في النظام. احفظها الآن في مكان آمن منفصل عن جهاز الفندق — كل رمز يعمل مرة واحدة لاستعادة دخول مدير النظام إذا نسي كلمة المرور. إنشاء هذه الرموز أبطل كل الرموز السابقة.": "这些代码仅显示一次，无法再次查看，也不会以可读形式保存。请立即将其保存在酒店电脑以外的安全位置——每个代码只能使用一次，用于系统管理员忘记密码时恢复登录。生成这些代码后，所有旧代码即刻失效。",
+"هذه الرموز تظهر مرة واحدة فقط ولا يمكن إعادة عرضها، ولا تُحفظ مقروءة في النظام. احفظها الآن في مكان آمن منفصل عن جهاز الفندق — كل رمز يعمل مرة واحدة لاستعادة دخول مدير الموارد البشرية إذا نسي كلمة المرور. إنشاء هذه الرموز أبطل كل الرموز السابقة.": "这些代码仅显示一次，无法再次查看，也不会以可读形式保存。请立即将其保存在酒店电脑以外的安全位置——每个代码只能使用一次，用于人力资源经理忘记密码时恢复登录。生成这些代码后，所有旧代码即刻失效。",
 "حفظت الرموز — العودة للحسابات": "我已保存代码——返回账户",
 "استعادة كلمة المرور": "找回密码",
-"لمدير النظام فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.": "仅限系统管理员：输入用户名、一个已保存的恢复代码和新密码。每个代码只能使用一次。",
+"لمدير الموارد البشرية فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.": "仅限人力资源经理：输入用户名、一个已保存的恢复代码和新密码。每个代码只能使用一次。",
 "رمز الاستعادة": "恢复代码",
 "استعادة الدخول": "恢复访问",
 "العودة لتسجيل الدخول": "返回登录",
@@ -3874,13 +3874,13 @@ ZH.update({
 "تمت استعادة كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.": "密码已恢复。请使用新密码登录。",
 "بيانات الاستعادة غير صحيحة.": "恢复信息不正确。",
 "تم إيقاف الاستعادة مؤقتًا بعد كثرة المحاولات. حاول مرة أخرى بعد": "尝试次数过多，恢复功能已暂时停用。请稍后再试",
-"رموز استعادة مدير النظام": "系统管理员恢复代码",
+"رموز استعادة مدير الموارد البشرية": "人力资源经理恢复代码",
 "لو نسيت كلمة مرورك، تستعيد الدخول من صفحة تسجيل الدخول برمز من رموز الاستعادة؛ كل رمز يعمل مرة واحدة. الرموز غير المستخدمة حاليًا:": "如果您忘记密码，可在登录页面使用恢复代码之一恢复登录；每个代码只能使用一次。当前未使用的代码数：",
 "إنشاء رموز جديدة يبطل كل الرموز السابقة.": "生成新代码将使所有旧代码失效。",
 "إنشاء رموز استعادة جديدة": "生成新的恢复代码",
-"كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن. لاستعادة دخول مدير النظام عند نسيانها: رموز الاستعادة من صفحة «حسابات الدخول».": "密码不得少于12个字符。请妥善保管。系统管理员忘记密码时，可通过“登录账户”页面的恢复代码恢复登录。",
-"إنشاء رموز استعادة مدير النظام": "已生成恢复代码",
-"استعادة كلمة مرور مدير النظام برمز استعادة": "管理员已使用恢复代码找回密码",
+"كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن. لاستعادة دخول مدير الموارد البشرية عند نسيانها: رموز الاستعادة من صفحة «حسابات الدخول».": "密码不得少于12个字符。请妥善保管。人力资源经理忘记密码时，可通过“登录账户”页面的恢复代码恢复登录。",
+"إنشاء رموز استعادة مدير الموارد البشرية": "已生成恢复代码",
+"استعادة كلمة مرور مدير الموارد البشرية برمز استعادة": "人力资源经理已使用恢复代码找回密码",
 "إيقاف الاستعادة مؤقتًا بعد كثرة المحاولات": "尝试次数过多，恢复已暂停",
 })
 
@@ -4384,7 +4384,7 @@ ZH.update({'نعم':'是','لا':'否',
 EN.update({
 'الإعدادات':'Settings','اللغة والحساب وإدارة النظام في مكان واحد':'Language, account and system management in one place',
 'عام':'General','تُحفظ على هذا المتصفح':'Saved in this browser','حسابي':'My account','تغيير':'Change','إعداد':'Set up',
-'حماية البيانات':'Data protection','لمدير النظام فقط':'System administrator only','نسخة احتياطية مشفرة':'Encrypted backup',
+'حماية البيانات':'Data protection','لمدير الموارد البشرية فقط':'HR Manager only','نسخة احتياطية مشفرة':'Encrypted backup',
 'فتح':'Open','استعادة نسخة':'Restore a backup','الإدارة':'Management','حسابات المستخدمين':'User accounts',
 'إدارة':'Manage','استرداد الحساب':'Account recovery','سجل العمليات على النظام':'System activity log',
 'معلومات النظام':'System information','للعرض فقط':'Read only','الفندق':'Hotel','المنطقة الزمنية':'Time zone','القاهرة':'Cairo',
@@ -4392,7 +4392,7 @@ EN.update({
 ZH.update({
 'الإعدادات':'设置','اللغة والحساب وإدارة النظام في مكان واحد':'在一处管理语言、账户和系统',
 'عام':'通用','تُحفظ على هذا المتصفح':'保存在此浏览器中','حسابي':'我的账户','تغيير':'更改','إعداد':'设置',
-'حماية البيانات':'数据保护','لمدير النظام فقط':'仅限系统管理员','نسخة احتياطية مشفرة':'加密备份',
+'حماية البيانات':'数据保护','لمدير الموارد البشرية فقط':'仅限人力资源经理','نسخة احتياطية مشفرة':'加密备份',
 'فتح':'打开','استعادة نسخة':'恢复备份','الإدارة':'管理','حسابات المستخدمين':'用户账户',
 'إدارة':'管理','استرداد الحساب':'账户恢复','سجل العمليات على النظام':'系统操作日志',
 'معلومات النظام':'系统信息','للعرض فقط':'只读','الفندق':'酒店','المنطقة الزمنية':'时区','القاهرة':'开罗',
@@ -6043,8 +6043,8 @@ EN.update({k: v for k, v in _REPAIR_PAGE_EN.items() if k not in EN})
 ZH.update({k: v for k, v in _REPAIR_PAGE_ZH.items() if k not in ZH})
 
 # Sync-now page (step 2, mockup B-m1b). Existing keys keep their older translation.
-_NOW_PAGE_EN = {'ضغط زر المزامنة الآن': 'Sync now pressed', 'آخر مزامنة ناجحة': 'Last successful sync', 'الاتصال بالجهاز الرئيسي': 'Connection to the main device', 'الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.': 'The main device is not reachable now. Nothing changed, and it will try again at the next slot.', 'المزامنة التلقائية': 'Automatic sync', 'الموعد التلقائي القادم': 'Next automatic run', 'تغييرات لم تُرسل': 'Changes not sent yet', 'تمت المزامنة.': 'Sync finished.', 'زامن الآن': 'Sync now', 'غير متاح': 'Not available', 'كل 30 دقيقة من 08:00 إلى 18:00 بتوقيت القاهرة، فقط حين يكون الجهاز الرئيسي متاحا': 'Every 30 minutes from 08:00 to 18:00 Cairo time, only while the main device is reachable', 'لم تتم مزامنة منذ تشغيل البرنامج': 'no sync since the program started', 'لم تكتمل المزامنة. أبلغ مدير النظام.': 'The sync did not finish. Tell the system administrator.', 'لم يُجرَّب بعد': 'Not tried yet', 'متاح': 'Available', 'مزامنة أخرى قيد التنفيذ الآن.': 'Another sync is running now.', 'مزامنة هذا الجهاز': 'Sync this device'}
-_NOW_PAGE_ZH = {'ضغط زر المزامنة الآن': '点击了立即同步', 'آخر مزامنة ناجحة': '上次成功同步', 'الاتصال بالجهاز الرئيسي': '与主设备的连接', 'الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.': '主设备暂时无法连接。没有任何改动，将在下一个时间点重试。', 'المزامنة التلقائية': '自动同步', 'الموعد التلقائي القادم': '下次自动同步', 'تغييرات لم تُرسل': '尚未发送的更改', 'تمت المزامنة.': '同步完成。', 'زامن الآن': '立即同步', 'غير متاح': '不可用', 'كل 30 دقيقة من 08:00 إلى 18:00 بتوقيت القاهرة، فقط حين يكون الجهاز الرئيسي متاحا': '开罗时间 08:00 至 18:00 每 30 分钟一次，仅在主设备可连接时进行', 'لم تتم مزامنة منذ تشغيل البرنامج': '程序启动后尚未同步', 'لم تكتمل المزامنة. أبلغ مدير النظام.': '同步未完成。请告知系统管理员。', 'لم يُجرَّب بعد': '尚未尝试', 'متاح': '可用', 'مزامنة أخرى قيد التنفيذ الآن.': '另一个同步正在进行。', 'مزامنة هذا الجهاز': '同步此设备'}
+_NOW_PAGE_EN = {'ضغط زر المزامنة الآن': 'Sync now pressed', 'آخر مزامنة ناجحة': 'Last successful sync', 'الاتصال بالجهاز الرئيسي': 'Connection to the main device', 'الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.': 'The main device is not reachable now. Nothing changed, and it will try again at the next slot.', 'المزامنة التلقائية': 'Automatic sync', 'الموعد التلقائي القادم': 'Next automatic run', 'تغييرات لم تُرسل': 'Changes not sent yet', 'تمت المزامنة.': 'Sync finished.', 'زامن الآن': 'Sync now', 'غير متاح': 'Not available', 'كل 30 دقيقة من 08:00 إلى 18:00 بتوقيت القاهرة، فقط حين يكون الجهاز الرئيسي متاحا': 'Every 30 minutes from 08:00 to 18:00 Cairo time, only while the main device is reachable', 'لم تتم مزامنة منذ تشغيل البرنامج': 'no sync since the program started', 'لم تكتمل المزامنة. أبلغ مدير الموارد البشرية.': 'The sync did not finish. Tell the HR Manager.', 'لم يُجرَّب بعد': 'Not tried yet', 'متاح': 'Available', 'مزامنة أخرى قيد التنفيذ الآن.': 'Another sync is running now.', 'مزامنة هذا الجهاز': 'Sync this device'}
+_NOW_PAGE_ZH = {'ضغط زر المزامنة الآن': '点击了立即同步', 'آخر مزامنة ناجحة': '上次成功同步', 'الاتصال بالجهاز الرئيسي': '与主设备的连接', 'الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.': '主设备暂时无法连接。没有任何改动，将在下一个时间点重试。', 'المزامنة التلقائية': '自动同步', 'الموعد التلقائي القادم': '下次自动同步', 'تغييرات لم تُرسل': '尚未发送的更改', 'تمت المزامنة.': '同步完成。', 'زامن الآن': '立即同步', 'غير متاح': '不可用', 'كل 30 دقيقة من 08:00 إلى 18:00 بتوقيت القاهرة، فقط حين يكون الجهاز الرئيسي متاحا': '开罗时间 08:00 至 18:00 每 30 分钟一次，仅在主设备可连接时进行', 'لم تتم مزامنة منذ تشغيل البرنامج': '程序启动后尚未同步', 'لم تكتمل المزامنة. أبلغ مدير الموارد البشرية.': '同步未完成。请告知人力资源经理。', 'لم يُجرَّب بعد': '尚未尝试', 'متاح': '可用', 'مزامنة أخرى قيد التنفيذ الآن.': '另一个同步正在进行。', 'مزامنة هذا الجهاز': '同步此设备'}
 EN.update({k: v for k, v in _NOW_PAGE_EN.items() if k not in EN})
 ZH.update({k: v for k, v in _NOW_PAGE_ZH.items() if k not in ZH})
 
@@ -6277,7 +6277,7 @@ _INSURANCE_YEARS_EN = {
     "عدد السنوات رقم صحيح من 0 إلى 80، وتاريخ الإدخال ليس في المستقبل.": "The years must be a whole number from 0 to 80, and the date entered cannot be in the future.",
     "عدد السنوات يجب أن يكون رقما صحيحا من 0 إلى 80.": "The years must be a whole number from 0 to 80.",
     "لا يوجد تغيير في القيم.": "No value has changed.",
-    "هذا الإجراء متاح لمدير النظام ومساعد المدير فقط.": "This action is for the system admin and the assistant manager only.",
+    "هذا الإجراء متاح لمدير الموارد البشرية ومساعد المدير فقط.": "This action is for the HR Manager and the assistant manager only.",
     "يلزم قاعدة بيانات PostgreSQL.": "A PostgreSQL database is required.",
     "يوجد شهر ناقص في سجل الاستحقاق. سجّل الشهر الناقص أولا ثم أعد المحاولة.": "A month is missing from the earning record. Post the missing month first, then try again.",
 }
@@ -6311,7 +6311,7 @@ _INSURANCE_YEARS_ZH = {
     "عدد السنوات رقم صحيح من 0 إلى 80، وتاريخ الإدخال ليس في المستقبل.": "年数必须是0到80的整数，且录入日期不能在未来。",
     "عدد السنوات يجب أن يكون رقما صحيحا من 0 إلى 80.": "年数必须是0到80的整数。",
     "لا يوجد تغيير في القيم.": "数值没有变化。",
-    "هذا الإجراء متاح لمدير النظام ومساعد المدير فقط.": "此操作仅限系统管理员和助理经理。",
+    "هذا الإجراء متاح لمدير الموارد البشرية ومساعد المدير فقط.": "此操作仅限人力资源经理和助理经理。",
     "يلزم قاعدة بيانات PostgreSQL.": "需要 PostgreSQL 数据库。",
     "يوجد شهر ناقص في سجل الاستحقاق. سجّل الشهر الناقص أولا ثم أعد المحاولة.": "收益记录中缺少某个月份。请先登记缺少的月份，然后重试。",
 }

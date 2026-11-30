@@ -13,7 +13,7 @@
       <nav class="language-switch login-language" aria-label="اللغة"><a href="/language/ar" {% if request.state.language == 'ar' %}class="active" aria-current="true"{% endif %}>العربية</a><a href="/language/en" {% if request.state.language == 'en' %}class="active" aria-current="true"{% endif %}>الإنجليزية</a><a href="/language/zh" {% if request.state.language == 'zh' %}class="active" aria-current="true"{% endif %}>الصينية</a></nav>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <h1 style="text-align:center">استعادة كلمة المرور</h1>
-      <p class="muted">لمدير النظام فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.</p>
+      <p class="muted">لمدير الموارد البشرية فقط: أدخل اسم المستخدم وأحد رموز الاستعادة المحفوظة وكلمة مرور جديدة. كل رمز يعمل مرة واحدة.</p>
       {% if error %}<p class="error">{{ error }}{% if lockout_minutes %} <span class="lockout-minutes">{{ lockout_minutes }}</span> <span>دقيقة.</span>{% endif %}</p>{% endif %}
       <label>اسم المستخدم
         <input name="username" autocomplete="username" required maxlength="80" dir="rtl">

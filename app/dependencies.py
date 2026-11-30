@@ -14,7 +14,7 @@ ROLE_FINANCE = "finance"
 ROLE_ASSISTANT = "assistant_manager"
 
 ROLE_LABELS = {
-    ROLE_SYSTEM_ADMIN: "مدير النظام",
+    ROLE_SYSTEM_ADMIN: "مدير الموارد البشرية",
     ROLE_FINANCE: "مدير المالية",
     ROLE_ASSISTANT: "مساعد المدير",
 }

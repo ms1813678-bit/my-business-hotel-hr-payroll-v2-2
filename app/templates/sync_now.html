@@ -4,7 +4,7 @@
 {% if pressed == 'applied' %}<section class="notice"><p>تمت المزامنة.</p></section>
 {% elif pressed == 'network' %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.</p></section>
 {% elif pressed == 'busy' %}<section class="notice"><p>مزامنة أخرى قيد التنفيذ الآن.</p></section>
-{% elif pressed in ('attention', 'setup') %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>لم تكتمل المزامنة. أبلغ مدير النظام.</p></section>
+{% elif pressed in ('attention', 'setup') %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>لم تكتمل المزامنة. أبلغ مدير الموارد البشرية.</p></section>
 {% endif %}
 <section class="notice">
   <p><span>آخر مزامنة ناجحة</span>: <strong dir="ltr">{% if last_ok %}{{ last_ok }}{% else %}-{% endif %}</strong>{% if not last_ok %} <span class="muted">(<span>لم تتم مزامنة منذ تشغيل البرنامج</span>)</span>{% endif %}</p>
