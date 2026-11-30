@@ -1,0 +1,74 @@
+{
+  "daily_digest": {
+    "absence_deduction": "361.73",
+    "carried_out_amount": "0.00",
+    "net_pay": "8773.36",
+    "overtime_amount": "87.65",
+    "payslip_sha256": {
+      "ar": "7a56150581c811791e7afc47b9ac6631454ffb1021fe75363a7d5201b05df49d",
+      "en": "e39bd47eab3667f324ebe2c46c50196752ce396af9131d6ada466bfb3648abfb",
+      "zh": "74973be5b54bafe1ff75d39cb77aad5cd0ebf6f96070120d48a1dd29639e7e49"
+    },
+    "report_earnings": "9446.24"
+  },
+  "deduction_shortfall": {
+    "absence_deduction": "361.73",
+    "carried_out_amount": "10172.86",
+    "net_pay": "0.00",
+    "overtime_amount": "97.97",
+    "payslip_sha256": {
+      "ar": "13d7d51ec72ffe933b3f0ff150dddddf907068926be3990c6927eab8f3682bff",
+      "en": "798738f800cac1bb9449c3caf565753c51d778556230b7043657509db50cf78e",
+      "zh": "dd9e7729bb5842b21a19a738bb04b7ae9bcc15321af517b474d493f601fbbd6a"
+    },
+    "report_earnings": "9456.56"
+  },
+  "february": {
+    "absence_deduction": "387.57",
+    "carried_out_amount": "0.00",
+    "net_pay": "8757.84",
+    "overtime_amount": "97.97",
+    "payslip_sha256": {
+      "ar": "ab919977be953b9007a6abcca026d2541e8f14fc1f372126a44bea7402bff486",
+      "en": "6999784bcd6f91fe027b08d3b087bbdb6e86a4c5339acffb33ec5b321e27469d",
+      "zh": "75053e7982eb2854b079a391045da349a4504c39fbe1e375b3b8351e09f718d9"
+    },
+    "report_earnings": "9456.56"
+  },
+  "fractional": {
+    "absence_deduction": "361.73",
+    "carried_out_amount": "0.00",
+    "net_pay": "8783.68",
+    "overtime_amount": "97.97",
+    "payslip_sha256": {
+      "ar": "e3de9a2d44237bab641e6f1b325ea70a8fd45bbfb2c4bac8da517468acda3f86",
+      "en": "841518b8d21467992232c0f4e2be98edb0c380eceb8f0fb0fa3e16c487a7ed54",
+      "zh": "152666b766ae90199d76e6be1d8ecc33ac32a2e6c1cd6d7fb7add39a16e2c152"
+    },
+    "report_earnings": "9456.56"
+  },
+  "plain": {
+    "absence_deduction": "0.00",
+    "carried_out_amount": "0.00",
+    "net_pay": "7234.56",
+    "overtime_amount": "0.00",
+    "payslip_sha256": {
+      "ar": "e3b5114631406c68ae54f4695c946c399256e196d360c57d402e4930f38dca19",
+      "en": "8484cd955c67111fd98051459b6dde3685774056eb81ebc30e3d441531b1e9f3",
+      "zh": "b7a4479f2aa222c44025c95b9e9c130e15b61f9c222dea8a4e77737b48902c41"
+    },
+    "report_earnings": "7234.56"
+  },
+  "unapproved": {
+    "absence_deduction": "361.73",
+    "carried_out_amount": "0.00",
+    "net_pay": "8685.71",
+    "overtime_amount": "0.00",
+    "payslip_sha256": {
+      "ar": "e31dd1d58250d097eafaa1de23db93ee41d92f71a337f3de584713f3e81dd574",
+      "en": "122896b57810f236271daced0ee02bae858674afe261aa044369e7d2bcf5921d",
+      "zh": "9426799e789d01f267a51244fc4d4aaa8677ddf2ddd96289f8f9343acbe98cf2"
+    },
+    "report_earnings": "9358.59"
+  }
+}

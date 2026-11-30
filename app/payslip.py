@@ -110,6 +110,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
             # English inflects; Arabic and Chinese forms already fit count 1.
             hours_word = "hour"
         earnings.append((f"{L('قيمة الإضافي')} ({_fmt_number(item.overtime_hours)} {hours_word})", item.overtime_amount))
+    from app.allowance_catalog import total as allowance_total
+    if allowance_total(item):
+        earnings.append((L("البدلات"), allowance_total(item)))
     gross = sum(float(amount) for _, amount in earnings)
 
     earn_rows = [[Paragraph(cell_(L("البند")), header_style), Paragraph(cell_(L("المبلغ")), header_style)]]

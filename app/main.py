@@ -2938,7 +2938,9 @@ def payroll_run_page(
         summaries = {item.id: payment_totals(db, item) for item in items}
         financials = {}
         for item in items:
+            from app.allowance_catalog import total as allowance_total, label as allowance_label
             gross = (
+                allowance_total(item) +
                 Decimal(item.base_salary)
                 + Decimal(item.attendance_bonus)
                 + Decimal(item.performance_bonus)
@@ -2958,7 +2960,7 @@ def payroll_run_page(
                 + Decimal(item.staff_sanction_amount)
                 + Decimal(item.carried_in_deduction or 0)
             )
-            financials[item.id] = {"gross": gross, "deductions": deductions}
+            financials[item.id] = {"gross": gross, "deductions": deductions, "allowances": allowance_total(item)}
         payments = db.scalars(
             select(PayrollPayment)
             .where(PayrollPayment.payroll_item_id.in_([item.id for item in items] or {-1}))
@@ -3084,6 +3086,7 @@ def payroll_run_page(
                 "sim_params": sim_params,
                 "sim_field_labels": FIELD_LABELS,
                 "sim_fields": sorted(ADJUSTABLE_FIELDS, key=lambda f: FIELD_LABELS[f]),
+                "allowance_label": allowance_label,
             },
         )
 
@@ -5495,3 +5498,9 @@ app.include_router(opening_rebind_router(templates))
 
 from app.leave_zero_decision_routes import zero_decision_router
 app.include_router(zero_decision_router(templates))
+
+from app.allowance_routes import allowance_router
+app.include_router(allowance_router(templates))
+
+from app.salary_certificate_routes import certificate_router
+app.include_router(certificate_router(templates))

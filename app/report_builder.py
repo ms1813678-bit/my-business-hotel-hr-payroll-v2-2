@@ -370,7 +370,9 @@ def _payroll_items(db: Session, employee_ids: list[int], start: date, end: date,
 
 
 def _item_earnings(item: PayrollItem) -> Decimal:
+    from app.allowance_catalog import total as allowance_total
     return (
+        allowance_total(item) +
         item.base_salary
         + item.attendance_bonus
         + item.performance_bonus

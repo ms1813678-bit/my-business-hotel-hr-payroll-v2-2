@@ -67,6 +67,7 @@
         </div>
         <dl class="payroll-card-figures">
           <div><dt>المستحقات</dt><dd>{{ "%.2f"|format(f.gross) }}</dd></div>
+          <div><dt>البدلات</dt><dd>{{ "%.2f"|format(f.allowances) }}</dd></div>
           <div><dt>الخصومات</dt><dd class="payroll-neg">{{ "%.2f"|format(f.deductions) }}</dd></div>
           <div><dt>الصافي</dt><dd><strong>{{ "%.2f"|format(item.net_pay) }}</strong></dd></div>
           <div><dt>الصرف</dt><dd>
@@ -82,6 +83,8 @@
         </div>
       </div>
       <p class="payroll-card-extra muted"><span>الأساسي</span> {{ "%.2f"|format(item.salary_basis) }} · <span>بعد التناسب</span> {{ "%.2f"|format(item.base_salary) }} · <span>المدفوع</span> {{ "%.2f"|format(p[0]) }} · <span>المتبقي</span> {{ "%.2f"|format(p[1]) }}</p>
+    <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: {{ "%.2f"|format(row.amount) }} {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% if request.state.admin_role == 'system_admin' %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
     {% if run.status in ["draft", "reopened"] %}
     <div class="payroll-edit-row"{% if not conflict_map.get(item.id) %} hidden{% endif %}>
       <form method="post" action="/payroll/items/{{ item.id }}/update" class="payroll-item-edit">

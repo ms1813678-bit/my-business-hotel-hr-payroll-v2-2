@@ -95,6 +95,8 @@ def _transient_copy(item: PayrollItem) -> PayrollItem:
     copy = PayrollItem(payroll_run_id=item.payroll_run_id)
     for field in _ITEM_FIELDS:
         setattr(copy, field, getattr(item, field))
+    from app.allowance_catalog import total as allowance_total
+    copy._allowance_snapshot = allowance_total(item)
     return copy
 
 

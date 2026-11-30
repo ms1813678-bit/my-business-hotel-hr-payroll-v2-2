@@ -779,5 +779,19 @@
  "POST /salary-notices/{uid}/seen": [
   "csrf_protect",
   "require_payroll_access"
+ ],
+ "GET /payroll/items/{item_id}/allowances": [
+  "require_system_admin"
+ ],
+ "POST /payroll/items/{item_id}/allowances": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "GET /forms/salary-certificate": [
+  "require_system_admin"
+ ],
+ "POST /forms/salary-certificate/issue": [
+  "csrf_protect",
+  "require_system_admin"
  ]
 }
