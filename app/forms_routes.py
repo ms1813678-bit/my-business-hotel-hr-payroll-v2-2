@@ -62,8 +62,9 @@ def forms_router(templates):
                     expected_epoch=getattr(request.state, "restore_epoch", None))
 
     def debt_open(result):
-        """Known open debt: recorded debt rows, or a computed shortfall. Unknown stays unblocked (not guessed)."""
-        return result.recorded_open_debt > 0 or (result.net is not None and result.net.debt_owed_by_employee > 0)
+        """The gate is entered only on a computed shortfall (Mo, 30 Nov 12:31: a positive net with an open debt prints).
+        Unknown net is not a shortfall here; the separate 'cannot confirm' check refuses it."""
+        return result.net is not None and result.net.debt_owed_by_employee > 0
 
     def plan_ok(db, employee_id, result):
         shortfall = result.net.debt_owed_by_employee if result.net is not None else None

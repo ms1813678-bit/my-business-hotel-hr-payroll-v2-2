@@ -456,7 +456,8 @@ def _plan(client, csrf, debt_id, plan="cash_office", note="", employee_id="1"):
 def test_open_debt_blocks_until_a_plan_is_saved_then_print_and_word_open(forms_client, monkeypatch):
     from app.models import AuditLog, EmployeeDebt
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    debt_id = _debt(forms_client)
+    _advance(forms_client, "2000")                           # shortfall 548.39
+    debt_id = _debt(forms_client, "550.00")                  # the debt row reaches the shortfall
     csrf, _ = _tok(forms_client)
     page = forms_client.get("/forms/clearance?employee_id=1").text
     assert "حتى تحديد طريقة السداد" in page and "550.00" in page
@@ -484,7 +485,8 @@ def test_plan_validation_and_ownership(forms_client, monkeypatch):
                         hire_date=date(2025, 1, 1), basic_salary=Decimal("3000"), daily_hours=Decimal("8"),
                         sync_uid="22222222-2222-4222-8222-222222222222"))
         db.commit()
-    debt_id = _debt(forms_client)
+    _advance(forms_client, "2000")
+    debt_id = _debt(forms_client, "550.00")
     paid_id = _debt(forms_client, status="paid", item_id=2)
     csrf, _ = _tok(forms_client)
     for kw in (dict(plan="cash"), dict(plan=""), dict(plan="other", note=" "), dict(plan="other", note="x" * 201),
@@ -520,7 +522,8 @@ def test_computed_shortfall_without_a_debt_row_stays_blocked(forms_client, monke
 
 def test_two_debts_need_two_plans(forms_client, monkeypatch):
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    first = _debt(forms_client); second = _debt(forms_client, "10.00", item_id=2)
+    _advance(forms_client, "2000")
+    first = _debt(forms_client, "540.00"); second = _debt(forms_client, "10.00", item_id=2)
     csrf, _ = _tok(forms_client)
     _plan(forms_client, csrf, first)
     assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
@@ -531,10 +534,11 @@ def test_two_debts_need_two_plans(forms_client, monkeypatch):
 @pytest.mark.parametrize("language", ["en", "zh"])
 def test_repayment_plan_screen_and_messages_are_one_language(forms_client, monkeypatch, language):
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    debt_id = _debt(forms_client)
+    _advance(forms_client, "2000")
+    debt_id = _debt(forms_client, "550.00")
     csrf, _ = _tok(forms_client)
     forms_client.cookies.set("my_hr_language", language)
-    pages = [forms_client.get("/forms/clearance?employee_id=1"), _plan(forms_client, csrf, debt_id, "other", ""),
+    pages = [forms_client.get("/forms/clearance?employee_id=1"), forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}), _plan(forms_client, csrf, debt_id, "other", ""),
              _plan(forms_client, csrf, debt_id, "cash"), _plan(forms_client, csrf, 999)]
     _plan(forms_client, csrf, debt_id, "other", "ok")
     pages.append(forms_client.get("/forms/clearance?employee_id=1"))
@@ -582,3 +586,24 @@ def test_paid_debt_drops_out_of_the_cover(forms_client, monkeypatch):
     _debt(forms_client, "548.39", status="paid")
     csrf, _ = _tok(forms_client)
     assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
+
+
+def test_positive_net_with_an_open_debt_and_no_plan_prints(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _debt(forms_client, "100.00")                            # net is +1451.61, the open debt has no plan
+    csrf, _ = _tok(forms_client)
+    page = forms_client.get("/forms/clearance?employee_id=1").text
+    assert "حتى تحديد طريقة السداد" not in page
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+        assert r.status_code == 200 and "حتى تحديد طريقة السداد" not in r.text
+
+
+def test_one_cent_shortfall_with_an_open_unplanned_debt_blocks_then_a_plan_opens(forms_client, monkeypatch):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "1451.62")                        # net -0.01
+    debt_id = _debt(forms_client, "0.01")
+    csrf, _ = _tok(forms_client)
+    assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
+    assert _plan(forms_client, csrf, debt_id).status_code == 303
+    assert "حتى تحديد طريقة السداد" not in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
