@@ -837,16 +837,32 @@ def test_only_the_assistant_device_may_create_and_only_as_incomplete_with_visibl
     assert employee(env, u) is None
 
 
-def test_assistant_device_cannot_edit_an_existing_employee_even_in_a_visible_field(env):
+def test_assistant_device_edits_the_ordinary_fields_of_an_existing_employee(env):
+    """Q5a (Mo, 30 Nov 2026, option 2): name, nationality, national id, fingerprint number, phone and address."""
     d = Dev(env.asst)
-    r = push(env, env.asst, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Anna")])
-    assert r.status_code == 422 and r.json()["reason"] == "employee_edit_not_allowed"
+    r = push(env, env.asst, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Anna"),
+                             d.row("set", "employees", env.emp_uid, "phone", None, "0100000000"),
+                             d.row("set", "employees", env.emp_uid, "address", None, "Test street 1")])
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
+    with env.factory() as db:
+        e = db.scalar(select(Employee).where(Employee.sync_uid == env.emp_uid))
+        assert (e.full_name, e.phone, e.address) == ("Anna", "0100000000", "Test street 1")
+        assert e.basic_salary == Decimal("5000")
+
+
+@pytest.mark.parametrize("field,value", [("position", "boss"), ("hire_date", date(2020, 1, 1)), ("status", "archived"),
+                                         ("code", "ZZ-9"), ("daily_hours", Decimal("6")), ("department_uid", None),
+                                         ("basic_salary", Decimal("9000"))])
+def test_assistant_device_cannot_edit_the_main_only_fields_of_an_existing_employee(env, field, value):
+    d = Dev(env.asst)
+    r = push(env, env.asst, [d.row("set", "employees", env.emp_uid, field, None, value if field != "department_uid" else env.dept_uid)])
+    assert r.status_code == 422 and r.json()["reason"] in ("employee_edit_not_allowed", "salary_needs_effective_date_and_reason"), r.text
     with env.factory() as db:   # and apply_op itself refuses, without the precheck
         from app.sync_apply_ops import Op
         from app.sync_apply_writer import OpRefused, apply_op
         with pytest.raises(OpRefused) as ex:
-            apply_op(db, Op("set", "employees", env.emp_uid, "full_name", None, None, env.asst, 1))
-        assert "employee_edit_not_allowed" in str(ex.value.args)
+            apply_op(db, Op("set", "employees", env.emp_uid, field, None, None, env.asst, 1))
+        assert "employee_edit_not_allowed" in str(ex.value.args) or "salary" in str(ex.value.args)
 
 
 def test_an_incomplete_employee_is_not_counted_as_former_or_active(env):

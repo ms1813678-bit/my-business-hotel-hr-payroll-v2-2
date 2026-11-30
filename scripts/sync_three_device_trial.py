@@ -585,8 +585,8 @@ def s_known_gaps(env, admin, uids, assistant, finance):
     from app.models import Employee
     for dev_name, db_name, role, edit, label in (
             ("assistant-c", "assistant_c", "assistant_manager", None, "assistant creates"),
-            ("assistant-w", "assistant_w", "assistant_manager", {"full_name": "Edited By Assistant"},
-             "assistant edits an existing employee's name (Mo 25 Nov: different fields of one employee both apply)"),
+            ("assistant-w", "assistant_w", "assistant_manager", {"full_name": "Edited By Assistant", "phone": "0100-TEST-111", "address": "1 Test St"},
+             "assistant edits an existing employee's name, phone and address (Mo 25 Nov + Q5a 30 Nov)"),
             ("finance-w", "finance_w", "finance", {"basic_salary": Decimal("9999")},
              "finance edits an employee's salary offline (Mo 23-25 Nov: salary conflicts shown to the administrator)")):
         clone_database(env, "main", db_name, blank_salary=role != "finance")
@@ -610,11 +610,20 @@ def s_known_gaps(env, admin, uids, assistant, finance):
         edit_emp(env, db_name, dev_name, uids[5], **edit)
         res = dev.sync()
         push = res[1].get("push", {})
+        if role == "assistant_manager":
+            m = get_emp(env, "main", uids[5])
+            with main_session(env)() as db:
+                e = db.scalar(select(Employee).where(Employee.sync_uid == uids[5]))
+                got = (e.full_name, e.phone, e.address, e.basic_salary)
+            check("Q5a: an assistant edit of name, phone and address on an existing employee is applied on main",
+                  got[:3] == ("Edited By Assistant", "0100-TEST-111", "1 Test St") and got[3] == m["salary"],
+                  f"push kind={push.get('kind')} reason={push.get('reason')} got={got[:3]}")
+            continue
         finding(label, f"push kind={push.get('kind')} reason={push.get('reason')}")
         again = dev.sync()
         finding(label + " (second try, nothing new added)", f"push kind={again[1].get('push', {}).get('kind')} reason={again[1].get('push', {}).get('reason')}")
         check(f"{dev_name}: main's data for that employee is unchanged by the refused push",
-              get_emp(env, "main", uids[5])["name"] != "Edited By Assistant" and get_emp(env, "main", uids[5])["salary"] != Decimal("9999.00"))
+              get_emp(env, "main", uids[5])["salary"] != Decimal("9999.00"))
 
 
 def s_new_employee_from_main(env, admin, uids, assistant, finance):

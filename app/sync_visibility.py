@@ -26,7 +26,8 @@ _EMPLOYEE_ALL = frozenset({
 })
 # Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id sync to ALL devices, the assistant included.
 _EMPLOYEE_ASSISTANT = frozenset({"code", "full_name", "department_id", "nationality", "hire_date", "status", "branch_name",
-                                 "national_id", "fingerprint_id"})
+                                 "national_id", "fingerprint_id",
+                                 "phone", "address"})   # Q5a (Mo, 30 Nov 2026): the assistant device also sees and edits phone and address
 _DEPARTMENT = frozenset({"name", "active"})
 _LEAVE_TYPE = frozenset({"code", "name_ar", "name_en", "name_zh", "is_paid", "tracks_balance", "active"})
 _LEAVE_RECORD = frozenset({
