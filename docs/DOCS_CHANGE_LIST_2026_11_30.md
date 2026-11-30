@@ -47,7 +47,7 @@ Still not built: year-end cash = half of what was earned (patch A in progress), 
 ## 5. Follow-up at dc74f41 (labels and receipt mapping)
 
 - CHANGELOG batch 15: three stale labels marked SUPERSEDED in place, nothing deleted: B4 TLS (built at dc74f41), the job-application fields
-  position_applied and start_date (built at 394e9f6), and the work-start receipt Word download (built at 7521a7a; the owner's label is "8", ledger item 9أ is the writer's numbering; commits 014a583
+  position_applied and start_date (built at 394e9f6), and the work-start receipt Word download (built at 7521a7a; the owner's words are "8. ابني", an item in his own free-standing numbered list; that it means the receipt, and ledger item 9أ, are the writer's inference and numbering; commits 014a583
   and 7521a7a mislabel it 10/8ج and 8ج).
 - USER_GUIDE section 15 item 5: "not built yet" marked superseded for TLS. Items 4 and 6 stay not built. Section 16 item 4 already described the two fields.
 - Built and pushed to ui-overhaul (checked by ancestry against origin/ui-overhaul at dc74f41: dc74f41, 7521a7a, 394e9f6, 014a583 are all ancestors), not accepted. "Review CLEAR" appears only in commit text and was not verified by this writer.
