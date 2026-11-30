@@ -495,7 +495,7 @@ def test_settlement_conserves_remaining_across_used_spectrum(prior_year):  # noq
     from app.leave_annual_settlement_source import review_annual_settlement
     db, _employee, kinds, args = prior_year
     reviewed = review_annual_settlement(db, source_selection={**args, 'leave_type_id': kinds['A']},
-                                        full_annual_entitlement=15, other_half_action='carry')
+                                        full_annual_entitlement=None, other_half_action='carry')
     plan = reviewed['plan']
     total = Fraction(plan['remaining'])
     assert Fraction(plan['cash_days']) + Fraction(plan['carried_days']) + Fraction(plan['cleared_days']) == total
