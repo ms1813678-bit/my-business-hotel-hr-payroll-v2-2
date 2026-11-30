@@ -1,0 +1,197 @@
+"""Salary change notices (Mo, 30 Nov 2026, option 1): a finance device sends a salary edit as one notice record; main applies it
+with history and audit, stamps it, and answers; the HR manager and finance manager see notices, the assistant never.
+Synthetic data only. PostgreSQL, one outer transaction rolled back (the change log is append-only)."""
+import re
+import uuid
+from datetime import date, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app import sync_visibility as sv
+from app.main import app, templates
+from app.models import AuditLog, Employee, EmployeeChange, SalaryChangeNotice, SyncChangeLog
+from app.open_month import today_cairo
+from app.salary_notice_routes import register_salary_notice_routes
+from app.salary_notices import add_notice, unseen_count
+from app.sync_apply_writer import NOTICES, may_edit, precheck
+from tests.test_sync_step3_refused_list import _login, lst  # noqa: F401,F811
+from tests.test_sync_stage4_push import Dev, env, push  # noqa: F401,F811
+
+
+def notice_session(env, device, *, salary="5500.00", when=None, reason="annual raise", emp_uid=None, extra=()):
+    d, u = Dev(device), str(uuid.uuid4())
+    when = when or today_cairo()
+    rows = [d.row("create", NOTICES, u)]
+    for f, v in (("employee_uid", emp_uid or env.emp_uid), ("new_salary", Decimal(salary)), ("effective_date", when),
+                 ("reason", reason), ("actor_role", "finance"), ("actor_label", "someone"), ("status", "pending"), *extra):
+        rows.append(d.row("set", NOTICES, u, f, None, v))
+    return d, u, rows
+
+
+def emp(env):
+    with env.factory() as db:
+        return db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+
+
+def test_a_finance_device_edit_is_applied_stamped_and_answered(env):
+    _, u, rows = notice_session(env, env.fin)
+    r = push(env, env.fin, rows)
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
+    with env.factory() as db:
+        e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        assert e.basic_salary == Decimal("5500.00")
+        ch = db.scalars(select(EmployeeChange).where(EmployeeChange.employee_id == e.id,
+                                                     EmployeeChange.field_name == "basic_salary")).one()
+        assert (ch.old_value, ch.new_value, ch.reason, ch.effective_date) == ("5000.00", "5500.00", "annual raise", today_cairo())
+        assert db.scalar(select(AuditLog).where(AuditLog.entity_id == str(e.id), AuditLog.action == "employee_updated"))
+        n = db.scalars(select(SalaryChangeNotice).where(SalaryChangeNotice.sync_uid == u)).one()
+        # the device said "someone" / "pending": main keeps its own values
+        assert (n.old_salary, n.new_salary, n.actor_role, n.actor_label, n.status) == (
+            Decimal("5000.00"), Decimal("5500.00"), "finance", env.fin, "applied")
+        main_rows = db.execute(select(SyncChangeLog.entity, SyncChangeLog.field, SyncChangeLog.new_value).where(
+            SyncChangeLog.origin_device_id == "main-hook", SyncChangeLog.main_seq.is_not(None))).all()
+    fields = {(e_, f) for e_, f, _ in main_rows}
+    assert ("employees", "basic_salary") in fields and (NOTICES, "old_salary") in fields
+    assert (NOTICES, "status") in fields and (NOTICES, "actor_label") in fields
+
+
+@pytest.mark.parametrize("kw,reason", [
+    (dict(when=date.today() + timedelta(days=3)), "salary_notice_date_in_future"),
+    (dict(when=date(2023, 12, 31)), "salary_notice_date_before_hire"),
+    (dict(when=date(2025, 1, 10)), "salary_notice_month_closed"),
+    (dict(salary="5000.00"), "salary_notice_no_change"),
+    (dict(salary="5500.555"), "salary_notice_amount_invalid"),
+    (dict(reason=" padded "), "salary_notice_reason_invalid"),
+])
+def test_the_screens_rules_apply_to_a_device_edit(env, kw, reason):
+    _, _, rows = notice_session(env, env.fin, **kw)
+    r = push(env, env.fin, rows)
+    assert r.status_code == 422 and r.json()["reason"] == reason, r.text
+    assert emp(env).basic_salary == Decimal("5000.00")
+
+
+def test_only_a_finance_device_may_send_a_notice_and_nobody_edits_one_later(env):
+    for dev in (env.asst, env.adm):
+        _, _, rows = notice_session(env, dev)
+        r = push(env, dev, rows)
+        assert r.json()["outcome"] != "applied" and emp(env).basic_salary == Decimal("5000.00"), r.text
+    _, u, rows = notice_session(env, env.fin)
+    assert push(env, env.fin, rows).status_code == 200
+    d = Dev(env.fin)
+    d.counter, d.prev = 0, None
+    assert not may_edit("finance", "employees", "basic_salary")
+    assert may_edit("finance", NOTICES, "reason") and not may_edit("system_admin", NOTICES, "reason")
+    assert not may_edit("assistant_manager", NOTICES, "reason") and not may_edit("finance", NOTICES, "old_salary")
+    edit = [dict(op="set", entity=NOTICES, uid=u, field="reason", origin_counter=1, new_value=None)]
+    assert precheck("finance", edit)["reason"] == "salary_notice_not_editable"
+
+
+def test_a_bare_salary_set_from_a_finance_device_is_still_refused(env):
+    d = Dev(env.fin)
+    r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "basic_salary", Decimal("5000"), Decimal("9000"))])
+    assert r.status_code == 422 and emp(env).basic_salary == Decimal("5000.00")
+
+
+def test_the_assistant_never_reads_notices_and_the_read_marks_never_sync():
+    assert sv.visible_columns(NOTICES, sv.ROLE_ASSISTANT) == frozenset()
+    for role in (sv.ROLE_ADMIN, sv.ROLE_FINANCE):
+        cols = sv.visible_columns(NOTICES, role)
+        assert {"new_salary", "old_salary", "effective_date", "reason"} <= cols
+        assert not cols & {"hr_seen_at", "hr_seen_by", "finance_seen_at", "finance_seen_by"}
+
+
+@pytest.fixture()
+def screens(lst):  # noqa: F811
+    before = len(app.router.routes)
+    lst.screen_settings = SimpleNamespace(sync_enabled=True, sync_device_role="main")
+    register_salary_notice_routes(app, templates, lst.screen_settings)
+    try:
+        yield lst
+    finally:
+        del app.router.routes[before:]
+
+
+def _token(c, path="/salary-notices"):
+    return re.search(r'name="csrf_token" value="([^"]+)"', c.get(path).text).group(1)
+
+
+def test_notice_for_the_other_manager_badge_and_read_mark(screens):
+    env = screens
+    with env.factory() as db:
+        e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        n = add_notice(db, e, Decimal("5000"), Decimal("5200"), today_cairo(), "correction", actor_role="system_admin",
+                       actor_label="boss", status="applied")
+        uid = n.sync_uid
+        db.commit()
+        assert unseen_count(db, "finance") == 1 and unseen_count(db, "system_admin") == 0 and unseen_count(db, "assistant_manager") == 0
+    with TestClient(app) as c:
+        _login(c, env.fin_user)
+        page = c.get("/salary-notices").text
+        assert "5000" in page and "5200" in page and "correction" in page
+        assert c.post(f"/salary-notices/{uid}/seen", data={"csrf_token": "x"}).status_code == 403   # csrf
+        r = c.post(f"/salary-notices/{uid}/seen", data={"csrf_token": _token(c)}, follow_redirects=False)
+        assert r.status_code == 303
+    with env.factory() as db:
+        assert unseen_count(db, "finance") == 0
+        n = db.scalars(select(SalaryChangeNotice).where(SalaryChangeNotice.sync_uid == uid)).one()
+        assert n.finance_seen_by == env.fin_user and n.hr_seen_at is None
+
+
+def test_the_assistant_gets_403_and_the_hr_manager_cannot_post_the_finance_form(screens):
+    env = screens
+    with TestClient(app) as c:
+        _login(c, env.asst_user)
+        assert c.get("/salary-notices").status_code == 403
+    with TestClient(app) as c:
+        _login(c, env.admin)
+        assert c.get("/salary-notices").status_code == 200
+        r = c.post("/salary-notices/new", data={"csrf_token": _token(c), "employee_id": 1, "new_salary": "1",
+                                                "effective_date": today_cairo().isoformat(), "reason": "x"})
+        assert r.status_code == 403
+
+
+def test_finance_form_on_main_applies_at_once_and_on_a_device_only_saves_a_pending_notice(screens, monkeypatch):
+    env = screens
+    with TestClient(app) as c:
+        _login(c, env.fin_user)
+        with env.factory() as db:
+            eid = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().id
+        form = dict(employee_id=eid, new_salary="5300", effective_date=today_cairo().isoformat(), reason="raise")
+        bad = c.post("/salary-notices/new", data={**form, "new_salary": "x", "csrf_token": _token(c)})
+        assert bad.status_code == 400
+        ok = c.post("/salary-notices/new", data={**form, "csrf_token": _token(c)}, follow_redirects=False)
+        assert ok.status_code == 303 and emp(env).basic_salary == Decimal("5300.00")
+    from app.main import settings as live   # the routes registered at import time read this object
+    monkeypatch.setattr(live, "sync_enabled", True)
+    monkeypatch.setattr(live, "sync_device_role", "secondary")   # the same computer, now a finance device
+    with TestClient(app) as c:
+        _login(c, env.fin_user)
+        r = c.post("/salary-notices/new", data={**form, "new_salary": "5400", "reason": "device raise", "csrf_token": _token(c)},
+                   follow_redirects=False)
+        assert r.status_code == 303 and "done=pending" in r.headers["location"]
+        assert "بانتظار المزامنة" in c.get("/salary-notices").text
+    assert emp(env).basic_salary == Decimal("5300.00")   # the salary changes only when main answers
+    with env.factory() as db:
+        n = db.scalars(select(SalaryChangeNotice).where(SalaryChangeNotice.reason == "device raise")).one()
+        assert (n.status, n.old_salary, n.new_salary, n.actor_role) == ("pending", None, Decimal("5400"), "finance")
+
+
+from tests.test_salary_change_closed_month import _post, client  # noqa: E402,F401,F811
+
+
+def test_the_hr_managers_edit_screen_writes_a_notice_only_when_the_salary_changes(client):  # noqa: F811
+    r = _post(client, basic_salary="5000", position="P2")   # position only
+    assert r.status_code == 303
+    with client.factory() as db:
+        assert db.scalar(select(SalaryChangeNotice)) is None
+    r = _post(client, basic_salary="6000", reason="synthetic raise")
+    assert r.status_code == 303
+    with client.factory() as db:
+        n = db.scalars(select(SalaryChangeNotice)).one()
+        assert (n.old_salary, n.new_salary, n.actor_role, n.actor_label, n.status, n.reason) == (
+            Decimal("5000.00"), Decimal("6000.00"), "system_admin", "sal-admin", "applied", "synthetic raise")
+        assert unseen_count(db, "finance") == 1 and unseen_count(db, "system_admin") == 0

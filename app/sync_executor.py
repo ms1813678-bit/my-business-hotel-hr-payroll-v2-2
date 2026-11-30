@@ -63,7 +63,7 @@ def _sqlstate(exc):
 # One fixed order for applying ops: parents before children (departments and leave types, then employees, then
 # leave records), then uid, then counter. Every session uses the same order, so two sessions cannot lock rows
 # crossways (L7). Proposal: a delete of a parent and its child in one session needs the reverse order (open item).
-ENTITY_RANK = {"departments": 0, "leave_types": 0, "employees": 1, "leave_records": 2}
+ENTITY_RANK = {"departments": 0, "leave_types": 0, "employees": 1, "leave_records": 2, "salary_change_notices": 2}
 PROTOCOL_VERSION = 1
 
 

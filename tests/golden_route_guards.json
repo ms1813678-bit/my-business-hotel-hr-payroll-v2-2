@@ -768,5 +768,16 @@
  "POST /sync/devices/new": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "GET /salary-notices": [
+  "require_payroll_access"
+ ],
+ "POST /salary-notices/new": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /salary-notices/{uid}/seen": [
+  "csrf_protect",
+  "require_payroll_access"
  ]
 }

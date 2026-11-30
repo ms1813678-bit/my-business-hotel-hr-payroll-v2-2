@@ -379,3 +379,13 @@ employee, department or leave type, its CURRENT name from main's own table by ui
 device sent is shown; at most 200 lines per refusal, the rest counted; the mockup's per-line tag follows the one button. NOT built: the
 'pair a new device in its place' button, because no screen issues a pairing code yet (the issue step is a JSON route). It needs its own
 mockup. The migration number is the writer's to re-chain at assembly.
+
+
+## Salary edits and notices (Q5, Mo, 30 Nov 2026, option 1; migration 0103)
+- The HR manager (main screens) and the finance manager (main screens or a finance device) may edit a salary. It applies at once with an effective date and a reason, same history (`employee_changes`) and audit (`audit_logs`) as the existing edit screen. There is no approval step.
+- The OTHER manager gets a notice: table `salary_change_notices` (employee, old and new salary, effective date, reason, actor role, actor label, status, time, plus read marks). The page `/salary-notices` lists them, with a red counter in the menu for the notices the other role made and this role has not read. The assistant never sees any of it (403 on the page, no rows in its pull).
+- Sync: the notice is a synced entity (`salary_change_notices`), readable by the admin and finance device roles only. A finance device sends its edit as ONE new notice record (employee, new salary, effective date, reason; status pending). A bare `basic_salary` set from any device is still refused. Main validates with the screen's rules (`app/salary_notices.salary_change_problem`: reason, amount with two decimals, date not in the future, not before hire, not in a closed payroll month, employee complete, a real change), then applies the salary, history and audit rows, and stamps old salary, actor role, the device name and status `applied`. The device's own values for those are replaced and main answers with its own change rows, so the device gets the new salary and the completed notice at its next pull. A refusal names the rule (`salary_notice_*`) and applies nothing.
+- A finance device does not change its local salary when the form is saved; the notice shows "waiting for sync" until main answers.
+- Read marks (`hr_seen_*`, `finance_seen_*`) are local to each database and never sync. A finance device user's read mark does not reach main (writer default).
+- Offline finance edit: the notice reaches the HR manager only at the device's next sync (Mo, 30 Nov 2026: fine).
+- Nobody edits a notice after it exists (refused `salary_notice_not_editable`). Only a finance device may create one; admin and assistant devices cannot.

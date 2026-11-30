@@ -7,17 +7,19 @@ an entity outside this scope raises instead of guessing.
 """
 from sqlalchemy import select
 
-from app.models import Department, Employee, LeaveRecord, LeaveType
+from app.models import Department, Employee, LeaveRecord, LeaveType, SalaryChangeNotice
 from app.sync_uid_mixin import SyncUidError, canonical_uid
 
 import uuid as _uuid
 
 ENTITIES = {"departments": Department, "employees": Employee,
-            "leave_types": LeaveType, "leave_records": LeaveRecord}
+            "leave_types": LeaveType, "leave_records": LeaveRecord,
+            "salary_change_notices": SalaryChangeNotice}
 # integer FK column -> parent entity (payload key replaces "<x>_id" with "<x>_uid")
 PARENT_REFS = {
     "employees": {"department_id": "departments"},
     "leave_records": {"employee_id": "employees", "leave_type_id": "leave_types"},
+    "salary_change_notices": {"employee_id": "employees"},
 }
 # FKs to entities not yet replicated: a non-null value cannot be mapped, so it fails closed.
 OUT_OF_SCOPE_REFS = {"employees": {"branch_id": "branches"}}

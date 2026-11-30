@@ -5142,6 +5142,11 @@ def edit_employee(
                 effective_date=effective_date,
                 reason=reason,
             ))
+        if any(name == "basic_salary" for name, _, _ in changes):
+            from app.salary_notices import add_notice
+            _old_salary = next(old for name, old, _ in changes if name == "basic_salary")
+            add_notice(db, employee, _old_salary, basic_salary, effective_date, reason,
+                       actor_role="system_admin", actor_label=admin.username, status="applied")
         if changes:
             db.add(AuditLog(
                 actor=admin.username,
@@ -5410,6 +5415,13 @@ app.include_router(punch_review_router(templates))
 
 # Device sync stage 1: registered only when SYNC_ENABLED is true (default false).
 from app.sync_status_routes import register_sync_routes
+from app.salary_notice_routes import register_salary_notice_routes
+register_salary_notice_routes(app, templates, settings)
+def _salary_notice_badge(role):
+    from app.salary_notices import unseen_count
+    with SessionLocal() as _db:
+        return unseen_count(_db, role)
+templates.env.globals["salary_notice_badge"] = _salary_notice_badge
 register_sync_routes(app, templates, enabled=settings.sync_enabled, role=settings.sync_device_role)
 from app.sync_now_routes import register_sync_now_routes
 register_sync_now_routes(app, templates, settings, SYNC_RUNNER)

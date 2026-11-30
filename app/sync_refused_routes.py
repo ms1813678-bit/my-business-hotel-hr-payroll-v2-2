@@ -22,7 +22,8 @@ from app.sync_pull_routes import serves_devices
 from app.sync_refused_pushes import mark_reviewed, open_refused_pushes
 
 SHOW_ROWS = 200          # per refusal; the rest is counted, not listed
-KIND_LABELS = {"employees": "موظف", "departments": "قسم", "leave_types": "نوع إجازة", "leave_records": "طلب إجازة"}
+KIND_LABELS = {"employees": "موظف", "departments": "قسم", "leave_types": "نوع إجازة", "leave_records": "طلب إجازة",
+               "salary_change_notices": "تعديل راتب"}
 FIELD_LABELS = {"full_name": "الاسم", "start_date": "تاريخ البداية", "end_date": "تاريخ النهاية", "status": "الحالة",
                 "name": "الاسم", "name_ar": "الاسم", "nationality": "الجنسية", "department_id": "القسم", "position": "الوظيفة"}
 _NAME_SOURCES = {"employees": (Employee, "full_name"), "departments": (Department, "name"), "leave_types": (LeaveType, "name_ar")}
