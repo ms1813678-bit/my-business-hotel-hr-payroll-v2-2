@@ -8,7 +8,7 @@ from app.sync_uid import ENTITIES, OUT_OF_SCOPE_REFS
 # Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id sync to ALL devices, the assistant
 # included; salary, contact data and the rest stay private to it.
 PRIVATE_FOR_ASSISTANT = {
-    "passport_number", "basic_salary", "phone", "address", "birth_date",
+    "passport_number", "basic_salary", "birth_date",
     "prior_insurance_years", "probation_start_date", "probation_end_date", "daily_hours", "position",
 }
 
@@ -49,15 +49,17 @@ def test_assistant_employee_columns_equal_the_report_attendance_safe_fields():
     derived = {column_for[key] for key in _ATTENDANCE_SAFE_FIELDS if key.startswith("emp_")}
     # Mo's answer (voice note 2026-11-26 19:12:40): the assistant device also gets employee status.
     # Q3 (Mo, 29 Nov 2026): national id and fingerprint number sync to ALL devices.
-    assert derived | {"status", "branch_name", "national_id", "fingerprint_id"} == \
+    # Q5a (Mo, 30 Nov 2026): phone and address are readable on the assistant device too.
+    assert derived | {"status", "branch_name", "national_id", "fingerprint_id", "phone", "address"} == \
         set(sv.visible_columns("employees", ROLE_ASSISTANT))
     assert "emp_id_proof" not in _ATTENDANCE_SAFE_FIELDS
 
 
-def test_assistant_never_receives_salary_or_contact_data():
+def test_assistant_never_receives_salary_or_private_data_but_does_receive_phone_and_address():
     assert not set(sv.visible_columns("employees", ROLE_ASSISTANT)) & PRIVATE_FOR_ASSISTANT
     # Q3: the two identifiers Mo moved to all devices ARE there now.
-    assert {"national_id", "fingerprint_id"} <= set(sv.visible_columns("employees", ROLE_ASSISTANT))
+    assert {"national_id", "fingerprint_id", "phone", "address"} <= set(sv.visible_columns("employees", ROLE_ASSISTANT))
+    assert "basic_salary" not in sv.visible_columns("employees", ROLE_ASSISTANT)
 
 
 def test_admin_and_finance_employee_read_matches_the_route_bundle():
@@ -90,11 +92,12 @@ def test_finance_device_gets_identity_and_contact_columns():
     assert {"national_id", "passport_number", "phone", "address", "birth_date"} <= cols
 
 
-def test_assistant_device_gets_employee_status_and_ids_but_not_pay_or_contact():
+def test_assistant_device_gets_employee_status_ids_and_contact_but_not_pay():
     cols = sv.visible_columns("employees", ROLE_ASSISTANT)
     assert "status" in cols
     assert {"national_id", "fingerprint_id"} <= cols   # Q3 (Mo, 29 Nov 2026): ids sync to all devices
-    assert not cols & {"basic_salary", "passport_number", "phone", "address", "birth_date"}
+    assert {"phone", "address"} <= cols   # Q5a (Mo, 30 Nov 2026)
+    assert not cols & {"basic_salary", "passport_number", "birth_date", "position", "daily_hours"}
 
 
 def test_assistant_device_gets_leave_reasons_and_actor_names():

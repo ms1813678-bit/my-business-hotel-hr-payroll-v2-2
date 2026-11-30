@@ -68,6 +68,10 @@ INSURANCE_MAIN_ONLY_MESSAGE = "سنوات التأمينات وتاريخ الإ
 CREATABLE = {ADMIN: {"departments", "leave_types", "leave_records"}, ASSISTANT: {"leave_records", "employees"}, FINANCE: set()}
 # 4c (WRITER DEFAULT): all an assistant device may say about a NEW employee. It never sees position or salary.
 ASSISTANT_EMPLOYEE_FIELDS = {"code", "full_name", "department_uid", "nationality", "hire_date", "status"}
+# Q5a (Mo, 30 Nov 2026, option 2): what an assistant device may change on an EXISTING employee. Phone and address are now
+# readable on that device too (app/sync_visibility.py). Salary stays hidden for good; position, department, daily hours,
+# hire date, status and code stay main-only.
+ASSISTANT_EDIT_EXISTING = {"full_name", "nationality", "national_id", "fingerprint_id", "phone", "address"}
 EMPLOYEE_REQUIRED_FROM_DEVICE = {"code", "full_name", "department_id", "hire_date"}
 PLACEHOLDER_POSITION, PLACEHOLDER_SALARY, PLACEHOLDER_HOURS = "-", Decimal("0"), Decimal("8")   # never shown as real: status keeps the record out of payroll
 CODE_JUMP_LIMIT = 1000   # writer default: a device cannot push the code counter more than this ahead
@@ -97,7 +101,7 @@ def may_edit(role, entity, field):
         return True
     if role == ASSISTANT:
         return (entity == "leave_records" and field in ASSISTANT_LEAVE_FIELDS) or \
-               (entity == "employees" and field in ASSISTANT_EMPLOYEE_FIELDS)
+               (entity == "employees" and field in (ASSISTANT_EMPLOYEE_FIELDS | ASSISTANT_EDIT_EXISTING))
     return False
 
 
@@ -109,7 +113,8 @@ def precheck(role, rows):
         if op == "set" and (entity, field) in INSURANCE_MAIN_ONLY_FIELDS:
             return {"reason": "insurance_fields_main_only", "detail": INSURANCE_MAIN_ONLY_MESSAGE,
                     "origin_counter": r["origin_counter"]}
-        if entity == "employees" and role == ASSISTANT and op == "set" and r["uid"] not in new_employees:
+        if (entity == "employees" and role == ASSISTANT and op == "set" and r["uid"] not in new_employees
+                and field not in ASSISTANT_EDIT_EXISTING):
             return {"reason": "employee_edit_not_allowed", "origin_counter": r["origin_counter"]}
         if op == "delete":
             return {"reason": "delete_not_supported_yet", "origin_counter": r["origin_counter"]}
@@ -324,7 +329,8 @@ def apply_op(db, op, as_decided=False):
     if obj is None:
         raise OpRefused("record_not_found", op.origin_counter)
     fresh = uid in db.info.get(CREATED_KEY, ())
-    if entity == "employees" and not fresh and _device_role(db, op.origin_device_id) == ASSISTANT:
+    if (entity == "employees" and not fresh and op.field not in ASSISTANT_EDIT_EXISTING
+            and _device_role(db, op.origin_device_id) == ASSISTANT):
         raise OpRefused("employee_edit_not_allowed", op.origin_counter)
     if entity == "leave_records" and obj.status != "draft":
         raise OpRefused("leave_not_draft_on_main", op.origin_counter)

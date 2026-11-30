@@ -553,8 +553,8 @@ def s_role_visibility(ctx: Context, checks: Checks) -> None:
     assistant = invariants.projection(ctx.engine("B"), ROLE_ASSISTANT)
     finance = invariants.projection(ctx.engine("C"), ROLE_FINANCE)
     # Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id are no longer hidden from the assistant.
-    hidden_for_assistant = {"basic_salary", "phone", "address", "position",
-                            "birth_date", "passport_number"}
+    # Q5a (Mo, 30 Nov 2026): phone and address are no longer hidden from the assistant either. Salary never is.
+    hidden_for_assistant = {"basic_salary", "position", "birth_date", "passport_number"}
     checks.check("the assistant device holds no private employee fields",
                  not any(hidden_for_assistant & set(values) for values in assistant.values()),
                  [sorted(hidden_for_assistant & set(values)) for values in assistant.values()][:3])
@@ -565,6 +565,10 @@ def s_role_visibility(ctx: Context, checks: Checks) -> None:
     checks.check("the assistant device holds the national id (Q3, Mo 29 Nov 2026)",
                  assistant[("employees", E1)].get("national_id") == "29001010101010",
                  assistant[("employees", E1)].get("national_id"))
+    checks.check("the assistant device holds phone and address (Q5a, Mo 30 Nov 2026)",
+                 assistant[("employees", E1)].get("phone") == "01000000001"
+                 and assistant[("employees", E1)].get("address") == "Seed address one",
+                 (assistant[("employees", E1)].get("phone"), assistant[("employees", E1)].get("address")))
     checks.check("the finance device holds salary",
                  finance[("employees", E1)].get("basic_salary") == "5000.00")
     checks.check("the finance device holds no assistant-only column",

@@ -4,7 +4,7 @@ from app import sync_visibility as v
 
 ASSISTANT_ONLY = {"branch_name"}
 # Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id left this set - they sync to all devices.
-SALARY_LIKE = {"basic_salary", "passport_number", "phone", "address", "birth_date",
+SALARY_LIKE = {"basic_salary", "passport_number", "birth_date",
                "prior_insurance_years", "probation_start_date", "probation_end_date", "daily_hours", "created_at"}
 
 
@@ -30,7 +30,7 @@ def test_assistant_never_gets_salary_or_private_fields():
     out = x.filter_rows(all_rows(), v.ROLE_ASSISTANT)
     fields = {r["field"] for r in out if r["entity"] == "employees"}
     assert not (fields & SALARY_LIKE)
-    assert {"national_id", "fingerprint_id"} <= fields   # Q3: ids DO reach the assistant now
+    assert {"national_id", "fingerprint_id", "phone", "address"} <= fields   # Q3 ids and Q5a phone/address reach the assistant
     assert fields == set(v.READABLE["employees"][v.ROLE_ASSISTANT]) - {"branch_name"}
 
 

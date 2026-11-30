@@ -46,3 +46,7 @@ Three processes (main on 8001, an admin device, a finance device) on one machine
 
 ## LAN switch (item 6 b, Mo 30 Nov 2026, Q6.2 option 2)
 No screen. The LAN listener stays a setting of the main computer's configuration file (SYNC_LAN_ENABLED, SYNC_LAN_HOST, SYNC_LAN_PORT, SYNC_TLS_DIR) and a separate process (`python -m app.sync_lan_server serve`), changed from the main computer only, as today. No migration 0103.
+
+## Assistant edit rights (Q5a, Mo 30 Nov 2026)
+- The assistant device sees and edits name, nationality, national id, fingerprint number, phone and address of existing employees. Salary stays hidden from it in every case. Hire date and status are not editable from it.
+- A device copy for the assistant must keep phone and address (only salary and the other hidden columns are blanked).
