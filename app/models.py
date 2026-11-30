@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal
 
-from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, Numeric, String, Text, Time, UniqueConstraint, event
+from sqlalchemy import text, JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, Numeric, String, Text, Time, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -1449,6 +1449,37 @@ class OvertimeDayAward(Base):
     amount_unrounded: Mapped[str] = mapped_column(Text, nullable=False)
     confirmed_by: Mapped[int] = mapped_column(ForeignKey('admin_accounts.id'), nullable=False)
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EmployeeInsuranceEntry(Base):
+    """Append-only HR snapshot of whole insurance years, the date entered and the birth date (main-only, never synced).
+
+    kind 'baseline' copies the employee columns as they were before this history existed (no effective month); kind
+    'entry' takes effect from `effective_month`, the first month with no earning receipt."""
+    __tablename__ = 'employee_insurance_entries'
+    __table_args__ = (
+        CheckConstraint("kind IN ('baseline','entry')", name='ck_insurance_entry_kind'),
+        CheckConstraint('whole_years IS NULL OR whole_years >= 0', name='ck_insurance_entry_years_nonnegative'),
+        CheckConstraint("(kind = 'baseline' AND effective_month IS NULL) OR "
+                        "(kind = 'entry' AND effective_month IS NOT NULL AND EXTRACT(DAY FROM effective_month) = 1)",
+                        name='ck_insurance_entry_effective_month').ddl_if(dialect='postgresql'),
+        CheckConstraint("kind = 'baseline' OR ((whole_years IS NULL) = (entered_on IS NULL) AND "
+                        "(whole_years IS NULL OR whole_years = trunc(whole_years)))",
+                        name='ck_insurance_entry_pair_and_whole').ddl_if(dialect='postgresql'),
+        CheckConstraint("kind = 'baseline' OR btrim(reason) <> ''", name='ck_insurance_entry_reason').ddl_if(dialect='postgresql'),
+        Index('ix_insurance_entries_employee', 'employee_id', 'effective_month', 'id'),
+        Index('uq_insurance_entry_one_baseline', 'employee_id', unique=True, postgresql_where=text("kind = 'baseline'")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey('employees.id', ondelete='RESTRICT'), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    whole_years: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
+    entered_on: Mapped[date | None] = mapped_column(Date)
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    effective_month: Mapped[date | None] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by: Mapped[int | None] = mapped_column(ForeignKey('admin_accounts.id', ondelete='RESTRICT'))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class LeaveMonthEarning(Base):

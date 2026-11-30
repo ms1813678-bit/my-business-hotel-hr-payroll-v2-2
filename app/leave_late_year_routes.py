@@ -19,6 +19,7 @@ from app.leave_read_model import register_evidence_summary
 from types import SimpleNamespace
 from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
+from app.insurance_entry_service import load_entries
 from app.leave_preview_segments import DEVICE_HISTORY_UNAVAILABLE, effective_device_role, preview_month_segments
 from app.models import (AdminAccount, Employee, EmployeeServicePeriod, LeaveBalanceTransaction,
     LeaveHoliday, LeaveRegisterEntry, LeaveType)
@@ -96,7 +97,7 @@ def late_year_router(templates):
                                         birth_date=employee.birth_date,
                                         prior_insurance_years=employee.prior_insurance_years,
                                         insurance_years_entered_on=employee.insurance_years_entered_on),
-                                        entries=None, month=cursor, policy=year_policies.for_year(cursor.year),
+                                        entries=load_entries(db, employee.id), month=cursor, policy=year_policies.for_year(cursor.year),
                                         device_role=effective_device_role(settings))
                                     if shown.reason == DEVICE_HISTORY_UNAVAILABLE:
                                         row['note'] = ('غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي.'

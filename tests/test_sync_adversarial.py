@@ -1106,8 +1106,21 @@ def test_a_non_unique_database_error_still_refuses_the_whole_session(env):
     nothing - the physical-failure behavior is unchanged."""
     d = Dev(env.adm)
     ok = d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Zed")
-    bad = d.row("set", "employees", env.emp_uid, "prior_insurance_years", None, Decimal("-3"))
-    r = push(env, env.adm, [ok, bad])
+    bad = d.row("set", "employees", env.emp_uid, "full_name", "Zed", "Probe Name")
+    # Changed with the insurance entries patch: the old probe (prior_insurance_years < 0) is now refused by name before any
+    # write (insurance_fields_main_only, covered in test_insurance_sync_writer). The writer pre-validates every other
+    # pushable employees field, so this replacement adds a temporary CHECK on a pushable field and pushes a value the
+    # writer accepts but the database rejects (the same physical-failure path). The constraint is removed afterwards.
+    from sqlalchemy import text as _t
+    with env.factory() as db:
+        db.execute(_t("ALTER TABLE employees ADD CONSTRAINT ck_probe_name CHECK (full_name IS DISTINCT FROM 'Probe Name')"))
+        db.commit()
+    try:
+        r = push(env, env.adm, [ok, bad])
+    finally:
+        with env.factory() as db:
+            db.execute(_t("ALTER TABLE employees DROP CONSTRAINT IF EXISTS ck_probe_name"))
+            db.commit()
     assert r.status_code == 409, r.text
     assert r.json()["outcome"] == "refused" and r.json()["reason"] == "database_rejected_a_value", r.text
     assert full_name(env) == "Ann"

@@ -55,7 +55,7 @@ def _locks(db,identity):
 
 
 def _lock_source_tables(db):
-    db.execute(text('LOCK TABLE audit_logs,employees,leave_balance_transactions,leave_month_earnings,leave_month_close,payroll_runs IN SHARE ROW EXCLUSIVE MODE'))
+    db.execute(text('LOCK TABLE audit_logs,employees,leave_balance_transactions,leave_month_earnings,leave_month_close,payroll_runs,employee_insurance_entries IN SHARE ROW EXCLUSIVE MODE'))
     db.execute(text('LOCK TABLE leave_opening_selections,leave_manual_opening_groups,leave_historical_evidence_preparations,leave_policy_versions,leave_records IN SHARE MODE'))
 
 

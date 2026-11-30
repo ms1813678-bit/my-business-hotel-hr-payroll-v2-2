@@ -100,8 +100,15 @@ def test_finance_is_read_only_on_attendance_and_leave():
 
 def test_all_leave_workflow_routes_admin_or_attendance_writers():
     for k, v in by_key.items():
-        if k.split(" ", 1)[1].startswith("/leave/") and "/payroll-day-handoff" not in k and k != "GET /leave/workbench":
+        if k.split(" ", 1)[1].startswith("/leave/") and "/payroll-day-handoff" not in k and k not in ("GET /leave/workbench", "GET /leave/insurance-years"):  # insurance years: finance reads (owner, 30 Nov 2026)
             assert roles_of(v) in ({"system_admin"}, {"system_admin", "assistant_manager"}), k
+
+
+def test_insurance_years_read_is_all_three_roles_and_every_write_is_admin_or_assistant():
+    assert roles_of(by_key["GET /leave/insurance-years"]) == {"system_admin", "finance", "assistant_manager"}
+    for k in by_key:
+        if "/leave/insurance-years/" in k:
+            assert roles_of(by_key[k]) == {"system_admin", "assistant_manager"}, k
 
 
 def test_report_routes_gate_in_body():

@@ -258,3 +258,10 @@ def test_zero_decision_exemptions_are_only_exact_exclusive_posts():
                 ('POST',path.replace('/1/','/-1/'))]:
             assert not restore_gate_exempt(method,changed)
     assert not restore_gate_exempt('GET','/leave/zero-decision/1')
+
+
+def test_insurance_years_routes_stay_behind_the_normal_restore_gate():
+    """The insurance years screen takes the middleware's shared gate like any normal route: nothing is exempt."""
+    base = '/leave/insurance-years'
+    for method, path in [('GET', base), ('GET', base + '/1'), ('POST', base + '/1/review'), ('POST', base + '/1/save')]:
+        assert not restore_gate_exempt(method, path)
