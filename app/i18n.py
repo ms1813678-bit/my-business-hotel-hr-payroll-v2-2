@@ -6619,3 +6619,50 @@ ZH.update({
 EN.update({'تعذر تسجيل السلفة. تحقق من أن تاريخ الطلب بين يوم 15 و22، وأن الموظف نشط، وأن السلفة العادية ضمن الحد المسجل للسلفة إذا كانت عادية.': 'Could not record the advance. Check the request window, active employee and recorded ordinary limit.', 'تعذر اعتماد السلفة. تحقق من حالتها، ومن عدد الأقساط للسلفة المقسطة، ومن الحد المسجل للسلفة إذا كانت عادية.': 'Could not approve the advance. Check its status, installment count and recorded ordinary limit.', 'السلفة العادية تخضع للنسب الحالية وقت الطلب ونافذة 15–22؛ سلفة التقسيط مستقلة وتحتاج جدولًا من 1 إلى 36 قسطًا.': 'Ordinary advances use the percentages current at request time and the day 15–22 window; installment advances are independent and need 1 to 36 installments.'})
 
 ZH.update({'تعذر تسجيل السلفة. تحقق من أن تاريخ الطلب بين يوم 15 و22، وأن الموظف نشط، وأن السلفة العادية ضمن الحد المسجل للسلفة إذا كانت عادية.': '无法登记预支。请检查申请日期范围、员工在职状态及记录的普通上限。', 'تعذر اعتماد السلفة. تحقق من حالتها، ومن عدد الأقساط للسلفة المقسطة، ومن الحد المسجل للسلفة إذا كانت عادية.': '无法批准预支。请检查状态、分期期数及记录的普通上限。', 'السلفة العادية تخضع للنسب الحالية وقت الطلب ونافذة 15–22؛ سلفة التقسيط مستقلة وتحتاج جدولًا من 1 إلى 36 قسطًا.': '普通预支适用申请时的比例及每月15至22日的日期范围；分期预支独立，需要1至36期计划。'})
+
+# Payslip redesign (cream/gold, one employee receipt signature).
+EN.update({"توقيع الموظف بالاستلام: ........................": "Employee Receipt Signature: ........................"})
+ZH.update({"توقيع الموظف بالاستلام: ........................": "员工签收签名：........................"})
+
+# Register approval flow and employee card print (cream/gold documents).
+_REGISTER_FLOW = {
+    "طباعة البطاقة": ("Print card", "打印信息卡"),
+    "كشف الرواتب والاعتماد المالي": ("Payroll register and finance approval", "工资总表与财务批准"),
+    "تم اعتماد الكشف وصرف الرواتب بتاريخ": ("Register approved and salaries disbursed on", "总表已批准并发放工资，日期"),
+    "طباعة كشف الرواتب": ("Print payroll register", "打印工资总表"),
+    "أُرسل الكشف إلى المالية بتاريخ": ("Register sent to finance on", "总表已发送至财务，日期"),
+    "الكشف جاهز للطباعة والتوقيع.": ("The register is ready to print and sign.", "总表可打印并签字。"),
+    "تم الاعتماد / تم الصرف": ("Approved / Disbursed", "已批准 / 已发放"),
+    "إرسال إلى المالية للطباعة": ("Send to finance for printing", "发送给财务打印"),
+    "لم ترسل الموارد البشرية الكشف إلى المالية بعد.": ("HR has not sent the register to finance yet.", "人力资源尚未将总表发送给财务。"),
+    "تعذر إرسال الكشف إلى المالية. يجب أن يكون المسير معتمدًا ولم يُعتمد كشفه بعد، وأن يكون الإرسال من مدير الموارد البشرية.": (
+        "Could not send the register to finance. The run must be approved, its register not yet approved, and the sender must be the HR Manager.",
+        "无法发送给财务。工资表必须已批准、总表尚未批准，且发送人须为人力资源经理。"),
+    "تعذر اعتماد الكشف. يجب أن تكون الموارد البشرية قد أرسلت الكشف، وأن يكون الاعتماد من المدير المالي.": (
+        "Could not approve the register. HR must have sent it first, and the approver must be the finance manager.",
+        "无法批准总表。人力资源须先发送，且批准人须为财务经理。"),
+    "رجوع إلى المسير": ("Back to payroll run", "返回工资表"),
+    "تعذر تسجيل الاستلام. تحقق من اعتماد الكشف ومن أن المبلغ المتبقي أكبر من صفر.": (
+        "Could not record the receipt. Check that the register is approved and the remaining amount is above zero.",
+        "无法记录领取。请确认总表已批准且剩余金额大于零。"),
+    "طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.": (
+        "Payslip printing starts after the finance manager approves the payroll register.",
+        "财务经理批准工资总表后方可打印工资单。"),
+    "هل استلم الموظف المرتب؟": ("Did the employee receive the salary?", "员工是否已领取工资？"),
+    "المبلغ المتبقي": ("Remaining amount", "剩余金额"),
+    "طريقة الاستلام": ("Receipt method", "领取方式"),
+    "نقدي": ("Cash", "现金"),
+    "تحويل بنكي": ("Bank transfer", "银行转账"),
+    "تسجيل الاستلام وطباعة": ("Record receipt and print", "记录领取并打印"),
+    "طباعة بدون تسجيل": ("Print without recording", "不记录直接打印"),
+    "قسيمة المرتب": ("Payslip", "工资单"),
+    "أدخل الاسم بالعربية والإنجليزية والصينية قبل الحفظ.": ("Enter the name in Arabic, English and Chinese before saving.", "保存前请输入阿拉伯语、英语和中文名称。"),
+    "المسمى الوظيفي بالإنجليزية": ("Job title (English)", "职位（英文）"),
+    "المسمى الوظيفي بالصينية": ("Job title (Chinese)", "职位（中文）"),
+    "اسم القسم بالإنجليزية": ("Department name (English)", "部门名称（英文）"),
+    "اسم القسم بالصينية": ("Department name (Chinese)", "部门名称（中文）"),
+    "قسيمة المرتب | M.Y. Business Hotel": ("Payslip | M.Y. Business Hotel", "工资单 | M.Y. Business Hotel"),
+}
+for _ar, (_en, _zh) in _REGISTER_FLOW.items():
+    EN.setdefault(_ar, _en)
+    ZH.setdefault(_ar, _zh)

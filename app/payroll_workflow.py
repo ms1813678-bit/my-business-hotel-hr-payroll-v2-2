@@ -55,6 +55,11 @@ def payroll_period(year: int, month: int) -> tuple[date, date, date]:
     return start, end, pay_date
 
 
+def _dept_attr(db, department_id, attr):
+    department = db.get(Department, department_id) if department_id is not None else None
+    return getattr(department, attr) if department is not None else None
+
+
 def _audit(db: Session, *, actor: str, action: str, entity_type: str, entity_id: str,
            old_value: str | None, new_value: str | None, reason: str) -> None:
     db.add(AuditLog(
@@ -545,6 +550,10 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
                 else ""
             ),
             position_snapshot=employee_snapshot["position"],
+            department_name_en_snapshot=_dept_attr(db, employee_snapshot["department_id"], "name_en"),
+            department_name_zh_snapshot=_dept_attr(db, employee_snapshot["department_id"], "name_zh"),
+            position_en_snapshot=employee.position_en if employee.position == employee_snapshot["position"] else None,
+            position_zh_snapshot=employee.position_zh if employee.position == employee_snapshot["position"] else None,
             salary_basis=salary_basis,
             base_salary=base_salary,
             daily_hours=daily_hours,
@@ -1018,6 +1027,10 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
     run.reopened_by = actor
     run.reopened_at = utcnow()
     run.reopen_reason = reason.strip()
+    if run.register_approved_at is not None or run.finance_ready_at is not None:
+        # A reopened run needs a fresh notice and a fresh approval of the reprinted register.
+        run.finance_ready_by = run.finance_ready_at = None
+        run.register_approved_by = run.register_approved_at = None
     _audit(
         db, actor=actor, action="payroll_run_reopened", entity_type="payroll_run",
         entity_id=str(run.id), old_value="closed", new_value="reopened",

@@ -43,7 +43,7 @@ def test_draft_run_cards_render_with_working_edit_form(guard_client):
     assert "payroll-avatar" in page
     assert '<div class="payroll-edit-row" hidden>' in page
     # Payslip link present on the card.
-    assert f'href="/payroll/runs/{run_id}/items/{item_id}/payslip.pdf"' in page
+    assert f'href="/payroll/runs/{run_id}/items/{item_id}/payslip"' in page
     # The edit form kept every field, inside the card.
     form = re.search(
         r'<form method="post" action="/payroll/items/%d/update"(.*?)</form>' % item_id,
@@ -78,8 +78,7 @@ def test_card_edit_form_saves_and_payslip_pdf_serves(guard_client):
         assert float(item.performance_bonus) == 150.50
         assert item.note == "ملاحظة تجريبية"
     pdf = client.get(f"/payroll/runs/{run_id}/items/{item_id}/payslip.pdf")
-    assert pdf.status_code == 200
-    assert pdf.headers["content-type"].startswith("application/pdf")
+    assert pdf.status_code == 403  # payslips open only after the finance manager marks the register approved
 
 
 def test_conflict_review_panel_stays_open_and_submits(guard_client):

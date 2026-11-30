@@ -14,6 +14,8 @@
     {% elif error == "close" %}تعذر إغلاق المسير. يجب اعتماده أولًا.
     {% elif error == "item" %}تعذر تعديل بند الراتب. تأكد أن المسير في حالة مسودة أو معاد فتحه وأن الخصومات لا تتجاوز المستحق.
     {% elif error == "absence_leave_conflict" %}تعذر الاعتماد: يوجد خصم غياب قد يتعارض مع إجازة مدفوعة معتمدة ولم تتم مراجعته بعد. راجع البنود المعلَّمة بالأسفل.
+    {% elif error == "send_finance" %}تعذر إرسال الكشف إلى المالية. يجب أن يكون المسير معتمدًا ولم يُعتمد كشفه بعد، وأن يكون الإرسال من مدير الموارد البشرية.
+    {% elif error == "register_approve" %}تعذر اعتماد الكشف. يجب أن تكون الموارد البشرية قد أرسلت الكشف، وأن يكون الاعتماد من المدير المالي.
     {% elif error == "payment" %}تعذر تسجيل الدفعة. تحقق من أن المسير مغلق وأن المبلغ لا يتجاوز المتبقي.
     {% elif error == "payment_correction" %}تعذر تصحيح الدفعة. تحقق من المبلغ والسبب وأن الدفعة لم تُصحح من قبل.
     {% else %}تعذر تنفيذ العملية.{% endif %}
@@ -48,6 +50,32 @@
     {% endif %}
   </section>
 
+  {% if run.status in ["approved", "closed"] %}
+  <section class="notice">
+    <h2>كشف الرواتب والاعتماد المالي</h2>
+    {% if run.register_approved_at %}
+    <p><span>تم اعتماد الكشف وصرف الرواتب بتاريخ</span> {{ run.register_approved_at|fmt_d }}</p>
+    <p><a class="button-link" href="/payroll/runs/{{ run.id }}/register.pdf" target="_blank">طباعة كشف الرواتب</a></p>
+    {% elif run.finance_ready_at %}
+    <p><span>أُرسل الكشف إلى المالية بتاريخ</span> {{ run.finance_ready_at|fmt_d }}. <span>الكشف جاهز للطباعة والتوقيع.</span></p>
+    <p><a class="button-link" href="/payroll/runs/{{ run.id }}/register.pdf" target="_blank">طباعة كشف الرواتب</a></p>
+    {% if request.state.admin_role == 'finance' %}
+    <form method="post" action="/payroll/runs/{{ run.id }}/register-approve" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">تم الاعتماد / تم الصرف</button>
+    </form>
+    {% endif %}
+    {% else %}
+    {% if request.state.admin_role == 'system_admin' %}
+    <form method="post" action="/payroll/runs/{{ run.id }}/send-to-finance" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">إرسال إلى المالية للطباعة</button>
+    </form>
+    {% else %}
+    <p>لم ترسل الموارد البشرية الكشف إلى المالية بعد.</p>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+
   <section class="notice">
     <h2>تفاصيل الرواتب</h2>
     <p><span>عدد الموظفين</span>: {{ totals.count }} · <span>إجمالي المستحقات</span>: {{ "%.2f"|format(totals.gross) }} · <span>إجمالي الخصومات</span>: {{ "%.2f"|format(totals.deductions) }} · <span>إجمالي الصافي</span>: <strong>{{ "%.2f"|format(totals.net) }}</strong> · <span>إجمالي المدفوع</span>: {{ "%.2f"|format(totals.paid) }} · <span>إجمالي المتبقي</span>: {{ "%.2f"|format(totals.due) }}</p>
@@ -79,7 +107,7 @@
         <div class="payroll-card-actions">
           {% if run.status in ["draft", "reopened"] %}<button type="button" class="payroll-edit-toggle btn-primary">تعديل</button>{% elif run.status == "closed" and payments_by_item.get(item.id) %}<button type="button" class="payroll-edit-toggle btn-primary">الدفعات</button>{% endif %}
           {% if request.state.admin_role=='system_admin' %}<a class="button-link" href="/payroll/items/{{ item.id }}/basis-preview">معاينة سياسة أساس الأجر</a>{% endif %}
-          <a class="button-link" href="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip.pdf" target="_blank">قسيمة PDF</a>
+          <a class="button-link" href="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip" target="_blank">قسيمة PDF</a>
         </div>
       </div>
       <p class="payroll-card-extra muted"><span>الأساسي</span> {{ "%.2f"|format(item.salary_basis) }} · <span>بعد التناسب</span> {{ "%.2f"|format(item.base_salary) }} · <span>المدفوع</span> {{ "%.2f"|format(p[0]) }} · <span>المتبقي</span> {{ "%.2f"|format(p[1]) }}</p>

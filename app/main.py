@@ -436,6 +436,9 @@ templates.env.filters["fmt_dt"] = _fmt_dt
 templates.env.filters["method_label"] = method_label
 templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 templates.env.globals["print_logo_url"] = print_logo_url
+from app.localized_names import department_name as _dept_label, employee_position as _pos_label
+templates.env.globals["dept_label"] = _dept_label
+templates.env.globals["pos_label"] = _pos_label
 from app.help_texts import field_hint as _field_hint, page_intro as _page_intro
 templates.env.globals["field_hint"] = _field_hint
 from app.print_texts import t as _print_text
@@ -521,6 +524,7 @@ templates.env.globals["get_csrf_token"] = get_csrf_token
 from app.i18n import translate_html, translate_text as _translate_text
 
 SUPPORTED_LANGUAGES = {"ar", "en", "zh"}
+NAMES_3_LANG_REQUIRED = "أدخل الاسم بالعربية والإنجليزية والصينية قبل الحفظ."
 
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
@@ -2010,21 +2014,25 @@ def security_roster_confirm(
 @app.post("/departments", dependencies=[Depends(csrf_protect)])
 def create_department(
     name: str = Form(...),
+    name_en: str = Form(""),
+    name_zh: str = Form(""),
     admin: AdminAccount = Depends(require_system_admin),
 ):
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="اسم القسم مطلوب.")
+    if not name_en.strip() or not name_zh.strip():
+        raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
     with SessionLocal.begin() as db:
         if db.scalar(select(Department.id).where(Department.name == name)):
             raise HTTPException(status_code=409, detail="اسم القسم مستخدم بالفعل.")
-        department = Department(name=name, active=True)
+        department = Department(name=name, name_en=name_en.strip() or None, name_zh=name_zh.strip() or None, active=True)
         db.add(department)
         db.flush()
         db.add(AuditLog(
             actor=admin.username, action="department_created",
             entity_type="department", entity_id=str(department.id),
-            new_value=name, reason="Department created by HR",
+            new_value=f"name={name}; name_en={name_en.strip()}; name_zh={name_zh.strip()}", reason="Department created by HR",
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -2033,6 +2041,8 @@ def create_department(
 def edit_department(
     department_id: int,
     name: str = Form(...),
+    name_en: str = Form(""),
+    name_zh: str = Form(""),
     active: bool = Form(False),
     admin: AdminAccount = Depends(require_system_admin),
 ):
@@ -2054,13 +2064,19 @@ def edit_department(
             ).limit(1))
             if active_employee is not None:
                 raise HTTPException(status_code=409, detail="انقل الموظفين النشطين إلى قسم آخر قبل إيقاف هذا القسم.")
-        old_value = f"name={department.name}; active={department.active}"
+        if (name != department.name or name_en.strip() or name_zh.strip()) and (not name_en.strip() or not name_zh.strip()):
+            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
+        if (name != department.name or name_en.strip() or name_zh.strip()) and (not name_en.strip() or not name_zh.strip()):
+            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
+        old_value = f"name={department.name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}; active={department.active}"
         department.name = name
+        department.name_en = name_en.strip() or None
+        department.name_zh = name_zh.strip() or None
         department.active = active
         db.add(AuditLog(
             actor=admin.username, action="department_updated",
             entity_type="department", entity_id=str(department.id),
-            old_value=old_value, new_value=f"name={name}; active={active}",
+            old_value=old_value, new_value=f"name={name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}; active={active}",
             reason="Department settings updated",
         ))
     return RedirectResponse("/employees", status_code=303)
@@ -3097,6 +3113,14 @@ def payroll_run_page(
         )
 
 
+def _payslip_item(db, run_id: int, item_id: int):
+    run = db.get(PayrollRun, run_id)
+    item = db.get(PayrollItem, item_id)
+    if run is None or item is None or item.payroll_run_id != run.id:
+        raise HTTPException(status_code=404, detail="قسيمة المرتب غير موجودة.")
+    return run, item
+
+
 @app.get("/payroll/runs/{run_id}/items/{item_id}/payslip.pdf")
 def payroll_item_payslip(
     run_id: int,
@@ -3104,16 +3128,154 @@ def payroll_item_payslip(
     request: Request,
     admin: AdminAccount = Depends(require_payroll_access),
 ):
+    from app.payroll_register_flow import payslip_allowed
     from app.payslip import build_payslip_pdf
 
     with SessionLocal() as db:
-        run = db.get(PayrollRun, run_id)
-        item = db.get(PayrollItem, item_id)
-        if run is None or item is None or item.payroll_run_id != run.id:
-            raise HTTPException(status_code=404, detail="قسيمة المرتب غير موجودة.")
+        run, item = _payslip_item(db, run_id, item_id)
+        if not payslip_allowed(run):
+            raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب.")
         totals = payment_totals(db, item)
         pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language)
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+@app.get("/payroll/runs/{run_id}/items/{item_id}/payslip", response_class=HTMLResponse)
+def payroll_item_payslip_entry(
+    run_id: int,
+    item_id: int,
+    request: Request,
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Print entry: paid items open the PDF at once; unpaid items first offer to record the receipt."""
+    from app.payroll_register_flow import payslip_allowed
+
+    with SessionLocal() as db:
+        run, item = _payslip_item(db, run_id, item_id)
+        pdf_url = f"/payroll/runs/{run.id}/items/{item.id}/payslip.pdf"
+        allowed = payslip_allowed(run)
+        paid, due, _status = payment_totals(db, item)
+        if allowed and due <= 0:
+            return RedirectResponse(pdf_url, status_code=303)
+        return templates.TemplateResponse(
+            request=request,
+            name="payslip_receipt.html",
+            context={
+                "run": run, "item": item, "allowed": allowed, "due": due, "pdf_url": pdf_url,
+                "csrf_token": get_csrf_token(request),
+                "error": request.query_params.get("error"),
+            },
+        )
+
+
+@app.post("/payroll/runs/{run_id}/items/{item_id}/payslip/record", dependencies=[Depends(csrf_protect)])
+def payroll_item_payslip_record(
+    run_id: int,
+    item_id: int,
+    method: str = Form(...),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    from app.payroll_register_flow import RegisterFlowError, record_receipt
+
+    entry_url = f"/payroll/runs/{run_id}/items/{item_id}/payslip"
+    try:
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            item = db.scalar(select(PayrollItem).where(PayrollItem.id == item_id).with_for_update())
+            run = db.get(PayrollRun, run_id)
+            if item is None or run is None or item.payroll_run_id != run.id:
+                raise HTTPException(status_code=404, detail="قسيمة المرتب غير موجودة.")
+            record_receipt(db, run, item, method, admin.username, today_cairo())
+    except (RegisterFlowError, ValueError, SQLAlchemyError):
+        return RedirectResponse(f"{entry_url}?error=1", status_code=303)
+    return RedirectResponse(f"/payroll/runs/{run_id}/items/{item_id}/payslip.pdf", status_code=303)
+
+
+@app.get("/payroll/runs/{run_id}/register.pdf")
+def payroll_register_pdf(
+    run_id: int,
+    request: Request,
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    from app.payroll_register import build_payroll_register_pdf
+    from app.payroll_register_flow import register_ready
+
+    with SessionLocal() as db:
+        run = db.get(PayrollRun, run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="مسير الرواتب غير موجود.")
+        if not register_ready(run):
+            raise HTTPException(status_code=403, detail="الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.")
+        pdf = build_payroll_register_pdf(db, run, datetime.now(timezone.utc), language=request.state.language)
+        filename = f"payroll-register-{run.period_start.isoformat()}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+@app.post("/payroll/runs/{run_id}/send-to-finance", dependencies=[Depends(csrf_protect)])
+def payroll_send_to_finance_route(
+    run_id: int,
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    from app.payroll_register_flow import RegisterFlowError, send_to_finance
+
+    try:
+        with SessionLocal.begin() as db:
+            run = db.scalar(select(PayrollRun).where(PayrollRun.id == run_id).with_for_update())
+            if run is None:
+                return RedirectResponse("/payroll?error=run", status_code=303)
+            send_to_finance(db, run, admin.username, admin.role)
+    except (RegisterFlowError, SQLAlchemyError):
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=send_finance", status_code=303)
+    return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
+
+
+@app.post("/payroll/runs/{run_id}/register-approve", dependencies=[Depends(csrf_protect)])
+def payroll_register_approve_route(
+    run_id: int,
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    from app.payroll_register_flow import RegisterFlowError, approve_register
+
+    try:
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            run = db.scalar(select(PayrollRun).where(PayrollRun.id == run_id).with_for_update())
+            if run is None:
+                return RedirectResponse("/payroll?error=run", status_code=303)
+            approve_register(db, run, admin.username, admin.role)
+    except (RegisterFlowError, ValueError, SQLAlchemyError):
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=register_approve", status_code=303)
+    return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
+
+
+@app.get("/employees/{employee_id}/card.pdf")
+def employee_card_pdf_route(
+    employee_id: int,
+    request: Request,
+    admin: AdminAccount = Depends(require_employee_read),
+):
+    from app.employee_card_pdf import build_employee_card_pdf
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, employee_id)
+        if employee is None:
+            raise HTTPException(status_code=404, detail="الموظف غير موجود.")
+        pdf = build_employee_card_pdf(
+            db, employee, datetime.now(timezone.utc), language=request.state.language,
+            include_payroll=admin.role in (ROLE_SYSTEM_ADMIN, ROLE_FINANCE),
+        )
+        filename = f"employee-card-{employee.code}.pdf"
     return Response(
         content=pdf,
         media_type="application/pdf",
@@ -4973,6 +5135,8 @@ def create_employee(
     department_id: int = Form(...),
     branch_id: int | None = Form(None),
     position: str = Form(...),
+    position_en: str = Form(""),
+    position_zh: str = Form(""),
     hire_date: date = Form(...),
     probation_start_date: date | None = Form(None),
     probation_end_date: date | None = Form(None),
@@ -4988,6 +5152,8 @@ def create_employee(
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
     full_name = full_name.strip()
     position = position.strip()
+    if not position or not position_en.strip() or not position_zh.strip():
+        raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
     national_id = national_id.strip() or None
     fingerprint_id = fingerprint_id.strip() or None
     nationality = nationality.strip() or "egyptian"
@@ -5020,7 +5186,7 @@ def create_employee(
             national_id=national_id, nationality=nationality, passport_number=passport_number,
             phone=phone.strip() or None,
             address=address.strip() or None, department_id=department_id,
-            branch_id=branch_id, position=position, hire_date=hire_date,
+            branch_id=branch_id, position=position, position_en=position_en.strip() or None, position_zh=position_zh.strip() or None, hire_date=hire_date,
             probation_start_date=probation_start_date, probation_end_date=probation_end_date,
             basic_salary=basic_salary, daily_hours=daily_hours,
             fingerprint_id=fingerprint_id, photo_path=photo_path, status="active",
@@ -5049,6 +5215,8 @@ def edit_employee(
     department_id: int = Form(...),
     branch_id: int | None = Form(None),
     position: str = Form(...),
+    position_en: str = Form(""),
+    position_zh: str = Form(""),
     basic_salary: Decimal = Form(...),
     daily_hours: Decimal = Form(...),
     fingerprint_id: str = Form(""),
@@ -5087,6 +5255,8 @@ def edit_employee(
             if branch is None or not branch.active or branch.department_id != department_id:
                 raise HTTPException(status_code=400, detail="الفرع المحدد غير تابع للقسم المختار أو غير متاح.")
 
+        if (position != employee.position or position_en.strip() or position_zh.strip()) and (not position_en.strip() or not position_zh.strip()):
+            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
         nationality = nationality.strip() or "egyptian"
         if nationality not in ("egyptian", "foreign"):
             raise HTTPException(status_code=400, detail="الجنسية يجب أن تكون مصري أو أجنبي.")
@@ -5115,6 +5285,8 @@ def edit_employee(
             "department_id": department_id,
             "branch_id": branch_id,
             "position": position,
+            "position_en": position_en.strip() or None,
+            "position_zh": position_zh.strip() or None,
             "basic_salary": basic_salary,
             "daily_hours": daily_hours,
             "fingerprint_id": fingerprint_id.strip() or None,

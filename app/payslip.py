@@ -1,9 +1,21 @@
 """Per-employee payslip (قسيمة مرتب) as a printable one-page PDF."""
 from __future__ import annotations
 
+from decimal import Decimal
 from io import BytesIO
 
+from app.localized_names import item_department, item_position
 from app.report_builder import _L, _NumberedCanvas, _fmt_number
+
+
+# Cream / gold palette picked by the owner (design 1 layout, design 3 colours).
+CREAM = "#FAF8F4"
+GOLD = "#B79A5B"
+GOLD_DARK = "#8A7340"
+INK = "#1C2430"
+LINE = "#E5DEC9"
+RED = "#9B3B2E"
+HOTEL_NAME = "M.Y. Business Hotel"
 
 
 def _zero(value) -> bool:
@@ -18,11 +30,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     translated through the i18n catalogs via ``_L``.
     """
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import LongTable, SimpleDocTemplate, Spacer, TableStyle
+    from reportlab.platypus import HRFlowable, LongTable, SimpleDocTemplate, Spacer, TableStyle
     from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
 
     from app.reports import _pdf_cell, _pdf_font_name
@@ -65,7 +77,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     period = f"{run.period_start.strftime('%d/%m/%Y')} {L('إلى')} {run.period_end.strftime('%d/%m/%Y')}"
     from app.print_layout import pdf_logo
 
+    hotel_style = ParagraphStyle("PSHotel", parent=meta_style, fontName=_pdf_font_name(), fontSize=14, leading=18, textColor=colors.HexColor(INK))
     story = pdf_logo("CENTER") + [
+        Paragraph(HOTEL_NAME, hotel_style),
+        Spacer(1, 1.5 * mm),
+        HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm),
         Paragraph(cell_(L("قسيمة مرتب")), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {period} · {L('تاريخ الصرف:')} {run.pay_date.strftime('%d/%m/%Y')}"), meta_style),
         Spacer(1, 3 * mm),
@@ -73,7 +89,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     info_rows = [
         [L("كود الموظف"), item.employee_code_snapshot, L("الموظف"), item.employee_name_snapshot],
-        [L("القسم"), item.department_name_snapshot, L("المسمى الوظيفي"), item.position_snapshot],
+        [L("القسم"), item_department(item, language), L("المسمى الوظيفي"), item_position(item, language)],
     ]
     info_table = LongTable(
         [[Paragraph(cell_(str(value)), cell_style) for value in row] for row in info_rows],
@@ -81,9 +97,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         hAlign="RIGHT",
     )
     info_table.setStyle(TableStyle([
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
-        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FAF3E3")),
-        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#FAF3E3")),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor(LINE)),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F3EDE0")),
+        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#F3EDE0")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 3),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
@@ -146,51 +162,78 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ded_rows.append([Paragraph(cell_(L("لا توجد خصومات")), cell_style), Paragraph(cell_(_fmt_number(0)), cell_style)])
     ded_rows.append([Paragraph(cell_(L("إجمالي الخصومات")), cell_style), Paragraph(cell_(_fmt_number(total_deductions)), cell_style)])
 
-    for heading, rows in ((L("المستحقات"), earn_rows), (L("الخصومات"), ded_rows)):
-        story.append(Paragraph(cell_(heading), section_style))
-        table = LongTable(rows, colWidths=[available_width * 0.62, available_width * 0.38], hAlign="RIGHT")
-        table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
-            ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
-            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F3EDE0")),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 2.5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
-        ]))
-        story.append(table)
+    gap = 5 * mm
+    panel_width = (available_width - gap) / 2
 
-    paid, remaining, status = payment_totals
-    status_label = {"unpaid": L("غير مدفوع"), "partially_paid": L("مدفوع جزئيًا")}.get(status, L("مدفوع بالكامل"))
-    story.append(Paragraph(cell_(L("الصافي والصرف")), section_style))
-    net_rows = [
-        [Paragraph(cell_(L("صافي المستحق")), header_style), Paragraph(cell_(_fmt_number(item.net_pay)), header_style)],
-        [Paragraph(cell_(L("المدفوع")), cell_style), Paragraph(cell_(_fmt_number(paid)), cell_style)],
-        [Paragraph(cell_(L("المتبقي")), cell_style), Paragraph(cell_(_fmt_number(remaining)), cell_style)],
-        [Paragraph(cell_(L("حالة الصرف")), cell_style), Paragraph(cell_(status_label), cell_style)],
-    ]
-    net_table = LongTable(net_rows, colWidths=[available_width * 0.62, available_width * 0.38], hAlign="RIGHT")
-    net_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    def panel(heading, rows, head_color):
+        title_row = [[Paragraph(cell_(heading), header_style), ""]]
+        table = LongTable(title_row + rows, colWidths=[panel_width * 0.62, panel_width * 0.38])
+        table.setStyle(TableStyle([
+            ("SPAN", (0, 0), (-1, 0)),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(head_color)),
+            ("LINEBELOW", (0, 1), (-1, -2), 0.25, colors.HexColor(LINE)),
+            ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
+            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F3EDE0")),
+            ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor(head_color)),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+        ]))
+        return table
+
+    earn_panel = panel(L("المستحقات"), earn_rows[1:], GOLD_DARK)
+    ded_panel = panel(L("الخصومات"), ded_rows[1:], RED)
+    # Left-to-right outer table: earnings land on the right, as in an Arabic page.
+    outer = LongTable([[ded_panel, "", earn_panel]], colWidths=[panel_width, gap, panel_width], hAlign="RIGHT")
+    outer.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
     ]))
+    story.append(Spacer(1, 4 * mm))
+    story.append(outer)
+
+    net_label_style = ParagraphStyle("PSNetLabel", parent=header_style, alignment=TA_RIGHT, fontSize=12, leading=15)
+    net_value_style = ParagraphStyle("PSNetValue", parent=header_style, fontName=_pdf_font_name(), alignment=TA_LEFT, fontSize=17, leading=21)
+    net_table = LongTable(
+        [[Paragraph(_fmt_number(item.net_pay), net_value_style), Paragraph(cell_(L("صافي المستحق")), net_label_style)]],
+        colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT",
+    )
+    net_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(GOLD)),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+    ]))
+    story.append(Spacer(1, 4 * mm))
     story.append(net_table)
+
+    if language in ("ar", "zh"):
+        from app.salary_words import currency_words
+        words_ar, words_zh = currency_words(Decimal(str(item.net_pay)).quantize(Decimal("0.01")))
+        words = words_ar if language == "ar" else words_zh
+        words_text = f"فقط {words}" if language == "ar" else words
+        story.append(Spacer(1, 1.5 * mm))
+        story.append(Paragraph(cell_(words_text), meta_style))
 
     if item.note:
         story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(cell_(f"{L('ملاحظات:')} {item.note}"), cell_style))
 
     story.append(Spacer(1, 12 * mm))
-    signature_rows = [[
-        Paragraph(cell_(L("توقيع الموظف: ........................")), meta_style),
-        Paragraph(cell_(L("اعتماد المدير: ........................")), meta_style),
-    ]]
-    signature_table = LongTable(signature_rows, colWidths=[available_width / 2] * 2, hAlign="RIGHT")
+    signature_table = LongTable(
+        [[Paragraph(cell_(L("توقيع الموظف بالاستلام: ........................")), meta_style)]],
+        colWidths=[available_width * 0.5], hAlign="RIGHT",
+    )
     signature_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
     story.append(signature_table)
 
     footer_text = f"M.Y. Business Hotel — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"
-    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    def _cream_page(canvas, doc):
+        canvas.saveState()
+        canvas.setFillColor(colors.HexColor(CREAM))
+        canvas.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
+        canvas.restoreState()
+
+    document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()

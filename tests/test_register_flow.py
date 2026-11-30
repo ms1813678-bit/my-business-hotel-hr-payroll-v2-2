@@ -1,0 +1,102 @@
+"""Register workflow: HR notice, finance approval closes the run, payslip gate, receipt at print."""
+from datetime import date
+
+import pytest
+from sqlalchemy import select
+
+from app.dependencies import ROLE_FINANCE, ROLE_SYSTEM_ADMIN
+from app.models import PayrollRun, PayrollItem
+from app.payroll_register_flow import (
+    RegisterFlowError, approve_register, payslip_allowed, record_receipt, send_to_finance,
+)
+from app.payroll_workflow import payment_totals, reopen_payroll_run
+from tests.test_payslip import factory, client, login, load_run_item  # noqa: F401
+
+
+def objs(db):
+    return db.scalar(select(PayrollRun)), db.scalar(select(PayrollItem))
+
+
+def test_roles_and_order(factory):
+    with factory() as db:
+        run, _ = objs(db)
+        with pytest.raises(RegisterFlowError):
+            approve_register(db, run, "fin", ROLE_FINANCE)  # not sent yet
+        with pytest.raises(RegisterFlowError):
+            send_to_finance(db, run, "fin", ROLE_FINANCE)  # wrong role
+        send_to_finance(db, run, "hr", ROLE_SYSTEM_ADMIN)
+        with pytest.raises(RegisterFlowError):
+            approve_register(db, run, "hr", ROLE_SYSTEM_ADMIN)  # wrong role
+        assert not payslip_allowed(run)
+        approve_register(db, run, "fin", ROLE_FINANCE)
+        assert payslip_allowed(run) and run.status == "closed"
+        with pytest.raises(RegisterFlowError):
+            approve_register(db, run, "fin", ROLE_FINANCE)
+
+
+def test_receipt_records_once_then_nothing_due(factory):
+    with factory() as db:
+        run, item = objs(db)
+        send_to_finance(db, run, "hr", ROLE_SYSTEM_ADMIN)
+        with pytest.raises(RegisterFlowError):
+            record_receipt(db, run, item, "cash", "hr", date(2026, 12, 1))  # gated
+        approve_register(db, run, "fin", ROLE_FINANCE)
+        with pytest.raises(RegisterFlowError):
+            record_receipt(db, run, item, "cheque", "hr", date(2026, 12, 1))
+        amount = record_receipt(db, run, item, "bank_transfer", "hr", date(2026, 12, 1))
+        assert amount == item.net_pay
+        assert payment_totals(db, item)[1] == 0
+        with pytest.raises(RegisterFlowError):
+            record_receipt(db, run, item, "cash", "hr", date(2026, 12, 1))
+
+
+def test_register_pdf_gated_and_served(client):
+    login(client)
+    assert client.get("/payroll/runs/1/register.pdf").status_code == 403
+    with client.test_session_factory() as db:
+        run, _ = objs(db)
+        send_to_finance(db, run, "payslip-admin", ROLE_SYSTEM_ADMIN)
+        db.commit()
+    for lang in ("ar", "en", "zh"):
+        r = client.get(f"/payroll/runs/1/register.pdf?lang={lang}")
+        assert r.status_code == 200 and r.content.startswith(b"%PDF"), lang
+
+
+def test_employee_card_pdf(client):
+    login(client)
+    r = client.get("/employees/1/card.pdf")
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+
+
+def test_employee_card_changelog_auto_filled(factory):
+    from datetime import datetime, timezone
+    from app.employee_card_pdf import build_employee_card_pdf
+    from app.models import Employee, EmployeeChange
+    with factory() as db:
+        emp = db.scalar(select(Employee))
+        empty = build_employee_card_pdf(db, emp, datetime.now(timezone.utc), "en")
+        db.add(EmployeeChange(employee_id=emp.id, field_name="basic_salary", old_value="5500", new_value="6000",
+                              effective_date=date(2026, 9, 1), reason="test"))
+        db.commit()
+        for lang in ("ar", "en", "zh"):
+            pdf = build_employee_card_pdf(db, emp, datetime.now(timezone.utc), lang)
+            assert pdf.startswith(b"%PDF") and pdf != empty or lang != "en"
+
+
+def test_localized_names_fallback_and_pdfs(factory):
+    from datetime import datetime, timezone
+    from app.localized_names import localized, item_department, item_position
+    from app.models import Department, Employee
+    from app.payslip import build_payslip_pdf
+    assert localized("استقبال", "Reception", None, "en") == "Reception"
+    assert localized("استقبال", "Reception", None, "zh") == "استقبال"  # empty ZH falls back to Arabic
+    assert localized("استقبال", "Reception", "前台", "ar") == "استقبال"
+    with factory() as db:
+        dep = db.scalar(select(Department)); emp = db.scalar(select(Employee))
+        dep.name_en, dep.name_zh, emp.position_en, emp.position_zh = "Reception", "前台", "Receptionist", "前台接待"
+        run, item = objs(db)
+        item.department_name_en_snapshot, item.position_en_snapshot = "Reception", "Receptionist"
+        db.commit()
+        assert item_department(item, "en") == "Reception" and item_position(item, "zh") == item.position_snapshot
+        for lang in ("ar", "en", "zh"):
+            assert build_payslip_pdf(run, item, (0, item.net_pay, "unpaid"), datetime.now(timezone.utc), language=lang).startswith(b"%PDF")

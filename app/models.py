@@ -24,6 +24,8 @@ class Department(SyncUidMixin, Base):
     __table_args__ = sync_uid_constraints("departments")
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
+    name_en: Mapped[str | None] = mapped_column(String(100))
+    name_zh: Mapped[str | None] = mapped_column(String(100))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     employees: Mapped[list["Employee"]] = relationship(back_populates="department")
 
@@ -53,6 +55,8 @@ class Employee(SyncUidMixin, Base):
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"))
     branch_id: Mapped[int | None] = mapped_column(ForeignKey("branches.id"))
     position: Mapped[str] = mapped_column(String(120))
+    position_en: Mapped[str | None] = mapped_column(String(120))
+    position_zh: Mapped[str | None] = mapped_column(String(120))
     hire_date: Mapped[date] = mapped_column(Date)
     # Leave foundation: unknown values stay NULL, never inferred from identifiers.
     birth_date: Mapped[date | None] = mapped_column(Date)
@@ -1030,6 +1034,12 @@ class PayrollRun(Base):
     reopened_by: Mapped[str | None] = mapped_column(String(80))
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reopen_reason: Mapped[str | None] = mapped_column(Text)
+    # HR tells Finance the register is ready to print (Mo, voice note 1 Dec 2026 00:07).
+    finance_ready_by: Mapped[str | None] = mapped_column(String(80))
+    finance_ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The finance manager marks the signed register as approved/disbursed; payslip printing opens only then.
+    register_approved_by: Mapped[str | None] = mapped_column(String(80))
+    register_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PayrollItem(Base):
@@ -1063,6 +1073,10 @@ class PayrollItem(Base):
     employee_name_snapshot: Mapped[str] = mapped_column(String(200), nullable=False)
     department_name_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)
     position_snapshot: Mapped[str] = mapped_column(String(120), nullable=False)
+    department_name_en_snapshot: Mapped[str | None] = mapped_column(String(100))
+    department_name_zh_snapshot: Mapped[str | None] = mapped_column(String(100))
+    position_en_snapshot: Mapped[str | None] = mapped_column(String(120))
+    position_zh_snapshot: Mapped[str | None] = mapped_column(String(120))
     salary_basis: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     base_salary: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     daily_hours: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)

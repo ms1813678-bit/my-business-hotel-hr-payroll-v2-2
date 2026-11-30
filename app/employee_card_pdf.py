@@ -1,0 +1,398 @@
+"""Employee card (بطاقة الموظف) as a real one-page print document.
+
+Layout is the owner's pick (formal file-cover, design 2) in the cream/gold palette: double gold
+frame, photo box, labelled field tables, section bands, a blank change-log area for hand notes,
+and three signature lines. Hotel name and logo only; no address, phone or registration lines.
+"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from io import BytesIO
+from pathlib import Path
+
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session
+
+from app.models import AttendanceDailyRecord, Branch, Employee, LeaveType, PayrollItem, PayrollRun
+from app.localized_names import department_name, employee_position
+from app.report_builder import _L
+
+CREAM = "#FAF8F4"
+GOLD = "#B79A5B"
+GOLD_DARK = "#8A7340"
+INK = "#1C2430"
+LINE = "#E5DEC9"
+SOFT = "#F3EDE0"
+HOTEL_NAME = "M.Y. Business Hotel"
+PHOTO_DIR = Path("var") / "employee_photos"
+
+TEXT = {
+    "title": ("بطاقة بيانات موظف", "Employee Card", "员工信息卡"),
+    "photo": ("صورة الموظف", "Employee photo", "员工照片"),
+    "name": ("الاسم", "Name", "姓名"),
+    "code": ("الكود الوظيفي", "Employee code", "员工编号"),
+    "status": ("الحالة", "Status", "状态"),
+    "department": ("القسم", "Department", "部门"),
+    "position": ("الوظيفة", "Position", "职位"),
+    "hire": ("تاريخ التعيين", "Hire date", "入职日期"),
+    "years": ("سنوات الخدمة", "Years of service", "服务年限"),
+    "branch": ("الفرع", "Branch", "分支"),
+    "fingerprint": ("رقم البصمة", "Fingerprint no.", "指纹编号"),
+    "sec_finance": ("البيانات المالية", "Financial data", "财务信息"),
+    "basic": ("الراتب الأساسي", "Basic salary", "基本工资"),
+    "daily_hours": ("ساعات العمل اليومية", "Daily work hours", "每日工作小时"),
+    "last_net": ("آخر صافي راتب", "Latest net pay", "最近实发工资"),
+    "pay_month": ("شهر الصرف", "Pay month", "发薪月份"),
+    "sec_leave": ("الإجازات والحضور", "Leave and attendance", "休假与出勤"),
+    "leave_balance": ("رصيد الإجازات", "Leave balance", "休假余额"),
+    "attendance": ("حضور الشهر الحالي", "Attendance this month", "本月出勤"),
+    "days": ("يوم", "days", "天"),
+    "sec_log": ("سجل التغييرات", "Change log", "变更记录"),
+    "log_date": ("التاريخ", "Date", "日期"),
+    "log_field": ("البيان", "Item", "项目"),
+    "log_old": ("من", "From", "原值"),
+    "log_new": ("إلى", "To", "新值"),
+    "log_none": ("لا توجد تغييرات مسجلة.", "No changes recorded.", "暂无变更记录。"),
+    "log_more": ("آخر {n} تغييرات فقط. السجل الكامل في النظام.", "Latest {n} changes only. Full log is in the system.", "仅显示最近 {n} 项变更。完整记录见系统。"),
+    "sig_employee": ("توقيع الموظف", "Employee signature", "员工签名"),
+    "sig_hr": ("مدير الموارد البشرية", "HR Manager", "人力资源经理"),
+    "sig_approval": ("اعتماد المدير", "Manager approval", "经理批准"),
+    "currency": ("ج.م", "EGP", "埃及镑"),
+    "active": ("نشط", "Active", "在职"),
+    "inactive": ("غير نشط", "Inactive", "离职"),
+}
+_IDX = {"ar": 0, "en": 1, "zh": 2}
+
+
+def _today() -> date:
+    from app.open_month import today_cairo
+
+    return today_cairo()
+
+
+def card_figures(db: Session, employee: Employee, include_payroll: bool) -> dict:
+    """The same figures the on-screen card tiles use, for one employee."""
+    today = _today()
+    month_start = today.replace(day=1)
+    total, present = db.execute(
+        select(func.count(), func.coalesce(func.sum(case((AttendanceDailyRecord.worked_minutes > 0, 1), else_=0)), 0))
+        .where(
+            AttendanceDailyRecord.employee_id == employee.id,
+            AttendanceDailyRecord.work_date >= month_start,
+            AttendanceDailyRecord.work_date <= today,
+            AttendanceDailyRecord.status == "approved",
+        )
+    ).one()
+    leave_balance = Decimal("0")
+    if db.scalars(select(LeaveType).limit(1)).first() is not None:
+        from app.leave_exact_amount import display_days, exact_sum
+        from app.leave_ledger_read import grouped_ledger_balances
+
+        grouped = grouped_ledger_balances(db, employee_ids=[employee.id])
+        leave_balance = display_days(exact_sum(v for (owner, _kind), v in grouped.items() if owner == employee.id))
+    latest = None
+    if include_payroll:
+        latest = db.execute(
+            select(PayrollItem, PayrollRun)
+            .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
+            .where(PayrollItem.employee_id == employee.id)
+            .order_by(PayrollRun.period_start.desc(), PayrollRun.id.desc())
+            .limit(1)
+        ).first()
+    return {
+        "att_total": int(total or 0),
+        "att_present": int(present or 0),
+        "leave_balance": leave_balance,
+        "service_years": round((today - employee.hire_date).days / 365.25, 1) if employee.hire_date else None,
+        "net_pay": latest[0].net_pay if latest else None,
+        "net_month": latest[1].period_start if latest else None,
+        "branch": (db.get(Branch, employee.branch_id).name if employee.branch_id and db.get(Branch, employee.branch_id) else None),
+    }
+
+
+_LOG_FIELDS = {
+    "full_name": ("الاسم", "Name", "姓名"),
+    "national_id": ("الرقم القومي", "National ID", "身份证号"),
+    "phone": ("الهاتف", "Phone", "电话"),
+    "address": ("العنوان", "Address", "地址"),
+    "position": ("المسمى الوظيفي", "Job title", "职位"),
+    "department_id": ("القسم", "Department", "部门"),
+    "branch_id": ("الفرع", "Branch", "分支"),
+    "basic_salary": ("الراتب الأساسي", "Basic salary", "基本工资"),
+    "status": ("الحالة", "Status", "状态"),
+    "hire_date": ("تاريخ التعيين", "Hire date", "入职日期"),
+    "daily_hours": ("ساعات العمل اليومية", "Daily work hours", "每日工作小时"),
+    "fingerprint_id": ("رقم البصمة", "Fingerprint no.", "指纹编号"),
+    "position_en": ("المسمى الوظيفي (إنجليزي)", "Job title (English)", "职位（英文）"),
+    "position_zh": ("المسمى الوظيفي (صيني)", "Job title (Chinese)", "职位（中文）"),
+    "nationality": ("الجنسية", "Nationality", "国籍"),
+    "passport_number": ("رقم الباسبور", "Passport no.", "护照号"),
+    "probation_start_date": ("بداية فترة الاختبار", "Probation start", "试用期开始"),
+    "probation_end_date": ("نهاية فترة الاختبار", "Probation end", "试用期结束"),
+}
+_LOG_LIMIT = 8
+
+
+def _log_value(db, field, value):
+    if value in (None, ""):
+        return "—"
+    if field == "department_id":
+        from app.models import Department
+        row = db.get(Department, int(value)) if str(value).isdigit() else None
+        return row.name if row else str(value)
+    if field == "branch_id":
+        from app.models import Branch
+        row = db.get(Branch, int(value)) if str(value).isdigit() else None
+        return row.name if row else str(value)
+    return str(value)
+
+
+def _change_log_table(db, employee, T, cell_, key_style, val_style, width, language):
+    """Auto-filled from employee_changes (newest first, fixed height so the page layout is stable)."""
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib import colors
+    from reportlab.platypus import LongTable, TableStyle
+    from sqlalchemy import select
+    from app.models import EmployeeChange
+    from app.reports import _cell_paragraph as Paragraph
+
+    idx = _IDX.get(language, 0)
+    total = db.scalar(select(func.count()).select_from(EmployeeChange).where(EmployeeChange.employee_id == employee.id)) or 0
+    rows = list(db.scalars(
+        select(EmployeeChange).where(EmployeeChange.employee_id == employee.id)
+        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(_LOG_LIMIT)
+    ))
+    head = [T("log_date"), T("log_field"), T("log_old"), T("log_new")]
+    data = [[Paragraph(cell_(h), key_style) for h in reversed(head)]]
+    for r in rows:
+        label = _LOG_FIELDS.get(r.field_name, (r.field_name,) * 3)[idx]
+        cells = [r.effective_date.strftime("%d/%m/%Y"), label, _log_value(db, r.field_name, r.old_value), _log_value(db, r.field_name, r.new_value)]
+        data.append([Paragraph(cell_(c), val_style) for c in reversed(cells)])
+    if not rows:
+        data.append([Paragraph(cell_(T("log_none")), val_style), "", "", ""])
+    if total > _LOG_LIMIT:
+        data.append([Paragraph(cell_(T("log_more").format(n=_LOG_LIMIT)), key_style), "", "", ""])
+    widths = [width * 0.30, width * 0.30, width * 0.22, width * 0.18]
+    tbl = LongTable(data, colWidths=widths)
+    style = [("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor(LINE)), ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor(LINE)),
+             ("BACKGROUND", (0, 0), (-1, -1), colors.white), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]
+    if not rows:
+        style.append(("SPAN", (0, 1), (-1, 1)))
+    if total > _LOG_LIMIT:
+        style.append(("SPAN", (0, len(data) - 1), (-1, len(data) - 1)))
+    tbl.setStyle(TableStyle(style))
+    return tbl
+
+
+def _photo_file(employee: Employee) -> Path | None:
+    if not employee.photo_path:
+        return None
+    name = Path(employee.photo_path).name
+    if name != employee.photo_path:
+        return None
+    path = PHOTO_DIR / name
+    try:
+        path.resolve().relative_to(PHOTO_DIR.resolve())
+    except ValueError:
+        return None
+    return path if path.is_file() else None
+
+
+def build_employee_card_pdf(db: Session, employee: Employee, generated_at, language: str = "ar", include_payroll: bool = False) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import HRFlowable, Image, KeepTogether, LongTable, SimpleDocTemplate, Spacer, TableStyle
+
+    from app.print_layout import pdf_logo
+    from app.report_builder import _AR_MONTHS, _NumberedCanvas
+    from app.reports import _cell_paragraph as Paragraph
+    from app.reports import _pdf_cell, _pdf_font_name
+
+    idx = _IDX.get(language, 0)
+
+    def T(key):
+        return TEXT[key][idx]
+
+    arabic_font = _pdf_font_name()
+    if language == "zh":
+        from app.reports import _pdf_cell_cjk, _pdf_cjk_font_name
+        font_name = _pdf_cjk_font_name()
+
+        def cell_(value):
+            return _pdf_cell_cjk(value, arabic_font)
+    else:
+        font_name = arabic_font
+        cell_ = _pdf_cell
+
+    figures = card_figures(db, employee, include_payroll)
+    base = getSampleStyleSheet()["BodyText"]
+    key_style = ParagraphStyle("ECKey", parent=base, fontName=font_name, fontSize=9, leading=12, alignment=TA_RIGHT, textColor=colors.HexColor(GOLD_DARK), wordWrap=None)
+    val_style = ParagraphStyle("ECVal", parent=key_style, textColor=colors.HexColor(INK), fontSize=10, leading=13)
+    band_style = ParagraphStyle("ECBand", parent=key_style, textColor=colors.white, fontSize=10, leading=13)
+    title_style = ParagraphStyle("ECTitle", parent=key_style, fontSize=17, leading=22, alignment=TA_CENTER, textColor=colors.HexColor(INK))
+    hotel_style = ParagraphStyle("ECHotel", parent=key_style, fontName=arabic_font, alignment=TA_LEFT, textColor=colors.HexColor(INK))
+    sig_style = ParagraphStyle("ECSig", parent=key_style, alignment=TA_CENTER, textColor=colors.HexColor(INK))
+    foot_style = ParagraphStyle("ECFoot", parent=key_style, fontSize=7.5, alignment=TA_RIGHT)
+
+    page = A4
+    margin = 17 * mm
+    output = BytesIO()
+    document = SimpleDocTemplate(
+        output, pagesize=page, rightMargin=margin, leftMargin=margin, topMargin=margin, bottomMargin=20 * mm,
+        title=f"{T('title')} {employee.code}", author="M.Y. Business Hotel HR System",
+    )
+    width = page[0] - 2 * margin
+
+    def rev(row):
+        return list(reversed(row))
+
+    def kv_table(rows, cols=2):
+        """rows: list of [(key, value), ...] with `cols` pairs each; first pair sits on the right."""
+        data = []
+        for row in rows:
+            flat = []
+            for key, value in row:
+                flat += [Paragraph(cell_(key), key_style), Paragraph(cell_(str(value)), val_style)]
+            data.append(rev(flat))
+        table = LongTable(data, colWidths=rev([width * 0.19, width * 0.31] * cols if cols == 2 else [width * 0.2, width * 0.8]))
+        table.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor(LINE)),
+            ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+            *[("BACKGROUND", (c, 0), (c, -1), colors.HexColor(SOFT)) for c in range(0, len(data[0]), 2) if False],
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        return table
+
+    def band(text):
+        table = LongTable([[Paragraph(cell_(text), band_style)]], colWidths=[width])
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(GOLD_DARK)),
+            ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        return table
+
+    status = T("active") if employee.status == "active" else T("inactive")
+    years = "—" if figures["service_years"] is None else figures["service_years"]
+    info_rows = [
+        [(T("name"), employee.full_name)],
+        [(T("code"), employee.code), (T("status"), status)],
+        [(T("department"), department_name(employee.department, language)), (T("position"), employee_position(employee, language))],
+        [(T("hire"), employee.hire_date.strftime("%d/%m/%Y") if employee.hire_date else "—"), (T("years"), years)],
+        [(T("branch"), figures["branch"] or "—"), (T("fingerprint"), employee.fingerprint_id or "—")],
+    ]
+
+    # Name row spans the full block: key + wide value.
+    photo_w = 36 * mm
+    info_w = width - photo_w
+    data = []
+    for row in info_rows:
+        if len(row) == 1:
+            key, value = row[0]
+            data.append([Paragraph(cell_(str(value)), val_style), "", "", Paragraph(cell_(key), key_style)])
+        else:
+            flat = []
+            for key, value in row:
+                flat += [Paragraph(cell_(key), key_style), Paragraph(cell_(str(value)), val_style)]
+            data.append(rev(flat))
+    info_table = LongTable(data, colWidths=rev([info_w * 0.2, info_w * 0.3, info_w * 0.2, info_w * 0.3]))
+    info_table.setStyle(TableStyle([
+        ("SPAN", (0, 0), (2, 0)),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor(LINE)),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    # The name row spans three drawn columns (reversed layout: value cell is index 2, key is 3).
+    photo = _photo_file(employee)
+    if photo is not None:
+        from reportlab.lib.utils import ImageReader
+        w_px, h_px = ImageReader(str(photo)).getSize()
+        box_w, box_h = photo_w - 6 * mm, 42 * mm
+        scale = min(box_w / w_px, box_h / h_px)
+        photo_cell = Image(str(photo), width=w_px * scale, height=h_px * scale)
+    else:
+        photo_cell = Paragraph(cell_(T("photo")), ParagraphStyle("ECPh", parent=key_style, alignment=TA_CENTER, textColor=colors.HexColor("#A79F88")))
+    photo_table = LongTable([[photo_cell]], colWidths=[photo_w], rowHeights=[46 * mm])
+    photo_table.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(GOLD)),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+    ]))
+    top = LongTable([[info_table, photo_table]], colWidths=[info_w, photo_w])
+    top.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
+
+    logo = pdf_logo("RIGHT", height_mm=14)
+    header = LongTable(
+        [[Paragraph(HOTEL_NAME, hotel_style), Paragraph(cell_(T("title")), title_style), logo[0] if logo else ""]],
+        colWidths=[width * 0.28, width * 0.44, width * 0.28],
+    )
+    header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+
+    cur = T("currency")
+    story = [header, HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=2 * mm, spaceAfter=4 * mm), top, Spacer(1, 4 * mm)]
+
+    if include_payroll:
+        net = "—" if figures["net_pay"] is None else f"{Decimal(str(figures['net_pay'])):,.2f} {cur}"
+        month = "—"
+        if figures["net_month"] is not None:
+            month = _L(f"{_AR_MONTHS[figures['net_month'].month - 1]} {figures['net_month'].year}", language)
+        story += [
+            band(T("sec_finance")),
+            kv_table([
+                [(T("basic"), f"{Decimal(str(employee.basic_salary)):,.2f} {cur}"), (T("daily_hours"), str(getattr(employee, 'daily_hours', '') or '—'))],
+                [(T("last_net"), net), (T("pay_month"), month)],
+            ]),
+            Spacer(1, 4 * mm),
+        ]
+    balance = figures["leave_balance"]
+    story += [
+        band(T("sec_leave")),
+        kv_table([[
+            (T("leave_balance"), f"{Decimal(str(balance)):g} {T('days')}"),
+            (T("attendance"), f"{figures['att_present']} / {figures['att_total']} {T('days')}"),
+        ]]),
+        Spacer(1, 4 * mm),
+        band(T("sec_log")),
+    ]
+    story += [_change_log_table(db, employee, T, cell_, key_style, val_style, width, language), Spacer(1, 16 * mm)]
+
+    gap = 10 * mm
+    cell_w = (width - 2 * gap) / 3
+    labels = [T("sig_employee"), T("sig_hr"), T("sig_approval")]
+    sig = LongTable(
+        [[Paragraph(cell_(labels[2]), sig_style), "", Paragraph(cell_(labels[1]), sig_style), "", Paragraph(cell_(labels[0]), sig_style)]],
+        colWidths=[cell_w, gap, cell_w, gap, cell_w],
+    )
+    sig.setStyle(TableStyle([
+        *[("LINEABOVE", (c, 0), (c, 0), 0.6, colors.HexColor("#8A94A3")) for c in (0, 2, 4)],
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(KeepTogether([sig]))
+
+    def frame(canvas, doc):
+        canvas.saveState()
+        canvas.setFillColor(colors.HexColor(CREAM))
+        canvas.rect(0, 0, page[0], page[1], stroke=0, fill=1)
+        canvas.setStrokeColor(colors.HexColor(GOLD))
+        canvas.setLineWidth(1.4)
+        canvas.rect(9 * mm, 13 * mm, page[0] - 18 * mm, page[1] - 22 * mm, stroke=1, fill=0)
+        canvas.setLineWidth(0.5)
+        canvas.rect(11 * mm, 15 * mm, page[0] - 22 * mm, page[1] - 26 * mm, stroke=1, fill=0)
+        canvas.restoreState()
+
+    footer_text = f"{HOTEL_NAME} — {_L('استُخرج في:', language)} {generated_at.strftime('%d/%m/%Y %H:%M')}"
+    document.build(
+        story, onFirstPage=frame, onLaterPages=frame,
+        canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None),
+    )
+    return output.getvalue()

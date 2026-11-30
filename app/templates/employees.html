@@ -29,7 +29,7 @@
     <input name="q" value="{{ q }}" maxlength="100" placeholder="ابحث بالاسم أو الكود أو الرقم القومي أو الهاتف">
     <select name="department_id">
       <option value="0">كل الأقسام</option>
-      {% for d in all_departments %}<option value="{{ d.id }}" {% if d.id == filter_department_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+      {% for d in all_departments %}<option value="{{ d.id }}" {% if d.id == filter_department_id %}selected{% endif %}>{{ dept_label(d, request.state.language) }}</option>{% endfor %}
     </select>
     <select name="branch_id">
       <option value="0">كل الفروع</option>
@@ -65,7 +65,7 @@
                 {{ e.status|status_label }}
               </span>
             </div>
-            <span class="code">{{ e.code }} · {{ e.position }}</span>
+            <span class="code">{{ e.code }} · {{ pos_label(e, request.state.language) }}</span>
           </div>
         </div>
         <div class="employee-salary">
@@ -77,7 +77,7 @@
       <div class="employee-meta">
         <div class="meta-item">
           <span>القسم</span>
-          <strong>{{ e.department.name }}</strong>
+          <strong>{{ dept_label(e.department, request.state.language) }}</strong>
         </div>
         <div class="meta-item">
           <span>الفرع</span>
@@ -117,8 +117,9 @@
       </div>
       <div class="employee-quick-actions">
         <a class="btn btn-outline btn-sm" href="/reports/view?report_type=attendance&employee_id={{ e.id }}">سجل الحضور</a>
+        <a class="btn btn-outline btn-sm" href="/employees/{{ e.id }}/card.pdf" target="_blank">طباعة البطاقة</a>
         {% if can_payroll and tiles.payslip_run_id %}
-        <a class="btn btn-outline btn-sm" href="/payroll/runs/{{ tiles.payslip_run_id }}/items/{{ tiles.payslip_item_id }}/payslip.pdf">قسيمة الراتب</a>
+        <a class="btn btn-outline btn-sm" href="/payroll/runs/{{ tiles.payslip_run_id }}/items/{{ tiles.payslip_item_id }}/payslip">قسيمة الراتب</a>
         {% endif %}
         {% if request.state.admin_role == 'system_admin' %}
         {% if e.national_id %}
@@ -143,9 +144,11 @@
               <label>رقم الباسبور (للأجانب)<input name="passport_number" maxlength="20" value="{{ e.passport_number or '' }}"></label>
               <label>رقم الهاتف<input name="phone" maxlength="30" value="{{ e.phone or '' }}"></label>
               <label>العنوان<input name="address" maxlength="2000" value="{{ e.address or '' }}"></label>
-              <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}" {% if d.id == e.department_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+              <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}" {% if d.id == e.department_id %}selected{% endif %}>{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
               <label>الفرع<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}" {% if b.id == e.branch_id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
               <label>المسمى الوظيفي<input name="position" required maxlength="120" value="{{ e.position }}"></label>
+              <label>المسمى الوظيفي بالإنجليزية<input name="position_en" maxlength="120" value="{{ e.position_en or '' }}" dir="ltr" data-no-translate></label>
+              <label>المسمى الوظيفي بالصينية<input name="position_zh" maxlength="120" value="{{ e.position_zh or '' }}" data-no-translate></label>
               <label>الراتب الأساسي<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required value="{{ e.basic_salary }}"></label>
               <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required value="{{ e.daily_hours }}"></label>
               <label>رقم البصمة<span class="field-hint">{{ field_hint('employees','fingerprint_id') }}</span><input name="fingerprint_id" maxlength="50" value="{{ e.fingerprint_id or '' }}"></label>
@@ -163,7 +166,7 @@
           <form method="post" action="/employees/{{ e.id }}/transfer">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="form-grid">
-              <label>القسم الجديد<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+              <label>القسم الجديد<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
               <label>الفرع الجديد<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
               <label>تاريخ سريان النقل<span class="field-hint">{{ field_hint('employees','effective_date') }}</span><input type="date" name="effective_date" required></label>
               <label>سبب النقل<span class="field-hint">{{ field_hint('employees','reason') }}</span><input name="reason" required></label>
@@ -287,6 +290,8 @@
   <form method="post" action="/departments" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>اسم القسم<input name="name" required maxlength="100"></label>
+    <label>اسم القسم بالإنجليزية<input name="name_en" maxlength="100" dir="ltr" required data-no-translate></label>
+    <label>اسم القسم بالصينية<input name="name_zh" maxlength="100" required data-no-translate></label>
     <button type="submit">إضافة القسم</button>
   </form>
   <h3>الأقسام الحالية</h3>
@@ -294,6 +299,8 @@
   <form method="post" action="/departments/{{ d.id }}/edit" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input name="name" value="{{ d.name }}" required>
+    <input name="name_en" value="{{ d.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate>
+    <input name="name_zh" value="{{ d.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate>
     <label><input type="checkbox" name="active" value="true" {% if d.active %}checked{% endif %}> نشط</label>
     <button type="submit">حفظ القسم</button>
   </form>
@@ -301,7 +308,7 @@
   <h3>إضافة فرع</h3>
   <form method="post" action="/branches" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+    <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
     <label>اسم الفرع<input name="name" required maxlength="100"></label>
     <button type="submit">إضافة الفرع</button>
   </form>
@@ -309,7 +316,7 @@
   {% for b in all_branches %}
   <form method="post" action="/branches/{{ b.id }}/edit" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <select name="department_id">{% for d in departments %}<option value="{{ d.id }}" {% if d.id == b.department_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+    <select name="department_id">{% for d in departments %}<option value="{{ d.id }}" {% if d.id == b.department_id %}selected{% endif %}>{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select>
     <input name="name" value="{{ b.name }}" required>
     <label><input type="checkbox" name="active" value="true" {% if b.active %}checked{% endif %}> نشط</label>
     <button type="submit">حفظ الفرع</button>
@@ -334,9 +341,11 @@
       <label>رقم الباسبور (للأجانب)<input name="passport_number" maxlength="20"></label>
       <label>رقم الهاتف<input name="phone" maxlength="30"></label>
       <label>العنوان<input name="address" maxlength="2000"></label>
-      <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+      <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
       <label>الفرع<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
       <label>المسمى الوظيفي<input name="position" required maxlength="120"></label>
+      <label>المسمى الوظيفي بالإنجليزية<input name="position_en" maxlength="120" dir="ltr" required data-no-translate></label>
+      <label>المسمى الوظيفي بالصينية<input name="position_zh" maxlength="120" required data-no-translate></label>
       <label>تاريخ التعيين<span class="field-hint">{{ field_hint('employees','hire_date') }}</span><input name="hire_date" type="date" required></label>
       <label>بداية فترة الاختبار<input name="probation_start_date" type="date"></label>
       <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date"></label>

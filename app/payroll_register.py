@@ -1,0 +1,307 @@
+"""Payroll register (كشف الرواتب): one landscape A4 sheet set for a whole payroll run.
+
+Layout is the owner's pick (modern design 1) in the cream/gold palette. Columns that are zero
+for every employee are left out; a zero for a single employee shows as a light dash. Three
+signature lines close the register: HR preparer, accounts reviewer, general manager approval.
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+from io import BytesIO
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.localized_names import item_department
+from app.models import PayrollItem, PayrollRun
+from app.report_builder import _AR_MONTHS, _L, _NumberedCanvas
+
+CREAM = "#FAF8F4"
+GOLD = "#B79A5B"
+GOLD_DARK = "#8A7340"
+INK = "#1C2430"
+LINE = "#E5DEC9"
+SOFT = "#F3EDE0"
+RED = "#9B3B2E"
+MUTED = "#B6AE98"
+HOTEL_NAME = "M.Y. Business Hotel"
+
+# Register-only labels, authored in Arabic with their English and Chinese forms.
+TEXT = {
+    "title": ("كشف الرواتب", "Payroll Register", "工资总表"),
+    "period": ("الفترة:", "Period:", "期间："),
+    "pay_date": ("تاريخ الصرف:", "Pay date:", "发薪日期："),
+    "count": ("عدد الموظفين", "Employees", "员工人数"),
+    "total": ("الإجمالي", "Total", "合计"),
+    "employee": ("الموظف", "Employee", "员工"),
+    "net_total": ("صافي المرتبات", "Total net pay", "实发合计"),
+    "sig_prepared": ("إعداد الموارد البشرية", "Prepared by HR", "人力资源编制"),
+    "sig_reviewed": ("مراجعة الحسابات", "Accounts review", "财务审核"),
+    "sig_approved": ("اعتماد المدير العام", "General manager approval", "总经理批准"),
+    "note": (
+        "الأعمدة التي قيمتها صفر لكل الموظفين لا تظهر، وتظهر شرطة خفيفة عند الصفر لموظف واحد.",
+        "Columns that are zero for every employee are not shown; a single zero appears as a light dash.",
+        "对所有员工均为零的栏目不显示；个别员工为零时显示浅色横线。",
+    ),
+    "currency": ("ج.م", "EGP", "埃及镑"),
+}
+_LANG_INDEX = {"ar": 0, "en": 1, "zh": 2}
+
+# (key, authored label, getter) in print order.
+EARNING_COLUMNS = (
+    ("base", "الأساسي", lambda i: i.base_salary),
+    ("attendance", "مكافأة حضور", lambda i: i.attendance_bonus),
+    ("performance", "مكافأة أداء", lambda i: i.performance_bonus),
+    ("occupancy", "مكافأة إشغال", lambda i: i.occupancy_bonus),
+    ("other_bonus", "مكافآت أخرى", lambda i: i.other_bonus),
+    ("staff_reward", "مكافآت الإجراءات", lambda i: i.staff_reward_amount),
+    ("overtime", "قيمة الإضافي", lambda i: i.overtime_amount),
+    ("leave_cash", "بدل رصيد الإجازات", lambda i: i.leave_cash_amount),
+    ("allowances", "البدلات", lambda i: _allowances(i)),
+)
+DEDUCTION_COLUMNS = (
+    ("absence", "خصم الغياب", lambda i: i.absence_deduction),
+    ("lateness", "خصم تأخير/انصراف مبكر", lambda i: i.lateness_deduction),
+    ("insurance", "حصة التأمين", lambda i: i.insurance_share),
+    ("taxes", "الضرائب", lambda i: i.taxes),
+    ("advance", "خصم السلف", lambda i: i.advance_deduction),
+    ("sanctions", "خصم الجزاءات", lambda i: i.staff_sanction_amount),
+    ("carried", "مرحّل من الشهر السابق", lambda i: i.carried_in_deduction),
+    ("other_ded", "خصومات أخرى", lambda i: i.other_deductions),
+)
+
+
+def _allowances(item) -> Decimal:
+    from app.allowance_catalog import total as allowance_total
+
+    return Decimal(str(allowance_total(item) or 0))
+
+
+def _dec(value) -> Decimal:
+    return Decimal(str(value or 0))
+
+
+def _money(value: Decimal) -> str:
+    return f"{value:,.2f}"
+
+
+def register_columns(items) -> tuple[list, list]:
+    """Earning and deduction columns that are non-zero for at least one employee (base always shown)."""
+    earnings = [c for c in EARNING_COLUMNS if c[0] == "base" or any(_dec(c[2](i)) != 0 for i in items)]
+    deductions = [c for c in DEDUCTION_COLUMNS if any(_dec(c[2](i)) != 0 for i in items)]
+    return earnings, deductions
+
+
+def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, language: str = "ar") -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import HRFlowable, KeepTogether, LongTable, SimpleDocTemplate, Spacer, TableStyle
+
+    from app.print_layout import pdf_logo
+    from app.reports import _cell_paragraph as Paragraph
+    from app.reports import _pdf_cell, _pdf_font_name
+
+    items = list(db.scalars(
+        select(PayrollItem).where(PayrollItem.payroll_run_id == run.id).order_by(PayrollItem.employee_code_snapshot)
+    ))
+    idx = _LANG_INDEX.get(language, 0)
+
+    def T(key):
+        return TEXT[key][idx]
+
+    def L(text):
+        return _L(text, language)
+
+    arabic_font = _pdf_font_name()
+    if language == "zh":
+        from app.reports import _pdf_cell_cjk, _pdf_cjk_font_name
+        font_name = _pdf_cjk_font_name()
+
+        def cell_(value):
+            return _pdf_cell_cjk(value, arabic_font)
+    else:
+        font_name = arabic_font
+        cell_ = _pdf_cell
+
+    earn_cols, ded_cols = register_columns(items)
+
+    base = getSampleStyleSheet()["BodyText"]
+    cell_style = ParagraphStyle("RGCell", parent=base, fontName=font_name, fontSize=8, leading=10.5, alignment=TA_CENTER, wordWrap=None)
+    name_style = ParagraphStyle("RGName", parent=cell_style, alignment=TA_RIGHT)
+    num_style = ParagraphStyle("RGNum", parent=cell_style, fontName=arabic_font)
+    head_style = ParagraphStyle("RGHead", parent=cell_style, textColor=colors.white, fontSize=8, leading=10)
+    sub_style = ParagraphStyle("RGSub", parent=cell_style, textColor=colors.HexColor(GOLD_DARK), fontSize=7.5, leading=9.5)
+    title_style = ParagraphStyle("RGTitle", parent=cell_style, fontSize=20, leading=25, alignment=TA_RIGHT, textColor=colors.HexColor(INK))
+    meta_style = ParagraphStyle("RGMeta", parent=cell_style, fontSize=9, leading=12, alignment=TA_RIGHT, textColor=colors.HexColor("#6B6350"))
+    hotel_style = ParagraphStyle("RGHotel", parent=cell_style, fontName=arabic_font, fontSize=10, leading=13, alignment=TA_LEFT, textColor=colors.HexColor(INK))
+    kpi_label = ParagraphStyle("RGKpiLabel", parent=cell_style, alignment=TA_RIGHT, textColor=colors.HexColor("#6B6350"))
+    kpi_value = ParagraphStyle("RGKpiValue", parent=cell_style, fontName=font_name, fontSize=13, leading=17, alignment=TA_RIGHT, textColor=colors.HexColor(INK))
+
+    output = BytesIO()
+    page = landscape(A4)
+    document = SimpleDocTemplate(
+        output, pagesize=page, rightMargin=12 * mm, leftMargin=12 * mm, topMargin=11 * mm, bottomMargin=14 * mm,
+        title=f"{T('title')} {run.period_start.isoformat()}", author="M.Y. Business Hotel HR System",
+    )
+    width = page[0] - document.leftMargin - document.rightMargin
+
+    month_text = L(f"{_AR_MONTHS[run.period_start.month - 1]} {run.period_start.year}")
+    period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
+
+    totals_earn = sum((sum(_dec(c[2](i)) for c in earn_cols) for i in items), Decimal(0))
+    totals_ded = sum((sum(_dec(c[2](i)) for c in ded_cols) for i in items), Decimal(0))
+    totals_net = sum((_dec(i.net_pay) for i in items), Decimal(0))
+
+    # Header: title block on the right, logo on the left (Arabic page order).
+    logo = pdf_logo("LEFT", height_mm=13)
+    head_cells = [
+        logo[0] if logo else "",
+        [
+            Paragraph(cell_(f"{T('title')} · {month_text}"), title_style),
+            Paragraph(cell_(f"{T('period')} {period} · {T('pay_date')} {run.pay_date.strftime('%d/%m/%Y')}"), meta_style),
+        ],
+    ]
+    header = LongTable([head_cells], colWidths=[width * 0.25, width * 0.75])
+    header.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    story = [
+        Paragraph(HOTEL_NAME, hotel_style),
+        HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=1, spaceAfter=2 * mm),
+        header,
+        Spacer(1, 3 * mm),
+    ]
+
+    # KPI cards (right to left: count, earnings, deductions, net).
+    def kpi(label, value):
+        return [Paragraph(cell_(label), kpi_label), Paragraph(cell_(value), kpi_value)]
+
+    cur = T("currency")
+    kpis = [
+        kpi(T("net_total"), f"{_money(totals_net)} {cur}"),
+        kpi(L("إجمالي الخصومات"), f"{_money(totals_ded)} {cur}"),
+        kpi(L("إجمالي المستحقات"), f"{_money(totals_earn)} {cur}"),
+        kpi(T("count"), str(len(items))),
+    ]
+    kpi_table = LongTable([kpis], colWidths=[width / 4] * 4)
+    kpi_table.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
+        ("INNERGRID", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+        ("BACKGROUND", (0, 0), (0, 0), colors.HexColor(SOFT)),
+        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story += [kpi_table, Spacer(1, 4 * mm)]
+
+    # Main table. Build logical right-to-left columns, then reverse for drawing.
+    columns = [("no", ""), ("who", T("employee"))]
+    columns += [(c[0], L(c[1])) for c in earn_cols] + [("t_earn", L("إجمالي المستحقات"))]
+    columns += [(c[0], L(c[1])) for c in ded_cols] + [("t_ded", L("إجمالي الخصومات"))]
+    columns += [("net", L("صافي المستحق"))]
+    n_cols = len(columns)
+
+    def num(value, zero_dash=True):
+        value = _dec(value)
+        if value == 0 and zero_dash:
+            return Paragraph('<font color="%s">–</font>' % MUTED, num_style)
+        return Paragraph(_money(value), num_style)
+
+    earn_getters = {c[0]: c[2] for c in earn_cols}
+    ded_getters = {c[0]: c[2] for c in ded_cols}
+
+    def row_for(number, item):
+        e_total = sum(_dec(g(item)) for g in earn_getters.values())
+        d_total = sum(_dec(g(item)) for g in ded_getters.values())
+        row = [
+            Paragraph(str(number), num_style),
+            Paragraph(cell_(f"{item.employee_name_snapshot}\n{item.employee_code_snapshot} · {item_department(item, language)}"), name_style),
+        ]
+        row += [num(g(item)) for g in earn_getters.values()] + [num(e_total)]
+        row += [num(g(item)) for g in ded_getters.values()] + [num(d_total)]
+        row += [num(item.net_pay, zero_dash=False)]
+        return row
+
+    rows = [row_for(n, i) for n, i in enumerate(items, 1)]
+    total_row = [Paragraph("", num_style), Paragraph(cell_(T("total")), name_style)]
+    total_row += [num(sum((_dec(g(i)) for i in items), Decimal(0)), False) for g in earn_getters.values()] + [num(totals_earn, False)]
+    total_row += [num(sum((_dec(g(i)) for i in items), Decimal(0)), False) for g in ded_getters.values()] + [num(totals_ded, False)]
+    total_row += [num(totals_net, False)]
+
+    # Two header rows: group bands over earnings and deductions.
+    n_earn, n_ded = len(earn_cols) + 1, len(ded_cols) + 1
+    group_row = [""] * n_cols
+    label_row = [Paragraph(cell_(label), sub_style) for _, label in columns]
+
+    def rev(row):
+        return list(reversed(row))
+
+    data = [rev(group_row), rev(label_row)] + [rev(r) for r in rows] + [rev(total_row)]
+
+    fixed = width * 0.20
+    narrow = 8 * mm
+    flexible = (width - fixed - narrow) / (n_cols - 2)
+    widths = rev([narrow, fixed] + [flexible] * (n_cols - 2))
+    def span_cols(start, count):  # logical start index -> reversed drawing indexes
+        a, b = n_cols - 1 - (start + count - 1), n_cols - 1 - start
+        return a, b
+
+    e_a, e_b = span_cols(2, n_earn)
+    d_a, d_b = span_cols(2 + n_earn, n_ded)
+    data[0][e_a] = Paragraph(cell_(L("المستحقات")), head_style)
+    data[0][d_a] = Paragraph(cell_(L("الخصومات")), head_style)
+    table = LongTable(data, colWidths=widths, repeatRows=2, hAlign="RIGHT")
+
+    last = len(data) - 1
+    table.setStyle(TableStyle([
+        ("SPAN", (e_a, 0), (e_b, 0)), ("SPAN", (d_a, 0), (d_b, 0)),
+        ("BACKGROUND", (e_a, 0), (e_b, 0), colors.HexColor(GOLD_DARK)),
+        ("BACKGROUND", (d_a, 0), (d_b, 0), colors.HexColor(RED)),
+        ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor(SOFT)),
+        ("LINEBELOW", (0, 1), (-1, 1), 1.0, colors.HexColor(GOLD)),
+        ("LINEBELOW", (0, 2), (-1, last - 1), 0.4, colors.HexColor(LINE)),
+        ("BACKGROUND", (0, 2), (-1, last - 1), colors.white),
+        ("BACKGROUND", (0, last), (-1, last), colors.HexColor(SOFT)),
+        ("LINEABOVE", (0, last), (-1, last), 1.0, colors.HexColor(GOLD)),
+        ("BACKGROUND", (0, 2), (0, last - 1), colors.HexColor("#FDFBF6")),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(table)
+
+    note_style = ParagraphStyle("RGNote", parent=cell_style, fontSize=7, leading=9, alignment=TA_RIGHT, textColor=colors.HexColor("#8A7A55"))
+    story += [Spacer(1, 2 * mm), Paragraph(cell_(T("note")), note_style), Spacer(1, 12 * mm)]
+
+    sig_style = ParagraphStyle("RGSig", parent=cell_style, fontSize=9, leading=12)
+    sig_labels = [T("sig_prepared"), T("sig_reviewed"), T("sig_approved")]
+    # Gaps between the three lines: draw as separate cells with spacer columns.
+    gap = 12 * mm
+    cell_w = (width - 2 * gap) / 3
+    sig = LongTable(
+        [[Paragraph(cell_(sig_labels[2]), sig_style), "", Paragraph(cell_(sig_labels[1]), sig_style), "", Paragraph(cell_(sig_labels[0]), sig_style)]],
+        colWidths=[cell_w, gap, cell_w, gap, cell_w],
+    )
+    sig.setStyle(TableStyle([
+        ("LINEABOVE", (0, 0), (0, 0), 0.6, colors.HexColor("#8A94A3")),
+        ("LINEABOVE", (2, 0), (2, 0), 0.6, colors.HexColor("#8A94A3")),
+        ("LINEABOVE", (4, 0), (4, 0), 0.6, colors.HexColor("#8A94A3")),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(KeepTogether([sig]))
+
+    def cream_page(canvas, doc):
+        canvas.saveState()
+        canvas.setFillColor(colors.HexColor(CREAM))
+        canvas.rect(0, 0, page[0], page[1], stroke=0, fill=1)
+        canvas.restoreState()
+
+    footer_text = f"{HOTEL_NAME} — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"
+    document.build(
+        story, onFirstPage=cream_page, onLaterPages=cream_page,
+        canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None),
+    )
+    return output.getvalue()

@@ -805,5 +805,26 @@
  "POST /settings/advance-policy": [
   "csrf_protect",
   "require_payroll_access"
+ ],
+ "GET /employees/{employee_id}/card.pdf": [
+  "require_employee_read"
+ ],
+ "GET /payroll/runs/{run_id}/items/{item_id}/payslip": [
+  "require_payroll_access"
+ ],
+ "GET /payroll/runs/{run_id}/register.pdf": [
+  "require_payroll_access"
+ ],
+ "POST /payroll/runs/{run_id}/items/{item_id}/payslip/record": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /payroll/runs/{run_id}/register-approve": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /payroll/runs/{run_id}/send-to-finance": [
+  "csrf_protect",
+  "require_payroll_access"
  ]
 }

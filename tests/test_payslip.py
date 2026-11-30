@@ -113,7 +113,23 @@ def test_payslip_route_requires_admin(client):
     assert response.status_code == 401
 
 
+def approve_register_marks(factory):
+    from app.models import utcnow
+    from sqlalchemy import select
+    with factory() as db:
+        run = db.scalar(select(PayrollRun))
+        run.finance_ready_at = utcnow()
+        run.register_approved_at = utcnow()
+        db.commit()
+
+
+def test_payslip_route_gated_until_register_approved(client):
+    login(client)
+    assert client.get("/payroll/runs/1/items/1/payslip.pdf").status_code == 403
+
+
 def test_payslip_route_serves_pdf(client):
+    approve_register_marks(client.test_session_factory)
     login(client)
     response = client.get("/payroll/runs/1/items/1/payslip.pdf")
     assert response.status_code == 200
@@ -123,6 +139,7 @@ def test_payslip_route_serves_pdf(client):
 
 
 def test_payslip_route_404_on_mismatch(client):
+    approve_register_marks(client.test_session_factory)
     login(client)
     assert client.get("/payroll/runs/1/items/999/payslip.pdf").status_code == 404
     assert client.get("/payroll/runs/999/items/1/payslip.pdf").status_code == 404
@@ -132,4 +149,4 @@ def test_run_page_links_payslip(client):
     login(client)
     page = client.get("/payroll/runs/1")
     assert page.status_code == 200
-    assert "/payroll/runs/1/items/1/payslip.pdf" in page.text
+    assert "/payroll/runs/1/items/1/payslip" in page.text
