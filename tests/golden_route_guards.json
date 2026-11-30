@@ -371,6 +371,10 @@
   "csrf_protect",
   "require_system_admin"
  ],
+ "POST /forms/clearance/repayment-plan": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
  "POST /forms/clearance/print": [
   "csrf_protect",
   "require_system_admin"

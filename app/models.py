@@ -1664,6 +1664,8 @@ class EmployeeDebt(Base):
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_employee_debts_amount"),
         CheckConstraint("status IN ('open', 'paid')", name="ck_employee_debts_status"),
+        CheckConstraint("repayment_plan IS NULL OR repayment_plan IN ('cash_office', 'bank_transfer', 'deduct_later', 'other')",
+                        name="ck_employee_debts_repayment_plan"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), nullable=False, index=True)
@@ -1673,6 +1675,11 @@ class EmployeeDebt(Base):
     created_by: Mapped[str] = mapped_column(String(80), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How HR decided the employee will repay (Mo, 30 Nov 10:36 and 10:50). A plan, not a payment: it never changes the amount or status.
+    repayment_plan: Mapped[str | None] = mapped_column(String(20))
+    repayment_note: Mapped[str | None] = mapped_column(String(200))
+    repayment_plan_by: Mapped[str | None] = mapped_column(String(80))
+    repayment_plan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class EmployeeDebtPayment(Base):
