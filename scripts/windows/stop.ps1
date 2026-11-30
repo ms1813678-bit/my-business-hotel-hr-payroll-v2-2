@@ -10,11 +10,21 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $profileDir = Join-Path $root "var\window-profile"
 $ord = [System.StringComparison]::OrdinalIgnoreCase
 # Plain string checks only (no -like): [ and ] in a folder name are not wildcards here.
-# Only this install's program: pythonw.exe with app.launcher on its command line AND started from this install root (its own path, or the venv
-# path on its command line: a Windows venv starts the base Python as a child).
+# Only this install's program: pythonw.exe with app.launcher on its command line AND either
+#  - its process id is the one the program wrote to var\launcher.pid (reliable: a program started with "-m app.launcher"
+#    from this folder has no folder in its command line and may run a Python that lives elsewhere), or
+#  - it was started from this install root (its own path, or the root on its command line; a Windows venv starts the
+#    base Python as a child, which is why the venv parent is found this way).
+$recorded = 0
+$pidFile = Join-Path $root "var\launcher.pid"
+if (Test-Path -LiteralPath $pidFile) {
+    $text = [string](Get-Content -LiteralPath $pidFile -Raw -ErrorAction SilentlyContinue)
+    [void][int]::TryParse($text.Trim(), [ref]$recorded)
+}
 $launchers = @(Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe'" |
     Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf("app.launcher", $ord) -ge 0 -and
-        (($_.ExecutablePath -and $_.ExecutablePath.StartsWith($root + "\", $ord)) -or
+        (($recorded -gt 0 -and $_.ProcessId -eq $recorded) -or
+         ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($root + "\", $ord)) -or
          $_.CommandLine.IndexOf($root + "\", $ord) -ge 0) })
 $wins = @(Get-CimInstance Win32_Process |
     Where-Object { ($_.Name -eq "msedge.exe" -or $_.Name -eq "chrome.exe") -and $_.CommandLine -and
