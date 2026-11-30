@@ -228,6 +228,9 @@
  "GET /sync/status": [
   "require_system_admin"
  ],
+ "GET /sync/now": [
+  "require_attendance_write"
+ ],
  "POST /advances": [
   "csrf_protect",
   "require_payroll_access"
@@ -722,5 +725,9 @@
  "POST /sync/push": [
   "_capped_body",
   "require_sync_device"
+ ],
+ "POST /sync/now": [
+  "csrf_protect",
+  "require_attendance_write"
  ]
 }
