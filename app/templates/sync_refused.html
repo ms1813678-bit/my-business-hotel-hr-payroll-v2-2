@@ -21,6 +21,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit" class="btn-primary">تم إدخالها يدويا</button>
   </form>
+  <p><a class="btn-primary" href="/sync/devices/replace/{{ item.device_id }}">ربط جهاز جديد مكانه</a></p>
   <p class="muted">الجهاز نفسه لا يعمل بعد الآن بهذا الرقم. الحل: رقم جهاز جديد ورمز ربط جديد، ويبدأ من نسخة من الرئيسي.</p>
 </section>
 {% endfor %}

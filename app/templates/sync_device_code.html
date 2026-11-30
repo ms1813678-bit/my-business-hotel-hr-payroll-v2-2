@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% set active_nav='settings' %}{% block title %}رمز ربط الجهاز الجديد{% endblock %}{% block content %}
+<h1>رمز ربط الجهاز الجديد</h1>
+<section class="notice">
+  <p dir="ltr" style="font-size:2.6rem;letter-spacing:.3rem;font-family:monospace;text-align:center">{{ code }}</p>
+  <p class="muted" style="text-align:center"><span>صالح</span> <span dir="ltr">{{ minutes }}</span> <span>دقائق، ويستخدم مرة واحدة. لن يظهر مرة أخرى بعد إغلاق الصفحة.</span></p>
+  {% if revoked_old %}<p class="muted"><span>تم إيقاف الجهاز القديم.</span></p>{% endif %}
+  <ol>
+    <li><span>على الجهاز الجديد، اكتب الرمز مع اسم الجهاز</span> <b dir="ltr">{{ new_id }}</b>.</li>
+    <li>{% if fingerprint %}<span>اكتب بصمة المفتاح الأمني:</span> <b dir="ltr">{{ fingerprint }}</b>{% else %}<span>اكتب بصمة المفتاح الأمني لهذا الكمبيوتر (تظهر عند تشغيل خدمة الشبكة المحلية).</span>{% endif %}</li>
+    <li><span>بعد الربط يظهر الجهاز في قائمة الأجهزة بحالة "يعمل".</span></li>
+  </ol>
+  <p><a class="btn-primary" href="/sync/status">تم</a></p>
+</section>
+{% endblock %}

@@ -4,4 +4,24 @@
 <section class="notice"><p>مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.</p>
 <p><span>دور هذا الجهاز</span>: <strong>{% if device_role == 'main' %}<span>الجهاز الرئيسي</span>{% else %}<span>جهاز ثانوي</span>{% endif %}</strong></p>
 <p><span>رقم عصر الاستعادة</span>: <span dir="ltr">{{ restore_epoch or '—' }}</span></p></section>
+{% if device_role == 'main' %}
+<h2>أجهزة المزامنة</h2>
+<section class="notice">
+  {% if not devices %}<p>لا توجد أجهزة مربوطة بعد.</p>{% else %}
+  <div class="table-scroll"><table class="data-table">
+    <thead><tr><th>الجهاز</th><th>الدور</th><th>الحالة</th><th>آخر مزامنة</th><th></th></tr></thead>
+    <tbody>
+    {% for d in devices %}
+    <tr><td dir="ltr">{{ d.device_id }}</td><td>{{ d.role_label }}</td>
+      <td>{% if d.state == 'ok' %}<span class="badge badge-success">يعمل</span>{% elif d.state == 'refused' %}<span class="badge badge-danger">مرفوض بعد استرجاع نسخة</span>{% else %}<span class="badge badge-danger">موقوف</span>{% endif %}</td>
+      <td dir="ltr">{{ d.last or '—' }}</td>
+      <td>{% if d.state != 'ok' %}<a class="btn-primary" href="/sync/devices/replace/{{ d.device_id }}">ربط جهاز جديد مكانه</a>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  <p><a class="btn-primary" href="/sync/devices/new">+ ربط جهاز جديد</a></p>
+  <p class="muted">الجهاز المرفوض لا يعمل بعد الآن بهذا الاسم. الجهاز الجديد يأخذ اسما جديدا ويبدأ من نسخة من الرئيسي.</p>
+</section>
+{% endif %}
 {% endblock %}

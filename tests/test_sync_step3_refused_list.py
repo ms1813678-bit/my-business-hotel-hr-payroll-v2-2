@@ -107,7 +107,8 @@ def test_the_list_shows_device_kind_current_name_and_field_but_never_a_pushed_va
     assert text.count("لم يُدخل") == 2 and "تم إدخالها يدويا" in text
     for forbidden in (SECRET, "martian-Q7", "egyptian"):
         assert forbidden not in text
-    assert "ربط جديد" in text   # the note; no pairing button exists
+    assert "ربط جديد" in text   # the note
+    assert 'href="/sync/devices/replace/%s"' % lst.fin in text and "ربط جهاز جديد مكانه" in text   # Q6.1 option 2: the pair button
     assert "/sync/pairing" not in text
 
 

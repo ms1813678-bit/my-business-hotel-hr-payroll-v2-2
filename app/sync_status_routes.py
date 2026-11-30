@@ -3,19 +3,36 @@
 
 The router is registered only when SYNC_ENABLED is true (default false). When off, the route does not exist."""
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.csrf import get_csrf_token
-from app.dependencies import require_system_admin
-from app.models import AdminAccount
+from app.db import get_db
+from app.dependencies import ROLE_LABELS, require_system_admin
+from app.models import AdminAccount, SyncDeviceState, SyncRefusedPush
+from app.sync_auto import CAIRO
+
+
+def _devices(db):
+    """Device list for the main device (Q6.1 mockup 1). Names, roles, state and last contact only, never data. A device with an
+    open refused push is shown as refused after a restore; a revoked one as stopped."""
+    refused = set(db.scalars(select(SyncRefusedPush.device_id).where(SyncRefusedPush.status == "open")).all())
+    out = []
+    for d in db.scalars(select(SyncDeviceState).order_by(SyncDeviceState.device_id)).all():
+        state = "stopped" if d.status == "revoked" else "refused" if d.device_id in refused else "ok"
+        out.append(dict(device_id=d.device_id, role_label=ROLE_LABELS.get(d.role, d.role), state=state,
+                        last=d.last_received_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if d.last_received_at else None))
+    return out
 
 
 def sync_status_router(templates, *, role: str):
     router = APIRouter()
 
     @router.get("/sync/status")
-    def sync_status(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    def sync_status(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         response = templates.TemplateResponse(request=request, name="sync_status.html", context=dict(
             admin=admin.username, csrf_token=get_csrf_token(request), device_role=role,
+            devices=_devices(db) if role == "main" else [],
             restore_epoch=getattr(request.state, "restore_epoch", None)))
         response.headers["Cache-Control"] = "no-store"
         return response

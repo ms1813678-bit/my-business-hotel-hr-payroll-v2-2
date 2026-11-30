@@ -754,5 +754,19 @@
  "POST /leave/insurance-years/{employee_id}/save": [
   "csrf_protect",
   "require_attendance_write"
+ ],
+ "GET /sync/devices/replace/{device_id}": [
+  "require_system_admin"
+ ],
+ "POST /sync/devices/replace/{device_id}": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "GET /sync/devices/new": [
+  "require_system_admin"
+ ],
+ "POST /sync/devices/new": [
+  "csrf_protect",
+  "require_system_admin"
  ]
 }
