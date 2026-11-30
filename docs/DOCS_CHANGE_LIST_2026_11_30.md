@@ -34,7 +34,7 @@ Every marker sits on the stale line itself and names the date and the source (ow
 
 ## 3. Refresh of the built / not-built labels
 
-Now built, independently CLEAR, stacked in CI, not pushed to ui-overhaul: day-exact tiers v3 (d3c81e7, 10 service years independent), insurance counter 0097 (38e89f9), blank form (2b2af2f).
+[SUPERSEDED 30 Nov 2026: pushed to ui-overhaul at dc74f41 under re-committed hashes, see CHANGELOG batch 15; not accepted] Now built, independently CLEAR, stacked in CI, not pushed to ui-overhaul: day-exact tiers v3 (d3c81e7, 10 service years independent), insurance counter 0097 (38e89f9), blank form (2b2af2f).
 
 Still not built: year-end cash = half of what was earned (patch A in progress), sync B2-B5 screens and TLS (B4 build starting), AI phase 1 (in review), the two extra blank-form fields (in progress).
 
@@ -43,3 +43,12 @@ Still not built: year-end cash = half of what was earned (patch A in progress), 
 - No test run, no screen opened in a browser, no Windows check.
 - Owner quotes are the WhatsApp messages recorded in the channel, with Cairo times; not re-verified against a second source.
 - The build labels follow Main's 1:38 message and the code I could see at this base; a later commit could move them again.
+
+## 5. Follow-up at dc74f41 (labels and receipt mapping)
+
+- CHANGELOG batch 15: three stale labels marked SUPERSEDED in place, nothing deleted: B4 TLS (built at dc74f41), the job-application fields
+  position_applied and start_date (built at 394e9f6), and the work-start receipt Word download (built at 7521a7a; the owner's label is "8", ledger item 9أ is the writer's numbering; commits 014a583
+  and 7521a7a mislabel it 10/8ج and 8ج).
+- USER_GUIDE section 15 item 5: "not built yet" marked superseded for TLS. Items 4 and 6 stay not built. Section 16 item 4 already described the two fields.
+- Built and pushed to ui-overhaul (checked by ancestry against origin/ui-overhaul at dc74f41: dc74f41, 7521a7a, 394e9f6, 014a583 are all ancestors), not accepted. "Review CLEAR" appears only in commit text and was not verified by this writer.
+- No percentage changes. Tests not run by this writer. Window-probe verdict: unrecovered evidence gap, not a failure.
