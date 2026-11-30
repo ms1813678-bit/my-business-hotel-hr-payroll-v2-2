@@ -733,11 +733,24 @@ def s_firewall(env: Env, admin, uids, assistant, finance):
     rc, out = netsh(*add)
     check("netsh add rule (private profile, this program, this port, local subnet) succeeds", rc == 0, out[-300:])
     rc, shown = netsh("advfirewall", "firewall", "show", "rule", f"name={FW_RULE}", "verbose")
-    low = shown.lower()
-    check("the rule as stored: inbound, allow, TCP, the port, private only, local subnet only, this program",
-          rc == 0 and "inbound" in low and "allow" in low and str(env.lan_port) in low and "private" in low
-          and "public" not in low.split("profiles:")[-1][:40] and "localsubnet" in low.replace(" ", "") and program.lower() in low,
-          shown[-500:])
+    fields = {}
+    for line in shown.replace("\r", "").splitlines():
+        if ":" in line and not line.startswith("-"):
+            key, _, val = line.partition(":")
+            fields[key.strip().lower()] = val.strip()
+    # netsh prints "Direction: In" (not "Inbound"), "Profiles: Private", "Action: Allow", "RemoteIP: LocalSubnet".
+    want = {
+        "direction": lambda v: v.lower() in ("in", "inbound"),
+        "action": lambda v: v.lower() == "allow",
+        "protocol": lambda v: v.upper() == "TCP",
+        "localport": lambda v: v == str(env.lan_port),
+        "profiles": lambda v: v.lower() == "private",
+        "remoteip": lambda v: v.lower().replace(" ", "") == "localsubnet",
+        "program": lambda v: os.path.normcase(v) == os.path.normcase(program),
+    }
+    check("the rule shows up in netsh show rule", rc == 0 and bool(fields), shown[:1500])
+    for key, ok in want.items():
+        check(f"the rule as stored: {key}", key in fields and ok(fields[key]), f"{key}={fields.get(key)!r}")
     code = lan_request(env, "GET", "/sync/device/ping")
     check("the sync listener answers on the private address with the rule in place", code != 404 and code != 0, str(code))
     rc, out = netsh("advfirewall", "firewall", "delete", "rule", f"name={FW_RULE}")
