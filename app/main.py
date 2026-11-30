@@ -5213,7 +5213,7 @@ def create_employee(
 def edit_employee(
     employee_id: int,
     full_name: str = Form(...),
-    full_name_latin: str = Form(""),
+    full_name_latin: str | None = Form(None),
     national_id: str = Form(""),
     nationality: str = Form("egyptian"),
     passport_number: str = Form(""),
@@ -5222,8 +5222,8 @@ def edit_employee(
     department_id: int = Form(...),
     branch_id: int | None = Form(None),
     position: str = Form(...),
-    position_en: str = Form(""),
-    position_zh: str = Form(""),
+    position_en: str | None = Form(None),
+    position_zh: str | None = Form(None),
     basic_salary: Decimal = Form(...),
     daily_hours: Decimal = Form(...),
     fingerprint_id: str = Form(""),
@@ -5262,6 +5262,13 @@ def edit_employee(
             if branch is None or not branch.active or branch.department_id != department_id:
                 raise HTTPException(status_code=400, detail="الفرع المحدد غير تابع للقسم المختار أو غير متاح.")
 
+        # An omitted field keeps the stored value; a posted blank clears it only where the rule allows.
+        if full_name_latin is None:
+            full_name_latin = employee.full_name_latin or ""
+        if position_en is None:
+            position_en = employee.position_en or ""
+        if position_zh is None:
+            position_zh = employee.position_zh or ""
         if full_name != employee.full_name and not full_name_latin.strip():
             raise HTTPException(status_code=400, detail=NAMES_LATIN_REQUIRED)
         if (position != employee.position or position_en.strip() or position_zh.strip()) and (not position_en.strip() or not position_zh.strip()):

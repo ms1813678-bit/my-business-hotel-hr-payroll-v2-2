@@ -123,3 +123,22 @@ def test_new_employee_requires_latin_name(client):
     r = client.post("/employees", data={"csrf_token": tok, "full_name": "اسم", "position": "x", "position_en": "x", "position_zh": "x",
                     "department_id": "1", "hire_date": "2026-01-01", "basic_salary": "1", "daily_hours": "8"}, follow_redirects=False)
     assert r.status_code == 400
+
+
+def test_edit_without_translation_fields_keeps_stored_values(client):
+    from datetime import date
+    from app.models import Employee, EmployeeChange
+    from tests.test_payslip import csrf
+    with client.test_session_factory() as db:
+        emp = db.scalar(select(Employee)); emp.full_name_latin = "Keep Me"; emp.position_en = "Keep EN"; emp.position_zh = "保留"
+        db.commit(); eid, dep = emp.id, emp.department_id
+    login(client)
+    tok = csrf(client.get("/employees"))
+    r = client.post(f"/employees/{eid}/edit", data={"csrf_token": tok, "full_name": "موظف تجريبي", "department_id": str(dep),
+                    "position": "موظف استقبال", "basic_salary": "6000", "daily_hours": "8", "effective_date": "2026-11-01", "reason": "t"},
+                    follow_redirects=False)
+    assert r.status_code in (303, 200), r.text[:200]
+    with client.test_session_factory() as db:
+        emp = db.get(Employee, eid)
+        assert (emp.full_name_latin, emp.position_en, emp.position_zh) == ("Keep Me", "Keep EN", "保留")
+        assert not [c for c in db.scalars(select(EmployeeChange)) if c.field_name in ("full_name_latin", "position_en", "position_zh")]
