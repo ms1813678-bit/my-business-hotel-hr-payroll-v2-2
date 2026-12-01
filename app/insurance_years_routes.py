@@ -3,6 +3,7 @@
 
 HR types whole years, the date entered and the birth date. system_admin and assistant_manager write, finance only reads,
 and only on the main laptop. Review first, then save; the service owns the locks, the month and the audit row."""
+from app.anniversary import anniversary_in_year
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -42,10 +43,7 @@ def _ten_on(prior, entered_on):
     if prior >= 10:
         return 'started'
     k = int(10 - prior)
-    try:
-        return entered_on.replace(year=entered_on.year + k)
-    except ValueError:
-        return date(entered_on.year + k, 2, 28)
+    return anniversary_in_year(entered_on, entered_on.year + k)
 
 
 def _view(employee, today, hold=False):

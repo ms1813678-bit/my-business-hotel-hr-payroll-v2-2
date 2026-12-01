@@ -5,6 +5,7 @@ The preview and the earning must agree, so both resolve the insurance evidence p
 entry history (entries are main-only), and a mirror it can see proves neither freshness nor the first unposted month,
 so it returns an explicit "unavailable" result and never a number.
 """
+from app.anniversary import completed_years
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -54,7 +55,7 @@ def preview_month_segments(*, employee: dict, entries, month: date, policy: Leav
     hold = bool(row.get('_hold_before_entry'))
     counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=last, hold_before=hold)
     insured = counted if counted is not None else insurance_years(prior, current_insurance)
-    age = None if born is None else last.year - born.year - ((last.month, last.day) < (born.month, born.day))
+    age = None if born is None else completed_years(born, last)
     service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
     check = annual_tier_preview(service_year=service_year, age_years=age, insured_years=insured, policy=policy)
     if check.unresolved_evidence:

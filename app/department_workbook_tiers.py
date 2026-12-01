@@ -40,12 +40,7 @@ class WorkbookTierEvidence:
     segments: dict[tuple[int, date], tuple[tuple[int, int, int], ...]] = field(default_factory=dict)
 
 
-def completed_years(start: date, day: date) -> int:
-    """Whole years from start to day. A 29 February start completes its year on 28 February in a year without 29 February."""
-    month, mday = start.month, start.day
-    if (month, mday) == (2, 29) and monthrange(day.year, 2)[1] == 28:
-        mday = 28
-    return day.year - start.year - ((day.month, day.day) < (month, mday))
+from app.anniversary import completed_years  # noqa: E402,F401  (one shared 29 February rule)
 
 
 def counted_insurance_years(*, prior: Decimal | None, entered_on: date | None, day: date,
@@ -123,7 +118,7 @@ def resolve_workbook_tiers(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
             entered_on = date.fromisoformat(employee['insurance_years_entered_on']) if employee.get('insurance_years_entered_on') else None
             hold = bool(employee.get('_hold_before_entry'))
             counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=evaluated, hold_before=hold)
-            age = None if born is None else evaluated.year - born.year - ((evaluated.month, evaluated.day) < (born.month, born.day))
+            age = None if born is None else completed_years(born, evaluated)
             # Tier change is in anniversary MONTH, not anniversary day.
             service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
             result = annual_tier_preview(service_year=service_year, age_years=age,
