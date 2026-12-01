@@ -5892,6 +5892,8 @@ from app.leave_cash_out_routes import cash_out_router
 app.include_router(cash_out_router(templates))
 from app.job_application_blank_routes import blank_form_router
 app.include_router(blank_form_router())
+from app.advance_form_routes import advance_form_router
+app.include_router(advance_form_router())
 
 from app.leave_reconciliation_editor_routes import reconciliation_editor_router
 app.include_router(reconciliation_editor_router(templates))

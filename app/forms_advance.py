@@ -1,0 +1,200 @@
+"""Salary advance request form (طلب سلفة): blank or filled from one recorded advance request.
+
+Pure data plus one read-only loader. Printing never creates, approves or changes an advance, its status, the 15 to 22
+request window, the cap or any payroll value. Layout comes from app/form_layout.py (the approved mockup).
+The Chinese labels are PROVISIONAL (writer's text) until Mo checks them.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from app.form_layout import (ApprovalsSection, BoxSection, Choice, Field, FormDoc, GridSection, Label, PlanSection)
+
+BLANK_LINE = "______"
+
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+         "seventeen eighteen nineteen").split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+_SCALES = ((10 ** 9, "billion"), (10 ** 6, "million"), (10 ** 3, "thousand"))
+
+
+def _below_thousand(n: int) -> str:
+    parts = []
+    if n >= 100:
+        parts.append(_ONES[n // 100] + " hundred")
+        n %= 100
+    if n >= 20:
+        parts.append(_TENS[n // 10] + (("-" + _ONES[n % 10]) if n % 10 else ""))
+    elif n or not parts:
+        parts.append(_ONES[n])
+    return " ".join(parts)
+
+
+def amount_words_en(amount) -> str:
+    """Exact amount in English words, e.g. 1,250.50 -> 'One thousand two hundred fifty Egyptian pounds and 50 piastres only'."""
+    amount = Decimal(amount)
+    if not amount.is_finite() or amount < 0 or amount > Decimal("9999999999.99") or amount != amount.quantize(Decimal(".01")):
+        raise ValueError("Exact nonnegative currency amount required.")
+    pounds, cents = divmod(int(amount * 100), 100)
+    parts = []
+    rest = pounds
+    for size, name in _SCALES:
+        if rest >= size:
+            parts.append(_below_thousand(rest // size) + " " + name)
+            rest %= size
+    if rest or not parts:
+        parts.append(_below_thousand(rest))
+    text = " ".join(parts)
+    text = text[0].upper() + text[1:] + (" Egyptian pound" if pounds == 1 else " Egyptian pounds")
+    if cents:
+        text += f" and {cents:02d} piastres"
+    return text + " only"
+
+
+@dataclass(frozen=True)
+class AdvanceFormData:
+    request_id: int
+    request_date: date
+    employee_name: str
+    employee_code: str
+    department: str
+    position: str
+    hire_date: date | None
+    amount: Decimal
+    basic_salary: Decimal
+    outstanding: Decimal
+    reason: str
+    advance_type: str  # "regular" or "installment"
+    installment_amounts: tuple[Decimal, ...] = ()
+    first_month: date | None = None
+    last_month: date | None = None
+
+
+def _d(value: date | None) -> str:
+    return value.strftime("%d/%m/%Y") if value else ""
+
+
+def _m(value: date | None) -> str:
+    return value.strftime("%m/%Y") if value else ""
+
+
+def _money(value: Decimal | None) -> str:
+    return f"{value:,.2f}" if value is not None else ""
+
+
+def _monthly(amounts: tuple[Decimal, ...]) -> str:
+    if not amounts:
+        return ""
+    first, last = amounts[0], amounts[-1]
+    return _money(first) if first == last else f"{_money(first)} / {_money(last)}"
+
+
+def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
+    """The sheet for one request, or the empty sheet when data is None."""
+    filled = data is not None
+    kind_ar = language in ("ar", "zh")
+
+    def words():
+        if not filled:
+            return ()
+        from app.salary_words import currency_words
+        if kind_ar:
+            ar, zh = currency_words(data.amount)
+            return (ar, zh)
+        return (amount_words_en(data.amount),)
+
+    def v(value):
+        return (value,) if filled and value not in (None, "") else ()
+
+    employee = GridSection(Label("بيانات الموظف", "员工信息", "Employee Details"), (
+        (Field(Label("اسم الموظف", "员工姓名", "Employee name"), v(data and data.employee_name)),
+         Field(Label("الرقم الوظيفي", "工号", "Employee ID"), v(data and data.employee_code))),
+        (Field(Label("القسم", "部门", "Department"), v(data and data.department)),
+         Field(Label("المسمى الوظيفي", "职位", "Job title"), v(data and data.position))),
+        (Field(Label("تاريخ الطلب", "申请日期", "Request date"), v(data and _d(data.request_date))),
+         Field(Label("تاريخ التعيين", "入职日期", "Hire date"), v(data and _d(data.hire_date)))),
+    ))
+    amount = GridSection(Label("المبلغ المطلوب", "申请金额", "Requested Amount"), (
+        (Field(Label("المبلغ المطلوب (ج.م)", "申请金额(埃镑)", "Amount requested (EGP)"), v(data and _money(data.amount))),
+         Field(Label("المبلغ بالحروف", "大写金额", "Amount in words"), words())),
+        (Field(Label("الراتب الأساسي", "基本工资", "Basic salary"), v(data and _money(data.basic_salary))),
+         Field(Label("رصيد سلف قائمة", "未还借款余额", "Outstanding advance balance"), v(data and _money(data.outstanding)))),
+    ))
+    reason = BoxSection(Label("سبب السلفة", "预支原因", "Reason for Advance"), v(data and data.reason), 26)
+    one_time = filled and data.advance_type == "regular"
+    monthly = filled and data.advance_type == "installment"
+    plan = PlanSection(
+        Label("خطة السداد", "还款计划", "Repayment Plan"),
+        (Choice(Label("خصم دفعة واحدة من راتب الشهر", "从当月工资一次性扣除", "Single deduction from this month's salary"), one_time),
+         Choice(Label("أقساط شهرية", "按月分期扣除", "Monthly installments"), monthly)),
+        ((Field(Label("عدد الأقساط (أشهر)", "分期月数", "Number of installments (months)"),
+                v(data and (str(len(data.installment_amounts)) if data.installment_amounts else ""))),
+          Field(Label("قيمة القسط الشهري (ج.م)", "每期金额(埃镑)", "Monthly installment (EGP)"),
+                v(data and _monthly(data.installment_amounts)))),
+         (Field(Label("شهر بداية الخصم", "开始扣款月份", "First deduction month"), v(data and _m(data.first_month))),
+          Field(Label("شهر نهاية الخصم", "结束扣款月份", "Last deduction month"), v(data and _m(data.last_month))))),
+    )
+    approvals = ApprovalsSection(Label("الاعتمادات", "审批", "Approvals"), (
+        Label("الموظف", "员工", "Employee"), Label("المدير المباشر", "直属经理", "Direct Manager"),
+        Label("الموارد البشرية", "人力资源", "Human Resources"), Label("المالية", "财务", "Finance")))
+    return FormDoc(
+        title=Label("طلب سلفة", "预支工资申请表", "Salary Advance Request"),
+        number_line=Label("رقم الطلب:", "", "Request no.:"),
+        number=str(data.request_id) if filled else BLANK_LINE,
+        date_label=Label("التاريخ:", "", "Date:"),
+        date=_d(data.request_date) if filled else "___ / ___ / ______",
+        sections=(employee, amount, reason, plan, approvals),
+    )
+
+
+def load_advance_form_data(db, request_id: int, language: str) -> AdvanceFormData | None:
+    """Read one recorded request with the employee names for the sheet's language. None when it does not exist."""
+    from sqlalchemy import select
+
+    from app.localized_names import department_name, employee_name, employee_position
+    from app.models import AdvanceInstallment, AdvanceRequest, Employee, EmployeeServicePeriod
+
+    request = db.get(AdvanceRequest, request_id)
+    if request is None:
+        return None
+    employee = db.get(Employee, request.employee_id)
+    if employee is None:
+        return None
+    start = db.scalar(select(EmployeeServicePeriod.start_date).where(
+        EmployeeServicePeriod.employee_id == employee.id, EmployeeServicePeriod.end_date.is_(None))
+        .order_by(EmployeeServicePeriod.start_date.desc()).limit(1)) or employee.hire_date
+    rows = db.execute(select(AdvanceInstallment.amount, AdvanceInstallment.payroll_month)
+                      .where(AdvanceInstallment.advance_request_id == request.id,
+                             AdvanceInstallment.status != "cancelled")
+                      .order_by(AdvanceInstallment.installment_number)).all()
+    return AdvanceFormData(
+        request_id=request.id, request_date=request.request_date,
+        employee_name=employee_name(employee, language), employee_code=employee.code,
+        department=department_name(employee.department, language) if employee.department else "",
+        position=employee_position(employee, language), hire_date=start,
+        amount=Decimal(request.amount), basic_salary=Decimal(request.salary_basis),
+        outstanding=outstanding_balance(db, employee.id, request.id), reason=request.reason,
+        advance_type=request.advance_type,
+        installment_amounts=tuple(Decimal(r[0]) for r in rows),
+        first_month=rows[0][1] if rows else None, last_month=rows[-1][1] if rows else None,
+    )
+
+
+def outstanding_balance(db, employee_id: int, exclude_request_id: int) -> Decimal:
+    """Same definition as the advances screen: pending, approved and paid requests minus applied installments.
+    The request being printed is left out."""
+    from sqlalchemy import func, select
+
+    from app.models import AdvanceInstallment, AdvanceRequest
+
+    total = Decimal("0.00")
+    requests = db.execute(select(AdvanceRequest.id, AdvanceRequest.amount).where(
+        AdvanceRequest.employee_id == employee_id, AdvanceRequest.id != exclude_request_id,
+        AdvanceRequest.status.in_(("pending", "approved", "paid")))).all()
+    for request_id, amount in requests:
+        applied = db.scalar(select(func.coalesce(func.sum(AdvanceInstallment.amount), 0)).where(
+            AdvanceInstallment.advance_request_id == request_id, AdvanceInstallment.status == "applied"))
+        total += max(Decimal("0.00"), Decimal(amount) - Decimal(str(applied or 0)))
+    return total
