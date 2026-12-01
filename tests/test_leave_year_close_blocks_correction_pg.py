@@ -70,3 +70,17 @@ def test_tier_recalc_reports_the_month_blocked_after_year_close(monthly):
     add_transition(db, e, 2026)
     with pytest.raises(ValueError, match='Closed'):
         _gates(db, e.id, date(2026, 2, 1))
+
+
+@pytest.mark.parametrize('kind', ['carry', 'zero'])
+def test_carry_allocation_or_zero_decision_for_that_year_refuses_correction(monthly, kind):
+    from app.models import LeaveCarryAllocation, LeaveZeroDecision
+    db, e, kinds, auth = prep(monthly)
+    ledger = db.scalar(select(LeaveBalanceTransaction).where(LeaveBalanceTransaction.employee_id == e.id).limit(1))
+    common = dict(employee_id=e.id, leave_type_id=ledger.leave_type_id, source_year=2026, request_digest='0' * 64,
+                  source_digest='0' * 64, result_digest='0' * 64, request_json='{}', result_json='{}')
+    db.add(LeaveCarryAllocation(id='c' * 64, **common) if kind == 'carry'
+           else LeaveZeroDecision(id='d' * 64, ledger_id=ledger.id, **common))
+    db.flush()
+    with pytest.raises(ValueError, match='Closed leave year'):
+        review_month_correction(db, reason=REASON, **call(e, auth))

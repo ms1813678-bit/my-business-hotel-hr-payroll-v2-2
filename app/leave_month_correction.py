@@ -26,7 +26,8 @@ from app.leave_exact_amount import as_fraction, canonical_amount, ledger_amount,
 from app.leave_month_earning import CATEGORIES, _locks, _verify_receipt, canonical, digest
 from app.leave_workflow import leave_balance
 from app.models import (CAIRO_TZ, AuditLog, LeaveAnnualSettlement, LeaveBalanceTransaction, LeaveMonthClose,
-                        LeaveMonthCorrection, LeaveMonthEarning, LeaveType, LeaveYearTransition, PayrollRun)
+                        LeaveMonthCorrection, LeaveMonthEarning, LeaveType, LeaveYearTransition, PayrollRun,
+                        LeaveCarryAllocation, LeaveZeroDecision)
 
 HEX64 = re.compile('[0-9a-f]{64}')
 IDENTITY = ('actor_id', 'session_id', 'session_version', 'expected_epoch')
@@ -66,7 +67,11 @@ def _gates(db, employee_id, month_start):
     if (db.scalar(select(LeaveYearTransition.id).where(LeaveYearTransition.employee_id == employee_id,
                                                       LeaveYearTransition.source_year == month_start.year))
             or db.scalar(select(LeaveAnnualSettlement.id).where(LeaveAnnualSettlement.employee_id == employee_id,
-                                                               LeaveAnnualSettlement.source_year == month_start.year))):
+                                                               LeaveAnnualSettlement.source_year == month_start.year))
+            or db.scalar(select(LeaveCarryAllocation.id).where(LeaveCarryAllocation.employee_id == employee_id,
+                                                              LeaveCarryAllocation.source_year == month_start.year))
+            or db.scalar(select(LeaveZeroDecision.id).where(LeaveZeroDecision.employee_id == employee_id,
+                                                           LeaveZeroDecision.source_year == month_start.year))):
         raise ValueError('Closed leave year refuses correction.')
     if db.scalar(select(PayrollRun.id).where(PayrollRun.period_start <= end, PayrollRun.period_end >= month_start,
                                              PayrollRun.status.in_(('approved', 'closed')))):
