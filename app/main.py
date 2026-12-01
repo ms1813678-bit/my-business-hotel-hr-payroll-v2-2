@@ -5578,7 +5578,9 @@ def review_employee_data_change_request(
             if change_request.field_name == "position":
                 employee.position_en = new_value  # the English title is the title; keep the stored copy in step
             elif change_request.field_name == "full_name":
-                employee.full_name_latin, _ = fill_latin(new_value, "")  # the English name follows the corrected Arabic name
+                suggested, _ = fill_latin(new_value, "")  # the English name follows the corrected Arabic name
+                if suggested:                              # no suggestion: keep the curated Latin name, never wipe it
+                    employee.full_name_latin = suggested
             db.add(EmployeeChange(
                 employee_id=employee.id, field_name=change_request.field_name,
                 old_value=str(old_value) if old_value is not None else None,
