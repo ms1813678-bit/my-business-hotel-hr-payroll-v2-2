@@ -45,10 +45,9 @@ def test_department_and_title_are_typed_in_english_only(pgapp):
     assert 'name="name_en"' not in dept_form and 'name="name_zh"' not in dept_form
 
 
-def test_leave_type_form_asks_for_the_arabic_name_only(pgapp):
+def test_leave_type_form_requires_only_the_arabic_name_and_offers_the_preview(pgapp):
     _login(pgapp)
     html = _page(pgapp, "/leave", "ar").text
-    assert 'data-tr-kind="leave_type"' not in html
     form = re.search(r'<form method="post" action="/leave/types".*?</form>', html, flags=re.S).group(0)
     assert 'name="name_ar"' in form and "required" in form
     assert not re.search(r'<input name="name_en"[^>]*required', form)

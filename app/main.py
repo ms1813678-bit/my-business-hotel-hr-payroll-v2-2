@@ -2415,9 +2415,9 @@ def complete_leave_type_names(
     type_id: int,
     name_en: str = Form(""),
     name_zh: str = Form(""),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_attendance_write),
 ):
-    """A system admin completes the English / Chinese names of a leave type that was saved flagged "needs translation"."""
+    """HR or the assistant manager (the roles that can create leave types) completes the English / Chinese names of a leave type flagged "needs translation"."""
     from app.translate_suggest import script_ok
     name_en, name_zh = name_en.strip(), name_zh.strip()
     if (name_en and not script_ok(name_en, "en")) or (name_zh and not script_ok(name_zh, "zh")):
@@ -2432,7 +2432,7 @@ def complete_leave_type_names(
         db.add(AuditLog(actor=admin.username, action="leave_type_names_completed", entity_type="leave_type",
                         entity_id=str(item.id), old_value=old,
                         new_value=f"name_en={item.name_en or ''}; name_zh={item.name_zh or ''}",
-                        reason="Translation completed by the system administrator"))
+                        reason="Translation completed by an authorized user"))
     return RedirectResponse("/leave", status_code=303)
 
 
@@ -2447,8 +2447,8 @@ def create_leave_type(
     admin: AdminAccount = Depends(require_attendance_write),
 ):
     normalized_code = code.strip().lower()
-    _vals, _auto = fill_missing("leave_type", name_ar, name_en, name_zh)  # glossary only; a gap is flagged, never blocks
-    name_ar, name_en, name_zh = _vals["ar"], _vals["en"], _vals["zh"]
+    # No save-time fill: the form shows the suggested English/Chinese names and the user approves or edits them before saving.
+    # A name left empty is saved as it is and flagged "needs translation".
     if not name_ar.strip():
         return RedirectResponse("/leave?error=type", status_code=303)
     if not normalized_code or not normalized_code.replace("_", "").isalnum():

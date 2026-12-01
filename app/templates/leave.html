@@ -118,18 +118,18 @@
     {% if request.state.admin_role != 'finance' %}
     <form method="post" action="/leave/types" data-label="ترجمة تلقائية">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <p class="muted">اكتب بالعربية فقط. الإنجليزية والصينية تُملأ تلقائيًا عند الحفظ.</p>
+      <p class="muted">اكتب الاسم بالعربية، ثم راجع الاسمين المقترحين بالإنجليزية والصينية وعدّلهما قبل الحفظ.</p>
       <div class="form-grid">
         <label>الكود<span class="field-hint">{{ field_hint('leave','code') }}</span><input name="code" required maxlength="40" placeholder="مثال: study"></label>
-        <label>الاسم بالعربية<input name="name_ar" required maxlength="100"></label>
-        <label>الاسم بالإنجليزية<input name="name_en" maxlength="100" placeholder="English"></label>
-        <label>الاسم بالصينية<input name="name_zh" maxlength="100" placeholder="中文"></label>
+        <label>الاسم بالعربية<input name="name_ar" required maxlength="100" data-tr-kind="leave_type" data-tr-lang="ar" data-tr-group="lt"></label>
+        <label>الاسم بالإنجليزية<input name="name_en" maxlength="100" dir="ltr" placeholder="English" data-no-translate data-tr-kind="leave_type" data-tr-lang="en" data-tr-group="lt"></label>
+        <label>الاسم بالصينية<input name="name_zh" maxlength="100" placeholder="中文" data-no-translate data-tr-kind="leave_type" data-tr-lang="zh" data-tr-group="lt"></label>
         <label><input type="checkbox" name="is_paid" value="yes"> مدفوعة</label><span class="field-hint">{{ field_hint('leave','is_paid') }}</span>
         <label><input type="checkbox" name="tracks_balance" value="yes"> تخصم من رصيد</label><span class="field-hint">{{ field_hint('leave','tracks_balance') }}</span>
       </div>
       <button type="submit">إضافة نوع</button>
     </form>
-    {% if request.state.admin_role == 'system_admin' %}{% for t in leave_types if not t.name_en or not t.name_zh %}<form method="post" action="/leave/types/{{ t.id }}/names" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><span class="needs-translation">{{ t.name_ar }}</span> <span class="needs-translation">يحتاج ترجمة</span><input name="name_en" value="{{ t.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate><input name="name_zh" value="{{ t.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate><button type="submit">حفظ</button></form>{% endfor %}{% endif %}
+    {% for t in leave_types if not t.name_en or not t.name_zh %}<form method="post" action="/leave/types/{{ t.id }}/names" class="inline-form" data-label="ترجمة تلقائية"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" value="{{ t.name_ar }}" data-tr-kind="leave_type" data-tr-lang="ar" data-tr-group="lt{{ t.id }}" data-tr-run><span class="needs-translation">{{ t.name_ar }}</span> <span class="needs-translation">يحتاج ترجمة</span><input name="name_en" value="{{ t.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate data-tr-kind="leave_type" data-tr-lang="en" data-tr-group="lt{{ t.id }}"><input name="name_zh" value="{{ t.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate data-tr-kind="leave_type" data-tr-lang="zh" data-tr-group="lt{{ t.id }}"><button type="submit">حفظ</button></form>{% endfor %}
     {% endif %}
   </section>
 

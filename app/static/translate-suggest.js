@@ -64,5 +64,9 @@
   }
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('form').forEach(setup);
+    // A saved Arabic name carried as data-tr-run asks for its suggestion once, when the page opens.
+    document.querySelectorAll('input[data-tr-run]').forEach(function (inp) {
+      inp.dispatchEvent(new Event('change'));
+    });
   });
 })();
