@@ -38,6 +38,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.auth import authenticate, change_admin_password
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
+from app.translate_suggest import fill_latin, fill_missing
 from app.db import SessionLocal, engine, get_db
 from app.dependencies import (
     ROLE_ASSISTANT,
@@ -2049,6 +2050,8 @@ def create_department(
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="اسم القسم مطلوب.")
+    _vals, _auto = fill_missing("department", name, name_en, name_zh)
+    name_en, name_zh = _vals["en"], _vals["zh"]
     if not name_en.strip() or not name_zh.strip():
         raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
     with SessionLocal.begin() as db:
@@ -2060,7 +2063,7 @@ def create_department(
         db.add(AuditLog(
             actor=admin.username, action="department_created",
             entity_type="department", entity_id=str(department.id),
-            new_value=f"name={name}; name_en={name_en.strip()}; name_zh={name_zh.strip()}", reason="Department created by HR",
+            new_value=f"name={name}; name_en={name_en.strip()}; name_zh={name_zh.strip()}" + (f"; auto_translated={','.join(_auto)}" if _auto else ""), reason="Department created by HR",
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -2092,8 +2095,9 @@ def edit_department(
             ).limit(1))
             if active_employee is not None:
                 raise HTTPException(status_code=409, detail="انقل الموظفين النشطين إلى قسم آخر قبل إيقاف هذا القسم.")
-        if (name != department.name or name_en.strip() or name_zh.strip()) and (not name_en.strip() or not name_zh.strip()):
-            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
+        if name != department.name or name_en.strip() or name_zh.strip():
+            _vals, _auto = fill_missing("department", name, name_en, name_zh)
+            name_en, name_zh = _vals["en"], _vals["zh"]
         if (name != department.name or name_en.strip() or name_zh.strip()) and (not name_en.strip() or not name_zh.strip()):
             raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
         old_value = f"name={department.name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}; active={department.active}"
@@ -2121,6 +2125,8 @@ def create_branch(
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="اسم الفرع مطلوب.")
+    _vals, _auto = fill_missing("branch", name, name_en, name_zh)
+    name_en, name_zh = _vals["en"], _vals["zh"]
     if not name_en.strip() or not name_zh.strip():
         raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
     with SessionLocal.begin() as db:
@@ -2163,6 +2169,9 @@ def edit_branch(
         # An omitted field keeps the stored value. Required only when the Arabic name changes or one of EN/ZH is filled.
         name_en = branch.name_en or "" if name_en is None else name_en
         name_zh = branch.name_zh or "" if name_zh is None else name_zh
+        if name != branch.name or name_en.strip() != (branch.name_en or "") or name_zh.strip() != (branch.name_zh or ""):
+            _vals, _auto = fill_missing("branch", name, name_en, name_zh)
+            name_en, name_zh = _vals["en"], _vals["zh"]
         if (name != branch.name or name_en.strip() != (branch.name_en or "") or name_zh.strip() != (branch.name_zh or "")) and (not name_en.strip() or not name_zh.strip()):
             raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
         department = db.get(Department, department_id)
@@ -2351,13 +2360,15 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
 def create_leave_type(
     code: str = Form(...),
     name_ar: str = Form(...),
-    name_en: str = Form(...),
+    name_en: str = Form(""),
     name_zh: str = Form(""),
     is_paid: str | None = Form(None),
     tracks_balance: str | None = Form(None),
     admin: AdminAccount = Depends(require_attendance_write),
 ):
     normalized_code = code.strip().lower()
+    _vals, _auto = fill_missing("leave_type", name_ar, name_en, name_zh)
+    name_ar, name_en, name_zh = _vals["ar"], _vals["en"], _vals["zh"]
     if not name_ar.strip() or not name_en.strip() or not name_zh.strip():
         return RedirectResponse("/leave?error=type", status_code=303)
     if not normalized_code or not normalized_code.replace("_", "").isalnum():
@@ -5194,6 +5205,9 @@ def create_employee(
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
     full_name = full_name.strip()
     position = position.strip()
+    full_name_latin, _ = fill_latin(full_name, full_name_latin)
+    _vals, _auto = fill_missing("title", position, position_en, position_zh)
+    position_en, position_zh = _vals["en"], _vals["zh"]
     if not full_name or not full_name_latin.strip():
         raise HTTPException(status_code=400, detail=NAMES_LATIN_REQUIRED)
     if not position or not position_en.strip() or not position_zh.strip():
@@ -5307,6 +5321,11 @@ def edit_employee(
             position_en = employee.position_en or ""
         if position_zh is None:
             position_zh = employee.position_zh or ""
+        if full_name != employee.full_name and not full_name_latin.strip():
+            full_name_latin, _ = fill_latin(full_name, full_name_latin)
+        if position != employee.position or position_en.strip() or position_zh.strip():
+            _vals, _auto = fill_missing("title", position, position_en, position_zh)
+            position_en, position_zh = _vals["en"], _vals["zh"]
         if full_name != employee.full_name and not full_name_latin.strip():
             raise HTTPException(status_code=400, detail=NAMES_LATIN_REQUIRED)
         if (position != employee.position or position_en.strip() or position_zh.strip()) and (not position_en.strip() or not position_zh.strip()):

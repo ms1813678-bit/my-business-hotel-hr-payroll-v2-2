@@ -116,13 +116,13 @@
       <p class="muted">يمكن إضافة نوع مخصص. تفعيل تتبع الرصيد يعني أن اعتماد الإجازة يخصم الأيام من رصيد الموظف.</p>
     </details>
     {% if request.state.admin_role != 'finance' %}
-    <form method="post" action="/leave/types" data-label="اقتراح تلقائي، راجعه قبل الحفظ">
+    <form method="post" action="/leave/types" data-label="ترجمة تلقائية">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>الكود<span class="field-hint">{{ field_hint('leave','code') }}</span><input name="code" required maxlength="40" placeholder="مثال: study"></label>
         <label>الاسم بالعربية<input name="name_ar" required maxlength="100" data-tr-kind="leave_type" data-tr-lang="ar"></label>
-        <label>الاسم بالإنجليزية<input name="name_en" required maxlength="100" data-tr-kind="leave_type" data-tr-lang="en"></label>
-        <label>الاسم بالصينية<input name="name_zh" required maxlength="100" data-tr-kind="leave_type" data-tr-lang="zh"></label>
+        <label>الاسم بالإنجليزية<input name="name_en" maxlength="100" data-tr-kind="leave_type" data-tr-lang="en"></label>
+        <label>الاسم بالصينية<input name="name_zh" maxlength="100" data-tr-kind="leave_type" data-tr-lang="zh"></label>
         <label><input type="checkbox" name="is_paid" value="yes"> مدفوعة</label><span class="field-hint">{{ field_hint('leave','is_paid') }}</span>
         <label><input type="checkbox" name="tracks_balance" value="yes"> تخصم من رصيد</label><span class="field-hint">{{ field_hint('leave','tracks_balance') }}</span>
       </div>

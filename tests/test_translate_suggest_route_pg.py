@@ -31,17 +31,16 @@ def test_model_absent_returns_empty_suggestions(pgapp, monkeypatch):
 
 
 def test_model_suggestion_is_validated_and_nothing_is_saved(pgapp, monkeypatch):
-    from app.db import SessionLocal
     from sqlalchemy import text
     monkeypatch.setattr("app.ai_assistant.ask_local_model_json", lambda s, u: {"en": "Laundry", "zh": "洗衣房"})
     ts._cache.clear()
     _login(pgapp)
     token = _csrf(pgapp.get("/employees"))
-    with SessionLocal() as db:
+    with pgapp.factory() as db:
         before = db.execute(text("select count(*) from departments")).scalar()
     r = _post(pgapp, token, text="المغسلة", source="ar", kind="department")
     assert r.json() == {"source": "model", "suggestions": {"en": "Laundry", "zh": "洗衣房"}}
-    with SessionLocal() as db:
+    with pgapp.factory() as db:
         assert db.execute(text("select count(*) from departments")).scalar() == before
 
 

@@ -1,9 +1,9 @@
-"""Label shown under a field that was pre-filled by the automatic translation suggestion.
+"""Label shown under a field that was pre-filled by the automatic translation.
 Each text is an (ar, en, zh) triple; the Arabic text is the i18n key, merged at the bottom of app/i18n.py."""
 from __future__ import annotations
 
 TRIPLES = (
-    ("اقتراح تلقائي، راجعه قبل الحفظ", "Automatic suggestion, review before saving", "自动建议，保存前请核对"),
+    ("ترجمة تلقائية", "Automatic translation", "自动翻译"),
 )
 
 

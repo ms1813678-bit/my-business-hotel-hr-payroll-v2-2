@@ -6,8 +6,7 @@ import pytest
 
 from tests.test_g4_payroll_real_pg_flow import _login, pgapp  # noqa: F401
 
-NOTE = {"ar": "اقتراح تلقائي، راجعه قبل الحفظ", "en": "Automatic suggestion, review before saving",
-        "zh": "自动建议，保存前请核对"}
+NOTE = {"ar": "ترجمة تلقائية", "en": "Automatic translation", "zh": "自动翻译"}
 
 
 def _page(pgapp, path, lang):
@@ -32,14 +31,12 @@ def test_employee_page_forms_have_hooks_and_a_note_in_the_page_language(pgapp, l
     assert "/static/translate-suggest.js" in html
 
 
-def test_mandatory_fields_are_still_required_in_the_add_forms(pgapp):
+def test_en_zh_fields_are_not_browser_required_because_the_server_translates_on_save(pgapp):
     _login(pgapp)
     html = _page(pgapp, "/employees", "ar").text
-    for name in ("name_en", "name_zh"):
-        assert re.search(rf'<input name="{name}"[^>]*\brequired\b[^>]*data-tr-kind="department"', html)
-        assert re.search(rf'<input name="{name}"[^>]*\brequired\b[^>]*data-tr-kind="branch"', html)
-    assert re.search(r'<input name="position_en"[^>]*\brequired\b[^>]*data-tr-kind="title"', html)
-    assert re.search(r'<input name="full_name_latin" required[^>]*data-tr-kind="person_name"', html)
+    for name in ("name_en", "name_zh", "position_en", "position_zh", "full_name_latin"):
+        for tag in re.findall(rf'<input name="{name}"[^>]*>', html):
+            assert not re.search(r"\brequired\b", tag), tag
 
 
 def test_leave_types_form_has_hooks(pgapp):

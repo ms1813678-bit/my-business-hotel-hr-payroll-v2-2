@@ -156,8 +156,38 @@ def suggest(text: str, source: str, kind: str, ask: Callable[[str, str], dict] |
             cached = _ask_model(text, source, kind, targets, ask)
         except Exception:  # model asleep, absent, slow or malformed: fall back to empty fields
             return {"source": "none", "suggestions": {}}
-        with _lock:
-            _cache[key] = cached
-            while len(_cache) > 200:
-                _cache.popitem(last=False)
+        if cached:  # a failed or empty reply is never cached, so a later try can succeed
+            with _lock:
+                _cache[key] = cached
+                while len(_cache) > 200:
+                    _cache.popitem(last=False)
     return {"source": "model" if cached else "none", "suggestions": dict(cached)}
+
+
+def fill_missing(kind: str, ar: str, en: str, zh: str, ask: Callable[[str, str], dict] | None = None) -> tuple[dict[str, str], list[str]]:
+    """Save-time translation: fill only the EMPTY languages from the first typed one (Arabic first).
+
+    Typed text is never changed. Returns ({"ar","en","zh"}, languages that were filled). When nothing
+    can be translated the empty slots stay empty, so the caller's required-fields check still blocks."""
+    vals = {"ar": (ar or "").strip(), "en": (en or "").strip(), "zh": (zh or "").strip()}
+    empty = [lang for lang in LANGS if not vals[lang]]
+    if not empty or len(empty) == len(LANGS):
+        return vals, []
+    source = next((lang for lang in LANGS if vals[lang] and script_ok(vals[lang], lang)), None)
+    if source is None:
+        return vals, []
+    found = suggest(vals[source], source, kind, ask)["suggestions"]
+    filled = []
+    for lang in empty:
+        if lang in found:
+            vals[lang] = found[lang]
+            filled.append(lang)
+    return vals, filled
+
+
+def fill_latin(ar_name: str, latin: str, ask: Callable[[str, str], dict] | None = None) -> tuple[str, bool]:
+    """Save-time Latin spelling of an Arabic person name, only when the Latin field is empty."""
+    if (latin or "").strip() or not (ar_name or "").strip():
+        return (latin or "").strip(), False
+    found = suggest(ar_name, "ar", "person_name", ask)["suggestions"].get("en", "")
+    return (found, True) if found else ("", False)

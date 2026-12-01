@@ -826,5 +826,9 @@
  "POST /payroll/runs/{run_id}/send-to-finance": [
   "csrf_protect",
   "require_payroll_access"
+ ],
+ "POST /translate-suggest": [
+  "csrf_protect",
+  "require_attendance_write"
  ]
 }
