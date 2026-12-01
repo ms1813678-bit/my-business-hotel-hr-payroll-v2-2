@@ -1,0 +1,232 @@
+"""Salary advance request form (طلب سلفة): blank and filled sheets, language rule, data source, route, audit."""
+import dataclasses
+import re
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from app import forms_advance
+from app.form_layout import GridSection, PlanSection, doc_texts, render_form, sheet_kind
+from app.models import AdminAccount, AdvanceInstallment, AdvanceRequest, AuditLog, Employee
+from tests.test_advance_routes import advance_client, csrf, login, submit_advance  # noqa: F401
+
+ARABIC = re.compile(r"[\u0600-\u06ff]")
+CJK = re.compile(r"[\u3400-\u9fff]")
+LATIN = re.compile(r"[A-Za-z]")
+HOTEL = ("M.Y. BUSINESS HOTEL", "M.Y. 商务酒店")
+
+
+def sample(**changes):
+    base = forms_advance.AdvanceFormData(
+        request_id=12, request_date=date(2026, 11, 17), employee_name="محمد أحمد", employee_code="MY-0001",
+        department="Front Office", position="Receptionist", hire_date=date(2024, 1, 1), amount=Decimal("1250.50"),
+        basic_salary=Decimal("5000.00"), outstanding=Decimal("300.00"), reason="ظروف عائلية", advance_type="installment",
+        installment_amounts=(Decimal("625.25"), Decimal("625.25")), first_month=date(2026, 11, 1),
+        last_month=date(2026, 12, 1))
+    return dataclasses.replace(base, **changes)
+
+
+def pages(pdf: bytes) -> int:
+    return len(re.findall(rb"/Type /Page\b", pdf))
+
+
+@pytest.mark.parametrize("amount,words", [
+    ("1", "One Egyptian pound only"),
+    ("21", "Twenty-one Egyptian pounds only"),
+    ("100", "One hundred Egyptian pounds only"),
+    ("1250.50", "One thousand two hundred fifty Egyptian pounds and 50 piastres only"),
+    ("1000000", "One million Egyptian pounds only"),
+    ("0.05", "Zero Egyptian pounds and 05 piastres only"),
+])
+def test_amount_words_en(amount, words):
+    assert forms_advance.amount_words_en(Decimal(amount)) == words
+
+
+def test_amount_words_en_refuses_bad_amounts():
+    for bad in ("-1", "1.234", "NaN"):
+        with pytest.raises(ValueError):
+            forms_advance.amount_words_en(Decimal(bad))
+
+
+def test_language_picks_the_sheet():
+    assert [sheet_kind(x) for x in ("ar", "zh", "en")] == ["ar_zh", "ar_zh", "en"]
+
+
+def test_english_sheet_has_no_arabic_or_chinese():
+    for data in (None, sample(employee_name="Mohamed Ahmed", reason="Family emergency")):
+        for text in doc_texts(forms_advance.build_advance_form(data, "en"), "en"):
+            assert not ARABIC.search(text) and not CJK.search(text), text
+
+
+def test_arabic_chinese_sheet_labels_have_no_english():
+    for language in ("ar", "zh"):
+        doc = forms_advance.build_advance_form(None, language)
+        texts = doc_texts(doc, "ar_zh")
+        assert any(ARABIC.search(t) for t in texts) and any(CJK.search(t) for t in texts)
+        for text in texts:
+            assert not LATIN.search(text), text
+
+
+def test_blank_sheet_carries_no_data():
+    doc = forms_advance.build_advance_form(None, "ar")
+    assert doc.number == forms_advance.BLANK_LINE and "___" in doc.date
+    for section in doc.sections:
+        if isinstance(section, (GridSection, PlanSection)):
+            for row in section.rows:
+                for field in row:
+                    assert field.lines == ()
+        if isinstance(section, PlanSection):
+            assert not any(choice.checked for choice in section.choices)
+    assert not any(ch.isdigit() for t in doc_texts(doc, "ar_zh") for ch in t.replace("___", ""))
+
+
+def test_filled_installment_sheet_values():
+    doc = forms_advance.build_advance_form(sample(), "ar")
+    values = {f.label.en: f.lines for s in doc.sections if isinstance(s, (GridSection, PlanSection)) for r in s.rows for f in r}
+    assert doc.number == "12" and doc.date == "17/11/2026"
+    assert values["Employee name"] == ("محمد أحمد",) and values["Employee ID"] == ("MY-0001",)
+    assert values["Hire date"] == ("01/01/2024",)
+    assert values["Amount requested (EGP)"] == ("1,250.50",) and values["Basic salary"] == ("5,000.00",)
+    assert values["Outstanding advance balance"] == ("300.00",)
+    assert values["Number of installments (months)"] == ("2",) and values["Monthly installment (EGP)"] == ("625.25",)
+    assert values["First deduction month"] == ("11/2026",) and values["Last deduction month"] == ("12/2026",)
+    plan = next(s for s in doc.sections if isinstance(s, PlanSection))
+    assert [c.checked for c in plan.choices] == [False, True]
+    amount_words = values["Amount in words"]
+    assert len(amount_words) == 2 and ARABIC.search(amount_words[0]) and CJK.search(amount_words[1])
+
+
+def test_filled_english_sheet_has_english_words_and_regular_plan():
+    doc = forms_advance.build_advance_form(sample(advance_type="regular", installment_amounts=(Decimal("1250.50"),),
+                                                  first_month=date(2026, 12, 1), last_month=date(2026, 12, 1)), "en")
+    plan = next(s for s in doc.sections if isinstance(s, PlanSection))
+    assert [c.checked for c in plan.choices] == [True, False]
+    words = [f.lines for s in doc.sections if isinstance(s, GridSection) for r in s.rows for f in r if f.label.en == "Amount in words"]
+    assert words == [("One thousand two hundred fifty Egyptian pounds and 50 piastres only",)]
+
+
+def test_unequal_installments_show_first_and_last():
+    doc = forms_advance.build_advance_form(sample(installment_amounts=(Decimal("333.34"), Decimal("333.33"), Decimal("333.33"))), "en")
+    plan = next(s for s in doc.sections if isinstance(s, PlanSection))
+    monthly = [f.lines for r in plan.rows for f in r if f.label.en == "Monthly installment (EGP)"]
+    assert monthly == [("333.34 / 333.33",)]
+
+
+def test_pending_request_without_schedule_leaves_plan_numbers_empty():
+    doc = forms_advance.build_advance_form(sample(installment_amounts=(), first_month=None, last_month=None), "en")
+    plan = next(s for s in doc.sections if isinstance(s, PlanSection))
+    assert all(f.lines == () for r in plan.rows for f in r)
+    assert plan.choices[1].checked
+
+
+@pytest.mark.parametrize("language", ["ar", "en"])
+def test_pdf_is_one_page_blank_and_filled(language):
+    for data in (None, sample()):
+        pdf = render_form(forms_advance.build_advance_form(data, language), language)
+        assert pdf.startswith(b"%PDF") and pages(pdf) == 1
+
+
+def test_long_reason_keeps_all_text_and_stays_one_page_at_normal_length():
+    ok = render_form(forms_advance.build_advance_form(sample(reason="سبب " * 150), "ar"), "ar")
+    assert pages(ok) == 1
+    very_long = render_form(forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar"), "ar")
+    assert pages(very_long) <= 2
+
+
+def _make_request(db, employee, status="approved", amount="1000.00", applied=0, extra_installments=()):
+    request = AdvanceRequest(
+        employee_id=employee.id, request_date=date(2026, 10, 16), payroll_month=date(2026, 10, 1), amount=Decimal(amount),
+        advance_type="installment", salary_basis=Decimal("5000.00"), reason="سبب", status=status, created_by="t")
+    db.add(request)
+    db.flush()
+    for number, (month, value, state) in enumerate(extra_installments, start=1):
+        db.add(AdvanceInstallment(advance_request_id=request.id, installment_number=number, amount=Decimal(value),
+                                  payroll_month=month, scheduled_payment_date=date(month.year, month.month, 5),
+                                  status=state, created_at=datetime(2026, 10, 1, tzinfo=timezone.utc)))
+    db.flush()
+    return request
+
+
+def test_outstanding_balance_matches_screen_definition(advance_client):
+    with advance_client.test_session_factory() as db:
+        employee = db.scalar(select(Employee))
+        target = _make_request(db, employee, status="pending")
+        _make_request(db, employee, status="approved", amount="1000.00",
+                      extra_installments=[(date(2026, 10, 1), "400.00", "applied"), (date(2026, 11, 1), "600.00", "scheduled")])
+        _make_request(db, employee, status="rejected", amount="900.00")
+        _make_request(db, employee, status="deducted", amount="800.00")
+        db.commit()
+        assert forms_advance.outstanding_balance(db, employee.id, target.id) == Decimal("600.00")
+        assert forms_advance.outstanding_balance(db, employee.id, 0) == Decimal("1600.00")
+
+
+def test_loader_reads_record_and_names_by_language(advance_client):
+    with advance_client.test_session_factory() as db:
+        employee = db.scalar(select(Employee))
+        employee.full_name = "موظف تجريبي"
+        employee.full_name_latin = "Test Employee"
+        request = _make_request(db, employee, status="approved", amount="900.00", extra_installments=[
+            (date(2026, 11, 1), "450.00", "scheduled"), (date(2026, 12, 1), "450.00", "scheduled"),
+            (date(2027, 1, 1), "1.00", "cancelled")])
+        db.commit()
+        ar = forms_advance.load_advance_form_data(db, request.id, "ar")
+        zh = forms_advance.load_advance_form_data(db, request.id, "zh")
+        en = forms_advance.load_advance_form_data(db, request.id, "en")
+        assert ar.employee_name == "موظف تجريبي" and zh.employee_name == en.employee_name == "Test Employee"
+        assert ar.amount == Decimal("900.00") and ar.basic_salary == Decimal("5000.00")
+        assert ar.installment_amounts == (Decimal("450.00"), Decimal("450.00"))
+        assert (ar.first_month, ar.last_month) == (date(2026, 11, 1), date(2026, 12, 1))
+        assert forms_advance.load_advance_form_data(db, 999999, "ar") is None
+
+
+def test_routes_blank_and_filled_with_audit_and_no_other_change(advance_client):
+    client = advance_client
+    login(client)
+    token = csrf(client.get("/advances"))
+    assert submit_advance(client, token).status_code == 303
+    with client.test_session_factory() as db:
+        request = db.scalar(select(AdvanceRequest))
+        before = (request.status, request.amount, request.salary_basis, request.payroll_month, request.reason)
+        request_id = request.id
+        assert db.scalar(select(AdvanceInstallment.id)) is None
+    for language in ("ar", "zh", "en"):
+        client.cookies.set("my_hr_language", language)
+        blank = client.get("/advances/form.pdf")
+        filled = client.get(f"/advances/{request_id}/form.pdf")
+        for response in (blank, filled):
+            assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
+            assert response.headers["cache-control"] == "no-store"
+            assert response.content.startswith(b"%PDF") and pages(response.content) == 1
+    with client.test_session_factory() as db:
+        request = db.get(AdvanceRequest, request_id)
+        assert (request.status, request.amount, request.salary_basis, request.payroll_month, request.reason) == before
+        assert db.scalar(select(AdvanceInstallment.id)) is None
+        assert len(db.scalars(select(AdvanceRequest)).all()) == 1
+        logs = db.scalars(select(AuditLog).where(AuditLog.action == "advance_form_printed")).all()
+        assert sorted((log.entity_type, log.entity_id) for log in logs) == sorted(
+            [("advance_form", "blank")] * 3 + [("advance_request", str(request_id))] * 3)
+        assert {log.actor for log in logs} == {"advance-admin"}
+        assert db.scalar(select(AdminAccount.id)) is not None
+
+
+def test_unknown_request_is_404_without_audit_and_login_is_required(advance_client):
+    client = advance_client
+    anonymous = client.get("/advances/form.pdf", follow_redirects=False)
+    assert anonymous.status_code in (303, 401, 403)
+    assert client.get("/advances/1/form.pdf", follow_redirects=False).status_code in (303, 401, 403)
+    login(client)
+    assert client.get("/advances/999999/form.pdf").status_code == 404
+    with client.test_session_factory() as db:
+        assert db.scalar(select(AuditLog.id).where(AuditLog.action == "advance_form_printed")) is None
+
+
+def test_advances_screen_links_to_the_forms(advance_client):
+    client = advance_client
+    login(client)
+    token = csrf(client.get("/advances"))
+    assert submit_advance(client, token).status_code == 303
+    page = client.get("/advances?tab=all")
+    assert 'href="/advances/form.pdf"' in page.text
+    assert re.search(r'href="/advances/\d+/form\.pdf"', page.text)

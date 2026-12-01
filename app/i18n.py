@@ -6679,3 +6679,7 @@ ZH.update({
     "ساعة تغيير التوقيت الصيفي: المدة غير مؤكدة، راجع الوقتين ثم اعتمد اليوم": "夏令时切换：时长无法确认。请核对两个时间后批准该日。",
     "مراجعة السجلات": "查看记录",
 })
+
+# Salary advance request form: print links on the advances screen.
+EN.update({"طباعة نموذج فارغ": "Print blank form", "طباعة نموذج الطلب": "Print request form"})
+ZH.update({"طباعة نموذج فارغ": "打印空白表", "طباعة نموذج الطلب": "打印申请表"})

@@ -5,6 +5,12 @@
  "GET /advances": [
   "require_payroll_access"
  ],
+ "GET /advances/form.pdf": [
+  "require_payroll_access"
+ ],
+ "GET /advances/{request_id}/form.pdf": [
+  "require_payroll_access"
+ ],
  "GET /ai": [
   "require_system_admin"
  ],

@@ -97,6 +97,7 @@
 
   <section class="notice">
     <h2>طلبات السلف والسجل</h2>
+    <p><a href="/advances/form.pdf" target="_blank" rel="noopener">طباعة نموذج فارغ</a></p>
     <nav class="adv-tabs" aria-label="تبويبات السلف">
       <a href="/advances?tab=pending" class="adv-tab {% if tab == 'pending' %}adv-tab-active{% endif %}"><span>معلقة</span> ({{ tab_counts.get("pending", 0) }})</a>
       <a href="/advances?tab=approved" class="adv-tab {% if tab == 'approved' %}adv-tab-active{% endif %}"><span>معتمدة</span> ({{ tab_counts.get("approved", 0) }})</a>
@@ -117,6 +118,7 @@
         <span class="badge {{ 'badge-warning' if a.status == 'pending' else ('badge-success' if a.status in ('approved', 'paid') else 'badge-muted') }}">{{ state_labels.get(a.status, a.status) }}</span>
       </div>
       <p class="adv-card-amounts"><span>المبلغ</span> {{ "%.2f"|format(a.amount) }} <span>ج</span> · <span>الحد</span> {% if a.advance_type == "installment" %}غير مطبق{% else %}{{ "%.2f"|format(a.salary_basis * a.ordinary_percent_snapshot / 100) }} <span>ج</span>{% endif %} · {% if a.advance_type == "installment" %}مقسطة{% else %}<span>عادية</span>{% endif %} · {{ a.request_date|fmt_d }}</p>
+      <p class="small"><a href="/advances/{{ a.id }}/form.pdf" target="_blank" rel="noopener">طباعة نموذج الطلب</a></p>
       <p class="muted small"><span>السبب:</span> {{ a.reason }}{% if a.rejection_reason %} · <span>سبب الرفض:</span> {{ a.rejection_reason }}{% endif %}</p>
       {% if a.status == "pending" %}
       <div class="adv-card-actions">
