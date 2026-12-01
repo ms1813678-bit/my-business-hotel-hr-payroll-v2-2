@@ -26,14 +26,14 @@ from app.leave_month_earning import digest
 from app.leave_year2_net_source import review_year2_net_source
 from app.leave_year2_proof_guard import guarded
 from app.leave_year2_recorded_source import VERSION as V1, _amount, verify_year2_recorded_source
-from app.models import LeaveAnnualSettlement, LeaveBalanceTransaction, LeaveCashOut, LeaveCarryConsumption, LeaveZeroDecision
+from app.models import LeaveAnnualSettlement, LeaveBalanceTransaction, LeaveCashOut, LeaveCarryConsumption, LeaveZeroDecision, LeaveConsumptionReversal
 
 VERSION = 'year2-recorded-v2'
 PROOF_KEYS = {'version', 'employee_id', 'leave_type_id', 'source_year', 'base', 'allocations', 'allocation_amount',
               'net_amount', 'held_annual'}
 ALLOCATION_KEYS = {'kind', 'ledger_id', 'receipt_id', 'amount', 'annual_id', 'source_digest', 'result_digest'}
 _HEX = '[0-9a-f]{64}'
-PREFIX = {'cash': 'leave_cashout:', 'zero': 'leave_zero:'}
+PREFIX = {'cash': 'leave_cashout:', 'zero': 'leave_zero:', 'zero_reversal': 'leave_zero_reversal:'}
 KNOWN_NON_ALLOCATION = ('month_earning:', 'month_correction:', 'leave_carry_expiry:')
 
 
@@ -90,7 +90,8 @@ def _check_allocations(db, allocations, *, employee_id, leave_type_id, year):
         amount = _amount(item['amount'], 'allocation amount')
         ledger = db.get(LeaveBalanceTransaction, item['ledger_id'], populate_existing=True)
         if (ledger is None or ledger.employee_id != employee_id or ledger.leave_type_id != leave_type_id
-                or ledger.earning_year != year or amount >= 0 or as_fraction(ledger_amount(ledger)) != amount
+                or ledger.earning_year != year or (amount <= 0 if item['kind'] == 'zero_reversal' else amount >= 0)
+                or as_fraction(ledger_amount(ledger)) != amount
                 or ledger.source_operation_key != PREFIX[item['kind']] + item['receipt_id']):
             raise ValueError('Year allocation ledger row changed.')
         if item['kind'] == 'cash':
@@ -103,6 +104,13 @@ def _check_allocations(db, allocations, *, employee_id, leave_type_id, year):
                     or annual.source_digest != item['source_digest'] or annual.result_digest != item['result_digest']):
                 raise ValueError('Year cash allocation receipt changed.')
             verify_annual_cash_allocation(db, annual, cash)
+        elif item['kind'] == 'zero_reversal':
+            from app.leave_grant_reversal import verify_reversal_ledger_for_year
+            reversal = db.get(LeaveConsumptionReversal, item['receipt_id'], populate_existing=True)
+            if (reversal is None or item['annual_id'] is not None or reversal.reversal_ledger_id != item['ledger_id']
+                    or reversal.source_year != year or reversal.result_digest != item['result_digest']):
+                raise ValueError('Year zero reversal allocation receipt changed.')
+            verify_reversal_ledger_for_year(db, ledger, employee_id=employee_id, leave_type_id=leave_type_id, source_year=year)
         else:
             zero = db.get(LeaveZeroDecision, item['receipt_id'], populate_existing=True)
             if (zero is None or item['annual_id'] is not None or zero.ledger_id != item['ledger_id']
@@ -210,6 +218,11 @@ def build_year2_recorded_source_v2(db, **selection):
             if annual is None:
                 raise ValueError('Cash allocation settlement missing.')
             item['source_digest'], item['result_digest'] = annual.source_digest, annual.result_digest
+        elif item['kind'] == 'zero_reversal':
+            reversal = db.get(LeaveConsumptionReversal, item['receipt_id'], populate_existing=True)
+            if reversal is None:
+                raise ValueError('Zero reversal receipt missing.')
+            item['source_digest'], item['result_digest'] = reversal.request_digest, reversal.result_digest
         else:
             zero = db.get(LeaveZeroDecision, item['receipt_id'], populate_existing=True)
             if zero is None:

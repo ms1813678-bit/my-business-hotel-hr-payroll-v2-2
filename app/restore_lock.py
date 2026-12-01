@@ -165,13 +165,13 @@ GATE_EXEMPT_EXACT = {
     ("POST", "/settings/backup/restore"),
 }
 GATE_EXEMPT_POST_PATTERNS = (
-    re.compile(r'/leave/zero-decision/[1-9][0-9]*/(?:review|confirm)'),
+    re.compile(r'/leave/zero-decision/[1-9][0-9]*/(?:review|confirm|reverse)'),
     re.compile(r'/leave/opening-rebind/[1-9][0-9]*/(?:review|confirm)'),
     re.compile(r'/leave/carry-expiry/[1-9][0-9]*/(?:review|confirm)'),
     re.compile(r'/leave/carry-consumption/[1-9][0-9]*/(?:review|confirm)'),
     re.compile(r'/leave/annual-settlement/[0-9a-f]{64}/(?:review|confirm)'),
     # Same bounded exclusive gate pattern as annual-settlement: wired leave modules.
-    re.compile(r'/leave/carry-grant/[0-9a-f]{64}/(?:review|confirm)'),
+    re.compile(r'/leave/carry-grant/[0-9a-f]{64}/(?:review|confirm|reverse)'),
     # Adjustment confirms through its own kernel transaction: table locks under a
     # 3s lock_timeout, not the bounded advisory gate.
     re.compile(r'/leave/adjustment/[1-9][0-9]*/(?:review|confirm)'),

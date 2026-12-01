@@ -17,7 +17,7 @@ from sqlalchemy import select, text
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_exact_amount import as_fraction, canonical_amount, ledger_amount, storage_amount
 from app.leave_month_earning import _locks, canonical, digest
-from app.models import AuditLog, LeaveBalanceTransaction, LeaveCarryAllocation, LeaveZeroDecision
+from app.models import AuditLog, LeaveBalanceTransaction, LeaveZeroDecision
 
 HEX64 = re.compile('[0-9a-f]{64}')
 ZERO_KINDS = {'weekly_rest', 'official_holiday'}
@@ -53,8 +53,8 @@ def _derive(db, *, source_selection, reason):
         raise ValueError('No positive leftover to zero.')
     employee_id, leave_type_id = source_selection['employee_id'], source_selection['leave_type_id']
     year = source_selection['source_year']
-    if db.scalar(select(LeaveCarryAllocation.id).where(LeaveCarryAllocation.employee_id == employee_id,
-            LeaveCarryAllocation.leave_type_id == leave_type_id, LeaveCarryAllocation.source_year == year)):
+    from app.leave_grant_active import active_carry
+    if active_carry(db, employee_id, leave_type_id, year):
         raise ValueError('Source year already carried; carry and zero are exclusive.')
     # A later debit may already have consumed part of this leftover. Which part is
     # unknown, so subtracting the whole amount could create false debt. Refuse.
@@ -131,6 +131,8 @@ def verified_zero_ledger_ids(db, employee_id):
     for row in db.scalars(select(LeaveZeroDecision).where(LeaveZeroDecision.employee_id == employee_id)).all():
         _verify(db, row)
         ids.add(row.ledger_id)
+    from app.leave_grant_reversal import verified_reversal_ledger_ids
+    ids.update(verified_reversal_ledger_ids(db, employee_id))
     return ids
 
 
@@ -156,7 +158,7 @@ def record_zero_decision(db, *, operation_id, reviewed_digest, human_confirmed, 
     _check_selection(source_selection, reason)
     identity = {k: source_selection[k] for k in IDENTITY_KEYS}
     actor = _locks(db, identity)
-    db.execute(text('LOCK TABLE leave_carry_allocations,leave_zero_decisions IN SHARE ROW EXCLUSIVE MODE'))
+    db.execute(text('LOCK TABLE leave_carry_allocations,leave_zero_decisions,leave_consumption_reversals IN SHARE ROW EXCLUSIVE MODE'))
     previous = db.get(LeaveZeroDecision, operation_id, populate_existing=True)
     if previous is not None:
         request = json.loads(previous.request_json)
@@ -174,10 +176,11 @@ def record_zero_decision(db, *, operation_id, reviewed_digest, human_confirmed, 
     payload = _derive(db, source_selection=source_selection, reason=reason)
     if digest(payload) != reviewed_digest:
         raise ValueError('Zero source changed; review again.')
-    if db.scalar(select(LeaveZeroDecision.id).where(LeaveZeroDecision.employee_id == payload['employee_id'],
-            LeaveZeroDecision.leave_type_id == payload['leave_type_id'],
-            LeaveZeroDecision.source_year == payload['source_year'])):
+    from app.leave_grant_active import active_zero, latest_receipt
+    if active_zero(db, payload['employee_id'], payload['leave_type_id'], payload['source_year']):
         raise ValueError('Source year already zeroed; separate correction required.')
+    latest = latest_receipt(db, 'zero', payload['employee_id'], payload['leave_type_id'], payload['source_year'])
+    sequence = 1 if latest is None else latest.sequence + 1
     request = dict(plan=payload, reviewed_digest=reviewed_digest, actor_id=actor.id, actor_username=actor.username,
         session_id=identity['session_id'], session_version=identity['session_version'],
         restore_epoch=identity['expected_epoch'])
@@ -190,7 +193,7 @@ def record_zero_decision(db, *, operation_id, reviewed_digest, human_confirmed, 
         db.add(ledger)
         db.flush()
         row = LeaveZeroDecision(id=operation_id, employee_id=payload['employee_id'],
-            leave_type_id=payload['leave_type_id'], source_year=payload['source_year'], ledger_id=ledger.id,
+            leave_type_id=payload['leave_type_id'], source_year=payload['source_year'], sequence=sequence, ledger_id=ledger.id,
             request_digest=digest(request), source_digest=payload['source_digest'], result_digest=digest(payload),
             request_json=canonical(request), result_json=canonical(payload))
         db.add(row)

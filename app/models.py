@@ -1614,12 +1614,13 @@ class LeaveMonthEarning(Base):
 class LeaveCarryAllocation(Base):
     """Exact source-year allocation, no new credit for an existing carry."""
     __tablename__='leave_carry_allocations'
-    __table_args__=(UniqueConstraint('employee_id','leave_type_id','source_year',name='uq_leave_carry_source_year'),
+    __table_args__=(UniqueConstraint('employee_id','leave_type_id','source_year','sequence',name='uq_leave_carry_source_year_seq'),
         CheckConstraint('source_year BETWEEN 1 AND 9998',name='ck_leave_carry_scope'))
     id: Mapped[str]=mapped_column(String(64),primary_key=True)
     employee_id: Mapped[int]=mapped_column(ForeignKey('employees.id',ondelete='RESTRICT'),nullable=False)
     leave_type_id: Mapped[int]=mapped_column(ForeignKey('leave_types.id',ondelete='RESTRICT'),nullable=False)
     source_year: Mapped[int]=mapped_column(Integer,nullable=False)
+    sequence: Mapped[int]=mapped_column(Integer,nullable=False,default=1,server_default='1')
     request_digest: Mapped[str]=mapped_column(String(64),nullable=False)
     source_digest: Mapped[str]=mapped_column(String(64),nullable=False)
     result_digest: Mapped[str]=mapped_column(String(64),nullable=False)
@@ -1755,18 +1756,41 @@ class LeaveZeroDecision(Base):
     exclusion debit in the ledger. Never a netting, FIFO or expiry decision.
     """
     __tablename__ = 'leave_zero_decisions'
-    __table_args__ = (UniqueConstraint('employee_id', 'leave_type_id', 'source_year', name='uq_leave_zero_source_year'),
+    __table_args__ = (UniqueConstraint('employee_id', 'leave_type_id', 'source_year', 'sequence', name='uq_leave_zero_source_year_seq'),
         CheckConstraint('source_year BETWEEN 1 AND 9998', name='ck_leave_zero_scope'))
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey('employees.id', ondelete='RESTRICT'), nullable=False)
     leave_type_id: Mapped[int] = mapped_column(ForeignKey('leave_types.id', ondelete='RESTRICT'), nullable=False)
     source_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default='1')
     ledger_id: Mapped[int] = mapped_column(ForeignKey('leave_balance_transactions.id', ondelete='RESTRICT'), nullable=False, unique=True)
     request_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     source_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     result_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     request_json: Mapped[str] = mapped_column(Text, nullable=False)
     result_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class LeaveConsumptionReversal(Base):
+    """Audited reversal of a posted carry or zero election (append-only; the original receipt stays)."""
+    __tablename__ = 'leave_consumption_reversals'
+    __table_args__ = (UniqueConstraint('kind', 'receipt_id', name='uq_leave_reversal_receipt'),
+        CheckConstraint("kind IN ('carry','zero')", name='ck_leave_reversal_kind'))
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    receipt_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    employee_id: Mapped[int] = mapped_column(ForeignKey('employees.id', ondelete='RESTRICT'), nullable=False)
+    leave_type_id: Mapped[int] = mapped_column(ForeignKey('leave_types.id', ondelete='RESTRICT'), nullable=False)
+    source_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_canonical: Mapped[str] = mapped_column(Text, nullable=False)
+    reversal_ledger_id: Mapped[int | None] = mapped_column(ForeignKey('leave_balance_transactions.id', ondelete='RESTRICT'), unique=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    request_json: Mapped[str] = mapped_column(Text, nullable=False)
+    request_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    result_json: Mapped[str] = mapped_column(Text, nullable=False)
+    result_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 

@@ -101,6 +101,11 @@ def review_carry_source(db, *, employee_id, leave_type_id, source_year, reviewed
             from app.leave_zero_decision import verify_zero_ledger_for_year
             verify_zero_ledger_for_year(db,row,employee_id=employee_id,leave_type_id=leave_type_id,source_year=source_year)
             proven_ids.add(row.id)
+    for row in selected:
+        if (row.source_operation_key or '').startswith('leave_zero_reversal:'):
+            from app.leave_grant_reversal import verify_reversal_ledger_for_year
+            verify_reversal_ledger_for_year(db,row,employee_id=employee_id,leave_type_id=leave_type_id,source_year=source_year)
+            proven_ids.add(row.id)
     from app.models import LeaveCarryExpiry
     from app.leave_carry_expiry import verify_expiry_receipt
     for expiry in db.scalars(select(LeaveCarryExpiry).where(LeaveCarryExpiry.employee_id==employee_id,

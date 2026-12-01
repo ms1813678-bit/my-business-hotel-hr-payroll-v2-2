@@ -200,7 +200,7 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
                     raise ValueError('Monthly ledger is not verified released source.')
             elif key is not None and key.startswith('month_correction:'):
                 if row.id not in correction_ledger_ids:raise ValueError('Month correction ledger is not verified.')
-            elif key is not None and key.startswith('leave_zero:'):
+            elif key is not None and key.startswith(('leave_zero:', 'leave_zero_reversal:')):
                 if row.id not in zero_ledger_ids:raise ValueError('Zero exclusion ledger is not verified.')
             elif key is not None and key.startswith('leave_cashout:'):
                 if row.id not in cash_ledger_ids:

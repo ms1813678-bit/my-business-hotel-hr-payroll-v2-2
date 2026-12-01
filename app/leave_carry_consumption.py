@@ -236,7 +236,10 @@ def refuse_unresolved_expired_carry_cash(db, *, employee_id,leave_type_id,evalua
     evaluated_on=max(evaluated_on,datetime.now(CAIRO_TZ).date())
     grants=[]
     for kind,model in [('carry',LeaveCarryAllocation),('annual',LeaveAnnualSettlement)]:
+        from app.leave_grant_active import reversed_receipt_ids
+        gone=reversed_receipt_ids(db,'carry',employee_id) if kind=='carry' else set()
         for row in db.scalars(select(model).where(model.employee_id==employee_id,model.leave_type_id==leave_type_id)).all():
+            if row.id in gone:continue
             saved=json.loads(row.result_json)
             plan=saved['plan'] if kind=='annual' else saved
             amount=Fraction(plan['annual']['carried_days'] if kind=='annual' else plan['carried_amount'])

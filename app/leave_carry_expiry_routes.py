@@ -38,6 +38,10 @@ def carry_expiry_router(templates):
         for kind,model in [('carry',LeaveCarryAllocation),('annual',LeaveAnnualSettlement)]:
             rows=db.scalars(select(model).where(model.employee_id==employee_id).order_by(model.source_year.desc(),model.id).limit(501)).all()
             if len(rows)>500: raise ValueError('Grant review scope exceeded.')
+            if kind=='carry':
+                from app.leave_grant_active import reversed_receipt_ids
+                gone=reversed_receipt_ids(db,'carry',employee_id)
+                rows=[row for row in rows if row.id not in gone]
             for row in rows:
                 saved=json.loads(row.result_json)
                 source=saved['plan'] if kind=='annual' else saved
