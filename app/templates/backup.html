@@ -62,10 +62,10 @@
       </label>
       {% endif %}
       <label>كلمة السر الجديدة
-        <span class="field-hint">{{ field_hint('backup','new_passphrase') }}</span><input type="password" name="new_passphrase" required minlength="8" autocomplete="new-password">
+        <span class="field-hint">{{ field_hint('backup','new_passphrase') }}</span><input type="password" name="new_passphrase" required minlength="{{ min_passphrase_length }}" autocomplete="new-password">
       </label>
       <label>تأكيد كلمة السر الجديدة
-        <input type="password" name="confirm_passphrase" required minlength="8" autocomplete="new-password">
+        <input type="password" name="confirm_passphrase" required minlength="{{ min_passphrase_length }}" autocomplete="new-password">
       </label>
       <button type="submit">حفظ كلمة سر التشفير</button>
     </form>
