@@ -1,12 +1,14 @@
 name: Windows launcher probe (synthetic, no real data)
 on:
+  workflow_dispatch:
   push:
-    branches: [ui-overhaul]
+    branches: [ui-overhaul, launcher-probe]
     paths:
       - '.github/workflows/windows-launcher-probe.yml'
       - 'verification/launcher_windows/**'
       - 'app/launcher.py'
       - 'scripts/windows/stop.ps1'
+      - 'scripts/windows/start.ps1'
 permissions:
   contents: read
 jobs:
@@ -42,3 +44,19 @@ jobs:
           if($env:OS -ne 'Windows_NT'){throw 'not a Windows runner'}
           python verification/launcher_windows/probe.py
           if($LASTEXITCODE -ne 0){throw 'launcher probe reported failures'}
+      - name: start.ps1 refuses a busy port (nothing started)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .venv\Scripts | Out-Null
+          Set-Content .venv\Scripts\python.exe "x"
+          Set-Content .env "X=1"
+          $l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Parse("127.0.0.1"), 8123)
+          $l.Start()
+          try {
+            $out = & pwsh -NoProfile -File scripts\windows\start.ps1 -Port 8123 2>&1 | Out-String
+            $code = $LASTEXITCODE
+          } finally { $l.Stop() }
+          Write-Host "exit=$code"; Write-Host $out
+          if ($code -eq 0) { throw 'start.ps1 did not fail on a busy port' }
+          if ($out -notmatch 'already in use') { throw 'start.ps1 missing busy-port message' }
+          if ($out -match 'Starting locally') { throw 'start.ps1 started despite busy port' }
