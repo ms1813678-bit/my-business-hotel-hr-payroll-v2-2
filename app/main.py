@@ -1529,6 +1529,7 @@ def attendance_import_upload(
             "csv_delimiter_not_detected": "تعذر تحديد الفاصل بين أعمدة CSV.",
             "invalid_csv_file": "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.",
             "attendance_headers_not_found": "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.",
+            "attendance_date_month_first": "يوجد تاريخ مكتوب بصيغة شهر/يوم (مثل 04/13/2026). التواريخ في الملف يجب أن تكون يوم/شهر/سنة. صحّح الملف وارفعه من جديد، ولم يُحفظ شيء.",
             "attendance_import_has_no_valid_dated_events": "لا يحتوي الملف على أحداث حضور بتاريخ صالح.",
         }
         context["error"] = messages.get(str(exc), str(exc))

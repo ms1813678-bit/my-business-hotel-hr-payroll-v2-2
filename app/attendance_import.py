@@ -43,11 +43,18 @@ def _date_value(value, datemode=0):
             return None
     if isinstance(value, str):
         raw = value.strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
-        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y"):
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
             try:
                 return datetime.strptime(raw, fmt).date()
             except ValueError:
                 continue
+        # Slash dates are always day-first. A text date valid only as month-first
+        # rejects the whole file; it is never silently read as mm/dd.
+        try:
+            datetime.strptime(raw, "%m/%d/%Y")
+        except ValueError:
+            return None
+        raise ValueError("attendance_date_month_first")
     return None
 
 
