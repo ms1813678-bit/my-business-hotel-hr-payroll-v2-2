@@ -15,9 +15,11 @@ import re
 from pathlib import Path
 from typing import Mapping
 
-# Single place that names the default. Licence note: qwen2.5:3b is under the Qwen Research
-# licence (non-commercial grant); an Apache-2.0 tag must be verified before this changes.
-DEFAULT_MODEL = "qwen2.5:3b"
+# Single place that names the default. Qwen3-4B-Instruct-2507 is Apache-2.0 (Hugging Face
+# model card, license: apache-2.0), so a hotel may use it commercially. The earlier default
+# qwen2.5:3b is under the Qwen Research licence (non-commercial) and must not be the default.
+# Neither has been measured on the hotel laptop yet: see docs/AI_LAPTOP_TRIAL_CHECKLIST.md.
+DEFAULT_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 MODEL_NAMES = ("LOCAL_AI_MODEL", "OLLAMA_MODEL")
 BASE_URL_NAMES = ("LOCAL_AI_BASE_URL",)

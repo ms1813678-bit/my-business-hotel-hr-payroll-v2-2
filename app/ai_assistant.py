@@ -145,9 +145,9 @@ TIMEOUT_SECONDS = 1.5
 # the readiness probe gets a little longer than a plain loopback round trip.
 STATUS_TIMEOUT_SECONDS = 3.0
 # A small model on a laptop CPU needs a while to load and to answer.
-GENERATION_TIMEOUT_SECONDS = 90.0
+GENERATION_TIMEOUT_SECONDS = 60.0
 # Keep the model in memory between questions so only the first one pays the load time.
-KEEP_ALIVE = "30m"
+KEEP_ALIVE = "3m"
 
 
 def chat_options(kind: str) -> dict[str, Any]:

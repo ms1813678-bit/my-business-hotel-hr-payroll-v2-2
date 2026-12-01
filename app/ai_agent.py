@@ -326,9 +326,9 @@ def _json_plan(question: str, context: dict[str, Any], language: str = "ar") -> 
     return plan
 
 
-PLAN_EMPLOYEE_CAP = 20      # employees sent when the question names nobody
-PLAN_MATCH_CAP = 20         # employees sent when the question names some
-PLAN_RECORD_CAP = 15        # newest rows kept per record list (advances, leave, staff actions, attendance)
+PLAN_EMPLOYEE_CAP = 12      # employees sent when the question names nobody
+PLAN_MATCH_CAP = 12         # employees sent when the question names some
+PLAN_RECORD_CAP = 6         # newest rows kept per record list (advances, leave, staff actions, attendance)
 PLAN_PERIOD_CAP = 6         # newest attendance months / payroll runs kept
 
 

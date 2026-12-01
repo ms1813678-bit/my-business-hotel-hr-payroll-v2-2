@@ -40,9 +40,9 @@ def test_arabic_name_word_matches():
 def test_no_match_sends_capped_list_and_keeps_all_records():
     c = _ctx()
     out = ag.narrow_plan_context(c, "أضف موظف جديد")
-    assert len(out["employees"]) == 20
+    assert len(out["employees"]) == ag.PLAN_EMPLOYEE_CAP == 12
     assert out["employees_truncated"] is True
-    assert len(out["advances"]) == 15 and out["advances"][0]["id"] == 1  # newest-first lists are cut to PLAN_RECORD_CAP
+    assert len(out["advances"]) == ag.PLAN_RECORD_CAP == 6 and out["advances"][0]["id"] == 1  # newest-first lists are cut to PLAN_RECORD_CAP
 
 
 def test_match_cap():
@@ -50,7 +50,7 @@ def test_match_cap():
     for e in c["employees"]:
         e["name"] += " Shared"
     out = ag.narrow_plan_context(c, "Shared")
-    assert len(out["employees"]) == 20
+    assert len(out["employees"]) == ag.PLAN_MATCH_CAP
 
 
 def test_small_staff_not_truncated_and_odd_input_safe():
@@ -70,7 +70,7 @@ def test_short_name_words_do_not_match():
     c = _ctx(40)
     c["employees"][3]["name"] = "Al Bo"
     out = ag.narrow_plan_context(c, "al bo is a short thing")
-    assert len(out["employees"]) == 20  # no real match: capped list, not employee 4 alone
+    assert len(out["employees"]) == ag.PLAN_EMPLOYEE_CAP  # no real match: capped list, not employee 4 alone
 
 
 def test_build_plan_sends_the_narrowed_context_to_the_model(monkeypatch):
