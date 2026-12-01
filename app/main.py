@@ -140,6 +140,7 @@ from app.report_builder import (
     selection_from_params,
 )
 from app.backup_crypto import (
+    MIN_PASSPHRASE_LENGTH,
     PassphraseRequiredError,
     WrongPassphraseError,
     WrongPassphraseOrArchiveError,
@@ -5022,6 +5023,7 @@ def backup_settings_page(
                 "backup_root": str(root) if root else "",
                 "runs": runs,
                 "encryption_enabled": backup_has_passphrase(db),
+                "min_passphrase_length": MIN_PASSPHRASE_LENGTH,
                 "restore_failure_note": failure_note,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
