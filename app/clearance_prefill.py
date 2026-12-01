@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from calendar import monthrange
 from dataclasses import dataclass
+from fractions import Fraction
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -193,6 +194,9 @@ def check_leave_fresh(db, employee_id, identity) -> bool:
         info = through_date_information(db, selection_id=payload['selection_id'], employee=employee, end=end,
                                         identity=identity)
         digest = info['evidence'].evidence_sha256
+        # Cash-out days recorded after the decision can push the cap below the decided days: stale, re-decide.
+        if Fraction(payload['days']) > info['cap']:
+            return False
     except (ValueError, KeyError, TypeError):
         return False
     return leave_line_fresh(clearance_leave_line(payload), payload, digest)

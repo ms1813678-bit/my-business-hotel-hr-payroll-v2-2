@@ -119,28 +119,36 @@ def through_date_information(db, *, selection_id, employee, end, identity):
         department_id=employee.department_id, end_work_date=end,
         current_insurance_years=insurance, age_evaluation_dates=age_dates,
         release_evaluated_on=release_on, **identity)
+    cashed, unverified = cashout_status(db, employee.id)
     return info_from_evidence(evidence, ledger_entries_after(db, employee.id, end), release_on,
-        cashout_days=verified_cashout_days(db, employee.id))
+        cashout_days=cashed, cashout_unverified=unverified)
 
 
 def verified_cashout_days(db, employee_id):
+    return cashout_status(db, employee_id)[0]
+
+
+def cashout_status(db, employee_id):
+    """(verified days, number of receipts that failed verification and were NOT counted)."""
     """Annual days already cashed out: sum of the days of this employee's annual cash-out receipts whose
     ledger debit (key leave_cashout:) verifies. A receipt that fails verification is not counted."""
     annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
     if annual is None:
-        return Fraction(0)
+        return Fraction(0), 0
     total = Fraction(0)
+    failed = 0
     for row in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
             LeaveCashOut.leave_type_id == annual.id)).all():
         try:
             _verify_cash_receipt(db, row)
         except ValueError:
+            failed += 1
             continue
         total += Fraction(row.days_canonical)
-    return total
+    return total, failed
 
 
-def info_from_evidence(evidence, later_entries, release_on, cashout_days=Fraction(0)):
+def info_from_evidence(evidence, later_entries, release_on, cashout_days=Fraction(0), cashout_unverified=0):
     """Pure: turns one evidence read into the cap and the information rows."""
     row = next((r for r in evidence.reconciliation.rows if r.code == 'A'), None)
     if row is None:
@@ -159,7 +167,7 @@ def info_from_evidence(evidence, later_entries, release_on, cashout_days=Fractio
     return dict(short=short, entitlement_cancelled=cancelled, deduction_days=deduction_days,
         deduction_days_text='—' if deduction_days is None else display_days(deduction_days),
         evidence=evidence, through=through, earned=earned, ledger=ledger,
-        cap=cap, cashout_days=cashout, blockers=blockers, later_entries=later_entries, release_on=release_on.isoformat(),
+        cap=cap, cashout_days=cashout, cashout_unverified=cashout_unverified, blockers=blockers, later_entries=later_entries, release_on=release_on.isoformat(),
         texts=dict(through=display_days(through), earned=display_days(earned),
             ledger='—' if ledger is None else display_days(ledger),
             cap=display_days(cap), cashout=display_days(cashout)))

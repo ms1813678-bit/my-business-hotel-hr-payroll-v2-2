@@ -20,6 +20,9 @@ TRIPLES = (
     ("تنبيه: شهر نهاية الخدمة موجود في مسير رواتب معتمد أو مغلق، فراتب هذا الشهر مسوّى هناك. تأكد من عدم احتسابه مرتين. هذا تنبيه فقط ولم يتغير أي رقم.",
      "Notice: the end-of-service month is already in an approved or closed payroll run, so the salary for that month is settled there. Check that it is not counted twice. This is a notice only; no number changed.",
      "提示：服务结束当月已在已批准或已关闭的工资单中，该月工资已在其中结算。请确认没有重复计算。此为提示，数字未作任何更改。"),
+    ("يوجد إيصال صرف نقدي للإجازة لم يتم التحقق منه ولم يُحتسب في الخصم. راجعه قبل اتخاذ القرار.",
+     "A leave cash-out receipt could not be verified and was not counted in the deduction. Review it before deciding.",
+     "有一张假期折现收据未通过核验，未计入扣减。请在决定前先核查。"),
     ("أيام سبق صرفها نقدا (تُخصم تلقائيا من الحد)", "Days already cashed out (deducted automatically from the maximum)", "已折现支付的天数（自动从上限中扣除）"),
     ("القيمة المدخلة أطول من الحد المسموح.", "The value entered is longer than allowed.", "所填内容超出允许长度。"),
 )
