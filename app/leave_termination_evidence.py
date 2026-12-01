@@ -105,7 +105,7 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
         raise ValueError('Termination requires matching final recorded service end and no later/open period.')
     result=reconcile_selected_opening(db,selection_ids=(selection_id,),department_id=department_id,
         month_start=end_work_date.replace(day=1),current_insurance_years=current_insurance_years,
-        age_evaluation_dates=age_evaluation_dates,release_evaluated_on=release_evaluated_on,**identity)
+        age_evaluation_dates=age_evaluation_dates,release_evaluated_on=release_evaluated_on,evidence_end=end_work_date,**identity)
     if dates_complete:
         service=employed_dates(hire,end_work_date,[(p.start_date,p.end_date) for p in periods])
         entries=db.execute(select(LeaveRegisterEntry.work_date,LeaveRegisterEntry.code).where(
