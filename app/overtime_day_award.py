@@ -194,6 +194,8 @@ def stage_monthly_totals(db,item_id,*,rounding_contract):
     run=db.get(PayrollRun,item.payroll_run_id,populate_existing=True) if item else None
     if run is None or run.status not in {'draft','reopened'}:raise ValueError('Editable payroll required.')
     if db.scalar(select(PayrollPayment.id).where(PayrollPayment.payroll_item_id==item_id).limit(1)) is not None:raise ValueError('Paid payroll snapshot immutable.')
+    for award in current_awards(db,item_id):
+        if db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year==award.work_date.year,LeaveMonthClose.month==award.work_date.month)) is not None:raise ValueError('Closed leave month refuses daily award.')
     hours,amount,digest=verified_day_totals(db,item_id)
     # Numeric legacy summary is widened by migration, never round manual hours.
     if hours>Decimal('999999.999999'):raise ValueError('Monthly hours exceed exact storage capacity.')

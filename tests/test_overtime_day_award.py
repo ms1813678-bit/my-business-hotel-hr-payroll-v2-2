@@ -278,3 +278,13 @@ def test_daily_review_replacement_monthly_approve_close_pay(history_context):
     close_payroll_run(db,run,'synthetic');db.flush();assert run.status=='closed'
     payment=add_payroll_payment(db,item,amount=Decimal(1),paid_date=date(2026,3,5),method='cash',reference='synthetic lifecycle',actor='synthetic');db.flush()
     assert payment.payroll_item_id==item.id and item.overtime_amount==Decimal('33.33')
+
+
+def test_monthly_staging_refuses_after_leave_month_closed(history_context):
+    from app.models import BackupRun
+    from app.overtime_day_award import stage_monthly_totals
+    db,auth,item,run,a=make(history_context);row=prepare_day_award(db,**args(auth,item));confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
+    backup=BackupRun(backup_type='manual',status='success',size_bytes=0,initiated_by='synthetic');db.add(backup);db.flush()
+    db.add(LeaveMonthClose(year=2026,month=2,backup_run_id=backup.id,closed_by='synthetic',closed_at=utcnow(),policy_snapshot_json='{}'));db.flush()
+    with pytest.raises(ValueError,match='Closed leave month'):stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up')
+    assert not item.overtime_approved and item.overtime_daily_digest is None
