@@ -66,14 +66,19 @@
       {% if bulk_stale %}
       <p class="error">تغيّرت السجلات الجاهزة أو أوقاتها المقترحة بعد عرض هذه الصفحة، فلم يُعتمد أي سجل. راجع القائمة والأوقات من جديد ثم أعد المحاولة.</p>
       {% endif %}
+      {% if request.state.admin_role != 'finance' and bulk_month_required %}
+      <p class="muted small"><span>اختر الشهر قبل الاعتماد الجماعي: يوجد أكثر من شهر قيد المراجعة، والاعتماد الجماعي يخص شهرًا واحدًا.</span></p>
+      <ul>{% for m in bulk_months %}<li><a href="/attendance/review?month_id={{ m.id }}">{{ m.period_start|fmt_d }} — {{ m.period_end|fmt_d }}</a></li>{% endfor %}</ul>
+      {% endif %}
       {% if request.state.admin_role != 'finance' and matching_count %}
       <form method="post" action="/attendance/approve-all-matching" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="month_id" value="{{ bulk_month_id }}">
         <input type="hidden" name="scope_token" value="{{ bulk_scope_token }}">
         <input name="reason" required minlength="3" maxlength="500" placeholder="سبب اعتماد كل المطابق">
         <button type="submit" class="btn-primary"><span>اعتماد كل المطابق</span> ({{ matching_count }})</button>
       </form>
-      <p class="muted small">يعتمد الزر كل السجلات «الجاهزة للاعتماد» ذات الأوقات المكتملة في النظام كله — وليس المعروضة في هذه الصفحة فقط — بالأوقات المقترحة المذكورة في القائمة التالية، ولا يغيّر السجلات التي تحتاج مراجعة. إن تغيّر أي سجل قبل الضغط يُرفض الاعتماد كاملًا وتُطلب مراجعة جديدة. كل يوم يُسجَّل في سجل المراجعة باسمك وبالسبب نفسه.</p>
+      <p class="muted small">يعتمد الزر كل السجلات «الجاهزة للاعتماد» ذات الأوقات المكتملة في الشهر المحدد فقط — وليس المعروضة في هذه الصفحة فقط — بالأوقات المقترحة المذكورة في القائمة التالية، ولا يغيّر السجلات التي تحتاج مراجعة. إن تغيّر أي سجل قبل الضغط يُرفض الاعتماد كاملًا وتُطلب مراجعة جديدة. كل يوم يُسجَّل في سجل المراجعة باسمك وبالسبب نفسه.</p>
       <details class="bulk-scope">
         <summary><span>السجلات التي سيعتمدها الزر</span> ({{ matching_count }}) — <span>راجعها قبل الاعتماد</span></summary>
         <div class="table-scroll">

@@ -823,17 +823,56 @@ def _bulk_scope_lines(pairs):
     )
 
 
-def bulk_approval_scope(db):
+def bulk_month_choices(db):
+    """Months under review: the only months a bulk approval can target."""
+    return db.scalars(select(AttendanceMonth).where(AttendanceMonth.status == "under_review")
+        .order_by(AttendanceMonth.period_start, AttendanceMonth.id)).all()
+
+
+def resolve_bulk_month(db, month_id=None):
+    """The month one bulk approval is scoped to, or None when no month is under review (nothing to
+    confuse, the legacy unscoped set). With two or more months under review the month must be chosen:
+    one click must never approve two months. A chosen month must itself be under review."""
+    months = bulk_month_choices(db)
+    if month_id is not None:
+        month = next((m for m in months if m.id == month_id), None)
+        if month is None:
+            raise ValueError("attendance_bulk_month_not_under_review")
+        return month
+    if len(months) > 1:
+        raise ValueError("attendance_bulk_month_required")
+    return months[0] if months else None
+
+
+def _month_conditions(month):
+    """Records of one month: inside its period and from its two import batches (same link the month page uses)."""
+    if month is None:
+        return []
+    return [
+        AttendanceDailyRecord.work_date >= month.period_start,
+        AttendanceDailyRecord.work_date <= month.period_end,
+        AttendanceDailyRecord.program_import_batch_id == month.program_import_batch_id,
+        AttendanceDailyRecord.fingerprint_import_batch_id == month.fingerprint_import_batch_id,
+    ]
+
+
+def _scope_digest(month, pairs):
+    prefix = f"month={month.id if month is not None else 'none'}\n"
+    return hashlib.sha256((prefix + _bulk_scope_lines(pairs)).encode("utf-8")).hexdigest()
+
+
+def bulk_approval_scope(db, month_id=None):
     """Item 52: the exact set the bulk 'approve all matching' action commits:
-    every ready_for_review record with a complete suggested pair, in display
+    every ready_for_review record of the chosen month with a complete suggested pair, in display
     order, with the pair the reviewer sees. Returns (pairs, token) where
     pairs is a list of (record, suggested_in, suggested_out) and token is a
     digest of the set; the review page renders the full list next to the
     bulk button and the POST re-derives it inside the locked approval
     transaction, refusing the action when it no longer matches."""
+    month = resolve_bulk_month(db, month_id)
     records = db.scalars(
         select(AttendanceDailyRecord)
-        .where(AttendanceDailyRecord.status == "ready_for_review")
+        .where(AttendanceDailyRecord.status == "ready_for_review", *_month_conditions(month))
         .order_by(AttendanceDailyRecord.work_date, AttendanceDailyRecord.id)
     ).all()
     pairs = []
@@ -842,11 +881,11 @@ def bulk_approval_scope(db):
         if clock_in is None or clock_out is None or clock_out <= clock_in:
             continue
         pairs.append((record, clock_in, clock_out))
-    token = hashlib.sha256(_bulk_scope_lines(pairs).encode("utf-8")).hexdigest()
-    return pairs, token
+    return pairs, _scope_digest(month, pairs)
 
 
-def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token: str | None = None):
+def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token: str | None = None,
+                                    month_id: int | None = None):
     """Item 52: approve every pending record whose reconciliation found no
     issues (status ready_for_review) with its displayed suggested times.
     Records with issues (needs_review) or without a complete suggested pair
@@ -859,9 +898,10 @@ def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token:
         raise ValueError("attendance_approving_admin_required")
     if not reason or not reason.strip():
         raise ValueError("attendance_approval_reason_required")
+    month = resolve_bulk_month(db, month_id)
     records = db.scalars(
         select(AttendanceDailyRecord)
-        .where(AttendanceDailyRecord.status == "ready_for_review")
+        .where(AttendanceDailyRecord.status == "ready_for_review", *_month_conditions(month))
         .order_by(AttendanceDailyRecord.work_date, AttendanceDailyRecord.id)
         .with_for_update()
     ).all()
@@ -874,7 +914,7 @@ def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token:
             continue
         pairs.append((record, clock_in, clock_out))
     if scope_token is not None:
-        digest = hashlib.sha256(_bulk_scope_lines(pairs).encode("utf-8")).hexdigest()
+        digest = _scope_digest(month, pairs)
         if not hmac.compare_digest(scope_token.strip(), digest):
             raise BulkScopeMismatch("attendance_bulk_scope_changed")
     approved = 0
@@ -889,7 +929,7 @@ def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token:
         action="attendance_matching_bulk_approved",
         entity_type="attendance_daily_record",
         entity_id="bulk",
-        old_value="status=ready_for_review",
+        old_value=f"status=ready_for_review; month_id={month.id if month is not None else 'none'}",
         new_value=f"approved={approved}; skipped={len(skipped)}",
         reason=reason.strip(),
     ))
