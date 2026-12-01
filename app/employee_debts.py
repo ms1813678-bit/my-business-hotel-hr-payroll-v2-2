@@ -1,7 +1,7 @@
 """Leaver debt (item 4). A leaver's unpaid advance parts are all deducted in his last payroll item; what the dues could not cover
 (the item's carried_out_amount) becomes a debt when that run closes. The settlement stays open while any debt is open.
 WRITER DEFAULTS: cash or bank transfer, recorded by the HR manager or finance; no write-off; no cap on the final deduction."""
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -12,7 +12,7 @@ from app.payment_methods import PAYMENT_METHODS as METHODS
 
 
 def _money(v) -> Decimal:
-    return Decimal(str(v)).quantize(Decimal("0.01"))
+    return Decimal(str(v)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)  # same rule as payroll_math
 
 
 def create_debts_for_closed_run(db: Session, run, items, leaver_ids: set[int], actor: str) -> int:
