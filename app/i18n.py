@@ -2481,7 +2481,7 @@ class _Translator(HTMLParser):
             if translated == value:
                 continue
             pattern = rf'(\b{re.escape(name)}\s*=\s*)(["\']){re.escape(value)}\2'
-            raw = re.sub(pattern, lambda m: m.group(1) + m.group(2) + escape(translated, quote=False) + m.group(2), raw, count=1, flags=re.I)
+            raw = re.sub(pattern, lambda m: m.group(1) + m.group(2) + escape(translated, quote=True) + m.group(2), raw, count=1, flags=re.I)
         self.parts.append(raw)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
