@@ -101,6 +101,7 @@ RAW_MAX_COLUMNS = 128
 RAW_MAX_CELLS = 300000
 RAW_MAX_EVENTS = 200000
 RAW_MAX_ISSUES = 20000
+ATTENDANCE_CSV_MAX_BYTES = 5 * 1024 * 1024
 
 
 class _BoundedEvidenceList(list):
@@ -118,8 +119,22 @@ class _BoundedEvidenceList(list):
             self.append(value)
 
 
+def _effective_width(row):
+    """Row width without trailing empty cells (a styled but empty far cell must not count)."""
+    width = len(row)
+    while width and (row[width - 1] is None or (isinstance(row[width - 1], str) and not row[width - 1].strip())):
+        width -= 1
+    return width
+
+
+def _blank_row(row):
+    return not any(cell not in (None, "") and str(cell).strip() for cell in row)
+
+
 def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
     suffix = Path(filename or "").suffix.casefold()
+    # The evidence path keeps its own code; the ordinary path reports one localized "file too large" code.
+    limit_code = 'fingerprint_evidence_scan_limit' if bounded else 'attendance_file_limits'
     if suffix == ".xlsx":
         from openpyxl import load_workbook
         raw_max_column = 1
@@ -164,22 +179,31 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
         try:
             result = []
             cells = 0
-            if bounded and len(workbook.worksheets) > 32:
-                raise ValueError('fingerprint_evidence_scan_limit')
+            counted = 0
+            if len(workbook.worksheets) > 32:
+                raise ValueError(limit_code)
             for sheet in workbook.worksheets:
                 if bounded:
                     sheet.reset_dimensions()
                 rows = []
+                counted = 0
                 for row in sheet.iter_rows(values_only=True, **({'max_col':raw_max_column} if bounded else {})):
-                    cells += len(row)
-                    if bounded and (len(rows) >= RAW_MAX_ROWS or len(row) > RAW_MAX_COLUMNS or cells > RAW_MAX_CELLS):
-                        raise ValueError('fingerprint_evidence_scan_limit')
+                    width = len(row) if bounded else _effective_width(row)
+                    if not bounded and width == 0:
+                        rows.append(row)  # formatting-only rows do not count toward the caps
+                        continue
+                    cells += width
+                    if counted >= RAW_MAX_ROWS or width > RAW_MAX_COLUMNS or cells > RAW_MAX_CELLS:
+                        raise ValueError(limit_code)
+                    counted += 1
                     rows.append(row)
                 result.append((sheet.title, rows, 0))
             return result
         finally:
             workbook.close()
     if suffix == ".csv":
+        if len(file_bytes) > ATTENDANCE_CSV_MAX_BYTES:
+            raise ValueError('attendance_file_limits')
         decoded = None
         for encoding in ("utf-8-sig", "utf-8", "cp1256"):
             try:
@@ -203,9 +227,10 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
             rows = []
             cells = 0
             for row in csv.reader(decoded.splitlines(), dialect, strict=True):
-                cells += len(row)
-                if bounded and (len(rows) >= RAW_MAX_ROWS or len(row) > RAW_MAX_COLUMNS or cells > RAW_MAX_CELLS):
-                    raise ValueError('fingerprint_evidence_scan_limit')
+                width = len(row) if bounded else _effective_width(row)
+                cells += width
+                if len(rows) >= RAW_MAX_ROWS or width > RAW_MAX_COLUMNS or cells > RAW_MAX_CELLS:
+                    raise ValueError(limit_code)
                 rows.append(tuple(row))
         except (csv.Error, UnicodeError) as exc:
             raise ValueError("invalid_csv_file") from exc
@@ -223,11 +248,26 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
                     sheet.nrows > RAW_MAX_ROWS or sheet.ncols > RAW_MAX_COLUMNS
                     for sheet in workbook.sheets()) or sum(
                     sheet.nrows * sheet.ncols for sheet in workbook.sheets()) > RAW_MAX_CELLS):
-                raise ValueError('fingerprint_evidence_scan_limit')
-            return [
-                (sheet.name, [sheet.row_values(i) for i in range(sheet.nrows)], workbook.datemode)
-                for sheet in workbook.sheets()
-            ]
+                raise ValueError(limit_code)
+            if workbook.nsheets > 32:
+                raise ValueError(limit_code)
+            result = []
+            cells = 0
+            for sheet in workbook.sheets():
+                counted = 0
+                rows = [sheet.row_values(i) for i in range(sheet.nrows)]
+                if not bounded:
+                    # Ordinary path: trailing empty cells and blank rows do not count toward the caps.
+                    for row in rows:
+                        width = _effective_width(row)
+                        if width == 0:
+                            continue
+                        cells += width
+                        counted += 1
+                        if counted > RAW_MAX_ROWS or width > RAW_MAX_COLUMNS or cells > RAW_MAX_CELLS:
+                            raise ValueError(limit_code)
+                result.append((sheet.name, rows, workbook.datemode))
+            return result
         finally:
             workbook.release_resources()
     raise ValueError("unsupported_attendance_file_extension")
