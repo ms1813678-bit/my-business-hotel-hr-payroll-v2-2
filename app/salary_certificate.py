@@ -33,7 +33,7 @@ def certificate_source(db, employee_id):
     values = dict(employee_name=employee.full_name, national_id=employee.national_id or '',
                   start_date=start.isoformat(), date=datetime.now(CAIRO_TZ).date().isoformat(),
                   salary=str(salary), salary_words_ar=ar, salary_words_zh=zh,
-                  latin_name=(employee.full_name_latin or '').strip(), bank_ar='', bank_zh='')
+                  latin_name='', bank_ar='', bank_zh='')
     source = dict(employee_id=employee.id, item_id=item.id, run_id=run.id,
                   month=run.period_start.isoformat(), basic=str(item.salary_basis),
                   allowances=str(total(item)), total=str(salary), employee_name=employee.full_name,

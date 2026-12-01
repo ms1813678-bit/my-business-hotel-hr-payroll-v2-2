@@ -1,5 +1,7 @@
-"""P2: the add/edit forms carry the suggestion hooks and a note in the page's own language.
-Real PostgreSQL routes, synthetic data. Mandatory three-language fields stay required."""
+"""The add/edit forms take one language per name; only the optional Latin name keeps a silent preview.
+
+Real PostgreSQL routes, synthetic data. Nothing on a form is required in two languages.
+"""
 import re
 
 import pytest
@@ -15,23 +17,19 @@ def _page(pgapp, path, lang):
 
 
 @pytest.mark.parametrize("lang", ["ar", "en", "zh"])
-def test_employee_page_forms_have_hooks_and_a_note_in_the_page_language(pgapp, lang):
+def test_employee_page_previews_only_the_latin_name(pgapp, lang):
     _login(pgapp)
     html = _page(pgapp, "/employees", lang).text
-    forms = re.findall(r"<form[^>]*>.*?</form>", html, flags=re.S)
-    hooked = [f for f in forms if "data-tr-kind" in f]
-    assert hooked, "no form carries the suggestion hooks"
-    for f in hooked:
-        assert f'data-label="{NOTE[lang]}"' in f, (lang, f[:120])
-        assert "csrf_token" in f
-        langs = re.findall(r'data-tr-lang="(\w+)"', f)
-        assert set(langs) <= {"ar", "en", "zh"}
-    kinds = set(re.findall(r'data-tr-kind="(\w+)"', html))
-    assert {"department", "branch", "title", "person_name"} <= kinds
+    assert set(re.findall(r'data-tr-kind="(\w+)"', html)) == {"person_name"}
     assert "/static/translate-suggest.js" in html
+    for form in re.findall(r"<form[^>]*>.*?</form>", html, flags=re.S):
+        if "data-tr-kind" in form:
+            assert f'data-label="{NOTE[lang]}"' in form
+            assert "csrf_token" in form
+    assert f'data-label="{NOTE[lang]}"' in html
 
 
-def test_en_zh_fields_are_not_browser_required_because_the_server_translates_on_save(pgapp):
+def test_english_and_chinese_name_fields_are_never_required(pgapp):
     _login(pgapp)
     html = _page(pgapp, "/employees", "ar").text
     for name in ("name_en", "name_zh", "position_en", "position_zh", "full_name_latin"):
@@ -39,10 +37,22 @@ def test_en_zh_fields_are_not_browser_required_because_the_server_translates_on_
             assert not re.search(r"\brequired\b", tag), tag
 
 
-def test_leave_types_form_has_hooks(pgapp):
+def test_department_and_title_are_typed_in_english_only(pgapp):
+    _login(pgapp)
+    html = _page(pgapp, "/employees", "ar").text
+    assert 'name="position_zh"' not in html and 'name="position_en"' not in html
+    dept_form = re.search(r'<form method="post" action="/departments".*?</form>', html, flags=re.S).group(0)
+    assert 'name="name_en"' not in dept_form and 'name="name_zh"' not in dept_form
+
+
+def test_leave_type_form_asks_for_the_arabic_name_only(pgapp):
     _login(pgapp)
     html = _page(pgapp, "/leave", "ar").text
-    assert html.count('data-tr-kind="leave_type"') == 3 and f'data-label="{NOTE["ar"]}"' in html
+    assert 'data-tr-kind="leave_type"' not in html
+    form = re.search(r'<form method="post" action="/leave/types".*?</form>', html, flags=re.S).group(0)
+    assert 'name="name_ar"' in form and "required" in form
+    assert not re.search(r'<input name="name_en"[^>]*required', form)
+    assert not re.search(r'<input name="name_zh"[^>]*required', form)
 
 
 def test_script_only_fills_empty_or_untouched_suggestions_and_never_saves():

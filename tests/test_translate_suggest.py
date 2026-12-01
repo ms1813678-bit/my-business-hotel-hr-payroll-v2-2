@@ -25,7 +25,7 @@ def test_model_answers_are_checked_per_language():
     def ask(_s, _u):
         return {"en": "Laundry", "zh": "laundry"}  # zh answer is Latin: must be dropped
     ts._cache.clear()
-    r = ts.suggest("المغسلة", "ar", "department", ask=ask)
+    r = ts.suggest("المغسلة", "ar", "department", ask=ask, use_model=True)
     assert r == {"source": "model", "suggestions": {"en": "Laundry"}}
 
 
@@ -33,11 +33,16 @@ def test_model_failure_or_garbage_leaves_fields_empty():
     def boom(_s, _u):
         raise RuntimeError("model asleep")
     ts._cache.clear()
-    assert ts.suggest("المغسلة", "ar", "department", ask=boom) == {"source": "none", "suggestions": {}}
+    assert ts.suggest("المغسلة", "ar", "department", ask=boom, use_model=True) == {"source": "none", "suggestions": {}}
     ts._cache.clear()
-    assert ts.suggest("المغسلة", "ar", "department", ask=lambda s, u: {"en": "x" * 300, "zh": 5})["source"] == "none"
+    assert ts.suggest("المغسلة", "ar", "department", ask=lambda s, u: {"en": "x" * 300, "zh": 5}, use_model=True)["source"] == "none"
     ts._cache.clear()
-    assert ts.suggest("المغسلة", "ar", "department", ask=lambda s, u: "not a dict")["source"] == "none"
+    assert ts.suggest("المغسلة", "ar", "department", ask=lambda s, u: "not a dict", use_model=True)["source"] == "none"
+
+
+def test_the_default_call_never_asks_the_model():
+    ts._cache.clear()
+    assert ts.suggest("المغسلة", "ar", "department", ask=_never)["source"] in ("none", "rules", "glossary")
 
 
 def test_bad_input_never_reaches_the_model():
@@ -47,10 +52,10 @@ def test_bad_input_never_reaches_the_model():
         assert r == {"source": "none", "suggestions": {}} or r["source"] == "none"
 
 
-def test_latin_name_is_arabic_only_and_latin_script():
+def test_person_names_are_spelled_without_a_model():
     ts._cache.clear()
-    r = ts.suggest("محمد حسني", "ar", "person_name", ask=lambda s, u: {"en": "Mohamed Hosny", "zh": "穆罕默德"})
-    assert r == {"source": "model", "suggestions": {"en": "Mohamed Hosny"}}
+    r = ts.suggest("محمد حسني", "ar", "person_name", ask=_never)
+    assert r["suggestions"] == {"en": "Mohamed Hosny"} and r["source"] in ("glossary", "rules")
     assert ts.suggest("Mohamed", "en", "person_name", ask=_never)["source"] == "none"
 
 
@@ -60,7 +65,7 @@ def test_text_is_sent_to_the_model_as_data():
         seen["u"] = user
         return {"en": "Gym", "zh": "健身房"}
     ts._cache.clear()
-    ts.suggest("النادي", "ar", "branch", ask=ask)
+    ts.suggest("النادي", "ar", "branch", ask=ask, use_model=True)
     assert '"text": "النادي"' in seen["u"] and '"to"' in seen["u"]
 
 

@@ -3,34 +3,19 @@ from datetime import date
 from decimal import Decimal
 import re
 
-from app.ar_translit import transliterate
-from app.bank_names import bank_latin
 from app.payroll_allowances import parse_amount
 
 FIELDS = ('employee_name', 'national_id', 'start_date', 'date', 'salary', 'salary_words_ar',
           'salary_words_zh', 'latin_name', 'bank_ar', 'bank_zh')
-
-# The bank is typed in Arabic once. The Latin name is filled here; the Chinese name is optional and is never generated.
-OPTIONAL = ('latin_name', 'bank_zh')
 
 
 def validate(values):
     result = {}
     for key in FIELDS:
         value = values.get(key, '')
-        if not isinstance(value, str):
-            raise ValueError('راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.')
-        if key in OPTIONAL and not value.strip():
-            result[key] = ''
-            continue
-        if not value.strip() or len(value) > (220 if key == 'salary_words_ar' else 150 if key == 'salary_words_zh' else 80) or any(ord(c) < 32 for c in value):
+        if not isinstance(value, str) or not value.strip() or len(value) > (220 if key == 'salary_words_ar' else 150 if key == 'salary_words_zh' else 80) or any(ord(c) < 32 for c in value):
             raise ValueError('راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.')
         result[key] = value.strip()
-    if not result['latin_name']:
-        result['latin_name'] = transliterate(result['employee_name'])
-    if not result['latin_name']:
-        raise ValueError('تعذّر كتابة الاسم بالحروف اللاتينية تلقائيًا. اكتبه بنفسك.')
-    result['bank_latin'] = bank_latin(result['bank_ar'])
     if re.fullmatch(r'[0-9]{14}', result['national_id']) is None:
         raise ValueError('الرقم القومي يجب أن يتكون من 14 رقما.')
     start, issued = (date.fromisoformat(result[k]) for k in ('start_date', 'date'))
@@ -49,7 +34,6 @@ def paragraphs(values):
     ad = lambda d: f'{d.day:02d} / {d.month:02d} / {d.year}'
     zd = lambda d: f'{d.year}年{d.month}月{d.day}日'
     amount = f"{Decimal(v['salary']):,.2f}"
-    bank_zh = v['bank_zh'] or v['bank_latin']
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",
@@ -59,10 +43,10 @@ def paragraphs(values):
         f"وقد تم إصدار هذه الشهادة بناءً على طلبه لتقديمها إلى {v['bank_ar']}، دون أدنى مسؤولية أو التزام على الفندق تجاه أي استخدام أو إجراءات أو التزامات تترتب على تقديم هذه الشهادة، ويتحمل مقدم الطلب كامل المسؤولية عن استخدامها والجهة المقدمة إليها.",
     ]
     zh = [
-        f"日期：{zd(issued)}", f"致：{bank_zh}", '您好！',
+        f"日期：{zd(issued)}", f"致：{v['bank_zh']}", '您好！',
         f"兹证明，{v['latin_name']}（{v['employee_name']}） 先生（国民身份证号码：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
         f"该员工每月工资为 {amount}埃及镑（{v['salary_words_zh']}），含所有津贴。",
-        f"本证明应员工本人要求出具，仅供其提交至{bank_zh}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
+        f"本证明应员工本人要求出具，仅供其提交至{v['bank_zh']}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
         '此致敬礼！',
     ]
     if sum(len(t) for t in ar + zh) > 1600:
