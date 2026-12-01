@@ -97,6 +97,7 @@ def forms_router(templates):
             connected = dict(employee_id=employee.id, last_work_day=result.last_work_day,
                              debt_open=debt_open(result) and not plan_ok(db, employee.id, result),
                              debts=debts_view(db, employee.id),
+                             month_in_payroll=result.payroll_item_status in clearance_prefill.SETTLED_RUN_STATUSES,
                              calculated_net=None if result.net is None else str(result.net.net))
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")

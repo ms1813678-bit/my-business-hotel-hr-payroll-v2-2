@@ -10,6 +10,7 @@
 <section class="notice"><h2>الرصيد السنوي المتبقي حتى آخر يوم عمل</h2><table><tbody>
 <tr><td>الرصيد حتى آخر يوم عمل (حسب قواعد الإجازات)</td><td><bdi>{{ info.texts.through }}</bdi></td></tr>
 <tr><td>تاريخ تقييم الإفراج</td><td><bdi>{{ info.release_on }}</bdi></td></tr>
+{% if info.cashout_days > 0 %}<tr><td>أيام سبق صرفها نقدا (تُخصم تلقائيا من الحد)</td><td><bdi>{{ info.texts.cashout }}</bdi></td></tr>{% endif %}
 <tr><td>الحد الأعلى للأيام المقررة</td><td><bdi>{{ info.texts.cap }}</bdi></td></tr>
 <tr><td>للعلم: الرصيد المكتسب قبل الإفراج</td><td><bdi>{{ info.texts.earned }}</bdi></td></tr>
 <tr><td>للعلم فقط: الرصيد الحالي في السجل (لا يحدد الحد)</td><td><bdi>{{ info.texts.ledger }}</bdi></td></tr>

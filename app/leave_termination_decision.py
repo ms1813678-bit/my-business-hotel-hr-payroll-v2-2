@@ -43,11 +43,11 @@ from fractions import Fraction
 from sqlalchemy import func, or_, select
 
 from app.leave_cash_math import calculate_leave_cash
-from app.leave_cash_out import parse_cash_days
+from app.leave_cash_out import _verify_cash_receipt, parse_cash_days
 from app.leave_exact_amount import as_fraction, canonical_amount, display_days
 from app.leave_termination_evidence import read_termination_evidence
 from app.models import (AuditLog, Employee, LeaveBalanceTransaction, LeaveMonthEarning, LeaveOpeningSelection,
-    LeaveRecord, LeaveType, PayrollItem, PayrollRun)
+    LeaveCashOut, LeaveRecord, LeaveType, PayrollItem, PayrollRun)
 
 # Mo's answer to the open question applies here, in ONE line:
 #   1 = release evaluated the day after the last work day (end + 1, writer default shipped for review)
@@ -119,10 +119,28 @@ def through_date_information(db, *, selection_id, employee, end, identity):
         department_id=employee.department_id, end_work_date=end,
         current_insurance_years=insurance, age_evaluation_dates=age_dates,
         release_evaluated_on=release_on, **identity)
-    return info_from_evidence(evidence, ledger_entries_after(db, employee.id, end), release_on)
+    return info_from_evidence(evidence, ledger_entries_after(db, employee.id, end), release_on,
+        cashout_days=verified_cashout_days(db, employee.id))
 
 
-def info_from_evidence(evidence, later_entries, release_on):
+def verified_cashout_days(db, employee_id):
+    """Annual days already cashed out: sum of the days of this employee's annual cash-out receipts whose
+    ledger debit (key leave_cashout:) verifies. A receipt that fails verification is not counted."""
+    annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
+    if annual is None:
+        return Fraction(0)
+    total = Fraction(0)
+    for row in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
+            LeaveCashOut.leave_type_id == annual.id)).all():
+        try:
+            _verify_cash_receipt(db, row)
+        except ValueError:
+            continue
+        total += Fraction(row.days_canonical)
+    return total
+
+
+def info_from_evidence(evidence, later_entries, release_on, cashout_days=Fraction(0)):
     """Pure: turns one evidence read into the cap and the information rows."""
     row = next((r for r in evidence.reconciliation.rows if r.code == 'A'), None)
     if row is None:
@@ -134,16 +152,17 @@ def info_from_evidence(evidence, later_entries, release_on):
     blockers += [text for key, text in BLOCKING_ROW_ISSUES.items() if key in row.issues]
     short = evidence.under_six_months
     cancelled = short is True
-    cap = Fraction(0) if cancelled else cap_of(through, bool(blockers))
+    cashout = as_fraction(cashout_days)
+    cap = Fraction(0) if cancelled else cap_of(through - cashout, bool(blockers))
     taken = evidence.annual_taken_since_hire
     deduction_days = Fraction(taken) if cancelled and taken is not None else None
     return dict(short=short, entitlement_cancelled=cancelled, deduction_days=deduction_days,
         deduction_days_text='—' if deduction_days is None else display_days(deduction_days),
         evidence=evidence, through=through, earned=earned, ledger=ledger,
-        cap=cap, blockers=blockers, later_entries=later_entries, release_on=release_on.isoformat(),
+        cap=cap, cashout_days=cashout, blockers=blockers, later_entries=later_entries, release_on=release_on.isoformat(),
         texts=dict(through=display_days(through), earned=display_days(earned),
             ledger='—' if ledger is None else display_days(ledger),
-            cap=display_days(cap)))
+            cap=display_days(cap), cashout=display_days(cashout)))
 
 
 def cap_of(released_balance, blocked):

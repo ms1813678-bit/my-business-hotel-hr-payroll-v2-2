@@ -31,6 +31,7 @@ from app.models import (AdvanceInstallment, AdvanceRequest, Employee, EmployeeSe
                         PayrollRun)
 from app.payroll_workflow import _active_day_set, _employee_snapshot_on_date, _prorated_base_by_calendar_days
 
+SETTLED_RUN_STATUSES = ('approved', 'closed')  # warning only: the end month is already in such a run
 PAYMENT_SOURCE_OPEN = 'open'  # payroll run vs clearance cash: not decided
 
 

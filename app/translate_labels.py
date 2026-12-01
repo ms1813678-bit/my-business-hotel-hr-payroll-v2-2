@@ -17,6 +17,10 @@ TRIPLES = (
     ("عربي + English", "Arabic + English", "阿拉伯语 + 英语"),
     ("English + 中文", "English + Chinese", "英语 + 中文"),
     ("التقرير ثنائي اللغة يعرض اللغتين في الصفحة نفسها، في العناوين وعناوين الأعمدة. تقارير الرواتب غير متاحة بهذا الخيار.", "A bilingual report shows both languages on the same page, in the titles and column headers. Payroll reports are not available with this option.", "双语报告在同一页上以两种语言显示标题和列标题。工资报告不适用此选项。"),
+    ("تنبيه: شهر نهاية الخدمة موجود في مسير رواتب معتمد أو مغلق، فراتب هذا الشهر مسوّى هناك. تأكد من عدم احتسابه مرتين. هذا تنبيه فقط ولم يتغير أي رقم.",
+     "Notice: the end-of-service month is already in an approved or closed payroll run, so the salary for that month is settled there. Check that it is not counted twice. This is a notice only; no number changed.",
+     "提示：服务结束当月已在已批准或已关闭的工资单中，该月工资已在其中结算。请确认没有重复计算。此为提示，数字未作任何更改。"),
+    ("أيام سبق صرفها نقدا (تُخصم تلقائيا من الحد)", "Days already cashed out (deducted automatically from the maximum)", "已折现支付的天数（自动从上限中扣除）"),
     ("القيمة المدخلة أطول من الحد المسموح.", "The value entered is longer than allowed.", "所填内容超出允许长度。"),
 )
 
