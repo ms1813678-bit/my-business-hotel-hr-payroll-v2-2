@@ -1144,9 +1144,10 @@ def ai_ask(
                 answer, answer_origin = ask_local_model_labeled(question, context, language=request.state.language)
             except RuntimeError:
                 answer = local_fallback_answer(question, context, language=request.state.language)
+                answer_origin = ""   # canned fallback text is system-written, not a calculation: no chip
 
     if answer is not None and pending is None and not suggestions:
-        record_exchange(admin.username, question, answer, language=answer_language, origin=answer_origin)
+        record_exchange(admin.username, question, answer, language=answer_language, origin=answer_origin or None)
     return templates.TemplateResponse(
         request=request,
         name="ai.html",

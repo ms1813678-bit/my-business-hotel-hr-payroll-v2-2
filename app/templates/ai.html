@@ -56,8 +56,6 @@
   </form>
 </section>
 
-{% set ms2 = model_state or ('asleep' if status.available else 'unavailable') %}
-<p class="muted ai-statusline" data-model-state="{{ ms2 }}">{% if ms2 == 'loaded' %}<span>حالة: النموذج محمّل</span>{% elif ms2 == 'asleep' %}<span>حالة: النموذج نائم، يُحمَّل عند أول سؤال</span>{% else %}<span>حالة: النموذج غير متاح</span>{% endif %} | <span>ينام بعد 3 دقائق</span> | <span>بدون إنترنت</span></p>
 
 {% if question or answer or memory %}
 <section class="card">
@@ -111,6 +109,8 @@
   </div>
 </section>
 {% endif %}
+{% set ms2 = model_state or ('asleep' if status.available else 'unavailable') %}
+<p class="muted ai-statusline" data-model-state="{{ ms2 }}">{% if ms2 == 'loaded' %}<span>حالة: النموذج محمّل</span>{% elif ms2 == 'asleep' %}<span>حالة: النموذج نائم، يُحمَّل عند أول سؤال</span>{% else %}<span>حالة: النموذج غير متاح</span>{% endif %} | <span>ينام بعد 3 دقائق</span> | <span>بدون إنترنت</span></p>
 
 {% if pending %}
 <section class="card" id="ai-exact-review">

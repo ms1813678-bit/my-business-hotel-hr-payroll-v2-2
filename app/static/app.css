@@ -546,7 +546,7 @@ tbody tr:hover td { background: #f8fafc; }
 .ai-chip-system { background: var(--success-soft); color: var(--success); }
 .ai-chip-model { background: var(--warning-soft); color: var(--warning); }
 .ai-chip-note { display: block; font-size: 0.75rem; margin-top: 4px; opacity: 0.75; }
-.ai-statusline { font-size: 0.8rem; margin: -8px 0 16px; }
+.ai-statusline { font-size: 0.8rem; margin: 8px 0 16px; }
 .ai-ready { background: var(--success-soft); }
 .ai-offline { background: var(--warning-soft); }
 .status {

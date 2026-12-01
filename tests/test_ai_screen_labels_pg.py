@@ -62,9 +62,9 @@ def test_model_fallback_and_legacy_rows_are_labelled_honestly(pgapp, clean_memor
         db.execute(text("INSERT INTO ai_conversation_messages (actor, role, content, language, created_at) VALUES ('pg-admin','assistant','old answer','ar', now())"))
     h = _open(pgapp, "ar")
     assert "old answer" in h.text and "ai-chip-system" not in h.text and "ai-chip-model" not in h.text
-    # no model server: the free-text fallback is calculated by the system, so it must not carry the model chip
+    # no model server: the canned fallback is system-written text, not a calculation, so it carries no chip at all
     r = pgapp.post("/ai", data={"question": FREE["ar"], "csrf_token": _csrf(h)})
-    assert "ai-chip-system" in r.text and "ai-chip-model" not in r.text
+    assert "ai-chip-system" not in r.text and "ai-chip-model" not in r.text
 
 
 def test_origin_column_only_accepts_system_or_model(pgapp):
@@ -73,3 +73,12 @@ def test_origin_column_only_accepts_system_or_model(pgapp):
     with pytest.raises(IntegrityError):
         with SessionLocal.begin() as db:
             db.execute(text("INSERT INTO ai_conversation_messages (actor, role, content, origin) VALUES ('pg-admin','assistant','x','bogus')"))
+
+
+def test_status_line_after_chat_and_fallback_has_no_chip():
+    import re
+    from pathlib import Path
+    html = Path("app/templates/ai.html").read_text(encoding="utf-8")
+    assert html.index("ai-statusline") > html.index("المحادثة")
+    main = Path("app/main.py").read_text(encoding="utf-8")
+    assert re.search(r'local_fallback_answer\([^\n]*\n\s*answer_origin = ""', main)
