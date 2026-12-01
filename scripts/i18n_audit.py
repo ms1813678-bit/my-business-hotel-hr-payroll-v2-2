@@ -10,7 +10,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app.i18n import EN, ZH  # noqa: E402
+from app.i18n import EN, ZH, _translate_value  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "templates"
 
@@ -89,10 +89,14 @@ def main():
                     jinja_merged.setdefault(core, set()).add(tpl.name)
                 if lat or cjk:
                     bilingual.setdefault(core, set()).add(tpl.name)
-                if core not in EN:
-                    missing_en.setdefault(core, set()).add(tpl.name)
-                if core not in ZH:
-                    missing_zh.setdefault(core, set()).add(tpl.name)
+                # "label: value" nodes are translated at run time by their static label (the catalog key ends
+                # with a colon), so a node with a variable counts as covered when no Arabic is left after that.
+                for table, language, missing in ((EN, "en", missing_en), (ZH, "zh", missing_zh)):
+                    covered = core in table
+                    if not covered and has_jinja:
+                        covered = AR.search(_translate_value(core.replace("…", "123"), language)) is None
+                    if not covered:
+                        missing.setdefault(core, set()).add(tpl.name)
             elif lat and not has_jinja:
                 latin_only.setdefault(core, set()).add(tpl.name)
             elif cjk and not has_jinja:
