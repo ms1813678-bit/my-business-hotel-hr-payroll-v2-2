@@ -45,3 +45,8 @@ def test_install_doc_says_backup_drive_must_be_connected_at_backup_time():
     text = (root / "docs" / "WINDOWS_INSTALL.md").read_text(encoding="utf-8")
     assert "external backup drive must be connected" in text and "14:00" in text
     assert "drive must be connected" in SCRIPT
+
+
+def test_install_message_says_afternoon_not_night():
+    assert "at night" not in SCRIPT and "afternoon by default" in SCRIPT
+    assert '[string]$DailyTime = "14:00"' in SCRIPT
