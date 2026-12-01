@@ -1426,6 +1426,11 @@ def _attendance_employee_aliases(db):
     return aliases
 
 
+ATTENDANCE_UPLOAD_ERRORS = {
+    "attendance_file_limits": "الملف أكبر من الحد المسموح (20000 صف أو 128 عمودا أو 300000 خلية، أو 5 ميجابايت لملف CSV). قسّم الملف إلى ملفات أصغر.",
+}
+
+
 def _read_attendance_upload(upload: UploadFile) -> bytes:
     filename = (upload.filename or "").strip()
     if Path(filename).suffix.casefold() not in {".xls", ".xlsx", ".csv"}:
@@ -1523,6 +1528,7 @@ def attendance_import_upload(
             })
     except (ValueError, KeyError) as exc:
         messages = {
+            **ATTENDANCE_UPLOAD_ERRORS,
             "empty_attendance_file": "الملف فارغ.",
             "unsupported_attendance_file_extension": "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.",
             "csv_encoding_not_supported": "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.",

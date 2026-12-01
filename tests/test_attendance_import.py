@@ -256,3 +256,55 @@ def test_csv_rejects_rows_with_inconsistent_column_counts():
     parsed = parse_attendance_workbook(raw, "attendance.csv", "program_report", ALIASES)
     assert parsed["events"] == []
     assert parsed["issues"][0]["reason"] == "invalid_row_column_count"
+
+
+def _grid(rows, cols):
+    pad = [""] * (cols - 6) + ["note"] if cols > 5 else []  # real content in the last column, so the width is real
+    return [["AC-No.", "Name", "Date", "Clock In", "Clock Out"] + pad] + [["SEC-01", "Fayez", "2026-11-01", "08:00", "16:00"] + pad] * rows
+
+
+@pytest.mark.parametrize("source", ["program_report", "fingerprint"])
+def test_ordinary_xlsx_path_refuses_too_many_rows_and_columns(source):
+    from app.attendance_import import RAW_MAX_COLUMNS, RAW_MAX_ROWS
+    with pytest.raises(ValueError, match="attendance_file_limits"):
+        parse_attendance_workbook(workbook_bytes([("S", _grid(RAW_MAX_ROWS + 1, 5))]), "x.xlsx", source, ALIASES)
+    with pytest.raises(ValueError, match="attendance_file_limits"):
+        parse_attendance_workbook(workbook_bytes([("S", _grid(2, RAW_MAX_COLUMNS + 1))]), "x.xlsx", source, ALIASES)
+
+
+@pytest.mark.parametrize("source", ["program_report", "fingerprint"])
+def test_csv_over_the_size_cap_is_refused_before_decoding(source):
+    from app.attendance_import import ATTENDANCE_CSV_MAX_BYTES
+    with pytest.raises(ValueError, match="attendance_file_limits"):
+        parse_attendance_workbook(b"AC-No.,Name\n" + b"x" * ATTENDANCE_CSV_MAX_BYTES, "x.csv", source, ALIASES)
+
+
+def test_ordinary_csv_row_cap_and_catalog_entries_in_three_languages():
+    from app.attendance_import import RAW_MAX_ROWS
+    from app.i18n import EN, ZH
+    raw = ("AC-No.,Name,Date,Clock In,Clock Out\n" + "SEC-01,Fayez,2026-11-01,08:00,16:00\n" * (RAW_MAX_ROWS + 1)).encode()
+    with pytest.raises(ValueError, match="attendance_file_limits"):
+        parse_attendance_workbook(raw, "x.csv", "program_report", ALIASES)
+    from app.main import ATTENDANCE_UPLOAD_ERRORS
+    ar = ATTENDANCE_UPLOAD_ERRORS["attendance_file_limits"]
+    assert EN[ar] and ZH[ar] and EN[ar] != ar
+
+
+@pytest.mark.parametrize("source", ["program_report", "fingerprint"])
+def test_five_column_table_with_a_styled_empty_cell_at_column_300_still_parses(source):
+    from openpyxl.styles import PatternFill
+    wb = Workbook()
+    ws = wb.active
+    for row in [["AC-No.", "Name", "Date", "Clock In", "Clock Out"], ["SEC-01", "Fayez", "2026-11-01", "08:00", "16:00"]]:
+        ws.append(row)
+    ws.cell(row=1, column=300).fill = PatternFill("solid", fgColor="FFFF00")
+    ws.cell(row=2, column=300).fill = PatternFill("solid", fgColor="FFFF00")
+    out = BytesIO()
+    wb.save(out)
+    parsed = parse_attendance_workbook(out.getvalue(), "x.xlsx", source, ALIASES)
+    assert parsed["events"]
+
+
+def test_csv_trailing_empty_columns_do_not_count_toward_the_column_cap():
+    raw = ("AC-No.,Name,Date,Clock In,Clock Out" + "," * 300 + "\nSEC-01,Fayez,2026-11-01,08:00,16:00" + "," * 300 + "\n").encode()
+    assert parse_attendance_workbook(raw, "x.csv", "program_report", ALIASES)["events"]
