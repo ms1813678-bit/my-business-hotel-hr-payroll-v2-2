@@ -227,3 +227,136 @@ def test_adjustment_page_without_history_uses_the_current_salary(staff_action_cl
     _, timeline = _timeline_on_page(staff_action_client)
     assert timeline == {"base": "5000.00", "steps": []}
     assert _salary_for(timeline, "2026-10") == Decimal("5000.00")
+
+
+# (d) refund by date returns exactly what payroll deducted for recorded absence days
+def _paid_month(db, salary_basis="6000", status="closed", u_days=(3, 4), heavy=(4,), stored=None):
+    from app.models import AbsenceDayWeight, LeaveRegisterEntry, PayrollItem, PayrollRun
+    run = PayrollRun(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30), pay_date=date(2026, 12, 5),
+                     status=status, created_by="hr")
+    db.add(run)
+    db.flush()
+    if stored is None:       # what payroll would have stored: weighted U days, salary / 30 per day
+        weighted = sum(2 if d in heavy else 1 for d in u_days)
+        stored = (Decimal(weighted), (Decimal(salary_basis) / 30 * weighted).quantize(Decimal("0.01")))
+    db.add(PayrollItem(payroll_run_id=run.id, employee_id=1, employee_code_snapshot="GB-1",
+                       employee_name_snapshot="x", department_name_snapshot="d", position_snapshot="p",
+                       salary_basis=Decimal(salary_basis), base_salary=Decimal(salary_basis), daily_hours=Decimal("8"),
+                       absence_days=stored[0], absence_deduction=stored[1]))
+    for d in u_days:
+        db.add(LeaveRegisterEntry(employee_id=1, work_date=date(2026, 11, d), code="U", source="t", recorded_by="t"))
+    for d in heavy:
+        db.add(AbsenceDayWeight(employee_id=1, work_date=date(2026, 11, d), weight=2, set_by="hr"))
+    db.flush()
+
+
+def test_stored_refund_uses_the_payroll_basis_and_the_stored_weight(db):
+    from app.staff_actions_workflow import stored_absence_refund
+    _raise(db, "6000", "7500", date(2026, 11, 16))        # a later raise must not change the refund
+    _paid_month(db)
+    assert stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 3)]) == (Decimal("200.00"), Decimal("1"))
+    assert stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 4)]) == (Decimal("400.00"), Decimal("2"))
+    assert stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 3), date(2026, 11, 4)]) == (Decimal("600.00"), Decimal("3"))
+
+
+def test_stored_refund_rounds_once_on_the_total(db):
+    from app.staff_actions_workflow import stored_absence_refund
+    _paid_month(db, salary_basis="1000", u_days=(3, 4, 5), heavy=())
+    # 1000 / 30 = 33.333..: three days 100.00, not 3 x 33.33 = 99.99
+    assert stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, d) for d in (3, 4, 5)])[0] == Decimal("100.00")
+
+
+def test_stored_refund_refuses_bad_input(db):
+    from app.staff_actions_workflow import stored_absence_refund
+    _paid_month(db)
+    for dates in ([], [date(2026, 11, 3), date(2026, 11, 3)], [date(2026, 12, 1)], [date(2026, 11, 9)]):
+        with pytest.raises(ValueError):
+            stored_absence_refund(db, 1, date(2026, 11, 1), dates)   # empty, duplicate, other month, not a U day
+
+
+def test_stored_refund_needs_an_approved_or_closed_payroll_item(db):
+    from app.staff_actions_workflow import stored_absence_refund
+    _paid_month(db, status="draft")
+    with pytest.raises(ValueError):
+        stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 3)])
+
+
+def test_create_adjustment_by_dates_pays_back_the_stored_amount(db):
+    _paid_month(db)
+    action = create_attendance_adjustment(db, employee_id=1, attendance_month=date(2026, 11, 1), adjustment="missed",
+        days=None, amount=None, reason="synthetic", actor="hr", today=date(2027, 1, 3),
+        day_dates=[date(2026, 11, 3), date(2026, 11, 4)])
+    assert Decimal(action.amount) == Decimal("600.00")
+    assert "[3 / 2026-11]" in action.reason
+    with pytest.raises(ValueError):
+        create_attendance_adjustment(db, employee_id=1, attendance_month=date(2026, 11, 1), adjustment="overpaid",
+            days=None, amount=None, reason="synthetic", actor="hr", today=date(2027, 1, 3), day_dates=[date(2026, 11, 3)])
+
+
+def test_a_raise_recorded_on_the_21st_effective_the_1st_is_the_months_salary_in_payroll(db):
+    from app.payroll_workflow import _employee_snapshot_on_date, expected_base_salary
+    _raise(db, "6000", "7500", date(2026, 11, 1))               # recorded late, dated the 1st
+    emp = db.get(Employee, 1)
+    snap, changes = _employee_snapshot_on_date(db, emp, date(2026, 11, 1))
+    assert snap["basic_salary"] == Decimal("7500.00")
+    from app.models import EmployeeServicePeriod
+    db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2024, 1, 1), end_date=None)); db.flush()
+    assert expected_base_salary(db, 1, snap["basic_salary"], changes, date(2026, 11, 1), date(2026, 11, 30)) == Decimal("7500.00")
+    # dated the 21st instead: the month is prorated by calendar day (20 days old salary, 10 days new)
+    db.query(EmployeeChange).delete(); emp.basic_salary = Decimal("7500"); db.flush()
+    _raise(db, "6000", "7500", date(2026, 11, 21))
+    snap, changes = _employee_snapshot_on_date(db, emp, date(2026, 11, 1))
+    assert snap["basic_salary"] == Decimal("6000.00")
+    assert expected_base_salary(db, 1, snap["basic_salary"], changes, date(2026, 11, 1), date(2026, 11, 30)) == Decimal("6500.00")
+
+
+def test_refund_uses_the_items_own_stored_deduction_not_the_current_rate(db):
+    from app.staff_actions_workflow import stored_absence_refund
+    # payroll stored 3 days = 450.00 (150 per day), unlike salary / 30 = 200: the stored value wins
+    _paid_month(db, stored=(Decimal("3"), Decimal("450.00")))
+    assert stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 3)]) == (Decimal("150.00"), Decimal("1"))
+    assert stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 4)]) == (Decimal("300.00"), Decimal("2"))
+
+
+def test_refund_cannot_exceed_the_stored_absence_days(db):
+    from app.staff_actions_workflow import stored_absence_refund
+    _paid_month(db, stored=(Decimal("2"), Decimal("400.00")))            # payroll deducted only 2 days
+    with pytest.raises(ValueError):
+        stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 3), date(2026, 11, 4)])   # 1 + 2 = 3 weighted
+    assert stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 4)])[0] == Decimal("400.00")
+
+
+def test_refund_refused_when_payroll_deducted_nothing(db):
+    from app.staff_actions_workflow import stored_absence_refund
+    _paid_month(db, stored=(Decimal("0"), Decimal("0")))
+    with pytest.raises(ValueError):
+        stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 3)])
+
+
+def test_same_date_cannot_be_refunded_twice(db):
+    _paid_month(db)
+    kw = dict(employee_id=1, attendance_month=date(2026, 11, 1), adjustment="missed", days=None, amount=None,
+              reason="synthetic", actor="hr", today=date(2027, 1, 3))
+    create_attendance_adjustment(db, day_dates=[date(2026, 11, 3)], **kw)
+    with pytest.raises(ValueError):
+        create_attendance_adjustment(db, day_dates=[date(2026, 11, 3), date(2026, 11, 4)], **kw)
+    create_attendance_adjustment(db, day_dates=[date(2026, 11, 4)], **kw)      # a different day is fine
+
+
+def test_database_refuses_a_duplicate_refunded_day(db):
+    from sqlalchemy.exc import IntegrityError
+    from app.models import RefundedAbsenceDay
+    _paid_month(db)
+    action = create_attendance_adjustment(db, employee_id=1, attendance_month=date(2026, 11, 1), adjustment="missed",
+        days=None, amount=None, reason="synthetic", actor="hr", today=date(2027, 1, 3), day_dates=[date(2026, 11, 3)])
+    db.add(RefundedAbsenceDay(employee_id=1, work_date=date(2026, 11, 3), staff_action_id=action.id))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_explicit_amount_is_rejected_when_dates_are_given(db):
+    _paid_month(db)
+    with pytest.raises(ValueError):
+        create_attendance_adjustment(db, employee_id=1, attendance_month=date(2026, 11, 1), adjustment="missed",
+            days=None, amount=Decimal("1.00"), reason="synthetic", actor="hr", today=date(2027, 1, 3),
+            day_dates=[date(2026, 11, 3)])

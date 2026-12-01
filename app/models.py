@@ -1038,6 +1038,17 @@ class LatenessPermission(Base):
     reason: Mapped[str | None] = mapped_column(Text)
 
 
+class RefundedAbsenceDay(Base):
+    """An absence day already paid back by a refund by date. One row per employee and day, so a day cannot be refunded twice."""
+    __tablename__ = "refunded_absence_days"
+    __table_args__ = (UniqueConstraint("employee_id", "work_date", name="uq_refunded_absence_day"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, nullable=False)
+    staff_action_id: Mapped[int] = mapped_column(ForeignKey("staff_actions.id", ondelete="RESTRICT"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AbsenceDayWeight(Base):
     """Deduction weight of one absence day (U in the day register): 1 by default, 2 when HR raises it.
 

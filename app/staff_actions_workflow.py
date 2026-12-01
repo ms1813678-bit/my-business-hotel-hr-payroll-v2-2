@@ -1,7 +1,7 @@
 """HR-administered employee sanctions and rewards with acknowledgement history."""
 import calendar
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -280,6 +280,51 @@ def basic_salary_timeline(db: Session, employee: Employee) -> dict:
     return {"base": str(changes[0].old_value), "steps": [[c.effective_date.isoformat(), str(c.new_value)] for c in changes]}
 
 
+def stored_absence_refund(db: Session, employee_id: int, attendance_month: date, dates) -> tuple[Decimal, Decimal]:
+    """Refund of wrongly deducted absence days, by date, returning exactly what that month's payroll deducted.
+
+    Each date must be a recorded absence day (U in the day register) of the chosen month and not refunded before.
+    Per day the value is the payroll item's OWN stored deduction divided by its stored absence days, times the
+    stored weight of that day (1, or 2 when HR raised it); the current salary and weight table are not used for
+    the money. The weighted days cannot exceed the item's stored absence days. The sum is rounded once.
+    Returns (amount, weighted days). No half days exist.
+    """
+    from app.models import AbsenceDayWeight, LeaveRegisterEntry, PayrollItem, PayrollRun, RefundedAbsenceDay
+    attendance_month = first_of_month(attendance_month)
+    dates = list(dates or [])
+    if not dates:
+        raise ValueError("Enter at least one day.")
+    if len(set(dates)) != len(dates):
+        raise ValueError("A day can be entered only once.")
+    if any(first_of_month(d) != attendance_month for d in dates):
+        raise ValueError("Every day must fall inside the chosen month.")
+    item = db.scalar(
+        select(PayrollItem).join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id).where(
+            PayrollItem.employee_id == employee_id, PayrollRun.period_start == attendance_month,
+            PayrollRun.status.in_(("approved", "closed"))))
+    if item is None:
+        raise ValueError("No approved or closed payroll item exists for this employee and month.")
+    recorded = set(db.scalars(select(LeaveRegisterEntry.work_date).where(
+        LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.code == "U",
+        LeaveRegisterEntry.work_date.in_(dates))).all())
+    if set(dates) - recorded:
+        raise ValueError("Every day must be a recorded absence day.")
+    if db.scalars(select(RefundedAbsenceDay.work_date).where(
+            RefundedAbsenceDay.employee_id == employee_id, RefundedAbsenceDay.work_date.in_(dates))).first():
+        raise ValueError("A day in this list was already refunded.")
+    heavy = set(db.scalars(select(AbsenceDayWeight.work_date).where(
+        AbsenceDayWeight.employee_id == employee_id, AbsenceDayWeight.work_date.in_(dates))).all())
+    weighted_days = Decimal(sum(2 if d in heavy else 1 for d in dates))
+    stored_days = Decimal(item.absence_days or 0)
+    stored_deduction = Decimal(item.absence_deduction or 0)
+    if stored_days <= 0 or stored_deduction <= 0:
+        raise ValueError("The payroll item deducted no absence for this month.")
+    if weighted_days > stored_days:
+        raise ValueError("The days exceed the absence days that payroll deducted for this month.")
+    amount = (stored_deduction / stored_days * weighted_days).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return amount, weighted_days
+
+
 def create_attendance_adjustment(
     db: Session,
     *,
@@ -291,6 +336,7 @@ def create_attendance_adjustment(
     reason: str,
     actor: str,
     today: date | None = None,
+    day_dates=None,
 ) -> StaffAction:
     """Correct a wrong attendance day of an earlier month in the CURRENT month (no attendance reopen).
 
@@ -305,6 +351,13 @@ def create_attendance_adjustment(
         raise ValueError("An attendance adjustment is for a month that has already ended.")
     if adjustment not in {"overpaid", "missed"}:
         raise ValueError("Invalid attendance adjustment type.")
+    refund_amount = None
+    if day_dates:
+        if adjustment != "missed":
+            raise ValueError("A refund by date pays back a wrongly deducted absence.")
+        if amount is not None and str(amount).strip() != "":
+            raise ValueError("A refund by date takes its amount from payroll; do not enter an amount.")
+        refund_amount, days = stored_absence_refund(db, employee_id, attendance_month, day_dates)
     days = Decimal(str(days))
     days_in_month = calendar.monthrange(attendance_month.year, attendance_month.month)[1]
     if days <= 0 or days > days_in_month or (days * 2) != (days * 2).to_integral_value():
@@ -315,11 +368,14 @@ def create_attendance_adjustment(
     if employee is None or employee.status != "active":
         raise ValueError("The employee is not active.")
     if amount is None or str(amount).strip() == "":
-        # The adjusted month's own salary, from the employee change history, never today's.
-        from app.payroll_workflow import _employee_snapshot_on_date
-        month_salary = _employee_snapshot_on_date(db, employee, attendance_month)[0]["basic_salary"]
-        amount = suggested_adjustment_amount(month_salary, days, attendance_month)
-    return create_staff_action(
+        if day_dates:
+            amount = refund_amount
+        else:
+            # Count-only entry: the adjusted month's own salary at month start, never today's.
+            from app.payroll_workflow import _employee_snapshot_on_date
+            month_salary = _employee_snapshot_on_date(db, employee, attendance_month)[0]["basic_salary"]
+            amount = suggested_adjustment_amount(month_salary, days, attendance_month)
+    action = create_staff_action(
         db, employee_id=employee_id, kind="sanction" if adjustment == "overpaid" else "reward",
         category="attendance_adjustment",
         title="تسوية حضور",
@@ -327,3 +383,9 @@ def create_attendance_adjustment(
         reason=f"{reason.strip()} [{days.normalize():f} / {attendance_month:%Y-%m}]",
         retroactive_for_override=attendance_month,
     )
+    if day_dates:
+        from app.models import RefundedAbsenceDay
+        for d in day_dates:
+            db.add(RefundedAbsenceDay(employee_id=employee_id, work_date=d, staff_action_id=action.id))
+        db.flush()
+    return action
