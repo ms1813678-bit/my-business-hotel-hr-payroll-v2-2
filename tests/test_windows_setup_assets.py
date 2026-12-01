@@ -27,7 +27,7 @@ def test_windows_setup_preserves_existing_env_and_uses_secure_database_password_
 def test_windows_launcher_is_local_and_manual():
     launcher = (ROOT / "scripts" / "windows" / "start.ps1").read_text(encoding="utf-8")
     assert "--host 127.0.0.1" in launcher
-    assert "--port 8000" in launcher
+    assert "[int]$Port = 8000" in launcher and "--port $Port" in launcher
     assert "uvicorn app.main:app" in launcher
     assert "Start-Process" in launcher
     assert "schtasks" not in launcher.lower()
@@ -58,3 +58,12 @@ def test_windows_setup_rejects_non_local_database_hosts():
     setup = (ROOT / "scripts" / "windows" / "setup.ps1").read_text(encoding="utf-8")
     assert '$DbHost -notin @("127.0.0.1", "localhost", "::1")' in setup
     assert "PostgreSQL must run on this computer." in setup
+
+
+def test_start_opens_the_browser_only_after_the_server_answers_and_refuses_a_busy_port():
+    """H35: the browser used to open before uvicorn was listening, on a port nobody had checked."""
+    code = "\n".join(l for l in (ROOT / "scripts" / "windows" / "start.ps1").read_text(encoding="utf-8").splitlines()
+                     if not l.lstrip().startswith("#"))
+    assert code.index("TcpClient") < code.index("Start-Job") < code.index("-m uvicorn")
+    assert "already in use" in code and "Invoke-WebRequest" in code
+    assert code.count("Start-Process") == 1 and code.index("Invoke-WebRequest") < code.index("Start-Process")

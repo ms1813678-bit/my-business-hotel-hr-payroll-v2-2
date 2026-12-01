@@ -43,10 +43,19 @@ def test_does_not_shadow_the_powershell_profile_variable():
     assert not re.search(r"\$profile\b", CODE, re.IGNORECASE)
 
 
-def test_changes_no_data_and_always_exits_zero():
+def test_changes_no_data_and_exits_zero_only_when_nothing_is_left_running():
     for bad in ("Remove-Item", "Set-Content", "Out-File", "Invoke-Sqlcmd", "psql", "pg_ctl", "Stop-Service"):
         assert bad not in CODE, bad
     assert CODE.rstrip().endswith("exit 0")
+    assert "exit 1" in CODE and pos("$left.Count -gt 0") < pos("exit 1") < CODE.rindex("exit 0")
+
+
+def test_the_uvicorn_server_started_by_start_ps1_is_stopped_too():
+    """H34: start.ps1 runs python.exe -m uvicorn app.main:app, which the pythonw/app.launcher match never found."""
+    assert "Name = 'python.exe'" in CODE and 'IndexOf("uvicorn"' in CODE and 'IndexOf("app.main:app"' in CODE
+    block = CODE[pos("$servers = @("):pos("$closed = $false")]
+    assert 'StartsWith($root + "\\", $ord)' in block and "ParentProcessId" in block
+    assert "foreach ($p in $servers) { Stop-Process" in CODE and "foreach ($p in $serverChildren) { Stop-Process" in CODE
 
 
 def test_stop_failures_do_not_abort_the_script():

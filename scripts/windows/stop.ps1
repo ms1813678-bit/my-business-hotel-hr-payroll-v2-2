@@ -29,6 +29,18 @@ $launchers = @(Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe'" |
 $wins = @(Get-CimInstance Win32_Process |
     Where-Object { ($_.Name -eq "msedge.exe" -or $_.Name -eq "chrome.exe") -and $_.CommandLine -and
         $_.CommandLine.IndexOf("--user-data-dir=" + $profileDir, $ord) -ge 0 })
+# The server also runs without the launcher: scripts\windows\start.ps1 starts "python.exe -m uvicorn app.main:app" from this
+# install's own virtual environment. Match it by this install root only, plus any python.exe child it started (a Windows venv
+# starts the base Python as a child, and that child holds the port).
+$servers = @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf("uvicorn", $ord) -ge 0 -and
+        $_.CommandLine.IndexOf("app.main:app", $ord) -ge 0 -and
+        (($_.ExecutablePath -and $_.ExecutablePath.StartsWith($root + "\", $ord)) -or
+         $_.CommandLine.IndexOf($root + "\", $ord) -ge 0) })
+$serverIds = @($servers | ForEach-Object { $_.ProcessId })
+$serverChildren = @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
+    Where-Object { $serverIds -contains $_.ParentProcessId -and $serverIds -notcontains $_.ProcessId })
+$programs = @($launchers) + @($servers) + @($serverChildren)
 $closed = $false
 foreach ($w in $wins) {
     $p = Get-Process -Id $w.ProcessId -ErrorAction SilentlyContinue
@@ -36,10 +48,19 @@ foreach ($w in $wins) {
 }
 if ($closed) {
     $deadline = (Get-Date).AddSeconds($WaitSeconds)
-    while ((Get-Date) -lt $deadline -and @($launchers | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }).Count -gt 0) {
+    while ((Get-Date) -lt $deadline -and @($programs | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }).Count -gt 0) {
         Start-Sleep -Milliseconds 500
     }
 }
 foreach ($p in $launchers) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+foreach ($p in $serverChildren) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+foreach ($p in $servers) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 foreach ($w in $wins) { Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue }
+# Report failure when a program process is still alive: exiting 0 would tell the caller the program is stopped.
+Start-Sleep -Milliseconds 500
+$left = @($programs | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue })
+if ($left.Count -gt 0) {
+    Write-Host ("Could not stop the program. Still running: " + (($left | ForEach-Object { $_.ProcessId }) -join ", "))
+    exit 1
+}
 exit 0
