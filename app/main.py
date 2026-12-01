@@ -1880,6 +1880,29 @@ def attendance_months_page(
             program = db.get(AttendanceImportBatch, month.program_import_batch_id) if month.program_import_batch_id else None
             fingerprint = db.get(AttendanceImportBatch, month.fingerprint_import_batch_id) if month.fingerprint_import_batch_id else None
             coverage = summarize_attendance_month_coverage(db, month)
+            blocking = []
+            blocking_total = 0
+            if month.status == "under_review":
+                blocking_rows = db.execute(
+                    select(AttendanceDailyRecord, Employee)
+                    .join(Employee, Employee.id == AttendanceDailyRecord.employee_id)
+                    .where(
+                        AttendanceDailyRecord.work_date >= month.period_start,
+                        AttendanceDailyRecord.work_date <= month.period_end,
+                        AttendanceDailyRecord.program_import_batch_id == month.program_import_batch_id,
+                        AttendanceDailyRecord.fingerprint_import_batch_id == month.fingerprint_import_batch_id,
+                        AttendanceDailyRecord.status != "approved",
+                    )
+                    .order_by(AttendanceDailyRecord.work_date, Employee.full_name, AttendanceDailyRecord.id)
+                    .limit(20)
+                ).all()
+                blocking = [
+                    {"employee": _name_label(employee, request.state.language), "code": employee.code,
+                     "work_date": record.work_date,
+                     "dst": "dst_wall_clock_duration_uncertain" in (record.review_notes or "")}
+                    for record, employee in blocking_rows
+                ]
+                blocking_total = sum(count for status, count in counts.items() if status != "approved")
             summaries.append({
                 "id": month.id, "period_start": month.period_start,
                 "period_end": month.period_end, "status": month.status,
@@ -1891,6 +1914,8 @@ def attendance_months_page(
                 "unrepresented_employee_days": coverage["unrepresented_employee_days"],
                 "coverage_examples": coverage["coverage_examples"],
                 "approved_by": month.approved_by,
+                "blocking": blocking,
+                "blocking_total": blocking_total,
             })
     return templates.TemplateResponse(
         request=request, name="attendance_months.html",
