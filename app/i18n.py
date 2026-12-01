@@ -6678,3 +6678,11 @@ _REGISTER_FLOW = {
 for _ar, (_en, _zh) in _REGISTER_FLOW.items():
     EN.setdefault(_ar, _en)
     ZH.setdefault(_ar, _zh)
+
+from app.translate_labels import catalogs as _tr_label_catalogs
+
+_TRL_EN, _TRL_ZH = _tr_label_catalogs()
+for _k, _v in _TRL_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _TRL_ZH.items():
+    ZH.setdefault(_k, _v)
