@@ -28,15 +28,15 @@ def test_refusal_message_is_translated_whole_in_each_language():
     assert TRANSLATIONS_ZH[MSG] == "生效日期不能早于员工入职日期。"
 
 
-def _ai(client):
+def _ai(client, monkeypatch):
     import app.ai_agent as ai
-    ai.SessionLocal = client.factory
+    monkeypatch.setattr(ai, "SessionLocal", client.factory)
     return ai.execute_plan
 
 
-def test_ai_edit_before_hire_is_refused_and_same_day_is_allowed(client):
+def test_ai_edit_before_hire_is_refused_and_same_day_is_allowed(client, monkeypatch):
     import pytest
-    run = _ai(client)
+    run = _ai(client, monkeypatch)
     with pytest.raises(ValueError, match="لا يمكن أن يسبق تاريخ تعيين الموظف"):
         run({"action": "edit_employee", "employee_id": client.emp_id, "position": "Changed",
              "effective_date": "2019-12-31", "reason": "synthetic"}, "tester")
@@ -49,10 +49,10 @@ def test_ai_edit_before_hire_is_refused_and_same_day_is_allowed(client):
         assert db.get(Employee, client.emp_id).position == "Changed"
 
 
-def test_ai_transfer_before_hire_is_refused_and_same_day_is_allowed(client):
+def test_ai_transfer_before_hire_is_refused_and_same_day_is_allowed(client, monkeypatch):
     import pytest
     from app.models import Department
-    run = _ai(client)
+    run = _ai(client, monkeypatch)
     with client.factory() as db:
         other = Department(name="Other dept", active=True)
         db.add(other); db.commit(); other_id = other.id

@@ -120,11 +120,11 @@ def test_blocked_rule_follows_the_fifth_and_the_run_status():
     engine.dispose()
 
 
-def test_ai_path_refuses_a_future_dated_change_like_the_form(client):
+def test_ai_path_refuses_a_future_dated_change_like_the_form(client, monkeypatch):
     from datetime import timedelta
     import app.ai_agent as ai
     from app.ai_agent import execute_plan
-    ai.SessionLocal = client.factory
+    monkeypatch.setattr(ai, "SessionLocal", client.factory)
     future = (today_cairo() + timedelta(days=90)).isoformat()
     assert _post(client, basic_salary="7000", effective_date=future).status_code == 400
     with pytest.raises(ValueError, match="لا يمكن أن يكون في المستقبل"):
@@ -135,11 +135,11 @@ def test_ai_path_refuses_a_future_dated_change_like_the_form(client):
         assert db.scalars(select(EmployeeChange)).all() == []
 
 
-def test_ai_multi_field_edit_rolls_back_when_the_salary_block_raises_mid_loop(client):
+def test_ai_multi_field_edit_rolls_back_when_the_salary_block_raises_mid_loop(client, monkeypatch):
     from datetime import timedelta
     import app.ai_agent as ai
     from app.ai_agent import execute_plan
-    ai.SessionLocal = client.factory
+    monkeypatch.setattr(ai, "SessionLocal", client.factory)
     old = (_months_back(2).replace(day=10)).isoformat()
     with pytest.raises(ValueError):
         execute_plan({"action": "edit_employee", "employee_id": client.emp_id, "position": "Changed",
