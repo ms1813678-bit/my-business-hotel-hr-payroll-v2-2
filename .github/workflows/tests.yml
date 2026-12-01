@@ -83,7 +83,7 @@ jobs:
   windows:
     name: Windows runner compatibility (Python 3.11)
     runs-on: windows-latest
-    # The suite takes 70 to 106 minutes depending on runner speed; 105 cancelled two runs in their last session.
+    # The suite takes 70 to 106 minutes depending on runner speed; 105 cancelled three runs in their last session.
     timeout-minutes: 180
     env:
       DATABASE_URL: postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:55432/hotel_test
