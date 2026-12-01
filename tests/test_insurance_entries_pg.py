@@ -139,3 +139,10 @@ def test_two_session_race_entry_and_month_earning_exclude_each_other():
                                    entered_on=date(2026, 11, 2), birth_date=None, reason='r', settings=MAIN, today=TODAY)
     finally:
         a.rollback(); b.rollback(); a.close(); b.close()
+
+
+def test_entry_date_before_birth_date_is_refused_without_writes():
+    emp = make_employee()
+    assert 'لا يسبق تاريخ الميلاد' in refused(emp, entered=date(1990, 1, 1), birth=date(1995, 5, 1))
+    with SessionLocal() as db:
+        assert db.scalar(select(EmployeeInsuranceEntry.id).where(EmployeeInsuranceEntry.employee_id == emp)) is None
