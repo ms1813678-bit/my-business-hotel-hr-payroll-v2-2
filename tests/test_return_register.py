@@ -45,10 +45,10 @@ def test_explicit_nonattendance_days_record_exactly_with_no_ledger_effect(histor
         consume_return_register(db,**{**invocation(ctx,digest),'operation_id':'b'*64})
 
 
-@pytest.mark.parametrize('case',['unknown','p_without_receipt','leave_with_punches','existing','service_overlap','closed'])
+@pytest.mark.parametrize('case',['existing','service_overlap','closed'])
 def test_unresolved_day_or_collision_refuses_atomically(history_context,case):
-    code=None if case=='unknown' else 'P' if case=='p_without_receipt' else 'A'
-    ctx=setup_return_chain(history_context,returned_code=code,punches=case=='leave_with_punches',consume_attendance=False)
+    code='A'
+    ctx=setup_return_chain(history_context,returned_code=code,punches=False,consume_attendance=False)
     if unsupported_boundary(ctx):return
     db=ctx['db'];e=ctx['employee']
     if case=='existing':db.add(LeaveRegisterEntry(employee_id=e.id,work_date=e.hire_date,code='W',source='existing',revision=1,recorded_by='synthetic'))

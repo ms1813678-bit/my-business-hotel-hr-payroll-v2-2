@@ -1,0 +1,77 @@
+"""Department-comparison mismatch days listed for attendance review (G2).
+
+Returned department days that cannot be registered factually (blank/unknown
+code, presence without a readable punch, leave with a same-day punch) become
+needs_review AttendanceDailyRecord rows carrying the comparison evidence.
+Facts only: no times, no approval and no register entry are inferred. An
+existing record for the same employee/day is referenced, never modified.
+"""
+from datetime import date
+import json
+import re
+
+from sqlalchemy import select
+
+from app.leave_transition_draft import canonical
+from app.models import AttendanceDailyRecord, AuditLog
+
+MISMATCH_NOTE_SOURCE = 'department_comparison_mismatch'
+MISMATCH_KINDS = ('unknown_department_day', 'presence_without_punch', 'leave_with_punch')
+
+
+def mismatch_notes(*, comparison_id, kind, code, sheet, cell, punches):
+    if (not isinstance(comparison_id, str) or re.fullmatch('[0-9a-f]{64}', comparison_id) is None
+            or kind not in MISMATCH_KINDS
+            or (code is not None and code not in {'P', 'A', 'H', 'W', 'S', 'U'})
+            or not isinstance(sheet, str) or len(sheet) > 200
+            or not isinstance(cell, str) or len(cell) > 20
+            or type(punches) is not list or len(punches) > 64
+            or any(not isinstance(p, str) or len(p) > 40 for p in punches)):
+        raise ValueError('Bounded mismatch evidence required.')
+    return canonical(dict(source=MISMATCH_NOTE_SOURCE, comparison_id=comparison_id, kind=kind,
+        code=code, sheet=sheet, cell=cell, punches=punches))
+
+
+def _notes_source(notes):
+    if not isinstance(notes, str) or len(notes) > 20000:
+        return None
+    try:
+        value = json.loads(notes)
+    except ValueError:
+        return None
+    return value.get('source') if type(value) is dict else None
+
+
+def create_mismatch_review_record(db, *, employee_id, work_date, comparison_id, kind, code,
+        sheet, cell, punches, actor, reason):
+    """List one mismatch day; reference an existing row without touching it."""
+    if type(employee_id) is not int or not 1 <= employee_id <= 2147483647 or type(work_date) is not date:
+        raise ValueError('Exact employee and work date required.')
+    notes = mismatch_notes(comparison_id=comparison_id, kind=kind, code=code,
+        sheet=sheet, cell=cell, punches=punches)
+    existing = db.scalar(select(AttendanceDailyRecord).where(
+        AttendanceDailyRecord.employee_id == employee_id,
+        AttendanceDailyRecord.work_date == work_date).execution_options(populate_existing=True))
+    if existing is not None:
+        return existing, False
+    record = AttendanceDailyRecord(employee_id=employee_id, work_date=work_date,
+        status='needs_review', review_notes=notes)
+    db.add(record)
+    db.flush()
+    db.add(AuditLog(actor=actor, action='department_mismatch_review_listed',
+        entity_type='attendance_daily_record', entity_id=str(record.id),
+        new_value=notes, reason=reason))
+    # Leave the session clean for callers that re-derive right after listing.
+    db.flush()
+    return record, True
+
+
+def pending_mismatch_review_exists(db, *, period_start, period_end):
+    """True when an unresolved department-mismatch row sits inside the period."""
+    rows = db.scalars(select(AttendanceDailyRecord.review_notes).where(
+        AttendanceDailyRecord.work_date >= period_start,
+        AttendanceDailyRecord.work_date <= period_end,
+        AttendanceDailyRecord.status.not_in(('approved', 'rejected')),
+        AttendanceDailyRecord.review_notes.is_not(None),
+        AttendanceDailyRecord.review_notes.like('%' + MISMATCH_NOTE_SOURCE + '%'))).all()
+    return any(_notes_source(notes) == MISMATCH_NOTE_SOURCE for notes in rows)
