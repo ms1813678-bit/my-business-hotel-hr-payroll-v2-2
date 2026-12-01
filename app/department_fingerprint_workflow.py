@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.department_contract import review_confirmed_department_return
 from app.department_fingerprint_review import preview_department_fingerprint_review
+from app.department_system_evidence import EVIDENCE_VERSION, attach_system_facts, collect_system_day_facts
 from app.department_manifest import decode_manifest
 from app.department_workbook import inspect_department_return
 from app.department_workbook_guard import bounded_workbook_operation
@@ -54,17 +55,20 @@ def compare_department_fingerprint(db, *, export_id, department_bytes, fingerpri
         fingerprint=parse_fingerprint_evidence(fingerprint_bytes,filename=fingerprint_filename,verified_aliases=aliases)
         returned=inspect_department_return(department_bytes,manifest)
         preview=preview_department_fingerprint_review(department=returned,fingerprint=fingerprint)
-        evidence={'version':2,'alias_bindings':bindings,
+        # Third source of the review: the system's own confirmed leave records
+        # and register entries per compared day. Facts only, no day verdict.
+        system_facts=collect_system_day_facts(db,days=[(d.employee_id,d.department_work_date) for d in preview.days])
+        evidence={'version':EVIDENCE_VERSION,'alias_bindings':bindings,
             'alias_bindings_sha256':sha256(json.dumps(bindings,ensure_ascii=False,separators=(',',':')).encode()).hexdigest(),'export_id':export_id,'department_sha256':preview.department_sha256,
             'fingerprint_sha256':preview.fingerprint_sha256,'grouping':'calendar_date_not_assigned_shift',
             'registration_allowed':False,'issues':list(preview.issues),
             'source_issues':[dict(i) for i in fingerprint.issues],
             'unmatched_occurrences':[dict(i) for i in preview.unmatched_occurrences],
-            'days':[{'employee_id':d.employee_id,'date':d.department_work_date.isoformat(),
+            'days':attach_system_facts([{'employee_id':d.employee_id,'date':d.department_work_date.isoformat(),
                 'department_code':d.department_code,'sheet':d.source_sheet,'cell':d.source_cell,
                 'state':d.review_state,'issues':list(d.issues),
                 'punches':[dict(p) for p in d.calendar_date_occurrences],
-                'unreadable':[dict(i) for i in d.unreadable_source_evidence]} for d in preview.days]}
+                'unreadable':[dict(i) for i in d.unreadable_source_evidence]} for d in preview.days],system_facts)}
         text=json.dumps(evidence,default=_json_value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
         if len(text.encode())>25000000:
             raise ValueError('Comparison exceeds bounded stored review size.')

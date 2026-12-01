@@ -6683,3 +6683,15 @@ ZH.update({
 # Salary advance request form: print links on the advances screen.
 EN.update({"طباعة النموذج فاضي": "Print blank form", "طباعة نموذج الطلب": "Print request form"})
 ZH.update({"طباعة النموذج فاضي": "打印空白表", "طباعة نموذج الطلب": "打印申请表"})
+
+# 3-way department comparison: system-record facts column (evidence only, no verdict)
+EN.update({
+    'سجل النظام': 'System record',
+    'لا يوجد سجل نظام لهذا اليوم': 'No system record for this day',
+    'دفتر الحركات': 'Day register',
+})
+ZH.update({
+    'سجل النظام': '系统记录',
+    'لا يوجد سجل نظام لهذا اليوم': '当天没有系统记录',
+    'دفتر الحركات': '日台账',
+})
