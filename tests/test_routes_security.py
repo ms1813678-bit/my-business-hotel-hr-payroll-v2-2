@@ -2962,6 +2962,10 @@ def test_applied_corrections_keep_position_en_and_latin_name_in_step(client):
     from app.main import SessionLocal
     from app.models import EmployeeDataChangeRequest
     token, employee_id = _correction_employee(client)
+    # An approved correction never overwrites a stored Latin name; blank the
+    # creation-time suggestion so the correction's own suggestion fills it.
+    with SessionLocal.begin() as db:
+        db.get(Employee, employee_id).full_name_latin = None
     for field, value in (("position", "Night Auditor"), ("full_name", "أحمد حسن")):
         assert _submit_correction(client, token, employee_id, field, value).status_code == 303
     with SessionLocal() as db:
