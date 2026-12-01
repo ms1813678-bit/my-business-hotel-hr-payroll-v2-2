@@ -1,9 +1,10 @@
 """Suggest the two missing languages for a multilingual form entry (AR / EN / ZH).
 
-Three layers, so the form works with the local model asleep or absent:
-1. the approved glossary (exact match, instant, no model);
-2. the local model, one short JSON request, every answer checked for script and length;
-3. nothing: the fields stay empty and required, exactly as before.
+Saving is deterministic and never waits on a model (Mo, 1 Dec 13:03):
+1. the approved glossary and the interface catalog (exact match, instant);
+2. person names: built-in Arabic spelling rules (app/ar_translit.py), always succeeds;
+3. otherwise the field stays empty and the record is flagged "needs translation" by the screens.
+The local model is an optional extra for the live preview of a system admin only.
 
 A suggestion is only text pre-filled into a form field. It is never saved here, and the
 user reviews and edits it before saving. Nothing leaves the device.
@@ -130,20 +131,43 @@ def rate_limited(actor: str, now: float | None = None) -> bool:
         return False
 
 
-def suggest(text: str, source: str, kind: str, ask: Callable[[str, str], dict] | None = None) -> dict[str, Any]:
-    """Return {"source": "glossary"|"model"|"none", "suggestions": {lang: text}}."""
+def _catalog_lookup(text: str, source: str, kind: str) -> dict[str, str] | None:
+    """Branch and leave-type names already translated in the interface catalog (Arabic source only)."""
+    if source != "ar" or kind not in ("branch", "leave_type"):
+        return None
+    from app.i18n import EN, ZH
+    found = {}
+    for lang, table in (("en", EN), ("zh", ZH)):
+        value = table.get(text)
+        if isinstance(value, str) and script_ok(value, lang):
+            found[lang] = clean(value)
+    return found or None
+
+
+def suggest(text: str, source: str, kind: str, ask: Callable[[str, str], dict] | None = None,
+            use_model: bool = False) -> dict[str, Any]:
+    """Return {"source": "glossary"|"rules"|"model"|"none", "suggestions": {lang: text}}.
+
+    Deterministic layers (glossary, name spelling rules) never need the model and never fail. The local model is
+    an optional extra for the live preview only (use_model=True, system admin); saving never depends on it."""
     text = clean(text)
     if source not in LANGS or kind not in KINDS or not script_ok(text, source):
         return {"source": "none", "suggestions": {}}
     if kind == "person_name":
         if source != "ar":
             return {"source": "none", "suggestions": {}}
-        targets = ["en"]
+        from app.ar_translit import transliterate
+        latin = transliterate(text)
+        if latin and script_ok(latin, "en"):
+            return {"source": "rules", "suggestions": {"en": latin}}
+        return {"source": "none", "suggestions": {}}
     else:
         targets = [lang for lang in LANGS if lang != source]
-        hit = glossary_lookup(text, source)
+        hit = glossary_lookup(text, source) or _catalog_lookup(text, source, kind)
         if hit:
             return {"source": "glossary", "suggestions": hit}
+    if not use_model:
+        return {"source": "none", "suggestions": {}}
     key = (text.casefold(), source, kind)
     with _lock:
         cached = _cache.get(key)
@@ -176,7 +200,7 @@ def fill_missing(kind: str, ar: str, en: str, zh: str, ask: Callable[[str, str],
     source = next((lang for lang in LANGS if vals[lang] and script_ok(vals[lang], lang)), None)
     if source is None:
         return vals, []
-    found = suggest(vals[source], source, kind, ask)["suggestions"]
+    found = suggest(vals[source], source, kind, ask, use_model=False)["suggestions"]  # deterministic, never blocks
     filled = []
     for lang in empty:
         if lang in found:

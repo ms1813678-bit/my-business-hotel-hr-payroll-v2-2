@@ -97,7 +97,7 @@ def test_localized_names_fallback_and_pdfs(factory):
         run, item = objs(db)
         item.department_name_en_snapshot, item.position_en_snapshot = "Reception", "Receptionist"
         db.commit()
-        assert item_department(item, "en") == "Reception" and item_position(item, "zh") == item.position_snapshot
+        assert item_department(item, "en") == "Reception" and item_position(item, "zh") == "Receptionist"  # titles are English in every language
         for lang in ("ar", "en", "zh"):
             assert build_payslip_pdf(run, item, (0, item.net_pay, "unpaid"), datetime.now(timezone.utc), language=lang).startswith(b"%PDF")
 
@@ -115,17 +115,20 @@ def test_latin_name_used_on_en_zh_pdfs_with_arabic_fallback(factory):
         assert item_employee_name(item, "zh") == "Test Employee" and item_employee_name(item, "ar") == item.employee_name_snapshot
 
 
-def test_new_employee_requires_latin_name(client):
-    import re
-    login(client)
+def test_new_employee_gets_a_latin_name_automatically(client):
+    from app.models import Employee
     from tests.test_payslip import csrf
+    login(client)
     tok = csrf(client.get("/employees"))
-    r = client.post("/employees", data={"csrf_token": tok, "full_name": "اسم", "position": "x", "position_en": "x", "position_zh": "x",
+    r = client.post("/employees", data={"csrf_token": tok, "full_name": "محمد حسن", "position": "Reception",
                     "department_id": "1", "hire_date": "2026-01-01", "basic_salary": "1", "daily_hours": "8"}, follow_redirects=False)
-    assert r.status_code == 400
+    assert r.status_code == 303
+    with client.test_session_factory() as db:
+        emp = db.scalar(select(Employee).where(Employee.full_name == "محمد حسن"))
+        assert emp is not None and emp.full_name_latin == "Mohamed Hassan"
 
 
-def test_edit_without_translation_fields_keeps_stored_values(client):
+def test_edit_with_the_english_title_keeps_the_stored_chinese_name(client):
     from datetime import date
     from app.models import Employee, EmployeeChange
     from tests.test_payslip import csrf
@@ -135,13 +138,13 @@ def test_edit_without_translation_fields_keeps_stored_values(client):
     login(client)
     tok = csrf(client.get("/employees"))
     r = client.post(f"/employees/{eid}/edit", data={"csrf_token": tok, "full_name": "موظف تجريبي", "department_id": str(dep),
-                    "position": "موظف استقبال", "basic_salary": "6000", "daily_hours": "8", "effective_date": "2026-11-01", "reason": "t"},
+                    "position": "Reception", "basic_salary": "6000", "daily_hours": "8", "effective_date": "2026-11-01", "reason": "t"},
                     follow_redirects=False)
     assert r.status_code in (303, 200), r.text[:200]
     with client.test_session_factory() as db:
         emp = db.get(Employee, eid)
-        assert (emp.full_name_latin, emp.position_en, emp.position_zh) == ("Keep Me", "Keep EN", "保留")
-        assert not [c for c in db.scalars(select(EmployeeChange)) if c.field_name in ("full_name_latin", "position_en", "position_zh")]
+        assert (emp.full_name_latin, emp.position_en, emp.position_zh) == ("Keep Me", "Reception", "保留")
+        assert not [c for c in db.scalars(select(EmployeeChange)) if c.field_name in ("full_name_latin", "position_zh")]
 
 
 def test_approved_translations_script_fills_only_empty_known(factory):
@@ -161,7 +164,7 @@ def test_approved_translations_script_fills_only_empty_known(factory):
         assert apply(db)["filled"] == {"departments": 0, "employees": 0}
 
 
-def test_branch_names_localized_and_required(client):
+def test_branch_needs_only_the_arabic_name_and_flags_a_missing_translation(client):
     from app.localized_names import branch_name
     from app.models import Branch, Department
     from tests.test_payslip import csrf
@@ -169,19 +172,20 @@ def test_branch_names_localized_and_required(client):
     tok = csrf(client.get("/employees"))
     with client.test_session_factory() as db:
         dep_id = db.scalar(select(Department.id))
-    bad = client.post("/branches", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "name_en": "Branch"}, follow_redirects=False)
-    assert bad.status_code == 400
-    ok = client.post("/branches", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "name_en": "Branch", "name_zh": "分店"}, follow_redirects=False)
+    ok = client.post("/branches", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع"}, follow_redirects=False)
     assert ok.status_code == 303
     with client.test_session_factory() as db:
         b = db.scalar(select(Branch).where(Branch.name == "فرع"))
-        assert (branch_name(b, "ar"), branch_name(b, "en"), branch_name(b, "zh")) == ("فرع", "Branch", "分店")
+        assert b.name_en == "Branch" and not b.name_zh  # English from the glossary, Chinese left for the admin
+        assert (branch_name(b, "ar"), branch_name(b, "en")) == ("فرع", "Branch")
         bid = b.id
-    # edit that omits EN/ZH keeps them; changing the Arabic name without EN/ZH is refused only when translations would be blank
+    # an edit that omits the English and Chinese fields keeps what is stored
+    typed = client.post(f"/branches/{bid}/edit", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "name_en": "Branch", "name_zh": "分店", "active": "true"}, follow_redirects=False)
+    assert typed.status_code == 303
     keep = client.post(f"/branches/{bid}/edit", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "active": "true"}, follow_redirects=False)
     assert keep.status_code == 303
     with client.test_session_factory() as db:
-        assert db.get(Branch, bid).name_en == "Branch"
+        assert (db.get(Branch, bid).name_en, db.get(Branch, bid).name_zh) == ("Branch", "分店")
 
 
 def test_sync_field_lists_cover_new_name_columns():

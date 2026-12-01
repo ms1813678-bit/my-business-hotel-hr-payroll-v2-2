@@ -1292,3 +1292,4 @@ a.rep-run:not(.btn-primary) { border: 1.5px solid var(--border-strong); color: v
 /* Automatic translation suggestions: filled fields wait for the user's review. */
 input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .tr-note { display: block; color: #8a6d1a; font-size: 0.78rem; margin-top: 2px; }
+.needs-translation { color: #9a5b00; background: #fff1d6; border-radius: 6px; padding: 2px 8px; font-size: 0.8rem; }

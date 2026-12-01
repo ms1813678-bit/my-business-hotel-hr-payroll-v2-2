@@ -138,7 +138,7 @@
           <form method="post" action="/employees/{{ e.id }}/edit" data-label="ترجمة تلقائية">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="form-grid">
-              <label>الاسم بالكامل<input name="full_name" required maxlength="200" value="{{ e.full_name }}" data-tr-kind="person_name" data-tr-lang="ar" data-tr-group="n"></label>
+              <label>الاسم بالكامل<input name="full_name" required maxlength="200" value="{{ e.full_name }}" title="اسم الموظف بالعربية فقط: حروف عربية ومسافات." pattern="[\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671 ]+" data-tr-kind="person_name" data-tr-lang="ar" data-tr-group="n"></label>
               <label>الاسم بالحروف اللاتينية<input name="full_name_latin" maxlength="200" dir="ltr" value="{{ e.full_name_latin or '' }}" data-no-translate data-tr-kind="person_name" data-tr-lang="en" data-tr-group="n"></label>
               <label>الجنسية<select name="nationality"><option value="egyptian" {% if (e.nationality or 'egyptian') == 'egyptian' %}selected{% endif %}>مصري</option><option value="foreign" {% if e.nationality == 'foreign' %}selected{% endif %}>أجنبي</option></select></label>
               <label>الرقم القومي<input name="national_id" maxlength="20" value="{{ e.national_id or '' }}"></label>
@@ -147,9 +147,7 @@
               <label>العنوان<input name="address" maxlength="2000" value="{{ e.address or '' }}"></label>
               <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}" {% if d.id == e.department_id %}selected{% endif %}>{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
               <label>الفرع<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}" {% if b.id == e.branch_id %}selected{% endif %}>{{ branch_label(b, request.state.language) }}</option>{% endfor %}</select></label>
-              <label>المسمى الوظيفي<input name="position" required maxlength="120" value="{{ e.position }}" data-tr-kind="title" data-tr-lang="ar" data-tr-group="t"></label>
-              <label>المسمى الوظيفي بالإنجليزية<input name="position_en" maxlength="120" value="{{ e.position_en or '' }}" dir="ltr" data-no-translate data-tr-kind="title" data-tr-lang="en" data-tr-group="t"></label>
-              <label>المسمى الوظيفي بالصينية<input name="position_zh" maxlength="120" value="{{ e.position_zh or '' }}" data-no-translate data-tr-kind="title" data-tr-lang="zh" data-tr-group="t"></label>
+              <label>المسمى الوظيفي بالإنجليزية<input name="position" required maxlength="100" value="{{ e.position_en or e.position }}" dir="ltr" data-no-translate title="اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام." pattern="[A-Za-z0-9][A-Za-z0-9 &amp;'.,()/\-]*"></label>
               <label>الراتب الأساسي<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required value="{{ e.basic_salary }}"></label>
               <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required value="{{ e.daily_hours }}"></label>
               <label>رقم البصمة<span class="field-hint">{{ field_hint('employees','fingerprint_id') }}</span><input name="fingerprint_id" maxlength="50" value="{{ e.fingerprint_id or '' }}"></label>
@@ -290,18 +288,14 @@
   <h3>{% if request.state.language == 'en' %}<span data-no-translate>Add department</span>{% elif request.state.language == 'zh' %}<span data-no-translate>添加部门</span>{% else %}إضافة قسم{% endif %}</h3>
   <form method="post" action="/departments" class="inline-form" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>اسم القسم<input name="name" required maxlength="100" data-tr-kind="department" data-tr-lang="ar"></label>
-    <label>اسم القسم بالإنجليزية<input name="name_en" maxlength="100" dir="ltr" data-no-translate data-tr-kind="department" data-tr-lang="en"></label>
-    <label>اسم القسم بالصينية<input name="name_zh" maxlength="100" data-no-translate data-tr-kind="department" data-tr-lang="zh"></label>
+    <label>اسم القسم بالإنجليزية<input name="name" required maxlength="100" dir="ltr" data-no-translate title="اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام." pattern="[A-Za-z0-9][A-Za-z0-9 &amp;'.,()/\-]*"></label>
     <button type="submit">إضافة القسم</button>
   </form>
   <h3>الأقسام الحالية</h3>
   {% for d in all_departments %}
   <form method="post" action="/departments/{{ d.id }}/edit" class="inline-form" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input name="name" value="{{ d.name }}" required data-tr-kind="department" data-tr-lang="ar">
-    <input name="name_en" value="{{ d.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate data-tr-kind="department" data-tr-lang="en">
-    <input name="name_zh" value="{{ d.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate data-tr-kind="department" data-tr-lang="zh">
+    <input name="name" value="{{ d.name_en or d.name }}" required maxlength="100" dir="ltr" data-no-translate title="اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام." pattern="[A-Za-z0-9][A-Za-z0-9 &amp;'.,()/\-]*">
     <label><input type="checkbox" name="active" value="true" {% if d.active %}checked{% endif %}> نشط</label>
     <button type="submit">حفظ القسم</button>
   </form>
@@ -309,10 +303,11 @@
   <h3>إضافة فرع</h3>
   <form method="post" action="/branches" class="inline-form" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <p class="muted">اكتب بالعربية فقط. الإنجليزية والصينية تُملأ تلقائيًا عند الحفظ.</p>
     <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
-    <label>اسم الفرع<input name="name" required maxlength="100" data-tr-kind="branch" data-tr-lang="ar"></label>
-    <label>اسم الفرع بالإنجليزية<input name="name_en" maxlength="100" dir="ltr" data-no-translate data-tr-kind="branch" data-tr-lang="en"></label>
-    <label>اسم الفرع بالصينية<input name="name_zh" maxlength="100" data-no-translate data-tr-kind="branch" data-tr-lang="zh"></label>
+    <label>اسم الفرع<input name="name" required maxlength="100"></label>
+    <label>اسم الفرع بالإنجليزية<input name="name_en" maxlength="100" dir="ltr" data-no-translate placeholder="English"></label>
+    <label>اسم الفرع بالصينية<input name="name_zh" maxlength="100" data-no-translate placeholder="中文"></label>
     <button type="submit">إضافة الفرع</button>
   </form>
   <h3>الفروع الحالية</h3>
@@ -320,9 +315,10 @@
   <form method="post" action="/branches/{{ b.id }}/edit" class="inline-form" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <select name="department_id">{% for d in departments %}<option value="{{ d.id }}" {% if d.id == b.department_id %}selected{% endif %}>{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select>
-    <input name="name" value="{{ b.name }}" required data-tr-kind="branch" data-tr-lang="ar">
-    <input name="name_en" value="{{ b.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate data-tr-kind="branch" data-tr-lang="en">
-    <input name="name_zh" value="{{ b.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate data-tr-kind="branch" data-tr-lang="zh">
+    <input name="name" value="{{ b.name }}" required>
+    <input name="name_en" value="{{ b.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate>
+    <input name="name_zh" value="{{ b.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate>
+    {% if not b.name_en or not b.name_zh %}<span class="needs-translation">يحتاج ترجمة</span>{% endif %}
     <label><input type="checkbox" name="active" value="true" {% if b.active %}checked{% endif %}> نشط</label>
     <button type="submit">حفظ الفرع</button>
   </form>
@@ -340,7 +336,7 @@
   <form method="post" action="/employees" enctype="multipart/form-data" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-grid">
-      <label>الاسم بالكامل<input name="full_name" required maxlength="200" data-tr-kind="person_name" data-tr-lang="ar" data-tr-group="n"></label>
+      <label>الاسم بالكامل<input name="full_name" required maxlength="200" title="اسم الموظف بالعربية فقط: حروف عربية ومسافات." pattern="[\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671 ]+" data-tr-kind="person_name" data-tr-lang="ar" data-tr-group="n"></label>
       <label>الاسم بالحروف اللاتينية<input name="full_name_latin" maxlength="200" dir="ltr" data-no-translate data-tr-kind="person_name" data-tr-lang="en" data-tr-group="n"></label>
       <label>الجنسية<select name="nationality"><option value="egyptian" selected>مصري</option><option value="foreign">أجنبي</option></select></label>
       <label>الرقم القومي<input name="national_id" maxlength="20"></label>
@@ -349,9 +345,7 @@
       <label>العنوان<input name="address" maxlength="2000"></label>
       <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
       <label>الفرع<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}">{{ branch_label(b, request.state.language) }}</option>{% endfor %}</select></label>
-      <label>المسمى الوظيفي<input name="position" required maxlength="120" data-tr-kind="title" data-tr-lang="ar" data-tr-group="t"></label>
-      <label>المسمى الوظيفي بالإنجليزية<input name="position_en" maxlength="120" dir="ltr" data-no-translate data-tr-kind="title" data-tr-lang="en" data-tr-group="t"></label>
-      <label>المسمى الوظيفي بالصينية<input name="position_zh" maxlength="120" data-no-translate data-tr-kind="title" data-tr-lang="zh" data-tr-group="t"></label>
+      <label>المسمى الوظيفي بالإنجليزية<input name="position" required maxlength="100" dir="ltr" data-no-translate title="اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام." pattern="[A-Za-z0-9][A-Za-z0-9 &amp;'.,()/\-]*"></label>
       <label>تاريخ التعيين<span class="field-hint">{{ field_hint('employees','hire_date') }}</span><input name="hire_date" type="date" required></label>
       <label>بداية فترة الاختبار<input name="probation_start_date" type="date"></label>
       <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date"></label>

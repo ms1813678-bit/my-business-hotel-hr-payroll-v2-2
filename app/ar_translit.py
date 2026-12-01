@@ -1,0 +1,134 @@
+"""Built-in offline Arabic -> Latin spelling of person names. Deterministic: no model, no network, never fails
+on Arabic input and always returns Latin letters. A word list of common names gives the usual passport spelling;
+every other word goes through letter rules (approximate, the admin can edit the English name afterwards)."""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+NAMES = {
+    "محمد": "Mohamed", "احمد": "Ahmed", "محمود": "Mahmoud", "مصطفى": "Mostafa", "علي": "Ali", "عمر": "Omar",
+    "حسن": "Hassan", "حسين": "Hussein", "ابراهيم": "Ibrahim", "اسماعيل": "Ismail", "يوسف": "Youssef",
+    "عثمان": "Osman", "خالد": "Khaled", "طارق": "Tarek", "ياسر": "Yasser", "كريم": "Karim", "امير": "Amir",
+    "سامي": "Sami", "هاني": "Hany", "وائل": "Wael", "ايمن": "Ayman", "اسامه": "Osama", "ماهر": "Maher",
+    "عادل": "Adel", "سعيد": "Said", "سيد": "Sayed", "السيد": "El Sayed", "صلاح": "Salah", "جمال": "Gamal",
+    "كمال": "Kamal", "رمضان": "Ramadan", "عماد": "Emad", "هشام": "Hesham", "ايهاب": "Ehab", "شريف": "Sherif",
+    "الشريف": "El Sherif", "ناصر": "Nasser", "منصور": "Mansour", "فتحي": "Fathy", "حمدي": "Hamdy",
+    "عصام": "Essam", "رضا": "Reda", "هيثم": "Haitham", "بلال": "Bilal", "زياد": "Ziad", "مازن": "Mazen",
+    "احمد": "Ahmed", "نبيل": "Nabil", "سمير": "Samir", "سمر": "Samar", "حسني": "Hosny", "حسنى": "Hosny",
+    "عوض": "Awad", "عيد": "Eid", "عبده": "Abdou", "عطيه": "Attia", "ابو": "Abou", "ابوزيد": "Abouzeid",
+    "فاطمه": "Fatma", "فاطمة": "Fatma", "عائشه": "Aisha", "عائشة": "Aisha", "مريم": "Mariam", "سارة": "Sara",
+    "ساره": "Sara", "نورا": "Nora", "نورة": "Noura", "هبه": "Heba", "هبة": "Heba", "دعاء": "Doaa",
+    "اسماء": "Asmaa", "امل": "Amal", "منى": "Mona", "مني": "Mona", "ندى": "Nada", "ندي": "Nada",
+    "سلمى": "Salma", "سلمي": "Salma", "رحاب": "Rehab", "ايمان": "Eman", "امينه": "Amina", "امينة": "Amina",
+    "زينب": "Zeinab", "خديجه": "Khadiga", "خديجة": "Khadiga", "ياسمين": "Yasmin", "رانيا": "Rania",
+    "منال": "Manal", "سناء": "Sanaa", "شيماء": "Shaimaa", "هدى": "Hoda", "هدي": "Hoda", "ليلى": "Layla",
+    "ليلي": "Layla", "نجلاء": "Naglaa", "وفاء": "Wafaa", "سهير": "Soheir", "علاء": "Alaa", "ضياء": "Diaa",
+    "رباب": "Rabab", "رحمن": "Rahman", "رحيم": "Rahim", "عزيز": "Aziz", "زهراء": "Zahraa", "وليد": "Waleed", "فؤاد": "Fouad", "نجيب": "Naguib", "عزة": "Ezzat", "عزه": "Ezza", "عبد": "Abd", "الله": "Allah",
+}
+_CONS = {
+    "ب": "b", "ت": "t", "ث": "th", "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z",
+    "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q",
+    "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h", "ء": "", "ئ": "e", "ؤ": "o",
+}
+# Common non-name words that show up in branch, department and bank names.
+WORDS = {
+    "بنك": "Bank", "مصرف": "Bank", "فندق": "Hotel", "شركة": "Company", "مؤسسة": "Foundation", "فرع": "Branch",
+    "قسم": "Department", "مستشفى": "Hospital", "جامعة": "University", "مطار": "Airport",
+}
+_SHORT = {"\u064E": "a", "\u064F": "u", "\u0650": "i"}
+_SKIP = set("\u064B\u064C\u064D\u0652\u0670\u0640")
+
+
+def _fold(word: str) -> str:
+    """Letters only, alef forms folded, so the word list matches however the name was typed."""
+    word = "".join(c for c in word if c not in _SKIP and c not in _SHORT and c != "\u0651")
+    return word.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا"}))
+
+
+def _word(word: str) -> str:
+    chars = list(unicodedata.normalize("NFC", word))
+    out: list[str] = []
+    n = len(chars)
+    prev_vowel = True  # start of word counts as "after a vowel"
+    i = 0
+    while i < n:
+        c = chars[i]
+        last = i == n - 1 or all(x in _SKIP or x in _SHORT or x == "\u0651" for x in chars[i + 1:])
+        if c == "\u0651":  # shadda doubles the previous consonant
+            if out and out[-1] and out[-1][-1].isalpha():
+                out.append(out[-1][-1])
+            i += 1
+            continue
+        if c in _SHORT:
+            if not prev_vowel or not out:
+                out.append(_SHORT[c])
+            prev_vowel = True
+            i += 1
+            continue
+        if c in _SKIP:
+            i += 1
+            continue
+        if c in "اأإآٱ":
+            out.append("a" if out else "a")
+            prev_vowel = True
+        elif c == "و":
+            out.append("w" if (prev_vowel or not out) and not last else "u")
+            prev_vowel = out[-1] != "w"
+        elif c == "ي" or c == "ى":
+            if c == "ى" and last:
+                out.append("a")
+                prev_vowel = True
+            elif last and not prev_vowel:
+                out.append("y")
+                prev_vowel = True
+            elif last:
+                out.append("y")
+            else:
+                out.append("y" if prev_vowel and out else "i")
+                prev_vowel = out[-1] != "y"
+        elif c in ("ة",):
+            out.append("a" if last else "t")
+            prev_vowel = True
+        elif c in _CONS:
+            if not prev_vowel:  # two consonants in a row: the unwritten short vowel
+                out.append("a")
+            piece = _CONS[c]
+            out.append(piece)
+            prev_vowel = c == "ع" or c in ("ء",) and False
+            prev_vowel = False
+        else:
+            i += 1
+            continue
+        i += 1
+    text = "".join(out)
+    text = re.sub(r"a{2,}", "a", text)
+    return text.capitalize() if text else ""
+
+
+def transliterate(name: str) -> str:
+    """Latin spelling of an Arabic person name. Always Latin letters; '' only for text with no Arabic letters."""
+    words = [w for w in re.split(r"\s+", (name or "").strip()) if w]
+    out: list[str] = []
+    i = 0
+    while i < len(words):
+        folded = _fold(words[i])
+        if folded == "عبد" and i + 1 < len(words):  # عبد الرحمن -> Abdelrahman, عبد الله -> Abdullah
+            nxt = _fold(words[i + 1])
+            if nxt == "الله":
+                out.append("Abdullah"); i += 2; continue
+            if nxt.startswith("ال") and len(nxt) > 2:
+                rest = nxt[2:]
+                out.append("Abdel" + (NAMES.get(rest) or _word(rest)).lower()); i += 2; continue
+        if folded in NAMES:
+            out.append(NAMES[folded])
+        elif folded in WORDS:
+            out.append(WORDS[folded])
+        elif folded.startswith("ال") and len(folded) > 3:
+            rest = folded[2:]
+            out.append("El " + NAMES.get(rest, _word(rest)))
+        else:
+            out.append(_word(words[i]))
+        i += 1
+    result = " ".join(w for w in out if w)
+    return result if re.search(r"[A-Za-z]", result) else ""

@@ -41,6 +41,9 @@
  "GET /employees": [
   "require_employee_read"
  ],
+ "GET /employees/{employee_id}/card.pdf": [
+  "require_employee_read"
+ ],
  "GET /employees/{employee_id}/photo": [
   "require_employee_read"
  ],
@@ -54,6 +57,9 @@
   "require_system_admin"
  ],
  "GET /forms/receipt": [
+  "require_system_admin"
+ ],
+ "GET /forms/salary-certificate": [
   "require_system_admin"
  ],
  "GET /health": [],
@@ -84,6 +90,12 @@
  ],
  "GET /leave/departments": [
   "require_system_admin"
+ ],
+ "GET /leave/insurance-years": [
+  "require_leave_read"
+ ],
+ "GET /leave/insurance-years/{employee_id}": [
+  "require_attendance_write"
  ],
  "GET /leave/late-year-preservation": [
   "require_system_admin"
@@ -133,6 +145,12 @@
  "GET /leave/termination-evidence/{selection_id}": [
   "require_system_admin"
  ],
+ "GET /leave/tier-recalc": [
+  "require_system_admin"
+ ],
+ "GET /leave/tier-recalc/batches/{batch_id}": [
+  "require_system_admin"
+ ],
  "GET /leave/workbench": [
   "require_leave_read"
  ],
@@ -147,6 +165,9 @@
  "GET /payroll": [
   "require_payroll_access"
  ],
+ "GET /payroll/items/{item_id}/allowances": [
+  "require_system_admin"
+ ],
  "GET /payroll/items/{item_id}/basis-preview": [
   "require_system_admin"
  ],
@@ -159,22 +180,16 @@
  "GET /payroll/runs/{run_id}": [
   "require_payroll_access"
  ],
+ "GET /payroll/runs/{run_id}/items/{item_id}/payslip": [
+  "require_payroll_access"
+ ],
  "GET /payroll/runs/{run_id}/items/{item_id}/payslip.pdf": [
   "require_payroll_access"
  ],
- "POST /print/cancel/{token}": [
-  "csrf_protect",
-  "get_current_admin"
+ "GET /payroll/runs/{run_id}/register.pdf": [
+  "require_payroll_access"
  ],
  "GET /print/confirm/{token}": [
-  "get_current_admin"
- ],
- "POST /print/confirm/{token}": [
-  "csrf_protect",
-  "get_current_admin"
- ],
- "POST /print/stage": [
-  "csrf_protect",
   "get_current_admin"
  ],
  "GET /reports": [
@@ -195,6 +210,9 @@
  "GET /reports/view": [
   "get_current_admin"
  ],
+ "GET /salary-notices": [
+  "require_payroll_access"
+ ],
  "GET /security-roster": [
   "require_attendance_read"
  ],
@@ -203,6 +221,9 @@
  ],
  "GET /settings/accounts": [
   "require_system_admin"
+ ],
+ "GET /settings/advance-policy": [
+  "require_payroll_access"
  ],
  "GET /settings/audit": [
   "require_system_admin"
@@ -219,20 +240,26 @@
  "GET /sync/device/ping": [
   "require_sync_device"
  ],
+ "GET /sync/devices/new": [
+  "require_system_admin"
+ ],
+ "GET /sync/devices/replace/{device_id}": [
+  "require_system_admin"
+ ],
+ "GET /sync/now": [
+  "require_attendance_write"
+ ],
  "GET /sync/pairing/pending": [
   "require_system_admin"
  ],
  "GET /sync/pull": [
   "require_sync_device"
  ],
- "POST /sync/rebaseline": [
-  "require_sync_device"
+ "GET /sync/refused": [
+  "require_system_admin"
  ],
  "GET /sync/status": [
   "require_system_admin"
- ],
- "GET /sync/now": [
-  "require_attendance_write"
  ],
  "POST /advances": [
   "csrf_protect",
@@ -362,15 +389,19 @@
   "csrf_protect",
   "require_system_admin"
  ],
- "POST /forms/clearance/repayment-plan": [
-  "csrf_protect",
-  "require_system_admin"
- ],
  "POST /forms/clearance/print": [
   "csrf_protect",
   "require_system_admin"
  ],
+ "POST /forms/clearance/repayment-plan": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
  "POST /forms/receipt/print": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /forms/salary-certificate/issue": [
   "csrf_protect",
   "require_system_admin"
  ],
@@ -441,6 +472,14 @@
  "POST /leave/departments/return": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "POST /leave/insurance-years/{employee_id}/review": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /leave/insurance-years/{employee_id}/save": [
+  "csrf_protect",
+  "require_attendance_write"
  ],
  "POST /leave/legacy-import": [
   "csrf_protect",
@@ -526,9 +565,21 @@
   "csrf_protect",
   "require_system_admin"
  ],
+ "POST /leave/tier-recalc/batches": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/tier-recalc/batches/{batch_id}/decide": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
  "POST /leave/types": [
   "csrf_protect",
   "require_attendance_write"
+ ],
+ "POST /leave/types/{type_id}/names": [
+  "csrf_protect",
+  "require_system_admin"
  ],
  "POST /leave/zero-decision/{employee_id}/confirm": [
   "csrf_protect",
@@ -554,6 +605,10 @@
  "POST /payroll/items/{item_id}/absence-leave-review": [
   "csrf_protect",
   "require_payroll_access"
+ ],
+ "POST /payroll/items/{item_id}/allowances": [
+  "csrf_protect",
+  "require_system_admin"
  ],
  "POST /payroll/items/{item_id}/basis-preview": [
   "csrf_protect",
@@ -599,6 +654,30 @@
   "csrf_protect",
   "require_payroll_access"
  ],
+ "POST /payroll/runs/{run_id}/items/{item_id}/payslip/record": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /payroll/runs/{run_id}/register-approve": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /payroll/runs/{run_id}/send-to-finance": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /print/cancel/{token}": [
+  "csrf_protect",
+  "get_current_admin"
+ ],
+ "POST /print/confirm/{token}": [
+  "csrf_protect",
+  "get_current_admin"
+ ],
+ "POST /print/stage": [
+  "csrf_protect",
+  "get_current_admin"
+ ],
  "POST /reports/presets": [
   "csrf_protect",
   "get_current_admin"
@@ -606,6 +685,14 @@
  "POST /reports/presets/{preset_id}/delete": [
   "csrf_protect",
   "get_current_admin"
+ ],
+ "POST /salary-notices/new": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /salary-notices/{uid}/seen": [
+  "csrf_protect",
+  "require_payroll_access"
  ],
  "POST /security-roster/confirm": [
   "csrf_protect",
@@ -638,6 +725,10 @@
  "POST /settings/accounts/{account_id}/reset-password": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "POST /settings/advance-policy": [
+  "csrf_protect",
+  "require_payroll_access"
  ],
  "POST /settings/backup/create": [
   "csrf_protect",
@@ -695,9 +786,21 @@
   "csrf_protect",
   "require_payroll_access"
  ],
+ "POST /sync/devices/new": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /sync/devices/replace/{device_id}": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
  "POST /sync/devices/{device_id}/revoke": [
   "csrf_protect",
   "require_system_admin"
+ ],
+ "POST /sync/now": [
+  "csrf_protect",
+  "require_attendance_write"
  ],
  "POST /sync/pairing/issue": [
   "csrf_protect",
@@ -721,111 +824,12 @@
   "_capped_body",
   "require_sync_device"
  ],
- "POST /sync/now": [
-  "csrf_protect",
-  "require_attendance_write"
- ],
- "GET /sync/refused": [
-  "require_system_admin"
+ "POST /sync/rebaseline": [
+  "require_sync_device"
  ],
  "POST /sync/refused/{push_id}/reviewed": [
   "csrf_protect",
   "require_system_admin"
- ],
- "GET /leave/insurance-years": [
-  "require_leave_read"
- ],
- "GET /leave/insurance-years/{employee_id}": [
-  "require_attendance_write"
- ],
- "POST /leave/insurance-years/{employee_id}/review": [
-  "csrf_protect",
-  "require_attendance_write"
- ],
- "POST /leave/insurance-years/{employee_id}/save": [
-  "csrf_protect",
-  "require_attendance_write"
- ],
- "GET /sync/devices/replace/{device_id}": [
-  "require_system_admin"
- ],
- "POST /sync/devices/replace/{device_id}": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "GET /sync/devices/new": [
-  "require_system_admin"
- ],
- "POST /sync/devices/new": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "GET /salary-notices": [
-  "require_payroll_access"
- ],
- "POST /salary-notices/new": [
-  "csrf_protect",
-  "require_payroll_access"
- ],
- "POST /salary-notices/{uid}/seen": [
-  "csrf_protect",
-  "require_payroll_access"
- ],
- "GET /payroll/items/{item_id}/allowances": [
-  "require_system_admin"
- ],
- "POST /payroll/items/{item_id}/allowances": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "GET /forms/salary-certificate": [
-  "require_system_admin"
- ],
- "POST /forms/salary-certificate/issue": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "GET /leave/tier-recalc": [
-  "require_system_admin"
- ],
- "GET /leave/tier-recalc/batches/{batch_id}": [
-  "require_system_admin"
- ],
- "POST /leave/tier-recalc/batches": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "POST /leave/tier-recalc/batches/{batch_id}/decide": [
-  "csrf_protect",
-  "require_system_admin"
- ],
- "GET /settings/advance-policy": [
-  "require_payroll_access"
- ],
- "POST /settings/advance-policy": [
-  "csrf_protect",
-  "require_payroll_access"
- ],
- "GET /employees/{employee_id}/card.pdf": [
-  "require_employee_read"
- ],
- "GET /payroll/runs/{run_id}/items/{item_id}/payslip": [
-  "require_payroll_access"
- ],
- "GET /payroll/runs/{run_id}/register.pdf": [
-  "require_payroll_access"
- ],
- "POST /payroll/runs/{run_id}/items/{item_id}/payslip/record": [
-  "csrf_protect",
-  "require_payroll_access"
- ],
- "POST /payroll/runs/{run_id}/register-approve": [
-  "csrf_protect",
-  "require_payroll_access"
- ],
- "POST /payroll/runs/{run_id}/send-to-finance": [
-  "csrf_protect",
-  "require_payroll_access"
  ],
  "POST /translate-suggest": [
   "csrf_protect",

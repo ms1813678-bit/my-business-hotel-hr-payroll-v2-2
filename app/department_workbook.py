@@ -77,7 +77,8 @@ class WorkbookReturnPreview:
 
 def _text(cell, value):
     # Spreadsheet text, never executable formula, even for =,+,-,@ name prefixes.
-    cell.value = value
+    from app.digits import western_digits
+    cell.value = western_digits(value)
     cell.data_type = 's'
 
 

@@ -4,6 +4,13 @@ from __future__ import annotations
 
 TRIPLES = (
     ("ترجمة تلقائية", "Automatic translation", "自动翻译"),
+    ("اسم الموظف بالعربية فقط: حروف عربية ومسافات.", "The employee name must be in Arabic letters only.", "员工姓名只能使用阿拉伯字母。"),
+    ("اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام.", "Department and job title names must be in English only (Latin letters and digits).", "部门和职位名称只能使用英文（拉丁字母和数字）。"),
+    ("يحتاج ترجمة", "Needs translation", "需要翻译"),
+    ("اكتب بالعربية فقط. الإنجليزية والصينية تُملأ تلقائيًا عند الحفظ.", "Type in Arabic only. English and Chinese are filled automatically when you save.", "只需输入阿拉伯语。英语和中文在保存时自动填写。"),
+    ("اسم البنك بالصينية (اختياري)", "Bank name in Chinese (optional)", "银行中文名称（可选）"),
+    ("اكتب اسم البنك بالعربية فقط. الاسم اللاتيني يُملأ تلقائيًا، والاسم الصيني اختياري.", "Type the bank name in Arabic only. The Latin name is filled automatically; the Chinese name is optional.", "只需用阿拉伯语输入银行名称。拉丁名称自动填写，中文名称为可选项。"),
+    ("تعذّر كتابة الاسم اللاتيني تلقائيًا. اكتبه بنفسك بحروف إنجليزية.", "The English spelling could not be made automatically. Type it yourself in English letters.", "无法自动生成英文拼写，请自行用英文字母填写。"),
 )
 
 

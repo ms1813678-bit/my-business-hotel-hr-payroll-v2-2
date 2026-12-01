@@ -38,6 +38,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.auth import authenticate, change_admin_password
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
+from app.digits import western_digits
+from app.name_rules import arabic_name_ok, english_text_ok, latin_name_ok
 from app.translate_suggest import fill_latin, fill_missing
 from app.db import SessionLocal, engine, get_db
 from app.dependencies import (
@@ -530,6 +532,9 @@ from app.i18n import translate_html, translate_text as _translate_text
 
 SUPPORTED_LANGUAGES = {"ar", "en", "zh"}
 NAMES_LATIN_REQUIRED = "أدخل الاسم بالعربية وبالحروف اللاتينية قبل الحفظ."
+NAME_ARABIC_ONLY = "اسم الموظف بالعربية فقط: حروف عربية ومسافات."
+NAME_ENGLISH_ONLY = "اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام."
+NAME_LATIN_FAILED = "تعذّر كتابة الاسم اللاتيني تلقائيًا. اكتبه بنفسك بحروف إنجليزية."
 NAMES_3_LANG_REQUIRED = "أدخل الاسم بالعربية والإنجليزية والصينية قبل الحفظ."
 
 @app.middleware("http")
@@ -559,7 +564,7 @@ async def language_middleware(request: Request, call_next):
             body = b"".join(chunks)
         else:
             body = b""
-        body = translate_html(body.decode("utf-8"), language).encode("utf-8")
+        body = western_digits(translate_html(body.decode("utf-8"), language)).encode("utf-8")
         headers = dict(response.headers)
         headers.pop("content-length", None)
         headers["content-language"] = {"ar": "ar", "en": "en", "zh": "zh-CN"}[language]
@@ -2037,7 +2042,9 @@ def translate_suggest_route(
     import app.translate_suggest as translate_suggest
     if translate_suggest.rate_limited(admin.username):
         return JSONResponse({"source": "none", "suggestions": {}}, status_code=429, headers={"Cache-Control": "no-store"})
-    return JSONResponse(translate_suggest.suggest(text, source, kind), headers={"Cache-Control": "no-store"})
+    # The optional local model only helps the live preview of a system admin; saving never uses it.
+    return JSONResponse(translate_suggest.suggest(text, source, kind, use_model=admin.role == "system_admin"),
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.post("/departments", dependencies=[Depends(csrf_protect)])
@@ -2050,20 +2057,18 @@ def create_department(
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="اسم القسم مطلوب.")
-    _vals, _auto = fill_missing("department", name, name_en, name_zh)
-    name_en, name_zh = _vals["en"], _vals["zh"]
-    if not name_en.strip() or not name_zh.strip():
-        raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
+    if not english_text_ok(name):
+        raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
     with SessionLocal.begin() as db:
         if db.scalar(select(Department.id).where(Department.name == name)):
             raise HTTPException(status_code=409, detail="اسم القسم مستخدم بالفعل.")
-        department = Department(name=name, name_en=name_en.strip() or None, name_zh=name_zh.strip() or None, active=True)
+        department = Department(name=name, name_en=name, active=True)
         db.add(department)
         db.flush()
         db.add(AuditLog(
             actor=admin.username, action="department_created",
             entity_type="department", entity_id=str(department.id),
-            new_value=f"name={name}; name_en={name_en.strip()}; name_zh={name_zh.strip()}" + (f"; auto_translated={','.join(_auto)}" if _auto else ""), reason="Department created by HR",
+            new_value=f"name={name}; name_en={name}", reason="Department created by HR",
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -2084,6 +2089,9 @@ def edit_department(
         department = db.get(Department, department_id)
         if department is None:
             raise HTTPException(status_code=404, detail="القسم غير موجود.")
+        shown = (department.name_en or department.name or "").strip()
+        if name != shown and not english_text_ok(name):  # an unchanged legacy value is not re-validated
+            raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
         duplicate = db.scalar(select(Department.id).where(
             Department.name == name, Department.id != department_id
         ))
@@ -2095,15 +2103,10 @@ def edit_department(
             ).limit(1))
             if active_employee is not None:
                 raise HTTPException(status_code=409, detail="انقل الموظفين النشطين إلى قسم آخر قبل إيقاف هذا القسم.")
-        if name != department.name or name_en.strip() or name_zh.strip():
-            _vals, _auto = fill_missing("department", name, name_en, name_zh)
-            name_en, name_zh = _vals["en"], _vals["zh"]
-        if (name != department.name or name_en.strip() or name_zh.strip()) and (not name_en.strip() or not name_zh.strip()):
-            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
         old_value = f"name={department.name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}; active={department.active}"
-        department.name = name
-        department.name_en = name_en.strip() or None
-        department.name_zh = name_zh.strip() or None
+        if name != shown:  # the old Arabic / Chinese values stay stored (and in the audit line), only the English name changes
+            department.name = name
+            department.name_en = name
         department.active = active
         db.add(AuditLog(
             actor=admin.username, action="department_updated",
@@ -2125,10 +2128,8 @@ def create_branch(
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="اسم الفرع مطلوب.")
-    _vals, _auto = fill_missing("branch", name, name_en, name_zh)
+    _vals, _auto = fill_missing("branch", name, name_en, name_zh)  # glossary only; a gap is flagged, never blocks
     name_en, name_zh = _vals["en"], _vals["zh"]
-    if not name_en.strip() or not name_zh.strip():
-        raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
     with SessionLocal.begin() as db:
         department = db.get(Department, department_id)
         if department is None or not department.active:
@@ -2138,7 +2139,7 @@ def create_branch(
         ))
         if duplicate:
             raise HTTPException(status_code=409, detail="اسم الفرع مستخدم داخل هذا القسم.")
-        branch = Branch(department_id=department_id, name=name, name_en=name_en.strip(), name_zh=name_zh.strip(), active=True)
+        branch = Branch(department_id=department_id, name=name, name_en=name_en.strip() or None, name_zh=name_zh.strip() or None, active=True)
         db.add(branch)
         db.flush()
         db.add(AuditLog(
@@ -2172,8 +2173,6 @@ def edit_branch(
         if name != branch.name or name_en.strip() != (branch.name_en or "") or name_zh.strip() != (branch.name_zh or ""):
             _vals, _auto = fill_missing("branch", name, name_en, name_zh)
             name_en, name_zh = _vals["en"], _vals["zh"]
-        if (name != branch.name or name_en.strip() != (branch.name_en or "") or name_zh.strip() != (branch.name_zh or "")) and (not name_en.strip() or not name_zh.strip()):
-            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
         department = db.get(Department, department_id)
         if department is None or not department.active:
             raise HTTPException(status_code=400, detail="القسم المحدد غير متاح.")
@@ -2356,6 +2355,32 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
         )
 
 
+@app.post("/leave/types/{type_id}/names", dependencies=[Depends(csrf_protect)])
+def complete_leave_type_names(
+    type_id: int,
+    name_en: str = Form(""),
+    name_zh: str = Form(""),
+    admin: AdminAccount = Depends(require_system_admin),
+):
+    """A system admin completes the English / Chinese names of a leave type that was saved flagged "needs translation"."""
+    from app.translate_suggest import script_ok
+    name_en, name_zh = name_en.strip(), name_zh.strip()
+    if (name_en and not script_ok(name_en, "en")) or (name_zh and not script_ok(name_zh, "zh")):
+        raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
+    with SessionLocal.begin() as db:
+        item = db.get(LeaveType, type_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="نوع الإجازة غير موجود.")
+        old = f"name_en={item.name_en or ''}; name_zh={item.name_zh or ''}"
+        item.name_en = name_en or item.name_en
+        item.name_zh = name_zh or item.name_zh
+        db.add(AuditLog(actor=admin.username, action="leave_type_names_completed", entity_type="leave_type",
+                        entity_id=str(item.id), old_value=old,
+                        new_value=f"name_en={item.name_en or ''}; name_zh={item.name_zh or ''}",
+                        reason="Translation completed by the system administrator"))
+    return RedirectResponse("/leave", status_code=303)
+
+
 @app.post("/leave/types", dependencies=[Depends(csrf_protect)])
 def create_leave_type(
     code: str = Form(...),
@@ -2367,9 +2392,9 @@ def create_leave_type(
     admin: AdminAccount = Depends(require_attendance_write),
 ):
     normalized_code = code.strip().lower()
-    _vals, _auto = fill_missing("leave_type", name_ar, name_en, name_zh)
+    _vals, _auto = fill_missing("leave_type", name_ar, name_en, name_zh)  # glossary only; a gap is flagged, never blocks
     name_ar, name_en, name_zh = _vals["ar"], _vals["en"], _vals["zh"]
-    if not name_ar.strip() or not name_en.strip() or not name_zh.strip():
+    if not name_ar.strip():
         return RedirectResponse("/leave?error=type", status_code=303)
     if not normalized_code or not normalized_code.replace("_", "").isalnum():
         return RedirectResponse("/leave?error=type", status_code=303)
@@ -2380,7 +2405,7 @@ def create_leave_type(
             code=normalized_code,
             name_ar=name_ar.strip(),
             name_en=name_en.strip(),
-            name_zh=name_zh.strip(),
+            name_zh=name_zh.strip() or None,
             is_paid=is_paid == "yes",
             tracks_balance=tracks_balance == "yes",
             active=True,
@@ -5205,13 +5230,14 @@ def create_employee(
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
     full_name = full_name.strip()
     position = position.strip()
-    full_name_latin, _ = fill_latin(full_name, full_name_latin)
-    _vals, _auto = fill_missing("title", position, position_en, position_zh)
-    position_en, position_zh = _vals["en"], _vals["zh"]
-    if not full_name or not full_name_latin.strip():
-        raise HTTPException(status_code=400, detail=NAMES_LATIN_REQUIRED)
-    if not position or not position_en.strip() or not position_zh.strip():
-        raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
+    if not arabic_name_ok(full_name):
+        raise HTTPException(status_code=400, detail=NAME_ARABIC_ONLY)
+    if full_name_latin.strip() and not latin_name_ok(full_name_latin):
+        raise HTTPException(status_code=400, detail=NAME_LATIN_FAILED)
+    full_name_latin, _ = fill_latin(full_name, full_name_latin)  # built-in spelling rules, always succeeds
+    if not english_text_ok(position):
+        raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
+    position_en, position_zh = position, ""
     national_id = national_id.strip() or None
     fingerprint_id = fingerprint_id.strip() or None
     nationality = nationality.strip() or "egyptian"
@@ -5244,7 +5270,7 @@ def create_employee(
             national_id=national_id, nationality=nationality, passport_number=passport_number,
             phone=phone.strip() or None,
             address=address.strip() or None, department_id=department_id,
-            branch_id=branch_id, position=position, position_en=position_en.strip() or None, position_zh=position_zh.strip() or None, hire_date=hire_date,
+            branch_id=branch_id, position=position, position_en=position, hire_date=hire_date,
             probation_start_date=probation_start_date, probation_end_date=probation_end_date,
             basic_salary=basic_salary, daily_hours=daily_hours,
             fingerprint_id=fingerprint_id, photo_path=photo_path, status="active",
@@ -5321,15 +5347,19 @@ def edit_employee(
             position_en = employee.position_en or ""
         if position_zh is None:
             position_zh = employee.position_zh or ""
+        if full_name != employee.full_name and not arabic_name_ok(full_name):  # a legacy name is not re-validated until it is changed
+            raise HTTPException(status_code=400, detail=NAME_ARABIC_ONLY)
+        if full_name_latin.strip() and full_name_latin.strip() != (employee.full_name_latin or "") and not latin_name_ok(full_name_latin):
+            raise HTTPException(status_code=400, detail=NAME_LATIN_FAILED)
         if full_name != employee.full_name and not full_name_latin.strip():
             full_name_latin, _ = fill_latin(full_name, full_name_latin)
-        if position != employee.position or position_en.strip() or position_zh.strip():
-            _vals, _auto = fill_missing("title", position, position_en, position_zh)
-            position_en, position_zh = _vals["en"], _vals["zh"]
-        if full_name != employee.full_name and not full_name_latin.strip():
-            raise HTTPException(status_code=400, detail=NAMES_LATIN_REQUIRED)
-        if (position != employee.position or position_en.strip() or position_zh.strip()) and (not position_en.strip() or not position_zh.strip()):
-            raise HTTPException(status_code=400, detail=NAMES_3_LANG_REQUIRED)
+        shown_position = (employee.position_en or employee.position or "").strip()
+        if position != shown_position and not english_text_ok(position):
+            raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
+        if position != shown_position:
+            position_en, position_zh = position, (employee.position_zh or "")
+        else:
+            position, position_en, position_zh = employee.position, (employee.position_en or ""), (employee.position_zh or "")
         nationality = nationality.strip() or "egyptian"
         if nationality not in ("egyptian", "foreign"):
             raise HTTPException(status_code=400, detail="الجنسية يجب أن تكون مصري أو أجنبي.")

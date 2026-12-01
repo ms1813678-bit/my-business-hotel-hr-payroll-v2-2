@@ -2,6 +2,8 @@
 from datetime import date, datetime, time, timedelta
 from io import BytesIO
 
+from app.digits import western_digits
+
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -39,9 +41,9 @@ def _excel_datetime(value):
 
 def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[tuple]) -> None:
     sheet = workbook.create_sheet(title=title[:31])
-    sheet.append(headers)
+    sheet.append([western_digits(h) for h in headers])
     for row in rows:
-        sheet.append(list(row))
+        sheet.append([western_digits(c) for c in row])
     sheet.freeze_panes = "A2"
     sheet.auto_filter.ref = sheet.dimensions
     sheet.row_dimensions[1].height = 28
@@ -358,7 +360,7 @@ def _pdf_cell_cjk(value, latin_font: str) -> str:
     """PDF cell for Chinese documents: Chinese runs in the CJK font, everything else (digits, Latin, Arabic) in latin_font."""
     import re as _re
     from xml.sax.saxutils import escape
-    text = "" if value is None else str(value)
+    text = western_digits("" if value is None else str(value))
     out = []
     for part in _re.split(_CJK_RUN, text):
         if not part:
@@ -374,7 +376,7 @@ def _pdf_cell_mixed(value, arabic_font: str) -> str:
     """PDF cell for CJK documents: Arabic data runs use the Arabic font inside the CJK one."""
     import re as _re
     from xml.sax.saxutils import escape
-    text = "" if value is None else str(value)
+    text = western_digits("" if value is None else str(value))
     if not any("\u0600" <= char <= "\u06ff" for char in text):
         return escape(text).replace("\n", "<br/>")
     parts = _re.split(r"([\u0600-\u06ff][\u0600-\u06ff\s،؛.-]*)", text)
@@ -541,7 +543,7 @@ def _pdf_font_name() -> str:
 
 def _pdf_cell(value, *, reshape_arabic: bool = True) -> str:
     from xml.sax.saxutils import escape
-    text = "" if value is None else str(value)
+    text = western_digits("" if value is None else str(value))
     if reshape_arabic and any("\u0600" <= char <= "\u06ff" for char in text):
         import arabic_reshaper
         from bidi.algorithm import get_display

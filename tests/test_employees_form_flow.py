@@ -138,13 +138,11 @@ def test_rendered_add_form_submits(emp_client):
     payload = {k: v for k, v in form["inputs"].items()}
     payload.update({
         "full_name": "موظف عبر النموذج",
-        "full_name_latin": "Form Employee",   # required on a new employee (1 Dec 2026)
+        "full_name_latin": "Form Employee",   # optional: filled from the Arabic name when left empty
         "nationality": "egyptian",
         "department_id": "1",
         "branch_id": "1",
-        "position": "استقبال",
-        "position_en": "Reception",   # job titles need AR, EN and ZH (1 Dec 2026)
-        "position_zh": "前台",
+        "position": "Reception",   # job titles are English only
         "hire_date": "2026-01-15",
         "basic_salary": "5500",
         "daily_hours": "8",
@@ -154,7 +152,7 @@ def test_rendered_add_form_submits(emp_client):
     with client.test_session_factory() as db:
         created = db.scalar(select(Employee).where(Employee.full_name == "موظف عبر النموذج"))
         assert created is not None
-        assert created.position == "استقبال"
+        assert created.position == "Reception"
 
 
 def test_modal_hidden_from_finance_and_post_forbidden(emp_client):

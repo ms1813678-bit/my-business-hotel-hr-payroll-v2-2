@@ -225,7 +225,7 @@ def test_employee_creation_requires_auth_and_valid_csrf(client):
 
     data = {
         "csrf_token": token,
-        "full_name": "Synthetic Test Employee", "full_name_latin": "Synthetic Test Employee Latin",
+        "full_name": "أحمد فتحي", "full_name_latin": "Synthetic Test Employee Latin",
         "national_id": "",
         "phone": "",
         "department_id": str(client.test_department_id),
@@ -248,7 +248,7 @@ def test_employee_creation_requires_auth_and_valid_csrf(client):
     from app.main import SessionLocal
 
     with SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Synthetic Test Employee").one()
+        employee = db.query(Employee).filter_by(full_name="أحمد فتحي").one()
         assert employee.code == "MY-0001"
 
 
@@ -259,7 +259,7 @@ def test_employee_nationality_and_passport_rules(client):
 
     base = {
         "csrf_token": token,
-        "full_name": "Synthetic Foreign Employee", "full_name_latin": "Synthetic Foreign Employee Latin",
+        "full_name": "أحمد نجيب", "full_name_latin": "Synthetic Foreign Employee Latin",
         "national_id": "",
         "phone": "",
         "department_id": str(client.test_department_id),
@@ -285,14 +285,14 @@ def test_employee_nationality_and_passport_rules(client):
 
     duplicate_passport = client.post(
         "/employees",
-        data={**base, "full_name": "Synthetic Foreign Employee 2", "nationality": "foreign", "passport_number": "A12345678"},
+        data={**base, "full_name": "أحمد شريف", "nationality": "foreign", "passport_number": "A12345678"},
         follow_redirects=False,
     )
     assert duplicate_passport.status_code == 409
 
     egyptian_with_passport = client.post(
         "/employees",
-        data={**base, "full_name": "Synthetic Egyptian Employee", "nationality": "egyptian", "national_id": "29803100201134", "passport_number": "B999"},
+        data={**base, "full_name": "أحمد فؤاد", "nationality": "egyptian", "national_id": "29803100201134", "passport_number": "B999"},
         follow_redirects=False,
     )
     assert egyptian_with_passport.status_code == 303
@@ -300,10 +300,10 @@ def test_employee_nationality_and_passport_rules(client):
     from app.main import SessionLocal
 
     with SessionLocal() as db:
-        foreign = db.query(Employee).filter_by(full_name="Synthetic Foreign Employee").one()
+        foreign = db.query(Employee).filter_by(full_name="أحمد نجيب").one()
         assert foreign.nationality == "foreign"
         assert foreign.passport_number == "A12345678"
-        egyptian = db.query(Employee).filter_by(full_name="Synthetic Egyptian Employee").one()
+        egyptian = db.query(Employee).filter_by(full_name="أحمد فؤاد").one()
         assert egyptian.nationality == "egyptian"
         assert egyptian.national_id == "29803100201134"
         assert egyptian.passport_number is None
@@ -319,7 +319,7 @@ def test_attendance_review_page_is_paginated(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Attendance Pagination Employee", "full_name_latin": "Attendance Pagination Employee Latin",
+            "full_name": "محمد حسن", "full_name_latin": "Attendance Pagination Employee Latin",
             "department_id": str(client.test_department_id),
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -331,7 +331,7 @@ def test_attendance_review_page_is_paginated(client):
     assert created.status_code == 303
     with SessionLocal() as db:
         employee = db.query(Employee).filter_by(
-            full_name="Attendance Pagination Employee"
+            full_name="محمد حسن"
         ).one()
         employee_id = employee.id
         for index in range(105):
@@ -364,7 +364,7 @@ def test_manual_attendance_is_prefilled_and_visible_in_review(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Manual Attendance Review Employee", "full_name_latin": "Manual Attendance Review Employee Latin",
+            "full_name": "محمد فتحي", "full_name_latin": "Manual Attendance Review Employee Latin",
             "department_id": str(client.test_department_id),
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -550,7 +550,7 @@ def test_employee_archive_and_rehire_preserve_service_history(client):
     token = csrf_from(page)
     employee_data = {
         "csrf_token": token,
-        "full_name": "Service History Test", "full_name_latin": "Service History Test Latin",
+        "full_name": "أحمد عبد الله", "full_name_latin": "Service History Test Latin",
         "national_id": "",
         "phone": "",
         "department_id": str(client.test_department_id),
@@ -566,7 +566,7 @@ def test_employee_archive_and_rehire_preserve_service_history(client):
     from app.models import EmployeeServicePeriod
 
     with SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Service History Test").one()
+        employee = db.query(Employee).filter_by(full_name="أحمد عبد الله").one()
         employee_id = employee.id
         employee_code = employee.code
 
@@ -623,7 +623,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
     token = csrf_from(client.get("/employees"))
     create_data = {
         "csrf_token": token,
-        "full_name": "Profile Edit Test", "full_name_latin": "Profile Edit Test Latin",
+        "full_name": "أحمد محمود", "full_name_latin": "Profile Edit Test Latin",
         "national_id": "29001011501101",
         "phone": "01000000000",
         "address": "Old address",
@@ -639,12 +639,12 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
     assert created.status_code == 303
 
     with SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Profile Edit Test").one()
+        employee = db.query(Employee).filter_by(full_name="أحمد محمود").one()
         employee_id = employee.id
 
     edit_data = {
         "csrf_token": token,
-        "full_name": "Profile Edit Test Updated", "full_name_latin": "Profile Edit Test Updated Latin",
+        "full_name": "أحمد السيد", "full_name_latin": "Profile Edit Test Updated Latin",
         "national_id": "29001011501101",
         "phone": "01111111111",
         "address": "New address",
@@ -677,7 +677,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
             .filter_by(entity_type="employee", entity_id=str(employee_id), action="employee_updated")
             .one()
         )
-        assert employee.full_name == "Profile Edit Test Updated"
+        assert employee.full_name == "أحمد السيد"
         assert employee.address == "New address"
         assert employee.phone == "01111111111"
         assert employee.basic_salary == Decimal("1250.50")
@@ -717,7 +717,7 @@ def test_employee_profile_edit_rejects_future_effective_date(client):
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Future Effective Test Updated", "full_name_latin": "Future Effective Test Updated Latin",
+            "full_name": "محمد فؤاد", "full_name_latin": "Future Effective Test Updated Latin",
             "national_id": "",
             "phone": "",
             "address": "",
@@ -761,7 +761,7 @@ def test_employee_edit_rejects_branch_from_another_department(client):
     token = csrf_from(client.get("/employees"))
     create_data = {
         "csrf_token": token,
-        "full_name": "Branch Validation Test", "full_name_latin": "Branch Validation Test Latin",
+        "full_name": "محمد محمود", "full_name_latin": "Branch Validation Test Latin",
         "department_id": str(client.test_department_id),
         "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
         "hire_date": date.today().isoformat(),
@@ -770,14 +770,14 @@ def test_employee_edit_rejects_branch_from_another_department(client):
     }
     assert client.post("/employees", data=create_data, follow_redirects=False).status_code == 303
     with SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Branch Validation Test").one()
+        employee = db.query(Employee).filter_by(full_name="محمد محمود").one()
         employee_id = employee.id
 
     response = client.post(
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Branch Validation Test", "full_name_latin": "Branch Validation Test Latin",
+            "full_name": "محمد محمود", "full_name_latin": "Branch Validation Test Latin",
             "department_id": str(client.test_department_id),
             "branch_id": str(wrong_branch_id),
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
@@ -824,7 +824,7 @@ def test_department_branch_management_and_employee_transfer_history(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Transfer History Test", "full_name_latin": "Transfer History Test Latin",
+            "full_name": "أحمد رمضان", "full_name_latin": "Transfer History Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -835,7 +835,7 @@ def test_department_branch_management_and_employee_transfer_history(client):
     )
     assert created_employee.status_code == 303
     with SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Transfer History Test").one()
+        employee = db.query(Employee).filter_by(full_name="أحمد رمضان").one()
         employee_id = employee.id
 
     moved = client.post(
@@ -887,7 +887,7 @@ def test_branch_cannot_be_deactivated_while_active_employee_is_assigned(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Occupied Branch Employee", "full_name_latin": "Occupied Branch Employee Latin",
+            "full_name": "محمد رمضان", "full_name_latin": "Occupied Branch Employee Latin",
             "department_id": client.test_department_id,
             "branch_id": branch_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
@@ -919,7 +919,7 @@ def test_employee_creation_audits_record_and_rejects_duplicate_identifiers(clien
     token = csrf_from(client.get("/employees"))
     data = {
         "csrf_token": token,
-        "full_name": "Unique Employee", "full_name_latin": "Unique Employee Latin",
+        "full_name": "أحمد منصور", "full_name_latin": "Unique Employee Latin",
         "national_id": "29001011502001",
         "phone": "01000000001",
         "address": "Hotel address",
@@ -964,7 +964,7 @@ def test_employee_probation_dates_are_optional_validated_and_audited(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Probation Dates Test", "full_name_latin": "Probation Dates Test Latin",
+            "full_name": "أحمد حسن", "full_name_latin": "Probation Dates Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -977,7 +977,7 @@ def test_employee_probation_dates_are_optional_validated_and_audited(client):
     )
     assert created.status_code == 303
     with SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Probation Dates Test").one()
+        employee = db.query(Employee).filter_by(full_name="أحمد حسن").one()
         employee_id = employee.id
         assert employee.probation_start_date == date(2025, 1, 1)
         assert employee.probation_end_date == date(2025, 3, 31)
@@ -986,7 +986,7 @@ def test_employee_probation_dates_are_optional_validated_and_audited(client):
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Probation Dates Test", "full_name_latin": "Probation Dates Test Latin",
+            "full_name": "أحمد حسن", "full_name_latin": "Probation Dates Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "basic_salary": "1000.00",
@@ -1004,7 +1004,7 @@ def test_employee_probation_dates_are_optional_validated_and_audited(client):
         f"/employees/{employee_id}/edit",
         data={
             "csrf_token": token,
-            "full_name": "Probation Dates Test", "full_name_latin": "Probation Dates Test Latin",
+            "full_name": "أحمد حسن", "full_name_latin": "Probation Dates Test Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "basic_salary": "1000.00",
@@ -1039,7 +1039,7 @@ def test_employee_data_change_request_can_be_reviewed_and_applied(client):
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Change Request Employee", "full_name_latin": "Change Request Employee Latin",
+            "full_name": "محمد السيد", "full_name_latin": "Change Request Employee Latin",
             "department_id": client.test_department_id,
             "position": "Receptionist", "position_en": "Receptionist EN", "position_zh": "Receptionist ZH",
             "hire_date": "2025-01-01",
@@ -1050,7 +1050,7 @@ def test_employee_data_change_request_can_be_reviewed_and_applied(client):
     )
     assert created.status_code == 303
     with SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Change Request Employee").one()
+        employee = db.query(Employee).filter_by(full_name="محمد السيد").one()
         employee_id = employee.id
 
     submitted = client.post(
@@ -1129,7 +1129,7 @@ def test_employee_photo_upload_is_validated_and_served_only_to_admin(client, mon
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Photo Employee", "full_name_latin": "Photo Employee Latin",
+            "full_name": "محمد منصور", "full_name_latin": "Photo Employee Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -1141,7 +1141,7 @@ def test_employee_photo_upload_is_validated_and_served_only_to_admin(client, mon
     )
     assert created.status_code == 303
     with main_module.SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="Photo Employee").one()
+        employee = db.query(Employee).filter_by(full_name="محمد منصور").one()
         employee_id = employee.id
         photo_path = employee.photo_path
         assert photo_path.endswith(".png")
@@ -1155,7 +1155,7 @@ def test_employee_photo_upload_is_validated_and_served_only_to_admin(client, mon
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "Invalid Photo Employee", "full_name_latin": "Invalid Photo Employee Latin",
+            "full_name": "محمد شريف", "full_name_latin": "Invalid Photo Employee Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -1186,7 +1186,7 @@ def test_employee_photo_exif_orientation_is_applied(client, monkeypatch, tmp_pat
         "/employees",
         data={
             "csrf_token": token,
-            "full_name": "EXIF Employee", "full_name_latin": "EXIF Employee Latin",
+            "full_name": "محمد عبد الله", "full_name_latin": "EXIF Employee Latin",
             "department_id": client.test_department_id,
             "position": "Test Position", "position_en": "Test Position EN", "position_zh": "Test Position ZH",
             "hire_date": "2025-01-01",
@@ -1198,7 +1198,7 @@ def test_employee_photo_exif_orientation_is_applied(client, monkeypatch, tmp_pat
     )
     assert created.status_code == 303
     with main_module.SessionLocal() as db:
-        employee = db.query(Employee).filter_by(full_name="EXIF Employee").one()
+        employee = db.query(Employee).filter_by(full_name="محمد عبد الله").one()
         stored = tmp_path / employee.photo_path
     with Image.open(stored) as saved:
         assert saved.size == (100, 200)  # pixels physically rotated
@@ -1208,7 +1208,7 @@ def test_employee_photo_exif_orientation_is_applied(client, monkeypatch, tmp_pat
 def _employee_form(token, **overrides):
     data = {
         "csrf_token": token,
-        "full_name": "ID Test Employee", "full_name_latin": "ID Test Employee Latin",
+        "full_name": "محمد نجيب", "full_name_latin": "ID Test Employee Latin",
         "national_id": "",
         "nationality": "egyptian",
         "passport_number": "",

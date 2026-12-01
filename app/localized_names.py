@@ -1,4 +1,5 @@
-"""Pick the department / job-title name for a language. Arabic is primary and the fallback when EN/ZH is empty."""
+"""Names shown in the UI. Departments and job titles are English only in every language (Mo, 1 Dec 2026): the
+English value is shown when it exists, the stored value otherwise (legacy rows). Branches keep per-language names."""
 from __future__ import annotations
 
 
@@ -8,22 +9,26 @@ def localized(ar: str | None, en: str | None, zh: str | None, language: str) -> 
     return value or (ar or "")
 
 
+def english_first(stored: str | None, en: str | None) -> str:
+    return ((en or "").strip()) or (stored or "")
+
+
 def department_name(department, language: str) -> str:
     if department is None:
         return ""
-    return localized(department.name, department.name_en, department.name_zh, language)
+    return english_first(department.name, department.name_en)
 
 
 def employee_position(employee, language: str) -> str:
-    return localized(employee.position, employee.position_en, employee.position_zh, language)
+    return english_first(employee.position, employee.position_en)
 
 
 def item_department(item, language: str) -> str:
-    return localized(item.department_name_snapshot, getattr(item, "department_name_en_snapshot", None), getattr(item, "department_name_zh_snapshot", None), language)
+    return english_first(item.department_name_snapshot, getattr(item, "department_name_en_snapshot", None))
 
 
 def item_position(item, language: str) -> str:
-    return localized(item.position_snapshot, getattr(item, "position_en_snapshot", None), getattr(item, "position_zh_snapshot", None), language)
+    return english_first(item.position_snapshot, getattr(item, "position_en_snapshot", None))
 
 
 def employee_name(employee, language: str) -> str:
