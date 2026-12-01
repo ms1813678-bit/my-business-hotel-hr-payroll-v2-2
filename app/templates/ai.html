@@ -139,6 +139,7 @@
     {% if pending.new_values %}<h3>التغييرات المطلوبة بعد التنفيذ</h3><div class="table-wrap"><table><tbody>
     {% for key, value in pending.new_values.items() if key != 'coverage_confirmed' %}<tr><th>{{ 'الحالة' if key == 'status' else ('بداية الفترة' if key == 'period_start' else ('نهاية الفترة' if key == 'period_end' else (key | field_label))) }}</th><td dir="auto">{% if key == 'status' %}{{ value | status_label }}{% else %}<span data-no-translate>{{ value }}</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>{% endif %}
+    {% for risk in pending.risks if risk == 'تنبيه: سيصبح الرصيد سالبًا. يمكنك الاعتماد رغم ذلك.' %}<p class="notice warning" role="alert">{{ risk }}</p>{% endfor %}
   {% endif %}
   <p class="muted">هذه الخطة محفوظة ببصمة. صلاحيتها محدودة، ولا يمكن إعادة استخدام الموافقة بعد التنفيذ.</p>
   {% if pending.reviewed %}

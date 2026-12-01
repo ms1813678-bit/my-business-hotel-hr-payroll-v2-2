@@ -387,6 +387,7 @@ _FIELD_LABELS = {
     "phone": "الهاتف",
     "address": "العنوان",
     "position": "الوظيفة",
+    "balance_after": "الرصيد بعد التأكيد",
 }
 
 

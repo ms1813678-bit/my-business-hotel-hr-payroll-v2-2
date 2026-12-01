@@ -132,6 +132,13 @@ def build_confirmation_preview(plan: dict[str, Any], *, session=None) -> dict[st
             elif action == "confirm_leave":
                 new_values = {"status": "confirmed", "balance_effect": "خصم الرصيد إذا كان نوع الإجازة يتتبع رصيدًا"}
                 risks.append("اعتماد الإجازة قد يخصم أيامًا من رصيد الموظف.")
+                leave_type = db.get(LeaveType, record.leave_type_id) if record_id is not None else None
+                if leave_type is not None and leave_type.tracks_balance:
+                    from app.leave_exact_amount import as_fraction, display_days
+                    after = as_fraction(leave_balance(db, record.employee_id, record.leave_type_id)) - as_fraction(record.charged_days)
+                    new_values["balance_after"] = display_days(after)
+                    if after < 0:   # a warning only: a negative balance never blocks the confirmation
+                        risks.append("تنبيه: سيصبح الرصيد سالبًا. يمكنك الاعتماد رغم ذلك.")
             elif action == "cancel_leave":
                 new_values = {"status": "cancelled", "balance_effect": "إعادة الرصيد إذا كانت الإجازة مؤكدة"}
                 risks.append("إلغاء إجازة مؤكدة ينشئ حركة عكسية في دفتر الرصيد ولا يمحو الحركة الأصلية.")
