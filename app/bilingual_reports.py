@@ -1,12 +1,9 @@
-"""Bilingual reports: the same report built once per language, then joined into one file.
+"""Bilingual reports: one pass, both languages on the same page (titles, headers and labels as 'first · second').
 
-Each half is produced by the normal report code in its own language, so every page stays pure (no mixed-language
-page) and nothing is translated by a model. Payroll and salary vocabulary reports are never bilingual: they keep
-their single-language output exactly as before (Mo, 1 Dec 13:18).
-"""
+Data (numbers, codes) stays single; names print in English only. Payroll and salary vocabulary reports are never
+bilingual: the routes refuse the option for them, so their single-language output is unchanged (Mo, 1 Dec 13:18)."""
 from __future__ import annotations
 
-from copy import copy
 from io import BytesIO
 
 PAIRS = {"ar_zh": ("ar", "zh"), "ar_en": ("ar", "en"), "en_zh": ("en", "zh")}

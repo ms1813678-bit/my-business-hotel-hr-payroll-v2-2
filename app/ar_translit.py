@@ -15,7 +15,7 @@ NAMES = {
     "كمال": "Kamal", "رمضان": "Ramadan", "عماد": "Emad", "هشام": "Hesham", "ايهاب": "Ehab", "شريف": "Sherif",
     "الشريف": "El Sherif", "ناصر": "Nasser", "منصور": "Mansour", "فتحي": "Fathy", "حمدي": "Hamdy",
     "عصام": "Essam", "رضا": "Reda", "هيثم": "Haitham", "بلال": "Bilal", "زياد": "Ziad", "مازن": "Mazen",
-    "احمد": "Ahmed", "نبيل": "Nabil", "سمير": "Samir", "سمر": "Samar", "حسني": "Hosny", "حسنى": "Hosny",
+    "نبيل": "Nabil", "سمير": "Samir", "سمر": "Samar", "حسني": "Hosny", "حسنى": "Hosny",
     "عوض": "Awad", "عيد": "Eid", "عبده": "Abdou", "عطيه": "Attia", "ابو": "Abou", "ابوزيد": "Abouzeid",
     "فاطمه": "Fatma", "فاطمة": "Fatma", "عائشه": "Aisha", "عائشة": "Aisha", "مريم": "Mariam", "سارة": "Sara",
     "ساره": "Sara", "نورا": "Nora", "نورة": "Noura", "هبه": "Heba", "هبة": "Heba", "دعاء": "Doaa",
