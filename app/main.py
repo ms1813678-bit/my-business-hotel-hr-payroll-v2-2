@@ -5627,19 +5627,38 @@ def review_employee_data_change_request(
                 ):
                     raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
             setattr(employee, change_request.field_name, new_value)
+            derived = []   # (field, old, new) for each derived field this correction really changes
             if change_request.field_name == "position":
-                employee.position_en = new_value  # the English title is the title; keep the stored copy in step
-                employee.position_zh = None       # a new title drops the old Chinese one, as the create form leaves it empty
+                derived = [("position_en", employee.position_en, new_value),  # the English title is the title; keep the stored copy in step
+                           ("position_zh", employee.position_zh, None)]      # a new title drops the old Chinese one, as the create form leaves it empty
             elif change_request.field_name == "full_name":
                 suggested, _ = fill_latin(new_value, "")  # the English name follows the corrected Arabic name
                 if suggested:                              # no suggestion: keep the curated Latin name, never wipe it
-                    employee.full_name_latin = suggested
+                    derived = [("full_name_latin", employee.full_name_latin, suggested)]
+            derived = [item for item in derived if item[1] != item[2]]
+            for field_name, derived_old, derived_new in derived:
+                setattr(employee, field_name, derived_new)
             db.add(EmployeeChange(
                 employee_id=employee.id, field_name=change_request.field_name,
                 old_value=str(old_value) if old_value is not None else None,
                 new_value=new_value, effective_date=effective_date,
                 reason=f"Approved request #{request_id}: {decision_reason}",
             ))
+            for field_name, derived_old, derived_new in derived:   # separate rows, like the edit form
+                db.add(EmployeeChange(
+                    employee_id=employee.id, field_name=field_name,
+                    old_value=str(derived_old) if derived_old is not None else None,
+                    new_value=str(derived_new) if derived_new is not None else None,
+                    effective_date=effective_date,
+                    reason=f"Approved request #{request_id}: {decision_reason}",
+                ))
+            if derived:
+                db.add(AuditLog(
+                    actor=admin.username, action="employee_updated", entity_type="employee", entity_id=str(employee.id),
+                    old_value="; ".join(f"{name}={old}" for name, old, _ in derived),
+                    new_value="; ".join(f"{name}={new}" for name, _, new in derived),
+                    reason=f"Approved request #{request_id}: {decision_reason}",
+                ))
             change_request.status = "applied"
             change_request.effective_date = effective_date
         else:

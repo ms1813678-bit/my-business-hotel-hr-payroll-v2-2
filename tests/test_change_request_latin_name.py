@@ -58,3 +58,71 @@ def test_other_corrections_keep_the_chinese_title(client):
     assert _apply(client, "full_name", "اسم جديد").status_code == 303
     with client.factory() as db:
         assert db.get(Employee, client.emp_id).position_zh == "旧职位"
+
+
+def _rows(client):
+    from sqlalchemy import select
+    from app.models import AuditLog, EmployeeChange
+    with client.factory() as db:
+        changes = {c.field_name: (c.old_value, c.new_value, c.reason) for c in db.scalars(
+            select(EmployeeChange).where(EmployeeChange.employee_id == client.emp_id).order_by(EmployeeChange.id))}
+        audits = [(a.action, a.old_value, a.new_value) for a in db.scalars(
+            select(AuditLog).where(AuditLog.entity_type == "employee", AuditLog.entity_id == str(client.emp_id)))]
+    return changes, audits
+
+
+def test_position_correction_records_a_change_row_for_each_derived_field_and_an_audit_row(client):
+    with client.factory() as db:
+        e = db.get(Employee, client.emp_id)
+        e.position, e.position_en, e.position_zh = "قديم", "Old", "旧职位"; db.commit()
+    assert _apply(client, "position", "Chef").status_code == 303
+    changes, audits = _rows(client)
+    assert changes["position"][:2] == ("قديم", "Chef")
+    assert changes["position_en"][:2] == ("Old", "Chef")
+    assert changes["position_zh"][:2] == ("旧职位", None)
+    assert all(row[2].startswith("Approved request #") for row in changes.values())
+    assert ("employee_updated", "position_en=Old; position_zh=旧职位", "position_en=Chef; position_zh=None") in audits
+
+
+def test_name_correction_records_the_latin_name_change_row_and_an_audit_row(client, monkeypatch):
+    import app.main as main
+    with client.factory() as db:
+        e = db.get(Employee, client.emp_id); e.full_name_latin = "Old Latin"; old_name = e.full_name; db.commit()
+    monkeypatch.setattr(main, "fill_latin", lambda ar, latin, ask=None: ("New Latin", True))
+    assert _apply(client, "full_name", "اسم جديد").status_code == 303
+    changes, audits = _rows(client)
+    assert changes["full_name"][:2] == (old_name, "اسم جديد")
+    assert changes["full_name_latin"][:2] == ("Old Latin", "New Latin")
+    assert ("employee_updated", "full_name_latin=Old Latin", "full_name_latin=New Latin") in audits
+
+
+def test_no_derived_row_when_the_derived_field_did_not_change(client, monkeypatch):
+    import app.main as main
+    with client.factory() as db:
+        db.get(Employee, client.emp_id).full_name_latin = "Curated Name"; db.commit()
+    monkeypatch.setattr(main, "fill_latin", lambda ar, latin, ask=None: ("", False))
+    assert _apply(client, "full_name", "اسم جديد").status_code == 303
+    changes, audits = _rows(client)
+    assert "full_name_latin" not in changes and audits == []
+
+
+def test_request_audit_row_still_exists_after_a_correction_with_derived_changes(client):
+    from sqlalchemy import select
+    from app.models import AuditLog
+    with client.factory() as db:
+        db.get(Employee, client.emp_id).position_zh = "旧职位"; db.commit()
+    assert _apply(client, "position", "Chef").status_code == 303
+    with client.factory() as db:
+        rows = db.scalars(select(AuditLog).where(AuditLog.action == "employee_data_change_applied",
+                                                 AuditLog.entity_type == "employee_data_change_request")).all()
+        assert len(rows) == 1 and rows[0].new_value == "Chef"
+
+
+def test_position_correction_with_nothing_derived_to_change_writes_no_derived_row_or_audit(client):
+    with client.factory() as db:
+        e = db.get(Employee, client.emp_id)
+        e.position, e.position_en, e.position_zh = "Chef", "Old", None; db.commit()
+    assert _apply(client, "position", "Chef2").status_code == 303        # position_zh already empty
+    changes, audits = _rows(client)
+    assert "position_zh" not in changes and changes["position_en"][:2] == ("Old", "Chef2")
+    assert audits == [("employee_updated", "position_en=Old", "position_en=Chef2")]
