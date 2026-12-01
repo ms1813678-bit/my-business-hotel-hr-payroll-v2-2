@@ -17,6 +17,12 @@ TRIPLES = (
     ("عربي + English", "Arabic + English", "阿拉伯语 + 英语"),
     ("English + 中文", "English + Chinese", "英语 + 中文"),
     ("التقرير ثنائي اللغة يعرض اللغتين في الصفحة نفسها، في العناوين وعناوين الأعمدة. تقارير الرواتب غير متاحة بهذا الخيار.", "A bilingual report shows both languages on the same page, in the titles and column headers. Payroll reports are not available with this option.", "双语报告在同一页上以两种语言显示标题和列标题。工资报告不适用此选项。"),
+    ('يعتمد الزر كل السجلات «الجاهزة للاعتماد» ذات الأوقات المكتملة في الشهر المحدد فقط — وليس المعروضة في هذه الصفحة فقط — بالأوقات المقترحة المذكورة في القائمة التالية، ولا يغيّر السجلات التي تحتاج مراجعة. إن تغيّر أي سجل قبل الضغط يُرفض الاعتماد كاملًا وتُطلب مراجعة جديدة. كل يوم يُسجَّل في سجل المراجعة باسمك وبالسبب نفسه.',
+     "The button approves ALL ready-for-review records with complete times in the selected month only, not only the ones shown on this page, using the suggested times listed below, and does not change records that need review. If any record changes before you press it, the approval is refused entirely and a fresh review is required. Each day is recorded in the audit log under your name with the same reason.",
+     "该按钮仅批准所选月份中所有时间完整的“待批准”记录，不仅仅是本页显示的记录，使用下列提议时间，不会更改需要审核的记录。如果在您点击之前任何记录发生变化，整个批准将被拒绝，需要重新审核。每一天都会以您的姓名和相同原因记录在审计日志中。"),
+    ("اختر الشهر قبل الاعتماد الجماعي: يوجد أكثر من شهر قيد المراجعة، والاعتماد الجماعي يخص شهرًا واحدًا.",
+     "Choose the month before the bulk approval: more than one month is under review, and a bulk approval covers one month only.",
+     "批量批准前请先选择月份：有多个月份正在审核，批量批准只针对一个月份。"),
     ("القيمة المدخلة أطول من الحد المسموح.", "The value entered is longer than allowed.", "所填内容超出允许长度。"),
 )
 

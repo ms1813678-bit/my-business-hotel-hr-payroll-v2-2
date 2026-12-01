@@ -164,7 +164,7 @@ from app.payroll_workflow import (
 from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
 from app.security_roster_import import parse_security_roster_xlsx
 from app.attendance_import import parse_attendance_workbook
-from app.attendance_workflow import persist_attendance_import, prepare_and_persist_monthly_reconciliation, approve_attendance_day, approve_attendance_month, approve_all_matching_attendance, bulk_approval_scope, BulkScopeMismatch, suggested_clock_pair, add_manual_attendance, resolve_unknown_attendance_employee, summarize_attendance_month_coverage
+from app.attendance_workflow import persist_attendance_import, prepare_and_persist_monthly_reconciliation, approve_attendance_day, approve_attendance_month, approve_all_matching_attendance, bulk_approval_scope, bulk_month_choices, resolve_bulk_month, BulkScopeMismatch, suggested_clock_pair, add_manual_attendance, resolve_unknown_attendance_employee, summarize_attendance_month_coverage
 from app.security_roster_workflow import prepare_security_roster, confirm_security_roster_day
 from app.ai_assistant import ask_local_model_labeled, local_fallback_answer, local_model_status, local_model_state
 from app.ai_agent import is_command_request
@@ -1674,6 +1674,7 @@ def attendance_reconcile_upload(
 def attendance_review_page(
     request: Request,
     page: int = 1,
+    month_id: int | None = None,
     admin: AdminAccount = Depends(require_attendance_read),
 ):
     page_size = 100
@@ -1733,7 +1734,14 @@ def attendance_review_page(
         # suggested pair — the page lists that exact set with its times so the
         # reviewer inspects precisely what will be approved, and the digest
         # token is re-verified inside the locked approval transaction.
-        bulk_pairs, bulk_scope_token = bulk_approval_scope(db)
+        # One bulk approval is scoped to ONE month under review: with two or more the reviewer picks it.
+        bulk_months = bulk_month_choices(db)
+        try:
+            bulk_pairs, bulk_scope_token = bulk_approval_scope(db, month_id)
+            bulk_month_required = False
+        except ValueError:
+            bulk_pairs, bulk_scope_token, bulk_month_required = [], "", True
+        bulk_month = resolve_bulk_month(db, month_id) if not bulk_month_required else None
         bulk_employee_ids = {record.employee_id for record, _, _ in bulk_pairs}
         bulk_employees = {
             e.id: e for e in db.scalars(
@@ -1761,6 +1769,9 @@ def attendance_review_page(
                  "needs_review_count": status_counts.get("needs_review", 0),
                  "bulk_rows": bulk_rows,
                  "bulk_scope_token": bulk_scope_token,
+                 "bulk_month_required": bulk_month_required,
+                 "bulk_month_id": bulk_month.id if bulk_month is not None else "",
+                 "bulk_months": [{"id": m.id, "period_start": m.period_start, "period_end": m.period_end} for m in bulk_months],
                  "bulk_approved": request.query_params.get("bulk_approved"),
                  "bulk_skipped": request.query_params.get("bulk_skipped"),
                  "bulk_stale": request.query_params.get("bulk_stale")},
@@ -1829,8 +1840,13 @@ def attendance_approve_all_matching(
     request: Request,
     reason: str = Form(...),
     scope_token: str = Form(default=""),
+    month_id: str = Form(default=""),
     admin: AdminAccount = Depends(require_attendance_write),
 ):
+    try:
+        chosen_month = int(month_id) if month_id.strip() else None
+    except ValueError:
+        return RedirectResponse("/attendance/review?bulk_stale=1", status_code=303)
     if not scope_token.strip():
         # The bulk action is only valid against the exact set the reviewer saw
         # listed on the review page; a tokenless submission cannot prove that.
@@ -1839,13 +1855,15 @@ def attendance_approve_all_matching(
         with SessionLocal.begin() as db:
             result = approve_all_matching_attendance(
                 db, actor=admin.username, reason=reason,
-                scope_token=scope_token,
+                scope_token=scope_token, month_id=chosen_month,
             )
     except BulkScopeMismatch:
         # The ready set changed since the page was rendered: refuse the whole
         # action and ask for a fresh review instead of approving unseen times.
         return RedirectResponse("/attendance/review?bulk_stale=1", status_code=303)
     except ValueError as exc:
+        if str(exc) in ("attendance_bulk_month_required", "attendance_bulk_month_not_under_review"):
+            return RedirectResponse("/attendance/review?bulk_stale=1", status_code=303)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return RedirectResponse(
         f"/attendance/review?bulk_approved={result['approved']}&bulk_skipped={len(result['skipped'])}",
