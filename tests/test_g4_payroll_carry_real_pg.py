@@ -60,6 +60,11 @@ def test_carry_is_a_separate_line_on_the_next_payslip(pgapp):
     dec_id, tok = _run(c, 2026, 12)
     with c.factory() as db:
         item_id = db.scalar(select(PayrollItem.id).where(PayrollItem.payroll_run_id == dec_id))
+        from app.models import PayrollRun, utcnow  # payslips print only after the finance register mark (1 Dec 2026 workflow)
+        run = db.get(PayrollRun, dec_id)
+        run.finance_ready_at = utcnow()
+        run.register_approved_at = utcnow()
+        db.commit()
     def pdf_text(run_id, iid):
         r = c.get(f"/payroll/runs/{run_id}/items/{iid}/payslip.pdf")
         assert r.status_code == 200 and r.content[:4] == b"%PDF"

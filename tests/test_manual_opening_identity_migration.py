@@ -23,6 +23,9 @@ def test_upgrade_preserves_history_and_enables_only_canonical_balance_types(prec
         after_employees = db.execute(text('SELECT to_jsonb(t) FROM employees t')).all()
         for (row,) in after_employees:
             assert row.pop('insurance_years_entered_on') is None
+            # Additive 0108/0109 localized position names and Latin name are NULL on untouched legacy rows.
+            for col in ('position_en', 'position_zh', 'full_name_latin'):
+                assert row.pop(col) is None
         assert after_employees == employees
         assert db.execute(text('SELECT id,code,active,sync_uid FROM leave_types ORDER BY id')).all() == types
         assert db.execute(text("SELECT count(*) FROM leave_types WHERE code IN ('annual','weekly_rest','official_holiday') AND tracks_balance")).scalar_one() == 3

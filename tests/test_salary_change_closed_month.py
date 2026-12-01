@@ -69,7 +69,7 @@ def _post(c, **over):
     page = c.get("/employees")
     token = re.search(r'name="csrf_token" value="([^"]+)"', page.text).group(1)
     data = {"csrf_token": token, "full_name": "Synthetic Salary", "nationality": "egyptian", "department_id": c.dept_id,
-            "position": "P", "basic_salary": "5000", "daily_hours": "8", "effective_date": today_cairo().isoformat(),
+            "full_name_latin": "Synthetic Salary", "position": "P", "position_en": "P", "position_zh": "职位", "basic_salary": "5000", "daily_hours": "8", "effective_date": today_cairo().isoformat(),
             "reason": "synthetic reason"}
     data.update(over)
     return c.post(f"/employees/{c.emp_id}/edit", data=data, follow_redirects=False)

@@ -138,10 +138,13 @@ def test_rendered_add_form_submits(emp_client):
     payload = {k: v for k, v in form["inputs"].items()}
     payload.update({
         "full_name": "موظف عبر النموذج",
+        "full_name_latin": "Form Employee",   # required on a new employee (1 Dec 2026)
         "nationality": "egyptian",
         "department_id": "1",
         "branch_id": "1",
         "position": "استقبال",
+        "position_en": "Reception",   # job titles need AR, EN and ZH (1 Dec 2026)
+        "position_zh": "前台",
         "hire_date": "2026-01-15",
         "basic_salary": "5500",
         "daily_hours": "8",

@@ -151,7 +151,6 @@ def _log_value(db, field, value):
 
 def _change_log_table(db, employee, T, cell_, key_style, val_style, width, language):
     """Auto-filled from employee_changes (newest first, fixed height so the page layout is stable)."""
-    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib import colors
     from reportlab.platypus import LongTable, TableStyle
     from sqlalchemy import select
