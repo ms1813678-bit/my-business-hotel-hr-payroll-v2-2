@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import utcnow, AuditLog, Employee, StaffAction
+from app.models import utcnow, AuditLog, Employee, EmployeeChange, StaffAction
 from app.open_month import first_of_month, place_month, today_cairo
 
 
@@ -266,6 +266,20 @@ def suggested_adjustment_amount(basic_salary, days, attendance_month: date) -> D
     return (Decimal(str(basic_salary)) * Decimal(str(days)) / Decimal(days_in_month)).quantize(Decimal("0.01"))
 
 
+def basic_salary_timeline(db: Session, employee: Employee) -> dict:
+    """Basic salary history for the adjustment page: the salary before the first recorded change and each change in order.
+
+    The page script picks the last step whose date is on or before the first day of the chosen month, which is the same
+    month-start basis payroll uses (_employee_snapshot_on_date). With no recorded change the current salary is the only value."""
+    changes = db.scalars(
+        select(EmployeeChange).where(EmployeeChange.employee_id == employee.id, EmployeeChange.field_name == "basic_salary")
+        .order_by(EmployeeChange.effective_date, EmployeeChange.id)
+    ).all()
+    if not changes:
+        return {"base": str(employee.basic_salary), "steps": []}
+    return {"base": str(changes[0].old_value), "steps": [[c.effective_date.isoformat(), str(c.new_value)] for c in changes]}
+
+
 def create_attendance_adjustment(
     db: Session,
     *,
@@ -301,7 +315,10 @@ def create_attendance_adjustment(
     if employee is None or employee.status != "active":
         raise ValueError("The employee is not active.")
     if amount is None or str(amount).strip() == "":
-        amount = suggested_adjustment_amount(employee.basic_salary, days, attendance_month)
+        # The adjusted month's own salary, from the employee change history, never today's.
+        from app.payroll_workflow import _employee_snapshot_on_date
+        month_salary = _employee_snapshot_on_date(db, employee, attendance_month)[0]["basic_salary"]
+        amount = suggested_adjustment_amount(month_salary, days, attendance_month)
     return create_staff_action(
         db, employee_id=employee_id, kind="sanction" if adjustment == "overpaid" else "reward",
         category="attendance_adjustment",

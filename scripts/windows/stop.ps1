@@ -40,6 +40,24 @@ if ($closed) {
         Start-Sleep -Milliseconds 500
     }
 }
+# The program started by start.ps1 (uvicorn, no program window). Same care as above: only a python process of THIS install
+# that has uvicorn and app.main:app on its command line, found by the id start.ps1 wrote to var\start.pid or by its own path
+# under this install root; the child Python a Windows venv starts below it is found through its parent id.
+$servers = @()
+$startPidFile = Join-Path $root "var\start.pid"
+$startRecorded = 0
+if (Test-Path -LiteralPath $startPidFile) {
+    $startText = [string](Get-Content -LiteralPath $startPidFile -Raw -ErrorAction SilentlyContinue)
+    [void][int]::TryParse($startText.Trim(), [ref]$startRecorded)
+}
+$pythons = @(Get-CimInstance Win32_Process |
+    Where-Object { ($_.Name -eq "python.exe" -or $_.Name -eq "pythonw.exe") -and $_.ProcessId -ne $PID -and $_.CommandLine -and
+        $_.CommandLine.IndexOf("uvicorn", $ord) -ge 0 -and $_.CommandLine.IndexOf("app.main:app", $ord) -ge 0 })
+$servers = @($pythons | Where-Object { ($startRecorded -gt 0 -and $_.ProcessId -eq $startRecorded) -or
+        ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($root + "\", $ord)) })
+$serverIds = @($servers | ForEach-Object { $_.ProcessId })
+foreach ($child in $pythons) { if ($serverIds -contains $child.ParentProcessId -and $serverIds -notcontains $child.ProcessId) { $servers += $child } }
 foreach ($p in $launchers) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+foreach ($p in $servers) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 foreach ($w in $wins) { Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue }
 exit 0

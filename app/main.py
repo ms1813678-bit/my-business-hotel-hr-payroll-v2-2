@@ -97,6 +97,7 @@ from app.staff_actions_workflow import (
     CATEGORY_LABELS_AR,
     approve_staff_action,
     cancel_staff_action,
+    basic_salary_timeline,
     create_attendance_adjustment,
     create_staff_action,
     record_employee_acknowledgement,
@@ -1918,7 +1919,7 @@ def attendance_months_page(
                         AttendanceDailyRecord.work_date <= month.period_end,
                         AttendanceDailyRecord.program_import_batch_id == month.program_import_batch_id,
                         AttendanceDailyRecord.fingerprint_import_batch_id == month.fingerprint_import_batch_id,
-                        AttendanceDailyRecord.status != "approved",
+                        AttendanceDailyRecord.status.not_in(("approved", "rejected")),
                     )
                     .order_by(AttendanceDailyRecord.work_date, Employee.full_name, AttendanceDailyRecord.id)
                     .limit(20)
@@ -1929,13 +1930,13 @@ def attendance_months_page(
                      "dst": "dst_wall_clock_duration_uncertain" in (record.review_notes or "")}
                     for record, employee in blocking_rows
                 ]
-                blocking_total = sum(count for status, count in counts.items() if status != "approved")
+                blocking_total = sum(count for status, count in counts.items() if status not in ("approved", "rejected"))
             summaries.append({
                 "id": month.id, "period_start": month.period_start,
                 "period_end": month.period_end, "status": month.status,
                 "total": sum(counts.values()),
                 "approved": counts.get("approved", 0),
-                "pending": sum(value for key, value in counts.items() if key != "approved"),
+                "pending": sum(value for key, value in counts.items() if key not in ("approved", "rejected")),
                 "program_issues": program.issue_count if program else None,
                 "fingerprint_issues": fingerprint.issue_count if fingerprint else None,
                 "unrepresented_employee_days": coverage["unrepresented_employee_days"],
@@ -2881,7 +2882,7 @@ def staff_actions_page(request: Request, page: int = 1, admin: AdminAccount = De
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
                 "adjusted": request.query_params.get("adjusted"),
-                "basic_salaries": {e.id: str(e.basic_salary) for e in employees},
+                "basic_timelines": {e.id: basic_salary_timeline(db, e) for e in employees},
             },
         )
 

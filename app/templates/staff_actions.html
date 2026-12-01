@@ -28,7 +28,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>الموظف
         <select name="employee_id" id="adj-emp" required>
-          {% for e in employees %}<option value="{{ e.id }}" data-basic="{{ basic_salaries[e.id] }}">{{ e.code }} - {{ e.full_name }}</option>{% endfor %}
+          {% for e in employees %}<option value="{{ e.id }}" data-timeline='{{ basic_timelines[e.id]|tojson }}'>{{ e.code }} - {{ e.full_name }}</option>{% endfor %}
         </select></label>
       <label>شهر الحضور الخاطئ <span class="field-hint">{{ field_hint('staff_actions','attendance_month') }}</span><input type="month" name="attendance_month" id="adj-month" required></label>
       <label>نوع التسوية
@@ -52,7 +52,10 @@
       function calc() {
         if (touched || !m.value || !d.value) { return; }
         var p = m.value.split('-'), dim = new Date(+p[0], +p[1], 0).getDate();
-        var basic = parseFloat(emp.options[emp.selectedIndex].dataset.basic);
+        var tl = JSON.parse(emp.options[emp.selectedIndex].dataset.timeline || '{}');
+        var first = m.value + '-01', raw = tl.base;
+        (tl.steps || []).forEach(function (s) { if (s[0] <= first) { raw = s[1]; } });
+        var basic = parseFloat(raw);
         if (!isNaN(basic)) { a.value = (basic * parseFloat(d.value) / dim).toFixed(2); }
       }
       [emp, m, d].forEach(function (x) { x.addEventListener('input', calc); });

@@ -1062,15 +1062,18 @@ def approve_attendance_month(
     ).all()
     if not rows:
         raise ValueError("attendance_month_has_no_daily_records")
-    if any(row.status != "approved" for row in rows):
+    # A manager-rejected row is resolved: it stays in the record with its reason, never
+    # blocks the month, and payroll already counts only approved rows.
+    if any(row.status not in {"approved", "rejected"} for row in rows):
         raise ValueError("attendance_month_has_unapproved_daily_records")
+    rejected_rows = sum(1 for row in rows if row.status == "rejected")
     # A manual evidence entry carries no import batch ids, so the query above cannot see it: it still awaits review.
     if db.scalar(
         select(AttendanceDailyRecord.id).where(
             AttendanceDailyRecord.work_date >= month.period_start,
             AttendanceDailyRecord.work_date <= month.period_end,
             AttendanceDailyRecord.manual_entered_at.is_not(None),
-            AttendanceDailyRecord.status != "approved",
+            AttendanceDailyRecord.status.not_in(("approved", "rejected")),
             or_(
                 AttendanceDailyRecord.program_import_batch_id.is_(None),
                 AttendanceDailyRecord.fingerprint_import_batch_id.is_(None),
@@ -1096,7 +1099,7 @@ def approve_attendance_month(
         entity_id=str(month.id),
         old_value=f"status={old_status}; daily_records={len(rows)}",
         new_value=(
-            f"status=approved; daily_records={len(rows)}; "
+            f"status=approved; daily_records={len(rows)}; rejected_records={rejected_rows}; "
             f"program_batch={batches[0].id}; fingerprint_batch={batches[1].id}; "
             "source_batches=approved; coverage_confirmed=true; "
             f"unrepresented_employee_days={coverage_summary['unrepresented_employee_days']}"
