@@ -1,3 +1,10 @@
+## 2026-12-01, Automatic AR/EN/ZH suggestion in the multilingual forms (Mo, 1 Dec 12:36)
+
+- `app/translation_glossary.py` (approved list moved out of the backfill script, which imports it) and `app/translate_suggest.py`: glossary first (any direction, instant), then the local model with every answer checked for script and length, else nothing. Reverse lookup prefers the standard Arabic title (محاسب, نادل).
+- `POST /translate-suggest` (system admin and assistant, CSRF, 30 per minute per user, no-store): returns suggestions only, saves nothing.
+- `app/static/translate-suggest.js`, forms for departments, branches, job titles, leave types and the employee Latin name: fills only empty target fields (or an untouched earlier suggestion), marks them for review, never submits. The three languages stay mandatory.
+- No migration. Tests: `test_translate_suggest.py`, `test_translate_suggest_route_pg.py`, `test_translate_forms_pg.py`. Checked in a real headless browser against the demo app (glossary fill in both directions, manual edit kept, unknown term with the model absent leaves the fields empty).
+
 ## 2026-11-30, CI red fixes on the combined tip (one code line, the rest tests and CI config)
 
 - `app/salary_notice_routes.py`: the finance salary page used `date.today()` for its date field; it now uses `today_cairo()` from `app.open_month` like the other screens. Confirmed by `test_no_production_module_reads_host_date` failing on the combined tree.
