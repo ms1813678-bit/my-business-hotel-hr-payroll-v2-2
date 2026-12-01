@@ -6679,3 +6679,15 @@ ZH.update({
     "ساعة تغيير التوقيت الصيفي: المدة غير مؤكدة، راجع الوقتين ثم اعتمد اليوم": "夏令时切换：时长无法确认。请核对两个时间后批准该日。",
     "مراجعة السجلات": "查看记录",
 })
+
+# 3-way department comparison: system-record facts column (evidence only, no verdict)
+EN.update({
+    'سجل النظام': 'System record',
+    'لا يوجد سجل نظام لهذا اليوم': 'No system record for this day',
+    'دفتر الحركات': 'Day register',
+})
+ZH.update({
+    'سجل النظام': '系统记录',
+    'لا يوجد سجل نظام لهذا اليوم': '当天没有系统记录',
+    'دفتر الحركات': '日台账',
+})

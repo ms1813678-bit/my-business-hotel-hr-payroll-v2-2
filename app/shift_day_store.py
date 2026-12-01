@@ -44,7 +44,8 @@ def read_saved_shift_days(db,*,comparison_id,employee_id,**identity):
     if len(row.review_json.encode())>25000000:raise ValueError('Bounded saved comparison required.')
     try:review=json.loads(row.review_json)
     except (ValueError,TypeError) as exc:raise ValueError('Malformed saved comparison.') from exc
-    if (type(review) is not dict or review.get('version')!=2 or review.get('export_id')!=export.id
+    # Version 3 adds per-day system-record facts; older saved comparisons stay readable.
+    if (type(review) is not dict or review.get('version') not in (2, 3) or review.get('export_id')!=export.id
             or review.get('department_sha256')!=receipt.return_sha256 or review.get('fingerprint_sha256')!=row.fingerprint_sha256):
         raise ValueError('Saved comparison/export/returned source binding mismatch.')
     manifest=decode_manifest(export.manifest_json)
