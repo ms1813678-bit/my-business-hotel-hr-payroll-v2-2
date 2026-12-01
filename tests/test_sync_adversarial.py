@@ -1170,6 +1170,20 @@ def test_unique_collision_main_value_is_the_target_records_base(env):
             Employee.sync_uid == env.emp_uid)).one() == base   # main never moved
 
 
+def test_device_cannot_create_leave_type_without_chinese_name(env):
+    """The screen requires Arabic, English and Chinese on a new leave type (1 Dec 2026); a device may not create less."""
+    from app.models import LeaveType
+    d = Dev(env.adm)
+    no_zh_uid = str(uuid.uuid4())
+    r = push(env, env.adm, [d.row("create", "leave_types", no_zh_uid),
+                            d.row("set", "leave_types", no_zh_uid, "code", None, "NZH-" + env.tag),
+                            d.row("set", "leave_types", no_zh_uid, "name_ar", None, "بدون"),
+                            d.row("set", "leave_types", no_zh_uid, "name_en", None, "NoZh")])
+    assert r.json()["outcome"] == "refused" and r.json()["reason"] == "leave_type_text_invalid", r.text
+    with env.factory() as db:
+        assert db.scalars(select(LeaveType).where(LeaveType.sync_uid == no_zh_uid)).first() is None
+
+
 def test_failed_create_insert_consumes_later_rows_as_conflicts(env):
     """Forgiving (reviewer 2 decision, 29 Nov 2026, relayed via main; a design choice, NOT a Mo
     decision): when a create's insert collides with a unique rule, the op becomes a
@@ -1211,7 +1225,8 @@ def test_failed_create_insert_consumes_later_rows_as_conflicts(env):
     r2 = push(env, env.adm, [d.row("create", "leave_types", retry_uid),
                              d.row("set", "leave_types", retry_uid, "code", None, "CSL-" + env.tag),
                              d.row("set", "leave_types", retry_uid, "name_ar", None, "عارضة"),
-                             d.row("set", "leave_types", retry_uid, "name_en", None, "Casual")])
+                             d.row("set", "leave_types", retry_uid, "name_en", None, "Casual"),
+                             d.row("set", "leave_types", retry_uid, "name_zh", None, "临时")])
     assert r2.json()["outcome"] == "applied" and r2.json()["conflicts"] == 0, r2.text
     with env.factory() as db:
         assert db.scalars(select(LeaveType).where(LeaveType.sync_uid == retry_uid)).first() is not None

@@ -61,7 +61,7 @@ SALARY_FIELDS = {("employees", "basic_salary")}
 # department_uid as a CREATE field of an incomplete employee (rule 8); the session precheck already
 # refuses assistant sets on existing employees (employee_edit_not_allowed), so the block below
 # reaches every device role for edits of existing records.
-MAIN_ONLY_EDIT_FIELDS = {("employees", "position"), ("employees", "department_uid"),
+MAIN_ONLY_EDIT_FIELDS = {("employees", "position"), ("employees", "position_en"), ("employees", "position_zh"), ("employees", "department_uid"),
                          ("employees", "daily_hours")}
 # Shown to the device's operator when a session is returned for one of those fields (wired into the
 # returned response in sync_push_routes); the English and Chinese renderings live in app/i18n.py
@@ -446,6 +446,9 @@ def validate_touched(db, rows, *, device_id):
             if not (_text_ok(obj.code) and _text_ok(obj.name_ar) and _text_ok(obj.name_en)):
                 _bad("leave_type_text_invalid")
             if obj.name_zh is not None and not _text_ok(obj.name_zh):
+                _bad("leave_type_text_invalid")
+            # The screen now requires Arabic, English and Chinese on a NEW leave type; a device may not create less.
+            if (entity, uid) in created and not _text_ok(obj.name_zh or ""):
                 _bad("leave_type_text_invalid")
         elif entity == "employees":
             if not (_text_ok(obj.full_name) and _text_ok(obj.position)):

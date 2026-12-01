@@ -182,3 +182,13 @@ def test_branch_names_localized_and_required(client):
     assert keep.status_code == 303
     with client.test_session_factory() as db:
         assert db.get(Branch, bid).name_en == "Branch"
+
+
+def test_sync_field_lists_cover_new_name_columns():
+    from app import sync_visibility as sv
+    from app.sync_apply_writer import MAIN_ONLY_EDIT_FIELDS
+    admin_cols = set(sv.visible_columns("employees", sv.ROLE_ADMIN))
+    assert {"position_en", "position_zh", "full_name_latin"} <= admin_cols
+    assert "full_name_latin" not in set(sv.visible_columns("employees", sv.ROLE_ASSISTANT))  # assistant view is pinned to the attendance-safe fields
+    assert {"name_en", "name_zh"} <= set(sv.visible_columns("departments", sv.ROLE_ASSISTANT))
+    assert ("employees", "position_en") in MAIN_ONLY_EDIT_FIELDS and ("employees", "position_zh") in MAIN_ONLY_EDIT_FIELDS

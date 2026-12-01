@@ -21,14 +21,14 @@ ROLES = (ROLE_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 
 _EMPLOYEE_ALL = frozenset({
     "code", "full_name", "national_id", "nationality", "passport_number", "phone", "address",
-    "fingerprint_id", "department_id", "position", "hire_date", "birth_date", "prior_insurance_years", "insurance_years_entered_on",
+    "fingerprint_id", "department_id", "position", "position_en", "position_zh", "full_name_latin", "hire_date", "birth_date", "prior_insurance_years", "insurance_years_entered_on",
     "probation_start_date", "probation_end_date", "status", "basic_salary", "daily_hours", "created_at",
 })
 # Q3 (Mo, 29 Nov 2026): national_id and fingerprint_id sync to ALL devices, the assistant included.
 _EMPLOYEE_ASSISTANT = frozenset({"code", "full_name", "department_id", "nationality", "hire_date", "status", "branch_name",
                                  "national_id", "fingerprint_id",
                                  "phone", "address"})   # Q5a (Mo, 30 Nov 2026): the assistant device also sees and edits phone and address
-_DEPARTMENT = frozenset({"name", "active"})
+_DEPARTMENT = frozenset({"name", "name_en", "name_zh", "active"})
 _LEAVE_TYPE = frozenset({"code", "name_ar", "name_en", "name_zh", "is_paid", "tracks_balance", "active"})
 _LEAVE_RECORD = frozenset({
     "employee_id", "leave_type_id", "start_date", "end_date", "calendar_days", "charged_days", "reason",
