@@ -118,6 +118,8 @@
     </div>
   </div>
 
+  <div class="card">{% with prefix="main" %}{% include "_bilingual_picker.html" %}{% endwith %}</div>
+
   <div class="header-actions" style="margin-top:6px;">
     <button class="btn-primary" type="submit" formaction="/reports/view">عرض التقرير</button>
     <button type="submit" formaction="/reports/export.xlsx">تصدير Excel مباشر</button>
@@ -132,6 +134,7 @@
     <div class="period-row" style="margin-bottom:10px;">
       <label>شهر التقرير <input type="month" name="month" required></label>
     </div>
+    {% with prefix="monthly" %}{% include "_bilingual_picker.html" %}{% endwith %}
     <div class="chip-row" role="group" aria-label="محتويات التقرير الشهري">
       {% for option, label in monthly_option_labels.items() if option in monthly_allowed_options %}
       <label class="chip"><input type="checkbox" name="opt" value="{{ option }}"> {{ label }}</label>

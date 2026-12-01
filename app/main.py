@@ -38,6 +38,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.auth import authenticate, change_admin_password
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
+from app.bilingual_reports import PREVIEW as BILINGUAL_PREVIEW, build_bilingual, pair_from
 from app.digits import western_digits
 from app.name_rules import arabic_name_ok, english_text_ok, latin_name_ok
 from app.translate_suggest import fill_latin, fill_missing
@@ -110,6 +111,7 @@ from app.report_builder import (
     PAYROLL_FIELD_DEFS,
     REPORT_TYPE_ADVANCES,
     REPORT_TYPE_ATTENDANCE,
+    MONTHLY_OPTION_TYPE,
     REPORT_TYPE_COMPREHENSIVE,
     REPORT_TYPE_LABELS,
     REPORT_TYPE_LEAVE,
@@ -325,6 +327,7 @@ from app.restore_lock import RestoreReadGateMiddleware
 app.add_middleware(RestoreReadGateMiddleware)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
+templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
 
 from app.report_builder import list_sep
 from app.report_builder import _fmt_number as _report_fmt_number
@@ -546,6 +549,10 @@ async def security_headers_middleware(request: Request, call_next):
     return response
 
 
+# Screens whose digits stay exactly as they were: payroll vocabulary and the two forms Mo excluded.
+DIGITS_UNCHANGED_PATHS = ("/forms/salary-certificate", "/forms/clearance")
+
+
 @app.middleware("http")
 async def language_middleware(request: Request, call_next):
     language = request.cookies.get("my_hr_language", "ar")
@@ -564,7 +571,11 @@ async def language_middleware(request: Request, call_next):
             body = b"".join(chunks)
         else:
             body = b""
-        body = western_digits(translate_html(body.decode("utf-8"), language)).encode("utf-8")
+        rendered = translate_html(body.decode("utf-8"), language)
+        # The salary certificate and the clearance form keep the digits exactly as they were (Mo, 1 Dec 13:18).
+        if not request.url.path.startswith(DIGITS_UNCHANGED_PATHS):
+            rendered = western_digits(rendered)
+        body = rendered.encode("utf-8")
         headers = dict(response.headers)
         headers.pop("content-length", None)
         headers["content-language"] = {"ar": "ar", "en": "en", "zh": "zh-CN"}[language]
@@ -3885,6 +3896,20 @@ def _enforce_report_scope(selection: ReportSelection, admin: AdminAccount) -> No
         raise HTTPException(status_code=403, detail="هذا الجزء غير متاح لصلاحية حسابك.")
 
 
+_BILINGUAL_REFUSED = "التقارير ثنائية اللغة غير متاحة لتقارير الرواتب والتقرير الشامل. اختر لغة واحدة."
+
+
+def _bilingual_pair(params, *, payroll: bool):
+    """The requested language pair, or None. Payroll vocabulary reports are never bilingual (refused, not ignored)."""
+    try:
+        pair = pair_from(params.get("bilingual"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if pair and payroll:
+        raise HTTPException(status_code=400, detail=_BILINGUAL_REFUSED)
+    return pair
+
+
 @app.get("/reports/export.xlsx")
 def export_hr_reports(
     request: Request,
@@ -3903,11 +3928,15 @@ def export_hr_reports(
                 selection = selection_from_params(params)
                 _assistant_default_fields(params, selection, admin)
                 _enforce_report_scope(selection, admin)
+                pair = _bilingual_pair(params, payroll=selection.report_type in (REPORT_TYPE_COMPREHENSIVE, REPORT_TYPE_PAYROLL))
                 if selection.report_type == REPORT_TYPE_COMPREHENSIVE:
                     content = build_hr_workbook(db, start_date, end_date, employee_id=selection.employee_id, language=request.state.language)
+                elif pair:
+                    content = build_bilingual(pair, lambda lg: build_custom_workbook(db, selection, language=lg), pdf=False)
                 else:
                     content = build_custom_workbook(db, selection, language=request.state.language)
             else:
+                pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_workbook(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -3942,11 +3971,15 @@ def export_hr_reports_pdf(
                 selection = selection_from_params(params)
                 _assistant_default_fields(params, selection, admin)
                 _enforce_report_scope(selection, admin)
+                pair = _bilingual_pair(params, payroll=selection.report_type in (REPORT_TYPE_COMPREHENSIVE, REPORT_TYPE_PAYROLL))
                 if selection.report_type == REPORT_TYPE_COMPREHENSIVE:
                     content = build_hr_pdf(db, start_date, end_date, employee_id=selection.employee_id, language=request.state.language)
+                elif pair:
+                    content = build_bilingual(pair, lambda lg: build_custom_pdf(db, selection, language=lg), pdf=True)
                 else:
                     content = build_custom_pdf(db, selection, language=request.state.language)
             else:
+                pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_pdf(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -4006,13 +4039,13 @@ def reports_monthly_pdf(
         month_start, month_end = monthly_date_bounds(month_start, options)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    pair = _bilingual_pair(request.query_params, payroll=any(MONTHLY_OPTION_TYPE.get(o) == REPORT_TYPE_PAYROLL for o in options))
     try:
         with SessionLocal() as db:
-            content = build_monthly_pdf(
-                db, month_start, options,
-                language=request.state.language,
-                aggregate_leave=(admin.role == ROLE_ASSISTANT),
-            )
+            if pair:
+                content = build_bilingual(pair, lambda lg: build_monthly_pdf(db, month_start, options, language=lg, aggregate_leave=(admin.role == ROLE_ASSISTANT)), pdf=True)
+            else:
+                content = build_monthly_pdf(db, month_start, options, language=request.state.language, aggregate_leave=(admin.role == ROLE_ASSISTANT))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except SQLAlchemyError:

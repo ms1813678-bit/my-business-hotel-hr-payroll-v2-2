@@ -118,6 +118,10 @@ def test_latin_name_used_on_en_zh_pdfs_with_arabic_fallback(factory):
 def test_new_employee_gets_a_latin_name_automatically(client):
     from app.models import Employee
     from tests.test_payslip import csrf
+    from app.models import EmployeeCodeCounter
+    with client.test_session_factory() as db:
+        if db.get(EmployeeCodeCounter, 1) is None:
+            db.add(EmployeeCodeCounter(id=1, last_number=500)); db.commit()
     login(client)
     tok = csrf(client.get("/employees"))
     r = client.post("/employees", data={"csrf_token": tok, "full_name": "محمد حسن", "position": "Reception",
@@ -176,7 +180,7 @@ def test_branch_needs_only_the_arabic_name_and_flags_a_missing_translation(clien
     assert ok.status_code == 303
     with client.test_session_factory() as db:
         b = db.scalar(select(Branch).where(Branch.name == "فرع"))
-        assert b.name_en == "Branch" and not b.name_zh  # English from the glossary, Chinese left for the admin
+        assert (b.name_en, b.name_zh) == ("Branch", "分店")  # both come from the catalog
         assert (branch_name(b, "ar"), branch_name(b, "en")) == ("فرع", "Branch")
         bid = b.id
     # an edit that omits the English and Chinese fields keeps what is stored

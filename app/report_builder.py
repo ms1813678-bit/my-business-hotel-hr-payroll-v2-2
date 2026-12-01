@@ -7,6 +7,8 @@ period, and data-gap warnings, then renders the same selection as Excel or PDF.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 import json
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -341,11 +343,11 @@ def _nationality_label(employee: Employee) -> str:
 
 def _employee_cell(employee: Employee, key: str):
     if key == "emp_name":
-        return employee.full_name
+        return _bl_person(employee)
     if key == "emp_code":
         return employee.code
     if key == "emp_department":
-        return employee.department.name if employee.department else "—"
+        return _bl_department(employee.department)
     if key == "emp_nationality":
         return _nationality_label(employee)
     if key == "emp_id_proof":
@@ -447,11 +449,27 @@ _SIGNATURE_LABELS = {"إعداد": {"en": "Prepared by", "zh": "编制"}, "مر�
 
 def _signature_label(ar_label: str, L, language: str) -> str:
     """Report signature lines are 'Prepared by'/'Reviewed by'; the shared dict keys serve the UI senses ('Set up'/'Review')."""
+    if _BL.get():
+        return _bl_plain([ar_label if l == "ar" else (_SIGNATURE_LABELS.get(ar_label, {}).get(l) or _L_single(ar_label, l)) for l in _BL.get()])
     return _SIGNATURE_LABELS.get(ar_label, {}).get(language) or L(ar_label)
+
+
+def _signature_line(label: str, L, language: str) -> str:
+    dots = ": .............................."
+    if _BL.get():
+        return _signature_label(label, L, language) + dots  # one dotted line
+    return _signature_label(label, L, language) + dots
+
+
+def _employee_count_label_single(count, language):
+    word = ("Employee" if count == 1 else "Employees") if language == "en" else ("名员工" if language == "zh" else "موظف")
+    return f"{count} {word}"
 
 
 def _employee_count_label(count: int, L, language: str) -> str:
     """Scope-line 'N <employee>' with an English plural; ar/zh words do not inflect."""
+    if _BL.get():
+        return f"{count} " + _bl_join([_employee_count_label_single(count, l)[len(str(count)) + 1:] for l in _BL.get()])
     word = ("Employee" if count == 1 else "Employees") if language == "en" else ("名员工" if language == "zh" else "موظف")
     return f"{count} {word}"
 
@@ -466,7 +484,7 @@ def _detail_col_widths(columns, available_width: float) -> list[float]:
 
     count = max(1, len(columns))
     widths = [available_width / count] * count
-    name_indexes = [i for i, col in enumerate(columns) if col[0] == "emp_name"]
+    name_indexes = [i for i, col in enumerate(columns) if col[0] == "emp_name" or (_BL.get() and col[0] == "emp_id_proof")]
     others = [i for i in range(count) if i not in name_indexes]
     minimum = 33 * mm
     for i in name_indexes:
@@ -480,7 +498,73 @@ def _detail_col_widths(columns, available_width: float) -> list[float]:
     return widths
 
 
+_BL_PDF: ContextVar = ContextVar("report_bilingual_pdf", default=False)
+_BL: ContextVar = ContextVar("report_bilingual_pair", default=None)  # ("ar","zh") etc. while a bilingual report is built
+
+
+def bilingual_pair():
+    return _BL.get()
+
+
+def _bl_join(parts):
+    """One piece of authored text in both languages: a marked group, split back into two full lines when a cell is drawn."""
+    parts = list(parts)
+    if len({p for p in parts if p}) <= 1:
+        return next((p for p in parts if p), "")
+    return "\ue000" + "\ue001".join(parts) + "\ue002"
+
+
+def _bl_plain(parts):
+    """Both languages inline in logical order, joined by ' · ' (used where one dotted line or date follows)."""
+    out: list[str] = []
+    for part in parts:
+        if part and part not in out:
+            out.append(part)
+    return " / ".join(out)
+
+
+def _bl_dot(parts):
+    """Data that needs both languages inside the same cell (e.g. 'الاستقبال · Reception')."""
+    out: list[str] = []
+    for part in parts:
+        if part and part not in out:
+            out.append(part)
+    return (" \u2063\u00b7 " if _BL_PDF.get() else " \u00b7 ").join(out)
+
+
+def _bl_person(employee) -> str:
+    """English name only in a bilingual report (falls back to the Arabic name when no Latin name is stored)."""
+    pair = _BL.get()
+    if pair and getattr(employee, "full_name_latin", None):
+        return employee.full_name_latin  # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only
+    return employee.full_name
+
+
+def _bl_department(department) -> str:
+    pair = _BL.get()
+    if department is None:
+        return "—"
+    if pair and any(l != "ar" for l in pair) and getattr(department, "name_en", None):
+        return _bl_dot([department.name, department.name_en]) if "ar" in pair else department.name_en
+    return department.name
+
+
 def _L(text, language: str):
+    """Translate an authored Arabic string; in a bilingual build both languages are joined with ' · '."""
+    pair = _BL.get()
+    if pair and isinstance(text, str) and text:
+        import re as _re
+        if text == "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي":  # too long for a two-language header cell
+            short = {"ar": "إثبات الهوية", "en": "ID proof", "zh": "身份证明"}
+            return _bl_join([short[lg] for lg in pair])
+        amount = _re.fullmatch(r"([\d,.\-]+) (ج\.م)", text)
+        if amount:  # the number stays once; only the currency word is bilingual
+            return amount.group(1) + " " + _bl_join([_L_single(amount.group(2), lg) for lg in pair])
+        return _bl_join([_L_single(text, lg) for lg in pair])
+    return _L_single(text, language)
+
+
+def _L_single(text, language: str):
     """Translate an authored Arabic string for exports; data passes through unchanged."""
     if not isinstance(text, str) or not text or language == "ar":
         return text
@@ -599,7 +683,7 @@ def _group_rows(rows: list[dict], employees: dict[int, Employee], department_nam
     order: list[str] = []
     for row in rows:
         employee = employees[row["employee_id"]]
-        department = (department_names or {}).get(row["employee_id"]) or (employee.department.name if employee.department else "بدون قسم")
+        department = (department_names or {}).get(row["employee_id"]) or (_bl_department(employee.department) if employee.department else "بدون قسم")
         if department not in grouped:
             grouped[department] = []
             order.append(department)
@@ -1257,7 +1341,10 @@ class _NumberedCanvas:
                     self.setFillGray(0.35)
                     from app.reports import _pdf_cell as cell
 
-                    if language == "en":
+                    if _BL.get():
+                        _tx = {"en": f"Page {self._pageNumber} of {total}", "zh": f"第 {self._pageNumber} 页，共 {total} 页", "ar": f"صفحة {self._pageNumber} من {total}"}
+                        page_text = _bl_join([_tx[l] for l in _BL.get()])
+                    elif language == "en":
                         page_text = f"Page {self._pageNumber} of {total}"
                     elif language == "zh":
                         page_text = f"第 {self._pageNumber} 页，共 {total} 页"
@@ -1452,13 +1539,13 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
             story.append(Paragraph(cell_(f"{L('تنبيه:')} {_warning_text_ar(warning, language)}"), meta_style))
 
     story.append(Spacer(1, 10 * mm))
-    signature_rows = [[Paragraph(cell_(_signature_label(label, L, language) + ": .............................."), meta_style) for label in paper["signatures"]]]
+    signature_rows = [[Paragraph(cell_(_signature_line(label, L, language)), meta_style) for label in paper["signatures"]]]
     signature_table = LongTable(signature_rows, colWidths=[available_width / len(paper["signatures"])] * len(paper["signatures"]), hAlign="RIGHT")
     signature_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
     story.append(signature_table)
 
     generated = result.generated_at.strftime("%d/%m/%Y %H:%M") if result.generated_at else ""
-    footer_text = f"M.Y. Business Hotel — {L('استُخرج في:')} {generated}"
+    footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
     document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
 
@@ -1893,6 +1980,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             import re
             from xml.sax.saxutils import escape
             text = "" if value is None else str(value)
+            if "\ue000" in text or "\u2063" in text:  # bilingual build: split the two languages and order them
+                from app.reports import _pdf_cell_cjk
+                return _pdf_cell_cjk(text, arabic_font)
             parts = re.split(r"([\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+)", text)
             return "".join(escape(part) if re.fullmatch(r"[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+", part) else
                            '<font name="' + arabic_font + '">' + _pdf_cell(part) + '</font>'
@@ -2073,7 +2163,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             story.append(Paragraph(cell_(L("أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة")), meta_style))
             story.append(Spacer(1, 2 * mm))
             rows = _monthly_leave_aggregate(db, month_start, month_end, all_statuses=True, language=language)
-            header = [L("نوع الإجازة"), L("الحالة"), "Leave count" if language == "en" else L("عدد الإجازات"), L("إجمالي الأيام"), L("أيام الخصم المسجلة")]
+            header = [L("نوع الإجازة"), L("الحالة"), L("عدد الإجازات") if _BL.get() else ("Leave count" if language == "en" else L("عدد الإجازات")), L("إجمالي الأيام"), L("أيام الخصم المسجلة")]
             table_rows = [[Paragraph(cell_(h), header_style) for h in header]]
             for row in rows:
                 table_rows.append([
@@ -2227,6 +2317,6 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     story.append(signature_table)
 
     generated = datetime.now(CAIRO_TZ).strftime("%d/%m/%Y %H:%M")
-    footer_text = f"M.Y. Business Hotel — {L('استُخرج في:')} {generated}"
+    footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
     document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()

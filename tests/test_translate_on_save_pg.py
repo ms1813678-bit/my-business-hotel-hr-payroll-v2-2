@@ -67,14 +67,13 @@ def test_branch_fills_english_and_chinese_from_the_catalog(pgapp):
     assert (b["name_en"], b["name_zh"]) == ("Reception", "前台")
 
 
-def test_branch_without_a_catalog_hit_gets_a_latin_name_and_a_flag(pgapp):
+def test_branch_without_a_catalog_hit_stays_empty_and_still_saves(pgapp):
     _login(pgapp)
     did = _department(pgapp, "Housekeeping")
     r = pgapp.post("/branches", data={"csrf_token": _tok(pgapp), "department_id": did, "name": "فرع الزمالك"}, follow_redirects=False)
-    assert r.status_code in (302, 303), r.text[:200]
+    assert r.status_code in (302, 303), r.text[:200]  # a gap never blocks the save
     b = _row("select name_en, name_zh from branches where name='فرع الزمالك'")
-    assert b["name_en"] and b["name_zh"] is None  # Chinese left empty and flagged, never a wrong-language value
-    assert not any("\u0600" <= c <= "\u06ff" for c in b["name_en"])
+    assert b is not None and not b["name_en"] and not b["name_zh"]  # left empty (flagged "needs translation"), never a guess
 
 
 def test_typed_branch_names_are_never_overwritten(pgapp):

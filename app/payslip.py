@@ -49,10 +49,10 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         arabic_font = _pdf_font_name()
 
         def cell_(value):
-            return _pdf_cell_cjk(value, arabic_font)
+            return _pdf_cell_cjk(value, arabic_font, western=False)
     else:
         font_name = _pdf_font_name()
-        cell_ = _pdf_cell
+        cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
 
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle("PSTitle", parent=base_styles["Title"], fontName=font_name, fontSize=16, leading=20, alignment=TA_CENTER, spaceAfter=2 * mm)

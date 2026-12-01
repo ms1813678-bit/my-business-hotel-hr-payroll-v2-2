@@ -121,10 +121,10 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         font_name = _pdf_cjk_font_name()
 
         def cell_(value):
-            return _pdf_cell_cjk(value, arabic_font)
+            return _pdf_cell_cjk(value, arabic_font, western=False)
     else:
         font_name = arabic_font
-        cell_ = _pdf_cell
+        cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
 
     earn_cols, ded_cols = register_columns(items)
 

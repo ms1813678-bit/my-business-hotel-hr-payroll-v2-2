@@ -1,0 +1,34 @@
+{# Bilingual report choice (mockup 2): language-pair chips plus a live preview of the title and column headers. #}
+<fieldset class="bilingual-picker" data-prefix="{{ prefix }}">
+  <legend>لغة التقرير</legend>
+  <div class="chip-row">
+    <label class="chip"><input type="radio" name="bilingual" value="" checked> لغة الواجهة فقط</label>
+    <label class="chip"><input type="radio" name="bilingual" value="ar_zh"> عربي + 中文</label>
+    <label class="chip"><input type="radio" name="bilingual" value="ar_en"> عربي + English</label>
+    <label class="chip"><input type="radio" name="bilingual" value="en_zh"> English + 中文</label>
+  </div>
+  <div class="bilingual-preview muted" aria-live="polite">
+    <strong class="bp-title"></strong>
+    <div class="bp-cols"></div>
+  </div>
+  <p class="muted">التقرير ثنائي اللغة يعرض اللغتين في الصفحة نفسها، في العناوين وعناوين الأعمدة. تقارير الرواتب غير متاحة بهذا الخيار.</p>
+</fieldset>
+<script>
+(function () {
+  var root = document.currentScript.previousElementSibling;
+  var data = {{ bilingual_preview | tojson }};
+  var idx = {ar: 0, en: 1, zh: 2};
+  function show() {
+    var sel = root.querySelector('input[name="bilingual"]:checked').value;
+    var box = root.querySelector('.bilingual-preview');
+    if (!sel) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    var pair = sel.split('_');
+    function j(key) { return pair.map(function (l) { return data[key][idx[l]]; }).join(' · '); }
+    root.querySelector('.bp-title').textContent = j('title');
+    root.querySelector('.bp-cols').textContent = ['employee', 'days', 'overtime', 'absence'].map(j).join('  |  ');
+  }
+  root.addEventListener('change', show);
+  show();
+})();
+</script>

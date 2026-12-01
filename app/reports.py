@@ -39,11 +39,16 @@ def _excel_datetime(value):
     return value
 
 
-def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[tuple]) -> None:
+def _wd(value, western: bool):
+    """Digits are 0-9 everywhere except the payroll vocabulary documents, which stay exactly as they were."""
+    return western_digits(value) if western else value
+
+
+def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[tuple], western: bool = True) -> None:
     sheet = workbook.create_sheet(title=title[:31])
-    sheet.append([western_digits(h) for h in headers])
+    sheet.append([_wd(h, western) for h in headers])
     for row in rows:
-        sheet.append([western_digits(c) for c in row])
+        sheet.append([_wd(c, western) for c in row])
     sheet.freeze_panes = "A2"
     sheet.auto_filter.ref = sheet.dimensions
     sheet.row_dimensions[1].height = 28
@@ -356,11 +361,50 @@ def _pdf_cjk_font_name() -> str:
 _CJK_RUN = r"([\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+)"
 
 
-def _pdf_cell_cjk(value, latin_font: str) -> str:
+BL_SEP = " \u2063\u00b7 "  # joins the two languages of a bilingual title/header; the invisible mark lets the PDF cells order the halves
+
+
+def bl_resolve(text: str, sep: str = BL_SEP) -> str:
+    """Turn marked bilingual groups into two full lines (one per language) joined by the separator; plain text is unchanged."""
+    import re as _re
+    if "\ue000" not in text:
+        return text
+    pattern = _re.compile("\ue000(.*?)\ue002", _re.S)
+    groups = pattern.findall(text)
+    if len(groups) == 1 and not any(ch.isalpha() for ch in pattern.sub("", text)):
+        # numbers around a single bilingual word (an amount and its currency): the number shows once
+        halves = groups[0].split("\ue001")
+        if halves[0] == halves[-1]:
+            return pattern.sub(lambda m: halves[0], text)
+        return pattern.sub(lambda m: halves[0] + sep + halves[-1], text)
+    first = pattern.sub(lambda m: m.group(1).split("\ue001")[0], text)
+    second = pattern.sub(lambda m: m.group(1).split("\ue001")[-1], text)
+    return first if first == second else first + sep + second
+
+
+def _bl_segments(text: str, render) -> str | None:
+    """Render each language half on its own, then place them in reading order (Arabic half on the right)."""
+    text = bl_resolve(text)
+    if BL_SEP not in text:
+        return None
+    halves = text.split(BL_SEP)
+    # CJK text has no spaces to wrap at: break long Chinese halves after their commas so a narrow header cell shows all of it
+    halves = [h.replace("，", "，\n") if len(h) > 14 and any("\u4e00" <= c <= "\u9fff" for c in h) else h for h in halves]
+    shown = [render(h) for h in halves]
+    if any(_has_arabic(h) for h in halves):
+        shown.reverse()
+    return " \u00b7 ".join(shown)
+
+
+def _pdf_cell_cjk(value, latin_font: str, western: bool = True) -> str:
     """PDF cell for Chinese documents: Chinese runs in the CJK font, everything else (digits, Latin, Arabic) in latin_font."""
     import re as _re
     from xml.sax.saxutils import escape
-    text = western_digits("" if value is None else str(value))
+    text = _wd("" if value is None else str(value), western)
+    joined = _bl_segments(text, lambda h: _pdf_cell_cjk(h, latin_font, western))
+    if joined is not None:
+        return joined.replace(" \u00b7 ", f' <font name="{latin_font}">\u00b7</font> ')
+    text = bl_resolve(text)
     out = []
     for part in _re.split(_CJK_RUN, text):
         if not part:
@@ -368,22 +412,26 @@ def _pdf_cell_cjk(value, latin_font: str) -> str:
         if _re.fullmatch(_CJK_RUN, part):
             out.append(escape(part).replace("\n", "<br/>"))
         else:
-            out.append(f'<font name="{latin_font}">{_pdf_cell(part)}</font>')
+            out.append(f'<font name="{latin_font}">{_pdf_cell(part, western=western)}</font>')
     return "".join(out)
 
 
-def _pdf_cell_mixed(value, arabic_font: str) -> str:
+def _pdf_cell_mixed(value, arabic_font: str, western: bool = True) -> str:
     """PDF cell for CJK documents: Arabic data runs use the Arabic font inside the CJK one."""
     import re as _re
     from xml.sax.saxutils import escape
-    text = western_digits("" if value is None else str(value))
+    text = _wd("" if value is None else str(value), western)
+    joined = _bl_segments(text, lambda h: _pdf_cell_mixed(h, arabic_font, western))
+    if joined is not None:
+        return joined.replace(" \u00b7 ", f' <font name="{arabic_font}">\u00b7</font> ')
+    text = bl_resolve(text)
     if not any("\u0600" <= char <= "\u06ff" for char in text):
         return escape(text).replace("\n", "<br/>")
     parts = _re.split(r"([\u0600-\u06ff][\u0600-\u06ff\s،؛.-]*)", text)
     rendered = []
     for part in parts:
         if part and any("\u0600" <= c <= "\u06ff" for c in part):
-            rendered.append(f'<font name="{arabic_font}">{_pdf_cell(part)}</font>')
+            rendered.append(f'<font name="{arabic_font}">{_pdf_cell(part, western=western)}</font>')
         elif part:
             rendered.append(escape(part))
     return "".join(rendered)
@@ -541,9 +589,13 @@ def _pdf_font_name() -> str:
     raise RuntimeError("An Arabic-capable system font is required to create the PDF report.")
 
 
-def _pdf_cell(value, *, reshape_arabic: bool = True) -> str:
+def _pdf_cell(value, *, reshape_arabic: bool = True, western: bool = True) -> str:
     from xml.sax.saxutils import escape
-    text = western_digits("" if value is None else str(value))
+    text = _wd("" if value is None else str(value), western)
+    joined = _bl_segments(text, lambda h: _pdf_cell(h, reshape_arabic=reshape_arabic, western=western))
+    if joined is not None:
+        return joined
+    text = bl_resolve(text)
     if reshape_arabic and any("\u0600" <= char <= "\u06ff" for char in text):
         import arabic_reshaper
         from bidi.algorithm import get_display

@@ -11,6 +11,12 @@ TRIPLES = (
     ("اسم البنك بالصينية (اختياري)", "Bank name in Chinese (optional)", "银行中文名称（可选）"),
     ("اكتب اسم البنك بالعربية فقط. الاسم اللاتيني يُملأ تلقائيًا، والاسم الصيني اختياري.", "Type the bank name in Arabic only. The Latin name is filled automatically; the Chinese name is optional.", "只需用阿拉伯语输入银行名称。拉丁名称自动填写，中文名称为可选项。"),
     ("تعذّر كتابة الاسم اللاتيني تلقائيًا. اكتبه بنفسك بحروف إنجليزية.", "The English spelling could not be made automatically. Type it yourself in English letters.", "无法自动生成英文拼写，请自行用英文字母填写。"),
+    ("لغة التقرير", "Report language", "报告语言"),
+    ("لغة الواجهة فقط", "Interface language only", "仅界面语言"),
+    ("عربي + 中文", "Arabic + Chinese", "阿拉伯语 + 中文"),
+    ("عربي + English", "Arabic + English", "阿拉伯语 + 英语"),
+    ("English + 中文", "English + Chinese", "英语 + 中文"),
+    ("التقرير ثنائي اللغة يعرض اللغتين في الصفحة نفسها، في العناوين وعناوين الأعمدة. تقارير الرواتب غير متاحة بهذا الخيار.", "A bilingual report shows both languages on the same page, in the titles and column headers. Payroll reports are not available with this option.", "双语报告在同一页上以两种语言显示标题和列标题。工资报告不适用此选项。"),
 )
 
 

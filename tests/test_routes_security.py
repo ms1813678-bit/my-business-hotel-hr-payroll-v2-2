@@ -683,7 +683,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
         assert employee.basic_salary == Decimal("1250.50")
         assert employee.daily_hours == Decimal("7.50")
         assert {change.field_name for change in changes} == {
-            "full_name", "full_name_latin", "phone", "address", "position", "position_en", "position_zh", "basic_salary", "daily_hours"
+            "full_name", "full_name_latin", "phone", "address", "position", "position_en", "basic_salary", "daily_hours"
         }
         assert all(change.effective_date == EDIT_DATE for change in changes)
         assert all(change.reason == "Approved employee data correction" for change in changes)
@@ -942,11 +942,11 @@ def test_employee_creation_audits_record_and_rejects_duplicate_identifiers(clien
         assert audit.actor == "integration-admin"
         assert code == "MY-0001"
 
-    duplicate = dict(data, full_name="Duplicate National ID", fingerprint_id="UNIQUE-FP-2002")
+    duplicate = dict(data, full_name="رقم قومي مكرر", fingerprint_id="UNIQUE-FP-2002")
     response = client.post("/employees", data=duplicate, follow_redirects=False)
     assert response.status_code == 409
 
-    duplicate_fp = dict(data, full_name="Duplicate Fingerprint", national_id="29001011502002")
+    duplicate_fp = dict(data, full_name="بصمة مكررة", national_id="29001011502002")
     response = client.post("/employees", data=duplicate_fp, follow_redirects=False)
     assert response.status_code == 409
 
@@ -1255,16 +1255,16 @@ def test_employee_national_id_enforced_on_create_and_edit(client):
     assert created.status_code == 303
 
     # Structurally valid value accepted.
-    ok = client.post("/employees", data=_employee_form(token, full_name="Valid ID", national_id="29001011501234"), follow_redirects=False)
+    ok = client.post("/employees", data=_employee_form(token, full_name="رقم سليم", national_id="29001011501234"), follow_redirects=False)
     assert ok.status_code == 303
 
     # Malformed value blocked.
-    bad = client.post("/employees", data=_employee_form(token, full_name="Bad ID", national_id="12345"), follow_redirects=False)
+    bad = client.post("/employees", data=_employee_form(token, full_name="رقم خاطئ", national_id="12345"), follow_redirects=False)
     assert bad.status_code == 400
     assert "الرقم القومي" in bad.text
 
     # Foreign employees are validated by passport, not the Egyptian format.
-    foreign = client.post("/employees", data=_employee_form(token, full_name="Foreign Worker", nationality="foreign", passport_number="A123456", national_id="X-1234"), follow_redirects=False)
+    foreign = client.post("/employees", data=_employee_form(token, full_name="عامل أجنبي", nationality="foreign", passport_number="A123456", national_id="X-1234"), follow_redirects=False)
     assert foreign.status_code == 303
 
     # Legacy stored value is never revalidated: give an employee a malformed
