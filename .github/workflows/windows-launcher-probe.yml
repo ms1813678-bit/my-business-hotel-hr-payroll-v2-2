@@ -60,3 +60,4 @@ jobs:
           if ($code -eq 0) { throw 'start.ps1 did not fail on a busy port' }
           if ($out -notmatch 'already in use') { throw 'start.ps1 missing busy-port message' }
           if ($out -match 'Starting locally') { throw 'start.ps1 started despite busy port' }
+          exit 0
