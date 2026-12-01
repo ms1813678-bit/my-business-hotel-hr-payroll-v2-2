@@ -25,8 +25,8 @@ from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_exact_amount import as_fraction, canonical_amount, ledger_amount, storage_amount
 from app.leave_month_earning import CATEGORIES, _locks, _verify_receipt, canonical, digest
 from app.leave_workflow import leave_balance
-from app.models import (CAIRO_TZ, AuditLog, LeaveBalanceTransaction, LeaveMonthClose, LeaveMonthCorrection,
-                        LeaveMonthEarning, LeaveType, PayrollRun)
+from app.models import (CAIRO_TZ, AuditLog, LeaveAnnualSettlement, LeaveBalanceTransaction, LeaveMonthClose,
+                        LeaveMonthCorrection, LeaveMonthEarning, LeaveType, LeaveYearTransition, PayrollRun)
 
 HEX64 = re.compile('[0-9a-f]{64}')
 IDENTITY = ('actor_id', 'session_id', 'session_version', 'expected_epoch')
@@ -61,6 +61,13 @@ def _gates(db, employee_id, month_start):
     end = date(month_start.year, month_start.month, monthrange(month_start.year, month_start.month)[1])
     if db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year == month_start.year, LeaveMonthClose.month == month_start.month)):
         raise ValueError('Closed leave month refuses correction.')
+    # Mo 30 Nov 2026 9:35 PM, answer "1": no edits to a year's months after that year is closed for the employee.
+    # Closed = a year-transition checkpoint or an annual settlement for that employee and year already exists.
+    if (db.scalar(select(LeaveYearTransition.id).where(LeaveYearTransition.employee_id == employee_id,
+                                                      LeaveYearTransition.source_year == month_start.year))
+            or db.scalar(select(LeaveAnnualSettlement.id).where(LeaveAnnualSettlement.employee_id == employee_id,
+                                                               LeaveAnnualSettlement.source_year == month_start.year))):
+        raise ValueError('Closed leave year refuses correction.')
     if db.scalar(select(PayrollRun.id).where(PayrollRun.period_start <= end, PayrollRun.period_end >= month_start,
                                              PayrollRun.status.in_(('approved', 'closed')))):
         raise ValueError('Approved/closed payroll refuses correction.')
