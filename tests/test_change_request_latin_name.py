@@ -41,3 +41,20 @@ def test_position_correction_writes_english_title_to_both_columns(client):
     with client.factory() as db:
         e = db.get(Employee, client.emp_id)
         assert (e.position, e.position_en) == ("Chef", "Chef")
+
+
+def test_position_correction_clears_the_chinese_title_like_the_create_form(client):
+    with client.factory() as db:
+        db.get(Employee, client.emp_id).position_zh = "旧职位"; db.commit()
+    assert _apply(client, "position", "Chef").status_code == 303
+    with client.factory() as db:
+        e = db.get(Employee, client.emp_id)
+        assert (e.position, e.position_en, e.position_zh) == ("Chef", "Chef", None)
+
+
+def test_other_corrections_keep_the_chinese_title(client):
+    with client.factory() as db:
+        db.get(Employee, client.emp_id).position_zh = "旧职位"; db.commit()
+    assert _apply(client, "full_name", "اسم جديد").status_code == 303
+    with client.factory() as db:
+        assert db.get(Employee, client.emp_id).position_zh == "旧职位"

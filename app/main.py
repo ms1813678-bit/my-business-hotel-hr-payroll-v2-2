@@ -5629,6 +5629,7 @@ def review_employee_data_change_request(
             setattr(employee, change_request.field_name, new_value)
             if change_request.field_name == "position":
                 employee.position_en = new_value  # the English title is the title; keep the stored copy in step
+                employee.position_zh = None       # a new title drops the old Chinese one, as the create form leaves it empty
             elif change_request.field_name == "full_name":
                 suggested, _ = fill_latin(new_value, "")  # the English name follows the corrected Arabic name
                 if suggested:                              # no suggestion: keep the curated Latin name, never wipe it
