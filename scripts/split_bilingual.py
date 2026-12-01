@@ -3,7 +3,7 @@
 For every EN catalog key matching 'AR / EN' pattern:
   - replace the bilingual literal with the Arabic part in all templates
   - rekey EN and ZH catalog entries to the Arabic-only source
-Prints collisions for review. Rewrites app/i18n.py catalog blocks in place.
+Prints collisions for review. Dry run by default; with --apply it rewrites templates and the app/i18n.py catalog blocks in place.
 """
 import re
 import sys
@@ -15,17 +15,30 @@ from app.i18n import EN  # noqa: E402
 
 PAT = re.compile(r"^(?P<ar>[^/]*[؀-ۿ][^/]*?)\s+/\s+(?P<en>[ -~]+)$")
 
-def main():
+def collect_pairs(en):
     pairs = {}
-    for key in EN:
+    for key in en:
         m = PAT.match(key)
         if m:
             pairs[key] = m.group("ar").strip()
+    return pairs
 
-    collisions = []
-    for key, ar in sorted(pairs.items()):
-        if ar in EN and ar not in pairs.values():
-            collisions.append((key, ar, EN[ar], EN[key]))
+
+def find_collisions(pairs, en):
+    """Bilingual keys whose Arabic part already has its own catalog entry (kept as is, reported)."""
+    return [(key, ar, en[ar], en[key]) for key, ar in sorted(pairs.items()) if ar in en]
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    apply = "--apply" in argv
+    pairs = collect_pairs(EN)
+    collisions = find_collisions(pairs, EN)
+    if not apply:
+        print(f"dry run: {len(pairs)} bilingual keys, {len(collisions)} collisions; nothing written. Pass --apply to rewrite templates and app/i18n.py in place.")
+        for c in collisions:
+            print("  COLLISION:", c)
+        return
 
     # 1) templates: longest keys first to avoid partial-overlap replacement
     tpl_dir = ROOT / "app" / "templates"
