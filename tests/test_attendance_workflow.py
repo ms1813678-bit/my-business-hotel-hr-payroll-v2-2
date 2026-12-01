@@ -659,6 +659,29 @@ def test_month_approval_requires_daily_approval_and_explicit_coverage(db_session
 
 
 
+def test_month_approval_refuses_a_pending_manual_row_whose_batch_ids_are_empty(db_session):
+    work_date = date(2026, 11, 1)
+    program = AttendanceImportBatch(source_type="program_report", period_start=work_date, period_end=work_date,
+        original_filename="p.xlsx", file_sha256="3" * 64, uploaded_by="hr-admin", status="parsed")
+    fingerprint = AttendanceImportBatch(source_type="fingerprint", period_start=work_date, period_end=work_date,
+        original_filename="f.xlsx", file_sha256="4" * 64, uploaded_by="hr-admin", status="parsed")
+    db_session.add_all([program, fingerprint]); db_session.flush()
+    month = AttendanceMonth(period_start=work_date, period_end=work_date, program_import_batch_id=program.id,
+        fingerprint_import_batch_id=fingerprint.id, status="under_review", created_by="hr-admin")
+    db_session.add(month)
+    db_session.add(AttendanceDailyRecord(employee_id=1, work_date=work_date, status="approved",
+        program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id,
+        approved_by="hr-admin", approved_at=datetime(2026, 11, 2)))
+    # what the evidence review writes: no batch ids, manual entry, awaiting review
+    pending = AttendanceDailyRecord(employee_id=2, work_date=work_date, status="needs_review",
+        manual_entered_by="hr-admin", manual_entered_at=datetime(2026, 11, 2), manual_entry_reason="evidence")
+    db_session.add(pending); db_session.flush()
+    with pytest.raises(ValueError, match="attendance_month_has_unapproved_daily_records"):
+        approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="Reviewed the month",
+                                 coverage_confirmed=True)
+    assert month.status == "under_review"
+
+
 def test_monthly_coverage_summary_surfaces_blank_employee_days_without_marking_absence(db_session):
     work_date = date(2026, 11, 1)
     security = Department(name="Security", active=True)

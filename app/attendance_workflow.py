@@ -1063,6 +1063,20 @@ def approve_attendance_month(
         raise ValueError("attendance_month_has_no_daily_records")
     if any(row.status != "approved" for row in rows):
         raise ValueError("attendance_month_has_unapproved_daily_records")
+    # A manual evidence entry carries no import batch ids, so the query above cannot see it: it still awaits review.
+    if db.scalar(
+        select(AttendanceDailyRecord.id).where(
+            AttendanceDailyRecord.work_date >= month.period_start,
+            AttendanceDailyRecord.work_date <= month.period_end,
+            AttendanceDailyRecord.manual_entered_at.is_not(None),
+            AttendanceDailyRecord.status != "approved",
+            or_(
+                AttendanceDailyRecord.program_import_batch_id.is_(None),
+                AttendanceDailyRecord.fingerprint_import_batch_id.is_(None),
+            ),
+        ).limit(1)
+    ) is not None:
+        raise ValueError("attendance_month_has_unapproved_daily_records")
 
     coverage_summary = summarize_attendance_month_coverage(db, month)
     old_status = month.status
