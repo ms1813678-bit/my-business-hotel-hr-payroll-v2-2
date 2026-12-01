@@ -6336,6 +6336,13 @@ for _k, _v in _HELP_EN.items():
     EN.setdefault(_k, _v)
 for _k, _v in _HELP_ZH.items():
     ZH.setdefault(_k, _v)
+from app.ai_labels import catalogs as _ai_label_catalogs
+
+_AIL_EN, _AIL_ZH = _ai_label_catalogs()
+for _k, _v in _AIL_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _AIL_ZH.items():
+    ZH.setdefault(_k, _v)
 # Monthly allowances and salary certificate.
 EN.update({
     'جدول البدلات': 'Allowance table',

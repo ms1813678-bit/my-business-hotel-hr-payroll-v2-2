@@ -21,12 +21,12 @@
 - إن كان النموذج غير متاح، يعمل المساعد بالردود المهيكلة من قاعدة البيانات، والنظام الأساسي لا يتأثر.
 
 ### النموذج والجهاز
-- الافتراضي: **qwen3:4b-instruct-2507-q4_K_M** (Qwen3-4B-Instruct-2507) بترخيص Apache-2.0 المسجّل في صفحة النموذج، فيصلح للاستخدام التجاري. هذا ليس اعتمادًا للإنتاج: لم يُقَس بعد على جهاز الفندق، ويلزم اختبار الجودة والأداء قبل الاعتماد. يبقى في الذاكرة 3 دقائق بعد آخر إجابة ثم يُفرَّغ، ومهلة التوليد 60 ثانية ثم تُعرض الإجابة المهيكلة. أوامر التشغيل التقنية:
+- الافتراضي: **qwen3:4b-instruct-2507-q4_K_M** (Qwen3-4B-Instruct-2507) بترخيص Apache-2.0 المسجّل في صفحة النموذج، فيصلح للاستخدام التجاري. هذا ليس اعتمادًا للإنتاج: لم يُقَس بعد على جهاز الفندق، ويلزم اختبار الجودة والأداء قبل الاعتماد. يبقى في الذاكرة 3 دقائق بعد آخر إجابة ثم يُفرَّغ، ومهلة التوليد 60 ثانية، وبعدها تُعرض رسالة الإجابة الاحتياطية، أو الإجابة المهيكلة إن كان السؤال من الأسئلة التي يجيب عنها النظام مباشرة. أوامر التشغيل التقنية:
   - `ollama pull qwen3:4b-instruct-2507-q4_K_M`
   - `ollama serve` (يعمل تلقائيًا بعد التثبيت على ويندوز)
 - **تغيير النموذج اختياري**: اضبط `LOCAL_AI_MODEL` (أو الاسم البديل `OLLAMA_MODEL`) في ملف `.env` أو في متغيرات البيئة على اسم نموذج آخر مثبت لديك (مثال: `qwen2.5:7b`)، ثم أعد تشغيل التطبيق. متغيرات البيئة لها الأولوية على `.env`، وإن كان الاسم غير صالح يُستخدم الافتراضي. النماذج الأكبر قد تكون أبطأ على جهازك أو تستهلك ذاكرة أكبر؛ التأثير الفعلي يعتمد على جهازك وما يعمل عليه، فجرّب وقِس قبل الاعتماد. لا توجد أرقام أداء مضمونة.
 - **النماذج السحابية ممنوعة**: أي اسم نموذج يحتوي على «cloud» (مثل `gpt-oss:120b-cloud`) يُرفض ويُستخدم الافتراضي مع تحذير، لأن هذه النماذج تعمل على خوادم Ollama وليس على جهازك. أبقِ Ollama دون تسجيل دخول.
-- إن أردت العودة للوضع الخفيف: أعد `LOCAL_AI_MODEL` إلى `qwen3:4b-instruct-2507-q4_K_M` (أو احذف السطر).
+- إن أردت العودة إلى الافتراضي: أعد `LOCAL_AI_MODEL` إلى `qwen3:4b-instruct-2507-q4_K_M` (أو احذف السطر).
 
 ---
 
@@ -49,12 +49,12 @@ A local AI assistant running **entirely on your machine** via Ollama. Hotel data
 - If the model is unavailable, the assistant still answers the structured questions from the database and the core system is unaffected.
 
 ### Model and hardware
-- Default: **qwen3:4b-instruct-2507-q4_K_M** (Qwen3-4B-Instruct-2507), Apache-2.0 as recorded on its model card, so commercial use is allowed. This is not production approval: it has not been measured on the hotel device yet, and measured quality and performance are required before acceptance. The model stays in memory 3 minutes after the last answer, then unloads. Generation has a 60-second limit, then the structured answer is shown. Technical commands:
+- Default: **qwen3:4b-instruct-2507-q4_K_M** (Qwen3-4B-Instruct-2507), Apache-2.0 as recorded on its model card, so commercial use is allowed. This is not production approval: it has not been measured on the hotel device yet, and measured quality and performance are required before acceptance. The model stays in memory 3 minutes after the last answer, then unloads. Generation has a 60-second limit; after that the fallback message is shown, or the structured answer when the question is one the system answers directly. Technical commands:
   - `ollama pull qwen3:4b-instruct-2507-q4_K_M`
   - `ollama serve` (starts automatically after install on Windows)
 - **Changing the model is optional**: set `LOCAL_AI_MODEL` (or the alias `OLLAMA_MODEL`) in the `.env` file or the environment to another installed model (e.g. `qwen2.5:7b`), then restart the app. Environment variables take priority over `.env`; an invalid name falls back to the default. Larger models may run slower or use more memory on your machine; the real impact depends on your hardware and load, so try and measure before committing. No performance numbers are guaranteed.
 - **Cloud models are blocked**: any model name containing "cloud" (for example `gpt-oss:120b-cloud`) is rejected and the default is used with a warning, because those models run on Ollama's servers, not on your machine. Keep Ollama signed out.
-- To return to the light default, set `LOCAL_AI_MODEL` back to `qwen3:4b-instruct-2507-q4_K_M` (or remove the line).
+- To return to the default, set `LOCAL_AI_MODEL` back to `qwen3:4b-instruct-2507-q4_K_M` (or remove the line).
 
 ---
 
@@ -77,12 +77,12 @@ A local AI assistant running **entirely on your machine** via Ollama. Hotel data
 - 模型不可用时，助手仍可用数据库回答结构化问题，核心系统不受影响。
 
 ### 模型与硬件
-- 默认：**qwen3:4b-instruct-2507-q4_K_M**（Qwen3-4B-Instruct-2507），模型页面记录的许可证为 Apache-2.0，可商用。这并非生产批准：尚未在酒店设备上实测，验收前须实测质量和性能。最后一次回答后模型在内存中保留 3 分钟，然后卸载。生成时限为 60 秒，超时则显示结构化回答。技术命令：
+- 默认：**qwen3:4b-instruct-2507-q4_K_M**（Qwen3-4B-Instruct-2507），模型页面记录的许可证为 Apache-2.0，可商用。这并非生产批准：尚未在酒店设备上实测，验收前须实测质量和性能。最后一次回答后模型在内存中保留 3 分钟，然后卸载。生成时限为 60 秒，超时后显示备用回答消息；如果该问题属于系统可直接回答的类型，则显示结构化回答。技术命令：
   - `ollama pull qwen3:4b-instruct-2507-q4_K_M`
   - `ollama serve`（Windows 安装后自动运行）
 - **更换模型（可选）**：在 `.env` 文件或环境变量中将 `LOCAL_AI_MODEL`（别名 `OLLAMA_MODEL`）设为已安装的其他模型（如 `qwen2.5:7b`），然后重启应用。环境变量优先于 `.env`；名称无效时使用默认值。更大的模型在您的设备上可能更慢或占用更多内存；实际影响取决于硬件和负载，请先试用再决定。不保证任何性能数字。
 - **禁止云端模型**：名称中含 "cloud" 的模型（如 `gpt-oss:120b-cloud`）会被拒绝并改用默认模型，同时记录警告，因为这类模型运行在 Ollama 的服务器上，而不是您的电脑上。请保持 Ollama 未登录。
-- 恢复轻量默认：将 `LOCAL_AI_MODEL` 改回 `qwen3:4b-instruct-2507-q4_K_M`（或删除该行）。
+- 恢复默认：将 `LOCAL_AI_MODEL` 改回 `qwen3:4b-instruct-2507-q4_K_M`（或删除该行）。
 
 
 Configuration precedence detail: an environment `OLLAMA_MODEL` alias takes priority over a `LOCAL_AI_MODEL` entry in the install `.env`, because the whole environment source wins. Blank values fall through to the next source; an invalid winning model name logs a warning and uses the unchanged default. The install `.env` accepts UTF-8 with or without a BOM. Missing reader or unreadable file logs a warning and uses environment/default settings. Restart after edits. This does not install/pull a model or approve its license/performance.

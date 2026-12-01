@@ -161,7 +161,7 @@ from app.security_roster_import import parse_security_roster_xlsx
 from app.attendance_import import parse_attendance_workbook
 from app.attendance_workflow import persist_attendance_import, prepare_and_persist_monthly_reconciliation, approve_attendance_day, approve_attendance_month, approve_all_matching_attendance, bulk_approval_scope, BulkScopeMismatch, suggested_clock_pair, add_manual_attendance, resolve_unknown_attendance_employee, summarize_attendance_month_coverage
 from app.security_roster_workflow import prepare_security_roster, confirm_security_roster_day
-from app.ai_assistant import ask_local_model, local_fallback_answer, local_model_status
+from app.ai_assistant import ask_local_model_labeled, local_fallback_answer, local_model_status, local_model_state
 from app.ai_agent import is_command_request
 from app.ai_smart_scan import build_smart_scan
 from app.ai_hr_queries import is_structured_hr_query, answer_structured_hr_query, answer_for_intent
@@ -1055,6 +1055,7 @@ def ai_page(request: Request, admin: AdminAccount = Depends(require_system_admin
             "admin": admin.display_name or admin.username,
             "csrf_token": get_csrf_token(request),
             "status": local_model_status(request.state.language),
+            "model_state": local_model_state(request.state.language),
             "scan": build_smart_scan(request.state.language),
             "question": "",
             "answer": None,
@@ -1077,6 +1078,7 @@ def ai_ask(
 
     pending = None
     answer = None
+    answer_origin = "system"   # every route except a generated model answer is calculated by the system
     suggestions: list[dict] = []
     answer_language = request.state.language
     # Fetch the thread before the gateway persists this turn, so the template
@@ -1139,12 +1141,12 @@ def ai_ask(
                            for k, _ in decision.candidates]
         else:
             try:
-                answer = ask_local_model(question, context, language=request.state.language)
+                answer, answer_origin = ask_local_model_labeled(question, context, language=request.state.language)
             except RuntimeError:
                 answer = local_fallback_answer(question, context, language=request.state.language)
 
     if answer is not None and pending is None and not suggestions:
-        record_exchange(admin.username, question, answer, language=answer_language)
+        record_exchange(admin.username, question, answer, language=answer_language, origin=answer_origin)
     return templates.TemplateResponse(
         request=request,
         name="ai.html",
@@ -1152,9 +1154,11 @@ def ai_ask(
             "admin": admin.display_name or admin.username,
             "csrf_token": get_csrf_token(request),
             "status": local_model_status(request.state.language),
+            "model_state": local_model_state(request.state.language),
             "scan": build_smart_scan(request.state.language),
             "question": question,
             "answer": answer,
+            "answer_origin": answer_origin if (answer is not None and pending is None and not suggestions) else "",
             "suggestions": suggestions,
             "answer_language": answer_language,
             "pending": pending,
@@ -1175,7 +1179,8 @@ def ai_review(request: Request, token: str = Form(...),
         answer = _ai_failure(exc, "review", request.state.language)
     return templates.TemplateResponse(request=request, name="ai.html", context={
         "admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),
-        "status": local_model_status(request.state.language), "scan": build_smart_scan(request.state.language),
+        "status": local_model_status(request.state.language),
+            "model_state": local_model_state(request.state.language), "scan": build_smart_scan(request.state.language),
         "question": "", "answer": answer, "answer_language": request.state.language,
         "pending": pending, "memory": recent_memory(admin.username), "ui_language": request.state.language})
 
@@ -1208,6 +1213,7 @@ def ai_approve(
             "admin": admin.display_name or admin.username,
             "csrf_token": get_csrf_token(request),
             "status": local_model_status(request.state.language),
+            "model_state": local_model_state(request.state.language),
             "scan": build_smart_scan(request.state.language),
             "question": "",
             "answer": answer,
@@ -1239,6 +1245,7 @@ def ai_reject(
             "admin": admin.display_name or admin.username,
             "csrf_token": get_csrf_token(request),
             "status": local_model_status(request.state.language),
+            "model_state": local_model_state(request.state.language),
             "scan": build_smart_scan(request.state.language),
             "question": "",
             "answer": answer,

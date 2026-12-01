@@ -199,6 +199,23 @@ def local_model_status(language: str = "ar") -> dict[str, Any]:
         }
 
 
+def local_model_state(language: str = "ar") -> str:
+    """"loaded" (in memory now), "asleep" (installed, will load on the next question) or "unavailable".
+    Loopback only, via the same pinned opener; any failure reads as unavailable or asleep, never an error."""
+    status = local_model_status(language)
+    if not status.get("available"):
+        return "unavailable"
+    try:
+        opener = _pinned_opener()
+        req = request.Request(f"{OLLAMA_BASE_URL}/api/ps", method="GET")
+        with opener.open(req, timeout=STATUS_TIMEOUT_SECONDS) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        names = {str(item.get("name", "")) for item in data.get("models", [])}
+        return "loaded" if OLLAMA_MODEL in names or any(n.startswith(f"{OLLAMA_MODEL}:") for n in names) else "asleep"
+    except (RuntimeError, OSError, ValueError, error.URLError, http.client.HTTPException):
+        return "asleep"
+
+
 _SYSTEM_PROMPTS = {
     "ar": (
         "أنت مساعد موارد بشرية محلي لنظام M.Y. Business Hotel. "
@@ -277,6 +294,12 @@ def answer_matches_language(answer: str, language: str, known_text: str = "") ->
 
 def ask_local_model(question: str, context: dict[str, Any], language: str = "ar") -> str:
     """Ask the configured local model; raises RuntimeError when unavailable."""
+    return ask_local_model_labeled(question, context, language)[0]
+
+
+def ask_local_model_labeled(question: str, context: dict[str, Any], language: str = "ar") -> tuple[str, str]:
+    """Same as ask_local_model, also saying who wrote the answer: "system" for the deterministic
+    engines, "model" for text the local model generated."""
     from app.security_roster_compare import (
         answer_security_roster_comparison,
         is_security_comparison_request,
@@ -284,13 +307,13 @@ def ask_local_model(question: str, context: dict[str, Any], language: str = "ar"
     from app.ai_hr_queries import answer_structured_hr_query, is_structured_hr_query
     if is_security_comparison_request(question):
         # Deterministic review report; does not mutate attendance or payroll.
-        return answer_security_roster_comparison(question, language=language)
+        return answer_security_roster_comparison(question, language=language), "system"
     if is_structured_hr_query(question):
-        return answer_structured_hr_query(question, language=language)
+        return answer_structured_hr_query(question, language=language), "system"
     from app.ai_hr_queries import explicit_unsupported_answer
     unsupported = explicit_unsupported_answer(question, language=language)
     if unsupported is not None:
-        return unsupported
+        return unsupported, "system"
     status = local_model_status(language)
     if not status["available"]:
         raise RuntimeError(status["message"])
@@ -325,7 +348,7 @@ def ask_local_model(question: str, context: dict[str, Any], language: str = "ar"
     if not answer_matches_language(answer, language, question + " " + json.dumps(context, ensure_ascii=False)):
         # Wrong-language or mixed answer: refuse it so the caller shows the deterministic fallback.
         raise RuntimeError("لم يُرجع النموذج المحلي إجابة بلغة الواجهة.")  # caller shows the fallback; not user-facing
-    return answer
+    return answer, "model"
 
 
 def local_fallback_answer(question: str, context: dict[str, Any], language: str = "ar") -> str:

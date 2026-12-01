@@ -2102,7 +2102,7 @@ def test_ai_question_form_preserves_question_and_uses_existing_post_route(monkey
     assert login(client).status_code == 303
     monkeypatch.setattr("app.main.is_command_request", lambda question: False)
     monkeypatch.setattr("app.main.is_structured_hr_query", lambda question: False)
-    monkeypatch.setattr("app.main.ask_local_model", lambda question, context, language="ar": "إجابة تجريبية")
+    monkeypatch.setattr("app.main.ask_local_model_labeled", lambda question, context, language="ar": ("إجابة تجريبية", "model"))
     monkeypatch.setattr(
         "app.main.local_model_status",
         lambda language="ar": SimpleNamespace(available=True, message="جاهز", model="test-model"),

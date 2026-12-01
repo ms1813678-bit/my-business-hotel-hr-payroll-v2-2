@@ -361,23 +361,24 @@ def _msg(language: str, ar: str, en: str, zh: str) -> str:
     return {"ar": ar, "en": en, "zh": zh}.get(language, ar)
 
 
-def _memory(actor: str, role: str, content: str, language: str = "unknown") -> None:
+def _memory(actor: str, role: str, content: str, language: str = "unknown", origin: str | None = None) -> None:
     """Append one entry. History is never auto-deleted: there is no user
     authority for irreversible cleanup, so only reads are bounded."""
     with SessionLocal.begin() as db:
         db.add(AIConversationMessage(
             actor=actor, role=role, content=content[:10000], language=language,
+            origin=origin if origin in ("system", "model") else None,
         ))
 
 
-def record_exchange(actor: str, question: str, answer: str, language: str = "ar") -> None:
+def record_exchange(actor: str, question: str, answer: str, language: str = "ar", origin: str | None = None) -> None:
     """Persist an ordinary Q&A exchange so the conversation thread is real,
     not just command history. The assistant answer's language is the locale it
     was generated in (grounded, known). The user's typed question keeps
     language "unknown": the UI locale is not the authored language and script
     heuristics mislabel, so user text honestly carries no origin badge."""
     _memory(actor, "user", question, "unknown")
-    _memory(actor, "assistant", answer, language)
+    _memory(actor, "assistant", answer, language, origin)
 
 
 def recent_memory(actor: str, limit: int = 12) -> list[dict[str, str]]:
@@ -390,7 +391,8 @@ def recent_memory(actor: str, limit: int = 12) -> list[dict[str, str]]:
         ).all()
     rows.reverse()
     return [
-        {"role": row.role, "content": row.content, "language": row.language or "unknown"}
+        {"role": row.role, "content": row.content, "language": row.language or "unknown",
+         **({"origin": row.origin} if row.origin else {})}
         for row in rows
     ]
 

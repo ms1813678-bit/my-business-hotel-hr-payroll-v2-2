@@ -542,6 +542,11 @@ tbody tr:hover td { background: #f8fafc; }
   display: flex; justify-content: space-between; align-items: center; gap: 20px;
   padding: 16px 18px; border-radius: 14px; margin-bottom: 20px; border: 1px solid var(--border);
 }
+.ai-chip { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 2px 10px; border-radius: 12px; margin-inline-start: 8px; }
+.ai-chip-system { background: var(--success-soft); color: var(--success); }
+.ai-chip-model { background: var(--warning-soft); color: var(--warning); }
+.ai-chip-note { display: block; font-size: 0.75rem; margin-top: 4px; opacity: 0.75; }
+.ai-statusline { font-size: 0.8rem; margin: -8px 0 16px; }
 .ai-ready { background: var(--success-soft); }
 .ai-offline { background: var(--warning-soft); }
 .status {

@@ -8,7 +8,7 @@ The assistant now reads the installed app's .env as well as process variables. E
 
 python-dotenv is a direct dependency; it was also present through pydantic-settings in the qualified environment. Windows setup installs project dependencies and the installer includes pyproject.toml. This is source/dependency evidence, not an actual Windows install. Existing status, planning and chat use the same resolved constants. No automatic pull is added. Existing pinned loopback, no proxy/redirect, TLS and authentication rules remain.
 
-Current default qwen3:4b-instruct-2507-q4_K_M is unchanged. It is not production approved; its Research license and production suitability remain unresolved. The separately measured1.5b model was not qualified for production quality/latency, and no7b/hotel-device result is asserted. Three-language documentation removes unmeasured hardware-suitability claims.
+The default is now qwen3:4b-instruct-2507-q4_K_M (Apache-2.0 per its model card); it has not been measured on the hotel laptop and is not production approved. qwen2.5:3b (Research license) is no longer used. The separately measured1.5b model was not qualified for production quality/latency, and no7b/hotel-device result is asserted. Three-language documentation removes unmeasured hardware-suitability claims.
 
 ## Routing, not execution
 

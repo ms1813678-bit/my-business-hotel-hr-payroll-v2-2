@@ -1238,6 +1238,9 @@ class AIConversationMessage(Base):
     # "unknown": their origin language was never recorded, so nothing may
     # claim it. New writes pass the real UI language explicitly.
     language: Mapped[str] = mapped_column(String(8), nullable=False, server_default="unknown", default="unknown")
+    # Who wrote an assistant answer: "system" (calculated by the database engines) or "model" (local model text).
+    # NULL on user rows and on rows that predate this column: nothing may claim an origin for them.
+    origin: Mapped[str | None] = mapped_column(String(10), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
