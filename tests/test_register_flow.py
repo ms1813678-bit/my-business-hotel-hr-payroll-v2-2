@@ -132,7 +132,8 @@ def test_new_employee_gets_a_latin_name_automatically(client):
         assert emp is not None and emp.full_name_latin == "Mohamed Hassan"
 
 
-def test_edit_with_the_english_title_keeps_the_stored_chinese_name(client):
+def test_edit_with_a_changed_english_title_clears_the_stored_chinese_title_and_keeps_the_names(client):
+    # Mo 23:28 (option 1) reversed the older rule: a changed position now clears position_zh on the edit form too.
     from datetime import date
     from app.models import Employee, EmployeeChange
     from tests.test_payslip import csrf
@@ -147,8 +148,9 @@ def test_edit_with_the_english_title_keeps_the_stored_chinese_name(client):
     assert r.status_code in (303, 200), r.text[:200]
     with client.test_session_factory() as db:
         emp = db.get(Employee, eid)
-        assert (emp.full_name_latin, emp.position_en, emp.position_zh) == ("Keep Me", "Reception", "保留")
-        assert not [c for c in db.scalars(select(EmployeeChange)) if c.field_name in ("full_name_latin", "position_zh")]
+        assert (emp.full_name_latin, emp.position_en, emp.position_zh) == ("Keep Me", "Reception", None)
+        rows = {c.field_name: (c.old_value, c.new_value) for c in db.scalars(select(EmployeeChange))}
+        assert rows["position_zh"] == ("保留", None) and "full_name_latin" not in rows
 
 
 def test_approved_translations_script_fills_only_empty_known(factory):

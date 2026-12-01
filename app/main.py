@@ -5455,7 +5455,7 @@ def edit_employee(
         if position != shown_position and not english_text_ok(position):
             raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
         if position != shown_position:
-            position_en, position_zh = position, (employee.position_zh or "")
+            position_en, position_zh = position, ""  # a new title drops the old Chinese one, same as the correction path
         else:
             position, position_en, position_zh = employee.position, (employee.position_en or ""), (employee.position_zh or "")
         nationality = nationality.strip() or "egyptian"
@@ -5476,6 +5476,9 @@ def edit_employee(
             and not is_valid_egyptian_national_id(normalized_national_id)
         ):
             raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
+        for _name, _value in (("full_name", full_name), ("position", position), ("national_id", normalized_national_id),
+                              ("phone", phone.strip()), ("address", address.strip())):
+            _check_value_length(_name, _value or "")
         normalized = {
             "full_name": full_name,
             "full_name_latin": full_name_latin.strip() or None,
@@ -5549,17 +5552,19 @@ def edit_employee(
 _CORRECTION_MAX_LENGTH = {"phone": 30, "national_id": 20}
 
 
+def _check_value_length(field_name: str, value: str) -> None:
+    """One length rule for the correction path and the employee edit form (Mo 23:28): phone 30, national id 20, otherwise 500."""
+    if len(value or "") > _CORRECTION_MAX_LENGTH.get(field_name, 500):
+        raise HTTPException(status_code=400, detail="القيمة المدخلة أطول من الحد المسموح.")
+
+
 def _check_correction_value(field_name: str, value: str) -> None:
     """Same entry rules as the employee form (Mo, 1 Dec): Arabic-only name, English-only title, and the column lengths."""
     if field_name == "full_name" and not arabic_name_ok(value):
         raise HTTPException(status_code=400, detail=NAME_ARABIC_ONLY)
     if field_name == "position" and not english_text_ok(value):
         raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
-    limit = _CORRECTION_MAX_LENGTH.get(field_name)
-    if limit and len(value) > limit:
-        raise HTTPException(status_code=400, detail="القيمة المدخلة أطول من الحد المسموح.")
-    if len(value) > 500:
-        raise HTTPException(status_code=400, detail="القيمة المدخلة أطول من الحد المسموح.")
+    _check_value_length(field_name, value)
 
 
 @app.post("/employees/{employee_id}/data-change-requests", dependencies=[Depends(csrf_protect)])
