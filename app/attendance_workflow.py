@@ -167,43 +167,44 @@ def persist_attendance_import(db, *, file_bytes: bytes, filename: str, parsed: d
         ))
     setattr(month, batch_field, batch.id)
 
-    for event in events:
-        db.add(AttendancePunch(
-            import_batch_id=batch.id,
-            employee_id=event.get("employee_id"),
-            raw_employee_code=event.get("raw_employee_code"),
-            raw_employee_name=event.get("raw_employee_name"),
-            punch_at=event.get("punch_at"),
-            raw_timestamp=str(event.get("raw_timestamp", ""))[:120],
-            event_type=event.get("event_type"),
-            source_sheet=str(event.get("source_sheet", "Sheet1"))[:120],
-            source_row=int(event["source_row"]),
-            event_index=int(event["event_index"]),
-        ))
-    for issue in issues:
-        db.add(AttendanceImportIssue(
-            import_batch_id=batch.id,
-            source_sheet=str(issue.get("sheet"))[:120] if issue.get("sheet") is not None else None,
-            source_row=issue.get("row"),
-            reason=str(issue.get("reason", "unknown_import_issue"))[:100],
-            raw_value=str(issue.get("value"))[:2000] if issue.get("value") is not None else None,
-            details=json.dumps(issue, ensure_ascii=False, default=str),
-        ))
-    db.add(AuditLog(
-        actor=actor,
-        action="attendance_import_created",
-        entity_type="attendance_import_batch",
-        entity_id=str(batch.id),
-        new_value=(
-            f"source={source_type}; sha256={digest}; events={len(events)}; "
-            f"issues={len(issues)}; period={period_start.isoformat()}..{period_end.isoformat()}"
-        ),
-        reason="Imported attendance evidence; pending reconciliation and HR review",
-    ))
+    # A savepoint, so a conflict undoes only this import's rows and never the caller's earlier work.
     try:
-        db.flush()
+        with db.begin_nested():
+            for event in events:
+                db.add(AttendancePunch(
+                    import_batch_id=batch.id,
+                    employee_id=event.get("employee_id"),
+                    raw_employee_code=event.get("raw_employee_code"),
+                    raw_employee_name=event.get("raw_employee_name"),
+                    punch_at=event.get("punch_at"),
+                    raw_timestamp=str(event.get("raw_timestamp", ""))[:120],
+                    event_type=event.get("event_type"),
+                    source_sheet=str(event.get("source_sheet", "Sheet1"))[:120],
+                    source_row=int(event["source_row"]),
+                    event_index=int(event["event_index"]),
+                ))
+            for issue in issues:
+                db.add(AttendanceImportIssue(
+                    import_batch_id=batch.id,
+                    source_sheet=str(issue.get("sheet"))[:120] if issue.get("sheet") is not None else None,
+                    source_row=issue.get("row"),
+                    reason=str(issue.get("reason", "unknown_import_issue"))[:100],
+                    raw_value=str(issue.get("value"))[:2000] if issue.get("value") is not None else None,
+                    details=json.dumps(issue, ensure_ascii=False, default=str),
+                ))
+            db.add(AuditLog(
+                actor=actor,
+                action="attendance_import_created",
+                entity_type="attendance_import_batch",
+                entity_id=str(batch.id),
+                new_value=(
+                    f"source={source_type}; sha256={digest}; events={len(events)}; "
+                    f"issues={len(issues)}; period={period_start.isoformat()}..{period_end.isoformat()}"
+                ),
+                reason="Imported attendance evidence; pending reconciliation and HR review",
+            ))
+            db.flush()
     except IntegrityError:
-        db.rollback()
         raise ValueError("attendance_import_persistence_conflict")
     return batch
 

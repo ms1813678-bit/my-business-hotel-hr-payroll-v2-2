@@ -1318,3 +1318,15 @@ def test_security_roster_department_chain_break_is_refused(db_session):
     db_session.flush()
     with pytest.raises(ValueError, match="employee_department_history_is_inconsistent"):
         validate_security_roster(db_session, period_start=date(2026, 11, 2), period_end=date(2026, 11, 2))
+
+
+def test_persistence_conflict_keeps_the_callers_earlier_unflushed_and_flushed_work(db_session):
+    caller_row = AuditLog(actor="caller", action="caller_work", entity_type="x", entity_id="1", reason="earlier work in the same transaction")
+    db_session.add(caller_row)
+    db_session.flush()
+    payload = parsed_payload()
+    payload["events"] = [payload["events"][0], dict(payload["events"][0])]  # same sheet/row/index twice
+    with pytest.raises(ValueError, match="attendance_import_persistence_conflict"):
+        persist_attendance_import(db_session, file_bytes=b"conflict-file", filename="f.xlsx", parsed=payload, actor="hr-admin")
+    assert db_session.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "caller_work")) == 1
+    assert db_session.scalar(select(func.count()).select_from(AttendancePunch)) == 0
