@@ -5296,6 +5296,15 @@ for _ar,_en,_zh in [
 
 # ADDITIVE: append after the carry-expiry translation loop in app/i18n.py
 for _ar,_en,_zh in [
+('عكس القرار','Reverse this decision','撤销此决定'),
+('العكس يُبقي الإيصال القديم في السجل. بعده صحّح الشهر ثم أعد الترحيل.','Reversing keeps the old receipt in the history. After it, correct the month, then carry again.','撤销后旧凭证仍保留在记录中。之后请更正该月份,再重新结转。'),
+('العكس يُبقي الإيصال القديم في السجل ويضيف قيدًا واحدًا يعيد الأيام المصفرة. بعده صحّح الشهر ثم أعد القرار.','Reversing keeps the old receipt in the history and adds one entry that gives the zeroed days back. After it, correct the month, then decide again.','撤销后旧凭证仍保留在记录中,并新增一条记录把清零的天数加回。之后请更正该月份,再重新决定。'),
+('سبب العكس','Reason for the reversal','撤销原因'),
+('أؤكد عكس هذا القرار','I confirm reversing this decision','我确认撤销此决定'),
+('تم عكس القرار','Decision reversed','决定已撤销'),
+('الإيصال القديم محفوظ في السجل.','The old receipt is kept in the history.','旧凭证已保留在记录中。'),
+('تعذر عكس القرار. راجع أن الرصيد لم يُستخدم وأن السنة لم تُغلق؛ لم يُسجل شيء.','Reversal refused. Check that the balance was not used and the year is not closed; nothing was recorded.','撤销被拒绝。请检查余额尚未使用且该年度未关闭;未记录任何内容。'),
+('تعذر عكس القرار. راجع أن السنة لم تُغلق وأن الرصيد لم يُستخدم؛ لم يُسجل شيء.','Reversal refused. Check that the year is not closed and the balance was not used; nothing was recorded.','撤销被拒绝。请检查该年度未关闭且余额尚未使用;未记录任何内容。'),
 ('تصفير رصيد الراحة والعطلة','Zero Weekly-Rest and Holiday Balance','每周休息与法定假日余额清零'),
 ('قرار صريح من الموارد البشرية لموظف واحد: تصفير المتبقي الموجب من الراحة الأسبوعية أو العطلة الرسمية لسنة مكتملة بدل ترحيله.','Explicit HR decision for one employee: zero the positive leftover weekly rest or official holiday of a completed year instead of carrying it.','人事为单个员工的明确决定:对已完成年度剩余的正数每周休息或法定假日清零,而不是结转。'),
 ('التصفير لا يدفع نقدًا. الصرف النقدي اليدوي لأي نوع يبقى منفصلًا. الرصيد السالب لا يُمحى ولا يصفّر.','Zeroing pays no cash. Manual cash-out of any type stays separate. A negative balance is never erased or zeroed.','清零不支付现金。任何类型的手动现金兑付仍然独立。负余额不会被抹除或清零。'),

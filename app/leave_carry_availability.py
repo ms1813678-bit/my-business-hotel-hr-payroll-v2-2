@@ -295,6 +295,20 @@ def _verify_recorded_source(db, *, result, employee_id, leave_type_id):
             verify_expiry_receipt(db,receipt)
             if receipt.ledger_id!=ledger_id:raise ValueError('Carry exclusion source ledger changed.')
             proven.add(ledger_id)
+        elif key.startswith(('leave_zero:','leave_zero_reversal:')):
+            # Only a zero election that was reversed, together with its offsetting credit, nets to nothing
+            # and may sit in a later carry's source. A live zero debit is still not provable here.
+            from app.leave_grant_active import is_reversed
+            from app.leave_zero_decision import verify_zero_ledger_for_year
+            from app.leave_grant_reversal import verify_reversal_ledger_for_year
+            ledger_row=db.get(LeaveBalanceTransaction,ledger_id,populate_existing=True)
+            if ledger_row is None:raise ValueError('Carry source ledger row missing.')
+            if key.startswith('leave_zero:'):
+                verify_zero_ledger_for_year(db,ledger_row,employee_id=employee_id,leave_type_id=leave_type_id,source_year=result['source_year'])
+                if not is_reversed(db,'zero',key.split(':',1)[1]):raise ValueError('Carry source holds a live zero election.')
+            else:
+                verify_reversal_ledger_for_year(db,ledger_row,employee_id=employee_id,leave_type_id=leave_type_id,source_year=result['source_year'])
+            proven.add(ledger_id)
     if any(item not in proven for item in selected):
         raise ValueError('Carry source lacks verified monthly receipt provenance.')
     verified_months = completed['verified_months']
@@ -350,6 +364,8 @@ def _read_verified_carry_availability(db, *, allocation_id,employee_id,leave_typ
     row = db.get(LeaveCarryAllocation, allocation_id, populate_existing=True)
     if row is None:
         raise ValueError('Carry allocation receipt does not exist.')
+    from app.leave_grant_active import require_active
+    require_active(db, 'carry', row.id)
     if row.employee_id != employee_id or row.leave_type_id != leave_type_id:
         raise ValueError('Carry allocation belongs to another employee or type.')
     audits = db.scalars(select(AuditLog).where(AuditLog.action == 'leave_carry_allocated',

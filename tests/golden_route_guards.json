@@ -449,6 +449,10 @@
   "csrf_protect",
   "require_system_admin"
  ],
+ "POST /leave/carry-grant/{selection_id}/reverse": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
  "POST /leave/carry-grant/{selection_id}/review": [
   "csrf_protect",
   "require_system_admin"
@@ -582,6 +586,10 @@
   "require_attendance_write"
  ],
  "POST /leave/zero-decision/{employee_id}/confirm": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/zero-decision/{employee_id}/reverse": [
   "csrf_protect",
   "require_system_admin"
  ],

@@ -23,10 +23,8 @@ def _derive(db, *, available_from, available_through, reason, source_selection):
     amount = source['amount']
     if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 1000:
         raise ValueError('Explicit bounded carry reason required.')
-    from app.models import LeaveZeroDecision
-    if db.scalar(select(LeaveZeroDecision.id).where(LeaveZeroDecision.employee_id == source_selection['employee_id'],
-            LeaveZeroDecision.leave_type_id == source_selection['leave_type_id'],
-            LeaveZeroDecision.source_year == source_selection['source_year'])):
+    from app.leave_grant_active import active_zero
+    if active_zero(db, source_selection['employee_id'], source_selection['leave_type_id'], source_selection['source_year']):
         raise ValueError('Source year already zeroed; carry and zero are exclusive.')
     if kind == 'annual' and amount > 0:
         raise ValueError('Positive annual uses the separate source-bound cash and carry settlement service.')
@@ -69,7 +67,7 @@ def _selection_proof(source):
 
 
 def _allocation_locks(db):
-    db.execute(text('LOCK TABLE leave_carry_allocations,leave_zero_decisions IN SHARE ROW EXCLUSIVE MODE'))
+    db.execute(text('LOCK TABLE leave_carry_allocations,leave_zero_decisions,leave_consumption_reversals IN SHARE ROW EXCLUSIVE MODE'))
 
 
 @bounded_workbook_operation
@@ -156,13 +154,14 @@ def record_carry_allocation(db, *, operation_id, reviewed_digest, human_confirme
     previous = db.get(LeaveCarryAllocation, operation_id, populate_existing=True)
     if previous is not None:
         return _verify(db, previous, payload, request)
-    if db.scalar(select(LeaveCarryAllocation.id).where(LeaveCarryAllocation.employee_id == payload['employee_id'],
-            LeaveCarryAllocation.leave_type_id == payload['leave_type_id'],
-            LeaveCarryAllocation.source_year == payload['source_year'])):
+    from app.leave_grant_active import latest_receipt, active_carry
+    if active_carry(db, payload['employee_id'], payload['leave_type_id'], payload['source_year']):
         raise ValueError('Source year already allocated; separate correction required.')
+    latest = latest_receipt(db, 'carry', payload['employee_id'], payload['leave_type_id'], payload['source_year'])
+    sequence = 1 if latest is None else latest.sequence + 1
     with db.begin_nested():
         row = LeaveCarryAllocation(id=operation_id, employee_id=payload['employee_id'],
-            leave_type_id=payload['leave_type_id'], source_year=payload['source_year'],
+            leave_type_id=payload['leave_type_id'], source_year=payload['source_year'], sequence=sequence,
             request_digest=digest(request), source_digest=payload['source_digest'], result_digest=digest(payload),
             request_json=canonical(request), result_json=canonical(payload))
         db.add(row)

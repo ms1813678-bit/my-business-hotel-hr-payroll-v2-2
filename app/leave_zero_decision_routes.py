@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 from fractions import Fraction
 import json
+from hashlib import sha256
 import re
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -65,7 +66,7 @@ def zero_decision_router(templates):
 
     def render(request, actor, employee, choices, **values):
         context = dict(admin=actor, csrf_token=get_csrf_token(request), employee=employee, choices=choices, choice='',
-            reviewed_on='', reason='', review=None, saved=None, proof=None, days=lambda v: display_days(Fraction(v)))
+            reviewed_on='', reason='', review=None, saved=None, proof=None, receipt_id=None, reversed=None, days=lambda v: display_days(Fraction(v)))
         context.update(values)
         response = templates.TemplateResponse(request=request, name='leave_zero_decision.html', context=context)
         response.headers['Cache-Control'] = 'no-store'
@@ -133,10 +134,43 @@ def zero_decision_router(templates):
                     employee, choices, selected = selection(db, employee_id, values, auth, writing=True)
                     result = record_zero_decision(db, operation_id=proof['operation_id'], reviewed_digest=proof['digest'],
                         human_confirmed=True, source_selection=selected, reason=values['reason'])
-                    response = render(request, actor, employee, choices, saved=result)
+                    response = render(request, actor, employee, choices, saved=result, receipt_id=proof['operation_id'])
                     db.commit()
                     return response
             return await run_in_threadpool(transaction)
         except (BadSignature, ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
+    @router.post(root + '/reverse', dependencies=[Depends(csrf_protect)])
+    async def reverse(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+        if request.scope['path'] != f'/leave/zero-decision/{employee_id}/reverse':
+            raise HTTPException(400, 'Canonical operation path required.')
+        try:
+            form = await request.form()
+            if (set(form) != {'csrf_token', 'receipt_id', 'reason', 'human_confirmed'}
+                    or any(len(form.getlist(k)) != 1 for k in form)
+                    or form['human_confirmed'] != 'yes' or len(str(form['reason'])) > 1100):
+                raise ValueError('Explicit reversal confirmation required.')
+            receipt_id, reason = str(form['receipt_id']), str(form['reason'])
+            operation_id = sha256(('reverse:' + receipt_id).encode()).hexdigest()
+            auth = identity(request, admin); actor = admin.username
+
+            def transaction():
+                from app.leave_grant_reversal import reverse_grant
+                from app.models import LeaveZeroDecision
+                with SessionLocal() as db:
+                    row = db.get(LeaveZeroDecision, receipt_id, populate_existing=True) if re.fullmatch('[0-9a-f]{64}', receipt_id) else None
+                    if row is None or row.employee_id != employee_id:
+                        raise ValueError('Receipt of this employee required.')
+                    result = reverse_grant(db, kind='zero', receipt_id=receipt_id, operation_id=operation_id,
+                        reason=reason, human_confirmed=True, **auth)
+                    employee, _opening, _years, _kinds, choices = options(db, employee_id, auth, writing=True)
+                    response = render(request, actor, employee, choices, reversed=result)
+                    db.commit()
+                    return response
+            return await run_in_threadpool(transaction)
+        except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
+            code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
+            raise HTTPException(503 if code == '55P03' else 400,
+                'تعذر عكس القرار. راجع أن السنة لم تُغلق وأن الرصيد لم يُستخدم؛ لم يُسجل شيء.',
+                headers={'Cache-Control': 'no-store', **({'Retry-After': '3'} if code == '55P03' else {})}) from exc
     return router

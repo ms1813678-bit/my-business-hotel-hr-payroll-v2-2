@@ -12,19 +12,16 @@ from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_month_earning import _locks, canonical, digest, CATEGORIES
 from app.leave_exact_amount import canonical_amount, exact_sum, ledger_amount
 from app.models import (AuditLog, LeaveAnnualSettlement, LeaveBalanceTransaction,
-                        LeaveCarryAllocation, LeaveCashOut, LeaveYearTransition)
+                        LeaveCashOut, LeaveYearTransition)
 
 
 def _closing_receipt(db, *, employee_id, leave_type_id, source_year, reviewed_on, identity):
     annual = db.scalar(select(LeaveAnnualSettlement).where(
         LeaveAnnualSettlement.employee_id==employee_id, LeaveAnnualSettlement.leave_type_id==leave_type_id,
         LeaveAnnualSettlement.source_year==source_year))
-    carry = db.scalar(select(LeaveCarryAllocation).where(
-        LeaveCarryAllocation.employee_id==employee_id, LeaveCarryAllocation.leave_type_id==leave_type_id,
-        LeaveCarryAllocation.source_year==source_year))
-    from app.models import LeaveZeroDecision
-    zero=db.scalar(select(LeaveZeroDecision).where(LeaveZeroDecision.employee_id==employee_id,
-        LeaveZeroDecision.leave_type_id==leave_type_id,LeaveZeroDecision.source_year==source_year))
+    from app.leave_grant_active import active_carry, active_zero
+    carry = active_carry(db,employee_id,leave_type_id,source_year)
+    zero = active_zero(db,employee_id,leave_type_id,source_year)
     if zero is not None:
         if annual is not None or carry is not None:raise ValueError('Conflicting year closing receipts.')
         from app.leave_zero_decision import _verify

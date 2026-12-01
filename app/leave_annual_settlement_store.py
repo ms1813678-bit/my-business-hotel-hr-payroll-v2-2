@@ -13,7 +13,7 @@ from app.leave_annual_settlement_source import review_annual_settlement
 from app.leave_cash_out import review_cash_out, apply_cash_out, _locks, _verify_cash_receipt
 from app.leave_exact_amount import canonical_amount
 from app.leave_month_earning import canonical, digest
-from app.models import AuditLog, LeaveAnnualSettlement, LeaveCashOut, LeaveCarryAllocation
+from app.models import AuditLog, LeaveAnnualSettlement, LeaveCashOut
 
 
 def _review(db, *, source_selection, full_annual_entitlement, payroll_item_id,
@@ -128,10 +128,11 @@ def apply_annual_settlement(db, *, operation_id, reviewed_digest, human_confirme
             if receipt is None or _verify_cash_receipt(db,receipt)!=result['cash_result']:
                 raise ValueError('Annual cash obligation evidence changed.')
         return result
-    for cls in (LeaveAnnualSettlement, LeaveCarryAllocation):
-        if db.scalar(select(cls.id).where(cls.employee_id==source['employee_id'],
-                cls.leave_type_id==source['leave_type_id'],cls.source_year==source['source_year'])):
-            raise ValueError('Annual source year already settled or allocated.')
+    from app.leave_grant_active import active_carry
+    if (db.scalar(select(LeaveAnnualSettlement.id).where(LeaveAnnualSettlement.employee_id==source['employee_id'],
+            LeaveAnnualSettlement.leave_type_id==source['leave_type_id'],LeaveAnnualSettlement.source_year==source['source_year']))
+            or active_carry(db,source['employee_id'],source['leave_type_id'],source['source_year'])):
+        raise ValueError('Annual source year already settled or allocated.')
     plan = _review(db, **selection)
     if digest(plan)!=reviewed_digest:
         raise ValueError('Annual sources changed; review again.')

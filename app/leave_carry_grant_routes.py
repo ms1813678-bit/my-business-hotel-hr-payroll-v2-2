@@ -1,6 +1,7 @@
 # ruff: noqa: B008
 """Carry grant from a completed year: human review then explicit atomic confirmation."""
 import json
+from hashlib import sha256
 import re
 import secrets
 from datetime import date
@@ -57,6 +58,7 @@ def carry_grant_router(templates):
     def render(request, actor, **values):
         context = dict(admin=actor, csrf_token=get_csrf_token(request), types=(), review=None, saved=None,
             proof=None, leave_type_id='', available_from='', available_through='', reason='', today='',
+            receipt_id=None, reversed=None,
             days=lambda value: display_days(Fraction(value)),
             amount=lambda value: display_days(Fraction(value)))
         context.update(values)
@@ -67,6 +69,11 @@ def carry_grant_router(templates):
         code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
         raise HTTPException(503 if code == '55P03' else 400,
             'تعذر حفظ المنح. راجع مصدر السنة والمدة والجلسة؛ لا يوجد منح جديد محفوظ.',
+            headers={'Cache-Control': 'no-store', **({'Retry-After': '3'} if code == '55P03' else {})}) from exc
+    def reverse_fail(exc):
+        code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
+        raise HTTPException(503 if code == '55P03' else 400,
+            'تعذر عكس القرار. راجع أن الرصيد لم يُستخدم وأن السنة لم تُغلق؛ لم يُسجل شيء.',
             headers={'Cache-Control': 'no-store', **({'Retry-After': '3'} if code == '55P03' else {})}) from exc
     root = '/leave/carry-grant/{selection_id}'
     @router.get(root)
@@ -153,11 +160,44 @@ def carry_grant_router(templates):
                         reviewed_digest=proof['digest'], human_confirmed=True, source_selection=selected,
                         available_from=start, available_through=end, reason=values['reason'])
                     response = render(request, admin.username, selection_id=selection_id, employee=employee,
-                        kind=kind, source_year=selected['source_year'], saved=result)
+                        kind=kind, source_year=selected['source_year'], saved=result, receipt_id=proof['operation_id'])
                     db.commit()
                     return response
             return await run_in_threadpool(transaction)
         except (BadSignature, ArithmeticError, ValueError, TypeError, KeyError, AttributeError,
                 SQLAlchemyError) as exc:
             fail(exc)
+    @router.post(root + '/reverse', dependencies=[Depends(csrf_protect)])
+    async def reverse(request: Request, selection_id: str, admin: AdminAccount = Depends(require_system_admin)):
+        if request.scope['path'] != f'/leave/carry-grant/{selection_id}/reverse':
+            raise HTTPException(400, 'Canonical operation path required.')
+        try:
+            form = await request.form()
+            if (set(form) != {'csrf_token', 'receipt_id', 'reason', 'human_confirmed'}
+                    or any(len(form.getlist(k)) != 1 for k in form)
+                    or form['human_confirmed'] != 'yes' or len(str(form['reason'])) > 1100):
+                raise ValueError('Explicit reversal confirmation required.')
+            receipt_id, reason = str(form['receipt_id']), str(form['reason'])
+            operation_id = sha256(('reverse:' + receipt_id).encode()).hexdigest()
+            auth = identity(request, admin)
+
+            def transaction():
+                from app.leave_grant_reversal import reverse_grant
+                from app.models import LeaveCarryAllocation
+                with SessionLocal() as db:
+                    opening = db.get(LeaveOpeningSelection, selection_id, populate_existing=True)
+                    row = db.get(LeaveCarryAllocation, receipt_id, populate_existing=True) if re.fullmatch('[0-9a-f]{64}', receipt_id) else None
+                    if opening is None or row is None or row.employee_id != opening.employee_id:
+                        raise ValueError('Receipt of this employee required.')
+                    result = reverse_grant(db, kind='carry', receipt_id=receipt_id, operation_id=operation_id,
+                        reason=reason, human_confirmed=True, **auth)
+                    employee = db.get(Employee, row.employee_id, populate_existing=True)
+                    kind = db.get(LeaveType, row.leave_type_id, populate_existing=True)
+                    response = render(request, admin.username, selection_id=selection_id, employee=employee,
+                        kind=kind, source_year=row.source_year, reversed=result)
+                    db.commit()
+                    return response
+            return await run_in_threadpool(transaction)
+        except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
+            reverse_fail(exc)
     return router

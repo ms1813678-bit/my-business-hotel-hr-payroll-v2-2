@@ -210,7 +210,7 @@ def test_adjustment_exemption_is_only_canonical_self_guarded_post():
 
 def test_carry_grant_exemption_is_only_canonical_self_guarded_post():
     base = '/leave/carry-grant/' + ('a' * 64)
-    for action in ('review', 'confirm'):
+    for action in ('review', 'confirm', 'reverse'):
         path = base + '/' + action
         assert restore_gate_exempt('POST', path)
         assert not restore_gate_exempt('GET', path)
@@ -252,7 +252,7 @@ def test_opening_rebind_exemptions_are_only_exact_exclusive_posts():
 
 
 def test_zero_decision_exemptions_are_only_exact_exclusive_posts():
-    for action in ('review','confirm'):
+    for action in ('review','confirm','reverse'):
         path='/leave/zero-decision/1/'+action
         assert restore_gate_exempt('POST',path)
         for method,changed in [('GET',path),('POST',path+'/extra'),('POST',path+'\n'),

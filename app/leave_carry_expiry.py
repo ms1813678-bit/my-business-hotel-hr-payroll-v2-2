@@ -29,6 +29,9 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     row=db.get(model,grant_id,populate_existing=True)
     if row is None or row.employee_id!=employee_id or row.leave_type_id!=leave_type_id:
         raise ValueError('Actual own employee/type grant required.')
+    if grant_kind=='carry':
+        from app.leave_grant_active import require_active
+        require_active(db,'carry',row.id)
     saved=json.loads(row.result_json)
     plan=saved['plan'] if grant_kind=='annual' else saved
     if grant_kind=='annual' and plan['annual']['late_year_preservation']:
