@@ -157,39 +157,52 @@ def test_actual_return_attendance_register_close_next_export(history_context,mon
 
 
 
-@pytest.mark.parametrize('change',['disabled','unknown','existing','role','epoch','holiday','missingattendance'])
+@pytest.mark.parametrize('change',['disabled','existing','role','epoch','holiday','missingattendance'])
 def test_material_register_refusals_no_partial_rows(history_context,monkeypatch,change):
     from app.config import settings
     from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
     from app.models import AdminAccount,LeaveHoliday,AttendanceEvidenceConsumption,LeaveSyntheticRegisterConsumption
-    ctx=setup_return_chain(history_context,returned_code=None if change=='unknown' else 'P')
+    ctx=setup_return_chain(history_context,returned_code='P')
     db=ctx['db'];e=ctx['employee'];auth=ctx['auth'];comparison=ctx['compared']
     monkeypatch.setattr(settings,'leave_synthetic_register_enabled',True)
     monkeypatch.setattr(settings,'app_env','test')
     call=dict(operation_id='7'*64,comparison_id=comparison.id,employee_id=e.id,reviewed_digest='a'*64,human_confirmed=True,reason='Synthetic refusal',**auth)
-    if change=='unknown':
-        with pytest.raises(ValueError,match='explicit returned'):preview_synthetic_register(db,comparison_id=comparison.id,employee_id=e.id,**auth)
-    else:
-        _,digest=preview_synthetic_register(db,comparison_id=comparison.id,employee_id=e.id,**auth)
-        call['reviewed_digest']=digest
-        if change=='disabled':monkeypatch.setattr(settings,'leave_synthetic_register_enabled',False)
-        elif change=='existing':db.add(LeaveRegisterEntry(employee_id=e.id,work_date=date(2026,5,31),code='',source='existing-synthetic',recorded_by='synthetic'));db.flush()
-        elif change=='role':db.get(AdminAccount,auth['actor_id']).role='finance';db.flush()
-        elif change=='epoch':call['expected_epoch']='stale'
-        elif change=='holiday':db.add(LeaveHoliday(holiday_date=date(2026,5,30),name='Synthetic changed source',created_by='synthetic'));db.flush()
-        elif change=='missingattendance':
-            link=db.scalar(select(AttendanceEvidenceConsumption));db.delete(link);db.flush()
-        count=db.scalar(select(func.count()).select_from(LeaveRegisterEntry))
-        with pytest.raises(ValueError):consume_synthetic_register(db,**call)
-        assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==count
+    _,digest=preview_synthetic_register(db,comparison_id=comparison.id,employee_id=e.id,**auth)
+    call['reviewed_digest']=digest
+    if change=='disabled':monkeypatch.setattr(settings,'leave_synthetic_register_enabled',False)
+    elif change=='existing':db.add(LeaveRegisterEntry(employee_id=e.id,work_date=date(2026,5,31),code='',source='existing-synthetic',recorded_by='synthetic'));db.flush()
+    elif change=='role':db.get(AdminAccount,auth['actor_id']).role='finance';db.flush()
+    elif change=='epoch':call['expected_epoch']='stale'
+    elif change=='holiday':db.add(LeaveHoliday(holiday_date=date(2026,5,30),name='Synthetic changed source',created_by='synthetic'));db.flush()
+    elif change=='missingattendance':
+        link=db.scalar(select(AttendanceEvidenceConsumption));db.delete(link);db.flush()
+    count=db.scalar(select(func.count()).select_from(LeaveRegisterEntry))
+    with pytest.raises(ValueError):consume_synthetic_register(db,**call)
+    assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==count
     assert db.scalar(select(func.count()).select_from(LeaveSyntheticRegisterConsumption))==0
 
 
-def test_explicit_leave_with_punches_refuses_not_absence_inference(history_context,monkeypatch):
-    from app.leave_synthetic_register import preview_synthetic_register
-    ctx=setup_return_chain(history_context,returned_code='A')
-    with pytest.raises(ValueError,match='calendar punches'):
-        preview_synthetic_register(ctx['db'],comparison_id=ctx['compared'].id,employee_id=ctx['employee'].id,**ctx['auth'])
+def test_explicit_leave_with_punches_lists_review_row_not_absence_inference(history_context,monkeypatch):
+    from app.config import settings
+    from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
+    from app.models import AttendanceDailyRecord
+    import json
+    ctx=setup_return_chain(history_context,returned_code='A',consume_attendance=False)
+    db=ctx['db'];e=ctx['employee'];auth=ctx['auth']
+    monkeypatch.setattr(settings,'leave_synthetic_register_enabled',True)
+    monkeypatch.setattr(settings,'app_env','test')
+    proposals,digest=preview_synthetic_register(db,comparison_id=ctx['compared'].id,employee_id=e.id,**auth)
+    assert [p['disposition'] for p in proposals]==['review'] and proposals[0]['kind']=='leave_with_punch'
+    row=consume_synthetic_register(db,operation_id='3'*64,comparison_id=ctx['compared'].id,employee_id=e.id,
+        reviewed_digest=digest,human_confirmed=True,reason='Synthetic leave with punch listed',**auth)
+    assert consume_synthetic_register(db,operation_id='3'*64,comparison_id=ctx['compared'].id,employee_id=e.id,
+        reviewed_digest=digest,human_confirmed=True,reason='Synthetic leave with punch listed',**auth).id==row.id
+    assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==0
+    listed=db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.employee_id==e.id))
+    assert listed.status=='needs_review'
+    notes=json.loads(listed.review_notes)
+    assert notes['source']=='department_comparison_mismatch' and notes['kind']=='leave_with_punch'
+    assert notes['punches']==['2026-05-31T08:00:00','2026-05-31T08:00:00','2026-05-31T16:00:00']
 
 
 def test_explicit_leave_without_same_day_punch_registers_no_fake_attendance(history_context,monkeypatch):
@@ -240,9 +253,17 @@ def test_multi_employed_days_explicit_presence_leave_unknown_conflicts(history_c
     monkeypatch.setattr(settings,'leave_synthetic_register_enabled',True)
     monkeypatch.setattr(settings,'app_env','test')
     if second_code is None:
-        with pytest.raises(ValueError,match='explicit returned'):
-            preview_synthetic_register(db,comparison_id=comparison.id,employee_id=e.id,**auth)
-        assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==0
+        proposals,digest=preview_synthetic_register(db,comparison_id=comparison.id,employee_id=e.id,**auth)
+        assert [(p['date'],p['disposition']) for p in proposals]==[('2026-05-30','register'),('2026-05-31','review')]
+        consumed=consume_synthetic_register(db,operation_id='2'*64,comparison_id=comparison.id,employee_id=e.id,
+            reviewed_digest=digest,human_confirmed=True,reason='Synthetic presence plus unknown day listed',**auth)
+        import json as _json
+        stored=_json.loads(consumed.result_json)
+        assert list(stored['ids'])==['2026-05-30'] and list(stored['attendance'])==['2026-05-31']
+        assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==1
+        from app.models import AttendanceDailyRecord
+        listed=db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.employee_id==e.id,AttendanceDailyRecord.work_date==date(2026,5,31)))
+        assert listed.status=='needs_review' and _json.loads(listed.review_notes)['kind']=='unknown_department_day'
         return
     proposals,digest=preview_synthetic_register(db,comparison_id=comparison.id,employee_id=e.id,**auth)
     assert [(p['date'],p['code']) for p in proposals]==[('2026-05-30',''),('2026-05-31',second_code)]

@@ -6695,3 +6695,22 @@ ZH.update({
     'لا يوجد سجل نظام لهذا اليوم': '当天没有系统记录',
     'دفتر الحركات': '日台账',
 })
+
+# Department-file mismatch days listed for attendance review (G2)
+EN.update({
+    'أيام تُدرج في قائمة مراجعة الحضور': 'Days listed for attendance review',
+    'سبب الإدراج': 'Reason listed',
+    'حضور بلا بصمة مقروءة': 'Presence without a readable punch',
+    'إجازة أو غياب مع بصمة في اليوم': 'Leave or absence with a same-day punch',
+    'أيام المراجعة لا تُسجل في دفتر الحركات؛ تُدرج في قائمة مراجعة الحضور لتسويتها يدويًا.': 'Review days are not written to the day register; they are listed for attendance review to be settled manually.',
+})
+ZH.update({
+    'أيام تُدرج في قائمة مراجعة الحضور': '列入考勤复核列表的日期',
+    'سبب الإدراج': '列入原因',
+    'حضور بلا بصمة مقروءة': '出勤但无可读打卡',
+    'إجازة أو غياب مع بصمة في اليوم': '请假或缺勤当天有打卡',
+    'أيام المراجعة لا تُسجل في دفتر الحركات؛ تُدرج في قائمة مراجعة الحضور لتسويتها يدويًا.': '复核日期不会写入日台账；将列入考勤复核列表，由人工处理。',
+})
+
+EN.update({'البصمات': 'Punches'})
+ZH.update({'البصمات': '打卡记录'})

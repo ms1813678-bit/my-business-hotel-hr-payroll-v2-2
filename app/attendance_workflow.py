@@ -1081,6 +1081,11 @@ def approve_attendance_month(
         ).limit(1)
     ) is not None:
         raise ValueError("attendance_month_has_unapproved_daily_records")
+    # A department-comparison mismatch row also carries no import batch ids; it
+    # stays a review obligation until HR resolves it on the review list.
+    from app.department_mismatch_review import pending_mismatch_review_exists
+    if pending_mismatch_review_exists(db, period_start=month.period_start, period_end=month.period_end):
+        raise ValueError("attendance_month_has_unapproved_daily_records")
 
     coverage_summary = summarize_attendance_month_coverage(db, month)
     old_status = month.status

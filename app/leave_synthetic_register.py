@@ -1,8 +1,10 @@
 """Synthetic-only returned-day factual registration, never approval.
 
 P means explicitly returned presence plus an already consumed same-comparison
-attendance receipt. Leave without punches is valid; conflicting punches/unknown
-source refuse. No LeaveRecord, balance debit or payroll effects are inferred.
+attendance receipt. Leave without punches is valid. Blank/unknown days,
+presence without a readable punch and leave with a same-day punch are listed
+as needs_review attendance rows with their comparison evidence (G2).
+No LeaveRecord, balance debit or payroll effects are inferred.
 """
 from datetime import date,UTC
 from hashlib import sha256
@@ -54,9 +56,20 @@ def _derive(db,comparison_id,employee_id,identity,expected=None):
     proposals=[];attendance=[];register_snapshots=[]
     for d in employed:
         saved=days.get(d)
-        if saved is None or saved['code'] not in {'P','A','H','W','S','U'}:
-            raise ValueError('Every employed day requires explicit returned code.')
-        if saved['code']=='P':
+        code=saved['code'] if saved else None
+        sheet=saved['sheet'] if saved else ''
+        cell=saved['cell'] if saved else ''
+        day_punches=sorted(v['punch_at'].isoformat() for v in raw.occurrences
+            if v['employee_id']==employee_id and v['punch_at'].date()==d)
+        if code not in {'P','A','H','W','S','U'}:
+            proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code=None,sheet=sheet,cell=cell,
+                disposition='review',kind='unknown_department_day',punches=day_punches))
+            continue
+        if code=='P':
+            if not day_punches:
+                proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code='P',sheet=sheet,cell=cell,
+                    disposition='review',kind='presence_without_punch',punches=[]))
+                continue
             receipts=db.scalars(select(AttendanceEvidenceReviewReceipt).join(AttendanceEvidenceConsumption,AttendanceEvidenceConsumption.receipt_id==AttendanceEvidenceReviewReceipt.id).where(
                 AttendanceEvidenceReviewReceipt.comparison_id==comparison_id,AttendanceEvidenceReviewReceipt.employee_id==employee_id,
                 AttendanceEvidenceReviewReceipt.work_date==d)).all()
@@ -64,9 +77,11 @@ def _derive(db,comparison_id,employee_id,identity,expected=None):
             from app.attendance_evidence_review import consume_evidence_review,_record_digest
             record=consume_evidence_review(db,receipt_id=receipts[0].id,confirmed_request_digest=receipts[0].request_digest,**identity)
             attendance.append((d.isoformat(),receipts[0].id,record.id,_record_digest(record)))
-        elif any(v['employee_id']==employee_id and v['punch_at'].date()==d for v in raw.occurrences):
-            raise ValueError('Leave/absence with calendar punches requires separate review.')
-        code='' if saved['code']=='P' else saved['code']
+            code=''
+        elif day_punches:
+            proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code=code,sheet=sheet,cell=cell,
+                disposition='review',kind='leave_with_punch',punches=day_punches))
+            continue
         edit=RegisterEdit(employee_id,d,code,None,None,'synthetic-return',first,last)
         review=prepare_register_edit(db,edit)
         if review.issues:raise ValueError('Register source blocked: '+','.join(review.issues))
@@ -78,7 +93,7 @@ def _derive(db,comparison_id,employee_id,identity,expected=None):
         elif expected_id is not None:raise ValueError('Registered result disappeared.')
         if existing is not None:
             register_snapshots.append((existing.id,existing.revision,existing.recorded_by,existing.recorded_at.astimezone(UTC).isoformat(),existing.code,existing.notes,existing.certificate_attached,existing.leave_record_id))
-        proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code=code,sheet=saved['sheet'],cell=saved['cell']))
+        proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code=code,sheet=sheet,cell=cell,disposition='register'))
     from app.models import DepartmentWorkbookPreparation,DepartmentWorkbookExport,DepartmentPreparationContract
     from app.department_contract import decode_selection
     from app.department_preparation_workflow import _confirmed_department_projection
@@ -123,6 +138,13 @@ def consume_synthetic_register(db,*,operation_id,comparison_id,employee_id,revie
         stored=json.loads(old.result_json)
         if stored['reason']!=reason.strip():raise ValueError('Stored operation reason changed.')
         expected=stored['ids']
+        from app.attendance_evidence_review import _record_digest
+        from app.models import AttendanceDailyRecord
+        for d,v in stored.get('attendance',{}).items():
+            record=db.get(AttendanceDailyRecord,v['id'],populate_existing=True)
+            if (record is None or record.employee_id!=employee_id
+                    or record.work_date.isoformat()!=d or _record_digest(record)!=v['digest']):
+                raise ValueError('Reviewed source/result changed.')
     elif db.scalar(select(LeaveSyntheticRegisterConsumption.id).where(LeaveSyntheticRegisterConsumption.comparison_id==comparison_id,LeaveSyntheticRegisterConsumption.employee_id==employee_id)):
         raise ValueError('Comparison employee already consumed.')
     proposals,digest=_derive(db,comparison_id,employee_id,identity,expected)
@@ -131,17 +153,29 @@ def consume_synthetic_register(db,*,operation_id,comparison_id,employee_id,revie
             raise ValueError('Reviewed source/result changed.')
         return old
     if digest!=reviewed_digest:raise ValueError('Reviewed source/result changed.')
+    from app.attendance_evidence_review import _record_digest
+    from app.department_mismatch_review import create_mismatch_review_record
     with db.begin_nested():
         ids={}
         for p in proposals:
+            if p['disposition']!='register':continue
             row=LeaveRegisterEntry(employee_id=employee_id,work_date=date.fromisoformat(p['date']),code=p['code'],
                 certificate_attached=None,notes=None,source='synthetic-return',recorded_by=actor.username,revision=1)
             db.add(row);db.flush();ids[p['date']]=row.id
+        listed={}
+        for p in proposals:
+            if p['disposition']!='review':continue
+            record,created=create_mismatch_review_record(db,employee_id=employee_id,
+                work_date=date.fromisoformat(p['date']),comparison_id=comparison_id,kind=p['kind'],
+                code=p['code'],sheet=p['sheet'],cell=p['cell'],punches=p['punches'],
+                actor=actor.username,reason=reason.strip())
+            listed[p['date']]=dict(id=record.id,disposition='created' if created else 'existing',
+                digest=_record_digest(record))
         # Fresh post-source is recomputed only after all register writes.
         _post_proposals,post_digest=_derive(db,comparison_id,employee_id,identity,ids)
         row=LeaveSyntheticRegisterConsumption(id=operation_id,comparison_id=comparison_id,employee_id=employee_id,
             actor_id=actor.id,session_id=identity['session_id'],session_version=identity['session_version'],restore_epoch=identity['expected_epoch'],
-            source_digest=digest,result_json=canonical(dict(ids=ids,post_digest=post_digest,reason=reason.strip())))
+            source_digest=digest,result_json=canonical(dict(ids=ids,attendance=listed,post_digest=post_digest,reason=reason.strip())))
         db.add(row)
         db.add(AuditLog(actor=actor.username,action='synthetic_return_registered',entity_type='leave_synthetic_register_consumption',
             entity_id=row.id,new_value=canonical(dict(days=proposals,ids=ids,source_digest=digest)),reason=reason.strip()))
