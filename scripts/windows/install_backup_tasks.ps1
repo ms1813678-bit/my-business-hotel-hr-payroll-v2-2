@@ -96,7 +96,7 @@ foreach ($Task in $Tasks) {
 }
 
 Write-Host "Backup tasks installed for $RunAsUser with limited rights; they run while this user is signed in."
-Write-Host "The laptop must be on and this user signed in at night. A missed backup runs when the laptop next starts and the user signs in."
+Write-Host "The laptop must be on and this user signed in at the scheduled time (afternoon by default, 14:00 to 15:00). A missed backup runs when the laptop next starts and the user signs in."
 Write-Host "No backup is ever deleted automatically; delete old backups manually from the backup folder."
 Write-Host "Default schedule: daily $DailyTime, Sunday $WeeklyTime, first day of each quarter $QuarterlyTime."
 Write-Host "Times can be changed by rerunning this script with -DailyTime, -WeeklyTime and -QuarterlyTime."
