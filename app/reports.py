@@ -589,6 +589,23 @@ def _pdf_font_name() -> str:
     raise RuntimeError("An Arabic-capable system font is required to create the PDF report.")
 
 
+_ARABIC_RESHAPER = None
+
+
+def _arabic_reshaper():
+    """One shared reshaper: building it per cell re-parsed its configuration thousands of times per report."""
+    global _ARABIC_RESHAPER
+    if _ARABIC_RESHAPER is None:
+        import arabic_reshaper
+        _ARABIC_RESHAPER = arabic_reshaper.ArabicReshaper(configuration={"support_ligatures": False})
+    return _ARABIC_RESHAPER
+
+
+def _arabic_reshaper_cache_clear():
+    global _ARABIC_RESHAPER
+    _ARABIC_RESHAPER = None
+
+
 def _pdf_cell(value, *, reshape_arabic: bool = True, western: bool = True) -> str:
     from xml.sax.saxutils import escape
     text = _wd("" if value is None else str(value), western)
@@ -597,10 +614,8 @@ def _pdf_cell(value, *, reshape_arabic: bool = True, western: bool = True) -> st
         return joined
     text = bl_resolve(text)
     if reshape_arabic and any("\u0600" <= char <= "\u06ff" for char in text):
-        import arabic_reshaper
         from bidi.algorithm import get_display
-        reshaper = arabic_reshaper.ArabicReshaper(configuration={"support_ligatures": False})
-        text = get_display(reshaper.reshape(text))
+        text = get_display(_arabic_reshaper().reshape(text))
     return escape(text).replace("\n", "<br/>")
 
 
