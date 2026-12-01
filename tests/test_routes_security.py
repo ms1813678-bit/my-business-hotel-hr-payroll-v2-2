@@ -2902,3 +2902,80 @@ def test_local_http_switch_turns_off_secure_cookies_only_when_set_in_production(
         monkeypatch.undo()
         importlib.reload(config_module)
         importlib.reload(main_module)
+
+
+def _correction_employee(client):
+    from app.main import SessionLocal
+    assert login(client).status_code == 303
+    token = csrf_from(client.get("/employees"))
+    created = client.post("/employees", data={
+        "csrf_token": token, "full_name": "محمد السيد", "department_id": client.test_department_id,
+        "position": "Receptionist", "hire_date": "2025-01-01", "basic_salary": "1000.00", "daily_hours": "8",
+    }, follow_redirects=False)
+    assert created.status_code == 303
+    with SessionLocal() as db:
+        return token, db.query(Employee).filter_by(full_name="محمد السيد").one().id
+
+
+def _submit_correction(client, token, employee_id, field, value):
+    return client.post(f"/employees/{employee_id}/data-change-requests", data={
+        "csrf_token": token, "field_name": field, "requested_value": value, "request_reason": "correction"},
+        follow_redirects=False)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("full_name", "Latin Name"), ("full_name", "ا" * 300), ("position", "موظف استقبال"), ("position", "A" * 300),
+    ("phone", "1" * 31), ("national_id", "1" * 21),
+])
+def test_correction_request_follows_the_entry_rules_and_never_500s(client, field, value):
+    from app.main import SessionLocal
+    from app.models import EmployeeDataChangeRequest
+    token, employee_id = _correction_employee(client)
+    response = _submit_correction(client, token, employee_id, field, value)
+    assert response.status_code == 400
+    with SessionLocal() as db:
+        assert db.query(EmployeeDataChangeRequest).filter_by(employee_id=employee_id).count() == 0
+        row = db.get(Employee, employee_id)
+        assert (row.full_name, row.position) == ("محمد السيد", "Receptionist")
+
+
+def test_correction_review_rechecks_a_stored_bad_request_and_leaves_the_row_unchanged(client):
+    from app.main import SessionLocal
+    from app.models import EmployeeDataChangeRequest
+    token, employee_id = _correction_employee(client)
+    with SessionLocal.begin() as db:
+        db.add(EmployeeDataChangeRequest(employee_id=employee_id, field_name="full_name", requested_value="Latin Name", request_reason="old"))
+        db.add(EmployeeDataChangeRequest(employee_id=employee_id, field_name="position", requested_value="موظف", request_reason="old"))
+        db.flush()
+        ids = [r.id for r in db.query(EmployeeDataChangeRequest).order_by(EmployeeDataChangeRequest.id)]
+    for request_id in ids:
+        response = client.post(f"/employee-data-change-requests/{request_id}/review", data={
+            "csrf_token": token, "decision": "apply", "decision_reason": "ok", "effective_date": "2025-06-01"}, follow_redirects=False)
+        assert response.status_code == 400
+    with SessionLocal() as db:
+        row = db.get(Employee, employee_id)
+        assert (row.full_name, row.position) == ("محمد السيد", "Receptionist")
+        assert {r.status for r in db.query(EmployeeDataChangeRequest)} == {"pending"}
+
+
+def test_applied_corrections_keep_position_en_and_latin_name_in_step(client):
+    from app.main import SessionLocal
+    from app.models import EmployeeDataChangeRequest
+    token, employee_id = _correction_employee(client)
+    for field, value in (("position", "Night Auditor"), ("full_name", "أحمد حسن")):
+        assert _submit_correction(client, token, employee_id, field, value).status_code == 303
+    with SessionLocal() as db:
+        ids = [r.id for r in db.query(EmployeeDataChangeRequest).order_by(EmployeeDataChangeRequest.id)]
+    for request_id in ids:
+        response = client.post(f"/employee-data-change-requests/{request_id}/review", data={
+            "csrf_token": token, "decision": "apply", "decision_reason": "ok", "effective_date": "2025-06-01"}, follow_redirects=False)
+        assert response.status_code == 303
+    with SessionLocal() as db:
+        row = db.get(Employee, employee_id)
+        assert (row.position, row.position_en) == ("Night Auditor", "Night Auditor")
+        assert row.full_name == "أحمد حسن" and row.full_name_latin == "Ahmed Hassan"
+
+
+def test_correction_length_message_is_translated(client):
+    from app.i18n import EN, ZH
+    assert "القيمة المدخلة أطول من الحد المسموح." in EN and "القيمة المدخلة أطول من الحد المسموح." in ZH

@@ -5481,6 +5481,22 @@ def edit_employee(
 
 
 
+_CORRECTION_MAX_LENGTH = {"phone": 30, "national_id": 20}
+
+
+def _check_correction_value(field_name: str, value: str) -> None:
+    """Same entry rules as the employee form (Mo, 1 Dec): Arabic-only name, English-only title, and the column lengths."""
+    if field_name == "full_name" and not arabic_name_ok(value):
+        raise HTTPException(status_code=400, detail=NAME_ARABIC_ONLY)
+    if field_name == "position" and not english_text_ok(value):
+        raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
+    limit = _CORRECTION_MAX_LENGTH.get(field_name)
+    if limit and len(value) > limit:
+        raise HTTPException(status_code=400, detail="القيمة المدخلة أطول من الحد المسموح.")
+    if len(value) > 500:
+        raise HTTPException(status_code=400, detail="القيمة المدخلة أطول من الحد المسموح.")
+
+
 @app.post("/employees/{employee_id}/data-change-requests", dependencies=[Depends(csrf_protect)])
 def create_employee_data_change_request(
     employee_id: int,
@@ -5495,6 +5511,7 @@ def create_employee_data_change_request(
         raise HTTPException(status_code=400, detail="نوع البيانات المطلوب تغييره غير مسموح.")
     if not requested_value or not request_reason:
         raise HTTPException(status_code=400, detail="القيمة المطلوبة وسبب الطلب مطلوبان.")
+    _check_correction_value(field_name, requested_value)
     with SessionLocal.begin() as db:
         employee = db.get(Employee, employee_id)
         if employee is None:
@@ -5544,6 +5561,7 @@ def review_employee_data_change_request(
                 raise HTTPException(status_code=400, detail="حقل التعديل غير مسموح.")
             old_value = getattr(employee, change_request.field_name)
             new_value = change_request.requested_value
+            _check_correction_value(change_request.field_name, new_value)  # requests stored before the rules existed
             if change_request.field_name == "national_id":
                 duplicate = db.scalar(select(Employee.id).where(
                     Employee.national_id == new_value, Employee.id != employee.id
@@ -5557,6 +5575,10 @@ def review_employee_data_change_request(
                 ):
                     raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
             setattr(employee, change_request.field_name, new_value)
+            if change_request.field_name == "position":
+                employee.position_en = new_value  # the English title is the title; keep the stored copy in step
+            elif change_request.field_name == "full_name":
+                employee.full_name_latin, _ = fill_latin(new_value, "")  # the English name follows the corrected Arabic name
             db.add(EmployeeChange(
                 employee_id=employee.id, field_name=change_request.field_name,
                 old_value=str(old_value) if old_value is not None else None,
