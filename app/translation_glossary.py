@@ -31,3 +31,7 @@ TITLES = {
     "ويتر": ("Waiter", "服务员"),
     "نادل": ("Waiter", "服务员"),
 }
+
+# When several Arabic titles share one English/Chinese text, the reverse lookup (EN/ZH -> AR) suggests
+# the standard masculine / formal Arabic title. The forward lookup (AR -> EN/ZH) still knows every variant.
+PREFERRED_AR = ("محاسب", "نادل")

@@ -80,3 +80,15 @@ def test_script_ok():
 def test_script_still_uses_the_shared_glossary():
     from scripts import apply_approved_translations as s
     assert s.DEPARTMENTS is ts.DEPARTMENTS and s.TITLES is ts.TITLES
+
+
+def test_reverse_lookup_prefers_the_standard_arabic_title():
+    assert ts.suggest("Accountant", "en", "title", ask=_never)["suggestions"]["ar"] == "محاسب"
+    assert ts.suggest("会计", "zh", "title", ask=_never)["suggestions"]["ar"] == "محاسب"
+    assert ts.suggest("Waiter", "en", "title", ask=_never)["suggestions"]["ar"] == "نادل"
+    assert ts.suggest("服务员", "zh", "title", ask=_never)["suggestions"]["ar"] == "نادل"
+
+
+def test_forward_lookup_still_knows_every_arabic_variant():
+    assert ts.suggest("محاسبة", "ar", "title", ask=_never)["suggestions"] == {"en": "Accountant", "zh": "会计"}
+    assert ts.suggest("ويتر", "ar", "title", ask=_never)["suggestions"] == {"en": "Waiter", "zh": "服务员"}

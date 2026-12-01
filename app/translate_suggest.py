@@ -17,7 +17,7 @@ import unicodedata
 from collections import OrderedDict
 from typing import Any, Callable
 
-from app.translation_glossary import DEPARTMENTS, TITLES
+from app.translation_glossary import DEPARTMENTS, PREFERRED_AR, TITLES
 
 LANGS = ("ar", "en", "zh")
 KINDS = ("department", "title", "branch", "leave_type", "person_name")
@@ -62,8 +62,14 @@ def _build_index() -> dict[str, dict[str, str]]:
     for table in (DEPARTMENTS, TITLES):
         for ar, (en, zh) in table.items():
             triple = {"ar": ar, "en": en, "zh": zh}
-            for value in triple.values():
-                index.setdefault(_key(value), triple)
+            for lang, value in triple.items():
+                if lang == "ar" or ar in PREFERRED_AR:
+                    if lang == "ar":
+                        index.setdefault(_key(value), triple)
+                    else:
+                        index[_key(value)] = triple  # canonical Arabic title wins the reverse lookup
+                else:
+                    index.setdefault(_key(value), triple)
     return index
 
 
