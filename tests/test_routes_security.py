@@ -2260,7 +2260,7 @@ def test_ai_qa_exchange_persists_and_loads_once(client, monkeypatch):
         "app.main.recent_memory", lambda actor, limit=12: list(store)
     )
 
-    def fake_record(actor, question, answer, language="ar"):
+    def fake_record(actor, question, answer, language="ar", **_):
         store.append({"role": "user", "content": question, "language": language})
         store.append({"role": "assistant", "content": answer, "language": language})
 

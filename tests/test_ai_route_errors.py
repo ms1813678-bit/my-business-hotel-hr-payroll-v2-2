@@ -78,7 +78,7 @@ def test_prepare_failure(client, monkeypatch, lang, exc):
     monkeypatch.setattr(main, "is_command_request", lambda q: True)
     monkeypatch.setattr(main, "prepare_command", boom)
     recorded = {}
-    monkeypatch.setattr(main, "record_exchange", lambda u, q, a, language=None: recorded.update(a=a, language=language))
+    monkeypatch.setattr(main, "record_exchange", lambda u, q, a, language=None, origin=None: recorded.update(a=a, language=language))
     client.cookies.set("my_hr_language", lang)
     r = client.post("/ai", data={"question": "x"})
     t = _text(r)
@@ -99,7 +99,7 @@ def test_hr_query_failure_and_recorded_language(client, monkeypatch, lang):
     monkeypatch.setattr(main, "is_command_request", lambda q: False)
     monkeypatch.setattr(main, "is_structured_hr_query", lambda q: True)
     monkeypatch.setattr(main, "answer_structured_hr_query", _boom)
-    monkeypatch.setattr(main, "record_exchange", lambda u, q, a, language=None: recorded.update(a=a, language=language))
+    monkeypatch.setattr(main, "record_exchange", lambda u, q, a, language=None, origin=None: recorded.update(a=a, language=language))
     client.cookies.set("my_hr_language", lang)
     r = client.post("/ai", data={"question": "x"})
     t = _text(r)
