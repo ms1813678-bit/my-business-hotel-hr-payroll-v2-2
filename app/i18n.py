@@ -6686,3 +6686,15 @@ for _k, _v in _TRL_EN.items():
     EN.setdefault(_k, _v)
 for _k, _v in _TRL_ZH.items():
     ZH.setdefault(_k, _v)
+
+EN.update({
+    "سجلات تمنع إغلاق الشهر:": "Records blocking the month close:",
+    "ساعة تغيير التوقيت الصيفي: المدة غير مؤكدة، راجع الوقتين ثم اعتمد اليوم": "Daylight-saving clock change: the duration is not confirmed. Review the two times, then approve the day.",
+    "مراجعة السجلات": "Review records",
+})
+
+ZH.update({
+    "سجلات تمنع إغلاق الشهر:": "阻止关闭月份的记录：",
+    "ساعة تغيير التوقيت الصيفي: المدة غير مؤكدة، راجع الوقتين ثم اعتمد اليوم": "夏令时切换：时长无法确认。请核对两个时间后批准该日。",
+    "مراجعة السجلات": "查看记录",
+})

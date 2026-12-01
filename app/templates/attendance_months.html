@@ -40,6 +40,15 @@
       {% endif %}
       <p>مشكلات استيراد البرنامج: {{ month.program_issues if month.program_issues is not none else "الملف غير مكتمل" }}</p>
       <p>مشكلات استيراد البصمة: {{ month.fingerprint_issues if month.fingerprint_issues is not none else "الملف غير مكتمل" }}</p>
+      {% if month.blocking %}
+      <p><strong>سجلات تمنع إغلاق الشهر: {{ month.blocking_total }}</strong></p>
+      <ul>
+        {% for item in month.blocking %}
+        <li>{{ item.employee }} ({{ item.code }}) — {{ item.work_date|fmt_d }}{% if item.dst %} — <span>ساعة تغيير التوقيت الصيفي: المدة غير مؤكدة، راجع الوقتين ثم اعتمد اليوم</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <p><a href="/attendance/review">مراجعة السجلات</a></p>
+      {% endif %}
       {% if month.status == "under_review" %}
       {% if request.state.admin_role != 'finance' %}
       <form method="post" action="/attendance/months/{{ month.id }}/approve">
