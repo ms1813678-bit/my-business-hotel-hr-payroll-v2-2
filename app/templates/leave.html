@@ -98,6 +98,7 @@
       <td>
         {% if r.status == "draft" %}
         <form method="post" action="/leave/records/{{ r.id }}/confirm" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">تأكيد الإجازة وخصم الرصيد</button></form>
+        {% if r.id in after_confirm %}<div class="muted"><span>الرصيد بعد التأكيد</span>: <bdi>{{ after_confirm[r.id] }}</bdi>{% if r.id in negative_after %} <strong class="warning-text" style="color:#b45309">تنبيه: سيصبح الرصيد سالبًا. يمكنك الاعتماد رغم ذلك.</strong>{% endif %}</div>{% endif %}
         {% endif %}
         {% if r.status != "cancelled" %}
         <form method="post" action="/leave/records/{{ r.id }}/cancel" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input name="reason" placeholder="سبب الإلغاء" required><button type="submit">إلغاء الإجازة</button></form>
