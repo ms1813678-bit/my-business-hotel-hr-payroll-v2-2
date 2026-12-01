@@ -140,3 +140,18 @@ def test_a_suggestion_never_overwrites_a_hand_entered_latin_name(client, monkeyp
     with client.factory() as db:
         assert db.get(Employee, client.emp_id).full_name_latin == "Hand Entered"
     assert "full_name_latin" not in changes and audits == []
+
+
+def test_position_correction_whose_derived_values_already_match_writes_no_derived_row_or_audit(client):
+    # old == new for every derived field (English title already the new title, Chinese title already empty)
+    with client.factory() as db:
+        e = db.get(Employee, client.emp_id)
+        e.position, e.position_en, e.position_zh = "Chef", "Sous Chef", None; db.commit()
+    assert _apply(client, "position", "Sous Chef").status_code == 303
+    changes, audits = _rows(client)
+    assert changes["position"][1] == "Sous Chef"
+    assert "position_en" not in changes and "position_zh" not in changes
+    assert audits == []
+    with client.factory() as db:
+        e = db.get(Employee, client.emp_id)
+        assert (e.position, e.position_en, e.position_zh) == ("Sous Chef", "Sous Chef", None)
