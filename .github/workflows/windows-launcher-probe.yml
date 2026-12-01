@@ -50,10 +50,10 @@ jobs:
           New-Item -ItemType Directory -Force .venv\Scripts | Out-Null
           Set-Content .venv\Scripts\python.exe "x"
           Set-Content .env "X=1"
-          $l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Parse("127.0.0.1"), 8123)
+          $l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Parse("127.0.0.1"), 8000)
           $l.Start()
           try {
-            $out = & pwsh -NoProfile -File scripts\windows\start.ps1 -Port 8123 2>&1 | Out-String
+            $out = & pwsh -NoProfile -File scripts\windows\start.ps1 2>&1 | Out-String
             $code = $LASTEXITCODE
           } finally { $l.Stop() }
           Write-Host "exit=$code"; Write-Host $out
