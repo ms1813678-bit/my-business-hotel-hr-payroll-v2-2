@@ -76,7 +76,7 @@ class SourceReconciliation:
 
 @bounded_workbook_operation
 def reconcile_selected_opening(db, *, selection_ids, department_id, month_start,
-        current_insurance_years, age_evaluation_dates, release_evaluated_on, **identity):
+        current_insurance_years, age_evaluation_dates, release_evaluated_on, evidence_end=None, **identity):
     """Locked current facts, confirmed selections, explicit dates, no persistence.
 
     Complete register evidence is required. Release date does not extend earned
@@ -88,6 +88,11 @@ def reconcile_selected_opening(db, *, selection_ids, department_id, month_start,
     if type(month_start) is not date or month_start.day!=1:
         raise ValueError('Explicit first-of-month evidence period required.')
     end=date(month_start.year,month_start.month,monthrange(month_start.year,month_start.month)[1])
+    if evidence_end is not None:
+        # A terminated employee's evidence month ends on the last working day, not on the calendar month end.
+        if type(evidence_end) is not date or not month_start<=evidence_end<=end:
+            raise ValueError('Evidence end must be a date inside the evidence month.')
+        end=evidence_end
     if type(release_evaluated_on) is not date or release_evaluated_on<end:
         raise ValueError('Release evaluation cannot precede complete evidence month.')
     # Projection source-reader also materializes ledger facts. Count before it.
