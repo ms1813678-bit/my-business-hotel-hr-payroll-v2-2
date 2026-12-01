@@ -129,7 +129,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     from app.allowance_catalog import total as allowance_total
     if allowance_total(item):
         earnings.append((L("البدلات"), allowance_total(item)))
-    gross = sum(float(amount) for _, amount in earnings)
+    gross = sum((Decimal(str(amount)) for _, amount in earnings), Decimal(0))
 
     earn_rows = [[Paragraph(cell_(L("البند")), header_style), Paragraph(cell_(L("المبلغ")), header_style)]]
     earn_rows += money_rows(earnings)
@@ -153,7 +153,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     ]:
         if not _zero(amount):
             deductions.append((L(label), amount))
-    total_deductions = sum(float(amount) for _, amount in deductions)
+    total_deductions = sum((Decimal(str(amount)) for _, amount in deductions), Decimal(0))
 
     ded_rows = [[Paragraph(cell_(L("البند")), header_style), Paragraph(cell_(L("المبلغ")), header_style)]]
     if deductions:
