@@ -5650,8 +5650,10 @@ def review_employee_data_change_request(
                 derived = [("position_en", employee.position_en, new_value),  # the English title is the title; keep the stored copy in step
                            ("position_zh", employee.position_zh, None)]      # a new title drops the old Chinese one, as the create form leaves it empty
             elif change_request.field_name == "full_name":
-                suggested, _ = fill_latin(new_value, "")  # the English name follows the corrected Arabic name
-                if suggested:                              # no suggestion: keep the curated Latin name, never wipe it
+                # A suggestion only fills an empty Latin name; a stored (hand-entered) one is never overwritten, and with
+                # no suggestion it is kept, never wiped.
+                suggested = "" if (employee.full_name_latin or "").strip() else fill_latin(new_value, "")[0]
+                if suggested:
                     derived = [("full_name_latin", employee.full_name_latin, suggested)]
             derived = [item for item in derived if item[1] != item[2]]
             for field_name, derived_old, derived_new in derived:

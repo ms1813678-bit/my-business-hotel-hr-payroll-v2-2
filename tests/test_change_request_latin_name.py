@@ -28,8 +28,10 @@ def test_name_correction_without_suggestion_keeps_curated_latin_name(client, mon
         assert e.full_name == "اسم جديد" and e.full_name_latin == "Curated Name"
 
 
-def test_name_correction_with_suggestion_replaces_latin_name(client, monkeypatch):
+def test_name_correction_with_suggestion_fills_an_empty_latin_name(client, monkeypatch):
     import app.main as main
+    with client.factory() as db:
+        db.get(Employee, client.emp_id).full_name_latin = None; db.commit()
     monkeypatch.setattr(main, "fill_latin", lambda ar, latin, ask=None: ("Suggested Name", True))
     assert _apply(client, "full_name", "اسم جديد").status_code == 303
     with client.factory() as db:
@@ -87,13 +89,13 @@ def test_position_correction_records_a_change_row_for_each_derived_field_and_an_
 def test_name_correction_records_the_latin_name_change_row_and_an_audit_row(client, monkeypatch):
     import app.main as main
     with client.factory() as db:
-        e = db.get(Employee, client.emp_id); e.full_name_latin = "Old Latin"; old_name = e.full_name; db.commit()
+        e = db.get(Employee, client.emp_id); e.full_name_latin = "  "; old_name = e.full_name; db.commit()
     monkeypatch.setattr(main, "fill_latin", lambda ar, latin, ask=None: ("New Latin", True))
     assert _apply(client, "full_name", "اسم جديد").status_code == 303
     changes, audits = _rows(client)
     assert changes["full_name"][:2] == (old_name, "اسم جديد")
-    assert changes["full_name_latin"][:2] == ("Old Latin", "New Latin")
-    assert ("employee_updated", "full_name_latin=Old Latin", "full_name_latin=New Latin") in audits
+    assert changes["full_name_latin"][:2] == ("  ", "New Latin")
+    assert ("employee_updated", "full_name_latin=  ", "full_name_latin=New Latin") in audits
 
 
 def test_no_derived_row_when_the_derived_field_did_not_change(client, monkeypatch):
@@ -126,3 +128,15 @@ def test_position_correction_with_nothing_derived_to_change_writes_no_derived_ro
     changes, audits = _rows(client)
     assert "position_zh" not in changes and changes["position_en"][:2] == ("Old", "Chef2")
     assert audits == [("employee_updated", "position_en=Old", "position_en=Chef2")]
+
+
+def test_a_suggestion_never_overwrites_a_hand_entered_latin_name(client, monkeypatch):
+    import app.main as main
+    with client.factory() as db:
+        db.get(Employee, client.emp_id).full_name_latin = "Hand Entered"; db.commit()
+    monkeypatch.setattr(main, "fill_latin", lambda ar, latin, ask=None: ("Suggested Name", True))
+    assert _apply(client, "full_name", "اسم جديد").status_code == 303
+    changes, audits = _rows(client)
+    with client.factory() as db:
+        assert db.get(Employee, client.emp_id).full_name_latin == "Hand Entered"
+    assert "full_name_latin" not in changes and audits == []
