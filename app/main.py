@@ -2024,6 +2024,21 @@ def security_roster_confirm(
         )
 
 
+@app.post("/translate-suggest", dependencies=[Depends(csrf_protect)])
+def translate_suggest_route(
+    text: str = Form(""),
+    source: str = Form(""),
+    kind: str = Form(""),
+    admin: AdminAccount = Depends(require_attendance_write),
+):
+    """Pre-fill suggestion for the two other languages of a form entry. Saves nothing."""
+    from fastapi.responses import JSONResponse
+    import app.translate_suggest as translate_suggest
+    if translate_suggest.rate_limited(admin.username):
+        return JSONResponse({"source": "none", "suggestions": {}}, status_code=429, headers={"Cache-Control": "no-store"})
+    return JSONResponse(translate_suggest.suggest(text, source, kind), headers={"Cache-Control": "no-store"})
+
+
 @app.post("/departments", dependencies=[Depends(csrf_protect)])
 def create_department(
     name: str = Form(...),
