@@ -86,6 +86,8 @@ def record_insurance_entry(db, *, employee_id: int, role: str, actor: str, actor
             raise InsuranceEntryRefused('تاريخ الإدخال لا يكون في المستقبل.')
     if birth_date is not None and (type(birth_date) is not date or birth_date > today):
         raise InsuranceEntryRefused('تاريخ الميلاد غير صحيح.')
+    if entered_on is not None and birth_date is not None and entered_on < birth_date:
+        raise InsuranceEntryRefused('تاريخ الإدخال لا يسبق تاريخ الميلاد.')
     # Same lock order as the monthly earning: receipts and entries first, then the employee row.
     db.execute(text('LOCK TABLE leave_month_earnings, employee_insurance_entries IN SHARE ROW EXCLUSIVE MODE'))
     employee = db.execute(select(Employee).where(Employee.id == employee_id).with_for_update()).scalar_one_or_none()
