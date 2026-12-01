@@ -98,3 +98,32 @@ def test_decide_n_then_cash_out_m_makes_the_clearance_leave_line_stale(monkeypat
     assert cp.check_leave_fresh(None, 7, {}) is False
     state['cashed'] = Fraction(2)                          # cap 8 still covers the decided 8
     assert cp.check_leave_fresh(None, 7, {}) is True
+
+
+def test_rehire_old_service_period_cashouts_do_not_reduce_the_new_cap(monkeypatch):
+    rows = [SimpleNamespace(id='old', days_canonical='5', evaluated_on=date(2024, 5, 1)),
+            SimpleNamespace(id='new', days_canonical='2', evaluated_on=date(2025, 6, 1))]
+    monkeypatch.setattr(ltd, '_verify_cash_receipt', lambda db, row: None)
+    bounds = {date(2025, 12, 31): (date(2025, 1, 1), None),
+              date(2024, 6, 30): (date(2024, 1, 1), date(2025, 1, 1))}
+    monkeypatch.setattr(ltd, 'service_period_bounds', lambda db, e, end: bounds[end])
+    assert ltd.cashout_status(_Db(rows), 1, date(2025, 12, 31)) == (2, 0)   # new period: old 5 days ignored
+    assert ltd.cashout_status(_Db(rows), 1, date(2024, 6, 30)) == (5, 0)    # old period: later 2 days ignored
+
+
+class _PeriodDb:
+    def __init__(self, periods):
+        self.periods = periods
+    def scalars(self, _q):
+        return SimpleNamespace(all=lambda: self.periods)
+
+
+def test_service_period_bounds_pick_the_period_ending_on_the_final_day():
+    import pytest
+    p1 = SimpleNamespace(start_date=date(2024, 1, 1), end_date=date(2024, 6, 30))
+    p2 = SimpleNamespace(start_date=date(2025, 1, 1), end_date=date(2025, 12, 31))
+    db = _PeriodDb([p1, p2])
+    assert ltd.service_period_bounds(db, 1, date(2025, 12, 31)) == (date(2025, 1, 1), None)
+    assert ltd.service_period_bounds(db, 1, date(2024, 6, 30)) == (date(2024, 1, 1), date(2025, 1, 1))
+    with pytest.raises(ValueError):
+        ltd.service_period_bounds(db, 1, date(2026, 1, 1))

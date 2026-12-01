@@ -46,8 +46,8 @@ from app.leave_cash_math import calculate_leave_cash
 from app.leave_cash_out import _verify_cash_receipt, parse_cash_days
 from app.leave_exact_amount import as_fraction, canonical_amount, display_days
 from app.leave_termination_evidence import read_termination_evidence
-from app.models import (AuditLog, Employee, LeaveBalanceTransaction, LeaveMonthEarning, LeaveOpeningSelection,
-    LeaveCashOut, LeaveRecord, LeaveType, PayrollItem, PayrollRun)
+from app.models import (AuditLog, Employee, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveMonthEarning,
+    LeaveOpeningSelection, LeaveCashOut, LeaveRecord, LeaveType, PayrollItem, PayrollRun)
 
 # Mo's answer to the open question applies here, in ONE line:
 #   1 = release evaluated the day after the last work day (end + 1, writer default shipped for review)
@@ -119,19 +119,33 @@ def through_date_information(db, *, selection_id, employee, end, identity):
         department_id=employee.department_id, end_work_date=end,
         current_insurance_years=insurance, age_evaluation_dates=age_dates,
         release_evaluated_on=release_on, **identity)
-    cashed, unverified = cashout_status(db, employee.id)
+    cashed, unverified = cashout_status(db, employee.id, end)
     return info_from_evidence(evidence, ledger_entries_after(db, employee.id, end), release_on,
         cashout_days=cashed, cashout_unverified=unverified)
 
 
-def verified_cashout_days(db, employee_id):
-    return cashout_status(db, employee_id)[0]
+def verified_cashout_days(db, employee_id, end=None):
+    return cashout_status(db, employee_id, end)[0]
 
 
-def cashout_status(db, employee_id):
-    """(verified days, number of receipts that failed verification and were NOT counted)."""
-    """Annual days already cashed out: sum of the days of this employee's annual cash-out receipts whose
-    ledger debit (key leave_cashout:) verifies. A receipt that fails verification is not counted."""
+def service_period_bounds(db, employee_id, end):
+    """(start, next_start) of the service period that ends on the final work day: a cash-out dated
+    before that start belongs to an earlier period, one dated from the next period's start to a later one."""
+    periods = db.scalars(select(EmployeeServicePeriod).where(
+        EmployeeServicePeriod.employee_id == employee_id).order_by(EmployeeServicePeriod.start_date)).all()
+    current = next((p for p in periods if p.end_date == end), None)
+    if current is None:
+        raise ValueError('Service period of the final work day required.')
+    later = [p.start_date for p in periods if p.start_date > current.start_date]
+    return current.start_date, (min(later) if later else None)
+
+
+def cashout_status(db, employee_id, end=None):
+    """(verified days, number of receipts that failed verification and were NOT counted).
+    With `end`, only receipts dated inside that service period count, so a rehire starts clean."""
+    # Annual days already cashed out: sum of the days of this employee's annual cash-out receipts whose
+    # ledger debit (key leave_cashout:) verifies. A receipt that fails verification is not counted.
+    bounds = service_period_bounds(db, employee_id, end) if end is not None else (None, None)
     annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
     if annual is None:
         return Fraction(0), 0
@@ -139,6 +153,10 @@ def cashout_status(db, employee_id):
     failed = 0
     for row in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
             LeaveCashOut.leave_type_id == annual.id)).all():
+        if bounds[0] is not None and row.evaluated_on < bounds[0]:
+            continue
+        if bounds[1] is not None and row.evaluated_on >= bounds[1]:
+            continue
         try:
             _verify_cash_receipt(db, row)
         except ValueError:
