@@ -330,6 +330,19 @@ def test_excel_only_p_needs_no_punch_and_writes_no_record(db):
     res = auto_handle_returned_file(db, preparation=_prep(db, [(D, "P")]), actor="a")
     assert [(o.result, o.reason) for o in res.outcomes] == [("auto", "excel only")]
     assert db.scalar(select(func.count(AttendanceDailyRecord.id))) == 0
+    entry = db.scalar(select(LeaveRegisterEntry))
+    assert entry.code == "" and entry.work_date == D  # explicit present, covers the employed day
+    again = auto_handle_returned_file(db, preparation=_prep(db, [(D, "P")]), actor="a")
+    assert again.outcomes[0].result == "unchanged"
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 1
+
+
+def test_excel_only_present_day_counts_in_register_evidence(db):
+    from app.leave_read_model import register_evidence_summary
+    _flag(db)
+    auto_handle_returned_file(db, preparation=_prep(db, [(D, "P")]), actor="a")
+    ev = register_evidence_summary(db, db.emp_id, D, D)
+    assert (ev.present_days, ev.unknown_days) == (1, 0)
 
 
 def test_not_flagged_p_without_punch_still_goes_to_review(db):
@@ -348,3 +361,20 @@ def test_excel_only_u_ignores_a_punch(db):
     _record(db, D, first=(8, 0), last=(16, 0))
     res = auto_handle_returned_file(db, preparation=_prep(db, [(D, "U")]), actor="a")
     assert res.outcomes[0].result == "auto"
+
+
+@pytest.mark.parametrize("code", ["A", "S"])
+def test_excel_only_a_and_s_ignore_a_punch_and_fingerprint_absence(db, code):
+    _flag(db)
+    _balance(db, 10)
+    _record(db, D, first=(8, 0), last=(16, 0))
+    res = auto_handle_returned_file(db, preparation=_prep(db, [(D, code)]), actor="a")
+    assert res.outcomes[0].result == "auto"
+
+
+@pytest.mark.parametrize("code", ["A", "S"])
+def test_not_flagged_a_and_s_with_a_punch_still_go_to_review(db, code):
+    _balance(db, 10)
+    _record(db, D, first=(8, 0), last=(16, 0))
+    res = auto_handle_returned_file(db, preparation=_prep(db, [(D, code)]), actor="a")
+    assert res.outcomes[0].result == "review"

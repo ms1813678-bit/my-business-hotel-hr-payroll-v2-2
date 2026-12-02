@@ -179,12 +179,19 @@ def auto_handle_returned_file(db, *, preparation, actor):
         existing = db.scalar(select(LeaveRegisterEntry).where(
             LeaveRegisterEntry.employee_id == eid, LeaveRegisterEntry.work_date == day))
         if code == 'P' and eid in excel_only:
-            # My judgment call: the file is the evidence. A P day needs no punch and writes no record; payroll pays
-            # the day by calendar days and takes no lateness for this person.
+            # My judgment call: the file is the evidence. A P day needs no punch and writes no attendance record. It
+            # writes the explicit present entry ('') in the leave register, so the employed-days check
+            # (present + coded days) covers the day without HR attesting each one. Payroll lateness is zero for them.
             if existing is not None and existing.code:
                 result.outcomes.append(_list(db, sha, row, 'register_differs', actor, 'register %s, file P' % existing.code))
+            elif existing is not None:
+                result.outcomes.append(DayOutcome(eid, day, 'P', 'unchanged', 'already registered'))
             else:
-                result.outcomes.append(DayOutcome(eid, day, 'P', 'auto', 'excel only'))
+                issues = _write_register(db, eid, day, '', actor)
+                if issues:
+                    result.outcomes.append(_list(db, sha, row, 'register_blocked', actor, ','.join(issues)))
+                else:
+                    result.outcomes.append(DayOutcome(eid, day, 'P', 'auto', 'excel only'))
             continue
         if code == 'P':
             result.outcomes.append(_handle_p(db, sha, row, day, record, existing, actor))

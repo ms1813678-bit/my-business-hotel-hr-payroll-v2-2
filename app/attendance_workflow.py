@@ -1064,7 +1064,11 @@ def approve_attendance_month(
         raise ValueError("attendance_month_has_no_daily_records")
     # A manager-rejected row is resolved: it stays in the record with its reason, never
     # blocks the month, and payroll already counts only approved rows.
-    if any(row.status not in {"approved", "rejected"} for row in rows):
+    # Excel-only employees (Mo, 2 Dec: no fingerprint input) never block the month on a fingerprint row; nothing is
+    # changed or deleted for them.
+    from app.attendance_excel_only import flagged_ids
+    excel_only = flagged_ids(db)
+    if any(row.status not in {"approved", "rejected"} and row.employee_id not in excel_only for row in rows):
         raise ValueError("attendance_month_has_unapproved_daily_records")
     rejected_rows = sum(1 for row in rows if row.status == "rejected")
     # A manual evidence entry carries no import batch ids, so the query above cannot see it: it still awaits review.
@@ -1074,6 +1078,7 @@ def approve_attendance_month(
             AttendanceDailyRecord.work_date <= month.period_end,
             AttendanceDailyRecord.manual_entered_at.is_not(None),
             AttendanceDailyRecord.status.not_in(("approved", "rejected")),
+            AttendanceDailyRecord.employee_id.not_in(excel_only or {-1}),
             or_(
                 AttendanceDailyRecord.program_import_batch_id.is_(None),
                 AttendanceDailyRecord.fingerprint_import_batch_id.is_(None),

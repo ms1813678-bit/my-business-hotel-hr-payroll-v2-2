@@ -1330,3 +1330,45 @@ def test_persistence_conflict_keeps_the_callers_earlier_unflushed_and_flushed_wo
         persist_attendance_import(db_session, file_bytes=b"conflict-file", filename="f.xlsx", parsed=payload, actor="hr-admin")
     assert db_session.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "caller_work")) == 1
     assert db_session.scalar(select(func.count()).select_from(AttendancePunch)) == 0
+
+
+def _excel_only_month(db_session, *, manual=False):
+    work_date = date(2026, 11, 1)
+    if db_session.get(Employee, 2) is None:
+        db_session.add(Employee(id=2, code="EO2", full_name="Excel Only", position="T", hire_date=date(2024, 1, 1),
+            department_id=db_session.scalar(select(Employee.department_id).where(Employee.id == 1)),
+            status="active", basic_salary=Decimal("4000"), daily_hours=Decimal("8")))
+        db_session.flush()
+    program = AttendanceImportBatch(source_type="program_report", period_start=work_date, period_end=work_date,
+        original_filename="p.xlsx", file_sha256="5" * 64, uploaded_by="hr-admin", status="parsed")
+    fingerprint = AttendanceImportBatch(source_type="fingerprint", period_start=work_date, period_end=work_date,
+        original_filename="f.xlsx", file_sha256="6" * 64, uploaded_by="hr-admin", status="parsed")
+    db_session.add_all([program, fingerprint]); db_session.flush()
+    month = AttendanceMonth(period_start=work_date, period_end=work_date, program_import_batch_id=program.id,
+        fingerprint_import_batch_id=fingerprint.id, status="under_review", created_by="hr-admin")
+    db_session.add(month)
+    db_session.add(AttendanceDailyRecord(employee_id=1, work_date=work_date, status="approved",
+        program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id,
+        approved_by="hr-admin", approved_at=datetime(2026, 11, 2)))
+    if manual:
+        db_session.add(AttendanceDailyRecord(employee_id=2, work_date=work_date, status="needs_review",
+            manual_entered_by="hr-admin", manual_entered_at=datetime(2026, 11, 2), manual_entry_reason="e"))
+    else:
+        db_session.add(AttendanceDailyRecord(employee_id=2, work_date=work_date, status="needs_review",
+            program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id))
+    db_session.flush()
+    return month
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_excel_only_employee_fingerprint_row_does_not_block_month_approval(db_session, manual):
+    from app import attendance_excel_only as eo
+    from app.models import AdminAccount
+    month = _excel_only_month(db_session, manual=manual)
+    with pytest.raises(ValueError, match="attendance_month_has_unapproved_daily_records"):
+        approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="ok", coverage_confirmed=True)
+    eo.set_flag(db_session, actor=AdminAccount(username="hr", password_hash="x", role="assistant_manager"), employee_id=2)
+    approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="ok", coverage_confirmed=True)
+    assert month.status == "approved"
+    row = db_session.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.employee_id == 2))
+    assert row.status == "needs_review"  # nothing changed or deleted
