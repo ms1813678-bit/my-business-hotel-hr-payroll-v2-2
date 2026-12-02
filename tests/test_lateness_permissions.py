@@ -60,15 +60,6 @@ def test_roles(db):
     svc.assign(db, actor=actor("system_admin"), employee_id=eid, work_date=date(2026, 11, 3), kind="late", code="P15", reason=None)
 
 
-def test_p15_covers_an_early_leave_too(db):
-    eid = day(db, 7, early=12)
-    row = svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 7), kind="early", code="P15", reason=None)
-    assert row.code == "P15" and row.kind == "early"
-    day(db, 9, early=20)
-    with pytest.raises(svc.PermissionRefused):      # a second P15 in the month is still refused
-        svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 9), kind="early", code="P15", reason=None)
-
-
 def test_refusals(db):
     eid = day(db, 3, late=10)
     day(db, 4, late=1)          # ignored size
@@ -83,6 +74,8 @@ def test_refusals(db):
 
     with pytest.raises(svc.PermissionRefused):
         go(4, "late", "P15")        # nothing to cover
+    with pytest.raises(svc.PermissionRefused):
+        go(7, "early", "P15")       # P15 is arrival only
     with pytest.raises(svc.PermissionRefused):
         go(8, "late", "P15")        # day not approved
     with pytest.raises(svc.PermissionRefused):

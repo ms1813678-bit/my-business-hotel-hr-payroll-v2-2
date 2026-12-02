@@ -56,6 +56,8 @@ def assign(db: Session, *, actor, employee_id: int, work_date: date, kind: str, 
         raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
     if kind not in (LATE, EARLY) or code not in (P15, P120):
         raise PermissionRefused("نوع الإذن غير صحيح.")
+    if code == P15 and kind != LATE:  # Mo, 2 Dec 2026 19:12: P15 is for a late arrival only
+        raise PermissionRefused("إذن ربع الساعة للتأخير في الحضور فقط. استخدم إذن الساعتين للانصراف المبكر.")
     if db.get(Employee, employee_id) is None:
         raise PermissionRefused("الموظف غير موجود.")
     if _locked(db, work_date):

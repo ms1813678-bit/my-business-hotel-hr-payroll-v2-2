@@ -59,12 +59,6 @@ def test_p15_covers_one_late_and_counts():
     assert r.deducted_minutes == 0 and r.counted_events == 1 and r.warning_events == 1
 
 
-def test_p15_covers_an_early_leave_up_to_15_and_the_excess_is_deducted():
-    assert run((1, EARLY, 12, P15)).deducted_minutes == 0
-    r = run((1, EARLY, 20, P15))
-    assert r.deducted_minutes == 5 and r.counted_events == 0 and r.warning_events == 1
-
-
 def test_p120_covers_departure_and_does_not_count():
     r = run((1, EARLY, 90, P120))
     assert r.deducted_minutes == 0 and r.counted_events == 0 and r.warning_events == 1
@@ -123,4 +117,5 @@ def test_permission_rules():
         run((1, LATE, 10, P15), (2, LATE, 10, P15))
     with pytest.raises(ValueError):
         run((1, LATE, 10, P15), (1, EARLY, 30, P120))
-    run((1, EARLY, 10, P15))      # P15 may cover an early leave (Mo 17:36)
+    with pytest.raises(ValueError):
+        run((1, EARLY, 10, P15))

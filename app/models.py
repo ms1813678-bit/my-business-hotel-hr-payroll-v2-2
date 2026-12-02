@@ -1052,6 +1052,7 @@ class LatenessPermission(Base):
         UniqueConstraint("employee_id", "month_start", "code", name="uq_lateness_permission_month_code"),
         CheckConstraint("kind IN ('late', 'early')", name="ck_lateness_permission_kind"),
         CheckConstraint("code IN ('P15', 'P120')", name="ck_lateness_permission_code"),
+        CheckConstraint("code <> 'P15' OR kind = 'late'", name="ck_lateness_permission_p15_arrival"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), index=True)

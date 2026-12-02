@@ -9,7 +9,7 @@ Events (minutes are whole minutes, seconds dropped before this module):
 - late arrival, 6+ min: deducted at once, full minutes, counted toward the 9.
 - early leave, 1-3 min: ignored. Above 3 min: deducted at once, full minutes,
   NOT counted toward the 9.
-- Permission P15 (once a month, late arrival or early leave, up to 15 min; Mo 17:36) and P120 (once a
+- Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a
   month, arrival or departure, up to 120 min), assigned by HR manager or
   assistant, cover one event: no deduction. They cannot share a day.
 - When the counted events reach 9, every exception is cancelled: all lateness
@@ -66,6 +66,8 @@ def _validate(events: list[LatenessEvent]) -> None:
             raise ValueError("Invalid lateness event.")
         if e.permission not in (None, P15, P120):
             raise ValueError("Unknown permission code.")
+        if e.permission == P15 and e.kind != LATE:
+            raise ValueError("P15 covers an arrival only.")
     for code in (P15, P120):
         if sum(1 for e in used if e.permission == code) > 1:
             raise ValueError(f"{code} can be used once per month.")
