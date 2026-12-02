@@ -4,7 +4,6 @@ The HR manager and the assistant manager set the weight, only on a day already r
 day register, which comes from fingerprint and attendance files). Refused once a payroll run covering the day is
 approved or closed. Deduction per day = basic salary / actual days in the month x weight (app/payroll_math.py).
 """
-from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 

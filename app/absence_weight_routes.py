@@ -14,6 +14,7 @@ from app.db import get_db
 from app.dependencies import require_attendance_write
 from app.lateness_permission_service import month_bounds
 from app.models import AbsenceDayWeight, AdminAccount, Employee, LeaveRegisterEntry
+from app.open_month import today_cairo
 
 
 def absence_weight_router(templates):
@@ -26,7 +27,7 @@ def absence_weight_router(templates):
             return None
 
     def render(request, db, admin, error=None, status_code=200, month=None):
-        first = month or date.today().replace(day=1)
+        first = month or today_cairo().replace(day=1)
         start, end = month_bounds(first)
         rows = db.execute(
             select(LeaveRegisterEntry, Employee).join(Employee, Employee.id == LeaveRegisterEntry.employee_id)
