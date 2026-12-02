@@ -55,7 +55,7 @@ EARNING_COLUMNS = (
     ("occupancy", "مكافأة إشغال", lambda i: i.occupancy_bonus),
     ("other_bonus", "مكافآت أخرى", lambda i: i.other_bonus),
     ("staff_reward", "مكافآت الإجراءات", lambda i: i.staff_reward_amount),
-    ("overtime", "قيمة الإضافي", lambda i: i.overtime_amount),
+    ("overtime", "قيمة الوقت الإضافي", lambda i: i.overtime_amount),
     ("leave_cash", "بدل رصيد الإجازات", lambda i: i.leave_cash_amount),
     ("allowances", "البدلات", lambda i: _allowances(i)),
 )

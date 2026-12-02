@@ -125,7 +125,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         if language == "en" and item.overtime_hours == 1 and hours_word == "hours":
             # English inflects; Arabic and Chinese forms already fit count 1.
             hours_word = "hour"
-        earnings.append((f"{L('قيمة الإضافي')} ({_fmt_number(item.overtime_hours)} {hours_word})", item.overtime_amount))
+        earnings.append((f"{L('قيمة الوقت الإضافي')} ({_fmt_number(item.overtime_hours)} {hours_word})", item.overtime_amount))
     from app.allowance_catalog import total as allowance_total
     if allowance_total(item):
         earnings.append((L("البدلات"), allowance_total(item)))

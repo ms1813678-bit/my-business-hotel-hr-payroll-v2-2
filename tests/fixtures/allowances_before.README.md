@@ -48,3 +48,9 @@ On the GitHub Linux and Windows runners the payslip PDF hashes differ from this 
 production modules (checked against d6e868b) are unchanged. `test_no_allowances_matches_prechange_bytes` therefore compares
 the money fields always, and the PDF hashes everywhere except GitHub Actions (`GITHUB_ACTIONS=true`), where they are
 skipped unless `ALLOWANCES_FIXTURE_PDF_BYTES=1` is set. A payslip is still built in ar, en and zh in every run.
+
+## Arabic payslip hash (2 Dec 2026)
+
+The `ar` payslip hash of four cases changed once because the Arabic overtime label now reads "الوقت الإضافي"
+(label wording only). Money fields and the `en` and `zh` hashes were checked equal before the `ar` hashes were
+replaced.

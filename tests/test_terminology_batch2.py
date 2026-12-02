@@ -14,7 +14,7 @@ APPLIED = [
     ('حسابات الدخول', 'zh', '用户账户'),
     ('تفسير الرصيد والإفراج والمطابقة', 'en', 'Balance, Release and Reconciliation'),
     ('تفسير الرصيد والإفراج والمطابقة', 'zh', '余额、释放与核对说明'),
-    ('مراجعة أيام الأوفر تايم', 'en', 'Overtime Days Review'),
+    ('مراجعة أيام الوقت الإضافي', 'en', 'Overtime Days Review'),
     ('مراجعة إضافي اليوم', 'en', 'Daily Overtime Review'),
     ('مراجعة إضافي اليوم', 'zh', '每日加班审核'),
     ('التسوية السنوية', 'en', 'Annual Leave Settlement'),

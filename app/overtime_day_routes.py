@@ -59,7 +59,7 @@ def overtime_day_router(templates):
                     monthly=dict(hours=hours,amount=money(amount),digest=digest)
                 except ValueError:pass
                 return render(request,admin,item,run,current_awards(db,item_id),error=request.query_params.get('error'),monthly=monthly)
-        except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض مراجعة الإضافي.',headers={'Cache-Control':'no-store'}) from exc
+        except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض مراجعة الوقت الإضافي.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-days/review',dependencies=[Depends(csrf_protect)])
     async def review(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:

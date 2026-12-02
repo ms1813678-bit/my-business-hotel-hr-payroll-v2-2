@@ -504,7 +504,7 @@ PAGE_HELP.update({
     },
     "overtime_day_review": {
         "intro": (
-            "أدخل يوم الإضافي وساعاته يدويا، ثم راجع القيم قبل التأكيد. تأكيد اليوم لا يصرف مالا ولا يعتمد المسير ولا يحدّث إجمالي الشهر وحده.",
+            "أدخل يوم الوقت الإضافي وساعاته يدويا، ثم راجع القيم قبل التأكيد. تأكيد اليوم لا يصرف مالا ولا يعتمد المسير ولا يحدّث إجمالي الشهر وحده.",
             "Enter the overtime day and its hours by hand, then check the values before confirming. Confirming a day does not pay money, approve the payroll run or update the month total by itself.",
             "手动输入加班日期和小时数，确认前请先核对数值。确认某一天不会发放款项，不会批准工资单，也不会单独更新当月合计。",
         ),
@@ -515,7 +515,7 @@ PAGE_HELP.update({
                 "工资单期间内的工作日。",
             ),
             "manual_hours": (
-                "ساعات الإضافي لهذا اليوم، تُدخل يدويا.",
+                "ساعات الوقت الإضافي لهذا اليوم، تُدخل يدويا.",
                 "The overtime hours for this day, entered by hand.",
                 "该日的加班小时数，需手动输入。",
             ),
@@ -885,7 +885,7 @@ PAGE_HELP.update({
                 "当月已批准的缺勤天数，按当月总数记录，不含具体日期。",
             ),
             "overtime_hours": (
-                "ساعات الإضافي. لا تعتمدها قبل التحقق منها. يمكن مراجعتها يوما بيوم من «مراجعة وتأكيد الأيام».",
+                "ساعات الوقت الإضافي. لا تعتمدها قبل التحقق منها. يمكن مراجعتها يوما بيوم من «مراجعة وتأكيد الأيام».",
                 "Overtime hours. Do not approve them before checking. They can be reviewed day by day from Review and confirm days.",
                 "加班小时数。核对之前请勿批准。可以通过“审核并确认天数”逐日审核。",
             ),
@@ -900,7 +900,7 @@ PAGE_HELP.update({
                 "入住率奖金（埃及镑）。",
             ),
             "performance_bonus": (
-                "مكافأة الأداء بالجنيه. لا تدخل في سعر ساعة الإضافي.",
+                "مكافأة الأداء بالجنيه. لا تدخل في سعر ساعة الوقت الإضافي.",
                 "The performance reward in pounds. It is not part of the overtime hourly rate.",
                 "绩效奖金（埃及镑）。不计入加班小时费率。",
             ),

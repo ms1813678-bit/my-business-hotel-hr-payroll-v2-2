@@ -44,7 +44,7 @@ def test_product_exception_handler_overtime_unavailable_localized(language):
     import asyncio
     from app.main import authentication_exception_handler
     request=Request({'type':'http','method':'GET','path':'/payroll/items/999/overtime-days','headers':[(b'accept',b'application/json')],'query_string':b'','state':{'language':language}})
-    response=asyncio.run(authentication_exception_handler(request,HTTPException(status_code=404,detail='تعذر عرض مراجعة الإضافي.')))
+    response=asyncio.run(authentication_exception_handler(request,HTTPException(status_code=404,detail='تعذر عرض مراجعة الوقت الإضافي.')))
     assert response.status_code==404
     assert {'en':'Could not display the overtime review.','zh':'无法显示加班复核。'}[language] in response.body.decode()
     assert not re.search('[\u0600-\u06ff]',response.body.decode())

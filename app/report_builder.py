@@ -81,7 +81,7 @@ ATTENDANCE_FIELD_DEFS = [
     ("att_present", "أيام الحضور"),
     ("att_absent", "أيام الغياب"),
     ("att_late", "التأخير (بالدقائق)"),
-    ("att_overtime", "الإضافي (بالساعات)"),
+    ("att_overtime", "الوقت الإضافي (بالساعات)"),
 ]
 FIELD_LABELS = dict(EMPLOYEE_FIELD_DEFS + PAYROLL_FIELD_DEFS + ATTENDANCE_FIELD_DEFS)
 ALL_FIELD_KEYS = set(FIELD_LABELS)

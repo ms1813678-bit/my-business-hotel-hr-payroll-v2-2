@@ -122,7 +122,7 @@
           <label>مكافأة حضور<span class="field-hint">{{ field_hint('payroll_run','attendance_bonus') }}</span><input type="number" name="attendance_bonus" min="0" step="0.01" value="{{ item.attendance_bonus }}"></label>
           <label>مكافأة أداء<span class="field-hint">{{ field_hint('payroll_run','performance_bonus') }}</span><input type="number" name="performance_bonus" min="0" step="0.01" value="{{ item.performance_bonus }}"></label>
           <label>مكافأة إشغال<span class="field-hint">{{ field_hint('payroll_run','occupancy_bonus') }}</span><input type="number" name="occupancy_bonus" min="0" step="0.01" value="{{ item.occupancy_bonus }}"></label>
-          {% if not run.overtime_daily_required and not item.overtime_daily_digest %}<label>ساعات إضافي<span class="field-hint">{{ field_hint('payroll_run','overtime_hours') }}</span><input type="number" name="overtime_hours" min="0" step="0.25" value="{{ item.overtime_hours }}"></label>{% else %}<p>ساعات الإضافي من مراجعة الأيام: {{ item.overtime_hours }} · <a href="/payroll/items/{{ item.id }}/overtime-days">مراجعة وتأكيد الأيام</a></p>{% endif %}
+          {% if not run.overtime_daily_required and not item.overtime_daily_digest %}<label>ساعات إضافي<span class="field-hint">{{ field_hint('payroll_run','overtime_hours') }}</span><input type="number" name="overtime_hours" min="0" step="0.25" value="{{ item.overtime_hours }}"></label>{% else %}<p>ساعات الوقت الإضافي من مراجعة الأيام: {{ item.overtime_hours }} · <a href="/payroll/items/{{ item.id }}/overtime-days">مراجعة وتأكيد الأيام</a></p>{% endif %}
           <label>مكافآت أخرى<span class="field-hint">{{ field_hint('payroll_run','other_bonus') }}</span><input type="number" name="other_bonus" min="0" step="0.01" value="{{ item.other_bonus }}"></label>
           <label>أيام غياب معتمدة<span class="field-hint">{{ field_hint('payroll_run','absence_days') }}</span><input type="number" name="absence_days" min="0" max="31" step="0.25" value="{{ item.absence_days }}"></label>
           <label>خصم تأخير/انصراف مبكر<span class="field-hint">{{ field_hint('payroll_run','lateness_deduction') }}</span><input type="number" name="lateness_deduction" min="0" step="0.01" value="{{ item.lateness_deduction }}"></label>
@@ -134,9 +134,9 @@
         <button type="submit">حفظ ومراجعة الصافي</button>
         {% if item.overtime_hours > 0 and not run.overtime_daily_required and not item.overtime_daily_digest %}
         {% if item.overtime_approved %}
-        <span class="muted"><span>تم اعتماد الإضافي بواسطة</span> {{ item.overtime_approved_by }} <span>في</span> {{ item.overtime_approved_at|fmt_dt }}.</span>
+        <span class="muted"><span>تم اعتماد الوقت الإضافي بواسطة</span> {{ item.overtime_approved_by }} <span>في</span> {{ item.overtime_approved_at|fmt_dt }}.</span>
         {% else %}
-        <button type="submit" formaction="/payroll/items/{{ item.id }}/overtime-approve">اعتماد ساعات الإضافي</button>
+        <button type="submit" formaction="/payroll/items/{{ item.id }}/overtime-approve">اعتماد ساعات الوقت الإضافي</button>
         {% endif %}
         {% endif %}
       </form>
@@ -291,7 +291,7 @@
   </section>
 
   <section class="notice">
-    <p><strong>ملاحظات الحساب:</strong> الأساسي الشهري ثابت، وساعات العمل لا تخفضه. سعر الساعة = الأساسي ÷ (ساعات اليوم × 30). خصم الغياب = الأساسي ÷ أيام الشهر الفعلية × أيام الغياب. الأوفر تايم بنفس سعر الساعة دون مضاعف، ولا يدخل في الصافي إلا بعد اعتماد ساعات الإضافي من الإدارة. التأمين والضرائب يدويان دون حساب قانوني تلقائي.</p>
+    <p><strong>ملاحظات الحساب:</strong> الأساسي الشهري ثابت، وساعات العمل لا تخفضه. سعر الساعة = الأساسي ÷ (ساعات اليوم × 30). خصم الغياب = الأساسي ÷ أيام الشهر الفعلية × أيام الغياب. الوقت الإضافي بنفس سعر الساعة دون مضاعف، ولا يدخل في الصافي إلا بعد اعتماد ساعات الوقت الإضافي من الإدارة. التأمين والضرائب يدويان دون حساب قانوني تلقائي.</p>
     <p>خصم السلف والمكافآت والجزاءات المالية يظهر من السجلات المعتمدة للشهر. لا تعتبر السلفة مخصومة إلا بعد إغلاق المسير.</p>
   </section>
   <script>

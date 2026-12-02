@@ -427,7 +427,7 @@ EN = _Catalog('EN', {
 "خصومات أخرى": "Other Deductions",
 "ملاحظات": "Notes",
 "حفظ ومراجعة الصافي": "Save and Review Net Pay",
-"اعتماد ساعات الإضافي": "Approve Overtime Hours",
+"اعتماد ساعات الوقت الإضافي": "Approve Overtime Hours",
 "المبلغ المدفوع": "Payment Amount",
 "تاريخ الصرف": "Payment Date",
 "طريقة الصرف": "Payment Method",
@@ -594,7 +594,7 @@ EN = _Catalog('EN', {
 "اختر تقرير البرنامج باعتباره المصدر الأساسي، وملف البصمة لاستكمال النواقص. يمكن متابعة المطابقة حتى مع وجود ملاحظات استيراد؛ لكن وجود أي ملاحظة سيحوّل جميع المقترحات إلى «تحتاج مراجعة» حتى يراجعها مسؤول الموارد البشرية.": "Choose the program report as the primary source and the fingerprint file to fill gaps. Reconciliation can continue even when import issues exist; however, any issue marks all suggestions as requiring review until the HR administrator checks them.",
 "يُنشئ النظام سجلات مقترحة لكل موظف وأيام الفترة، ويحدد الورديات الليلية بتاريخ بداية الوردية. أيام الأمن المعتمدة التي يظهر فيها الموظف OFF لا تُسجل كغياب.": "The system creates suggested records for each employee and day in the period, and assigns overnight shifts to the date on which the shift starts. Approved security roster days marked OFF are not recorded as absences.",
 "ملاحظات الحساب:": "Calculation Notes:",
-"الأساسي الشهري ثابت، وساعات العمل لا تخفضه. سعر الساعة = الأساسي ÷ (ساعات اليوم × 30). خصم الغياب = الأساسي ÷ أيام الشهر الفعلية × أيام الغياب. الأوفر تايم بنفس سعر الساعة دون مضاعف، ولا يدخل في الصافي إلا بعد اعتماد ساعات الإضافي من الإدارة. التأمين والضرائب يدويان دون حساب قانوني تلقائي.": "Monthly base salary is fixed and is not reduced by hours worked. Hourly rate = basic salary ÷ (daily hours × 30). Absence deduction = basic salary ÷ actual days in the month × absence days. Overtime uses the same hourly rate without a multiplier and is included in net pay only after management approval. Insurance and taxes are entered manually without automatic legal calculations.",
+"الأساسي الشهري ثابت، وساعات العمل لا تخفضه. سعر الساعة = الأساسي ÷ (ساعات اليوم × 30). خصم الغياب = الأساسي ÷ أيام الشهر الفعلية × أيام الغياب. الوقت الإضافي بنفس سعر الساعة دون مضاعف، ولا يدخل في الصافي إلا بعد اعتماد ساعات الوقت الإضافي من الإدارة. التأمين والضرائب يدويان دون حساب قانوني تلقائي.": "Monthly base salary is fixed and is not reduced by hours worked. Hourly rate = basic salary ÷ (daily hours × 30). Absence deduction = basic salary ÷ actual days in the month × absence days. Overtime uses the same hourly rate without a multiplier and is included in net pay only after management approval. Insurance and taxes are entered manually without automatic legal calculations.",
 "خصم السلف والمكافآت والجزاءات المالية يظهر من السجلات المعتمدة للشهر. لا تعتبر السلفة مخصومة إلا بعد إغلاق المسير.": "Advance deductions and financial rewards or sanctions are taken from approved records for the month. An advance is not considered deducted until the payroll run is closed.",
 "تحتوي النسخة على قاعدة بيانات PostgreSQL وصور الموظفين وملف تحقق ببصمات SHA-256. يتحقق النظام من سلامة ملف قاعدة البيانات قبل اعتبار النسخة ناجحة.": "The backup contains the PostgreSQL database, employee photos, and a SHA-256 integrity manifest. The system verifies the database file before marking the backup as successful.",
 "جدول النسخ": "Backup schedule",
@@ -754,7 +754,7 @@ EN = _Catalog('EN', {
 "عدد أيام العمل": "Work Days",
 "أيام الغياب": "Absent Days",
 "التأخير (بالدقائق)": "Lateness (minutes)",
-"الإضافي (بالساعات)": "Overtime (hours)",
+"الوقت الإضافي (بالساعات)": "Overtime (hours)",
 "عرض التقرير": "View Report",
 "تصدير Excel مباشر": "Export to Excel",
 "تصدير PDF": "Export PDF",
@@ -940,7 +940,7 @@ EN = _Catalog('EN', {
 "تاريخ الصرف:": "Pay Date:",
 "كود الموظف": "Employee Code",
 "الخصومات": "Deductions",
-"قيمة الإضافي": "Overtime Pay",
+"قيمة الوقت الإضافي": "Overtime Pay",
 "مكافآت الإجراءات": "Staff Rewards",
 "خصم الغياب": "Absence Deduction",
 "يوم": "days",
@@ -1519,7 +1519,7 @@ ZH = _Catalog('ZH', {
 "خصومات أخرى": "其他扣款",
 "ملاحظات": "备注",
 "حفظ ومراجعة الصافي": "保存并审核实发工资",
-"اعتماد ساعات الإضافي": "批准加班时间",
+"اعتماد ساعات الوقت الإضافي": "批准加班时间",
 "المبلغ المدفوع": "支付金额",
 "تاريخ الصرف": "支付日期",
 "طريقة الصرف": "支付方式",
@@ -1665,7 +1665,7 @@ ZH = _Catalog('ZH', {
 "يُنشئ النظام سجلات مقترحة لكل موظف وأيام الفترة، ويحدد الورديات الليلية بتاريخ بداية الوردية. أيام الأمن المعتمدة التي يظهر فيها الموظف OFF لا تُسجل كغياب.": "系统会为期间内每位员工和每天创建建议记录，并按夜班开始日期归属夜班。已批准的安保排班中标记为 OFF 的日期不会记为缺勤。",
 "لا يمكن إنشاء المسير قبل اعتماد الحضور والانصراف للشهر نفسه بعد مراجعة ملف البرنامج وملف البصمة.": "审核考勤系统报表和指纹文件并批准同月考勤后，才能创建工资批次。",
 "ملاحظات الحساب:": "计算说明：",
-"الأساسي الشهري ثابت، وساعات العمل لا تخفضه. سعر الساعة = الأساسي ÷ (ساعات اليوم × 30). خصم الغياب = الأساسي ÷ أيام الشهر الفعلية × أيام الغياب. الأوفر تايم بنفس سعر الساعة دون مضاعف، ولا يدخل في الصافي إلا بعد اعتماد ساعات الإضافي من الإدارة. التأمين والضرائب يدويان دون حساب قانوني تلقائي.": "月基本工资固定，不因实际工时减少。小时工资 = 基本工资 ÷（每日工时 × 30）。缺勤扣款 = 基本工资 ÷ 当月实际天数 × 缺勤天数。加班按相同小时工资计算，不使用倍数，且只有经管理层批准后才计入实发工资。保险和税款由人工录入，不自动进行法律计算。",
+"الأساسي الشهري ثابت، وساعات العمل لا تخفضه. سعر الساعة = الأساسي ÷ (ساعات اليوم × 30). خصم الغياب = الأساسي ÷ أيام الشهر الفعلية × أيام الغياب. الوقت الإضافي بنفس سعر الساعة دون مضاعف، ولا يدخل في الصافي إلا بعد اعتماد ساعات الوقت الإضافي من الإدارة. التأمين والضرائب يدويان دون حساب قانوني تلقائي.": "月基本工资固定，不因实际工时减少。小时工资 = 基本工资 ÷（每日工时 × 30）。缺勤扣款 = 基本工资 ÷ 当月实际天数 × 缺勤天数。加班按相同小时工资计算，不使用倍数，且只有经管理层批准后才计入实发工资。保险和税款由人工录入，不自动进行法律计算。",
 "خصم السلف والمكافآت والجزاءات المالية يظهر من السجلات المعتمدة للشهر. لا تعتبر السلفة مخصومة إلا بعد إغلاق المسير.": "预支扣款以及财务奖励和处罚取自该月已批准的记录。工资批次关闭前，预支不得视为已扣除。",
 "يجب اختيار مجلد على قرص خارجي منفصل عن قرص تشغيل النظام. لا تحفظ النسخ على قرص C: إذا كان النظام مثبتًا عليه.": "请选择与系统运行磁盘分离的外部磁盘文件夹。如果系统安装在 C: 盘，请勿将备份保存在 C: 盘。",
 "تحتوي النسخة على قاعدة بيانات PostgreSQL وصور الموظفين وملف تحقق ببصمات SHA-256. يتحقق النظام من سلامة ملف قاعدة البيانات قبل اعتبار النسخة ناجحة.": "备份包含 PostgreSQL 数据库、员工照片和 SHA-256 校验清单。系统会验证数据库文件完整性后才将备份标记为成功。",
@@ -1846,7 +1846,7 @@ ZH = _Catalog('ZH', {
 "أيام الحضور": "出勤天数",
 "أيام الغياب": "缺勤天数",
 "التأخير (بالدقائق)": "迟到（分钟）",
-"الإضافي (بالساعات)": "加班（小时）",
+"الوقت الإضافي (بالساعات)": "加班（小时）",
 "عرض التقرير": "查看报表",
 "تصدير Excel مباشر": "导出到 Excel",
 "تصدير PDF": "导出 PDF",
@@ -2032,7 +2032,7 @@ ZH = _Catalog('ZH', {
 "تاريخ الصرف:": "发薪日期：",
 "كود الموظف": "员工编号",
 "الخصومات": "扣款",
-"قيمة الإضافي": "加班费",
+"قيمة الوقت الإضافي": "加班费",
 "مكافآت الإجراءات": "员工奖励",
 "خصم الغياب": "缺勤扣款",
 "يوم": "天",
@@ -2518,7 +2518,7 @@ EN.update({
 "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي":"ID Proof — National ID for Egyptians, passport for foreigners",
 "الأساسي":"Basic",
 "السلف المخصومة":"Advances","صافي المرتب":"Net Pay","عدد أيام العمل":"Work Days",
-"أيام الحضور":"Present Days","أيام الغياب":"Absent Days","التأخير (بالدقائق)":"Lateness (minutes)","الإضافي (بالساعات)":"Overtime (hours)",
+"أيام الحضور":"Present Days","أيام الغياب":"Absent Days","التأخير (بالدقائق)":"Lateness (minutes)","الوقت الإضافي (بالساعات)":"Overtime (hours)",
 "عرض التقرير":"View Report","تصدير Excel مباشر":"Export to Excel","تصدير PDF":"Export PDF",
 "اختيارات جاهزة":"Saved Selections","لا توجد اختيارات محفوظة بعد.":"No saved selections yet.","اسم الاختيار…":"Selection name…","حفظ الاختيار الحالي":"Save Current Selection","حذف":"Delete","حذف هذا الاختيار؟":"Delete this selection?",
 "التقرير قراءة فقط ولا يغيّر أي بيانات داخل النظام. «عرض التقرير» يعرض النتيجة مجمعة حسب القسم مع ملخص ومقارنة بالفترة السابقة، والتصدير يطابق ما اخترته بالضبط. المقارنة مثل بمثل تفصل الموظفين المستمرين عن المنضمين والمغادرين عند تفعيلها.":"Reports are read-only and never change system data. View Report shows the result grouped by department with a summary and a comparison to the previous period; exports match your exact selection. The like-for-like comparison separates continuing employees from joiners and leavers when enabled.",
@@ -2544,7 +2544,7 @@ ZH.update({
 "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي":"身份证明——埃及籍为国民身份证号，外籍为护照号",
 "تاريخ التعيين":"入职日期","الأساسي":"基本工资","البدلات والحوافز":"津贴与奖金","الخصومات والجزاءات":"扣款与罚款",
 "السلف المخصومة":"已扣预支款","صافي المرتب":"实发工资","عدد أيام العمل":"工作天数",
-"أيام الحضور":"出勤天数","أيام الغياب":"缺勤天数","التأخير (بالدقائق)":"迟到（分钟）","الإضافي (بالساعات)":"加班（小时）",
+"أيام الحضور":"出勤天数","أيام الغياب":"缺勤天数","التأخير (بالدقائق)":"迟到（分钟）","الوقت الإضافي (بالساعات)":"加班（小时）",
 "عرض التقرير":"查看报表","تصدير Excel مباشر":"导出到 Excel","تصدير PDF":"导出 PDF",
 "اختيارات جاهزة":"已保存方案","لا توجد اختيارات محفوظة بعد.":"暂无已保存的方案。","اسم الاختيار…":"方案名称…","حفظ الاختيار الحالي":"保存当前方案","حذف":"删除","حذف هذا الاختيار؟":"删除此方案？",
 "التقرير قراءة فقط ولا يغيّر أي بيانات داخل النظام. «عرض التقرير» يعرض النتيجة مجمعة حسب القسم مع ملخص ومقارنة بالفترة السابقة، والتصدير يطابق ما اخترته بالضبط. المقارنة مثل بمثل تفصل الموظفين المستمرين عن المنضمين والمغادرين عند تفعيلها.":"报表为只读，不会修改系统内任何数据。「查看报表」按部门分组显示结果并附摘要和与上一期间的对比；导出内容与您选择的一致。启用后，同口径对比会将持续在岗员工与新入职、离职员工分开。",
@@ -2772,7 +2772,7 @@ EN.update({
 'الخصومات':'Deductions',
 'البند':'Item',
 'المبلغ':'Amount',
-'قيمة الإضافي':'Overtime Pay',
+'قيمة الوقت الإضافي':'Overtime Pay',
 'ساعة':'hours',
 'مكافآت الإجراءات':'Staff Rewards',
 'خصم الغياب':'Absence Deduction',
@@ -2930,7 +2930,7 @@ ZH.update({
 'الخصومات':'扣款',
 'البند':'项目',
 'المبلغ':'金额',
-'قيمة الإضافي':'加班费',
+'قيمة الوقت الإضافي':'加班费',
 'ساعة':'小时',
 'مكافآت الإجراءات':'员工奖励',
 'خصم الغياب':'缺勤扣款',
@@ -3074,7 +3074,7 @@ EN.update({
 "مساعد الذكاء الاصطناعي المحلي":"Local AI assistant",
 "مساعد الذكاء الاصطناعي للموارد البشرية":"HR AI assistant",
 "موعد الصرف المخطط:":"Scheduled pay date:",
-"تم اعتماد الإضافي بواسطة":"Overtime approved by",
+"تم اعتماد الوقت الإضافي بواسطة":"Overtime approved by",
 "في":"at",
 "إلى":"to",
 "حالة الشهر:":"Month status:",
@@ -3140,7 +3140,7 @@ ZH.update({
 "مساعد الذكاء الاصطناعي المحلي":"本地AI助手",
 "مساعد الذكاء الاصطناعي للموارد البشرية":"人力资源AI助手",
 "مسير رواتب":"工资批次",
-"تم اعتماد الإضافي بواسطة":"加班批准人",
+"تم اعتماد الوقت الإضافي بواسطة":"加班批准人",
 "سجلات الأيام:":"日记录：",
 "المعتمد:":"已批准：",
 "المعلّق:":"待处理：",
@@ -4272,7 +4272,7 @@ ZH.update({'بداية الفترة':'期间开始','نهاية الفترة':'�
 
 # Owner-selected overtime day-list preparation interface.
 EN.update({
-'مراجعة أيام الأوفر تايم': 'Overtime Days Review',
+'مراجعة أيام الوقت الإضافي': 'Overtime Days Review',
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': 'Day list, then day details and separate confirmation',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': 'Preparation only. This screen does not save hours, approve or pay amounts, or change existing payroll calculations.',
 'اختار الموظف': 'Choose an employee', 'عرض الأيام': 'View days',
@@ -4290,7 +4290,7 @@ EN.update({
 'القيم الناقصة تظل غير معروفة. لا مبلغ تقديري أو اعتماد تلقائي.': 'Missing values stay unknown. No estimated amount or automatic approval.',
 })
 ZH.update({
-'مراجعة أيام الأوفر تايم': '加班日期审核',
+'مراجعة أيام الوقت الإضافي': '加班日期审核',
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': '日期列表，然后查看当日详情并单独确认',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': '此页面仅用于准备。不保存工时、不批准或支付金额，也不更改现有工资计算。',
 'اختار الموظف': '选择员工', 'عرض الأيام': '查看天数',
@@ -4530,14 +4530,14 @@ EN.update({'عدد رموز الاستعمال الخام، وليس استعم�
 ZH.update({'عدد رموز الاستعمال الخام، وليس استعمالًا متحققًا':'原始使用代码数量，不是已核实使用','عدد خام دون تعارض مرتبط مكتشف، ليس اعتمادًا':'未发现关联冲突的原始数量，不代表批准','غير محسوم':'未确定','توجد قيمة سالبة؛ لم تُحذف أو تُحوّل إلى صفر، ولا تُعد مطابقة معتمدة.':'存在负值，未删除或归零，不代表已批准核对。','سجل مرتبط للمراجعة':'待审关联记录','رابط صريح متوافق ظاهريًا، غير مُسوّى':'明确关联表面一致，尚未核对','سجل ملغى يحتاج مراجعة':'已取消记录，需要审查','تعارض مرتبط غير محسوم':'关联冲突未确定','حركات مرتبطة':'关联分类账行','أيام سجل مرتبطة':'关联登记日期','توجد أدلة مرتبطة متعارضة أو ناقصة؛ راجع السجل الأصلي.':'关联证据存在冲突或不完整，请审查原始记录。','السجل ملغى، لكن أيامه ما زالت مرتبطة بسجل الأيام.':'记录已取消，但日期仍关联在登记表中。','الخصم كسري ولا يطابق عدد أيام كاملة دون توزيع صريح.':'扣除数为小数，未经明确分配无法对应完整日期。','السجل المرتبط غير مؤكد.':'关联记录未确认。','كمية السجل غير صالحة؛ بقيت ظاهرة للمراجعة.':'记录数量无效，保留显示供审查。','هوية الموظف أو نوع اليوم لا يطابق السجل المرتبط.':'员工身份或日期类型与关联记录不符。','هوية حركة الدفتر لا تطابق السجل المرتبط.':'分类账行身份与关联记录不符。','تغطية الأيام المرتبطة ناقصة أو متعارضة.':'关联日期覆盖不完整或有冲突。','عدد حركات الاستعمال أو كميتها لا يطابق السجل.':'使用行数量或金额与记录不符。'})
 EN.update({'السجل يتجاوز فترة المقارنة؛ لم يُوزع على الفترة تلقائيًا.':'The record crosses the comparison period. No automatic allocation was made.','نوع السجل لا يتتبع رصيدًا.':'The record type does not track a balance.','ربط نوع الإجازة بتصنيف الرصيد غير فريد.':'The leave-type to balance-category mapping is not unique.','تصنيف رصيد السجل غير محسوم.':'The record balance category is unresolved.','مدة السجل تتجاوز نطاق المراجعة المحلية.':'The record duration exceeds the local review scope.','الأيام المخصومة والتقويمية غير متطابقة.':'Charged days and calendar days disagree.','توجد حركة مرتبطة من نوع غير متوقع.':'A linked transaction has an unexpected type.','السجل مؤكد وله حركة عكسية مرتبطة.':'The record is confirmed but has a linked reversal.','الحركة العكسية للسجل الملغى ناقصة أو مختلفة.':'The cancelled record reversal is missing or differs.'})
 ZH.update({'السجل يتجاوز فترة المقارنة؛ لم يُوزع على الفترة تلقائيًا.':'记录跨越比较期间，未自动分配。','نوع السجل لا يتتبع رصيدًا.':'记录类型不跟踪余额。','ربط نوع الإجازة بتصنيف الرصيد غير فريد.':'休假类型与余额类别的映射不唯一。','تصنيف رصيد السجل غير محسوم.':'记录余额类别未确定。','مدة السجل تتجاوز نطاق المراجعة المحلية.':'记录时长超出本地审查范围。','الأيام المخصومة والتقويمية غير متطابقة.':'扣除天数与日历天数不一致。','توجد حركة مرتبطة من نوع غير متوقع.':'关联交易类型异常。','السجل مؤكد وله حركة عكسية مرتبطة.':'记录已确认，但存在关联冲销。','الحركة العكسية للسجل الملغى ناقصة أو مختلفة.':'已取消记录的冲销缺失或不一致。'})
-EN.update({'معاينة سياسة أساس الأجر':'Pay-Basis Policy Preview','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'Hypothetical preview only. No changes, approval or payment. It does not establish leave cashout eligibility, overtime approval or attendance completeness.','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'Values come from a saved payroll item, not the employee current salary. Performance bonus is the saved amount for this month and may default to zero. It is not proof of an approved evaluation or confirmed entitlement.','مسير محفوظ':'Saved payroll run','بند محفوظ':'Saved payroll item','حالة المسير':'Run status','أيام الشهر الفعلية':'Actual calendar month days','أساسي الشهر المحفوظ':'Saved full-month basic salary','الأساسي المستحق المحفوظ':'Saved payable basic salary','الكاش والإضافي يُحسبان على الراتب الأساسي فقط؛ مكافأة الأداء ومكافآت الحضور والإشغال والأخرى ومكافآت الموظفين غير داخلة في هذا الأساس.':'Leave cashout and overtime are calculated on basic salary only. Performance, attendance, occupancy, other and staff bonuses are not part of this basis.','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'Hypothetical cashout days, not approved credit','ساعات إضافي يدوية، ليست معتمدة':'Manual overtime hours, not approved','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'Hourly-rate divisor, not a shift schedule','اختر صراحةً':'Choose explicitly','معاينة دون تعديل الراتب':'Preview without changing payroll','مقارنة افتراضية دون اعتماد':'Hypothetical comparison, no approval','سعر يوم الأساسي على أيام الشهر':'Basic daily rate using actual month days','أساس الكاش والإضافي':'Cashout and overtime basis','سعر يوم الكاش على 30':'Cashout daily rate using 30 days','قيمة الكاش الافتراضية قبل التقريب':'Hypothetical cashout amount before rounding','سعر ساعة الإضافي الافتراضي':'Hypothetical overtime hourly rate','الإضافي الافتراضي قبل التقريب':'Hypothetical overtime amount before rounding','الإضافي المحفوظ دون تعديل':'Stored overtime amount, unchanged','مكافآت أخرى مستبعدة من الأساس':'Other bonuses excluded from the basis','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8, 9 and 12 are rate divisors only. Hours beyond same-day attendance need separate review and a reason when awarded. This screen awards nothing.','القيمة الدقيقة قبل التقريب':'Exact value before rounding'})
-ZH.update({'معاينة سياسة أساس الأجر':'工资基数政策预览','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'仅为假设预览，不修改、不批准、不付款。不证明休假兑现资格、加班批准或考勤完整。','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'数值来自已保存工资项，不是员工当前工资。绩效奖金是本月已保存数值，可能默认为零，不证明已批准评估或已确认权益。','مسير محفوظ':'已保存工资单','بند محفوظ':'已保存工资项','أيام الشهر الفعلية':'当月实际天数','أساسي الشهر المحفوظ':'已保存全月基本工资','الأساسي المستحق المحفوظ':'已保存应付基本工资','الكاش والإضافي يُحسبان على الراتب الأساسي فقط؛ مكافأة الأداء ومكافآت الحضور والإشغال والأخرى ومكافآت الموظفين غير داخلة في هذا الأساس.':'休假兑现和加班仅按基本工资计算。绩效、考勤、入住率、其他奖金和员工奖励均不计入此基数。','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'假设兑现天数，不是已批准余额','ساعات إضافي يدوية، ليست معتمدة':'手动加班小时，未批准','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'小时费率除数，不是排班','اختر صراحةً':'明确选择','معاينة دون تعديل الراتب':'预览，不更改工资','مقارنة افتراضية دون اعتماد':'假设比较，未批准','سعر يوم الأساسي على أيام الشهر':'按当月实际天数计算基本日薪','أساس الكاش والإضافي':'兑现和加班基数','سعر يوم الكاش على 30':'按30天计算兑现日薪','قيمة الكاش الافتراضية قبل التقريب':'舍入前假设兑现数额','سعر ساعة الإضافي الافتراضي':'假设加班小时费率','الإضافي الافتراضي قبل التقريب':'舍入前假设加班金额','الإضافي المحفوظ دون تعديل':'已保存加班金额，未更改','مكافآت أخرى مستبعدة من الأساس':'不计入基数的其他奖金','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8、9、12仅为费率除数。超过同日考勤的小时数需单独审查并在发放时说明原因。本页面不发放任何款项。','القيمة الدقيقة قبل التقريب':'舍入前精确值'})
+EN.update({'معاينة سياسة أساس الأجر':'Pay-Basis Policy Preview','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'Hypothetical preview only. No changes, approval or payment. It does not establish leave cashout eligibility, overtime approval or attendance completeness.','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'Values come from a saved payroll item, not the employee current salary. Performance bonus is the saved amount for this month and may default to zero. It is not proof of an approved evaluation or confirmed entitlement.','مسير محفوظ':'Saved payroll run','بند محفوظ':'Saved payroll item','حالة المسير':'Run status','أيام الشهر الفعلية':'Actual calendar month days','أساسي الشهر المحفوظ':'Saved full-month basic salary','الأساسي المستحق المحفوظ':'Saved payable basic salary','الكاش والإضافي يُحسبان على الراتب الأساسي فقط؛ مكافأة الأداء ومكافآت الحضور والإشغال والأخرى ومكافآت الموظفين غير داخلة في هذا الأساس.':'Leave cashout and overtime are calculated on basic salary only. Performance, attendance, occupancy, other and staff bonuses are not part of this basis.','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'Hypothetical cashout days, not approved credit','ساعات إضافي يدوية، ليست معتمدة':'Manual overtime hours, not approved','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'Hourly-rate divisor, not a shift schedule','اختر صراحةً':'Choose explicitly','معاينة دون تعديل الراتب':'Preview without changing payroll','مقارنة افتراضية دون اعتماد':'Hypothetical comparison, no approval','سعر يوم الأساسي على أيام الشهر':'Basic daily rate using actual month days','أساس الكاش والإضافي':'Cashout and overtime basis','سعر يوم الكاش على 30':'Cashout daily rate using 30 days','قيمة الكاش الافتراضية قبل التقريب':'Hypothetical cashout amount before rounding','سعر ساعة الوقت الإضافي الافتراضي':'Hypothetical overtime hourly rate','الوقت الإضافي الافتراضي قبل التقريب':'Hypothetical overtime amount before rounding','الوقت الإضافي المحفوظ دون تعديل':'Stored overtime amount, unchanged','مكافآت أخرى مستبعدة من الأساس':'Other bonuses excluded from the basis','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8, 9 and 12 are rate divisors only. Hours beyond same-day attendance need separate review and a reason when awarded. This screen awards nothing.','القيمة الدقيقة قبل التقريب':'Exact value before rounding'})
+ZH.update({'معاينة سياسة أساس الأجر':'工资基数政策预览','معاينة افتراضية فقط، لا تعديل أو اعتماد أو دفع. لا تثبت أهلية صرف الإجازات أو اعتماد ساعات إضافية أو اكتمال الحضور.':'仅为假设预览，不修改、不批准、不付款。不证明休假兑现资格、加班批准或考勤完整。','القيم من بند راتب محفوظ، وليست الراتب الحالي للموظف. مكافأة الأداء هي القيمة المحفوظة لهذا الشهر، وقد تكون صفرًا افتراضيًا؛ ليست دليل تقييم معتمد أو استحقاق مؤكد.':'数值来自已保存工资项，不是员工当前工资。绩效奖金是本月已保存数值，可能默认为零，不证明已批准评估或已确认权益。','مسير محفوظ':'已保存工资单','بند محفوظ':'已保存工资项','أيام الشهر الفعلية':'当月实际天数','أساسي الشهر المحفوظ':'已保存全月基本工资','الأساسي المستحق المحفوظ':'已保存应付基本工资','الكاش والإضافي يُحسبان على الراتب الأساسي فقط؛ مكافأة الأداء ومكافآت الحضور والإشغال والأخرى ومكافآت الموظفين غير داخلة في هذا الأساس.':'休假兑现和加班仅按基本工资计算。绩效、考勤、入住率、其他奖金和员工奖励均不计入此基数。','أيام كاش افتراضية، ليست رصيدًا معتمدًا':'假设兑现天数，不是已批准余额','ساعات إضافي يدوية، ليست معتمدة':'手动加班小时，未批准','مقسوم ساعات سعر الإضافي، ليس جدول ورديات':'小时费率除数，不是排班','اختر صراحةً':'明确选择','معاينة دون تعديل الراتب':'预览，不更改工资','مقارنة افتراضية دون اعتماد':'假设比较，未批准','سعر يوم الأساسي على أيام الشهر':'按当月实际天数计算基本日薪','أساس الكاش والإضافي':'兑现和加班基数','سعر يوم الكاش على 30':'按30天计算兑现日薪','قيمة الكاش الافتراضية قبل التقريب':'舍入前假设兑现数额','سعر ساعة الوقت الإضافي الافتراضي':'假设加班小时费率','الوقت الإضافي الافتراضي قبل التقريب':'舍入前假设加班金额','الوقت الإضافي المحفوظ دون تعديل':'已保存加班金额，未更改','مكافآت أخرى مستبعدة من الأساس':'不计入基数的其他奖金','الساعات 8 و9 و12 مقسوم سعر فقط. الزيادة عن حضور نفس اليوم تحتاج مراجعة منفصلة وسببًا عند المنح؛ هذه الشاشة لا تمنحها.':'8、9、12仅为费率除数。超过同日考勤的小时数需单独审查并在发放时说明原因。本页面不发放任何款项。','القيمة الدقيقة قبل التقريب':'舍入前精确值'})
 
 EN.update({'مكافأة الأداء المحفوظة لهذا الشهر (للعرض فقط)':'Saved performance bonus for this month (display only)'})
 ZH.update({'مكافأة الأداء المحفوظة لهذا الشهر (للعرض فقط)':'本月已保存绩效奖金（仅供显示）'})
 
-EN.update({'العرض مقرب إلى منزلتين؛ القيمة غير المقربة في التفاصيل.':'Display rounded to two decimals. Unrounded values are in the details.','قيمة الكاش الافتراضية، عرض مقرب':'Hypothetical cashout amount, rounded display','الإضافي الافتراضي، عرض مقرب':'Hypothetical overtime amount, rounded display'})
-ZH.update({'العرض مقرب إلى منزلتين؛ القيمة غير المقربة في التفاصيل.':'显示值四舍五入至两位小数。未舍入值见详情。','قيمة الكاش الافتراضية، عرض مقرب':'假设兑现数额，已舍入显示','الإضافي الافتراضي، عرض مقرب':'假设加班金额，已舍入显示'})
+EN.update({'العرض مقرب إلى منزلتين؛ القيمة غير المقربة في التفاصيل.':'Display rounded to two decimals. Unrounded values are in the details.','قيمة الكاش الافتراضية، عرض مقرب':'Hypothetical cashout amount, rounded display','الوقت الإضافي الافتراضي، عرض مقرب':'Hypothetical overtime amount, rounded display'})
+ZH.update({'العرض مقرب إلى منزلتين؛ القيمة غير المقربة في التفاصيل.':'显示值四舍五入至两位小数。未舍入值见详情。','قيمة الكاش الافتراضية، عرض مقرب':'假设兑现数额，已舍入显示','الوقت الإضافي الافتراضي، عرض مقرب':'假设加班金额，已舍入显示'})
 EN.update({'مقارنة إضافي اليوم دون اعتماد':'Same-Day Overtime Comparison (no approval)','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'Review preview only. No hours or reason are saved. No overtime is approved, awarded or paid.','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'Performance is a saved amount that may default to zero, not an approved evaluation. 8, 9 and 12 are rate divisors only, not shift schedules.','اليوم داخل شهر المسير':'Day within the saved payroll month','سبب الساعات الزائدة، لا يعد اعتمادًا':'Reason for excess hours, not approval','عرض المقارنة دون حفظ':'Show comparison without saving','تفاصيل نفس اليوم قبل المراجعة المستقلة':'Same-day details before separate review','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'The diagnostic compares approved worked minutes minus the saved schedule duration, with a zero floor. It is not overtime eligibility or a break policy, and does not approve manual hours.','ساعات يدوية مطلوبة':'Requested manual hours','ساعات زيادة مدة العمل، ليست استحقاقًا':'Duration-surplus hours, not entitlement','فرق الساعات اليدوية عن المقارنة':'Manual hours minus comparison hours','غير معروف، ليس صفرًا':'Unknown, not zero','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'Same-day evidence is incomplete or inconsistent. Do not use the comparison as approval.','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'Manual hours exceed the comparison. A reason and then authorized review are required.','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'The reason is preview-only. Excess hours still need authorized review.','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'The comparison does not approve hours even when there is no excess.','السبب المدخل، غير محفوظ':'Entered reason, not saved','تفاصيل مصدر الحضور المحفوظ':'Saved attendance source details','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'There is no confirmation or award button in this preview.'})
 ZH.update({'مقارنة إضافي اليوم دون اعتماد':'同日加班比较（未批准）','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'仅供审查预览。不保存小时数或原因。不批准、发放或支付加班费。','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'绩效为已保存金额，可能默认为零，并非已批准评估。8、9、12仅为费率除数，不是排班。','اليوم داخل شهر المسير':'已保存工资月份内的日期','سبب الساعات الزائدة، لا يعد اعتمادًا':'超出小时数的原因，不代表批准','عرض المقارنة دون حفظ':'显示比较，不保存','تفاصيل نفس اليوم قبل المراجعة المستقلة':'单独审查前的同日详情','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'诊断比较为已批准工作分钟数减去已保存排班时长，最小为零。不是加班资格或休息政策，也不批准手动小时数。','ساعات يدوية مطلوبة':'申请的手动小时数','ساعات زيادة مدة العمل، ليست استحقاقًا':'工作时长超出小时数，并非权益','فرق الساعات اليدوية عن المقارنة':'手动小时数减去比较小时数','غير معروف، ليس صفرًا':'未知，不是零','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'同日证据不完整或不一致。不得将比较作为批准。','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'手动小时数超过比较值。需要原因及授权人员审查。','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'原因仅供预览。超出小时数仍需授权人员审查。','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'即使没有超出，比较也不批准小时数。','السبب المدخل، غير محفوظ':'已输入原因，未保存','تفاصيل مصدر الحضور المحفوظ':'已保存考勤来源详情','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'此预览没有确认或发放按钮。'})
 EN.update({'قائمة الأيام وتفاصيل الوردية':'Day list and shift details','مراجعة فقط. لا تسجيل حضور ولا تحديد دخول وخروج ولا اعتماد إضافي. الإعداد الحالي ليس إثبات تكليف قديم أو اكتمال المصدر.':'Review only. No attendance registration, IN/OUT direction or overtime approval. Current configuration does not prove a historical assignment or source completeness.','العودة إلى المصدر المحفوظ':'Back to saved source','أيام الموظف من ملف القسم':'Employee days from department file','رمز القسم المحفوظ':'Saved department code','اختر نوافذ إعداد حالية للمقارنة فقط. ليست ورديات مكلفًا بها الموظف. أضف النافذة المجاورة لكشف التداخل، دون اختيار تلقائي.':'Select current configured windows for comparison only. These are not employee assignments. Include adjacent windows to show overlaps. No automatic selection.','هوامش المطابقة':'Matching margins','لا يوجد إعداد وردية حالي متاح لهذا القسم.':'No current shift configuration is available for this department.','عرض البصمات الخام دون حفظ':'Show raw punches without saving','البصمات داخل النوافذ المختارة':'Punches within selected windows','الترتيب ترتيب المصدر، وليس اتجاه حركة أو زوج دخول وخروج. كل تكرار محفوظ منفصلًا. نقص البصمة لا يعني غيابًا.':'Source order, not movement direction or an IN/OUT pair. Every duplicate remains separate. A missing punch does not mean absence.','بصمة':'Punch','النوافذ المحتملة':'Candidate windows','اتجاه البصمة غير معروف':'Punch direction unknown','لا توجد بصمة مرتبطة بالموظف داخل النوافذ المختارة، وهذا لا يثبت الغياب.':'No employee-linked punch within selected windows. This does not prove absence.','نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل.':'Selected configured windows overlap, even if there is no punch in the overlap.','بصمات بهوية غير محسومة، ليست للموظف تلقائيًا':'Unresolved-identity punches, not automatically this employee','ملاحظات مصدر غير مقروءة تحتاج مراجعة':'Unreadable source issues need review','تفاصيل النوافذ والمصدر':'Window and source details','نطاق تواريخ الملف كله، ليس تغطية الموظف':'Whole-file date span, not employee coverage','هذه المقارنة لا تمنح صلاحية تسجيل أو اعتماد.':'This comparison grants no registration or approval authority.'})
@@ -5040,7 +5040,7 @@ for _ar,_en,_zh in [
 ('· أساس ساعات اليوم','· Daily hours rate basis','· 计算时薪的每日小时基数'),
 ('· المبلغ للعرض','· Display amount','· 展示金额'),
 ('· المبلغ','· Amount','· 金额'),
-('ساعات الإضافي من مراجعة الأيام:','Overtime hours from daily review:','来自每日复核的加班时数：'),
+('ساعات الوقت الإضافي من مراجعة الأيام:','Overtime hours from daily review:','来自每日复核的加班时数：'),
 ('مراجعة وتأكيد الأيام','Review and confirm days','复核并确认每日记录'),
 ]:
     EN[_ar]=_en;ZH[_ar]=_zh
@@ -5052,8 +5052,8 @@ EN['الأساسي المحفوظ']='Stored basic salary';ZH['الأساسي ا�
 EN['سعر الساعة للعرض فقط']='Hourly rate for display only';ZH['سعر الساعة للعرض فقط']='仅展示时薪'
 EN['السعر قبل التقريب']='Rate before rounding';ZH['السعر قبل التقريب']='舍入前时薪'
 
-EN['تعذر عرض مراجعة الإضافي.']='Could not display the overtime review.'
-ZH['تعذر عرض مراجعة الإضافي.']='无法显示加班复核。'
+EN['تعذر عرض مراجعة الوقت الإضافي.']='Could not display the overtime review.'
+ZH['تعذر عرض مراجعة الوقت الإضافي.']='无法显示加班复核。'
 
 EN['المبلغ للعرض']='Display amount'
 ZH['المبلغ للعرض']='展示金额'
