@@ -20,6 +20,9 @@
  "GET /attendance/absence-weights": [
   "require_attendance_write"
  ],
+ "GET /attendance/excel-only": [
+  "require_attendance_write"
+ ],
  "GET /attendance/import": [
   "require_attendance_read"
  ],
@@ -310,6 +313,14 @@
   "require_attendance_write"
  ],
  "POST /attendance/approve-all-matching": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /attendance/excel-only": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /attendance/excel-only/{employee_id}/clear": [
   "csrf_protect",
   "require_attendance_write"
  ],

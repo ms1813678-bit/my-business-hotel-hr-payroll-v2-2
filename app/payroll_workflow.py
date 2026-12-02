@@ -510,6 +510,8 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
         target[action.employee_id] = target.get(action.employee_id, Decimal("0.00")) + Decimal(action.amount)
 
     days_in_month = monthrange(year, month)[1]
+    from app.attendance_excel_only import flagged_ids
+    excel_only_ids = flagged_ids(db)
     included_employee_ids = set()
     for employee_id, periods in periods_by_employee.items():
         employee = db.get(Employee, employee_id)
@@ -549,11 +551,15 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
                 AttendanceDailyRecord.status == "approved",
             )
         ).all()
-        late_minutes, early_minutes, late_deduction = _attendance_lateness(
-            attendance_records, salary_basis, daily_hours,
-            load_lateness_permissions(db, employee_id, start, end),
-            load_lateness_waivers(db, employee_id, start, end),
-        )
+        if employee_id in excel_only_ids:
+            # Excel-only attendance (Mo, 2 Dec 18:17): the fingerprint gives no lateness or early-leave deduction.
+            late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
+        else:
+            late_minutes, early_minutes, late_deduction = _attendance_lateness(
+                attendance_records, salary_basis, daily_hours,
+                load_lateness_permissions(db, employee_id, start, end),
+                load_lateness_waivers(db, employee_id, start, end),
+            )
         payroll_item = PayrollItem(
             payroll_run_id=run.id,
             employee_id=employee_id,

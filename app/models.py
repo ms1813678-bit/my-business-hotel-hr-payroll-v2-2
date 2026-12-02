@@ -1012,6 +1012,21 @@ class StaffAction(Base):
     retroactive_for_month: Mapped[date | None] = mapped_column(Date)
 
 
+class AttendanceExcelOnly(Base):
+    """Employee whose attendance comes from the department Excel only (HR choice, 2 Dec 2026 18:14 and 18:17).
+
+    Fingerprint input is not used for this person: no lateness, early-leave or fingerprint deduction, a P day in the
+    department file needs no punch, and a day with no Excel entry goes to HR review. Set by the HR manager or the
+    assistant manager (app/attendance_excel_only.py).
+    """
+    __tablename__ = "attendance_excel_only"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), unique=True)
+    set_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reason: Mapped[str | None] = mapped_column(Text)
+
+
 class LatenessWaiver(Base):
     """HR cancels the lateness and early-leave deduction of one day, or of a whole month (Mo, 2 Dec 2026 18:39).
 

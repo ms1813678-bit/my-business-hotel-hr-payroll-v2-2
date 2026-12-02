@@ -5918,6 +5918,8 @@ app.include_router(overtime_day_router(templates))
 
 from app.lateness_permission_routes import lateness_permission_router
 app.include_router(lateness_permission_router(templates))
+from app.attendance_excel_only_routes import attendance_excel_only_router
+app.include_router(attendance_excel_only_router(templates))
 
 from app.absence_weight_routes import absence_weight_router
 app.include_router(absence_weight_router(templates))

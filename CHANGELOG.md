@@ -1006,3 +1006,6 @@ Normal POSIX PostgreSQL HR source-review->pendingattendance->P+A/W/H/S/U factual
 ## Instinct1759: preserve application warnings through in-process migration
 
 fileConfig now keeps existing application loggers enabled; original warning tests unchanged. Real migrated-PG regression fails old behavior and passes fixed behavior. Two existing source checks explicitly readUTF8. Isolated44pass13warnings, independent focused source review accepted. Actual852Linux firstshard3AIwarningfailures identified, no full hosted green or Windows parser claim. Details:docs/MIGRATION_LOGGING_1759.md.
+
+## Excel-only attendance setting (0119)
+Deploy note: run `alembic upgrade head` (new table attendance_excel_only). HR manager and assistant manager set it per employee on /attendance/excel-only. After any change, recalculate the draft payroll run.

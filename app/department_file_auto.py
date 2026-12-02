@@ -21,6 +21,7 @@ import json
 
 from sqlalchemy import select
 
+from app.attendance_excel_only import flagged_ids
 from app.attendance_workflow import approve_attendance_day
 from app.department_mismatch_review import create_mismatch_review_record, MISMATCH_NOTE_SOURCE
 from app.department_workbook_store import decode_receipt_evidence
@@ -158,6 +159,7 @@ def auto_handle_returned_file(db, *, preparation, actor):
     result = AutoResult(preparation.id)
     employees = {e.id: e for e in db.scalars(select(Employee).where(Employee.id.in_({r['employee_id'] for r in rows})))}
     holidays = set(db.scalars(select(LeaveHoliday.holiday_date)).all())
+    excel_only = flagged_ids(db)  # people whose attendance comes from this file only, no fingerprint input
     for row in rows:
         day = date.fromisoformat(row['date'])
         eid, code = row['employee_id'], row['code']
@@ -176,6 +178,14 @@ def auto_handle_returned_file(db, *, preparation, actor):
             AttendanceDailyRecord.employee_id == eid, AttendanceDailyRecord.work_date == day))
         existing = db.scalar(select(LeaveRegisterEntry).where(
             LeaveRegisterEntry.employee_id == eid, LeaveRegisterEntry.work_date == day))
+        if code == 'P' and eid in excel_only:
+            # My judgment call: the file is the evidence. A P day needs no punch and writes no record; payroll pays
+            # the day by calendar days and takes no lateness for this person.
+            if existing is not None and existing.code:
+                result.outcomes.append(_list(db, sha, row, 'register_differs', actor, 'register %s, file P' % existing.code))
+            else:
+                result.outcomes.append(DayOutcome(eid, day, 'P', 'auto', 'excel only'))
+            continue
         if code == 'P':
             result.outcomes.append(_handle_p(db, sha, row, day, record, existing, actor))
             continue
@@ -186,10 +196,10 @@ def auto_handle_returned_file(db, *, preparation, actor):
                 result.outcomes.append(_list(db, sha, row, 'register_differs', actor,
                                              'register %s, file %s' % (existing.code, code)))
             continue
-        if record is not None and _punches(record):
+        if record is not None and _punches(record) and eid not in excel_only:
             result.outcomes.append(_list(db, sha, row, 'leave_with_punch', actor))
             continue
-        if (code in ('A', 'S') and record is not None and record.fingerprint_import_batch_id is not None
+        if (eid not in excel_only and code in ('A', 'S') and record is not None and record.fingerprint_import_batch_id is not None
                 and record.status != 'rejected'):
             result.outcomes.append(_list(db, sha, row, 'leave_with_fingerprint_absence', actor))
             continue

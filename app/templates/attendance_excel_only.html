@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% set active_nav = "attendance" %}
+{% block title %}الحضور من الإكسل فقط{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div>
+    <p class="eyebrow">M.Y. BUSINESS HOTEL</p>
+    <h1>الحضور من الإكسل فقط</h1>
+    <p>الموظف المحدد هنا لا تُستخدم بصمته. حضوره وغيابه يعتمدهما مدير الموارد البشرية من ملف القسم فقط، ولا يُخصم عليه تأخير أو انصراف مبكر. اليوم الذي لا يوجد له سطر في الملف يذهب للمراجعة.</p>
+  </div>
+  <a href="/attendance/import">العودة للحضور</a>
+</header>
+
+{% if error %}
+<section class="notice"><strong>تعذر تنفيذ الإجراء:</strong> {{ error }}</section>
+{% endif %}
+
+<section class="notice"><strong>بعد أي تغيير أعد حساب مسير الراتب المسودة</strong></section>
+
+<section class="notice">
+  <form method="post" action="/attendance/excel-only">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="eo-emp">الموظف</label>
+    <select id="eo-emp" name="employee_id" required>
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+    </select>
+    <label for="eo-reason">السبب</label>
+    <input id="eo-reason" type="text" name="reason">
+    <button type="submit">تحديد الموظف</button>
+  </form>
+</section>
+
+<section class="notice">
+  <h2>الموظفون المحددون</h2>
+  {% if rows %}
+  <table>
+    <thead><tr><th>الموظف</th><th>حددها</th><th>السبب</th><th></th></tr></thead>
+    <tbody>
+    {% for flag, e in rows %}
+      <tr>
+        <td data-no-translate>{{ e.code }} {{ e.full_name }}</td>
+        <td data-no-translate>{{ flag.set_by }}</td>
+        <td data-no-translate>{{ flag.reason or "" }}</td>
+        <td>
+          <form method="post" action="/attendance/excel-only/{{ e.id }}/clear">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit">إلغاء التحديد</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>لا يوجد موظفون محددون.</p>
+  {% endif %}
+</section>
+{% endblock %}

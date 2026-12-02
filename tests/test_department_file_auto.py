@@ -316,3 +316,35 @@ def test_import_and_resolve_routes(payroll_client, monkeypatch):
         assert db.scalar(select(func.count(LeaveRegisterEntry.id)).where(LeaveRegisterEntry.code == "A")) == 1
         assert db.scalar(select(func.count(LeaveRecord.id))) == 0
         assert db.get(AttendanceDailyRecord, row_id).status == "rejected"
+
+
+# Excel-only attendance setting (Mo, 2 Dec 2026 18:14 and 18:17)
+def _flag(db):
+    from app import attendance_excel_only as eo
+    eo.set_flag(db, actor=AdminAccount(username="hr", password_hash="x", role="assistant_manager"),
+                employee_id=db.emp_id, reason="r")
+
+
+def test_excel_only_p_needs_no_punch_and_writes_no_record(db):
+    _flag(db)
+    res = auto_handle_returned_file(db, preparation=_prep(db, [(D, "P")]), actor="a")
+    assert [(o.result, o.reason) for o in res.outcomes] == [("auto", "excel only")]
+    assert db.scalar(select(func.count(AttendanceDailyRecord.id))) == 0
+
+
+def test_not_flagged_p_without_punch_still_goes_to_review(db):
+    res = auto_handle_returned_file(db, preparation=_prep(db, [(D, "P")]), actor="a")
+    assert res.outcomes[0].result == "review"
+
+
+def test_excel_only_empty_day_goes_to_review(db):
+    _flag(db)
+    res = auto_handle_returned_file(db, preparation=_prep(db, [(D, None)]), actor="a")
+    assert (res.outcomes[0].result, res.outcomes[0].reason) == ("review", "unknown_department_day")
+
+
+def test_excel_only_u_ignores_a_punch(db):
+    _flag(db)
+    _record(db, D, first=(8, 0), last=(16, 0))
+    res = auto_handle_returned_file(db, preparation=_prep(db, [(D, "U")]), actor="a")
+    assert res.outcomes[0].result == "auto"
