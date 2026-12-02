@@ -378,3 +378,12 @@ def test_not_flagged_a_and_s_with_a_punch_still_go_to_review(db, code):
     _record(db, D, first=(8, 0), last=(16, 0))
     res = auto_handle_returned_file(db, preparation=_prep(db, [(D, code)]), actor="a")
     assert res.outcomes[0].result == "review"
+
+
+def test_clean_p_day_via_auto_path_reconciles_in_register_evidence(db):
+    from app.leave_read_model import register_evidence_summary
+    _record(db, D, first=(8, 0), last=(16, 30))
+    res = auto_handle_returned_file(db, preparation=_prep(db, [(D, "P")]), actor="a")
+    assert res.outcomes[0].result == "auto"
+    ev = register_evidence_summary(db, db.emp_id, D, D)
+    assert (ev.present_days, ev.unknown_days) == (1, 0)

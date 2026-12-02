@@ -239,6 +239,10 @@ def _handle_p(db, sha, row, day, record, existing, actor):
     if record is None or record.first_clock_in is None or record.last_clock_out is None:
         return _list(db, sha, row, 'presence_without_punch', actor)
     if record.status == 'approved':
+        if existing is None:
+            issues = _write_register(db, eid, day, '', actor)  # explicit present, so the month reconciles
+            if issues:
+                return _list(db, sha, row, 'register_blocked', actor, ','.join(issues))
         return DayOutcome(eid, day, 'P', 'unchanged', 'already approved')
     clean = (record.status in ('needs_review', 'ready_for_review') and record.last_clock_out > record.first_clock_in
              and record.scheduled_start_at is not None and record.scheduled_end_at is not None
@@ -248,6 +252,11 @@ def _handle_p(db, sha, row, day, record, existing, actor):
     worked = (record.last_clock_out - record.first_clock_in).total_seconds() / 60
     if worked <= SHORT_DAY_MAX_WORKED_MINUTES:  # ordinary late or early leave still auto-approves and deducts as usual
         return _list(db, sha, row, 'short_presence_day', actor, 'worked %d minutes' % worked)
+    if existing is None:
+        # Explicit present entry, as the older return-register flow wrote (present + coded days = employed days).
+        issues = _write_register(db, eid, day, '', actor)
+        if issues:
+            return _list(db, sha, row, 'register_blocked', actor, ','.join(issues))
     approve_attendance_day(db, record_id=record.id, clock_in=record.first_clock_in,
                            clock_out=record.last_clock_out, actor=actor, reason=AUDIT_REASON)
     return DayOutcome(eid, day, 'P', 'auto', AUDIT_REASON)
