@@ -20,7 +20,7 @@ from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
 from app.insurance_entry_service import load_entries
 from app.leave_preview_segments import DEVICE_HISTORY_UNAVAILABLE, effective_device_role, preview_month_segments
-from app.models import (AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
+from app.models import (AbsenceDayWeight, AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
     LeaveRegisterEntry, LeaveType)
 
 
@@ -109,7 +109,10 @@ def month_preview_router(templates):
                             sick_dates=sick, opening_weekly=Decimal(0),
                             opening_holiday=Decimal(0),
                             opening_annual=Decimal(0), policy=policy,
-                            annual_segments=shown.segments, unpaid_dates=unpaid if shown.segments else None)
+                            annual_segments=shown.segments, unpaid_dates=unpaid,
+                            heavy_dates=frozenset(db.scalars(select(AbsenceDayWeight.work_date).where(
+                                AbsenceDayWeight.employee_id == employee.id, AbsenceDayWeight.work_date >= month_start,
+                                AbsenceDayWeight.work_date <= end)).all()))
                         row.update(worked=evidence.employed_days,
                             weekly_accrued=display_days(result.weekly_accrued),
                             holiday_accrued=display_days(result.holiday_credited),

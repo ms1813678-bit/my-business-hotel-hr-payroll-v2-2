@@ -15,6 +15,7 @@ from sqlalchemy import String, cast, select, text
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_day_calculations import employed_dates
 from app.models import (
+    AbsenceDayWeight,
     EmployeeInsuranceEntry,
     Department,
     Employee,
@@ -63,7 +64,7 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
     acquire_credential_write_lock(db, expected_epoch=expected_epoch)
     db.execute(text('LOCK TABLE departments, employees, employee_service_periods, '
                     'leave_register_entries, leave_holidays, leave_month_close, '
-                    'leave_balance_transactions, leave_types, employee_insurance_entries IN SHARE MODE'))
+                    'leave_balance_transactions, leave_types, employee_insurance_entries, absence_day_weights IN SHARE MODE'))
     if db.connection().get_isolation_level() != 'READ COMMITTED':
         raise RuntimeError('Fresh READ COMMITTED transaction required.')
     end = date(month_start.year, month_start.month, monthrange(month_start.year, month_start.month)[1])
@@ -119,6 +120,9 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
             LeaveRegisterEntry.certificate_attached, LeaveRegisterEntry.leave_record_id)
             .where(LeaveRegisterEntry.employee_id.in_(ids), LeaveRegisterEntry.work_date >= window_start,
                    LeaveRegisterEntry.work_date <= end).order_by(LeaveRegisterEntry.id))
+        weights = rows(select(AbsenceDayWeight.employee_id, AbsenceDayWeight.work_date)
+            .where(AbsenceDayWeight.employee_id.in_(ids), AbsenceDayWeight.work_date >= window_start,
+                   AbsenceDayWeight.work_date <= end).order_by(AbsenceDayWeight.employee_id, AbsenceDayWeight.work_date))
         ledger = rows(select(LeaveBalanceTransaction.id, LeaveBalanceTransaction.employee_id,
             LeaveBalanceTransaction.leave_type_id, LeaveBalanceTransaction.transaction_type,
             cast(LeaveBalanceTransaction.days_delta, String).label('days_delta'),
@@ -154,6 +158,8 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
     source = {'version': 1, 'department': department, 'employees': employees, 'service_periods': periods,
         'register': register, 'ledger': ledger, 'leave_types': kinds, 'holidays': holidays, 'closures': closures,
         'window_start': window_start, 'month_start': month_start, 'policy_digest': policy_digest}
+    if weights:
+        source['absence_weights'] = weights  # only when a weight exists, so older digests stay byte-identical
     if entries_key:
         source['insurance_entries'] = entries_key  # only when an HR entry exists, so older digests stay byte-identical
     canonical = json.dumps(source, sort_keys=True, ensure_ascii=False, separators=(',', ':'),

@@ -19,6 +19,7 @@ from app.department_workbook_tiers import resolve_workbook_tiers
 from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import canonical_amount, ledger_amount, storage_amount
 from app.insurance_entries import employee_as_of
+from app.absence_weight_math import extra_unpaid
 from app.leave_exact_month import calculate_exact_month, calculate_exact_month_segments
 from app.leave_opening_receipt import verified_manual_opening
 from app.leave_opening_source import read_confirmed_opening_source
@@ -70,9 +71,12 @@ def _validate(month_start,evaluated_on,selection_id):
 
 def _earning_binding(source,month):
     end=date(month.year,month.month,monthrange(month.year,month.month)[1])
-    return digest({'employees': [{k:e[k] for k in ('id','hire_date','birth_date','prior_insurance_years','insurance_years_entered_on') if k in e} for e in (employee_as_of(x,source.get('insurance_entries',{}).get(str(x['id'])),month) for x in source['employees'])],'service': [p for p in source['service_periods'] if date.fromisoformat(p['start_date'])<=end and (p['end_date'] is None or date.fromisoformat(p['end_date'])>=month)],
+    binding={'employees': [{k:e[k] for k in ('id','hire_date','birth_date','prior_insurance_years','insurance_years_entered_on') if k in e} for e in (employee_as_of(x,source.get('insurance_entries',{}).get(str(x['id'])),month) for x in source['employees'])],'service': [p for p in source['service_periods'] if date.fromisoformat(p['start_date'])<=end and (p['end_date'] is None or date.fromisoformat(p['end_date'])>=month)],
         'register': [r for r in source['register'] if month<=date.fromisoformat(r['work_date'])<=end],
-        'holidays': [h for h in source['holidays'] if month<=date.fromisoformat(h['holiday_date'])<=end]})
+        'holidays': [h for h in source['holidays'] if month<=date.fromisoformat(h['holiday_date'])<=end]}
+    weights=[w for w in source.get('absence_weights',[]) if month<=date.fromisoformat(w['work_date'])<=end]
+    if weights:binding['absence_weights']=weights  # only when present, so every earlier binding stays identical
+    return digest(binding)
 
 
 def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,age_evaluation_dates,**identity):
@@ -118,21 +122,23 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     if any(month_start<=day<=end and day not in employed and day>=baseline and r['code'] not in {None,'—'} for day,r in entries.items()):
         raise ValueError('Register outside service conflicts.')
     counts={code:sum(entries[d]['code']==code for d in employed) for code in ('U','S','A','W','H')}
+    heavy={date.fromisoformat(r['work_date']) for r in source.get('absence_weights',[]) if r['employee_id']==employee_id}
+    extra=extra_unpaid(heavy,[d for d in employed if entries[d]['code']=='U'])  # weight-2 day counts as 2 unpaid days
     holiday_dates={date.fromisoformat(r['holiday_date']) for r in source['holidays']}
     holidays={d for d in holiday_dates & employed if policy.holiday_credit_during_sick or entries[d]['code']!='S'}
     segments=tiers.segments[employee_id,month_start]
     whole_month_rule=segments==((tiers.tiers[employee_id,month_start],1,end.day),)
     if whole_month_rule:
         earned=calculate_exact_month(tier=tiers.tiers[employee_id,month_start],days_in_month=end.day,
-            employed_days=len(employed),unpaid_days=counts['U'],sick_days=counts['S'],holiday_days=len(holidays),
+            employed_days=len(employed),unpaid_days=counts['U']+extra,sick_days=counts['S'],holiday_days=len(holidays),
             annual_deduct_unpaid=policy.annual_deduct_unpaid_absence,annual_deduct_sick=policy.annual_deduct_sick)
     else:
         parts=[]
         for tier,first_day,last_day in segments:
             days=[d for d in employed if first_day<=d.day<=last_day]
-            parts.append((tier,len(days),sum(entries[d]['code']=='U' for d in days),sum(entries[d]['code']=='S' for d in days)))
+            parts.append((tier,len(days),sum(entries[d]['code']=='U' for d in days)+extra_unpaid(heavy,[d for d in days if entries[d]['code']=='U']),sum(entries[d]['code']=='S' for d in days)))
         earned=calculate_exact_month_segments(segments=parts,days_in_month=end.day,holiday_days=len(holidays),
-            weekly_employed=len(employed),weekly_unpaid=counts['U'],weekly_sick=counts['S'],
+            weekly_employed=len(employed),weekly_unpaid=counts['U']+extra,weekly_sick=counts['S'],
             annual_deduct_unpaid=policy.annual_deduct_unpaid_absence,annual_deduct_sick=policy.annual_deduct_sick)
     kinds={}
     for code,host in CATEGORIES.items():

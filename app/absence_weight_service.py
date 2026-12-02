@@ -11,7 +11,8 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.models import AbsenceDayWeight, AuditLog, EmployeeServicePeriod, LeaveRegisterEntry, PayrollRun
+from app.models import (AbsenceDayWeight, AuditLog, EmployeeServicePeriod, LeaveMonthClose, LeaveMonthEarning,
+                        LeaveRegisterEntry, PayrollRun)
 
 ROLE_OK = ("system_admin", "assistant_manager")
 LOCKED = ("approved", "closed")
@@ -28,6 +29,13 @@ def _check(db, actor, employee_id, work_date):
         LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.work_date == work_date))
     if entry is None or entry.code != "U":
         raise WeightRefused("هذا اليوم ليس يوم غياب مسجلًا من الحضور.")
+    month_start = work_date.replace(day=1)
+    if db.scalar(select(LeaveMonthEarning.id).where(
+            LeaveMonthEarning.employee_id == employee_id, LeaveMonthEarning.month_start == month_start)) is not None:
+        raise WeightRefused("تم احتساب رصيد الإجازات لهذا الشهر. لا يمكن تغيير وزن الغياب.")
+    if db.scalar(select(LeaveMonthClose.id).where(
+            LeaveMonthClose.year == work_date.year, LeaveMonthClose.month == work_date.month)) is not None:
+        raise WeightRefused("شهر الإجازات مغلق. لا يمكن تغيير وزن الغياب.")
     locked = db.scalar(select(PayrollRun.id).where(
         PayrollRun.period_start <= work_date, PayrollRun.period_end >= work_date,
         PayrollRun.status.in_(LOCKED)).limit(1))

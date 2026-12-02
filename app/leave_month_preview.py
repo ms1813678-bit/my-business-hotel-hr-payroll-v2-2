@@ -4,6 +4,7 @@ Unresolved register days prevent a balance result. Callers must supply an
 already confirmed report period, annual tier, opening balances, employment and
 holiday evidence. This module chooses no accounting year, cycle or operator.
 """
+from app.absence_weight_math import extra_unpaid
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
@@ -40,7 +41,8 @@ def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: in
                            opening_weekly: Decimal, opening_holiday: Decimal,
                            opening_annual: Decimal, policy: LeavePolicy,
                            annual_segments: tuple[tuple[int, int, int], ...] | None = None,
-                           unpaid_dates: set[date] | None = None) -> MonthBalancePreview:
+                           unpaid_dates: set[date] | None = None,
+                           heavy_dates: frozenset[date] = frozenset()) -> MonthBalancePreview:
     """Opening balances are supplied once, not guessed from another ledger.
 
     W and A accrual here are for this explicitly supplied month, not cumulative
@@ -69,10 +71,15 @@ def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: in
         raise ValueError('Employment date coverage does not reconcile.')
     if not sick_dates <= employed or len(sick_dates) != evidence.codes['S']:
         raise ValueError('Sick date coverage does not reconcile.')
-    weekly = weekly_accrued(evidence.employed_days, evidence.codes['U'], evidence.codes['S'])
+    # A weight-2 absence day counts as 2 unpaid days in accrual (heavy_dates: weighted U days of this month).
+    # Only weights on recorded U days count: a stale weight on a day that is no longer U adds nothing.
+    if heavy_dates and unpaid_dates is None:
+        raise ValueError('Unpaid date evidence is required when absence weights exist.')
+    extra = extra_unpaid(heavy_dates, (unpaid_dates or set()) & employed)
+    weekly = weekly_accrued(evidence.employed_days, evidence.codes['U'] + extra, evidence.codes['S'])
     if annual_segments is None:
         annual = annual_month_accrued(annual_tier, days_in_month, evidence.employed_days,
-            annual_deductible_count(evidence.codes['U'], evidence.codes['S'], policy))
+            annual_deductible_count(evidence.codes['U'] + extra, evidence.codes['S'], policy))
     else:
         # Same day-exact shape as the month earning: tier * (employed - deductible) / (12 * days_in_month) per run.
         if unpaid_dates is None or not unpaid_dates <= employed or len(unpaid_dates) != evidence.codes['U']:
@@ -83,7 +90,7 @@ def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: in
         for tier, first_day, last_day in annual_segments:
             run = {d for d in employed if first_day <= d.day <= last_day}
             annual += annual_month_accrued(tier, days_in_month, len(run), annual_deductible_count(
-                len(run & unpaid_dates), len(run & sick_dates), policy))
+                len(run & unpaid_dates) + extra_unpaid(heavy_dates, run & unpaid_dates), len(run & sick_dates), policy))
     holiday = holiday_credit(holidays, employed, sick_dates,
                             credit_during_sick=policy.holiday_credit_during_sick)
     return MonthBalancePreview(weekly, holiday, annual,

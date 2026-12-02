@@ -6723,3 +6723,6 @@ ZH.update({'وزن أيام الغياب': '缺勤日权重', 'يخصم يوم �
 
 EN.update({'هذا الإذن مستخدم بالفعل في هذا الشهر أو لهذا اليوم إذن آخر.': 'This permission is already used this month, or another permission exists for this day.'})
 ZH.update({'هذا الإذن مستخدم بالفعل في هذا الشهر أو لهذا اليوم إذن آخر.': '本月已使用此许可，或该日已有其他许可。'})
+
+EN.update({'تم احتساب رصيد الإجازات لهذا الشهر. لا يمكن تغيير وزن الغياب.': 'Leave balances were already earned for this month. The absence weight cannot be changed.', 'شهر الإجازات مغلق. لا يمكن تغيير وزن الغياب.': 'The leave month is closed. The absence weight cannot be changed.'})
+ZH.update({'تم احتساب رصيد الإجازات لهذا الشهر. لا يمكن تغيير وزن الغياب.': '本月假期余额已计算，无法更改缺勤权重。', 'شهر الإجازات مغلق. لا يمكن تغيير وزن الغياب.': '假期月份已关闭，无法更改缺勤权重。'})

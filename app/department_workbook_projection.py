@@ -6,6 +6,7 @@ unknown register day, or a current-active flag for these sources. Caller must
 keep source transaction alive and bind selected inputs into its source digest.
 """
 import json
+from app.absence_weight_math import extra_unpaid
 from calendar import monthrange
 from dataclasses import asdict, dataclass
 from datetime import date
@@ -81,6 +82,7 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
         periods = [(date.fromisoformat(p['start_date']), date.fromisoformat(p['end_date']) if p['end_date'] else None)
                    for p in source['service_periods'] if p['employee_id'] == i]
         entries = {date.fromisoformat(r['work_date']): r['code'] for r in source['register'] if r['employee_id'] == i}
+        heavy = {date.fromisoformat(r['work_date']) for r in source.get('absence_weights', []) if r['employee_id'] == i}
         earned = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
         used_before = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
         target_service = frozenset()
@@ -101,18 +103,20 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                 if any(max(month, basis_start) <= day <= end and day not in service and code not in (None, '—') for day, code in entries.items()):
                     raise ValueError('Day evidence outside service conflicts with source.')
                 counts = {code: sum(entries.get(d) == code for d in service) for code in ('U', 'S', 'W', 'H', 'A')}
-                earned['W'] += weekly_accrued(len(service), counts['U'], counts['S'])
+                extra = extra_unpaid(heavy, [d for d in service if entries.get(d) == 'U'])
+                earned['W'] += weekly_accrued(len(service), counts['U'] + extra, counts['S'])
                 split = (tier_segments or {}).get((i, month), ())
                 if split and tuple(split) != ((annual_tiers[i, month], 1, end.day),):
                     # Day-exact tier switch: each run keeps tier*(employed-deductible)/(12*days_in_month).
                     for seg_tier, first_day, last_day in split:
                         run = [d for d in service if first_day <= d.day <= last_day]
                         run_counts = {code: sum(entries.get(d) == code for d in run) for code in ('U', 'S')}
+                        run_counts['U'] += extra_unpaid(heavy, [d for d in run if entries.get(d) == 'U'])
                         earned['A'] += annual_month_accrued(seg_tier, end.day, len(run),
                             annual_deductible_count(run_counts['U'], run_counts['S'], policy))
                 else:
                     earned['A'] += annual_month_accrued(annual_tiers[i, month], end.day, len(service),
-                        annual_deductible_count(counts['U'], counts['S'], policy))
+                        annual_deductible_count(counts['U'] + extra, counts['S'], policy))
                 holidays = {date.fromisoformat(h['holiday_date']) for h in source['holidays']
                             if month <= date.fromisoformat(h['holiday_date']) <= end}
                 earned['H'] += holiday_credit(holidays, service, {d for d in service if entries.get(d) == 'S'},
