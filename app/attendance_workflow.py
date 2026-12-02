@@ -1087,6 +1087,8 @@ def approve_attendance_month(
     if pending_mismatch_review_exists(db, period_start=month.period_start, period_end=month.period_end):
         raise ValueError("attendance_month_has_unapproved_daily_records")
 
+    from app.department_file_requirement import require_department_files
+    require_department_files(db, month.period_start, month.period_end)
     coverage_summary = summarize_attendance_month_coverage(db, month)
     old_status = month.status
     month.status = "approved"

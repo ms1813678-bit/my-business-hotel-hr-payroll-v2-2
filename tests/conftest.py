@@ -187,3 +187,17 @@ def _restore_app_lifespan_context():
     finally:
         for application, context in saved:
             application.router.lifespan_context = context
+
+
+@pytest.fixture(autouse=True)
+def _department_files_present_unless_tested(request, monkeypatch):
+    """Month and payroll approval now need every staffed department's file (0011). Older fixtures predate that
+    rule, so they skip it; tests that mark `department_file_rule` run the real check."""
+    if request.node.get_closest_marker("department_file_rule"):
+        return
+    import app.department_file_requirement as rule
+    monkeypatch.setattr(rule, "require_department_files", lambda *a, **k: None)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "department_file_rule: run the real department-file approval block")

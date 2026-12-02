@@ -861,6 +861,8 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     )
     if attendance_month is None or attendance_month.status != "approved":
         raise ValueError("Attendance approval is required before payroll approval.")
+    from app.department_file_requirement import require_department_files
+    require_department_files(db, run.period_start, run.period_end)
     items = db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)
     ).all()
