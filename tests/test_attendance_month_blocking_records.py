@@ -59,3 +59,17 @@ def test_blocking_records_in_arabic(client):
     html = client.get("/attendance/months").text
     block = _block(html)
     assert "سجلات تمنع إغلاق الشهر" in block and "موظف حجب" in block and "ساعة تغيير التوقيت الصيفي" in block
+
+
+def test_excel_only_employee_is_not_listed_as_a_blocker(client):
+    from app.main import SessionLocal
+    from app.models import AttendanceExcelOnly, Employee
+    from sqlalchemy import select
+    _seed(client)
+    assert login(client).status_code == 303
+    assert "ATT-BLOCK-1" in client.get("/attendance/months").text
+    with SessionLocal.begin() as db:
+        eid = db.scalar(select(Employee.id).where(Employee.code == "ATT-BLOCK-1"))
+        db.add(AttendanceExcelOnly(employee_id=eid, set_by="hr"))
+    html = client.get("/attendance/months").text
+    assert "ATT-BLOCK-1" not in html and "سجلات تمنع إغلاق الشهر" not in html

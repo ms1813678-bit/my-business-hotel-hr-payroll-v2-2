@@ -1906,6 +1906,26 @@ def attendance_months_page(
                 .group_by(AttendanceDailyRecord.status)
             ).all()
             counts = {status: count for status, count in grouped}
+            # Excel-only employees never block a month (0025), so their pending rows are not counted as blockers.
+            from app.attendance_excel_only import flagged_ids
+            excel_only = flagged_ids(db)
+            if excel_only:
+                flagged_pending = db.execute(
+                    select(AttendanceDailyRecord.status, func.count())
+                    .where(
+                        AttendanceDailyRecord.work_date >= month.period_start,
+                        AttendanceDailyRecord.work_date <= month.period_end,
+                        AttendanceDailyRecord.program_import_batch_id == month.program_import_batch_id,
+                        AttendanceDailyRecord.fingerprint_import_batch_id == month.fingerprint_import_batch_id,
+                        AttendanceDailyRecord.employee_id.in_(excel_only),
+                        AttendanceDailyRecord.status.not_in(("approved", "rejected")),
+                    ).group_by(AttendanceDailyRecord.status)
+                ).all()
+            else:
+                flagged_pending = []
+            pending_counts = dict(counts)
+            for status, count in flagged_pending:
+                pending_counts[status] = pending_counts.get(status, 0) - count
             program = db.get(AttendanceImportBatch, month.program_import_batch_id) if month.program_import_batch_id else None
             fingerprint = db.get(AttendanceImportBatch, month.fingerprint_import_batch_id) if month.fingerprint_import_batch_id else None
             coverage = summarize_attendance_month_coverage(db, month)
@@ -1921,6 +1941,7 @@ def attendance_months_page(
                         AttendanceDailyRecord.program_import_batch_id == month.program_import_batch_id,
                         AttendanceDailyRecord.fingerprint_import_batch_id == month.fingerprint_import_batch_id,
                         AttendanceDailyRecord.status.not_in(("approved", "rejected")),
+                        AttendanceDailyRecord.employee_id.not_in(excel_only or {-1}),
                     )
                     .order_by(AttendanceDailyRecord.work_date, Employee.full_name, AttendanceDailyRecord.id)
                     .limit(20)
@@ -1931,13 +1952,13 @@ def attendance_months_page(
                      "dst": "dst_wall_clock_duration_uncertain" in (record.review_notes or "")}
                     for record, employee in blocking_rows
                 ]
-                blocking_total = sum(count for status, count in counts.items() if status not in ("approved", "rejected"))
+                blocking_total = sum(count for status, count in pending_counts.items() if status not in ("approved", "rejected"))
             summaries.append({
                 "id": month.id, "period_start": month.period_start,
                 "period_end": month.period_end, "status": month.status,
                 "total": sum(counts.values()),
                 "approved": counts.get("approved", 0),
-                "pending": sum(value for key, value in counts.items() if key not in ("approved", "rejected")),
+                "pending": sum(value for key, value in pending_counts.items() if key not in ("approved", "rejected")),
                 "program_issues": program.issue_count if program else None,
                 "fingerprint_issues": fingerprint.issue_count if fingerprint else None,
                 "unrepresented_employee_days": coverage["unrepresented_employee_days"],
