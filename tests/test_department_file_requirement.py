@@ -51,7 +51,7 @@ def _emp(db, dept, code, start=date(2024, 1, 1), end=None):
 _n = [0]
 
 
-def _file(db, dept_name, month=START, invalidated=False):
+def _file(db, dept_name, month=START, invalidated=False, imported=True):
     _n[0] += 1
     manifest = {"version": 1, "manifest": {"department": dept_name, "month_start": month.isoformat()}}
     export = DepartmentWorkbookExport(
@@ -60,9 +60,15 @@ def _file(db, dept_name, month=START, invalidated=False):
         invalidated_at=datetime.now(timezone.utc) if invalidated else None)
     db.add(export)
     db.flush()
-    db.add(DepartmentWorkbookPreparation(export_id=export.id, return_sha256=f"{_n[0]:064d}", actor_id=1,
-                                         evidence_json="{}", created_at=datetime.now(timezone.utc)))
+    prep = DepartmentWorkbookPreparation(export_id=export.id, return_sha256=f"{_n[0]:064d}", actor_id=1,
+                                         evidence_json="{}", created_at=datetime.now(timezone.utc))
+    db.add(prep)
     db.flush()
+    if imported:
+        from app.models import AuditLog
+        db.add(AuditLog(actor="a", action="department_file_imported", entity_type="department_workbook_preparation",
+                        entity_id=str(prep.id), reason="x"))
+        db.flush()
 
 
 def test_missing_departments_are_named_and_block(db):
@@ -152,3 +158,9 @@ def test_approve_payroll_run_calls_the_block(db):
     _file(db, "Kitchen")
     with pytest.raises(ValueError, match="without employee items"):
         approve_payroll_run(db, run, "a", today=date(2026, 12, 1))
+
+
+def test_receipt_without_import_does_not_count(db):
+    kitchen = _dept(db, "Kitchen"); _emp(db, kitchen, "K1")
+    _file(db, "Kitchen", imported=False)
+    assert missing_department_files(db, START, END) == ["Kitchen"]

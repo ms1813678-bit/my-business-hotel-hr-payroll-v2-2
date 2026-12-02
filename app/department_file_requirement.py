@@ -4,7 +4,7 @@ Mo, 2 Dec 2026 18:13 (relayed): attendance month approval and payroll approval a
 override, until every department with active employees in that month has its department file
 imported. A department with no employees that month is skipped. The message names the missing ones.
 
-"Has a file covering the month": a clean returned-file receipt (DepartmentWorkbookPreparation) whose
+"Has a file covering the month": an IMPORTED clean returned-file receipt (DepartmentWorkbookPreparation) whose
 stored export manifest names the department (Department.name) and whose month_start is the first day
 of the period, and whose export was not invalidated.
 "Active in the month": an employee service period overlapping the period (new hires and leavers count
@@ -12,10 +12,10 @@ for the days they served). The employee's current department is used (judgment c
 """
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import String, cast, select
 
 from app.models import (
-    Department, DepartmentWorkbookExport, DepartmentWorkbookPreparation, Employee, EmployeeServicePeriod,
+    AuditLog, Department, DepartmentWorkbookExport, DepartmentWorkbookPreparation, Employee, EmployeeServicePeriod,
 )
 
 
@@ -44,6 +44,9 @@ def departments_with_file(db, period_start: date) -> set[str]:
     rows = db.execute(
         select(DepartmentWorkbookExport.manifest_json)
         .join(DepartmentWorkbookPreparation, DepartmentWorkbookPreparation.export_id == DepartmentWorkbookExport.id)
+        .join(AuditLog, (AuditLog.entity_type == 'department_workbook_preparation')
+              & (AuditLog.action == 'department_file_imported')
+              & (AuditLog.entity_id == cast(DepartmentWorkbookPreparation.id, String)))
         .where(DepartmentWorkbookExport.invalidated_at.is_(None))
     ).all()
     for (text,) in rows:

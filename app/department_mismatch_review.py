@@ -16,7 +16,11 @@ from app.leave_transition_draft import canonical
 from app.models import AttendanceDailyRecord, AuditLog
 
 MISMATCH_NOTE_SOURCE = 'department_comparison_mismatch'
-MISMATCH_KINDS = ('unknown_department_day', 'presence_without_punch', 'leave_with_punch')
+MISMATCH_KINDS = ('unknown_department_day', 'presence_without_punch', 'leave_with_punch',
+    # 0012 auto-handling reasons: each lists the day for HR, nothing is decided for them.
+    'leave_with_fingerprint_absence', 'presence_not_clean', 'short_presence_day', 'balance_not_enough',
+    'holiday_not_listed', 'register_differs', 'outside_service',
+    'register_blocked')
 
 
 def mismatch_notes(*, comparison_id, kind, code, sheet, cell, punches):

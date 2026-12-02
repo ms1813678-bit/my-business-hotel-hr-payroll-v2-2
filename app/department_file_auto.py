@@ -1,0 +1,263 @@
+"""Department file auto-handling (0012).
+
+Decisions (Mo, relayed 2 Dec 2026): every code is handled by its classification; P is approved from the file
+when it matches a clean fingerprint day; a leave code against a same-day punch, and A or S against a fingerprint absence, goes to HR (U with a
+fingerprint absence registers: the absence is what U means); not enough balance means no auto-approve (HR confirm with the negative-balance warning); a P day with 5 hours or less worked,
+H not in the holidays table (Mo: any W from the Excel is accepted, no weekly-rest check), U against a same-day punch, and a register that
+differs from the file go to HR; a re-import never edits what exists; a closed or approved month is refused and
+listed; the audit reason reads "معتمد من ملف القسم".
+
+Mechanism (agreed with the parent): A, S, U, H and W become LEAVE REGISTER entries (source "department file").
+No leave record is created, and no ledger post happens here. The month earning job is the single owner of the
+annual debit: it spends registered A days once at month release and refuses any employee with a leave record
+of the annual, weekly-rest or holiday types. P approves the attendance day with the first and last fingerprint
+punches. Permissions stay with the caller: this module takes an actor name and never widens who may act.
+"""
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from decimal import Decimal
+from fractions import Fraction
+import json
+
+from sqlalchemy import select
+
+from app.attendance_workflow import approve_attendance_day
+from app.department_mismatch_review import create_mismatch_review_record, MISMATCH_NOTE_SOURCE
+from app.department_workbook_store import decode_receipt_evidence
+from app.leave_ledger_read import ledger_balance
+from app.leave_register_review import RegisterEdit, prepare_register_edit
+from app.models import (
+    AttendanceDailyRecord, AttendanceMonth, AuditLog, Employee, EmployeeServicePeriod, LeaveHoliday,
+    LeaveMonthClose, LeaveMonthEarning, LeaveRegisterEntry, LeaveType, PayrollRun,
+)
+
+REGISTER_SOURCE = 'department file'
+AUDIT_REASON = 'معتمد من ملف القسم'
+IMPORT_AUDIT_ACTION = 'department_file_imported'
+AUTO_AUDIT_ACTION = 'department_file_auto_handled'
+SHORT_DAY_MAX_WORKED_MINUTES = 300  # Mo 18:39: a P day with 5 hours or less worked goes to HR; above 5 hours auto-approves
+LEAVE_CODES = ('A', 'S', 'U', 'H', 'W')
+
+
+@dataclass
+class DayOutcome:
+    employee_id: int
+    work_date: date
+    code: str | None
+    result: str  # auto | unchanged | review | refused
+    reason: str = ''
+
+
+@dataclass
+class AutoResult:
+    preparation_id: int
+    outcomes: list = field(default_factory=list)
+
+    def count(self, result):
+        return sum(1 for o in self.outcomes if o.result == result)
+
+
+def annual_balance_basis(db, employee_id):
+    """One definition for the check and for the HR warning line.
+
+    available = annual ledger balance, minus A days already in the register whose month has no earning receipt
+    (they will be spent at month release; this includes A days placed earlier in the same import).
+    """
+    annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
+    ledger = Fraction(ledger_balance(db, employee_id, annual.id)) if annual else Fraction(0)
+    posted_months = {r for r in db.scalars(select(LeaveMonthEarning.month_start).where(
+        LeaveMonthEarning.employee_id == employee_id)).all()}
+    pending = sum(1 for d in db.scalars(select(LeaveRegisterEntry.work_date).where(
+        LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.code == 'A')).all()
+        if d.replace(day=1) not in posted_months)
+    return dict(ledger=ledger, pending=pending, after=ledger - pending - 1)
+
+
+def balance_line(basis):
+    """The wording on the HR screen (pending Mo's wording check)."""
+    return ('Annual balance %s day(s); registered and not yet posted %s; with this day %s'
+            % (_fmt(basis['ledger']), basis['pending'], _fmt(basis['after'])))
+
+
+def _fmt(value):
+    value = Fraction(value)
+    return str(value.numerator) if value.denominator == 1 else format(Decimal(value.numerator) / Decimal(value.denominator), 'f')
+
+
+def _month_bounds(day):
+    first = day.replace(day=1)
+    nxt = (first + timedelta(days=32)).replace(day=1)
+    return first, nxt - timedelta(days=1)
+
+
+def _locked(db, day):
+    first, last = _month_bounds(day)
+    if db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year == day.year, LeaveMonthClose.month == day.month)):
+        return 'leave_month_closed'
+    if db.scalar(select(PayrollRun.id).where(PayrollRun.period_start <= last, PayrollRun.period_end >= first,
+                                             PayrollRun.status.in_(('approved', 'closed')))):
+        return 'payroll_approved'
+    if db.scalar(select(AttendanceMonth.id).where(AttendanceMonth.period_start <= last,
+                                                  AttendanceMonth.period_end >= first,
+                                                  AttendanceMonth.status == 'approved')):
+        return 'attendance_month_approved'
+    return ''
+
+
+def _in_service(db, employee, day):
+    if employee is None or employee.status != 'active':
+        return False
+    return db.scalar(select(EmployeeServicePeriod.id).where(
+        EmployeeServicePeriod.employee_id == employee.id, EmployeeServicePeriod.start_date <= day,
+        (EmployeeServicePeriod.end_date.is_(None)) | (EmployeeServicePeriod.end_date >= day))) is not None
+
+
+def _punches(record):
+    return [t for t in (record.first_clock_in, record.last_clock_out, record.program_clock_in,
+                        record.program_clock_out, record.manual_clock_in, record.manual_clock_out) if t]
+
+
+def _list(db, prep_sha, row, kind, actor, detail=''):
+    day = date.fromisoformat(row['date'])
+    record, created = create_mismatch_review_record(
+        db, employee_id=row['employee_id'], work_date=day, comparison_id=prep_sha, kind=kind, code=row['code'],
+        sheet=row['sheet'], cell=row['cell'], punches=[], actor=actor, reason=kind + (': ' + detail if detail else ''))
+    if created and detail:
+        notes = json.loads(record.review_notes)
+        notes['detail'] = detail[:400]
+        record.review_notes = json.dumps(notes, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    return DayOutcome(row['employee_id'], day, row['code'], 'review', kind)
+
+
+def _write_register(db, employee_id, day, code, actor, note=None):
+    first, last = _month_bounds(day)
+    review = prepare_register_edit(db, RegisterEdit(employee_id, day, code, None, note, REGISTER_SOURCE, first, last))
+    if review.issues:
+        return review.issues
+    entry = LeaveRegisterEntry(employee_id=employee_id, work_date=day, code=code, certificate_attached=None,
+                               notes=note, source=REGISTER_SOURCE, recorded_by=actor)
+    db.add(entry)
+    db.flush()
+    db.add(AuditLog(actor=actor, action=AUTO_AUDIT_ACTION, entity_type='leave_register_entry',
+                    entity_id=str(entry.id), new_value='%s|%s|%s' % (employee_id, day.isoformat(), code),
+                    reason=AUDIT_REASON))
+    db.flush()
+    return ()
+
+
+def auto_handle_returned_file(db, *, preparation, actor):
+    """Apply one clean returned department file. Idempotent: same file again changes nothing."""
+    rows = decode_receipt_evidence(preparation.evidence_json)
+    sha = preparation.return_sha256
+    result = AutoResult(preparation.id)
+    employees = {e.id: e for e in db.scalars(select(Employee).where(Employee.id.in_({r['employee_id'] for r in rows})))}
+    holidays = set(db.scalars(select(LeaveHoliday.holiday_date)).all())
+    for row in rows:
+        day = date.fromisoformat(row['date'])
+        eid, code = row['employee_id'], row['code']
+        employee = employees.get(eid)
+        if code is None:
+            result.outcomes.append(_list(db, sha, dict(row, code=None), 'unknown_department_day', actor))
+            continue
+        lock = _locked(db, day)
+        if lock:
+            result.outcomes.append(DayOutcome(eid, day, code, 'refused', lock))
+            continue
+        if not _in_service(db, employee, day):
+            result.outcomes.append(_list(db, sha, row, 'outside_service', actor))
+            continue
+        record = db.scalar(select(AttendanceDailyRecord).where(
+            AttendanceDailyRecord.employee_id == eid, AttendanceDailyRecord.work_date == day))
+        existing = db.scalar(select(LeaveRegisterEntry).where(
+            LeaveRegisterEntry.employee_id == eid, LeaveRegisterEntry.work_date == day))
+        if code == 'P':
+            result.outcomes.append(_handle_p(db, sha, row, day, record, existing, actor))
+            continue
+        if existing is not None:
+            if existing.code == code:
+                result.outcomes.append(DayOutcome(eid, day, code, 'unchanged', 'already registered'))
+            else:
+                result.outcomes.append(_list(db, sha, row, 'register_differs', actor,
+                                             'register %s, file %s' % (existing.code, code)))
+            continue
+        if record is not None and _punches(record):
+            result.outcomes.append(_list(db, sha, row, 'leave_with_punch', actor))
+            continue
+        if (code in ('A', 'S') and record is not None and record.fingerprint_import_batch_id is not None
+                and record.status != 'rejected'):
+            result.outcomes.append(_list(db, sha, row, 'leave_with_fingerprint_absence', actor))
+            continue
+        if code == 'H' and day not in holidays:
+            result.outcomes.append(_list(db, sha, row, 'holiday_not_listed', actor))
+            continue
+        if code == 'A':
+            basis = annual_balance_basis(db, eid)
+            if basis['after'] < 0:
+                result.outcomes.append(_list(db, sha, row, 'balance_not_enough', actor, balance_line(basis)))
+                continue
+        issues = _write_register(db, eid, day, code, actor)
+        if issues:
+            result.outcomes.append(_list(db, sha, row, 'register_blocked', actor, ','.join(issues)))
+            continue
+        result.outcomes.append(DayOutcome(eid, day, code, 'auto', AUDIT_REASON))
+    db.add(AuditLog(actor=actor, action=IMPORT_AUDIT_ACTION, entity_type='department_workbook_preparation',
+                    entity_id=str(preparation.id),
+                    new_value=json.dumps({'auto': result.count('auto'), 'review': result.count('review'),
+                                          'unchanged': result.count('unchanged'), 'refused': result.count('refused')}),
+                    reason=AUDIT_REASON))
+    db.flush()
+    return result
+
+
+def _handle_p(db, sha, row, day, record, existing, actor):
+    eid = row['employee_id']
+    if existing is not None and existing.code:
+        return _list(db, sha, row, 'register_differs', actor, 'register %s, file P' % existing.code)
+    if record is None or record.first_clock_in is None or record.last_clock_out is None:
+        return _list(db, sha, row, 'presence_without_punch', actor)
+    if record.status == 'approved':
+        return DayOutcome(eid, day, 'P', 'unchanged', 'already approved')
+    clean = (record.status in ('needs_review', 'ready_for_review') and record.last_clock_out > record.first_clock_in
+             and record.scheduled_start_at is not None and record.scheduled_end_at is not None
+             and not (record.review_notes or '').strip())
+    if not clean:
+        return _list(db, sha, row, 'presence_not_clean', actor)
+    worked = (record.last_clock_out - record.first_clock_in).total_seconds() / 60
+    if worked <= SHORT_DAY_MAX_WORKED_MINUTES:  # ordinary late or early leave still auto-approves and deducts as usual
+        return _list(db, sha, row, 'short_presence_day', actor, 'worked %d minutes' % worked)
+    approve_attendance_day(db, record_id=record.id, clock_in=record.first_clock_in,
+                           clock_out=record.last_clock_out, actor=actor, reason=AUDIT_REASON)
+    return DayOutcome(eid, day, 'P', 'auto', AUDIT_REASON)
+
+
+def resolve_review_day(db, *, record_id, code, actor, reason):
+    """HR decision on a listed day: write the register entry (never a leave record) and close the row.
+
+    For a not-enough-balance A day, HR confirming A lands here: the register gets A (month earning spends it
+    once; a negative balance is then HR's visible decision). The listed row is marked rejected, which the month
+    approval treats as resolved, so an unregistered day never blocks the month forever and never becomes U.
+    """
+    if code not in LEAVE_CODES:
+        raise ValueError('A register code is required.')
+    if not reason or not reason.strip():
+        raise ValueError('A reason is required.')
+    record = db.get(AttendanceDailyRecord, record_id)
+    if record is None or record.status not in ('needs_review', 'ready_for_review'):
+        raise ValueError('The listed day is not open.')
+    try:
+        source = json.loads(record.review_notes or '')['source']
+    except (ValueError, KeyError, TypeError):
+        source = None
+    if source != MISMATCH_NOTE_SOURCE:
+        raise ValueError('Only a listed department file day can be resolved here.')
+    if _locked(db, record.work_date):
+        raise ValueError('The month is closed or approved.')
+    issues = _write_register(db, record.employee_id, record.work_date, code, actor, note=reason.strip()[:400])
+    if issues:
+        raise ValueError('Register blocked: ' + ','.join(issues))
+    record.status = 'rejected'
+    record.review_notes = (record.review_notes or '') + '; HR decision: register %s, %s' % (code, reason.strip())
+    db.add(AuditLog(actor=actor, action='department_file_review_resolved', entity_type='attendance_daily_record',
+                    entity_id=str(record.id), new_value=code, reason=reason.strip()))
+    db.flush()
+    return record
