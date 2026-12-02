@@ -30,6 +30,14 @@ def normalize(value) -> str:
     return re.sub(r"\s+", " ", text)
 
 
+def _code_key(value) -> str:
+    """Employee code as the alias key. "7" is canonical; 7.0 (a number from .xls) or "7.0" is converted to "7"."""
+    if isinstance(value, float) and not isinstance(value, bool) and math.isfinite(value) and value == int(value):
+        return str(int(value))
+    text = normalize(value)
+    return re.sub(r"^(\d+)\.0+$", r"\1", text)
+
+
 def _date_value(value, datemode=0):
     if isinstance(value, datetime):
         return value.date()
@@ -591,7 +599,7 @@ def parse_attendance_workbook(file_bytes: bytes, filename: str, source_type: str
                 issues.append({
                     "sheet": sheet_name, "row": row_index + 1,
                     "reason": "invalid_row_column_count",
-                    "employee_id": aliases.get(normalize(row[columns['code']]
+                    "employee_id": aliases.get(_code_key(row[columns['code']]
                         if 'code' in columns and columns['code'] < len(row) and row[columns['code']] not in (None, '')
                         else row[columns['name']] if not preserve_duplicate_punches and 'name' in columns and columns['name'] < len(row) else None)),
                     "work_date": (_evidence_date_value if preserve_duplicate_punches else _date_value)(row[columns['date']], datemode) if columns['date'] < len(row) else None,
@@ -603,7 +611,7 @@ def parse_attendance_workbook(file_bytes: bytes, filename: str, source_type: str
                 index = columns.get(key)
                 return row[index] if index is not None and index < len(row) else None
 
-            employee_key = normalize(cell("code")) if cell("code") not in (None, "") else ("" if preserve_duplicate_punches else normalize(cell("name")))
+            employee_key = _code_key(cell("code")) if cell("code") not in (None, "") else ("" if preserve_duplicate_punches else normalize(cell("name")))
             employee_id = aliases.get(employee_key)
             raw_date = cell("date")
             work_date = (_evidence_date_value if preserve_duplicate_punches else _date_value)(raw_date, datemode)

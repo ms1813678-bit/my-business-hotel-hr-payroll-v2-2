@@ -215,17 +215,15 @@ def test_xls_code_change_mid_month_matches_csv_behavior():
     _check_mid_month(parse_attendance_workbook(_xls(CHANGE_ROWS), 'x.xls', 'fingerprint', ALIASES))
 
 
-def test_xls_flat_table_numeric_code_arrives_as_float_text_and_misses_integer_alias():
-    """CURRENT (.xls flat table layout): xlrd returns numeric ids as floats and
-    normalize() makes '7.0', so numeric code 7 does NOT match alias '7' (all rows
-    unknown_employee, value '7.0'); an alias spelled '7.0' does match. The float->int
-    fix exists only in the day-matrix layout. A finding, not an assertion of intent.
-    OWNER_QUESTION_A5: must numeric ids in legacy .xls match integer aliases in the
-    flat layout like they do in the matrix layout? Which alias spelling is canonical?"""
+def test_xls_flat_table_numeric_code_matches_the_canonical_integer_alias():
+    """Mo, 2 Dec 2026 19:05: "7" is the canonical alias. A numeric 7 (xlrd gives 7.0) or the text "7.0" is converted to "7"."""
     rows = [FP_HEAD, [7, 'x', '2026-11-01', '08:00'], [70, 'x', '2026-11-20', '08:00']]
-    miss = parse_attendance_workbook(_xls(rows), 'x.xls', 'fingerprint', {'7': 1, '70': 1})
-    assert [e['employee_id'] for e in miss['events']] == [None, None]
-    assert [(i['reason'], i['value']) for i in miss['issues']] == [
-        ('unknown_employee', '7.0'), ('unknown_employee', '70.0')]
-    hit = parse_attendance_workbook(_xls(rows), 'x.xls', 'fingerprint', {'7.0': 1, '70.0': 1})
-    assert [e['employee_id'] for e in hit['events']] == [1, 1]
+    res = parse_attendance_workbook(_xls(rows), 'x.xls', 'fingerprint', {'7': 1, '70': 2})
+    assert [e['employee_id'] for e in res['events']] == [1, 2]
+    assert res['issues'] == []
+    text = [FP_HEAD, ['7.0', 'x', '2026-11-01', '08:00'], ['7.5', 'x', '2026-11-02', '08:00']]
+    res = parse_attendance_workbook(_xls(text), 'x.xls', 'fingerprint', {'7': 1})
+    assert [e['employee_id'] for e in res['events']] == [1, None]
+    assert [(i['reason'], i['value']) for i in res['issues']] == [('unknown_employee', '7.5')]
+    miss = parse_attendance_workbook(_xls(rows), 'x.xls', 'fingerprint', {'8': 1})
+    assert [(i['reason'], i['value']) for i in miss['issues']] == [('unknown_employee', '7'), ('unknown_employee', '70')]
