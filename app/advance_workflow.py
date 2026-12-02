@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.advance_policy import current_policy, lock_policy, request_rates
 from app.open_month import next_month, place_month, today_cairo
-from app.models import utcnow, AdvanceInstallment, AdvanceRequest, AuditLog, Employee, PayrollRun
+from app.models import utcnow, AdvanceInstallment, AdvanceRequest, AuditLog, Employee
 
 
 RESERVING_STATUSES = ("pending", "approved", "paid")
