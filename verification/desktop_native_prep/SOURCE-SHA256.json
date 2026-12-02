@@ -39,7 +39,7 @@
   "scripts/windows/renew-desktop-certificate.ps1": "9fb7190c6428340074e25f975932a0a9b3a70409fb2369d23899b3d38412827f",
   "scripts/windows/service_host.py": "c95486dc3e84c04c7a439ad681a1c727467cf22ed8ea19c843babf05519857f8",
   "scripts/windows/start-desktop.ps1": "0e9ec1a26e9c73adb3d6bd6656aa2d4899d59c0ed04b3bdb3b61a2107dc429df",
-  "stage-source-manifest.json": "ada88a33dffaf0e514253cec63e342495f40a44235bbd75a29d50725c28d1c81",
+  "stage-source-manifest.json": "7e5e0ac00757cfd81f11dfad467988e91f0a12f6abaa63efa28ab3c0e7a35f0e",
   "stage_fixture_smoke.py": "5e516d2a7debde18d83d97f4fb2c415bdc8a768134b6677ccfb42fc62edd578d",
   "stager_candidate/HOnY-Desktop-Staged.iss": "31c417680d834992f44e8358cfab0232f92cd1a32c3f6120d6147f1f1625bb36",
   "stager_candidate/staging/build_wheel_projection.py": "da1579ba418513dccff978d5ba8b6be86571b0272a10611cebf3699ff7a472f0",

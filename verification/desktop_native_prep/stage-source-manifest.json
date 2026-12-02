@@ -905,10 +905,6 @@
       "sha256": "a1852fad817bab01af5b120c01130784eb65123b5894b6bfe55d7fa1ad1c9eca"
     },
     {
-      "path": "app/templates/leave_day_review.html",
-      "sha256": "b603cc8ac38a3fdefc7d63178276896fcab18fbbfd9d58524bc51967f1b7866d"
-    },
-    {
       "path": "app/templates/leave_departments.html",
       "sha256": "e1c1b01110c3267377539629f17511ba3315ed6527b999b79bee7d3e82ecbffd"
     },
