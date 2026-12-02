@@ -184,10 +184,19 @@ def _attendance_lateness(
     records: list[AttendanceDailyRecord],
     salary_basis: Decimal,
     daily_hours: Decimal,
+    permissions: dict | None = None,
 ) -> tuple[int, int, Decimal]:
+    """Month lateness from approved daily records, under the monthly rules in app/lateness_rules.py.
+
+    permissions maps (work_date, kind) to "P15" or "P120" for HR-assigned permissions; none exist yet.
+    Minutes are whole minutes (seconds dropped). Money is summed exactly and rounded once.
+    """
+    from app.lateness_rules import EARLY, LATE, LatenessEvent, evaluate_month
+
+    permissions = permissions or {}
     late_total = 0
     early_total = 0
-    deduction = Decimal("0.00")
+    events = []
     for record in records:
         if record.status != "approved":
             continue
@@ -203,16 +212,13 @@ def _attendance_lateness(
             early = max(0, int((scheduled_end - actual_end).total_seconds() // 60))
         late_total += late
         early_total += early
-        # Grace is applied separately for every approved workday.
-        deduction += lateness_deduction(
-            salary_basis,
-            daily_hours,
-            late_minutes=late,
-            early_minutes=early,
-            late_grace_minutes=10,
-            early_grace_minutes=5,
-        )
-    return late_total, early_total, money(deduction)
+        day = record.work_date
+        if late:
+            events.append(LatenessEvent(day, LATE, late, permissions.get((day, LATE))))
+        if early:
+            events.append(LatenessEvent(day, EARLY, early, permissions.get((day, EARLY))))
+    result = evaluate_month(events, salary_basis, daily_hours)
+    return late_total, early_total, result.deduction
 
 
 class AbsenceLeaveConflictError(ValueError):

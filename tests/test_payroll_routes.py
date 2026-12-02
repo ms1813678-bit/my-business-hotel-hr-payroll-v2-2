@@ -256,7 +256,7 @@ def test_payroll_uses_compensation_effective_at_month_start(payroll_client):
         assert item.salary_basis == Decimal("9000.00")
         assert item.daily_hours == Decimal("8.00")
         assert item.base_salary == Decimal("9000.00")
-        assert item.lateness_deduction == Decimal("18.75")
+        assert item.lateness_deduction == Decimal("28.13")
 
 
 def test_payroll_blocks_mid_month_hours_change_until_policy_is_defined(payroll_client):
@@ -356,9 +356,9 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
         assert item.base_salary == Decimal("9000.00")
         assert item.late_minutes == 30
         assert item.early_minutes == 15
-        # 30 late/early minutes remain chargeable after 10/5 minute grace:
-        # 30 minutes × (9000 / (8 × 30) / 60) = 18.75.
-        assert item.lateness_deduction == Decimal("18.75")
+        # 30 late + 15 early minutes, deducted in full (2 Dec 2026 rules):
+        # 45 minutes × (9000 / (8 × 30) / 60) = 28.125 -> 28.13.
+        assert item.lateness_deduction == Decimal("28.13")
         assert item.advance_deduction == Decimal("500.00")
         assert item.staff_reward_amount == Decimal("100.00")
         assert item.staff_sanction_amount == Decimal("50.00")

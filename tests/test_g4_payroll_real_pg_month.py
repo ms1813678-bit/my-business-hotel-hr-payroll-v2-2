@@ -2,10 +2,10 @@
 Reuses the per-test migrated-DB fixture of test_g4_payroll_real_pg_flow (local-only
 guard included). Characterization only; no policy claim.
 Oct 2026 (31 days). E1: basic 6000, approved attendance day 09:00-17:00 actual
-09:40-16:45 => late 40, early 15; chargeable (40-10)+(15-5)=40 min; 6000/(8*30)=25/h
-=> 16.67. E1 net = 6000 + 300 reward - 1000 advance - 200 sanction - 16.67 = 5083.33.
+09:40-16:45 => late 40, early 15; late 40 is deducted in full, early 15 is deducted in full (2 Dec 2026 rules); 55 min; 6000/(8*30)=25/h
+=> 55/60*25 = 22.92. E1 net = 6000 + 300 reward - 1000 advance - 200 sanction - 22.92 = 5077.08.
 E2: basic 3000 hired 2026-10-15 => 17/31 days => 1645.16; edited: absence 1d =
-3000/31 = 96.77, insurance 100, tax 50 => 1398.39. Month total 6481.72."""
+3000/31 = 96.77, insurance 100, tax 50 => 1398.39. Month total 6475.47."""
 from datetime import date, datetime
 from decimal import Decimal as D
 
@@ -47,8 +47,8 @@ def test_pg_two_employee_month_hand_oracle_and_edit_flow(pgapp):
     with c.factory() as db:
         items = {i.employee_id: i for i in db.scalars(select(PayrollItem))}
         a, b = items[e1], items[e2]
-        assert (a.late_minutes, a.early_minutes, a.lateness_deduction) == (40, 15, D("16.67"))
-        assert a.net_pay == D("5083.33")
+        assert (a.late_minutes, a.early_minutes, a.lateness_deduction) == (40, 15, D("22.92"))
+        assert a.net_pay == D("5077.08")
         assert (b.base_salary, b.advance_deduction, b.staff_reward_amount) == (D("1645.16"), D("0.00"), D("0.00"))
         assert b.net_pay == D("1645.16")
         b_id = b.id
@@ -64,8 +64,8 @@ def test_pg_two_employee_month_hand_oracle_and_edit_flow(pgapp):
         items = {i.employee_id: i for i in db.scalars(select(PayrollItem))}
         assert items[e2].absence_deduction == D("96.77")
         assert items[e2].net_pay == D("1398.39")
-        assert items[e1].net_pay == D("5083.33")
-        assert sum((i.net_pay for i in items.values()), D("0")) == D("6481.72")
+        assert items[e1].net_pay == D("5077.08")
+        assert sum((i.net_pay for i in items.values()), D("0")) == D("6475.47")
 
 
 def test_pg_mid_month_salary_change_blocks_run_creation(pgapp):
