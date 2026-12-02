@@ -120,7 +120,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         (Field(Label("المبلغ المطلوب (ج.م)", "申请金额(埃镑)", "Amount requested (EGP)"), v(data and _money(data.amount))),
          Field(Label("المبلغ بالحروف", "大写金额", "Amount in words"), words())),
         (Field(Label("الراتب الأساسي", "基本工资", "Basic salary"), v(data and _money(data.basic_salary))),
-         Field(Label("رصيد سلف قائمة", "未还借款余额", "Outstanding advance balance"), v(data and _money(data.outstanding)))),
+         Field(Label("رصيد سلف قائمة", "未还预支余额", "Outstanding advance balance"), v(data and _money(data.outstanding)))),
     ))
     reason = BoxSection(Label("سبب السلفة", "预支原因", "Reason for Advance"), v(data and data.reason), 26)
     one_time = filled and data.advance_type == "regular"
