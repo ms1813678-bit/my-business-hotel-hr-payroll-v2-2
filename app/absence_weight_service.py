@@ -23,7 +23,7 @@ class WeightRefused(ValueError):
 
 def _check(db, actor, employee_id, work_date):
     if actor.role not in ROLE_OK:
-        raise WeightRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+        raise WeightRefused("هذا الإجراء لمدير الموارد البشرية ومساعد المدير فقط.")
     entry = db.scalar(select(LeaveRegisterEntry).where(
         LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.work_date == work_date))
     if entry is None or entry.code != "U":

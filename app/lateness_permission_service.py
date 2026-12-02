@@ -53,7 +53,7 @@ def _event_minutes(db: Session, employee_id: int, day: date, kind: str) -> int:
 
 def assign(db: Session, *, actor, employee_id: int, work_date: date, kind: str, code: str, reason: str | None):
     if actor.role not in ROLE_OK:
-        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومساعد المدير فقط.")
     if kind not in (LATE, EARLY) or code not in (P15, P120):
         raise PermissionRefused("نوع الإذن غير صحيح.")
     if code == P15 and kind != LATE:  # Mo, 2 Dec 2026 19:12: P15 is for a late arrival only
@@ -89,7 +89,7 @@ def assign(db: Session, *, actor, employee_id: int, work_date: date, kind: str, 
 
 def remove(db: Session, *, actor, permission_id: int):
     if actor.role not in ROLE_OK:
-        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومساعد المدير فقط.")
     row = db.get(LatenessPermission, permission_id)
     if row is None:
         raise PermissionRefused("الإذن غير موجود.")
@@ -122,7 +122,7 @@ def _month_locked(db: Session, first: date) -> bool:
 
 def _check_waiver(db, actor, employee_id, reason):
     if actor.role not in ROLE_OK:
-        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومساعد المدير فقط.")
     if db.get(Employee, employee_id) is None:
         raise PermissionRefused("الموظف غير موجود.")
     reason = (reason or "").strip()
@@ -177,7 +177,7 @@ def _commit(db, row):
 
 def remove_waiver(db: Session, *, actor, waiver_id: int, reason: str | None = None):
     if actor.role not in ROLE_OK:
-        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومساعد المدير فقط.")
     row = db.get(LatenessWaiver, waiver_id)
     if row is None:
         raise PermissionRefused("إلغاء الخصم غير موجود.")
