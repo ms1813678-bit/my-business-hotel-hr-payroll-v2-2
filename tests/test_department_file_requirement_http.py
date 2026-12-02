@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import (
-    AttendanceDailyRecord, AttendanceImportBatch, AttendanceMonth, DepartmentWorkbookExport,
+    AttendanceDailyRecord, AttendanceImportBatch, AuditLog, AttendanceMonth, DepartmentWorkbookExport,
     DepartmentWorkbookPreparation, PayrollRun,
 )
 from tests.test_payroll_routes import (  # noqa: F401  (fixture re-export)
@@ -22,8 +22,12 @@ def _file(client, month):
         db.add(DepartmentWorkbookExport(id="http-x1", actor_id=1, manifest_json=json.dumps(manifest),
             manifest_sha256="0" * 64, source_digest="0" * 64, created_at=datetime.now(timezone.utc)))
         db.flush()
-        db.add(DepartmentWorkbookPreparation(export_id="http-x1", return_sha256="1" * 64, actor_id=1,
-            evidence_json="{}", created_at=datetime.now(timezone.utc)))
+        prep = DepartmentWorkbookPreparation(export_id="http-x1", return_sha256="1" * 64, actor_id=1,
+            evidence_json="{}", created_at=datetime.now(timezone.utc))
+        db.add(prep)
+        db.flush()
+        db.add(AuditLog(actor="a", action="department_file_imported", entity_type="department_workbook_preparation",
+                        entity_id=str(prep.id), reason="x"))
 
 
 def test_payroll_approval_route_blocks_and_names_department(payroll_client):

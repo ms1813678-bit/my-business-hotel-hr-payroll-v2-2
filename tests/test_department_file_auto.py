@@ -1,0 +1,306 @@
+"""0012: auto-handling of a returned department file, by code, on the register mechanism."""
+import json
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.department_file_auto import (
+    AUDIT_REASON, annual_balance_basis, auto_handle_returned_file, resolve_review_day,
+)
+from app.leave_workflow import add_balance_entry
+from app.models import (
+    AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceMonth, AuditLog, Base, Department,
+    DepartmentWorkbookExport, DepartmentWorkbookPreparation, Employee, EmployeeServicePeriod, LeaveBalanceTransaction,
+    LeaveHoliday, LeaveRecord, LeaveRegisterEntry, LeaveType,
+)
+
+D = date(2026, 11, 10)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    with sessionmaker(bind=engine)() as s:
+        s.add(AdminAccount(username="a", password_hash="x", active=True))
+        dept = Department(name="Kitchen", active=True)
+        s.add(dept)
+        s.add(LeaveType(code="annual", name_ar="س", name_en="Annual", tracks_balance=True))
+        s.add(LeaveType(code="sick", name_ar="م", name_en="Sick", tracks_balance=False))
+        s.flush()
+        emp = Employee(code="K1", full_name="K1", department_id=dept.id, position="p", hire_date=date(2024, 1, 1),
+                       status="active", basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
+        s.add(emp)
+        s.flush()
+        s.add(EmployeeServicePeriod(employee_id=emp.id, start_date=date(2024, 1, 1)))
+        s.flush()
+        s.emp_id = emp.id
+        yield s
+
+
+def _balance(db, days):
+    annual = db.scalar(select(LeaveType).where(LeaveType.code == "annual"))
+    add_balance_entry(db, employee_id=db.emp_id, leave_type=annual, transaction_type="opening",
+                      days_delta=Decimal(days), reason="open", actor="a")
+
+
+_n = [0]
+
+
+def _prep(db, days):
+    """days: list of (date, code)."""
+    _n[0] += 1
+    rows = [dict(employee_id=db.emp_id, date=d.isoformat(), code=c, raw_value=c, sheet="Entry", cell="C5")
+            for d, c in days]
+    export = DepartmentWorkbookExport(id="e%d" % _n[0], actor_id=1, manifest_json="{}", manifest_sha256="0" * 64,
+                                      source_digest="0" * 64, created_at=datetime.now(timezone.utc))
+    db.add(export)
+    db.flush()
+    prep = DepartmentWorkbookPreparation(export_id=export.id, return_sha256="%064d" % _n[0], actor_id=1,
+                                         evidence_json=json.dumps(rows), created_at=datetime.now(timezone.utc))
+    db.add(prep)
+    db.flush()
+    return prep
+
+
+def _record(db, day, *, first=None, last=None, sched=(8, 16), status="needs_review", notes=None, batch=False):
+    at = lambda h: datetime(day.year, day.month, day.day, h)  # noqa: E731
+    rec = AttendanceDailyRecord(employee_id=db.emp_id, work_date=day, status=status, review_notes=notes,
+        scheduled_start_at=at(sched[0]) if sched else None, scheduled_end_at=at(sched[1]) if sched else None,
+        first_clock_in=at(first[0]) + timedelta(minutes=first[1]) if first else None,
+        last_clock_out=at(last[0]) + timedelta(minutes=last[1]) if last else None)
+    if batch:
+        b = AttendanceImportBatch(source_type="fingerprint", period_start=day, period_end=day, original_filename="f",
+            file_sha256="%064d" % (day.toordinal() * 7), uploaded_by="a", status="parsed", row_count=0, issue_count=0)
+        db.add(b)
+        db.flush()
+        rec.fingerprint_import_batch_id = b.id
+    db.add(rec)
+    db.flush()
+    return rec
+
+
+def _run(db, days):
+    return auto_handle_returned_file(db, preparation=_prep(db, days), actor="hr")
+
+
+def _results(res):
+    return {o.work_date: (o.result, o.reason) for o in res.outcomes}
+
+
+def test_p_clean_day_is_approved_with_fingerprint_times(db):
+    rec = _record(db, D, first=(8, 2), last=(16, 5))
+    res = _run(db, [(D, "P")])
+    assert _results(res)[D][0] == "auto"
+    assert rec.status == "approved" and rec.approved_clock_in == rec.first_clock_in
+    assert AUDIT_REASON in rec.review_notes
+
+
+def test_p_without_punch_or_unclean_or_short_goes_to_review(db):
+    d2, d3 = D + timedelta(days=1), D + timedelta(days=2)
+    _record(db, d2, first=(8, 0), last=None)
+    _record(db, d3, first=(8, 0), last=(12, 0))          # 4 hours short of an 8-hour shift
+    d4 = D + timedelta(days=3)
+    r4 = _record(db, d4, first=(8, 0), last=(16, 0), notes="dst issue")
+    res = _run(db, [(D, "P"), (d2, "P"), (d3, "P"), (d4, "P")])
+    r = _results(res)
+    assert [r[x][1] for x in (D, d2, d3, d4)] == [
+        "presence_without_punch", "presence_without_punch", "short_presence_day", "presence_not_clean"]
+    assert r4.status == "needs_review"
+
+
+def test_a_with_balance_registers_without_leave_record_or_ledger_post(db):
+    _balance(db, 5)
+    ledger_before = db.scalar(select(func.count(LeaveBalanceTransaction.id)))
+    res = _run(db, [(D, "A")])
+    assert _results(res)[D][0] == "auto"
+    entry = db.scalar(select(LeaveRegisterEntry))
+    assert (entry.code, entry.source, entry.leave_record_id) == ("A", "department file", None)
+    # Import never spends the balance: month earning is the single owner of the debit.
+    assert db.scalar(select(func.count(LeaveBalanceTransaction.id))) == ledger_before
+    assert db.scalar(select(func.count(LeaveRecord.id))) == 0
+    basis = annual_balance_basis(db, db.emp_id)
+    assert basis["ledger"] == 5 and basis["pending"] == 1
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "department_file_auto_handled")).reason == AUDIT_REASON
+
+
+def test_not_enough_balance_is_listed_with_the_warning_and_not_registered(db):
+    _balance(db, 1)
+    d2 = D + timedelta(days=1)
+    res = _run(db, [(D, "A"), (d2, "A")])
+    r = _results(res)
+    assert r[D][0] == "auto" and r[d2] == ("review", "balance_not_enough")
+    row = db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.work_date == d2))
+    notes = json.loads(row.review_notes)
+    assert notes["kind"] == "balance_not_enough" and "with this day -1" in notes["detail"]
+    assert row.status == "needs_review"
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 1
+
+
+def test_hr_confirm_of_short_balance_writes_register_not_leave_record(db):
+    _run(db, [(D, "A")])
+    row = db.scalar(select(AttendanceDailyRecord))
+    resolve_review_day(db, record_id=row.id, code="A", actor="hr", reason="HR confirms with negative balance")
+    entry = db.scalar(select(LeaveRegisterEntry))
+    assert entry.code == "A" and entry.leave_record_id is None
+    assert db.scalar(select(func.count(LeaveRecord.id))) == 0
+    assert row.status == "rejected"          # resolved: no longer blocks the month
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id)).where(LeaveRegisterEntry.code == "U")) == 0
+    with pytest.raises(ValueError):          # cannot be resolved twice
+        resolve_review_day(db, record_id=row.id, code="A", actor="hr", reason="again")
+
+
+def test_unresolved_balance_day_is_never_turned_into_u(db):
+    _run(db, [(D, "A")])
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 0
+
+
+def test_sick_day_is_registered_and_counted_without_accrual_effect(db):
+    from app.leave_sick_counter_view import sick_counter_by_employee
+    _run(db, [(D, "S")])
+    assert db.scalar(select(LeaveRegisterEntry.code)) == "S"
+    counter = sick_counter_by_employee(db, [db.emp_id], D)[db.emp_id]
+    assert 1 in counter.values()
+    assert db.scalar(select(func.count(LeaveBalanceTransaction.id))) == 0
+
+
+def test_u_with_punch_and_leave_with_fingerprint_absence_go_to_review(db):
+    d2 = D + timedelta(days=1)
+    _record(db, D, first=(8, 0), last=(16, 0))
+    _record(db, d2, first=None, last=None, batch=True)
+    r = _results(_run(db, [(D, "U"), (d2, "A")]))
+    assert r[D] == ("review", "leave_with_punch") and r[d2] == ("review", "leave_with_fingerprint_absence")
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 0
+
+
+def test_u_and_the_other_codes_vs_fingerprint_absence(db):
+    d2, d3, d4 = D + timedelta(days=1), D + timedelta(days=2), D + timedelta(days=3)
+    for day in (D, d2, d3, d4):
+        _record(db, day, first=None, last=None, batch=True)
+    db.add(LeaveHoliday(holiday_date=d4, name="h", created_by="a"))
+    db.flush()
+    _balance(db, 5)
+    r = _results(_run(db, [(D, "U"), (d2, "S"), (d3, "A"), (d4, "H")]))
+    assert r[D][0] == "auto"                                  # U with a fingerprint absence registers
+    assert r[d2] == ("review", "leave_with_fingerprint_absence")
+    assert r[d3] == ("review", "leave_with_fingerprint_absence")
+    assert r[d4][0] == "auto"                                 # H follows its own rule (listed holiday)
+    assert db.scalar(select(LeaveRegisterEntry.code).where(LeaveRegisterEntry.work_date == D)) == "U"
+
+
+def test_holiday_must_be_listed_and_weekly_rest_must_fit(db):
+    db.add(LeaveHoliday(holiday_date=D, name="h", created_by="a"))
+    db.flush()
+    d2, d3, d4 = D + timedelta(days=1), D + timedelta(days=3), D + timedelta(days=10)
+    r = _results(_run(db, [(D, "H"), (d2, "H"), (d3, "W"), (D + timedelta(days=5), "W"), (d4, "W")]))
+    assert r[D][0] == "auto" and r[d2] == ("review", "holiday_not_listed")
+    assert r[d3][0] == "auto" and r[D + timedelta(days=5)] == ("review", "weekly_rest_not_fitting")
+    assert r[d4][0] == "auto"      # 7 days after the previous W day
+
+
+def test_reimport_is_idempotent_and_never_edits(db):
+    _balance(db, 5)
+    days = [(D, "A"), (D + timedelta(days=1), "S")]
+    _run(db, days)
+    audit_before = db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "department_file_auto_handled"))
+    r = _results(_run(db, days))
+    assert {v[0] for v in r.values()} == {"unchanged"}
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 2
+    assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "department_file_auto_handled")) == audit_before
+    # A later file that differs does not edit the registered day; it lists the difference.
+    r = _results(_run(db, [(D, "U")]))
+    assert r[D] == ("review", "register_differs")
+    assert db.scalar(select(LeaveRegisterEntry.code).where(LeaveRegisterEntry.work_date == D)) == "A"
+
+
+def test_approved_attendance_month_is_refused_and_nothing_is_written(db):
+    b = [AttendanceImportBatch(source_type=k, period_start=date(2026, 11, 1), period_end=date(2026, 11, 30),
+        original_filename=k, file_sha256=s * 64, uploaded_by="a", status="approved", row_count=0, issue_count=0)
+        for k, s in (("program_report", "5"), ("fingerprint", "6"))]
+    db.add_all(b)
+    db.flush()
+    db.add(AttendanceMonth(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30),
+        program_import_batch_id=b[0].id, fingerprint_import_batch_id=b[1].id, status="approved", created_by="a"))
+    db.flush()
+    res = _run(db, [(D, "S")])
+    assert _results(res)[D] == ("refused", "attendance_month_approved")
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 0
+
+
+def test_import_marks_the_department_file_as_imported(db):
+    from app.department_file_requirement import departments_with_file
+    _run(db, [(D, "S")])
+    prep = db.scalar(select(DepartmentWorkbookPreparation))
+    export = db.get(DepartmentWorkbookExport, prep.export_id)
+    export.manifest_json = json.dumps({"version": 1, "manifest": {"department": "Kitchen", "month_start": "2026-11-01"}})
+    db.flush()
+    assert departments_with_file(db, date(2026, 11, 1)) == {"Kitchen"}
+
+
+def test_blank_cell_is_listed_not_guessed(db):
+    r = _results(_run(db, [(D, None)]))
+    assert r[D] == ("review", "unknown_department_day")
+
+
+def _preview(**codes):
+    from dataclasses import replace
+    from app.leave_month_preview import preview_month_balances
+    from tests.test_leave_month_preview import arguments
+    args = arguments()
+    merged = dict(args['evidence'].codes)
+    merged.update(codes)
+    args['evidence'] = replace(args['evidence'], codes=merged, present_days=31 - sum(merged.values()))
+    args['sick_dates'] = {date(2026, 1, 2 + n) for n in range(merged['S'])}
+    return preview_month_balances(**args)
+
+
+def test_month_preview_spends_each_registered_a_day_once_and_s_adds_nothing_to_annual_accrual():
+    base = _preview(A=1)
+    more = _preview(A=2)
+    assert more.annual_accrued == base.annual_accrued
+    assert base.annual_balance - more.annual_balance == 1       # one more A day, one more day spent, once
+    assert _preview(S=1).annual_accrued == _preview(S=2).annual_accrued
+    assert _preview(S=1).annual_balance == _preview(S=2).annual_balance
+
+
+from tests.test_payroll_routes import csrf, login, payroll_client  # noqa: E402,F401
+
+
+def test_import_and_resolve_routes(payroll_client, monkeypatch):
+    from hashlib import sha256
+    c = payroll_client
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    login(c)
+    eid = c.test_employee_id
+    rows = [dict(employee_id=eid, date="2026-11-10", code="A", raw_value="A", sheet="Entry", cell="C5"),
+            dict(employee_id=eid, date="2026-11-11", code="S", raw_value="S", sheet="Entry", cell="D5")]
+    body = json.dumps(rows)
+    with c.test_session_factory.begin() as db:
+        db.add(DepartmentWorkbookExport(id="r1", actor_id=1, manifest_json="{}", manifest_sha256="0" * 64,
+                                        source_digest="0" * 64, created_at=datetime.now(timezone.utc)))
+        db.flush()
+        prep = DepartmentWorkbookPreparation(export_id="r1", return_sha256="a" * 64, actor_id=1, evidence_json=body,
+            evidence_sha256=sha256(body.encode()).hexdigest(), created_at=datetime.now(timezone.utc))
+        db.add(prep)
+        db.flush()
+        pid = prep.id
+    tok = csrf(c.get("/leave/departments"))
+    r = c.post(f"/leave/departments/receipts/{pid}/import", data={"csrf_token": tok}, follow_redirects=False)
+    assert r.status_code == 303 and "auto=1" in r.headers["location"] and "review=1" in r.headers["location"]
+    page = c.get(r.headers["location"])
+    assert "balance_not_enough" not in page.text and "الرصيد غير كافٍ" in page.text
+    assert "Annual balance 0 day(s)" in page.text
+    with c.test_session_factory() as db:
+        row = db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.work_date == date(2026, 11, 10)))
+        row_id = row.id
+    r = c.post(f"/leave/departments/review/{row_id}/resolve",
+               data={"csrf_token": tok, "code": "A", "reason": "HR confirms"}, follow_redirects=False)
+    assert r.status_code == 303 and "resolved=" in r.headers["location"]
+    with c.test_session_factory() as db:
+        assert db.scalar(select(func.count(LeaveRegisterEntry.id)).where(LeaveRegisterEntry.code == "A")) == 1
+        assert db.scalar(select(func.count(LeaveRecord.id))) == 0
+        assert db.get(AttendanceDailyRecord, row_id).status == "rejected"

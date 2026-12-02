@@ -497,7 +497,15 @@
   "csrf_protect",
   "require_system_admin"
  ],
+ "POST /leave/departments/receipts/{receipt_id}/import": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
  "POST /leave/departments/return": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /leave/departments/review/{record_id}/resolve": [
   "csrf_protect",
   "require_system_admin"
  ],

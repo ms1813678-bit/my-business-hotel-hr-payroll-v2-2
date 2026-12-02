@@ -74,6 +74,19 @@ def department_workflow_router(templates):
                             previous=('/leave/departments?receipt='+str(row.id)+'&receipt_page='+str(page-1)) if page else None,
                             next=('/leave/departments?receipt='+str(row.id)+'&receipt_page='+str(page+1)) if (page+1)*200<len(evidence) else None)
                         selected_export=export.id
+                        from app.models import AttendanceDailyRecord
+                        listed=db.scalars(select(AttendanceDailyRecord).where(
+                            AttendanceDailyRecord.status=='needs_review',
+                            AttendanceDailyRecord.review_notes.like('%'+row.return_sha256+'%')).order_by(
+                            AttendanceDailyRecord.work_date,AttendanceDailyRecord.employee_id).limit(200)).all()
+                        receipt['listed']=[]
+                        for item in listed:
+                            try:
+                                note=json.loads(item.review_notes)
+                            except ValueError:
+                                continue
+                            receipt['listed'].append(dict(id=item.id,employee_id=item.employee_id,date=item.work_date,
+                                kind=note.get('kind'),code=note.get('code'),detail=note.get('detail','')))
                     except (ValueError,TypeError):
                         raise HTTPException(status_code=404,detail='Not found')
             epoch=request.state.restore_epoch
@@ -216,4 +229,32 @@ def department_workflow_router(templates):
             return RedirectResponse('/leave/departments?comparison='+review_id,status_code=303)
         except (ValueError,SQLAlchemyError):
             return RedirectResponse('/leave/departments?error=1',status_code=303)
+    @router.post('/leave/departments/receipts/{receipt_id}/import',dependencies=[Depends(csrf_protect)])
+    def import_receipt(receipt_id: int,request: Request,admin: AdminAccount=Depends(require_system_admin)):
+        """Apply a saved clean returned file by code (0012). Same HR-only rule as the other department routes."""
+        from app.department_file_auto import auto_handle_returned_file
+        try:
+            with SessionLocal() as db,db.begin():
+                row=db.get(DepartmentWorkbookPreparation,receipt_id)
+                export=db.get(DepartmentWorkbookExport,row.export_id) if row else None
+                if (not row or not export or export.restore_epoch!=request.state.restore_epoch or export.invalidated_at is not None
+                        or row.evidence_sha256 is None or sha256(row.evidence_json.encode()).hexdigest()!=row.evidence_sha256):
+                    raise ValueError('Unverified or changed saved receipt evidence.')
+                outcome=auto_handle_returned_file(db,preparation=row,actor=admin.username)
+                counts='&'.join(k+'='+str(outcome.count(k)) for k in ('auto','review','unchanged','refused'))
+            return RedirectResponse('/leave/departments?receipt='+str(receipt_id)+'&'+counts,status_code=303)
+        except (ValueError,SQLAlchemyError):
+            return RedirectResponse('/leave/departments?receipt='+str(receipt_id)+'&error=import',status_code=303)
+
+    @router.post('/leave/departments/review/{record_id}/resolve',dependencies=[Depends(csrf_protect)])
+    def resolve_listed_day(record_id: int,request: Request,code: str=Form(...),reason: str=Form(...),
+                           admin: AdminAccount=Depends(require_system_admin)):
+        """HR decision on a listed day: writes the register entry (never a leave record) and closes the row."""
+        from app.department_file_auto import resolve_review_day
+        try:
+            with SessionLocal() as db,db.begin():
+                resolve_review_day(db,record_id=record_id,code=code,actor=admin.username,reason=reason)
+            return RedirectResponse('/leave/departments?resolved='+str(record_id),status_code=303)
+        except (ValueError,SQLAlchemyError):
+            return RedirectResponse('/leave/departments?error=resolve',status_code=303)
     return router
