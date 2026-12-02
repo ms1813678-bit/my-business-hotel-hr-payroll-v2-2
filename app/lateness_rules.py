@@ -1,4 +1,4 @@
-"""Monthly lateness and early-leave rules (owner decisions of 2 Dec 2026, relayed 00:15 to 15:23).
+"""Monthly lateness and early-leave rules (rules relayed by the parent from Mo's chat, 2 Dec 2026 00:15 to 15:33).
 
 Pure functions, no database. One call evaluates one employee-month.
 

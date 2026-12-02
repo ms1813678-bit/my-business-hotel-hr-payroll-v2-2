@@ -5909,6 +5909,9 @@ app.include_router(payroll_day_handoff_router(templates))
 from app.overtime_day_routes import overtime_day_router
 app.include_router(overtime_day_router(templates))
 
+from app.lateness_permission_routes import lateness_permission_router
+app.include_router(lateness_permission_router(templates))
+
 from app.leave_annual_settlement_routes import annual_settlement_router
 app.include_router(annual_settlement_router(templates))
 

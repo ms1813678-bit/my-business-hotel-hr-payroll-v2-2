@@ -1012,6 +1012,32 @@ class StaffAction(Base):
     retroactive_for_month: Mapped[date | None] = mapped_column(Date)
 
 
+class LatenessPermission(Base):
+    """HR-assigned lateness permission (P15 or P120) covering one late arrival or early leave.
+
+    Assigned by the HR manager or the assistant manager (2 Dec 2026). One P15 and one P120 per employee and
+    calendar month, never on the same day; enforced in app/lateness_permission_service.py.
+    """
+    __tablename__ = "lateness_permissions"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "work_date", "kind", name="uq_lateness_permission_day_kind"),
+        UniqueConstraint("employee_id", "work_date", name="uq_lateness_permission_one_per_day"),
+        UniqueConstraint("employee_id", "month_start", "code", name="uq_lateness_permission_month_code"),
+        CheckConstraint("kind IN ('late', 'early')", name="ck_lateness_permission_kind"),
+        CheckConstraint("code IN ('P15', 'P120')", name="ck_lateness_permission_code"),
+        CheckConstraint("code <> 'P15' OR kind = 'late'", name="ck_lateness_permission_p15_arrival"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    month_start: Mapped[date] = mapped_column(Date, nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    code: Mapped[str] = mapped_column(String(10), nullable=False)
+    assigned_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reason: Mapped[str | None] = mapped_column(Text)
+
+
 class PayrollRun(Base):
     __tablename__ = "payroll_runs"
     __table_args__ = (

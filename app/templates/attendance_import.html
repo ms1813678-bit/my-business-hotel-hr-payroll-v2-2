@@ -12,6 +12,9 @@
       {% if request.state.admin_role != 'finance' %}
       <a href="/attendance/punch-review">مراجعة البصمات الخام</a>
       {% endif %}
+      {% if request.state.admin_role in ('system_admin', 'assistant_manager') %}
+      <a href="/attendance/lateness-permissions">أذونات التأخير والانصراف</a>
+      {% endif %}
     </header>
 
     <section class="notice">

@@ -26,6 +26,9 @@
  "GET /attendance/import/{batch_id}/issues": [
   "require_attendance_read"
  ],
+ "GET /attendance/lateness-permissions": [
+  "require_attendance_write"
+ ],
  "GET /attendance/months": [
   "require_attendance_read"
  ],
@@ -308,6 +311,14 @@
   "require_attendance_write"
  ],
  "POST /attendance/import/{batch_id}/issues/{issue_id}/resolve": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /attendance/lateness-permissions": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /attendance/lateness-permissions/{permission_id}/remove": [
   "csrf_protect",
   "require_attendance_write"
  ],

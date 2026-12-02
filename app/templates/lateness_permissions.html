@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% set active_nav = "attendance" %}
+{% block title %}أذونات التأخير والانصراف{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div>
+    <p class="eyebrow">M.Y. BUSINESS HOTEL</p>
+    <h1>أذونات التأخير والانصراف</h1>
+    <p>إذن ربع الساعة للتأخير في الحضور مرة في الشهر. إذن الساعتين للحضور أو الانصراف مرة في الشهر. لا يجتمعان في يوم واحد.</p>
+  </div>
+  <a href="/attendance/import">العودة للحضور</a>
+</header>
+
+{% if error %}
+<section class="notice"><strong>تعذر تنفيذ الإجراء:</strong> {{ error }}</section>
+{% endif %}
+
+<section class="notice">
+  <form method="post" action="/attendance/lateness-permissions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="lp-emp">الموظف</label>
+    <select id="lp-emp" name="employee_id" required>
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+    </select>
+    <label for="lp-date">التاريخ</label>
+    <input id="lp-date" type="date" name="work_date" required>
+    <label for="lp-kind">النوع</label>
+    <select id="lp-kind" name="kind">
+      <option value="late">تأخير في الحضور</option>
+      <option value="early">انصراف مبكر</option>
+    </select>
+    <label for="lp-code">الإذن</label>
+    <select id="lp-code" name="code">
+      <option value="P15">ربع ساعة</option>
+      <option value="P120">ساعتان</option>
+    </select>
+    <label for="lp-reason">السبب (اختياري)</label>
+    <input id="lp-reason" type="text" name="reason" maxlength="300">
+    <button type="submit">تسجيل الإذن</button>
+  </form>
+</section>
+
+<section class="notice">
+  <h2><bdi dir="ltr">{{ month.strftime('%Y-%m') }}</bdi></h2>
+  {% for perm, emp in rows %}
+  <form method="post" action="/attendance/lateness-permissions/{{ perm.id }}/remove">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <bdi data-no-translate>{{ emp.code }} {{ emp.full_name }}</bdi> —
+    <bdi dir="ltr">{{ perm.work_date }}</bdi> —
+    <span>{% if perm.kind == 'late' %}تأخير في الحضور{% else %}انصراف مبكر{% endif %}</span> —
+    <span>{% if perm.code == 'P15' %}ربع ساعة{% else %}ساعتان{% endif %}</span>
+    <button type="submit">إلغاء الإذن</button>
+  </form>
+  {% else %}
+  <p>لا توجد أذونات في هذا الشهر.</p>
+  {% endfor %}
+</section>
+{% endblock %}

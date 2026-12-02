@@ -25,6 +25,7 @@ from app.models import (
     PayrollRun,
     StaffAction,
 )
+from app.lateness_permission_service import load_lateness_permissions
 from app.payroll_math import absence_deduction, lateness_deduction, money, overtime_hourly_rate
 
 
@@ -180,6 +181,18 @@ def _employee_snapshot_on_date(
     return snapshot, changes
 
 
+def record_late_early_minutes(record) -> tuple[int, int]:
+    """Whole minutes late at arrival and early at departure for one daily record (seconds dropped)."""
+    actual_start = record.approved_clock_in or record.first_clock_in or record.program_clock_in
+    actual_end = record.approved_clock_out or record.last_clock_out or record.program_clock_out
+    late = early = 0
+    if record.scheduled_start_at is not None and actual_start is not None:
+        late = max(0, int((actual_start - record.scheduled_start_at).total_seconds() // 60))
+    if record.scheduled_end_at is not None and actual_end is not None:
+        early = max(0, int((record.scheduled_end_at - actual_end).total_seconds() // 60))
+    return late, early
+
+
 def _attendance_lateness(
     records: list[AttendanceDailyRecord],
     salary_basis: Decimal,
@@ -188,7 +201,7 @@ def _attendance_lateness(
 ) -> tuple[int, int, Decimal]:
     """Month lateness from approved daily records, under the monthly rules in app/lateness_rules.py.
 
-    permissions maps (work_date, kind) to "P15" or "P120" for HR-assigned permissions; none exist yet.
+    permissions maps (work_date, kind) to "P15" or "P120" for HR-assigned permissions (table lateness_permissions).
     Minutes are whole minutes (seconds dropped). Money is summed exactly and rounded once.
     """
     from app.lateness_rules import EARLY, LATE, LatenessEvent, evaluate_month
@@ -200,16 +213,7 @@ def _attendance_lateness(
     for record in records:
         if record.status != "approved":
             continue
-        scheduled_start = record.scheduled_start_at
-        scheduled_end = record.scheduled_end_at
-        actual_start = record.approved_clock_in or record.first_clock_in or record.program_clock_in
-        actual_end = record.approved_clock_out or record.last_clock_out or record.program_clock_out
-        late = 0
-        early = 0
-        if scheduled_start is not None and actual_start is not None:
-            late = max(0, int((actual_start - scheduled_start).total_seconds() // 60))
-        if scheduled_end is not None and actual_end is not None:
-            early = max(0, int((scheduled_end - actual_end).total_seconds() // 60))
+        late, early = record_late_early_minutes(record)
         late_total += late
         early_total += early
         day = record.work_date
@@ -542,7 +546,8 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
             )
         ).all()
         late_minutes, early_minutes, late_deduction = _attendance_lateness(
-            attendance_records, salary_basis, daily_hours
+            attendance_records, salary_basis, daily_hours,
+            load_lateness_permissions(db, employee_id, start, end),
         )
         payroll_item = PayrollItem(
             payroll_run_id=run.id,
