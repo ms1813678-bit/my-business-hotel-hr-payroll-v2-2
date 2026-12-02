@@ -58,13 +58,31 @@ def test_department_is_saved_in_english_and_audited(pgapp):
     assert "Security" in a["new_value"]
 
 
-def test_branch_fills_english_and_chinese_from_the_catalog(pgapp):
+def test_branch_is_not_filled_on_save_even_when_the_catalog_has_it(pgapp):
     _login(pgapp)
     did = _department(pgapp)
     r = pgapp.post("/branches", data={"csrf_token": _tok(pgapp), "department_id": did, "name": "الاستقبال"}, follow_redirects=False)
     assert r.status_code in (302, 303), r.text[:200]
     b = _row("select name_en, name_zh from branches where name='الاستقبال'")
-    assert (b["name_en"], b["name_zh"]) == ("Reception", "前台")
+    # Mo, 2 Dec 21:56: a suggestion, not a save-time fill. The form suggests; the server saves what was sent.
+    assert b is not None and not b["name_en"] and not b["name_zh"]
+    page = pgapp.get("/employees").text
+    assert 'data-tr-kind="branch"' in page
+
+
+def test_branch_edit_does_not_fill_missing_languages(pgapp):
+    import uuid
+    nm = 'مطبخ ' + uuid.uuid4().hex[:6]
+    _login(pgapp)
+    did = _department(pgapp, "Front Office")
+    pgapp.post("/branches", data={"csrf_token": _tok(pgapp), "department_id": did, "name": nm}, follow_redirects=False)
+    bid = _row("select id from branches where name=:n", n=nm)["id"]
+    nm2 = "الاستقبال " + uuid.uuid4().hex[:6]  # a renamed branch whose start is in the catalog
+    r = pgapp.post(f"/branches/{bid}/edit", data={"csrf_token": _tok(pgapp), "department_id": did, "name": nm2,
+                                                  "active": "true"}, follow_redirects=False)
+    assert r.status_code in (302, 303), r.text[:200]
+    b = _row("select name_en, name_zh from branches where id=:i", i=bid)
+    assert not b["name_en"] and not b["name_zh"]
 
 
 def test_branch_without_a_catalog_hit_stays_empty_and_still_saves(pgapp):
@@ -93,7 +111,7 @@ def test_leave_type_needs_only_the_arabic_name(pgapp):
     assert lt is not None and lt["name_ar"] == "دراسة"
 
 
-def test_employee_name_is_arabic_only_and_gets_its_latin_spelling(pgapp):
+def test_employee_name_is_arabic_only_and_the_latin_spelling_is_not_filled_on_save(pgapp):
     _login(pgapp)
     did = _department(pgapp)
     base = {"nationality": "egyptian", "department_id": did, "position": "Shift Supervisor",
@@ -103,7 +121,10 @@ def test_employee_name_is_arabic_only_and_gets_its_latin_spelling(pgapp):
     ok = pgapp.post("/employees", data={"csrf_token": _tok(pgapp), "full_name": "محمد حسني", **base}, follow_redirects=False)
     assert ok.status_code in (302, 303), ok.text[:300]
     e = _row("select full_name_latin, position, position_en, position_zh from employees where full_name='محمد حسني'")
-    assert e["full_name_latin"] == "Mohamed Hosny"
+    assert not e["full_name_latin"]  # Mo, 2 Dec 21:56: suggested in the form, never filled on save; empty never blocks
+    typed = pgapp.post("/employees", data={"csrf_token": _tok(pgapp), "full_name": "أحمد علي", "full_name_latin": "Ahmed Aly", **base}, follow_redirects=False)
+    assert typed.status_code in (302, 303)
+    assert _row("select full_name_latin from employees where full_name='أحمد علي'")["full_name_latin"] == "Ahmed Aly"
     assert (e["position"], e["position_en"], e["position_zh"]) == ("Shift Supervisor", "Shift Supervisor", None)
 
 

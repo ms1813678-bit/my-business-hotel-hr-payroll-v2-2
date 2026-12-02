@@ -41,7 +41,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.bilingual_reports import PREVIEW as BILINGUAL_PREVIEW, build_bilingual, pair_from
 from app.digits import western_digits
 from app.name_rules import arabic_name_ok, english_text_ok, latin_name_ok
-from app.translate_suggest import fill_latin, fill_missing
+from app.translate_suggest import fill_latin
 from app.db import SessionLocal, engine, get_db
 from app.dependencies import (
     ROLE_ASSISTANT,
@@ -2214,8 +2214,8 @@ def create_branch(
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="اسم الفرع مطلوب.")
-    _vals, _auto = fill_missing("branch", name, name_en, name_zh)  # glossary only; a gap is flagged, never blocks
-    name_en, name_zh = _vals["en"], _vals["zh"]
+    # No save-time fill (Mo, 2 Dec 21:56): the form shows a suggestion the user approves or edits. A name left empty is
+    # saved as it is and flagged "needs translation"; it never blocks saving.
     with SessionLocal.begin() as db:
         department = db.get(Department, department_id)
         if department is None or not department.active:
@@ -2256,9 +2256,6 @@ def edit_branch(
         # An omitted field keeps the stored value. Required only when the Arabic name changes or one of EN/ZH is filled.
         name_en = branch.name_en or "" if name_en is None else name_en
         name_zh = branch.name_zh or "" if name_zh is None else name_zh
-        if name != branch.name or name_en.strip() != (branch.name_en or "") or name_zh.strip() != (branch.name_zh or ""):
-            _vals, _auto = fill_missing("branch", name, name_en, name_zh)
-            name_en, name_zh = _vals["en"], _vals["zh"]
         department = db.get(Department, department_id)
         if department is None or not department.active:
             raise HTTPException(status_code=400, detail="القسم المحدد غير متاح.")
@@ -5362,7 +5359,7 @@ def create_employee(
         raise HTTPException(status_code=400, detail=NAME_ARABIC_ONLY)
     if full_name_latin.strip() and not latin_name_ok(full_name_latin):
         raise HTTPException(status_code=400, detail=NAME_LATIN_FAILED)
-    full_name_latin, _ = fill_latin(full_name, full_name_latin)  # built-in spelling rules, always succeeds
+    # No save-time fill (Mo, 2 Dec 21:56): the form suggests the Latin spelling and the user approves or edits it.
     if not english_text_ok(position):
         raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
     position_en, position_zh = position, ""
@@ -5479,8 +5476,6 @@ def edit_employee(
             raise HTTPException(status_code=400, detail=NAME_ARABIC_ONLY)
         if full_name_latin.strip() and full_name_latin.strip() != (employee.full_name_latin or "") and not latin_name_ok(full_name_latin):
             raise HTTPException(status_code=400, detail=NAME_LATIN_FAILED)
-        if full_name != employee.full_name and not full_name_latin.strip():
-            full_name_latin, _ = fill_latin(full_name, full_name_latin)
         shown_position = (employee.position_en or employee.position or "").strip()
         if position != shown_position and not english_text_ok(position):
             raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
