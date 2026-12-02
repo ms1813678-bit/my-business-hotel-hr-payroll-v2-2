@@ -44,3 +44,4 @@ The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so 
 - Forms that need every field (employee edit, staff action with a `YYYY-MM` month) answer a missing or wrong field with FastAPI's raw 422 JSON. Browser forms always send every field, so only other clients see it. Not changed; fix later if cheap and safe.
 - Checked and not reproduced: the claim that `GET /reports/monthly.pdf?month=2026-11` with no report options says "choose a valid month". The route says "invalid monthly report options" (test added).
 - Fixed: raw Python text "Invalid isoformat string" in `/attendance/manual` and `/attendance/{id}/approve` errors; they now return a translated fixed message.
+- الترجمة: قرار Mo 1 ديسمبر 19:45 «اقتراح فقط، لا ترجمة عند الحفظ، ولا يُمنع الحفظ لنقص لغة» لم يُبنَ بعد؛ الكود ما زال يملأ عند الحفظ (الفروع وأنواع الإجازات واسم الموظف اللاتيني، حسب reviewer3). وصف المستخدم في USER_GUIDE §18 يسبق الكود. للبنّائين.
