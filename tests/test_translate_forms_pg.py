@@ -20,7 +20,7 @@ def _page(pgapp, path, lang):
 def test_employee_page_previews_only_the_latin_name(pgapp, lang):
     _login(pgapp)
     html = _page(pgapp, "/employees", lang).text
-    assert set(re.findall(r'data-tr-kind="(\w+)"', html)) == {"person_name"}
+    assert set(re.findall(r'data-tr-kind="(\w+)"', html)) == {"person_name", "branch"}
     assert "/static/translate-suggest.js" in html
     for form in re.findall(r"<form[^>]*>.*?</form>", html, flags=re.S):
         if "data-tr-kind" in form:
