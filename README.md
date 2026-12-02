@@ -15,6 +15,7 @@ Read [the current source/status index](docs/CURRENT_SOURCE_STATUS.md) before usi
 - Supported roles include HR/System Administrator, finance and the subordinate assistant. Role-specific powers must follow current verified permissions; no employee or department-manager login is implied.
 - Arabic (RTL), English (LTR), and Simplified Chinese (LTR).
 - Local PostgreSQL and local file storage. No cloud runtime.
+- PostgreSQL is the only supported database. SQLite is used only inside the automated tests as a stand-in, never in a real install.
 - Core HR/payroll workflows continue when the local AI model is unavailable.
 - The intelligent assistant is a first-class system component: cross-module read/analysis, proactive checks, and controlled execution.
 - Every write command follows prepare → show exact changes/risks → explicit operation-bound confirmation → execute → audit.
