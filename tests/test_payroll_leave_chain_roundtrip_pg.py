@@ -28,7 +28,7 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     scripts = ScriptDirectory.from_config(Config(str(ROOT / 'alembic.ini')))
-    assert scripts.get_heads() == ['0115_refunded_absence_days']
+    assert scripts.get_heads() == ['0116_lateness_p15_early']
     assert scripts.get_revision('0100_insurance_entries').down_revision == '0099_debt_repayment_plan'
     assert scripts.get_revision('0099_debt_repayment_plan').down_revision == '0098_sync_refused_pushes'
     assert scripts.get_revision('0098_sync_refused_pushes').down_revision == '0097_insurance_entered_on'
@@ -64,11 +64,11 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
                 assert ('leave_cash_amount' in got) is leave_cash
                 assert ({'carried_in_deduction', 'carried_out_amount'} <= got) is carry
                 assert bool(table(c)) is corr
-        step('upgrade', 'head', '0115_refunded_absence_days', True, True, True)
+        step('upgrade', 'head', '0116_lateness_p15_early', True, True, True)
         step('downgrade', chain[1], chain[1], True, True, False)
         step('downgrade', chain[2], chain[2], True, False, False)
         step('downgrade', chain[3], chain[3], False, False, False)
-        step('upgrade', 'head', '0115_refunded_absence_days', True, True, True)
+        step('upgrade', 'head', '0116_lateness_p15_early', True, True, True)
         eng.dispose()
     finally:
         with admin.connect() as c:

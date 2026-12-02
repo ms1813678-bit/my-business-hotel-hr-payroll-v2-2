@@ -54,8 +54,8 @@ def _event_minutes(db: Session, employee_id: int, day: date, kind: str) -> int:
 def assign(db: Session, *, actor, employee_id: int, work_date: date, kind: str, code: str, reason: str | None):
     if actor.role not in ROLE_OK:
         raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
-    if kind not in (LATE, EARLY) or code not in (P15, P120) or (code == P15 and kind != LATE):
-        raise PermissionRefused("إذن ربع الساعة للتأخير في الحضور فقط. إذن الساعتين للحضور أو الانصراف.")
+    if kind not in (LATE, EARLY) or code not in (P15, P120):
+        raise PermissionRefused("نوع الإذن غير صحيح.")
     if db.get(Employee, employee_id) is None:
         raise PermissionRefused("الموظف غير موجود.")
     if _locked(db, work_date):

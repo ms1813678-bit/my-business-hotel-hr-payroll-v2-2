@@ -6729,3 +6729,6 @@ ZH.update({'تم احتساب رصيد الإجازات لهذا الشهر. ل�
 
 EN.update({'بعد تسجيل الإذن أعد حساب مسير الراتب المسودة': 'After recording the permission, recalculate the draft payroll'})
 ZH.update({'بعد تسجيل الإذن أعد حساب مسير الراتب المسودة': '登记许可后，请重新计算草稿工资单'})
+
+EN.update({'إذن ربع الساعة للتأخير في الحضور أو الانصراف المبكر مرة في الشهر. إذن الساعتين للحضور أو الانصراف مرة في الشهر. لا يجتمعان في يوم واحد.': 'The 15-minute permission is for a late arrival or an early leave, once a month. The 2-hour permission is for a late arrival or an early leave, once a month. They cannot be used on the same day.', 'نوع الإذن غير صحيح.': 'The permission type is not valid.'})
+ZH.update({'إذن ربع الساعة للتأخير في الحضور أو الانصراف المبكر مرة في الشهر. إذن الساعتين للحضور أو الانصراف مرة في الشهر. لا يجتمعان في يوم واحد.': '15分钟许可用于迟到或早退，每月一次。2小时许可用于迟到或早退，每月一次。两者不能在同一天使用。', 'نوع الإذن غير صحيح.': '许可类型无效。'})
