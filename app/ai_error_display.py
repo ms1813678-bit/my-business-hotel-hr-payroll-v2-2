@@ -244,6 +244,11 @@ def known_reason(exc: BaseException, language: str) -> str | None:
                 or not is_authored(exc.args[0], language) or str(exc) != exc.args[0]):
             return None
         return exc.args[0]
+    from app.department_file_requirement import MissingDepartmentFilesError
+    if type(exc) is MissingDepartmentFilesError:
+        names = ", ".join(n[:60] for n in exc.departments)[:300]
+        return {"ar": "ملفات الأقسام غير مستوردة لهذا الشهر: ", "en": "Department files not imported for this month: ",
+                "zh": "本月部门文件尚未导入："}.get(language, "Department files not imported for this month: ") + names
     if type(exc) not in (ValueError, RuntimeError, AbsenceLeaveConflictError, PayrollMonthNotEndedError, CapExceptionError, WindowExceptionError) or len(exc.args) != 1 or type(exc.args[0]) is not str:
         return None
     if len(exc.args[0]) > _MAX_TEXT:

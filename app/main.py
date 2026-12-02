@@ -149,6 +149,7 @@ from app.backup_crypto import (
     set_passphrase as set_backup_passphrase,
 )
 from app.backup_workflow import create_backup, export_key_file, get_backup_root, read_restore_failure_note, restore_backup, save_backup_root
+from app.department_file_requirement import MissingDepartmentFilesError
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollMonthNotEndedError,
@@ -3257,6 +3258,10 @@ def payroll_run_page(
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "missing_departments": (
+                    __import__("app.department_file_requirement", fromlist=["x"]).missing_department_files(
+                        db, run.period_start, run.period_end)
+                    if request.query_params.get("error") == "missing_dept_files" else []),
                 "simulation": simulation,
                 "simulation_error": simulation_error,
                 "sim_params": sim_params,
@@ -3458,6 +3463,8 @@ def approve_payroll_run_route(
         return RedirectResponse(
             f"/payroll/runs/{run_id}?error=absence_leave_conflict", status_code=303
         )
+    except MissingDepartmentFilesError:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=missing_dept_files", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=approve", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
