@@ -32,9 +32,26 @@ def test_early_leave_above_3_deducted_not_counted():
     assert r.deducted_minutes == 4 and r.counted_events == 0 and r.warning_events == 1
 
 
-def test_seventh_tolerated_size_late_is_deducted():
+def test_seventh_tolerated_size_late_is_deducted_and_not_counted():
     r = run(*[(d, LATE, 4) for d in range(1, 8)])
-    assert r.deducted_minutes == 4 and r.counted_events == 1
+    assert r.deducted_minutes == 4 and r.counted_events == 0 and r.warning_events == 1
+
+
+def test_many_tolerated_size_lates_never_cancel_the_exceptions():
+    r = run(*[(d, LATE, 4) for d in range(1, 20)], (20, LATE, 10, P15))
+    assert r.counted_events == 1 and not r.cancelled
+    assert r.deducted_minutes == 13 * 4          # lates 7 to 19 deducted at once, nothing else
+
+
+def test_covered_tolerated_size_late_still_counts_toward_the_nine():
+    r = run((1, LATE, 4, P15))
+    assert r.deducted_minutes == 0 and r.counted_events == 1
+
+
+def test_seventh_tolerated_late_with_covered_ones_in_the_mix():
+    # six free, then a covered 3-5 min late (counts), then the next uncovered one is deducted and not counted
+    r = run(*[(d, LATE, 4) for d in range(1, 7)], (7, LATE, 4, P15), (8, LATE, 5))
+    assert r.counted_events == 1 and r.deducted_minutes == 5
 
 
 def test_p15_covers_one_late_and_counts():

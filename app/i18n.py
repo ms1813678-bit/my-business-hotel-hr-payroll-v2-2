@@ -6726,3 +6726,6 @@ ZH.update({'هذا الإذن مستخدم بالفعل في هذا الشهر �
 
 EN.update({'تم احتساب رصيد الإجازات لهذا الشهر. لا يمكن تغيير وزن الغياب.': 'Leave balances were already earned for this month. The absence weight cannot be changed.', 'شهر الإجازات مغلق. لا يمكن تغيير وزن الغياب.': 'The leave month is closed. The absence weight cannot be changed.'})
 ZH.update({'تم احتساب رصيد الإجازات لهذا الشهر. لا يمكن تغيير وزن الغياب.': '本月假期余额已计算，无法更改缺勤权重。', 'شهر الإجازات مغلق. لا يمكن تغيير وزن الغياب.': '假期月份已关闭，无法更改缺勤权重。'})
+
+EN.update({'بعد تسجيل الإذن أعد حساب مسير الراتب المسودة': 'After recording the permission, recalculate the draft payroll'})
+ZH.update({'بعد تسجيل الإذن أعد حساب مسير الراتب المسودة': '登记许可后，请重新计算草稿工资单'})

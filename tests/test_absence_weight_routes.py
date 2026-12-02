@@ -45,3 +45,23 @@ def test_assistant_needs_csrf_and_can_set_weight(advance_client):
     assert ok.status_code == 303
     with client.test_session_factory() as db:
         assert len(db.scalars(select(AbsenceDayWeight)).all()) == 1
+
+
+NOTICE_AR = "بعد تسجيل الإذن أعد حساب مسير الراتب المسودة"
+
+
+def test_both_screens_show_the_recalculate_notice_in_every_language(advance_client):
+    from app.i18n import translate_html
+    client = advance_client
+    seed_u(client)
+    add_account(client, "asst", "assistant_manager")
+    login_as(client, "asst")
+    for url in ("/attendance/absence-weights?month=2026-11", "/attendance/lateness-permissions?month=2026-11"):
+        page = client.get(url)
+        assert page.status_code == 200
+        assert NOTICE_AR in page.text or "recalculate the draft payroll" in page.text
+    for name in ("absence_weights.html", "lateness_permissions.html"):
+        source = open(f"app/templates/{name}", encoding="utf-8").read()
+        assert NOTICE_AR in source
+        assert "recalculate the draft payroll" in translate_html(f'<html lang="ar" dir="rtl"><body>{NOTICE_AR}</body></html>', "en")
+        assert "重新计算草稿工资单" in translate_html(f'<html lang="ar" dir="rtl"><body>{NOTICE_AR}</body></html>', "zh")

@@ -5,6 +5,7 @@ Pure functions, no database. One call evaluates one employee-month.
 Events (minutes are whole minutes, seconds dropped before this module):
 - late arrival, 1-2 min: ignored always (also after the 9th).
 - late arrival, 3-5 min: tolerated for the first 6 per month, no deduction, NOT counted toward the 9.
+  The 7th and later is deducted at once and also NOT counted toward the 9.
 - late arrival, 6+ min: deducted at once, full minutes, counted toward the 9.
 - early leave, 1-3 min: ignored. Above 3 min: deducted at once, full minutes,
   NOT counted toward the 9.
@@ -19,7 +20,7 @@ Events (minutes are whole minutes, seconds dropped before this module):
   after tolerance, permission-covered ones included, tolerated 3-5 min lates excluded.
 
 Judgment calls not stated by the owner (flagged to the parent): covered events
-count toward the 9 (arrivals only; early leaves never do); a 7th and later tolerated-size late is deducted at once and counted;
+count toward the 9 (arrivals only; early leaves never do); covered 3-5 min lates count toward the 9 (Mo 15:33); the 7th and later uncovered 3-5 min late is deducted at once, NOT counted toward the 9 (Mo 16:32), but counts toward the warning (my call);
 (owner answered 15:32: a permission covers up to its limit, the excess is deducted).
 """
 from dataclasses import dataclass
@@ -93,6 +94,12 @@ def evaluate_month(
             if m <= 5 and not covered and tolerated < TOLERATED_PER_MONTH:
                 tolerated += 1  # tolerated lates are not counted toward the 9 (Mo 12:43 wording)
                 pending_exceptions += m
+                continue
+            if m <= 5 and not covered:
+                # 7th and later tolerated-size late (Mo 16:32): deducted at once, NOT counted toward the 9.
+                # It counts toward the warning like a deducted early leave (my judgment call, not stated by Mo).
+                warning += 1
+                deducted += m
                 continue
             counted += 1
             warning += 1
