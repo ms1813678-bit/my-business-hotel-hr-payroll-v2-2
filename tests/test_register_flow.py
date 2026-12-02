@@ -129,7 +129,7 @@ def test_new_employee_gets_a_latin_name_automatically(client):
     assert r.status_code == 303
     with client.test_session_factory() as db:
         emp = db.scalar(select(Employee).where(Employee.full_name == "محمد حسن"))
-        assert emp is not None and emp.full_name_latin == "Mohamed Hassan"
+        assert emp is not None and not emp.full_name_latin  # a suggestion in the form, never filled on save (Mo, 2 Dec 21:56)
 
 
 def test_edit_with_a_changed_english_title_clears_the_stored_chinese_title_and_keeps_the_names(client):
@@ -182,8 +182,8 @@ def test_branch_needs_only_the_arabic_name_and_flags_a_missing_translation(clien
     assert ok.status_code == 303
     with client.test_session_factory() as db:
         b = db.scalar(select(Branch).where(Branch.name == "فرع"))
-        assert (b.name_en, b.name_zh) == ("Branch", "分店")  # both come from the catalog
-        assert (branch_name(b, "ar"), branch_name(b, "en")) == ("فرع", "Branch")
+        assert (b.name_en, b.name_zh) == (None, None)  # not filled on save (Mo, 2 Dec 21:56); saving is never blocked
+        assert branch_name(b, "ar") == "فرع"
         bid = b.id
     # an edit that omits the English and Chinese fields keeps what is stored
     typed = client.post(f"/branches/{bid}/edit", data={"csrf_token": tok, "department_id": str(dep_id), "name": "فرع", "name_en": "Branch", "name_zh": "分店", "active": "true"}, follow_redirects=False)

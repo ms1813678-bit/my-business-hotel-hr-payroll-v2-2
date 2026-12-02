@@ -303,11 +303,11 @@
   <h3>إضافة فرع</h3>
   <form method="post" action="/branches" class="inline-form" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <p class="muted">اكتب بالعربية فقط. الإنجليزية والصينية تُملأ تلقائيًا عند الحفظ.</p>
+    <p class="muted">اكتب بالعربية. يظهر اقتراح للإنجليزية والصينية، راجعه أو عدّله ثم احفظ.</p>
     <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}">{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
-    <label>اسم الفرع<input name="name" required maxlength="100"></label>
-    <label>اسم الفرع بالإنجليزية<input name="name_en" maxlength="100" dir="ltr" data-no-translate placeholder="English"></label>
-    <label>اسم الفرع بالصينية<input name="name_zh" maxlength="100" data-no-translate placeholder="中文"></label>
+    <label>اسم الفرع<input name="name" required maxlength="100" data-tr-kind="branch" data-tr-lang="ar" data-tr-group="nb"></label>
+    <label>اسم الفرع بالإنجليزية<input name="name_en" maxlength="100" dir="ltr" data-no-translate placeholder="English" data-tr-kind="branch" data-tr-lang="en" data-tr-group="nb"></label>
+    <label>اسم الفرع بالصينية<input name="name_zh" maxlength="100" data-no-translate placeholder="中文" data-tr-kind="branch" data-tr-lang="zh" data-tr-group="nb"></label>
     <button type="submit">إضافة الفرع</button>
   </form>
   <h3>الفروع الحالية</h3>
@@ -315,9 +315,9 @@
   <form method="post" action="/branches/{{ b.id }}/edit" class="inline-form" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <select name="department_id">{% for d in departments %}<option value="{{ d.id }}" {% if d.id == b.department_id %}selected{% endif %}>{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select>
-    <input name="name" value="{{ b.name }}" required>
-    <input name="name_en" value="{{ b.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate>
-    <input name="name_zh" value="{{ b.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate>
+    <input name="name" value="{{ b.name }}" required data-tr-kind="branch" data-tr-lang="ar" data-tr-group="b{{ b.id }}">
+    <input name="name_en" value="{{ b.name_en or '' }}" maxlength="100" dir="ltr" placeholder="English" data-no-translate data-tr-kind="branch" data-tr-lang="en" data-tr-group="b{{ b.id }}">
+    <input name="name_zh" value="{{ b.name_zh or '' }}" maxlength="100" placeholder="中文" data-no-translate data-tr-kind="branch" data-tr-lang="zh" data-tr-group="b{{ b.id }}">
     {% if not b.name_en or not b.name_zh %}<span class="needs-translation">يحتاج ترجمة</span>{% endif %}
     <label><input type="checkbox" name="active" value="true" {% if b.active %}checked{% endif %}> نشط</label>
     <button type="submit">حفظ الفرع</button>
