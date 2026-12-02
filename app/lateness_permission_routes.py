@@ -13,13 +13,14 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_attendance_write
 from app.models import AdminAccount, Employee, LatenessPermission
+from app.open_month import today_cairo
 
 
 def lateness_permission_router(templates):
     router = APIRouter()
 
     def render(request, db, admin, error=None, status_code=200, month=None):
-        today = date.today()
+        today = today_cairo()
         first = month or today.replace(day=1)
         start, end = svc.month_bounds(first)
         rows = db.execute(

@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.absence_weight_service import absence_days_for_period
 from app.lateness_permission_service import load_lateness_permissions
-from app.payroll_math import absence_deduction, lateness_deduction, money, overtime_hourly_rate
+from app.payroll_math import absence_deduction, money, overtime_hourly_rate
 
 
 MANUAL_ITEM_FIELDS = {
