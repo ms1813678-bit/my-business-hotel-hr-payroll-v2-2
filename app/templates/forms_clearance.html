@@ -13,7 +13,7 @@
 {% for d in connected.debts %}<form method="post" action="/forms/clearance/repayment-plan" class="form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <input type="hidden" name="employee_id" value="{{ connected.employee_id }}"><input type="hidden" name="debt_id" value="{{ d.id }}">
 <p><span>الدين المتبقي على الموظف:</span> <strong>{{ d.amount }}</strong></p>
-{% if d.plan %}<p><span>طريقة السداد المسجلة:</span> <strong>{% if d.plan == 'cash_office' %}نقداً في المكتب{% elif d.plan == 'bank_transfer' %}تحويل بنكي{% elif d.plan == 'deduct_later' %}خصم من مستحق لاحق{% else %}أخرى{% endif %}</strong>{% if d.note %} ({{ d.note }}){% endif %} <span>بواسطة</span> {{ d.by }} {{ d.at }}</p>{% endif %}
+{% if d.plan %}<p><span>طريقة السداد المسجلة:</span> <strong>{% if d.plan == 'cash_office' %}نقداً في المكتب{% elif d.plan == 'bank_transfer' %}تحويل بنكي{% elif d.plan == 'deduct_later' %}خصم من مستحق لاحق{% else %}أخرى{% endif %}</strong>{% if d.note %} ({{ d.note }}){% endif %} <span>سُجِّلت بواسطة</span> {{ d.by }} {{ d.at }}</p>{% endif %}
 <label>طريقة السداد<span class="field-hint">{{ field_hint('forms_clearance','plan') }}</span><select name="plan" required><option value="">اختر</option>
 <option value="cash_office"{% if d.plan == 'cash_office' %} selected{% endif %}>نقداً في المكتب</option>
 <option value="bank_transfer"{% if d.plan == 'bank_transfer' %} selected{% endif %}>تحويل بنكي</option>

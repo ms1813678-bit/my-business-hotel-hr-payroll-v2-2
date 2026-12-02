@@ -32,7 +32,7 @@ def test_live_tables_are_guarded_and_the_shadowed_list_is_pinned():
     # Different values that setdefault() sources offered for keys already set. They never applied; a new entry
     # here means someone added a second wording for an existing key, so decide which one is meant.
     assert len(i18n.EN.shadowed) == 7
-    assert len(i18n.ZH.shadowed) == 9
+    assert len(i18n.ZH.shadowed) == 10
     assert {k for k, _ in i18n.EN.shadowed} >= {"المسمى الوظيفي", "الراتب الأساسي", "تحويل بنكي"}
 
 

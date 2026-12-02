@@ -1,3 +1,7 @@
+## 2026-12-02, Deploy note: P15 is for a late arrival only (migration 0118)
+
+- Migration 0116 had dropped the arrival-only check on lateness permissions; migration 0118 restores it. A fresh install has no rows, so nothing to move. If a database somewhere holds a P15 permission on an early leave, 0118 refuses to run with a clear message: change that row to P120 first. No such data exists today.
+
 ## 2026-12-01, Automatic AR/EN/ZH suggestion in the multilingual forms (Mo, 1 Dec 12:36)
 
 - `app/translation_glossary.py` (approved list moved out of the backfill script, which imports it) and `app/translate_suggest.py`: glossary first (any direction, instant), then the local model with every answer checked for script and length, else nothing. Reverse lookup prefers the standard Arabic title (محاسب, نادل).
