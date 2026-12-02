@@ -5912,6 +5912,9 @@ app.include_router(overtime_day_router(templates))
 from app.lateness_permission_routes import lateness_permission_router
 app.include_router(lateness_permission_router(templates))
 
+from app.absence_weight_routes import absence_weight_router
+app.include_router(absence_weight_router(templates))
+
 from app.leave_annual_settlement_routes import annual_settlement_router
 app.include_router(annual_settlement_router(templates))
 

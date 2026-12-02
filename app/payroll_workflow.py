@@ -25,6 +25,7 @@ from app.models import (
     PayrollRun,
     StaffAction,
 )
+from app.absence_weight_service import absence_days_for_period
 from app.lateness_permission_service import load_lateness_permissions
 from app.payroll_math import absence_deduction, lateness_deduction, money, overtime_hourly_rate
 
@@ -572,6 +573,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
             late_minutes=late_minutes,
             early_minutes=early_minutes,
             lateness_deduction=late_deduction,
+            absence_days=absence_days_for_period(db, employee_id, start, end),
             advance_deduction=money(advances_by_employee.get(employee_id, Decimal("0.00"))),
             staff_reward_amount=money(rewards_by_employee.get(employee_id, Decimal("0.00"))),
             staff_sanction_amount=money(sanctions_by_employee.get(employee_id, Decimal("0.00"))),

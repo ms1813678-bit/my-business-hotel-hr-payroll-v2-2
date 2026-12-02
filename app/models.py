@@ -1038,6 +1038,26 @@ class LatenessPermission(Base):
     reason: Mapped[str | None] = mapped_column(Text)
 
 
+class AbsenceDayWeight(Base):
+    """Deduction weight of one absence day (U in the day register): 1 by default, 2 when HR raises it.
+
+    Absence itself always comes from fingerprint and attendance files (the U register entry); a row here only
+    changes the weight of a day that is already a recorded absence. Set by the HR manager or assistant manager.
+    """
+    __tablename__ = "absence_day_weights"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "work_date", name="uq_absence_day_weight_day"),
+        CheckConstraint("weight = 2", name="ck_absence_day_weight_value"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    weight: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    set_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reason: Mapped[str | None] = mapped_column(Text)
+
+
 class PayrollRun(Base):
     __tablename__ = "payroll_runs"
     __table_args__ = (

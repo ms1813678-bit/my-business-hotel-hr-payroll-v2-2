@@ -1,0 +1,89 @@
+"""Absence day weights (2 Dec 2026): a recorded absence day deducts 1 day by default, or 2 when HR raises it.
+
+The HR manager and the assistant manager set the weight, only on a day already recorded as absence (code U in the
+day register, which comes from fingerprint and attendance files). Refused once a payroll run covering the day is
+approved or closed. Deduction per day = basic salary / actual days in the month x weight (app/payroll_math.py).
+"""
+from calendar import monthrange
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.models import AbsenceDayWeight, AuditLog, EmployeeServicePeriod, LeaveRegisterEntry, PayrollRun
+
+ROLE_OK = ("system_admin", "assistant_manager")
+LOCKED = ("approved", "closed")
+
+
+class WeightRefused(ValueError):
+    pass
+
+
+def _check(db, actor, employee_id, work_date):
+    if actor.role not in ROLE_OK:
+        raise WeightRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+    entry = db.scalar(select(LeaveRegisterEntry).where(
+        LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.work_date == work_date))
+    if entry is None or entry.code != "U":
+        raise WeightRefused("هذا اليوم ليس يوم غياب مسجلًا من الحضور.")
+    locked = db.scalar(select(PayrollRun.id).where(
+        PayrollRun.period_start <= work_date, PayrollRun.period_end >= work_date,
+        PayrollRun.status.in_(LOCKED)).limit(1))
+    if locked is not None:
+        raise WeightRefused("شهر الرواتب لهذا اليوم معتمد أو مغلق. لا يمكن تغيير وزن الغياب.")
+
+
+def set_weight(db: Session, *, actor, employee_id: int, work_date: date, weight: int, reason: str | None = None):
+    if weight not in (1, 2):
+        raise WeightRefused("وزن الغياب يوم واحد أو يومان فقط.")
+    _check(db, actor, employee_id, work_date)
+    row = db.scalar(select(AbsenceDayWeight).where(
+        AbsenceDayWeight.employee_id == employee_id, AbsenceDayWeight.work_date == work_date))
+    old = 2 if row is not None else 1
+    if weight == old:
+        return row
+    if weight == 2:
+        row = AbsenceDayWeight(employee_id=employee_id, work_date=work_date, weight=2, set_by=actor.username,
+                               reason=(reason or "").strip() or None)
+        db.add(row)
+    else:
+        db.delete(row)
+        row = None
+    db.add(AuditLog(actor=actor.username, action="absence_day_weight_set", entity_type="absence_day",
+                    entity_id=f"{employee_id}:{work_date}", old_value=str(old), new_value=str(weight),
+                    reason=(reason or "").strip() or None))
+    db.commit()
+    return row
+
+
+def _active_service_days(db: Session, employee_id: int, start: date, end: date) -> set:
+    periods = db.scalars(select(EmployeeServicePeriod).where(
+        EmployeeServicePeriod.employee_id == employee_id,
+        EmployeeServicePeriod.start_date <= end,
+        or_(EmployeeServicePeriod.end_date.is_(None), EmployeeServicePeriod.end_date >= start))).all()
+    days = set()
+    for period in periods:
+        first = max(start, period.start_date)
+        last = min(end, period.end_date or end)
+        for offset in range((last - first).days + 1 if last >= first else 0):
+            days.add(date.fromordinal(first.toordinal() + offset))
+    return days
+
+
+def absence_days_for_period(db: Session, employee_id: int, start: date, end: date) -> Decimal:
+    """Sum of weights of U days inside the employee's active service days of the period.
+    U days before hire or after exit are not counted, because the prorated base already leaves them out.
+    Capped at the active days so the deduction stays valid."""
+    active = _active_service_days(db, employee_id, start, end)
+    days = [d for d in db.scalars(select(LeaveRegisterEntry.work_date).where(
+        LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.code == "U",
+        LeaveRegisterEntry.work_date >= start, LeaveRegisterEntry.work_date <= end)).all() if d in active]
+    if not days:
+        return Decimal("0")
+    heavy = set(db.scalars(select(AbsenceDayWeight.work_date).where(
+        AbsenceDayWeight.employee_id == employee_id,
+        AbsenceDayWeight.work_date >= start, AbsenceDayWeight.work_date <= end)).all())
+    total = sum(2 if d in heavy else 1 for d in days)
+    return Decimal(min(total, len(active)))
