@@ -15,6 +15,8 @@ Events (minutes are whole minutes, seconds dropped before this module):
 - When the counted events reach 9, every exception is cancelled: all lateness
   and early leave above the ignore limits is deducted, including tolerated and
   permission-covered ones. 1-2 min lates stay ignored.
+- A waived event (HR cancelled its deduction) costs nothing but is otherwise treated as usual: it still counts toward
+  the 9, the warning and the 6 tolerated slots.
 - Money is the exact minutes times the rate, summed over the month and rounded once.
 - Warning (alert only): 5 or more late/early events per calendar month that count
   after tolerance, permission-covered ones included, tolerated 3-5 min lates excluded.
@@ -44,6 +46,7 @@ class LatenessEvent:
     kind: str  # LATE or EARLY
     minutes: int
     permission: str | None = None  # P15 or P120 assigned by HR to this event
+    waived: bool = False  # HR cancelled the deduction (Mo 18:41): money only, still counts toward the 9 and the warnings
 
 
 @dataclass(frozen=True)
@@ -91,31 +94,31 @@ def evaluate_month(
                 continue
             if m <= 5 and not covered and tolerated < TOLERATED_PER_MONTH:
                 tolerated += 1  # tolerated lates are not counted toward the 9 (Mo 12:43 wording)
-                pending_exceptions += m
+                pending_exceptions += 0 if e.waived else m
                 continue
             if m <= 5 and not covered:
                 # 7th and later tolerated-size late (Mo 16:32): deducted at once, NOT counted toward the 9.
                 # It counts toward the warning like a deducted early leave (my judgment call, not stated by Mo).
                 warning += 1
-                deducted += m
+                deducted += 0 if e.waived else m
                 continue
             counted += 1
             warning += 1
             if covered:
-                pending_exceptions += free
-                deducted += excess
+                pending_exceptions += 0 if e.waived else free
+                deducted += 0 if e.waived else excess
             else:
-                deducted += m
+                deducted += 0 if e.waived else m
         else:
             if m <= 3:
                 continue
             warning += 1
             if covered:
                 # early leaves never count toward the 9, covered or not (Mo 15:31)
-                pending_exceptions += free
-                deducted += excess
+                pending_exceptions += 0 if e.waived else free
+                deducted += 0 if e.waived else excess
             else:
-                deducted += m
+                deducted += 0 if e.waived else m
     cancelled = counted >= CANCEL_AT
     if cancelled:
         deducted += pending_exceptions

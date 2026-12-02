@@ -26,7 +26,7 @@ from app.models import (
     StaffAction,
 )
 from app.absence_weight_service import absence_days_for_period
-from app.lateness_permission_service import load_lateness_permissions
+from app.lateness_permission_service import load_lateness_permissions, load_lateness_waivers
 from app.payroll_math import absence_deduction, money, overtime_hourly_rate
 
 
@@ -199,6 +199,7 @@ def _attendance_lateness(
     salary_basis: Decimal,
     daily_hours: Decimal,
     permissions: dict | None = None,
+    waivers: tuple[set, bool] | None = None,
 ) -> tuple[int, int, Decimal]:
     """Month lateness from approved daily records, under the monthly rules in app/lateness_rules.py.
 
@@ -208,20 +209,22 @@ def _attendance_lateness(
     from app.lateness_rules import EARLY, LATE, LatenessEvent, evaluate_month
 
     permissions = permissions or {}
+    waived_days, waived_month = waivers or (set(), False)
     late_total = 0
     early_total = 0
     events = []
     for record in records:
         if record.status != "approved":
             continue
+        waived = waived_month or record.work_date in waived_days  # money only: still counted toward the 9 and warnings
         late, early = record_late_early_minutes(record)
         late_total += late
         early_total += early
         day = record.work_date
         if late:
-            events.append(LatenessEvent(day, LATE, late, permissions.get((day, LATE))))
+            events.append(LatenessEvent(day, LATE, late, permissions.get((day, LATE)), waived))
         if early:
-            events.append(LatenessEvent(day, EARLY, early, permissions.get((day, EARLY))))
+            events.append(LatenessEvent(day, EARLY, early, permissions.get((day, EARLY)), waived))
     result = evaluate_month(events, salary_basis, daily_hours)
     return late_total, early_total, result.deduction
 
@@ -549,6 +552,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
         late_minutes, early_minutes, late_deduction = _attendance_lateness(
             attendance_records, salary_basis, daily_hours,
             load_lateness_permissions(db, employee_id, start, end),
+            load_lateness_waivers(db, employee_id, start, end),
         )
         payroll_item = PayrollItem(
             payroll_run_id=run.id,

@@ -1012,6 +1012,33 @@ class StaffAction(Base):
     retroactive_for_month: Mapped[date | None] = mapped_column(Date)
 
 
+class LatenessWaiver(Base):
+    """HR cancels the lateness and early-leave deduction of one day, or of a whole month (Mo, 2 Dec 2026 18:39).
+
+    A waived day (or every day of a waived month) costs no money, but still counts toward the 9 counter, the
+    warnings and the tolerated slots (money only). Reason required.
+    """
+    __tablename__ = "lateness_waivers"
+    __table_args__ = (
+        CheckConstraint("scope IN ('day', 'month')", name="ck_lateness_waiver_scope"),
+        CheckConstraint("(scope = 'day' AND work_date IS NOT NULL) OR (scope = 'month' AND work_date IS NULL)",
+                        name="ck_lateness_waiver_shape"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_lateness_waiver_reason"),
+        Index("uq_lateness_waiver_day", "employee_id", "work_date", unique=True,
+              postgresql_where=text("scope = 'day'"), sqlite_where=text("scope = 'day'")),
+        Index("uq_lateness_waiver_month", "employee_id", "month_start", unique=True,
+              postgresql_where=text("scope = 'month'"), sqlite_where=text("scope = 'month'")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), index=True)
+    scope: Mapped[str] = mapped_column(String(10), nullable=False)
+    work_date: Mapped[date | None] = mapped_column(Date)
+    month_start: Mapped[date] = mapped_column(Date, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    waived_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    waived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class LatenessPermission(Base):
     """HR-assigned lateness permission (P15 or P120) covering one late arrival or early leave.
 

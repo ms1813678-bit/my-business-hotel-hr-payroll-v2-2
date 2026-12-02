@@ -325,6 +325,18 @@
   "csrf_protect",
   "require_attendance_write"
  ],
+ "POST /attendance/lateness-permissions/waive-day": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /attendance/lateness-permissions/waive-month": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
+ "POST /attendance/lateness-permissions/waivers/{waiver_id}/remove": [
+  "csrf_protect",
+  "require_attendance_write"
+ ],
  "POST /attendance/lateness-permissions/{permission_id}/remove": [
   "csrf_protect",
   "require_attendance_write"

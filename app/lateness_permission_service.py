@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.lateness_rules import EARLY, LATE, P15, P120
-from app.models import AttendanceDailyRecord, AuditLog, Employee, LatenessPermission, PayrollRun
+from app.models import AttendanceDailyRecord, AuditLog, Employee, LatenessPermission, LatenessWaiver, PayrollRun
 
 ROLE_OK = ("system_admin", "assistant_manager")
 LOCKED = ("approved", "closed")
@@ -95,5 +95,94 @@ def remove(db: Session, *, actor, permission_id: int):
         raise PermissionRefused("شهر الرواتب لهذا اليوم معتمد أو مغلق. لا يمكن تغيير الأذونات.")
     db.add(AuditLog(actor=actor.username, action="lateness_permission_removed", entity_type="lateness_permission",
                     entity_id=f"{row.employee_id}:{row.work_date}:{row.kind}", old_value=row.code))
+    db.delete(row)
+    db.commit()
+
+
+# ---- Waivers (Mo, 2 Dec 2026 18:39): cancel one day's deduction or the whole month's ----
+
+def load_lateness_waivers(db: Session, employee_id: int, start: date, end: date) -> tuple[set, bool]:
+    """Waived days in [start, end], and whether a whole-month waiver overlaps the period."""
+    rows = db.scalars(select(LatenessWaiver).where(
+        LatenessWaiver.employee_id == employee_id, LatenessWaiver.month_start <= end,
+        LatenessWaiver.month_start >= start.replace(day=1))).all()
+    days = {r.work_date for r in rows if r.scope == "day" and start <= r.work_date <= end}
+    whole = any(r.scope == "month" for r in rows)
+    return days, whole
+
+
+def _month_locked(db: Session, first: date) -> bool:
+    start, end = month_bounds(first)
+    return db.scalar(select(PayrollRun.id).where(
+        PayrollRun.period_start <= end, PayrollRun.period_end >= start,
+        PayrollRun.status.in_(LOCKED)).limit(1)) is not None
+
+
+def _check_waiver(db, actor, employee_id, reason):
+    if actor.role not in ROLE_OK:
+        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+    if db.get(Employee, employee_id) is None:
+        raise PermissionRefused("الموظف غير موجود.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise PermissionRefused("سبب إلغاء الخصم مطلوب.")
+    return reason
+
+
+def waive_day(db: Session, *, actor, employee_id: int, work_date: date, reason: str | None):
+    reason = _check_waiver(db, actor, employee_id, reason)
+    if _locked(db, work_date):
+        raise PermissionRefused("شهر الرواتب لهذا اليوم معتمد أو مغلق. لا يمكن إلغاء الخصم.")
+    record = db.scalar(select(AttendanceDailyRecord).where(
+        AttendanceDailyRecord.employee_id == employee_id, AttendanceDailyRecord.work_date == work_date,
+        AttendanceDailyRecord.status == "approved"))
+    if record is None:
+        raise PermissionRefused("لا يوجد يوم حضور معتمد لهذا الموظف في هذا التاريخ.")
+    from app.payroll_workflow import record_late_early_minutes
+    late, early = record_late_early_minutes(record)
+    if late <= IGNORE_LIMIT[LATE] and early <= IGNORE_LIMIT[EARLY]:
+        raise PermissionRefused("لا يوجد تأخير أو انصراف محتسب في هذا اليوم.")
+    row = LatenessWaiver(employee_id=employee_id, scope="day", work_date=work_date,
+                         month_start=month_bounds(work_date)[0], reason=reason, waived_by=actor.username)
+    db.add(row)
+    db.add(AuditLog(actor=actor.username, action="lateness_waiver_day", entity_type="lateness_waiver",
+                    entity_id=f"{employee_id}:{work_date}", new_value=f"late {late}min, early {early}min",
+                    reason=reason))
+    return _commit(db, row)
+
+
+def waive_month(db: Session, *, actor, employee_id: int, month_start: date, reason: str | None):
+    reason = _check_waiver(db, actor, employee_id, reason)
+    first = month_start.replace(day=1)
+    if _month_locked(db, first):
+        raise PermissionRefused("شهر الرواتب معتمد أو مغلق. لا يمكن إلغاء الخصم.")
+    row = LatenessWaiver(employee_id=employee_id, scope="month", work_date=None, month_start=first,
+                         reason=reason, waived_by=actor.username)
+    db.add(row)
+    db.add(AuditLog(actor=actor.username, action="lateness_waiver_month", entity_type="lateness_waiver",
+                    entity_id=f"{employee_id}:{first:%Y-%m}", new_value="whole month", reason=reason))
+    return _commit(db, row)
+
+
+def _commit(db, row):
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise PermissionRefused("تم إلغاء الخصم لهذا اليوم أو الشهر من قبل.") from None
+    return row
+
+
+def remove_waiver(db: Session, *, actor, waiver_id: int, reason: str | None = None):
+    if actor.role not in ROLE_OK:
+        raise PermissionRefused("هذا الإجراء لمدير الموارد البشرية ومدير المساعد فقط.")
+    row = db.get(LatenessWaiver, waiver_id)
+    if row is None:
+        raise PermissionRefused("إلغاء الخصم غير موجود.")
+    if _month_locked(db, row.month_start):
+        raise PermissionRefused("شهر الرواتب معتمد أو مغلق. لا يمكن التراجع عن إلغاء الخصم.")
+    db.add(AuditLog(actor=actor.username, action="lateness_waiver_removed", entity_type="lateness_waiver",
+                    entity_id=f"{row.employee_id}:{row.work_date or row.month_start:%Y-%m-%d}",
+                    old_value=row.scope, reason=(reason or "").strip() or None))
     db.delete(row)
     db.commit()

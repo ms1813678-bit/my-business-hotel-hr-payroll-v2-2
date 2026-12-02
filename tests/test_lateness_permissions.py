@@ -125,3 +125,76 @@ def test_permission_changes_payroll_deduction(db):
     assert _attendance_lateness(records, basic, hours)[2] == Decimal("5.00")
     covered = _attendance_lateness(records, basic, hours, {(date(2026, 11, 3), "late"): "P15"})
     assert covered[2] == Decimal("0.00") and covered[0] == 12
+
+
+# ---- 0014: cancel a deduction (money only) ----
+from app.lateness_rules import LATE, LatenessEvent, evaluate_month  # noqa: E402
+from app.payroll_workflow import load_lateness_waivers  # noqa: E402
+
+
+def _calc(db, eid):
+    recs = db.scalars(select(AttendanceDailyRecord).order_by(AttendanceDailyRecord.work_date)).all()
+    emp = db.get(Employee, eid)
+    return _attendance_lateness(recs, emp.basic_salary, emp.daily_hours, {},
+                                load_lateness_waivers(db, eid, date(2026, 11, 1), date(2026, 11, 30)))
+
+
+def test_waive_one_day_removes_only_its_money_and_survives_recalculation(db):
+    eid = day(db, 3, late=10)
+    day(db, 4, late=20)
+    full = _calc(db, eid)[2]
+    svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 3), reason="manager error")
+    after = _calc(db, eid)[2]
+    assert 0 < after < full
+    assert _calc(db, eid)[2] == after          # recalculating again never brings it back
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "lateness_waiver_day"))
+    assert audit.reason == "manager error"
+
+
+def test_waive_month_zeroes_the_deduction(db):
+    eid = day(db, 3, late=10)
+    day(db, 4, early=20)
+    svc.waive_month(db, actor=actor("system_admin"), employee_id=eid, month_start=date(2026, 11, 17), reason="system fault")
+    assert _calc(db, eid)[2] == Decimal("0.00")
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "lateness_waiver_month")) is not None
+
+
+def test_waived_days_still_count_toward_the_nine_and_the_warnings():
+    days = [date(2026, 11, d) for d in range(1, 10)]
+    events = [LatenessEvent(d, LATE, 10, None, waived=(i == 0)) for i, d in enumerate(days)]
+    res = evaluate_month(events, Decimal("6000"), Decimal("8"))
+    assert res.counted_events == 9 and res.cancelled and res.warning
+    plain = evaluate_month([LatenessEvent(d, LATE, 10) for d in days], Decimal("6000"), Decimal("8"))
+    assert res.deducted_minutes == plain.deducted_minutes - 10
+    allw = evaluate_month([LatenessEvent(d, LATE, 4, None, waived=True) for d in days], Decimal("6000"), Decimal("8"))
+    assert allw.deducted_minutes == 0
+
+
+def test_waiver_needs_reason_role_and_open_month(db):
+    eid = day(db, 3, late=10)
+    for kw in ({"reason": ""}, {"reason": None}):
+        with pytest.raises(svc.PermissionRefused):
+            svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 3), **kw)
+    with pytest.raises(svc.PermissionRefused):
+        svc.waive_day(db, actor=actor("finance"), employee_id=eid, work_date=date(2026, 11, 3), reason="x")
+    with pytest.raises(svc.PermissionRefused):
+        svc.waive_month(db, actor=actor("viewer"), employee_id=eid, month_start=date(2026, 11, 1), reason="x")
+    db.add(PayrollRun(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30), pay_date=date(2026, 12, 1), created_by="t", status="approved"))
+    db.commit()
+    with pytest.raises(svc.PermissionRefused):
+        svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 3), reason="x")
+    with pytest.raises(svc.PermissionRefused):
+        svc.waive_month(db, actor=actor(), employee_id=eid, month_start=date(2026, 11, 1), reason="x")
+    assert db.scalar(select(AuditLog).where(AuditLog.action.like("lateness_waiver%"))) is None
+
+
+def test_remove_waiver_and_day_without_event(db):
+    eid = day(db, 3, late=10)
+    day(db, 5, late=1)
+    with pytest.raises(svc.PermissionRefused):
+        svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 5), reason="x")
+    row = svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 3), reason="x")
+    with pytest.raises(svc.PermissionRefused):
+        svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 3), reason="again")
+    svc.remove_waiver(db, actor=actor(), waiver_id=row.id)
+    assert _calc(db, eid)[2] > 0

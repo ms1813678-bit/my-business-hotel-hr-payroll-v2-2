@@ -57,4 +57,43 @@
   <p>لا توجد أذونات في هذا الشهر.</p>
   {% endfor %}
 </section>
+<section class="notice">
+  <h2>إلغاء خصم التأخير والانصراف</h2>
+  <p>بعد إلغاء الخصم أعد حساب مسير الراتب المسودة. اليوم الملغى يبقى محسوبًا في عداد التسعة وفي التنبيهات.</p>
+  <form method="post" action="/attendance/lateness-permissions/waive-day">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="lw-emp">الموظف</label>
+    <select id="lw-emp" name="employee_id" required>
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+    </select>
+    <label for="lw-date">التاريخ</label>
+    <input id="lw-date" type="date" name="work_date" required>
+    <label for="lw-reason">السبب (مطلوب)</label>
+    <input id="lw-reason" type="text" name="reason" maxlength="300" required>
+    <button type="submit">إلغاء خصم هذا اليوم</button>
+  </form>
+  <form method="post" action="/attendance/lateness-permissions/waive-month">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="lm-emp">الموظف</label>
+    <select id="lm-emp" name="employee_id" required>
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+    </select>
+    <input type="hidden" name="month" value="{{ month.strftime('%Y-%m') }}">
+    <bdi dir="ltr">{{ month.strftime('%Y-%m') }}</bdi>
+    <label for="lm-reason">السبب (مطلوب)</label>
+    <input id="lm-reason" type="text" name="reason" maxlength="300" required>
+    <button type="submit">إلغاء خصم الشهر كله</button>
+  </form>
+  {% for w, emp in waivers %}
+  <form method="post" action="/attendance/lateness-permissions/waivers/{{ w.id }}/remove">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <bdi data-no-translate>{{ emp.code }} {{ emp.full_name }}</bdi> —
+    {% if w.scope == 'day' %}<bdi dir="ltr">{{ w.work_date }}</bdi>{% else %}<span>الشهر كله</span>{% endif %} —
+    <bdi data-no-translate>{{ w.reason }}</bdi>
+    <button type="submit">التراجع عن إلغاء الخصم</button>
+  </form>
+  {% else %}
+  <p>لا توجد خصومات ملغاة في هذا الشهر.</p>
+  {% endfor %}
+</section>
 {% endblock %}
