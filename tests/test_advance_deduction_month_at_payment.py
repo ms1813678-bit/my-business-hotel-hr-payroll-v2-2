@@ -234,28 +234,29 @@ def _employee_of(rid):
         return db.get(AdvanceRequest, rid).employee_id
 
 
-def test_installment_paid_while_the_month_is_a_draft_starts_in_the_next_run():
-    # Mo, 28 Nov 2026 16:29 ("توصيتك"): the month's run is already prepared, so the first installment goes to the next run.
+def test_installment_paid_while_the_month_is_a_draft_stays_in_the_payment_month():
+    # Mo, 2 Dec 2026 18:45 (replaces the 28 Nov "next run" rule): paid in December means December payroll,
+    # even though December's draft is already prepared. The draft takes the installment in.
     from app.models import PayrollItem
     rid = _approved(count=2, amount="1000")
     run_id, before = _draft_with_item(_employee_of(rid))
-    assert _pay(rid, date(2031, 12, 3), date(2031, 12, 3)) == date(2032, 1, 1)
-    assert _row(rid)[1] == date(2032, 1, 1)
-    assert [m for m, _, _ in _months(rid)] == [date(2032, 1, 1), date(2032, 2, 1)]
+    assert _pay(rid, date(2031, 12, 3), date(2031, 12, 3)) == date(2031, 12, 1)
+    assert _row(rid)[1] == date(2031, 12, 1)
+    assert [m for m, _, _ in _months(rid)] == [date(2031, 12, 1), date(2032, 1, 1)]
     with SessionLocal() as db:
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
-        assert Decimal(item.advance_deduction) == Decimal("0.00")
-        assert Decimal(item.net_pay) == before
+        assert Decimal(item.advance_deduction) == Decimal("500.00")
+        assert Decimal(item.net_pay) == before - Decimal("500.00")
         reason = db.scalars(select(AuditLog.reason).where(AuditLog.action == "advance_paid",
                                                           AuditLog.entity_id == str(rid))).one()
-        assert "already prepared" in reason and "next run" in reason
+        assert "already prepared" not in reason and "next run" not in reason
 
 
-def test_regular_advance_paid_while_the_month_is_a_draft_is_deducted_in_the_next_run():
+def test_regular_advance_paid_while_the_month_is_a_draft_is_deducted_in_the_payment_month():
     rid = _approved(kind="regular", count=1, amount="1000")
     _draft_with_item(_employee_of(rid))
-    assert _pay(rid, date(2031, 12, 3), date(2031, 12, 3)) == date(2032, 1, 1)
-    assert [m for m, _, _ in _months(rid)] == [date(2032, 1, 1)]
+    assert _pay(rid, date(2031, 12, 3), date(2031, 12, 3)) == date(2031, 12, 1)
+    assert [m for m, _, _ in _months(rid)] == [date(2031, 12, 1)]
 
 
 def test_without_a_prepared_run_the_first_installment_stays_in_the_payment_month():
@@ -263,12 +264,12 @@ def test_without_a_prepared_run_the_first_installment_stays_in_the_payment_month
     assert _pay(rid, date(2031, 12, 3), date(2031, 12, 3)) == date(2031, 12, 1)
 
 
-def test_two_consecutive_prepared_runs_push_the_first_installment_two_months():
+def test_prepared_runs_do_not_push_the_first_installment_and_the_hr_delay_still_applies():
     rid = _approved(count=2, amount="1000")
     emp = _employee_of(rid)
     _draft_with_item(emp)
     _draft_with_item(emp, month=date(2032, 1, 1), end=date(2032, 1, 28))
-    assert _pay(rid, date(2031, 12, 3), date(2031, 12, 3)) == date(2032, 2, 1)
+    assert _pay(rid, date(2031, 12, 3), date(2031, 12, 3), delay=2) == date(2032, 2, 1)   # HR picks +2: unchanged rule
     assert [m for m, _, _ in _months(rid)] == [date(2032, 2, 1), date(2032, 3, 1)]
 
 

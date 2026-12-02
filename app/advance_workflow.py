@@ -432,14 +432,9 @@ def mark_advance_paid(
     reason = (reason or "").strip()
     if retroactive_for is not None and not reason:
         raise ValueError("A reason is required when the payment month is already closed.")
-    # Mo, 28 Nov 2026 16:29 ("توصيتك", answering the numbered question): when the month's payroll run has already
-    # been prepared (a draft exists), the first installment goes into the next run, not into that draft.
-    moved_past_drafted = []
-    for _ in range(3):
-        if db.scalar(select(PayrollRun.id).where(PayrollRun.period_start == first_month).limit(1)) is None:
-            break
-        moved_past_drafted.append(first_month)
-        first_month = next_month(first_month)
+    # Mo, 2 Dec 2026 18:45 (relayed by Main; replaces the 28 Nov "next run" behavior): the first installment is deducted
+    # in the payroll month of the payment date, even when that month's draft is already prepared (the draft is
+    # refreshed below). Approved or closed months were already handled by place_month.
     if first_month != request.payroll_month and request.advance_type == "regular" and request.cap_exception:
         _recheck_cap_exception(db, request, first_month, actor, "The monthly advance limit would be exceeded in the deduction month.")
     elif first_month != request.payroll_month and request.advance_type == "regular":
@@ -463,8 +458,7 @@ def mark_advance_paid(
                 f"(start delay {start_delay_months} month(s)) (request month "
                 f"{previous_month.isoformat()})"
                 + (f"; retroactive for {retroactive_for.isoformat()}: {reason}" if retroactive_for else "")
-                + (f"; the payroll run of {moved_past_drafted[0].isoformat()} was already prepared, so the first "
-                   "installment goes into the next run" if moved_past_drafted else "") + "."),
+                + "."),
     )
     from app.payroll_workflow import refresh_draft_for_month
     refresh_draft_for_month(db, first_month, actor)  # a draft of that month takes the installment in

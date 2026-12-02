@@ -38,9 +38,9 @@ def test_cap_ignores_performance_bonus_of_the_prepared_month_on_pg(pgapp, monkey
                                 reason="r", advance_type="regular", actor="pg-admin")
         assert req.amount == D("500.00")
         aw.approve_advance(db, req, "pg-admin"); db.flush()
-        # the October run is already prepared, so the paid advance deducts in the next run, same basic-only cap
+        # the October run is already prepared, the paid advance still deducts in October (payment month), same basic-only cap
         first = aw.mark_advance_paid(db, req, "pg-admin", paid_on=date(2026, 10, 20), today=date(2026, 10, 20))
-        assert first == date(2026, 11, 1) and req.status == "paid"
+        assert first == date(2026, 10, 1) and req.status == "paid"
         db.commit()
 
 
