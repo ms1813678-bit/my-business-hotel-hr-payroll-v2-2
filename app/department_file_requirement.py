@@ -28,14 +28,40 @@ class MissingDepartmentFilesError(ValueError):
 
 
 def departments_with_staff(db, period_start: date, period_end: date) -> set[str]:
-    rows = db.execute(
-        select(Department.name).join(Employee, Employee.department_id == Department.id)
-        .join(EmployeeServicePeriod, EmployeeServicePeriod.employee_id == Employee.id)
+    """Departments an employee served in during the month, by the department history (0013).
+
+    An employee who moved department mid-month counts for BOTH departments, for the days served in each.
+    If an employee's department history cannot be read (inconsistent or incomplete), the current department
+    is used instead, so the block never silently drops a staffed department.
+    """
+    from datetime import timedelta
+    from app.attendance_workflow import _department_history_by_date
+    employees = db.scalars(
+        select(Employee).join(EmployeeServicePeriod, EmployeeServicePeriod.employee_id == Employee.id)
         .where(EmployeeServicePeriod.start_date <= period_end,
                (EmployeeServicePeriod.end_date.is_(None)) | (EmployeeServicePeriod.end_date >= period_start))
         .distinct()
     ).all()
-    return {r[0] for r in rows}
+    names = {d.id: d.name for d in db.scalars(select(Department)).all()}
+    periods = {}
+    for p in db.scalars(select(EmployeeServicePeriod).where(
+            EmployeeServicePeriod.employee_id.in_([e.id for e in employees]) if employees else False)).all():
+        periods.setdefault(p.employee_id, []).append(p)
+    found = set()
+    for employee in employees:
+        try:
+            history = _department_history_by_date(db, [employee], period_start, period_end)[employee.id]
+        except ValueError:
+            history = {}
+        day = period_start
+        while day <= period_end:
+            served = any(p.start_date <= day and (p.end_date is None or p.end_date >= day)
+                         for p in periods.get(employee.id, []))
+            if served:
+                found.add(names.get(history.get(day, employee.department_id)))
+            day += timedelta(days=1)
+    found.discard(None)
+    return found
 
 
 def departments_with_file(db, period_start: date) -> set[str]:

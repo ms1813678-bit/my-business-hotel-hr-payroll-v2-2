@@ -164,3 +164,46 @@ def test_receipt_without_import_does_not_count(db):
     kitchen = _dept(db, "Kitchen"); _emp(db, kitchen, "K1")
     _file(db, "Kitchen", imported=False)
     assert missing_department_files(db, START, END) == ["Kitchen"]
+
+
+def _move(db, employee, old, new, effective):
+    from app.models import EmployeeChange
+    employee.department_id = new.id
+    db.add(EmployeeChange(employee_id=employee.id, field_name="department_id", old_value=str(old.id),
+                          new_value=str(new.id), effective_date=effective, reason="move"))
+    db.flush()
+
+
+def test_mid_month_move_needs_both_departments_files(db):
+    kitchen, bar = _dept(db, "Kitchen"), _dept(db, "Bar")
+    e = _emp(db, kitchen, "M1")
+    _move(db, e, kitchen, bar, date(2026, 11, 16))
+    assert missing_department_files(db, START, END) == ["Bar", "Kitchen"]
+    _file(db, "Kitchen")
+    assert missing_department_files(db, START, END) == ["Bar"]
+    _file(db, "Bar")
+    assert missing_department_files(db, START, END) == []
+
+
+def test_move_on_the_first_day_or_before_the_month_needs_only_the_new_department(db):
+    kitchen, bar = _dept(db, "Kitchen"), _dept(db, "Bar")
+    e = _emp(db, kitchen, "M1")
+    _move(db, e, kitchen, bar, date(2026, 11, 1))
+    assert missing_department_files(db, START, END) == ["Bar"]
+
+
+def test_move_after_the_month_does_not_add_the_new_department(db):
+    kitchen, bar = _dept(db, "Kitchen"), _dept(db, "Bar")
+    e = _emp(db, kitchen, "M1")
+    _move(db, e, kitchen, bar, date(2026, 12, 5))
+    assert missing_department_files(db, START, END) == ["Kitchen"]
+
+
+def test_unreadable_history_falls_back_to_current_department(db):
+    from app.models import EmployeeChange
+    kitchen, bar = _dept(db, "Kitchen"), _dept(db, "Bar")
+    e = _emp(db, kitchen, "M1")
+    db.add(EmployeeChange(employee_id=e.id, field_name="department_id", old_value="x", new_value="y",
+                          effective_date=date(2026, 11, 16), reason="bad"))
+    db.flush()
+    assert missing_department_files(db, START, END) == ["Kitchen"]
