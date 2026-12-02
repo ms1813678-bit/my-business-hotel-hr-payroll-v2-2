@@ -86,7 +86,7 @@ def department_workflow_router(templates):
                             except ValueError:
                                 continue
                             receipt['listed'].append(dict(id=item.id,employee_id=item.employee_id,date=item.work_date,
-                                kind=note.get('kind'),code=note.get('code'),detail=note.get('detail','')))
+                                kind=note.get('kind'),code=note.get('code'),detail=note.get('detail',''),balance=note.get('balance')))
                     except (ValueError,TypeError):
                         raise HTTPException(status_code=404,detail='Not found')
             epoch=request.state.restore_epoch

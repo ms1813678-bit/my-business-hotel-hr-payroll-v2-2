@@ -74,9 +74,13 @@ def annual_balance_basis(db, employee_id):
 
 
 def balance_line(basis):
-    """The wording on the HR screen (pending Mo's wording check)."""
+    """Audit text only. The HR screen builds the Arabic line from balance_numbers (Mo, 2 Dec 19:08: wording b)."""
     return ('Annual balance %s day(s); registered and not yet posted %s; with this day %s'
             % (_fmt(basis['ledger']), basis['pending'], _fmt(basis['after'])))
+
+
+def balance_numbers(basis):
+    return dict(ledger=_fmt(basis['ledger']), pending=str(basis['pending']), after=_fmt(basis['after']))
 
 
 def _fmt(value):
@@ -117,7 +121,7 @@ def _punches(record):
                         record.program_clock_out, record.manual_clock_in, record.manual_clock_out) if t]
 
 
-def _list(db, prep_sha, row, kind, actor, detail=''):
+def _list(db, prep_sha, row, kind, actor, detail='', balance=None):
     day = date.fromisoformat(row['date'])
     record, created = create_mismatch_review_record(
         db, employee_id=row['employee_id'], work_date=day, comparison_id=prep_sha, kind=kind, code=row['code'],
@@ -125,6 +129,8 @@ def _list(db, prep_sha, row, kind, actor, detail=''):
     if created and detail:
         notes = json.loads(record.review_notes)
         notes['detail'] = detail[:400]
+        if balance:
+            notes['balance'] = balance  # the screen shows these numbers in the user's language
         record.review_notes = json.dumps(notes, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
     return DayOutcome(row['employee_id'], day, row['code'], 'review', kind)
 
@@ -193,7 +199,7 @@ def auto_handle_returned_file(db, *, preparation, actor):
         if code == 'A':
             basis = annual_balance_basis(db, eid)
             if basis['after'] < 0:
-                result.outcomes.append(_list(db, sha, row, 'balance_not_enough', actor, balance_line(basis)))
+                result.outcomes.append(_list(db, sha, row, 'balance_not_enough', actor, balance_line(basis), balance_numbers(basis)))
                 continue
         issues = _write_register(db, eid, day, code, actor)
         if issues:

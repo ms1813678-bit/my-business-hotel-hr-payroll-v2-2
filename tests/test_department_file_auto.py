@@ -304,7 +304,8 @@ def test_import_and_resolve_routes(payroll_client, monkeypatch):
     assert r.status_code == 303 and "auto=1" in r.headers["location"] and "review=1" in r.headers["location"]
     page = c.get(r.headers["location"])
     assert "balance_not_enough" not in page.text and "الرصيد غير كافٍ" in page.text
-    assert "Annual balance 0 day(s)" in page.text
+    assert "رصيد الإجازة السنوية" in page.text and "الرصيد بعد هذا اليوم" in page.text
+    assert "Annual balance 0 day(s)" not in page.text and "#b00020" in page.text
     with c.test_session_factory() as db:
         row = db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.work_date == date(2026, 11, 10)))
         row_id = row.id
