@@ -1,9 +1,11 @@
 """Stage 4b: the business-write side of a device push. Pure service code, no route, off unless the push route is on.
 
 What it provides to app/sync_executor.apply_session:
-- may_edit(role, entity, field): the edit policy. WRITER DEFAULT, not a Mo decision (SYNC_DESIGN item 8 default: same
-  rights as the screens). admin device: all synced fields except basic_salary; assistant device: leave records only;
-  finance device: nothing (read-only device).
+- may_edit(role, entity, field): the edit policy, from Mo's 30 Nov 2026 decisions. admin device: all synced fields except
+  basic_salary; assistant device: leave records, plus the employee fields Mo listed for it (name, nationality, national
+  id, fingerprint number, phone, address - never salary); finance device: a salary change, and only as the ONE notice
+  record main applies at once (no approval step, HR gets the notice) - it edits no employee field directly and is not a
+  read-only device.
 - precheck(role, rows): refusals that need the row value or op, before anything is planned.
 - apply_op(db, op, as_decided=False): one business write, validated, in the caller's transaction (never commits).
 - build_context(...): main_values / main_deleted / main_touched for plan_session.

@@ -199,3 +199,19 @@ def test_the_hr_managers_edit_screen_writes_a_notice_only_when_the_salary_change
         assert (n.old_salary, n.new_salary, n.actor_role, n.actor_label, n.status, n.reason) == (
             Decimal("5000.00"), Decimal("6000.00"), "system_admin", "sal-admin", "applied", "synthetic raise")
         assert unseen_count(db, "finance") == 1 and unseen_count(db, "system_admin") == 0
+
+
+def test_a_finance_device_cannot_edit_an_employee_field_directly(env):
+    """Mo's rule gives a finance device the salary path only, through a notice; other employee fields stay refused."""
+    # The policy refuses every employee field but the notice path, whatever the field.
+    assert may_edit("finance", "employees", "full_name") is False
+    assert may_edit("finance", "employees", "phone") is False
+    assert may_edit("finance", "employees", "basic_salary") is False
+    assert may_edit("finance", NOTICES, "new_salary") is True
+    d = Dev(env.fin)
+    r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "full_name", "Old Name", "New Name")])
+    assert r.status_code == 200 and r.json()["outcome"] == "returned", r.text
+    assert r.json()["reason"] == "not_editable", r.text
+    with env.factory() as db:
+        e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        assert e.full_name != "New Name"
