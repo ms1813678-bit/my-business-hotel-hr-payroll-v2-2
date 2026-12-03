@@ -1199,6 +1199,10 @@ class PayrollItem(Base):
     late_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     early_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     lateness_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    # True once HR typed the lateness deduction on this item: the lateness rules never overwrite a typed figure.
+    lateness_manual: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     insurance_share: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     taxes: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     other_deductions: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)

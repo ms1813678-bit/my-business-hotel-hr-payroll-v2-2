@@ -1,3 +1,12 @@
+## Lateness re-run before approval (0120)
+
+Deploy note: run `alembic upgrade head` (new column `payroll_items.lateness_manual`). After HR adds a P15/P120 permission or a waiver, the draft payroll shows the new lateness figure on the next refresh or approval attempt instead of keeping the figure it was created with.
+
+- The lateness rules ran only when the run was created, so a permission or a waiver added afterwards changed its own table and nothing else: the draft and the approval kept the old deduction, and decision 11 never fired because nothing recomputed. With the 9-counter cancel one added event can flip a whole month, so the stale figure could be far off.
+- `refresh_payroll_figures` now re-runs the month's lateness rules for every draft or reopened item before the recompute, from the same approved attendance rows, permissions and waivers the close uses (`_refresh_item_lateness` in `app/payroll_workflow.py`). A change now shows up as a changed figure, so approval refuses it and the reviewer sees the refreshed number.
+- A figure HR typed is never overwritten: editing `lateness_deduction` sets `payroll_items.lateness_manual`, and a pinned item is skipped by the re-run. Excel-only employees keep their zero, and an item with a recorded payment stays frozen.
+- Tests: `tests/test_lateness_after_draft_refresh.py` (permission after the draft, waiver after the draft, approval refusal, reopened run, typed figure kept, untouched month reports no change, approved run not re-run). Migration head constants updated in the four migration tests.
+
 ## Excel-only attendance setting (0119)
 Deploy note: run `alembic upgrade head` (new table attendance_excel_only). HR manager and assistant manager set it per employee on /attendance/excel-only. After any change, recalculate the draft payroll run.
 

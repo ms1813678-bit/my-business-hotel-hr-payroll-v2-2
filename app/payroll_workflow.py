@@ -709,6 +709,10 @@ def update_payroll_item(
         old[key] = str(getattr(item, key))
         new[key] = str(normalized)
         setattr(item, key, normalized)
+    if "lateness_deduction" in values and Decimal(old["lateness_deduction"]) != Decimal(new["lateness_deduction"]):
+        # HR typed this figure, so it is the reviewer's own and the lateness rules never overwrite it
+        # (refresh_payroll_figures re-runs the rules for every item that is not pinned this way).
+        item.lateness_manual = True
     if "absence_days" in values and Decimal(old["absence_days"]) != Decimal(new["absence_days"]):
         item.absence_leave_reviewed = False
         item.absence_leave_review_fingerprint = None
@@ -926,6 +930,55 @@ class PayrollFiguresChangedError(ValueError):
         super().__init__('The figures changed since the review. Approval was not done.')
 
 
+def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
+    """Re-run the month's lateness rules for every item whose figure is not HR's own.
+
+    The rules run once, when the run is created. A P15 or P120 assigned afterwards, a waiver added
+    afterwards, or one more late event that flips the 9 counter then leaves the stored deduction stale, and
+    nothing else would notice: recompute_payroll_item only reads the stored figure, so the draft and the
+    approval keep the old money and decision 11 never fires. Re-running the rules here makes the change show
+    up as a changed figure instead. An item whose lateness deduction HR typed (lateness_manual) is left
+    exactly as typed: that figure is the reviewer's own by design.
+    """
+    if run.status not in {"draft", "reopened"}:
+        return
+    from app.attendance_excel_only import flagged_ids
+    from app.lateness_permission_service import load_lateness_permissions_bulk, load_lateness_waivers_bulk
+    from app.overtime_day_award import item_has_payment
+
+    candidates = [item for item in items if not item.lateness_manual]
+    if not candidates:
+        return
+    employee_ids = [item.employee_id for item in candidates]
+    start, end = run.period_start, run.period_end
+    records: dict[int, list] = {}
+    for record in db.scalars(select(AttendanceDailyRecord).where(
+        AttendanceDailyRecord.employee_id.in_(employee_ids),
+        AttendanceDailyRecord.work_date >= start,
+        AttendanceDailyRecord.work_date <= end,
+        AttendanceDailyRecord.status == "approved",
+    )):
+        records.setdefault(record.employee_id, []).append(record)
+    permissions = load_lateness_permissions_bulk(db, employee_ids, start, end)
+    waivers = load_lateness_waivers_bulk(db, employee_ids, start, end)
+    excel_only = flagged_ids(db)
+    for item in candidates:
+        if item_has_payment(db, item.id):
+            continue  # an existing paid snapshot stays frozen
+        if item.employee_id in excel_only:
+            # Excel-only attendance gives no lateness or early-leave deduction (Mo, 2 Dec 18:17).
+            item.late_minutes, item.early_minutes, item.lateness_deduction = 0, 0, Decimal("0.00")
+            continue
+        late, early, deduction = _attendance_lateness(
+            records.get(item.employee_id, []),
+            Decimal(item.salary_basis),
+            Decimal(item.daily_hours),
+            permissions.get(item.employee_id, {}),
+            waivers.get(item.employee_id, (set(), False)),
+        )
+        item.late_minutes, item.early_minutes, item.lateness_deduction = late, early, deduction
+
+
 def refresh_payroll_figures(db: Session, run: PayrollRun, items=None) -> list[str]:
     """Recompute a draft/reopened run's items and report the employees whose figures changed.
 
@@ -934,6 +987,7 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None) -> list[st
     """
     if items is None:
         items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
+    _refresh_item_lateness(db, items, run)
     changed = []
     for item in items:
         from app.overtime_day_award import item_has_payment
