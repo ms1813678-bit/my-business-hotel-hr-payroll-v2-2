@@ -200,3 +200,23 @@ def test_template_metadata_has_no_personal_name_or_email():
 def test_rendered_output_keeps_neutral_metadata():
     result = render_clearance_docx(dummy_clearance_data())
     _assert_core_is_neutral(_core_xml(result))
+
+
+def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
+    """Decision 3: the screen shows the calculated net dues and warns, without blocking, when the typed
+    amount differs. The route supplies connected.calculated_net; this pins the screen side of it."""
+    from pathlib import Path
+    from app.i18n import EN, ZH
+    from app.pending_wording import PENDING_LABELS, pending_label
+    template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "forms_clearance.html").read_text(encoding="utf-8")
+    assert "{% if connected and connected.calculated_net is not none %}" in template
+    # The label is not approved yet, so it comes from the one pending-wording constant and is never inlined.
+    assert "<span>{{ connected.net_label }}</span>" in template
+    assert pending_label("clearance_calculated_net", "en") == "Calculated net dues"
+    assert pending_label("clearance_calculated_net", "zh") == "计算出的应付净额"
+    assert set(PENDING_LABELS["clearance_calculated_net"]) == {"ar", "en", "zh"}
+    assert "id=\"clearance-difference\"" in template and "hidden" in template
+    assert "const clearanceNet={{ (connected.calculated_net if connected and connected.calculated_net is not none else '')|tojson }};" in template
+    assert "input[name=\"amount_received\"]" in template
+    warning = "تنبيه: المبلغ المكتوب يختلف عن صافي المستحقات المحسوب. راجعه قبل الطباعة."
+    assert warning in template and warning in EN and warning in ZH
