@@ -164,3 +164,33 @@ def test_an_approved_run_is_not_re_run(draft):
     assert pw.refresh_payroll_figures(db, run) == []
     db.flush()
     assert item.lateness_deduction == _expected(20)
+
+
+def test_reopening_clears_a_typed_figure_and_the_rules_own_the_item_again(draft):
+    """Main, 4 Dec 2026: a typed figure survives waivers, permissions and re-runs, and reopen clears it."""
+    db, run, item, _employee = draft
+    pw.update_payroll_item(db, item, {"lateness_deduction": "5.00"}, actor="hr")
+    db.flush()
+    assert item.lateness_manual is True
+    run.status = "closed"
+    db.commit()
+    pw.reopen_payroll_run(db, run, actor="hr", reason="typed the wrong figure")
+    db.flush()
+    assert run.status == "reopened"
+    assert item.lateness_manual is False
+    changed = pw.refresh_payroll_figures(db, run)
+    db.flush()
+    assert changed == ["E1"]
+    assert item.lateness_deduction == _expected(20)     # the rules own the item again
+
+
+def test_typing_the_figure_already_on_screen_does_not_pin(draft):
+    """The pin engages only on a different figure, so retyping the same number leaves the rules in charge."""
+    db, run, item, employee = draft
+    pw.update_payroll_item(db, item, {"lateness_deduction": str(item.lateness_deduction)}, actor="hr")
+    db.flush()
+    assert item.lateness_manual is False
+    _add_p15(db, employee)
+    assert pw.refresh_payroll_figures(db, run) == ["E1"]
+    db.flush()
+    assert item.lateness_deduction == _expected(5)

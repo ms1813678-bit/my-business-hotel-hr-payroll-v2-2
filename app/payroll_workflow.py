@@ -1218,6 +1218,10 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
             raise ValueError(
                 "This month carries deductions into a later month that already exists; it cannot be reopened."
             )
+        # Reopening is the start-over action, so a figure HR typed by hand is cleared here and the lateness
+        # rules own the item again. Without this a single mistyped number could never be undone short of
+        # deleting the run (Main, 4 Dec 2026).
+        it.lateness_manual = False
     from app.employee_debts import drop_debts_for_reopened_run
     drop_debts_for_reopened_run(db, run.id, actor)
     _reverse_advance_installments_for_run(db, run, actor)

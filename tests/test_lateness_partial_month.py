@@ -66,8 +66,8 @@ def _session(employees):
 
 @pytest.fixture()
 def items():
-    engine, db = _session([("FULL8", 1, 8), ("NINE", 1, 9), ("HALF4", 16, 4), ("HALF5", 16, 5),
-                           ("SOLO1", 1, 1)])
+    engine, db = _session([("FULL8", 1, 8), ("NINE", 1, 9), ("HALF3", 16, 3), ("HALF4", 16, 4),
+                           ("HALF5", 16, 5), ("SOLO1", 1, 1)])
     run = pw.create_payroll_run(db, year=2026, month=10, actor="hr")
     db.commit()
     by_code = {i.employee_code_snapshot: i for i in db.scalars(
@@ -80,8 +80,8 @@ def items():
 def test_the_threshold_scales_with_the_days_employed(items):
     assert proportional_cancel_threshold(31, 31) == 9    # a full month keeps 9
     assert proportional_cancel_threshold(30, 30) == 9
-    assert proportional_cancel_threshold(16, 31) == 5    # ceil(9 x 16 / 31) = ceil(4.65)
-    assert proportional_cancel_threshold(15, 31) == 5    # ceil(4.35)
+    assert proportional_cancel_threshold(16, 31) == 4    # floor(9 x 16 / 31) = floor(4.65)
+    assert proportional_cancel_threshold(15, 31) == 4    # floor(4.35)
     assert proportional_cancel_threshold(1, 31) == 1     # one day employed never cancels on zero events
     assert proportional_cancel_threshold(0, 31) == 1     # no employed day takes the floor, not a full month's 9
     with pytest.raises(ValueError):
@@ -90,7 +90,8 @@ def test_the_threshold_scales_with_the_days_employed(items):
 
 def test_the_tolerated_allowance_scales_with_the_same_rule():
     assert month_lateness_limits(31, 31) == (9, 6)
-    assert month_lateness_limits(15, 31) == (5, 3)      # ceil(6 x 15 / 31) = ceil(2.90)
+    assert month_lateness_limits(15, 31) == (4, 2)      # floor(6 x 15 / 31) = floor(2.90)
+    assert month_lateness_limits(16, 31) == (4, 3)      # floor(3.10)
     assert month_lateness_limits(1, 31) == (1, 1)       # the floor of 1
     assert month_lateness_limits(0, 31) == (1, 1)
 
@@ -107,29 +108,34 @@ def test_a_full_month_still_cancels_only_at_nine(items):
 
 def test_a_partial_month_is_judged_on_its_scaled_threshold(items):
     _db, _run, by_code = items
-    assert by_code["HALF4"].lateness_deduction == Decimal("0.00")  # 4 of the scaled 5: no cancel
-    assert by_code["HALF5"].lateness_deduction == _expected(25)    # 5 of 5: cancelled
+    assert by_code["HALF3"].lateness_deduction == Decimal("0.00")  # 3 of the scaled 3 tolerated: no cancel
+    assert by_code["HALF4"].lateness_deduction == _expected(20)    # 4 of 4: cancelled, every late deducted
+    assert by_code["HALF5"].lateness_deduction == _expected(25)    # 5 of 4: cancelled
 
 
 def test_the_scaling_is_what_changes_the_outcome(items):
     """The same five lates in a 16-day month cancel; under the unscaled full-month threshold they would not."""
     from app.lateness_rules import LATE, LatenessEvent, evaluate_month
     events = [LatenessEvent(date(2026, 10, day), LATE, 5) for day in range(16, 21)]
-    assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=9).cancelled is False
-    assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=5).cancelled is True
-    assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=6).cancelled is False   # one above the boundary
+    assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=9, tolerated_limit=6).cancelled is False
+    assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=4, tolerated_limit=3).cancelled is True
+    assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=5, tolerated_limit=3).cancelled is True
 
 
 def test_a_partial_month_uses_its_scaled_allowance(items):
-    """Fifteen of 31 days allows 3 tolerated lates and cancels at 5, so five 5-minute lates still cancel."""
+    """Fifteen of 31 days allows 2 tolerated lates and cancels at 4, so the rate never exceeds a full month's."""
     from app.lateness_rules import LATE, LatenessEvent, evaluate_month
-    four = [LatenessEvent(date(2026, 10, day), LATE, 5) for day in range(16, 20)]
-    five = four + [LatenessEvent(date(2026, 10, 20), LATE, 5)]
     cancel_at, tolerated_limit = month_lateness_limits(15, 31)
+    three = [LatenessEvent(date(2026, 10, day), LATE, 5) for day in range(16, 19)]
+    four = three + [LatenessEvent(date(2026, 10, 19), LATE, 5)]
+    r3 = evaluate_month(three, SALARY, Decimal("8"), cancel_at=cancel_at, tolerated_limit=tolerated_limit)
+    assert r3.cancelled is False and r3.counted_events == 3 and r3.deducted_minutes == 5
     r4 = evaluate_month(four, SALARY, Decimal("8"), cancel_at=cancel_at, tolerated_limit=tolerated_limit)
-    assert r4.cancelled is False and r4.counted_events == 4 and r4.deducted_minutes == 5
-    r5 = evaluate_month(five, SALARY, Decimal("8"), cancel_at=cancel_at, tolerated_limit=tolerated_limit)
-    assert r5.cancelled is True and r5.deducted_minutes == 25
+    assert r4.cancelled is True and r4.deducted_minutes == 20
+    # A full month at a lower rate (8 lates in 31 days is 0.258 a day, the half month's 4 is 0.267) holds.
+    eight = [LatenessEvent(date(2026, 10, day), LATE, 5) for day in range(1, 9)]
+    r8 = evaluate_month(eight, SALARY, Decimal("8"), cancel_at=9, tolerated_limit=6)
+    assert r8.cancelled is False and r8.deducted_minutes == 10
 
 
 def test_the_create_and_refresh_paths_take_the_month_figures_from_one_function(monkeypatch):

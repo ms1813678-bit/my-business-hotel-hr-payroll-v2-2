@@ -95,19 +95,21 @@ def month_lateness_limits(employed_days: int, days_in_month: int) -> tuple[int, 
     """The month's (cancel threshold, tolerated allowance), scaled by the days actually worked.
 
     Mo, 4 Dec 2026: a month the employee worked only partly must not be judged more harshly per worked day
-    than a full one, so both figures scale with the same ceil rule - ceil(9 x employed_days /
-    days_in_month) and ceil(6 x employed_days / days_in_month), each never below 1. A full month therefore
-    keeps 9 and 6, and a 15-of-31 month gets 5 and 3. A month with no employed day cannot carry an event at
-    all, so it takes the floor of 1 rather than a full month's figure. Both paths that run the rules (the
-    payroll close and the pre-approval re-run) take their figures from here and nowhere else.
+    than a full one, so both figures scale with the same floor rule - floor(9 x employed_days /
+    days_in_month) and floor(6 x employed_days / days_in_month), each never below 1. Rounding up would make
+    a half month harsher: 5 events in 15 days is 0.333 a day against 9 in 31 at 0.290, where 4 in 15 is
+    0.267. A full month therefore keeps 9 and 6, and a 15-of-31 month gets 4 and 2. A month with no employed
+    day cannot carry an event at all, so it takes the floor of 1 rather than a full month's figure. Both
+    paths that run the rules (the payroll close and the pre-approval re-run) take their figures from here and
+    nowhere else.
     """
     if days_in_month <= 0:
         raise ValueError("A month needs at least one day.")
     if employed_days < 0:
         raise ValueError("A month of employment cannot be negative.")
     employed_days = min(employed_days, days_in_month)
-    cancel_at = max(1, -(-CANCEL_AT * employed_days // days_in_month))
-    tolerated_limit = max(1, -(-TOLERATED_PER_MONTH * employed_days // days_in_month))
+    cancel_at = max(1, CANCEL_AT * employed_days // days_in_month)
+    tolerated_limit = max(1, TOLERATED_PER_MONTH * employed_days // days_in_month)
     return cancel_at, tolerated_limit
 
 
