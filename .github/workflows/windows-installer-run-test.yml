@@ -62,8 +62,14 @@ jobs:
         run: |
           $exe = (Get-ChildItem setup-dl -Recurse -Filter *.exe | Select-Object -First 1).FullName
           $log = Join-Path $env:EVID 'inno-install.log'
-          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$log`"" -Wait -PassThru
-          "installer exit code: $($p.ExitCode)" | Tee-Object (Join-Path $env:EVID 'step1.txt')
+          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$log`"" -PassThru
+          $done = $p.WaitForExit(240000)
+          if(-not $done){
+            "installer still running after 240 s (setup.ps1 is waiting at the administrator prompt, which needs a person typing); stopping the waiting setup.ps1/python so the test can continue" | Tee-Object (Join-Path $env:EVID 'step1.txt')
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'create_admin|setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            $p.WaitForExit(60000) | Out-Null
+          }
+          "installer exit code: $($p.ExitCode)" | Tee-Object (Join-Path $env:EVID 'step1.txt') -Append
           $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
           "app folder exists: $(Test-Path $app); venv python: $(Test-Path (Join-Path $app '.venv\Scripts\python.exe')); pythonw: $(Test-Path (Join-Path $app '.venv\Scripts\pythonw.exe')); hony.ico: $(Test-Path (Join-Path $app 'app\static\hony.ico')); .env kept: $(Test-Path (Join-Path $app '.env'))" | Tee-Object (Join-Path $env:EVID 'step1.txt') -Append
           Get-Content $log -Tail 40 | Tee-Object (Join-Path $env:EVID 'step1-log-tail.txt')
