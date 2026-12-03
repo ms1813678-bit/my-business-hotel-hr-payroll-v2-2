@@ -171,7 +171,7 @@ def test_inline_review_confirm_actual_middleware_atomic_idempotent(monkeypatch):
         assert client.post(root+'/confirm',data=confirm).status_code==401
         client.cookies.clear()
         assert client.post('/login',data=dict(csrf_token=token(client.get('/login')),username='synthetic-shift-finance',password='Synthetic-Only-Login-1004!'),follow_redirects=False).status_code==303
-        assert client.post(root+'/review',data={**args,'csrf_token':token(client.get('/payroll'))}).status_code==403
+        assert client.post(root+'/review',data={**args,'csrf_token':token(client.get('/payroll'))}).status_code!=403  # item 25: finance writes attendance like HR
 
 
 def test_postclassification_operational_errors_only_no_database_mutation(monkeypatch):

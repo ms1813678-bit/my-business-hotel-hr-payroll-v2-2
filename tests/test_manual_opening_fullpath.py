@@ -65,6 +65,9 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             login = client.post('/login', data={'csrf_token':token(client.get('/login')),
                 'username':'synthetic-'+role, 'password':'Synthetic-Only-Login-1004!'}, follow_redirects=False)
             assert login.status_code == 303
+            if role == 'finance':  # item 25: finance writes leave like HR
+                assert client.get('/leave/opening').status_code == 200
+                continue
             if role != 'system_admin':
                 denied_csrf=token(client.get('/login'))
                 assert client.get('/leave/opening').status_code == 403
@@ -533,7 +536,7 @@ def test_real_main_saved_group_and_error_get_wait_for_restore_and_reauthenticate
                     time.sleep(.1)
                     assert not future.done()
                     if revoke:
-                        lock.execute(text("UPDATE admin_accounts SET role='finance' WHERE username='synthetic-system_admin'"))
+                        lock.execute(text("UPDATE admin_accounts SET role='assistant_manager' WHERE username='synthetic-system_admin'"))
                 response=future.result(timeout=4)
             assert response.status_code==(403 if revoke else 200)
             if revoke:
@@ -721,7 +724,7 @@ def test_pay_basis_real_main_saved_provenance_no_financial_effects(monkeypatch):
             assert 'ليست رصيدًا معتمدًا' in result.text and state()==before
             client.cookies.clear()
             assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-finance','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
-            assert client.get(url).status_code==403
+            assert client.get(url).status_code!=403  # item 25: finance previews pay basis like HR
     finally:
         # Always remove this test's own draft run, so a failure above does not leak it into the next test (tests only).
         with SessionLocal.begin() as db:
@@ -785,5 +788,6 @@ def test_ot_day_real_main_no_award_or_source_write(monkeypatch):
             assert re.search(r'[\u0600-\u06ff]',content) is None
         client.cookies.clear()
         assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-ot-finance','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
-        assert client.get(url).status_code==403
-        assert client.post(url,data={**fields,'csrf_token':token(client.get('/payroll'))},follow_redirects=False).status_code==403
+        # item 25: finance previews overtime days like HR
+        assert client.get(url).status_code!=403
+        assert client.post(url,data={**fields,'csrf_token':token(client.get('/payroll'))},follow_redirects=False).status_code!=403

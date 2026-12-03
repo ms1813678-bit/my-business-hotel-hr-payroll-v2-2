@@ -337,10 +337,11 @@ def test_selected_month_review_real_http_register_and_unknown_close_block(histor
         assert refused.status_code in (400,503) and 'name="proof"' not in refused.text
     with TestClient(main.app) as client:
         assert client.post('/login',data=dict(csrf_token=token(client.get('/login')),username='synthetic-month-finance',password='Synthetic-Monthly-Only-1500!'),follow_redirects=False).status_code==303
-        assert client.get('/leave/month-review',params={'month':'2026-05'}).status_code==403
-        assert client.get(editor_root).status_code==403
-        assert client.get(approval_url).status_code==403
-        assert client.post('/leave/month-review/reconciliation-approve',data={**approval_fields,'csrf_token':token(client.get('/'))}).status_code==403
+        # item 25: finance writes leave like HR, so the role gate passes
+        assert client.get('/leave/month-review',params={'month':'2026-05'}).status_code==200
+        assert client.get(editor_root).status_code!=403
+        assert client.get(approval_url).status_code!=403
+        assert client.post('/leave/month-review/reconciliation-approve',data={**approval_fields,'csrf_token':token(client.get('/'))}).status_code!=403
         handoff='/leave/payroll-day-handoff'
         report=client.get(handoff,params={'employee_id':employee.id,'month':'2026-05'})
         assert report.status_code==200 and 'تغطية السجل مكتملة، ليست اعتمادًا نهائيًا' in report.text and report.headers['cache-control']=='no-store'

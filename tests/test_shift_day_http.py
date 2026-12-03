@@ -79,5 +79,6 @@ def test_standalone_actual_daylist_detail_no_effect(monkeypatch):
             assert re.search(r'[\u0600-\u06ff]',content) is None
         client.cookies.clear()
         assert client.post('/login',data=dict(csrf_token=token(client.get('/login')),username='synthetic-shift-finance',password='Synthetic-Only-Login-1004!'),follow_redirects=False).status_code==303
-        assert client.get(url).status_code==403
-        assert client.post(url,data={**fields,'csrf_token':token(client.get('/payroll'))}).status_code==403
+        # item 25: finance writes attendance like HR
+        assert client.get(url).status_code!=403
+        assert client.post(url,data={**fields,'csrf_token':token(client.get('/payroll'))}).status_code!=403
