@@ -15,18 +15,23 @@ The newest stored comparison that covers a day decides whether it is marked.
 """
 
 import json
-from datetime import date
+from datetime import date, datetime, time, timezone
 
 from sqlalchemy import select
 
 from app.models import DepartmentFingerprintPreparation
 
 MATCHED_STATE = 'presence_needs_shift_direction_review'
-MAX_PREPARATIONS = 25
 
 
-def matched_day_marks(db, keys, *, max_preparations=MAX_PREPARATIONS):
+def matched_day_marks(db, keys, *, since=None):
     """Return {(employee_id, work_date): mark} for the requested days.
+
+    Every stored comparison that can cover a requested day is considered, however
+    old: the lookup is bounded by the requested days themselves, not by a fixed
+    number of newest comparisons. A comparison of a day is always written on or
+    after that day, so `since` (the earliest requested work_date by default) is a
+    sound lower bound on created_at, and older days keep their marks.
 
     mark carries comparison_id, reference (first 12 hex of the comparison's
     review_sha256) and compared_at. A day is resolved by the newest stored
@@ -38,17 +43,22 @@ def matched_day_marks(db, keys, *, max_preparations=MAX_PREPARATIONS):
     marks = {}
     if not requested:
         return marks
+    if since is None:
+        since = min(work_date for _, work_date in requested)
+    cutoff = datetime.combine(since, time.min, tzinfo=timezone.utc)
     resolved = set()
     rows = db.execute(
         select(DepartmentFingerprintPreparation.id,
                DepartmentFingerprintPreparation.review_json,
                DepartmentFingerprintPreparation.review_sha256,
                DepartmentFingerprintPreparation.created_at)
+        .where(DepartmentFingerprintPreparation.created_at >= cutoff)
         .order_by(DepartmentFingerprintPreparation.created_at.desc(),
                   DepartmentFingerprintPreparation.id.desc())
-        .limit(max_preparations)
     ).all()
     for preparation_id, review_json, review_sha256, created_at in rows:
+        if created_at is not None and created_at < cutoff:
+            continue  # cannot cover a requested day; a row this workflow did not write
         try:
             evidence = json.loads(review_json)
         except ValueError:

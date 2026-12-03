@@ -88,3 +88,40 @@ def test_en_zh_render_is_pure_with_entries_applied():
             i18n.EN.pop(k, None) if v is None else i18n.EN.__setitem__(k, v)
         for k, v in prev_zh.items():
             i18n.ZH.pop(k, None) if v is None else i18n.ZH.__setitem__(k, v)
+
+
+def test_a_day_is_marked_from_a_comparison_older_than_any_fixed_number_of_newer_ones():
+    """The newest-25 cap is gone: an old comparison still marks its days."""
+    older = prep('old', [day(1, D, MATCHED_STATE)], sha='b' * 64, ts=1)
+    newer = [prep(f'n{i}', [day(9, date(2026, 11, 4), MATCHED_STATE)], sha='c' * 64, ts=2) for i in range(40)]
+    m = matched_day_marks(FakeDb([*newer, older]), [(1, D), (9, date(2026, 11, 4))])
+    assert m[(1, D)]['comparison_id'] == 'old'
+    assert m[(9, date(2026, 11, 4))]['comparison_id'] == 'n0'
+
+
+def test_comparisons_written_before_the_requested_day_are_not_scanned():
+    """A comparison of a day is always written on or after that day, so anything earlier cannot cover it."""
+    before = ('early', json.dumps({'days': [day(1, D, MATCHED_STATE)]}), 'a' * 64,
+              datetime(2026, 11, 1, tzinfo=UTC))
+    assert matched_day_marks(FakeDb([before]), [(1, D)]) == {}
+    assert matched_day_marks(FakeDb([before]), [(1, D)], since=date(2026, 11, 1))[(1, D)]['comparison_id'] == 'early'
+
+
+def test_lookup_carries_no_row_limit():
+    """Regression guard: the newest-N cap must not come back."""
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy import select
+    from app import attendance_match_marks as mod
+    captured = {}
+
+    class Db:
+        def execute(self, stmt):
+            captured['sql'] = str(stmt.compile(dialect=postgresql.dialect()))
+            class R:
+                def all(self_inner):
+                    return []
+            return R()
+
+    mod.matched_day_marks(Db(), [(1, D)])
+    assert 'LIMIT' not in captured['sql'].upper()
+    assert 'created_at >=' in captured['sql']

@@ -380,8 +380,12 @@ def build_monthly_reconciliation_proposals(
                     )
                     and not previous_shift_punches
                 )
+                # A punch on this calendar day that no assigned schedule explains. Same calendar date
+                # only: a punch after midnight is either the previous overnight shift's OUT (already
+                # handled above) or the next day's own row, and counting it here would manufacture a
+                # duplicate review row for the day before it.
                 has_fingerprint_evidence = any(
-                    work_date <= punch.date() <= work_date + timedelta(days=1)
+                    punch.date() == work_date
                     for punch in unassigned_fingerprint_punches
                 )
                 # A missing row in both source files is not proof of an absence:
@@ -438,6 +442,10 @@ def build_monthly_reconciliation_proposals(
                     and not unmatched_fingerprint
                     and not unassigned_fingerprint
                     and not missing_security_roster_day
+                    # A day with a fingerprint punch and no assigned schedule is real evidence HR
+                    # must see; it is not an empty day to skip. Never manufacture a record for a
+                    # day with no punch at all.
+                    and not has_fingerprint_evidence
                 ):
                     continue
                 program_day = unassigned_program_day

@@ -542,3 +542,23 @@ def test_department_transfer_uses_effective_department_shift_patterns_per_day():
         (day_two, "new-evening"),
     ]
     assert all(item["proposal"]["status"] == "ready_for_review" for item in proposals)
+
+
+def test_day_with_a_fingerprint_punch_and_no_schedule_appears_for_review():
+    """Mo's rule (Dec 3, 2026): a punch with no assigned schedule is evidence HR must see,
+    never an empty day to skip. A day with no punch at all still creates nothing."""
+    result = build_monthly_reconciliation_proposals(
+        employees=[{"id": 1, "department_id": 2}],
+        period_start=date(2026, 11, 1),
+        period_end=date(2026, 11, 1),
+        program_events=[],
+        fingerprint_events=[{"employee_id": 1, "punch_at": datetime(2026, 11, 1, 9, 0)}],
+        patterns_by_department={2: []},
+        security_assignments=[],
+        security_department_id=99,
+        security_approved_dates=set(),
+    )
+    assert len(result) == 1
+    assert result[0]["proposal"]["work_date"] == date(2026, 11, 1)
+    assert result[0]["proposal"]["status"] == "needs_review"
+    assert "fingerprint_shift_unmatched_or_ambiguous" in result[0]["proposal"]["issues"]

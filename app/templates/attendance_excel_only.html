@@ -25,7 +25,7 @@
       {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
     </select>
     <label for="eo-reason">السبب</label>
-    <input id="eo-reason" type="text" name="reason" maxlength="300">
+    <input id="eo-reason" type="text" name="reason" maxlength="500">
     <button type="submit">تحديد الموظف</button>
   </form>
 </section>
