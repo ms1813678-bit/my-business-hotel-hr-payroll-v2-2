@@ -46,3 +46,12 @@ def test_adapter_current_identity_and_period_refusal(history_context,change):
     else:args['item_id']=2147483647
     db.flush()
     with pytest.raises(ValueError):preview_stored_pay_basis(db,**args)
+
+
+def test_the_stored_performance_bonus_is_carried_to_the_screen():
+    """Decision 8: the preview shows the saved performance bonus on its own line instead of nothing."""
+    from pathlib import Path
+    from app.pay_basis_source import PayrollBasisComparison
+    assert 'stored_performance_bonus' in PayrollBasisComparison.__dataclass_fields__
+    template = (Path('app') / 'templates' / 'pay_basis_preview.html').read_text(encoding='utf-8')
+    assert "('بدل أداء',comparison.stored_performance_bonus)" in template

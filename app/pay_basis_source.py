@@ -1,6 +1,7 @@
 """Locked source-bound what-if adapter for owner pay-basis policy. No posting."""
 from dataclasses import dataclass,field
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 import json
 from sqlalchemy import select,text
@@ -21,6 +22,7 @@ class PayrollBasisComparison:
     stored_salary_basis:object
     stored_payable_base:object
     stored_overtime_amount:object
+    stored_performance_bonus:object
     policy_preview:object
     source_digest:str
     issues:tuple
@@ -60,5 +62,6 @@ def preview_stored_pay_basis(db,*,item_id,cashout_days,overtime_divisor_hours,ma
     source.update(policy_preview_digest=result.source_digest,restore_epoch=identity['expected_epoch'])
     digest=sha256(json.dumps(source,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     return PayrollBasisComparison(item.id,run.id,item.employee_id,item.employee_name_snapshot,item.employee_code_snapshot,
-        run.status,item.salary_basis,item.base_salary,item.overtime_amount,result,digest,
+        run.status,item.salary_basis,item.base_salary,item.overtime_amount,
+        Decimal(str(item.performance_bonus or 0)),result,digest,
         ('saved_payroll_values_not_current_employee_salary','cashout_days_hypothetical_not_eligibility','manual_overtime_not_attendance_reviewed','existing_payroll_unchanged'))
