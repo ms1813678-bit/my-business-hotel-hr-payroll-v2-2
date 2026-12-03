@@ -177,3 +177,10 @@ def test_a_month_already_posted_day_exact_is_skipped(history_context):
     apply_month_earning(db, operation_id='a' * 64, reviewed_digest=review['reviewed_digest'], human_confirmed=True,
         reason='Synthetic day exact', **selection)
     assert [r['state'] for r in rows_of(db, auth)] == ['skip']
+
+
+def test_a_single_segment_receipt_has_no_switch_day_and_does_not_raise():
+    """A receipt written before the ten-year preview fix carries one segment with the day-exact marker (H1/H2)."""
+    from app.leave_tier_recalc import switch_day
+    assert switch_day([(30, 1, 31)]) is None
+    assert switch_day([(15, 1, 14), (21, 15, 31)]) == 15

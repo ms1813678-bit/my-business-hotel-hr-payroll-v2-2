@@ -27,3 +27,20 @@ def test_disabled_qualifiers_do_not_require_evidence():
     result = annual_tier_preview(service_year=1, age_years=None, insured_years=None, policy=disabled)
     assert result.tier == 15
     assert not result.unresolved_evidence
+
+
+def test_ten_completed_service_years_give_tier_30_on_their_own():
+    """Mo, 30 Nov 2026: ten completed service years earn tier 30, whatever the age and insurance say (H1/H2)."""
+    # The preview takes the anniversary-month service year, so ten completed years is service year 11.
+    assert annual_tier_preview(service_year=11, age_years=40, insured_years=Decimal(2), policy=policy()).tier == 30
+    assert annual_tier_preview(service_year=15, age_years=40, insured_years=Decimal(0), policy=policy()).tier == 30
+
+
+def test_ten_years_settles_the_tier_even_when_age_and_insurance_are_unknown():
+    result = annual_tier_preview(service_year=11, age_years=None, insured_years=None, policy=policy())
+    assert result.tier == 30 and result.unresolved_evidence == ()
+
+
+def test_fewer_than_ten_years_is_unchanged():
+    assert annual_tier_preview(service_year=10, age_years=40, insured_years=Decimal(2), policy=policy()).tier == 21
+    assert annual_tier_preview(service_year=10, age_years=None, insured_years=None, policy=policy()).tier == 21

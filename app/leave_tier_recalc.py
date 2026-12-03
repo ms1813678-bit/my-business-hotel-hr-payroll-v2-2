@@ -76,7 +76,7 @@ def _recompute(db, receipt, kinds, identity):
     if plan.get('tier_rule') != MARKER:
         return {**base, 'state': 'unaffected'}
     segments = plan['tier_segments']
-    found = dict(base, switch_day=segments[1][1], tier_from=segments[0][0], tier_to=segments[-1][0],
+    found = dict(base, switch_day=switch_day(segments), tier_from=segments[0][0], tier_to=segments[-1][0],
                  evidence=review['reviewed_digest'])
     old = _effective(db, receipt.employee_id, receipt.month_start.isoformat(), 'A', kinds)
     if old is None:
@@ -86,6 +86,15 @@ def _recompute(db, receipt, kinds, identity):
         return {**found, 'state': 'nodiff', 'old': canonical_amount(old), 'new': canonical_amount(new), 'delta': '0/1'}
     return {**found, 'state': 'actionable', 'old': canonical_amount(old), 'new': canonical_amount(new),
             'delta': canonical_amount(new - old)}
+
+
+def switch_day(segments):
+    """The day the tier changes inside a day-exact receipt, or None when it carries a single run.
+
+    A receipt written before the tier preview applied the ten-year service rule can carry one segment with the
+    day-exact marker; there is no switch day in it, and reading segments[1] used to raise IndexError (H1/H2).
+    """
+    return segments[1][1] if len(segments) > 1 else None
 
 
 def _item_digest(row):

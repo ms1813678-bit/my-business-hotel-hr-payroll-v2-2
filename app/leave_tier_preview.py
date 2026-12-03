@@ -28,6 +28,11 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     if insured_years is not None and (not isinstance(insured_years, Decimal)
             or not insured_years.is_finite() or insured_years < 0):
         raise ValueError('Insurance years must be explicit nonnegative Decimal or unknown.')
+    # Mo, 30 Nov 2026: ten completed service years in the hotel give the 30-day tier on their own, independent of
+    # the age and insurance switches and even when that evidence is unknown. Same rule as day_tier; the service
+    # year here is the anniversary-month classification, so ten completed years is service year 11 and up (H1/H2).
+    if service_year >= 11:
+        return AnnualTierPreview(30, ())
     if ((policy.tier30_by_age_50 and age_years is not None and age_years >= 50)
             or (policy.tier30_by_insurance_years and insured_years is not None and insured_years >= 10)):
         return AnnualTierPreview(30, ())

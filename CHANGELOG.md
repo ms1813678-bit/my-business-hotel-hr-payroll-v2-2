@@ -1,3 +1,10 @@
+## Tier preview: ten completed service years give tier 30 (H1/H2)
+
+- `app/leave_tier_preview.py` `annual_tier_preview` never applied Mo's 30 Nov 2026 rule that ten completed service years earn tier 30, which `department_workbook_tiers.py` `day_tier` does apply. A 10-year employee under 50 with under 10 insurance years therefore previewed tier 21 while his day segments said 30; `leave_month_earning.py` saw segments that did not match the whole-month shape and wrote a one-segment `day_exact_v1` receipt, and `leave_tier_recalc.py` then read `segments[1][1]` and raised IndexError.
+- The preview now returns 30 at service year 11 and up (ten completed years in the anniversary-month classification), including when age or insurance are unknown, because service alone settles it.
+- `leave_tier_recalc.switch_day` reads the switch day only when a receipt carries two runs, so a receipt already written with the old one-segment marker cannot crash the preview.
+- Tests: `tests/test_leave_tier_preview.py` (tier 30 at ten completed years with low age and insurance, with both unknown, and fewer than ten years unchanged) and `tests/test_leave_tier_recalc_pg.py` (a single-segment receipt has no switch day).
+
 ## A waived day is forgiven completely (Mo, 4 Dec 2026)
 
 - Supersedes the earlier "money only" answer. A waived day no longer counts toward the 9 counter, no longer uses one of the six tolerated slots and no longer raises the warning; it stays visible on the record and costs nothing. Forgiving 15 of 20 late days now leaves the 5 he kept at 5 instead of letting the forgiven 15 push the month into a cancel.
