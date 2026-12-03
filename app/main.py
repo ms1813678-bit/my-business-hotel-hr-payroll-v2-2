@@ -5040,7 +5040,7 @@ def audit_log_page(
     from_date: str = "",
     to_date: str = "",
     page: int = 1,
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     from app.audit_display import ACTION_LABELS, ENTITY_LABELS
 

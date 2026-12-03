@@ -82,7 +82,7 @@ def test_assistant_never_reaches_payroll_money_routes():
         assert r is not None and "assistant_manager" not in r, k
 
 
-ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/settings/backup", "/settings/audit")
+ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/settings/backup")
 
 def test_admin_only_surfaces():
     for k, r in _eff(lambda p: p.startswith(ADMIN_ONLY_PREFIXES)).items():
@@ -151,3 +151,9 @@ def test_tier_recalc_routes_are_hr_and_finance():
     assert len(keys) == 4
     for k in keys:
         assert roles_of(by_key[k]) == {"system_admin", "finance"}, k
+
+
+def test_audit_page_is_hr_and_finance_read_only_and_has_no_write_route():
+    """Mo, 3 Dec 2026 18:41 ("2"): finance may view the audit page; backup creation stays admin-only."""
+    assert roles_of(by_key["GET /settings/audit"]) == {"system_admin", "finance"}
+    assert not [k for k in by_key if k.startswith("POST /settings/audit")]

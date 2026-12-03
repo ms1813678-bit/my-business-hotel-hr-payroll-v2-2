@@ -228,8 +228,10 @@ def test_finance_full_write_like_hr(three_clients):
     )
     assert response.status_code != 403, "finance writes attendance like HR"
     # system surfaces stay with the system administrator
-    for url in ("/settings/backup", "/settings/audit", "/settings/accounts", "/ai"):
+    for url in ("/settings/backup", "/settings/accounts", "/ai"):
         assert finance.get(url, follow_redirects=False).status_code == 403, url
+    # Mo (3 Dec 2026 18:41, "2"): finance may view the audit page, read-only
+    assert finance.get("/settings/audit", follow_redirects=False).status_code == 200
     # employee edits pass the role gate
     response = finance.post(
         "/employees/1/edit",
