@@ -29,9 +29,11 @@ def test_manual_form_hr_only_and_post_csrf(client):
     assert response.status_code == 200
     assert all(f'name="{field}"' in response.text for field in ('annual', 'weekly', 'holiday', 'effective_start'))
     assert instance.post('/leave/opening/review', data={}).status_code == 403
-    for role in ('finance', 'assistant_manager'):
-        identity.role = role
-        assert instance.get('/leave/opening').status_code == 403
+    # item 25: finance writes leave like HR; the assistant stays out of payroll-adjacent openings
+    identity.role = 'finance'
+    assert instance.get('/leave/opening').status_code == 200
+    identity.role = 'assistant_manager'
+    assert instance.get('/leave/opening').status_code == 403
 
 
 @pytest.mark.parametrize('lang', ['en', 'zh'])

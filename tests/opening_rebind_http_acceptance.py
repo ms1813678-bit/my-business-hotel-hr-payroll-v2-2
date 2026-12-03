@@ -60,10 +60,12 @@ def test_actual_rebind_review_confirmation_and_replay(world,monkeypatch):
             out=Path(os.environ['HR_PIXEL_DIR']);out.mkdir(parents=True,exist_ok=True)
             for name,response in [('form',page),('review',reviewed),('saved',saved)]:
                 (out/(name+'.html')).write_text(response.text)
-        for role in ('assistant_manager','finance'):
+        # item 25: finance writes leave like HR, so only the assistant is refused here
+        for role, expected in (('assistant_manager', 403), ('finance', 200)):
             with SessionLocal() as change:
                 current=change.scalar(select(AdminAccount).where(AdminAccount.username==username))
                 current.role=role;change.commit()
-            assert client.get(root).status_code==403
-            assert client.post(root+'/review',data=data).status_code==403
-            assert client.post(root+'/confirm',data=confirm).status_code==403
+            assert client.get(root).status_code==expected
+            if expected == 403:
+                assert client.post(root+'/review',data=data).status_code==403
+                assert client.post(root+'/confirm',data=confirm).status_code==403

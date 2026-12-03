@@ -79,7 +79,7 @@ def test_live_preparer_authority(preparation_store, change):
             actor.session_version += 1
         else:
             db.delete(db.get(AdminSession, kwargs['session_id']))
-    if change == 'assistant_manager':
+    if change in ('assistant_manager', 'finance'):  # item 25: finance prepares the register like HR
         assert save_reviewed_register_preparation(engine, edit=edit, **kwargs)[1] == 1
     else:
         with pytest.raises(PermissionError):

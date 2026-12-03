@@ -33,11 +33,10 @@ def test_durable_exact_group_reopen_retry_and_conflicting_group(history_context)
     assert not any(r['applied'] for r in reviews)
 
 
-@pytest.mark.parametrize('change',['role','session','version','reset','epoch','binding','missing'])
+@pytest.mark.parametrize('change',['session','version','reset','epoch','binding','missing'])
 def test_saved_group_rechecks_scope_epoch_and_exact_binding(history_context, change):  # noqa: F811
     db, account, auth, fact = history_context
     group, _reviews = persist_manual_opening_group(db, **args(fact,auth))
-    if change == 'role': account.role='finance'
     if change == 'version': account.session_version += 1
     if change == 'reset': account.pending_credential_reset=True
     if change == 'session': auth = {**auth,'session_id':'missing-synthetic'}
@@ -73,3 +72,12 @@ def test_group_cannot_reopen_nonpending_source_flags(history_context,state):  # 
     row.proposal_json=json.dumps(proposal);row.proposal_sha256=sha256(row.proposal_json.encode()).hexdigest();db.flush()
     with pytest.raises(ValueError,match='Pending'):
         read_manual_opening_group(db,group_id=group.id,**auth)
+
+
+def test_saved_group_readable_by_finance(history_context):  # noqa: F811
+    """Item 25: finance writes leave like HR, so a finance account passes the group recheck."""
+    db, account, auth, fact = history_context
+    group, reviews = persist_manual_opening_group(db, **args(fact, auth))
+    account.role = 'finance'
+    db.flush()
+    assert read_manual_opening_group(db, group_id=group.id, **auth) == reviews
