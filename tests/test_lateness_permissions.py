@@ -191,3 +191,11 @@ def test_remove_waiver_and_day_without_event(db):
         svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 3), reason="again")
     svc.remove_waiver(db, actor=actor(), waiver_id=row.id)
     assert _calc(db, eid)[2] > 0
+
+
+def test_waive_day_refuses_when_a_permission_already_covers_the_event(db):
+    """Decision 20: nothing to waive once the day's deduction is already cancelled."""
+    eid = day(db, 4, late=10)
+    svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), kind="late", code="P15", reason=None)
+    with pytest.raises(svc.PermissionRefused, match="لا يوجد خصم لهذا يوم حتى يُعفى منه."):
+        svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), reason="waive it")
