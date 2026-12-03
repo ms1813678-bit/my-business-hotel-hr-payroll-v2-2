@@ -216,3 +216,15 @@
 
 1. **مدير الموارد البشرية:** كل شيء. وهو وحده من يستخدم الأرصدة الافتتاحية والصرف النقدي والتسوية السنوية والتصفير وسياسات الإجازات، والحسابات والنسخ الاحتياطي والاستعادة وسجل المراجعة وتيليجرام والمساعد المحلي، وشاشات الإجازات الخاصة (التعديل اليدوي والمنح المرحَّل ومعاينة الإسقاط وحفظ آخر السنة وأدلة الإنهاء وقرار الإنهاء واستيراد السجل القديم). المرجع: require_system_admin في app/dependencies.py سطر 156.
 2. **مدير المالية:** الرواتب كلها (مسيرات، بنود، اعتماد، إغلاق، مدفوعات)، والسلف والجزاءات والمكافآت. عرض فقط لقائمة الموظفين والحضور والإجازات. المصدر: قرار Mo من ذاكرة المشروع (22 نوفمبر). المرجع: require_payroll_access سطر 157، وrequire_employee_read سطر 161.
+
+## 31) OPEN_ITEMS: الأربعة متغيرات غير المستخدمة (قبل 4 ديسمبر 2026)
+النص الحرفي القديم. السبب: اثنان منها صارا مستخدمين في الكود (has_fingerprint_evidence وtarget)، تحققت منهما في bef557c.
+
+## Four unused local variables left on purpose (triage one by one)
+
+Ruff F841 still reports four assignments that were not removed because each could hide lost logic or a side effect. Check each before deleting:
+- `app/attendance_reconciliation.py`: `has_fingerprint_evidence` is computed from unassigned fingerprint punches and never used. It may be a rule that was meant to be applied.
+- `app/leave_opening_apply.py`: `effective = date.fromisoformat(payload['effective_start'])` is never used again, but it also rejects a malformed date. Keep the check, drop the name.
+- `app/leave_month_review_routes.py`: `target` (parsed month value) is not used after assignment.
+- `app/leave_synthetic_register.py`: `employee = db.get(..., populate_existing=True)` is not used; the call refreshes the row.
+The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so these four do not fail CI.

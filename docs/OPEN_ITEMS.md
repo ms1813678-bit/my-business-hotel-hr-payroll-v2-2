@@ -30,14 +30,14 @@ The roster coverage check used a different department rule from the attendance h
 
 Setup pre-creates only structure rows: 8 departments (Reception, Security, Housekeeping, Maintenance, Administration, HR, Finance, Purchasing) and the approved shift patterns for Administration, Reception, Security, Housekeeping and Maintenance. It creates no employees, no balances and no sample records. The administrator account is created from the password typed at setup. `tests/test_fresh_install_has_no_business_rows_pg.py` guards only the schema step (scripts.initialize_database), which leaves three system tables non-empty. The departments and shift patterns are added afterwards by scripts.seed_departments and scripts.seed_shifts, run from scripts/windows/setup.ps1 (lines 105 to 108).
 
-## Four unused local variables left on purpose (triage one by one)
+## Unused local variables left on purpose (two of the original four are now used)
 
-Ruff F841 still reports four assignments that were not removed because each could hide lost logic or a side effect. Check each before deleting:
-- `app/attendance_reconciliation.py`: `has_fingerprint_evidence` is computed from unassigned fingerprint punches and never used. It may be a rule that was meant to be applied.
+Ruff F841 reports assignments that were not removed because each could hide lost logic or a side effect. Check each before deleting.
+- `app/attendance_reconciliation.py`: `has_fingerprint_evidence` is now read: a day with a fingerprint punch and no assigned schedule is kept for review instead of being skipped (checked at bef557c, line ~454). It is no longer a dead assignment.
+- `app/leave_month_review_routes.py`: `target` is now read after assignment (`target.year`, `target.month`, and the service-period comparison in `overview`, checked at bef557c). No longer dead.
 - `app/leave_opening_apply.py`: `effective = date.fromisoformat(payload['effective_start'])` is never used again, but it also rejects a malformed date. Keep the check, drop the name.
-- `app/leave_month_review_routes.py`: `target` (parsed month value) is not used after assignment.
 - `app/leave_synthetic_register.py`: `employee = db.get(..., populate_existing=True)` is not used; the call refreshes the row.
-The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so these four do not fail CI.
+The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so these do not fail CI. The two remaining ones are cosmetic; touch them only when their files are edited anyway.
 
 ## From the Mido/Muse end-to-end run of d89159a (27 Nov 2026; their claims, checked by Instinct against the code)
 - Installment advance paid after its first payroll month started: that month's installment is never deducted (`app/payroll_workflow.py`, draft and close only take the run's own month). Decided by Mo on 2 Dec 2026 (18:45, relayed): the calendar month of the payment date is the payroll month (paid 1-31 Dec deducts in December, 1-31 Jan in January), even if that month's draft is already prepared. Built in 0015 (e4da694; tests/test_advance_deduction_month_at_payment.py). Original line kept in docs/مهملات/SUPERSEDED_RULES_AR.md section 22.
