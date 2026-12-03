@@ -184,12 +184,17 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
             except BadZipFile:
                 pass  # openpyxl reports its own decode error for malformed workbooks
         from zipfile import BadZipFile
+        from xml.etree.ElementTree import ParseError
+        from zlib import error as zlib_error
+        from openpyxl.utils.exceptions import InvalidFileException
         try:
             workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
-        except BadZipFile as exc:
-            # A corrupt .xlsx used to escape as an uncaught zip error and became a 500. Reuses the
-            # existing approved 'unsupported file' message; a dedicated corrupt-file message is
-            # wording and belongs to the wording batch.
+        except (BadZipFile, ParseError, InvalidFileException, KeyError, zlib_error) as exc:
+            if bounded:
+                raise
+            # A corrupt .xlsx used to escape as an uncaught zip or XML error and became a 500.
+            # Reuses the existing approved 'unsupported file' message; a dedicated corrupt-file
+            # message is wording and belongs to the wording batch.
             raise ValueError('unsupported_attendance_file_extension') from exc
         try:
             result = []
@@ -214,6 +219,12 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
                     rows.append(row)
                 result.append((sheet.title, rows, 0))
             return result
+        except (BadZipFile, ParseError, InvalidFileException, KeyError, zlib_error) as exc:
+            # read_only=True parses each worksheet lazily, so a corrupt sheet or a truncated
+            # workbook.xml only fails while iterating. Cover the whole open-and-iterate block.
+            if bounded:
+                raise
+            raise ValueError('unsupported_attendance_file_extension') from exc
         finally:
             workbook.close()
     if suffix == ".csv":

@@ -316,3 +316,35 @@ def test_corrupt_xlsx_is_refused_with_a_controlled_error_not_a_zip_crash():
     with pytest.raises(ValueError) as raised:
         parse_attendance_workbook(b"PK\x03\x04broken", "broken.xlsx", "program_report", ALIASES)
     assert "unsupported_attendance_file_extension" in str(raised.value)
+
+
+def _rebuild_zip(raw, member, replacement):
+    from zipfile import ZipFile, ZIP_DEFLATED
+    source = ZipFile(BytesIO(raw))
+    output = BytesIO()
+    with ZipFile(output, "w", ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == member:
+                data = replacement(data)
+            target.writestr(item, data)
+    return output.getvalue()
+
+
+@pytest.mark.parametrize("member,replacement", [
+    ("xl/worksheets/sheet1.xml", lambda data: b"<worksheet><sheetData>not closed"),
+    ("xl/workbook.xml", lambda data: data[: max(1, len(data) // 2)]),
+])
+def test_lazily_parsed_corrupt_parts_are_refused_with_the_supported_file_message(member, replacement):
+    """read_only=True parses each worksheet lazily, so a corrupt sheet or a truncated
+    workbook.xml only fails while iterating; both escaped as ParseError and became a 500."""
+    from zipfile import ZipFile
+    raw = workbook_bytes([("Sheet1", [
+        ["AC-No.", "Name", "Date", "Clock In", "Clock Out"],
+        ["SEC-01", "Fayez", date(2026, 11, 1), time(8, 2), time(16, 5)],
+    ])])
+    assert member in ZipFile(BytesIO(raw)).namelist()
+    corrupt = _rebuild_zip(raw, member, replacement)
+    with pytest.raises(ValueError) as raised:
+        parse_attendance_workbook(corrupt, "corrupt.xlsx", "program_report", ALIASES)
+    assert "unsupported_attendance_file_extension" in str(raised.value)
