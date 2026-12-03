@@ -77,7 +77,7 @@
   <section class="notice">
     <h2>ملخص السلف لكل موظف</h2>
     <div class="table-wrap"><table class="wide-table"><thead><tr>
-      <th>الموظف</th><th>آخر سلفة</th><th>إجمالي السلف التاريخي</th><th>المخصوم</th><th>المتبقي من السلفة الشهرية</th><th>قائم مقسط</th><th>حد السلفة الجديدة من الأساسي</th><th>المتاح للسلفة الشهرية</th>
+      <th>الموظف</th><th>آخر سلفة</th><th>إجمالي السلف التاريخي</th><th>المخصوم</th><th>المتبقي من السلفة الشهرية</th><th>قائم مقسط</th><th>حد السلفة الجديدة من الأساسي</th><th>المتاح بعد خصم كل السلف القائمة (جميع الشهور)</th>
     </tr></thead><tbody>
     {% for e in employees %}
     {% set s = advance_summary.get(e.id) %}
