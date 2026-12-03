@@ -45,3 +45,16 @@ The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so 
 - Checked and not reproduced: the claim that `GET /reports/monthly.pdf?month=2026-11` with no report options says "choose a valid month". The route says "invalid monthly report options" (test added).
 - Fixed: raw Python text "Invalid isoformat string" in `/attendance/manual` and `/attendance/{id}/approve` errors; they now return a translated fixed message.
 - الترجمة: قرار Mo 1 ديسمبر 19:45 «اقتراح فقط، لا ترجمة عند الحفظ، ولا يُمنع الحفظ لنقص لغة» بُني في 0028 (الفرع واسم الموظف اللاتيني اقتراح لا يُملأ عند الحفظ). المستثنى بقرار Mo 2 ديسمبر 22:07 «1»: مسار تصحيح الاسم المعتمد يملأ الاسم اللاتيني الفارغ من القاموس ولا يستبدل اسمًا مخزَّنًا (app/main.py قرابة 5680). لا بند مفتوح هنا.
+
+## Receipt form text is temporary (waiting for Mo's sample)
+
+`app/templates/forms_receipt.html` says on the page itself that its text is temporary until the owner's sample arrives. The form prints and saves nothing; only the wording is open. Replace the text when Mo sends the sample, in all three languages.
+
+## Audit page and backup: who may see what (settled for the audit page only)
+
+Mo's reply "2" at 18:41:02 on 3 December 2026 (relayed by Main; quoted question with three options) settled the audit page: the HR and Finance accounts may open it read-only, while backup creation, restore and the passphrase stay with the HR manager (system administrator) alone. Before that answer the split came from the standing item-85 default, which Mo had never been asked about. There is no write route on the audit page, so no separate write decision is needed. Device pairing and enrollment went back to the system administrator alone by Main's call at 20:08 the same day (527b740); sync status, the refused list and sync-now stay open to the other two accounts.
+
+## Fixed in 3c, kept here as a record of what the code used to do
+- The payslip receipt offered only cash and bank transfer while payment offered the four decided methods; the receipt now reads the one list in `app/payment_methods.py` (0026).
+- The payroll report's allowances column left out the allowance catalog rows, so the row did not balance against net pay.
+- The per-employee report breakdown left out the catalog allowances, the leave cash and the carried-in deduction, and listed the salary basis as if it were a summand; the lines now add up to the net.
