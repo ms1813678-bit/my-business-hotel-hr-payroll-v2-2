@@ -131,3 +131,18 @@ def test_audit_pagination(client):
     page_three = client.get("/settings/audit", params={"page": 3})
     assert "RUN-019" in page_three.text
     assert "RUN-000" in page_three.text
+
+
+def test_audit_pagination_links_keep_the_filter_encoded(client):
+    """A filter containing & must survive into the paging links, or page two loses it."""
+    login(client)
+    with client.test_session_factory() as db:
+        base = datetime.now(timezone.utc) - timedelta(hours=1)
+        for index in range(120):
+            db.add(AuditLog(actor="audit-admin", action="payroll_run_approved",
+                            entity_type="payroll_run", entity_id=f"ENC-{index:03d}",
+                            reason="A&B row", created_at=base + timedelta(minutes=index)))
+        db.commit()
+    page = client.get("/settings/audit", params={"q": "A&B"})
+    assert page.status_code == 200
+    assert "q=A%26B" in page.text

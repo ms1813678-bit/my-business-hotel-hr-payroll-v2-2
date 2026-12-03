@@ -36,7 +36,9 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         raise ValueError('تعديل البدلات متاح لمدير الموارد البشرية فقط.')
     # Existing approval/payment paths may not take row locks. A shared table
     # write lock serializes against their UPDATE/INSERT as well as this writer.
-    db.execute(text('LOCK TABLE payroll_runs, payroll_items, payroll_payments, payroll_item_allowances IN SHARE ROW EXCLUSIVE MODE'))
+    # Only PostgreSQL has LOCK TABLE; SQLite writes are serialized already.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text('LOCK TABLE payroll_runs, payroll_items, payroll_payments, payroll_item_allowances IN SHARE ROW EXCLUSIVE MODE'))
     item = db.get(PayrollItem, item_id, populate_existing=True)
     if item is None:
         raise ValueError('بند المرتب غير موجود.')

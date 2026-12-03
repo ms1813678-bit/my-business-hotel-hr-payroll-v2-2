@@ -55,9 +55,9 @@
   </tbody></table></div>
   {% if pages > 1 %}
   <nav class="pagination">
-    {% if page > 1 %}<a class="button-link btn-soft" href="/settings/audit?q={{ filters.q }}&entity_type={{ filters.entity_type }}&from_date={{ filters.from_date }}&to_date={{ filters.to_date }}&page={{ page - 1 }}">السابق ←</a>{% endif %}
+    {% if page > 1 %}<a class="button-link btn-soft" href="/settings/audit?q={{ filters.q|urlencode }}&entity_type={{ filters.entity_type|urlencode }}&from_date={{ filters.from_date|urlencode }}&to_date={{ filters.to_date|urlencode }}&page={{ page - 1 }}">السابق ←</a>{% endif %}
     <span class="muted"><span>صفحة</span> {{ page }} / {{ pages }}</span>
-    {% if page < pages %}<a class="button-link btn-soft" href="/settings/audit?q={{ filters.q }}&entity_type={{ filters.entity_type }}&from_date={{ filters.from_date }}&to_date={{ filters.to_date }}&page={{ page + 1 }}">→ التالي</a>{% endif %}
+    {% if page < pages %}<a class="button-link btn-soft" href="/settings/audit?q={{ filters.q|urlencode }}&entity_type={{ filters.entity_type|urlencode }}&from_date={{ filters.from_date|urlencode }}&to_date={{ filters.to_date|urlencode }}&page={{ page + 1 }}">→ التالي</a>{% endif %}
   </nav>
   {% endif %}
   {% else %}
