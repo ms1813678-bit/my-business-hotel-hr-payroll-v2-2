@@ -25,7 +25,7 @@
 </form>{% endfor %}</section>{% endif %}
 <section class="notice">
 <form method="post" action="/forms/clearance/print" id="clearance-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% if connected %}<input type="hidden" name="employee_id" value="{{ connected.employee_id }}">{% endif %}
-{% if connected and connected.calculated_net is not none %}<p id="clearance-net"><span>{{ connected.net_label }}</span>: <strong>{{ connected.calculated_net }}</strong></p>
+{% if connected and connected.calculated_net is not none %}<p id="clearance-net"><span>صافي المستحقات المحسوب</span>: <strong>{{ connected.calculated_net }}</strong></p>
 <p id="clearance-difference" class="badge badge-warning" role="status" hidden><span>تنبيه: المبلغ المكتوب يختلف عن صافي المستحقات المحسوب. راجعه قبل الطباعة.</span></p>{% endif %}
 <div class="form-grid">
 <label>التاريخ<span class="field-hint">{{ field_hint('forms_clearance','date') }}</span><input type="date" name="date" value="{{ values.get('date','') }}" required></label>

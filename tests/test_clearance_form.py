@@ -207,14 +207,12 @@ def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
     amount differs. The route supplies connected.calculated_net; this pins the screen side of it."""
     from pathlib import Path
     from app.i18n import EN, ZH
-    from app.pending_wording import PENDING_LABELS, pending_label
     template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "forms_clearance.html").read_text(encoding="utf-8")
     assert "{% if connected and connected.calculated_net is not none %}" in template
-    # The label is not approved yet, so it comes from the one pending-wording constant and is never inlined.
-    assert "<span>{{ connected.net_label }}</span>" in template
-    assert pending_label("clearance_calculated_net", "en") == "Calculated net dues"
-    assert pending_label("clearance_calculated_net", "zh") == "计算出的应付净额"
-    assert set(PENDING_LABELS["clearance_calculated_net"]) == {"ar", "en", "zh"}
+    # Mo approved this label (his reply "1" at 18:12:12 on 3 Dec, relayed by Main), so it lives in the catalog.
+    assert "<span>صافي المستحقات المحسوب</span>" in template
+    assert EN["صافي المستحقات المحسوب"] == "Calculated net dues"
+    assert ZH["صافي المستحقات المحسوب"] == "计算出的应付净额"
     assert "id=\"clearance-difference\"" in template and "hidden" in template
     assert "const clearanceNet={{ (connected.calculated_net if connected and connected.calculated_net is not none else '')|tojson }};" in template
     assert "input[name=\"amount_received\"]" in template

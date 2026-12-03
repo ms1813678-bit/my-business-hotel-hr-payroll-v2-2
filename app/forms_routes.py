@@ -20,7 +20,6 @@ from app.db import get_db
 from app.dependencies import require_system_admin
 from app.form_engine import TemplateFillError
 from app.models import AdminAccount, Employee
-from app.pending_wording import pending_label
 
 CLEARANCE_FIELDS = ("date", "employee_name", "job_title", "national_id", "reason", "reason_other",
                     "advance_deduction", "basic_salary", "amount_received")
@@ -99,7 +98,6 @@ def forms_router(templates):
                              debt_open=debt_open(result) and not plan_ok(db, employee.id, result),
                              debts=debts_view(db, employee.id),
                              month_in_payroll=result.payroll_item_status in clearance_prefill.SETTLED_RUN_STATUSES,
-                             net_label=pending_label('clearance_calculated_net', request.state.language),
                              calculated_net=None if result.net is None else str(result.net.net))
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")
