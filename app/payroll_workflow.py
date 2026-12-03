@@ -1213,14 +1213,16 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
     if not reason.strip():
         raise ValueError("A reason is required to reopen payroll.")
     # Defense in depth: approve_payroll_run also refuses a changed carry once a later month exists.
-    for it in db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all():
+    items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
+    for it in items:
         if Decimal(it.carried_out_amount or 0) > 0 and _later_item(db, it, run) is not None:
             raise ValueError(
                 "This month carries deductions into a later month that already exists; it cannot be reopened."
             )
-        # Reopening is the start-over action, so a figure HR typed by hand is cleared here and the lateness
-        # rules own the item again. Without this a single mistyped number could never be undone short of
-        # deleting the run (Main, 4 Dec 2026).
+    # Only after every item passed: reopening is the start-over action, so a figure HR typed by hand is
+    # cleared and the lateness rules own the item again. A mistyped number must not be a trap, and a refused
+    # reopen must leave every pin exactly as it was (Main, 4 Dec 2026).
+    for it in items:
         it.lateness_manual = False
     from app.employee_debts import drop_debts_for_reopened_run
     drop_debts_for_reopened_run(db, run.id, actor)

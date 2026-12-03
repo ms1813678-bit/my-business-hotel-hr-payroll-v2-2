@@ -194,3 +194,20 @@ def test_typing_the_figure_already_on_screen_does_not_pin(draft):
     assert pw.refresh_payroll_figures(db, run) == ["E1"]
     db.flush()
     assert item.lateness_deduction == _expected(5)
+
+
+def test_a_refused_reopen_leaves_no_typed_figure_cleared(draft, monkeypatch):
+    """Main, 4 Dec 2026: the clear runs only after the whole run has been validated, never part-way."""
+    db, run, item, _employee = draft
+    pw.update_payroll_item(db, item, {"lateness_deduction": "5.00"}, actor="hr")
+    db.flush()
+    assert item.lateness_manual is True
+    run.status = "closed"
+    item.carried_out_amount = Decimal("10.00")
+    db.commit()
+    monkeypatch.setattr(pw, "_later_item", lambda db, it, run: object())
+    with pytest.raises(ValueError, match="cannot be reopened"):
+        pw.reopen_payroll_run(db, run, actor="hr", reason="t")
+    db.flush()
+    assert item.lateness_manual is True
+    assert run.status == "closed"

@@ -247,19 +247,30 @@ def test_the_scaled_allowance_is_what_a_partial_month_uses():
     assert r8.cancelled is False and r8.deducted_minutes == 10
 
 
-def test_a_partial_month_is_never_harsher_per_worked_day():
-    """Both figures round down (Main, 4 Dec 2026): rounding up made 5 in 15 days harsher than 9 in 31."""
+def test_the_floor_rule_never_exceeds_the_full_month_rate_above_the_rounding_floor():
+    """Proves the rounding-down rule is never harsher per worked day, except where the floor of 1 takes over.
+
+    Above the floor both figures sit at or below the full month's events per worked day (9/31 and 6/31), which
+    is what the scaling is for. Below it - 1 to 3 employed days for the cancel and 1 to 5 for the allowance -
+    floor(...) is 0 and the minimum of 1 sits above the strict proportion (0.87 for 3 days in a 31-day month),
+    so those very short months are deliberately a little harsher. That is accepted and pinned here, not hidden.
+    """
     from fractions import Fraction
     from app.lateness_rules import month_lateness_limits
+    full_cancel, full_tolerated = month_lateness_limits(31, 31)
     for days in range(1, 32):
         cancel_at, tolerated = month_lateness_limits(days, 31)
-        assert cancel_at == 1 or cancel_at <= Fraction(9 * days, 31)
-        assert tolerated == 1 or tolerated <= Fraction(6 * days, 31)
-    half_cancel, half_tolerated = month_lateness_limits(15, 31)
-    full_cancel, full_tolerated = month_lateness_limits(31, 31)
-    assert Fraction(half_cancel, 15) < Fraction(full_cancel, 31)
-    assert Fraction(half_tolerated, 15) < Fraction(full_tolerated, 31)
-
+        if 9 * days // 31 >= 1:
+            assert Fraction(cancel_at, days) <= Fraction(full_cancel, 31)
+        else:
+            assert cancel_at == 1
+        if 6 * days // 31 >= 1:
+            assert Fraction(tolerated, days) <= Fraction(full_tolerated, 31)
+        else:
+            assert tolerated == 1
+    assert month_lateness_limits(31, 31) == (9, 6)
+    assert month_lateness_limits(15, 31) == (4, 2)
+    assert month_lateness_limits(1, 31) == (1, 1)
 
 def test_a_partial_month_cancels_at_the_scaled_threshold_not_at_nine():
     items = [(d, LATE, 5) for d in range(1, 6)]      # five counted 5-minute lates
