@@ -46,13 +46,38 @@ def _ten_on(prior, entered_on):
     return anniversary_in_year(entered_on, entered_on.year + k)
 
 
+def _thirty_start(employee, today, ten, policy):
+    """Decision 5: the 30-day tier starts at the EARLIEST of its three triggers.
+
+    Insurance counter reaching 10, ten completed service years, or age 50. Each trigger counts only when the policy
+    uses it, the same flags day_tier reads, so this column cannot promise a tier the engine would not give.
+    """
+    if ten == 'started':
+        return 'started'
+    dates = []
+    if ten is not None:
+        dates.append(ten)
+    if employee.hire_date:
+        dates.append(anniversary_in_year(employee.hire_date, employee.hire_date.year + 10))
+    if policy.tier30_by_age_50 and employee.birth_date:
+        dates.append(anniversary_in_year(employee.birth_date, employee.birth_date.year + 50))
+    if not dates:
+        return None
+    earliest = min(dates)
+    return 'started' if earliest <= today else earliest
+
+
 def _view(employee, today, hold=False):
+    from app.leave_policy_store import OWNER_DEFAULT_POLICY
     prior, entered = employee.prior_insurance_years, employee.insurance_years_entered_on
     counted = _years_on(prior, entered, today, hold)
     ten = _ten_on(prior, entered)
+    if not OWNER_DEFAULT_POLICY.tier30_by_insurance_years and ten is not None:
+        ten = None          # the insurance trigger is switched off in the policy
     return dict(id=employee.id, code=employee.code, name=employee.full_name, hire=employee.hire_date,
                 years=None if prior is None else int(prior), entered_on=entered, birth=employee.birth_date,
-                counted=None if counted is None else int(counted), ten=ten)
+                counted=None if counted is None else int(counted), ten=ten,
+                thirty=_thirty_start(employee, today, ten, OWNER_DEFAULT_POLICY))
 
 
 def _parse(form):

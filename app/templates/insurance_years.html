@@ -15,7 +15,7 @@
 <td>{% if r.entered_on is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.entered_on }}</bdi>{% endif %}</td>
 <td>{% if r.birth is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.birth }}</bdi>{% endif %}</td>
 <td>{% if r.counted is none %}<span class="muted">-</span>{% else %}<strong><bdi>{{ r.counted }}</bdi></strong>{% endif %}</td>
-<td>{% if r.ten is none %}<span class="muted">-</span>{% elif r.ten == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ r.ten }}</bdi>{% endif %}</td>
+<td>{% if r.thirty is none %}<span class="muted">-</span>{% elif r.thirty == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ r.thirty }}</bdi>{% endif %}</td>
 <td>{% if can_write %}<a class="btn" href="/leave/insurance-years/{{ r.id }}">{% if r.years is none and r.entered_on is none %}إدخال{% else %}تعديل{% endif %}</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="8" class="muted">لا يوجد موظفون</td></tr>{% endfor %}
 </tbody></table></div>
@@ -27,7 +27,7 @@
 <tr><td>تاريخ الإدخال</td><td><bdi dir="ltr">{{ preview.before.entered_on or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.entered_on or '-' }}</bdi></strong></td></tr>
 <tr><td>تاريخ الميلاد</td><td><bdi dir="ltr">{{ preview.before.birth or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.birth or '-' }}</bdi></strong></td></tr>
 <tr><td>المحسوب اليوم</td><td><bdi>{{ preview.before.counted if preview.before.counted is not none else '-' }}</bdi></td><td><strong><bdi>{{ preview.after.counted if preview.after.counted is not none else '-' }}</bdi></strong></td></tr>
-<tr><td>تبدأ فئة 30 يوما</td><td>{% if preview.before.ten == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ preview.before.ten or '-' }}</bdi>{% endif %}</td><td>{% if preview.after.ten == 'started' %}بدأت{% else %}<strong><bdi dir="ltr">{{ preview.after.ten or '-' }}</bdi></strong>{% endif %}</td></tr>
+<tr><td>تبدأ فئة 30 يوما</td><td>{% if preview.before.thirty == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ preview.before.thirty or '-' }}</bdi>{% endif %}</td><td>{% if preview.after.thirty == 'started' %}بدأت{% else %}<strong><bdi dir="ltr">{{ preview.after.thirty or '-' }}</bdi></strong>{% endif %}</td></tr>
 </tbody></table>
 <p>يسري من أول شهر لم يُقفل: <bdi dir="ltr">{{ preview.month.strftime('%Y-%m') }}</bdi></p>
 <p>السنوات المدخلة تعد من أول يوم في هذا الشهر. الشهور المقفولة لا تتغير.</p>
