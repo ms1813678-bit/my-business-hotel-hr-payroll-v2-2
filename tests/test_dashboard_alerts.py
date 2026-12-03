@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
-from app.models import AdminAccount, BackupRun, Department, Employee, SystemSetting
+from app.models import AdminAccount, AdvanceRequest, BackupRun, Department, Employee, SystemSetting
 from app.security import hash_password
 
 PASSWORD = "Alerts-Test-Password-123!"
@@ -154,3 +154,31 @@ def test_employee_with_fingerprint_clears_alert(client):
     page = client.get("/")
     assert "موظفون نشطون بدون رقم بصمة" not in page.text
     assert "يحتاج انتباهك" not in page.text
+
+
+def test_advances_card_counts_pending_only(client):
+    """Decision 23: the dashboard card counts requests still waiting, not approved ones."""
+    login(client)
+    with client.test_session_factory() as db:
+        department = Department(name="قسم الاستقبال", active=True)
+        db.add(department)
+        db.flush()
+        employee = Employee(
+            code="ADV-001", full_name="موظف اختبار", department_id=department.id, position="Reception",
+            hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("5000"), daily_hours=Decimal("8"),
+        )
+        db.add(employee)
+        db.flush()
+        for status in ("pending", "approved"):
+            db.add(AdvanceRequest(
+                employee_id=employee.id, advance_type="regular", amount=Decimal("100"),
+                salary_basis=Decimal("5000"), request_date=date(2026, 11, 17),
+                payroll_month=date(2026, 11, 1), status=status, reason="ظرف طارئ", created_by="admin",
+            ))
+        db.commit()
+    page = client.get("/").text
+    marker = "سلف قيد الإجراء"
+    assert marker in page
+    card = re.search(r"سلف قيد الإجراء</span>\s*<strong>([0-9]+)</strong>", page)
+    assert card is not None
+    assert card.group(1) == "1"

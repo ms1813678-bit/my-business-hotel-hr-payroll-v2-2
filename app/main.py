@@ -898,9 +898,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                 select(func.count(LeaveRecord.id)).where(LeaveRecord.status == "draft")
             ) or 0,
             "advance_pending": db.scalar(
-                select(func.count(AdvanceRequest.id)).where(
-                    AdvanceRequest.status.in_(["pending", "approved"])
-                )
+                select(func.count(AdvanceRequest.id)).where(AdvanceRequest.status == "pending")
             ) or 0,
             "staff_action_drafts": db.scalar(
                 select(func.count(StaffAction.id)).where(StaffAction.status == "draft")
@@ -1138,7 +1136,7 @@ def ai_ask(
                     )) or 0,
                     "leave_drafts": db.scalar(select(func.count(LeaveRecord.id)).where(LeaveRecord.status == "draft")) or 0,
                     "advance_pending": db.scalar(select(func.count(AdvanceRequest.id)).where(
-                        AdvanceRequest.status.in_(["pending", "approved"])
+                        AdvanceRequest.status == "pending"
                     )) or 0,
                     "payroll_drafts": db.scalar(select(func.count(PayrollRun.id)).where(
                         PayrollRun.status.in_(["draft", "reopened"])
