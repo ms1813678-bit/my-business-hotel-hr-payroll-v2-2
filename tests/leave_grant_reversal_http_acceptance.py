@@ -82,13 +82,14 @@ def _finance_and_assistant_get_403_on_both_reverse_routes(db, employee_id, selec
     with SessionLocal() as check:
         before = check.scalar(select(func.count()).select_from(LeaveConsumptionReversal))
     paths = [f'/leave/zero-decision/{employee_id}/reverse', f"/leave/carry-grant/{selection_id}/reverse"]
-    for role in ('finance', 'assistant_manager'):
+    # item 25: finance writes leave like HR; only the assistant is refused at the role gate
+    for role, refused in (('finance', False), ('assistant_manager', True)):
         with TestClient(main.app) as client:
             _login(client, 'synthetic-rev-' + role)
             csrf = token(client.get('/'))
             for path in paths:
                 response = client.post(path, data=dict(csrf_token=csrf, receipt_id='0' * 64, reason='Synthetic',
                                                        human_confirmed='yes'))
-                assert response.status_code == 403, (role, path, response.status_code)
+                assert (response.status_code == 403) == refused, (role, path, response.status_code)
         with SessionLocal() as check:
             assert check.scalar(select(func.count()).select_from(LeaveConsumptionReversal)) == before

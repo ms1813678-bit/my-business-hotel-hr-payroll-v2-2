@@ -96,11 +96,16 @@ def test_actual_http_review_apply_csrf_role_replay(lang,monkeypatch):
         if lang != 'ar':
             assert not re.search(r'[\u0600-\u06ff]',html.text.split('<main class="content">')[1].split('<footer>')[0])
 
+        # item 25: finance writes leave like HR, so finance reaches the opening screens;
+        # the assistant is still refused at the role gate.
         for role in ('finance','assistant_manager'):
             client.cookies.clear()
             assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'http-'+lang+'-'+role,'password':'Synthetic-Only-HTTP-1712!'},follow_redirects=False).status_code==303
-            denied_csrf=token(client.get('/login'))
-            assert client.post('/leave/opening/confirm-source',data={**apply,'csrf_token':denied_csrf}).status_code==403
+            if role == 'finance':
+                assert client.get('/leave/opening').status_code == 200
+            else:
+                denied_csrf=token(client.get('/login'))
+                assert client.post('/leave/opening/confirm-source',data={**apply,'csrf_token':denied_csrf}).status_code==403
     with SessionLocal() as db:
         assert db.scalar(text('SELECT count(*) FROM leave_balance_transactions WHERE employee_id=:e'),dict(e=eid))==2
 

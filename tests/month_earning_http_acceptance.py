@@ -121,8 +121,10 @@ def test_real_http_exact_month_post_review_identity_csrf_and_locales(history_con
             assert leave_balance(check,employee.id,kinds['A'])==Fraction(439,62)
             assert leave_balance(check,employee.id,kinds['W'])==Fraction(16,7)
             assert check.scalar(select(func.count()).select_from(LeaveMonthEarning))==1
-        for role in ('assistant_manager','finance'):
+        # item 25: finance writes leave like HR; only the assistant is refused
+        for role, expected in (('assistant_manager', 403), ('finance', 200)):
             with TestClient(main.app) as other:
                 assert other.post('/login',data=dict(csrf_token=token(other.get('/login')),username='synthetic-month-'+role,password='Synthetic-Earning-Only-1500!'),follow_redirects=False).status_code==303
-                assert other.get(url).status_code==403
-                assert other.post(url+'/confirm',data=confirm).status_code in (403,400)
+                assert other.get(url).status_code==expected, role
+                if expected == 403:
+                    assert other.post(url+'/confirm',data=confirm).status_code in (403,400)

@@ -139,8 +139,10 @@ def test_real_http_cash_out_review_confirm_retry_roles_and_interleave(monkeypatc
         with SessionLocal() as check:
             assert check.scalar(select(func.count()).select_from(LeaveCashOut)) == 1
             assert leave_balance(check, employee_id, type_id) == Decimal(3)
-    for role in ('assistant_manager', 'finance'):
+    # item 25: finance writes leave like HR; only the assistant is refused
+    for role, expected in (('assistant_manager', 403), ('finance', 200)):
         with TestClient(main.app) as other:
             login(other, 'synthetic-cashout-' + role)
-            assert other.get(url).status_code == 403
-            assert other.post(url + '/confirm', data=confirm).status_code in (403, 400)
+            assert other.get(url).status_code == expected, role
+            if expected == 403:
+                assert other.post(url + '/confirm', data=confirm).status_code in (403, 400)

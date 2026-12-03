@@ -89,7 +89,8 @@ def test_real_http_adjustment_review_confirm_retry_and_roles(monkeypatch):
             assert check.scalar(select(func.count()).select_from(LeaveBalanceTransaction)
                 .where(LeaveBalanceTransaction.transaction_type == 'adjustment')) == 1
             assert leave_balance(check, employee_id, type_id) == Decimal('2.5')
-    for role in ('assistant_manager', 'finance'):
+    # item 25: finance writes leave like HR; only the assistant is refused
+    for role, expected in (('assistant_manager', 403), ('finance', 200)):
         with TestClient(main.app) as other:
             login(other, 'synthetic-adjust-' + role)
-            assert other.get(url).status_code == 403
+            assert other.get(url).status_code == expected, role

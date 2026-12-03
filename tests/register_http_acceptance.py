@@ -148,11 +148,13 @@ def test_normal_postgres_reviewed_register_end_to_end(history_context,monkeypatc
         assert client.post('/leave/month-review/register-confirm',data={**confirm,'csrf_token':token(fresh)}).status_code==400 and counts()==after
 
         # A receipt does not expand operator scope. Real second-role login and CSRF.
-        for role in ('assistant','finance'):
+        # item 25: finance writes like HR, so month review opens for finance; the assistant stays refused.
+        for role, expected in (('assistant', 403), ('finance', 200)):
             assert client.post('/login',data=dict(csrf_token=token(fresh),username='synthetic-month-'+role+'-'+os.environ['REGISTER_ACCEPTANCE_LANG'],password='Synthetic-Monthly-Only-1500!'),follow_redirects=False).status_code==303
-            assert client.get('/leave/month-review',params={'month':'2026-05'}).status_code==403
-            assert client.post('/leave/month-review/register-review',data=data).status_code in (403,400)
-            assert client.post(attendance_root+'/review',data=args).status_code in (403,400)
+            assert client.get('/leave/month-review',params={'month':'2026-05'}).status_code==expected, role
+            if expected == 403:
+                assert client.post('/leave/month-review/register-review',data=data).status_code in (403,400)
+                assert client.post(attendance_root+'/review',data=args).status_code in (403,400)
             fresh=client.get('/login')
         with SessionLocal() as verify:
             from sqlalchemy.exc import DBAPIError
