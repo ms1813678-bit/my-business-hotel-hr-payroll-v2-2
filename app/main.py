@@ -152,6 +152,7 @@ from app.backup_workflow import create_backup, export_key_file, get_backup_root,
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
+    PayrollFiguresChangedError,
     PayrollMonthNotEndedError,
     absence_leave_conflicts,
     add_payroll_payment,
@@ -3491,6 +3492,17 @@ def approve_payroll_run_route(
         return RedirectResponse(
             f"/payroll/runs/{run_id}?error=absence_leave_conflict", status_code=303
         )
+    except PayrollFiguresChangedError:
+        # Decision 11: approval was refused because the figures moved. Save the refreshed figures so the run screen
+        # shows exactly what would be approved now; nothing is approved here.
+        from app.payroll_workflow import refresh_payroll_figures
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            run = db.scalar(select(PayrollRun).where(PayrollRun.id == run_id).with_for_update())
+            if run is not None:
+                refresh_payroll_figures(db, run)
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=figures_changed", status_code=303)
     except MissingDepartmentFilesError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=missing_dept_files", status_code=303)
     except (ValueError, SQLAlchemyError):

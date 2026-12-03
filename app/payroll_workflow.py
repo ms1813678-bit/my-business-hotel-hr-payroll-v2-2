@@ -855,6 +855,57 @@ class PayrollMonthNotEndedError(ValueError):
     """Payroll cannot be approved before its month has fully ended."""
 
 
+FIGURE_FIELDS = (
+    'salary_basis', 'base_salary', 'attendance_bonus', 'performance_bonus', 'occupancy_bonus',
+    'other_bonus', 'staff_reward_amount', 'overtime_amount', 'leave_cash_amount',
+    'absence_deduction', 'lateness_deduction', 'insurance_share', 'taxes', 'other_deductions',
+    'advance_deduction', 'staff_sanction_amount', 'carried_in_deduction', 'net_pay', 'carried_out_amount',
+)
+
+
+def _item_figures(item) -> tuple:
+    """Every money figure a reviewer sees on the run screen, to the piastre."""
+    return tuple(money(Decimal(str(getattr(item, field, 0) or 0))) for field in FIGURE_FIELDS)
+
+
+class PayrollFiguresChangedError(ValueError):
+    """Decision 11: recomputing would change figures the reviewer already looked at."""
+
+    def __init__(self, employees):
+        self.employees = list(employees)
+        super().__init__('The figures changed since the review. Approval was not done.')
+
+
+def refresh_payroll_figures(db: Session, run: PayrollRun, items=None) -> list[str]:
+    """Recompute a draft/reopened run's items and report the employees whose figures changed.
+
+    The recompute itself is unchanged; this only makes its effect visible instead of silent. Used by approval
+    (which refuses when the list is not empty) and by the refusal path (which saves the refreshed figures).
+    """
+    if items is None:
+        items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
+    changed = []
+    for item in items:
+        from app.overtime_day_award import item_has_payment
+        if item_has_payment(db, item.id):
+            continue  # Existing paid snapshot remains frozen.
+        if run.overtime_daily_required or item.overtime_daily_digest is not None:
+            from app.overtime_day_award import verify_monthly_snapshot
+            verify_monthly_snapshot(db, item)
+        _sync_leave_cash_amount(db, item)
+        before = _item_figures(item)
+        recompute_payroll_item(item, run)
+        if _item_figures(item) != before:
+            changed.append(item.employee_code_snapshot)
+        later = _later_item(db, item, run)
+        if later is not None and money(Decimal(later.carried_in_deduction or 0)) != money(Decimal(item.carried_out_amount or 0)):
+            raise ValueError(
+                f"Carried deduction changed for employee #{item.employee_id} but a later month already exists; "
+                "the later month must be recreated first."
+            )
+    return changed
+
+
 def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
         raise ValueError("Only a draft or reopened payroll run can be approved.")
@@ -892,20 +943,11 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
             conflicted.append(item.employee_code_snapshot)
     if conflicted:
         raise AbsenceLeaveConflictError(sorted(conflicted))
-    for item in items:
-        from app.overtime_day_award import item_has_payment
-        if item_has_payment(db,item.id):continue # Existing paid snapshot remains frozen.
-        if run.overtime_daily_required or item.overtime_daily_digest is not None:
-            from app.overtime_day_award import verify_monthly_snapshot
-            verify_monthly_snapshot(db,item)
-        _sync_leave_cash_amount(db, item)
-        recompute_payroll_item(item, run)
-        later = _later_item(db, item, run)
-        if later is not None and money(Decimal(later.carried_in_deduction or 0)) != money(Decimal(item.carried_out_amount or 0)):
-            raise ValueError(
-                f"Carried deduction changed for employee #{item.employee_id} but a later month already exists; "
-                "the later month must be recreated first."
-            )
+    changed = refresh_payroll_figures(db, run, items)
+    if changed:
+        # Decision 11: the reviewer approved what was on the screen. If the stored figures would change, approval is
+        # refused and the refreshed figures are saved so the reviewer sees exactly what they are approving next time.
+        raise PayrollFiguresChangedError(changed)
     old = run.status
     run.status = "approved"
     run.approved_by = actor
