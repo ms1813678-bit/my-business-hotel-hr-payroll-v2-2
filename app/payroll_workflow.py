@@ -1219,14 +1219,15 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
             raise ValueError(
                 "This month carries deductions into a later month that already exists; it cannot be reopened."
             )
-    # Only after every item passed: reopening is the start-over action, so a figure HR typed by hand is
-    # cleared and the lateness rules own the item again. A mistyped number must not be a trap, and a refused
-    # reopen must leave every pin exactly as it was (Main, 4 Dec 2026).
-    for it in items:
-        it.lateness_manual = False
     from app.employee_debts import drop_debts_for_reopened_run
     drop_debts_for_reopened_run(db, run.id, actor)
     _reverse_advance_installments_for_run(db, run, actor)
+    # Last, after every step that can still refuse: reopening is the start-over action, so a figure HR typed
+    # by hand is cleared and the lateness rules own the item again. A mistyped number must not be a trap, and
+    # a refused reopen - a later month, a debt with a payment - must leave every pin exactly as it was
+    # (Main, 4 Dec 2026).
+    for it in items:
+        it.lateness_manual = False
     run.status = "reopened"
     run.overtime_daily_required=True
     run.reopened_by = actor

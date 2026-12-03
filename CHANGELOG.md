@@ -1,3 +1,13 @@
+## Reopen: the typed lateness figure is cleared only after every refusing step
+
+- `reopen_payroll_run` validates the items, then `drop_debts_for_reopened_run` can still refuse (a debt of the month with a payment recorded) and the advance-installment reversal can still fail. The pin clear now runs last, after both, so a refused reopen leaves every typed figure exactly as it was.
+- Tests: `tests/test_lateness_after_draft_refresh.py` (a debt with a recorded payment blocks the reopen; the pin and the run status are untouched; the earlier test for a later month blocking the reopen still passes).
+
+## Carry consumption: a standalone annual release is proven by its audit (H5)
+
+- `_derive` in `app/leave_carry_consumption.py` refused with `Annual grant release lacks monthly receipt proof` for any grant whose held days were released by `apply_annual_release`, because that release records its rows only in its `leave_annual_released` audit and never in a monthly receipt. The check now falls back to `verified_annual_release_ledger_ids`, the same proof cash-out, carry source and carry availability already use.
+- Tests: `tests/test_leave_carry_source.py` pins the evidence the fix relies on: after a standalone release its rows are proven by the audit and appear in no monthly receipt.
+
 ## Opening source: a replacement cannot be confirmed once the opening is applied (H4)
 
 - `confirm_opening_source` had no applied check, so a second selection could be confirmed after the first had been applied. Then nothing worked: the first selection was no longer the head so its receipt could not verify, and the second had no receipt and could not be applied either, because apply refuses any employee that already has one. The posted opening sat in the ledger and every path that verifies the manual opening failed for that employee for good.

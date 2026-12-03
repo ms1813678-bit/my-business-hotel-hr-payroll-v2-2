@@ -211,3 +211,23 @@ def test_a_refused_reopen_leaves_no_typed_figure_cleared(draft, monkeypatch):
     db.flush()
     assert item.lateness_manual is True
     assert run.status == "closed"
+
+
+def test_a_paid_debt_blocks_the_reopen_and_leaves_the_pin_untouched(draft):
+    """Main, 4 Dec 2026: drop_debts can refuse after the item check, so the clear must come after it."""
+    from app.models import EmployeeDebt, EmployeeDebtPayment
+    db, run, item, _employee = draft
+    pw.update_payroll_item(db, item, {"lateness_deduction": "5.00"}, actor="hr")
+    run.status = "closed"
+    debt = EmployeeDebt(employee_id=item.employee_id, payroll_item_id=item.id, amount=Decimal("100.00"),
+                        created_by="hr")
+    db.add(debt)
+    db.flush()
+    db.add(EmployeeDebtPayment(debt_id=debt.id, amount=Decimal("10.00"), method="cash", recorded_by="hr"))
+    db.commit()
+    with pytest.raises(ValueError, match="already has a payment recorded"):
+        pw.reopen_payroll_run(db, run, actor="hr", reason="t")
+    db.flush()
+    assert item.lateness_manual is True
+    assert run.status == "closed"
+    assert db.scalar(select(EmployeeDebt.id).where(EmployeeDebt.id == debt.id)) == debt.id
