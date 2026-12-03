@@ -817,11 +817,16 @@ def resolve_conflict(connection: Connection, *, conflict_id: int, decision: str,
             # The accepted value is a real change on the main device, so the observation
             # table records it as applied, exactly as an imported session is mirrored.
             # Without this row the "no lost change" guard reads the value the conflict
-            # replaced as the last applied change and reports a silent overwrite.
+            # replaced as the last applied change and reports a silent overwrite. The
+            # value is read back in the harness's own encoding, not the typed Python
+            # value the product stores (a date is not JSON serialisable).
+            mirrored_new = None if mirrored_op == "delete" else _decode_or_none(
+                row.entity, row.uid, mirrored_field,
+                _encode_current(db.connection(), row.entity, row.uid, mirrored_field))
             reference_engine._log(
                 db.connection(), device_id="main", seq=int(stamped_row.main_seq),
                 op=mirrored_op, entity=row.entity, uid=row.uid, field=mirrored_field,
-                old=None, new=accepted_value, local_time=utcnow(),
+                old=None, new=mirrored_new, local_time=utcnow(),
                 counter=int(stamped_row.main_seq), status="applied")
         db.commit()  # create_savepoint session: RELEASE keeps the outer transaction atomic
     connection.execute(
