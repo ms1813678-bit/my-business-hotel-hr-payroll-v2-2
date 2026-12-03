@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.models import (AdminAccount,Employee,LeaveBalanceTransaction)
 from app.leave_source_reconciliation import reconcile_selected_opening
 from app.leave_transition_draft import draft_transition,LedgerDecision,OpeningReleaseDecision

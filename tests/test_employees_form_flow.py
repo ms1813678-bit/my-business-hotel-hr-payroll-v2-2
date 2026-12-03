@@ -155,12 +155,13 @@ def test_rendered_add_form_submits(emp_client):
         assert created.position == "Reception"
 
 
-def test_modal_hidden_from_finance_and_post_forbidden(emp_client):
+def test_modal_shown_to_finance_and_post_needs_csrf(emp_client):
+    """Decision 25 (finance writes like HR, relayed by Main; wording choice 3 at 15:44 on 3 Dec): the add-employee modal renders for finance; a forged CSRF post is still refused."""
     client = emp_client
     _login(client, "emp-finance", FINANCE_PW)
     page = client.get("/employees")
     assert page.status_code == 200
-    assert "add-employee-toggle" not in page.text, "modal toggle must not render for finance"
+    assert "add-employee-toggle" in page.text, "modal toggle renders for finance"
     response = client.post(
         "/employees",
         data={"csrf_token": "forged", "full_name": "محاولة", "department_id": "1",

@@ -51,7 +51,10 @@ def test_only_the_hr_manager_role_reaches_every_route(accounts):
             token = csrf(client.get('/leave/insurance-years'))
             for method, path in paths:
                 response = client.get(path) if method == 'get' else client.post(path, data=dict(csrf_token=token))
-                assert response.status_code == 403, (role, path)
+                if role == 'assistant_manager':
+                    assert response.status_code == 403, (role, path)
+                else:  # decision 25: finance writes like HR, so the role gate lets it through (the route may still refuse the input)
+                    assert response.status_code != 403, (role, path)
 
 
 def test_hr_manager_sees_empty_preview_and_refuses_empty_batch_and_bad_decisions(accounts):

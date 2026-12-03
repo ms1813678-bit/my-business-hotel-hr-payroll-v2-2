@@ -1,4 +1,3 @@
-from datetime import date
 import os
 import re
 from pathlib import Path
@@ -9,9 +8,6 @@ from app import main
 from app.db import SessionLocal
 from app.models import AdminAccount,LeaveBalanceTransaction,LeaveCarryConsumption
 from app.security import hash_password
-from tests.test_department_workbook_store import context
-from tests.test_leave_historical_evidence import history_context
-from tests.test_leave_completed_year_source import prior_year
 from tests.test_leave_carry_consumption import ready
 from tests.test_leave_next_year_earning import FULL
 from tests.test_shift_day_http import token
@@ -76,7 +72,7 @@ def test_actual_review_confirm_and_idempotent_http(prior_year,monkeypatch):
 
         with SessionLocal() as change:
             current=change.scalar(select(AdminAccount).where(AdminAccount.username==username))
-            current.role='finance';change.commit()
-        assert client.get(root).status_code==403
-        assert client.post(root+'/review',data=data).status_code==403
-        assert client.post(root+'/confirm',data=confirm).status_code==403
+            current.active=False;change.commit()   # a deactivated account loses access mid-session (finance now writes like HR, decision 25, so a role swap to finance no longer proves it)
+        assert client.get(root).status_code in (401,403)
+        assert client.post(root+'/review',data=data).status_code in (401,403)
+        assert client.post(root+'/confirm',data=confirm).status_code in (401,403)

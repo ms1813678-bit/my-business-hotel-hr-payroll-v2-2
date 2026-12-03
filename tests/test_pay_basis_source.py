@@ -33,19 +33,25 @@ def test_actual_item_source_salary_not_prorated_base_no_write(history_context):
     assert r.source_digest!=changed.source_digest and changed.policy_preview.special_basis==6000 and changed.policy_preview.cashout_amount_unrounded==600  # bonus 3000 -> 1500 changes the digest, never the basis (was 7500)
 
 
-@pytest.mark.parametrize('change',['epoch','session','finance','wrongperiod','missingitem'])
+@pytest.mark.parametrize('change',['epoch','session','wrongperiod','missingitem'])
 def test_adapter_current_identity_and_period_refusal(history_context,change):
     db,auth,item,run=setup(history_context)
     args=dict(item_id=item.id,cashout_days=Decimal(3),overtime_divisor_hours=8,manual_overtime_hours=Decimal(2),**auth)
     if change=='epoch':args['expected_epoch']='stale'
     elif change=='session':args['session_version']+=1
-    elif change=='finance':
-        from app.models import AdminAccount
-        db.get(AdminAccount,auth['actor_id']).role='finance'
     elif change=='wrongperiod':run.period_end=date(2026,2,27)
     else:args['item_id']=2147483647
     db.flush()
     with pytest.raises(ValueError):preview_stored_pay_basis(db,**args)
+
+
+def test_finance_is_an_allowed_editor(history_context):
+    # Item 25: finance has the HR write set, so the finance role is no longer a refusal reason here.
+    db,auth,item,run=setup(history_context)
+    from app.models import AdminAccount
+    db.get(AdminAccount,auth['actor_id']).role='finance';db.flush()
+    preview_stored_pay_basis(db,item_id=item.id,cashout_days=Decimal(3),overtime_divisor_hours=8,
+                             manual_overtime_hours=Decimal(2),**auth)
 
 
 def test_the_stored_performance_bonus_is_carried_to_the_screen():

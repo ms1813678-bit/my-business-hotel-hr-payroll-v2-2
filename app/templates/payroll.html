@@ -5,7 +5,7 @@
 <p><a href="/overtime/review">مراجعة أيام الوقت الإضافي</a></p>
 <header class="topbar">
     <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>إدارة الرواتب</h1>
-      <p class="muted">إدارة الرواتب · {% if request.state.language == 'en' %}HR and Finance only{% elif request.state.language == 'zh' %}仅限人力资源和财务{% else %}HR والحسابات{% endif %}</p></div>
+      <p class="muted">إدارة الرواتب · <span>{% if request.state.language == 'en' %}HR and Finance only{% elif request.state.language == 'zh' %}仅限人力资源和财务{% else %}HR والحسابات{% endif %}</span></p></div>
     <nav><a href="/">الرئيسية</a> · <a href="/employees">الموظفون</a> · <a href="/advances">السلف</a> · <a href="/employee-debts">مديونيات الموظفين</a></nav>
   </header>
   {% if error %}

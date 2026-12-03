@@ -64,15 +64,12 @@ def test_other_day_not_used_period_guard_and_changed_fact_digest(history_context
     assert first.source_digest!=changed.source_digest
 
 
-@pytest.mark.parametrize('change',['epoch','session','finance','wrongemployee'])
+@pytest.mark.parametrize('change',['epoch','session','wrongemployee'])
 def test_current_authority_and_employee_binding(history_context,change):
     db,auth,item,run=setup(history_context);row=attendance(db,item)
     values=args(auth,item)
     if change=='epoch':values['expected_epoch']='synthetic-stale'
     elif change=='session':values['session_version']+=1
-    elif change=='finance':
-        from app.models import AdminAccount
-        db.get(AdminAccount,auth['actor_id']).role='finance';db.flush()
     else:
         # Attendance belongs only to the saved item's employee, never another.
         from app.models import Employee
@@ -82,6 +79,14 @@ def test_current_authority_and_employee_binding(history_context,change):
         assert result.attendance_id is None and result.diagnostic_extra_hours is None
         return
     with pytest.raises(ValueError):preview_stored_overtime_day(db,**values)
+
+
+def test_finance_is_an_allowed_editor(history_context):
+    # Item 25: finance has the HR write set, so the finance role is no longer a refusal reason here.
+    db,auth,item,run=setup(history_context);attendance(db,item)
+    from app.models import AdminAccount
+    db.get(AdminAccount,auth['actor_id']).role='finance';db.flush()
+    preview_stored_overtime_day(db,**args(auth,item))
 
 
 @pytest.mark.parametrize('transition',['ambiguous','nonexistent'])

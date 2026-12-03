@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.allowance_catalog import KINDS, total, label
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.models import AdminAccount, PayrollItem, PayrollRun
 from app.payroll_allowances import save_allowances
 

@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import ROLE_LABELS, require_system_admin, require_staff_write
+from app.dependencies import ROLE_LABELS, require_staff_write
 from app.models import AdminAccount, AuditLog, SyncDeviceState
 from app.sync_device_auth import DEVICE_ID_RE, revoke_with_credential
 from app.sync_pairing_routes import PAIRING_LIFETIME_MINUTES, _audit, _now

@@ -56,8 +56,8 @@ def test_annual_http_negative_and_race(prior_year, monkeypatch):
         r = client.post(root + '/review', data=dict(csrf_token=token(page), **form))
         return r, token(r) if r.status_code == 200 else None
 
-    # (a) other roles are refused on every route
-    for role in ('assistant_manager', 'finance'):
+    # (a) the assistant is refused on every route (decision 25: finance writes like HR, so finance is no longer refused)
+    for role in ('assistant_manager',):
         with TestClient(main.app) as c:
             login(c, 'synthetic-annual-' + role)
             csrf = token(c.get('/login')) if False else None

@@ -81,12 +81,14 @@ def _login(c, username):
                   follow_redirects=False).status_code == 303
 
 
-def test_status_page_is_admin_only_and_shows_role(enabled_client):
+def test_status_page_shows_role_and_opens_for_finance_too(enabled_client):
+    """decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR."""
     with TestClient(app) as anon:
         assert anon.get("/sync/status", follow_redirects=False).status_code in (303, 401, 403)
     with TestClient(app) as finance:
         _login(finance, "sync-finance")
-        assert finance.get("/sync/status", follow_redirects=False).status_code in (303, 401, 403)
+        fin_page = finance.get("/sync/status")
+        assert fin_page.status_code == 200 and "حالة المزامنة" in fin_page.text
     with TestClient(app) as admin:
         _login(admin, "sync-admin")
         page = admin.get("/sync/status")

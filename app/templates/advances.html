@@ -5,7 +5,7 @@
 {% set state_labels = {"pending": "معلقة", "approved": "معتمدة", "paid": "مصروفة", "rejected": "مرفوضة"} %}
 <header class="topbar">
     <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>إدارة السلف</h1>
-      <p class="muted">سلف الرواتب · {% if request.state.language == 'en' %}HR and Finance only{% elif request.state.language == 'zh' %}仅限人力资源和财务{% else %}HR والحسابات{% endif %}</p></div>
+      <p class="muted">سلف الرواتب · <span>{% if request.state.language == 'en' %}HR and Finance only{% elif request.state.language == 'zh' %}仅限人力资源和财务{% else %}HR والحسابات{% endif %}</span></p></div>
     <nav><a href="/">الرئيسية</a> · <a href="/employees">الموظفون</a> · <a href="/payroll">الرواتب</a></nav>
   </header>
 

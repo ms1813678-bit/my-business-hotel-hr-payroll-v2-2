@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.leave_tier_recalc import RecalcRefused, compute_impact, create_batch, decide_employee, read_batch, reported
 from app.models import AdminAccount, Employee
 

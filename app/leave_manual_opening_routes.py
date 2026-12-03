@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.leave_manual_opening_groups import persist_manual_opening_group, read_manual_opening_group
 from app.models import AdminAccount, Employee, LeaveManualOpeningGroup, LeavePolicyVersion
 from app.leave_policy_store import OWNER_DEFAULT_POLICY, persist_policy_version, read_policy_version

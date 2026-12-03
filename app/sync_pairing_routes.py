@@ -28,7 +28,7 @@ from app import sync_pairing as pairing
 from app import sync_pairing_store as store
 from app.csrf import csrf_protect
 from app.db import get_db
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.models import AdminAccount, AuditLog, SyncDeviceState
 from app.sync_change_log import SyncLogError
 from app.sync_device_auth import (DEVICE_ID_RE, SLOT_RE, authenticate, hash_token, redeem_with_credential,

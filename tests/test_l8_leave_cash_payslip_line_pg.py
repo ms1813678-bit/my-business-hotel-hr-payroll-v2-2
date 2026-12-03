@@ -92,6 +92,8 @@ def test_http_approve_route_applies_the_cash_line_to_net_pay(monthly, monkeypatc
     db.add(AttendanceMonth(period_start=run.period_start, period_end=run.period_end, status='approved', created_by='synthetic'))
     db.flush()
     assert item.leave_cash_amount == 0 and item.net_pay == net0          # nothing synced before approval
+    from app.payroll_workflow import refresh_payroll_figures
+    refresh_payroll_figures(db, run); db.flush()      # decision 11: the review step (refresh) now syncs the cash line; approval then accepts those figures
     class Factory:
         def begin(self): return contextlib.nullcontext(db)
     monkeypatch.setattr('app.main.SessionLocal', Factory())

@@ -23,7 +23,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_store import _guard
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.audit_display import STATUS_LABELS_AR
 from app.i18n import translate_text
 from app.leave_cash_out import apply_cash_out, parse_cash_days, review_cash_out

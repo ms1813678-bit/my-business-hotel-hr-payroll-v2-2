@@ -9,7 +9,7 @@ from sqlalchemy import select,func,and_
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.leave_policy_edit import read_policy_edit
 from app.leave_policy_store import policy_read_guard
 from app.leave_policy_impact import preview_earned_policy_impact

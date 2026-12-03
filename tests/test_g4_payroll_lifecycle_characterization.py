@@ -26,6 +26,13 @@ import app.staff_actions_workflow as sa
 pytestmark = pytest.mark.usefixtures("after_month_end")
 
 
+def _approve(db, run, actor, *args, **kwargs):
+    """Decision 11: approval refuses when the recompute would change stored figures, and saves the refreshed figures.
+    These fixtures build items by hand, so show the reviewer the refreshed figures first, then approve."""
+    pw.refresh_payroll_figures(db, run)
+    return pw.approve_payroll_run(db, run, actor, *args, **kwargs)
+
+
 @pytest.fixture
 def db():
     eng = create_engine("sqlite://")
@@ -67,7 +74,7 @@ def test_close_requires_prior_approval(db):
 
 def test_approve_computes_net_and_audits_then_close_is_separate_step(db):
     run, it = make_run(db)
-    pw.approve_payroll_run(db, run, "hr")
+    _approve(db, run, "hr")
     assert (run.status, run.approved_by) == ("approved", "hr")
     assert it.net_pay == D("6000.00")
     assert run.closed_at is None                      # approve does not close
@@ -78,14 +85,14 @@ def test_approve_computes_net_and_audits_then_close_is_separate_step(db):
 
 def test_cannot_approve_twice_or_without_attendance_approval(db):
     run, _ = make_run(db)
-    pw.approve_payroll_run(db, run, "hr")
+    _approve(db, run, "hr")
     with pytest.raises(ValueError, match="draft or reopened"):
-        pw.approve_payroll_run(db, run, "hr")
+        _approve(db, run, "hr")
     db.execute(AttendanceMonth.__table__.update().values(status="under_review"))
 
     run.status = "reopened"                      # force a re-approval attempt
     with pytest.raises(ValueError, match="Attendance approval is required"):
-        pw.approve_payroll_run(db, run, "hr")
+        _approve(db, run, "hr")
 
 
 def test_run_without_items_cannot_be_approved(db):
@@ -93,13 +100,13 @@ def test_run_without_items_cannot_be_approved(db):
                      pay_date=date(2026, 12, 5), status="draft", created_by="hr")
     db.add(run); db.flush()
     with pytest.raises(ValueError, match="without employee items"):
-        pw.approve_payroll_run(db, run, "hr")
+        _approve(db, run, "hr")
 
 
 def test_item_edit_blocked_once_approved_or_closed(db):
     run, it = make_run(db)
     pw.update_payroll_item(db, it, {"taxes": D("10")}, "hr")
-    pw.approve_payroll_run(db, run, "hr")
+    _approve(db, run, "hr")
     with pytest.raises(ValueError, match="only while the run is draft or reopened"):
         pw.update_payroll_item(db, it, {"taxes": D("20")}, "hr")
 
@@ -113,7 +120,7 @@ def test_item_edit_rejects_non_manual_fields(db):
 
 def test_reopen_needs_closed_run_and_reason_and_keeps_audit_trail(db):
     run, it = make_run(db)
-    pw.approve_payroll_run(db, run, "hr")
+    _approve(db, run, "hr")
     with pytest.raises(ValueError, match="Only a closed"):
         pw.reopen_payroll_run(db, run, "hr", "why")
     pw.close_payroll_run(db, run, "hr")
@@ -130,31 +137,31 @@ def test_reopen_needs_closed_run_and_reason_and_keeps_audit_trail(db):
 
 def test_reopened_run_can_be_edited_and_reapproved(db):
     run, it = make_run(db)
-    pw.approve_payroll_run(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
+    _approve(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
     pw.reopen_payroll_run(db, run, "hr", "fix tax")
     pw.update_payroll_item(db, it, {"taxes": D("100")}, "hr")
-    pw.approve_payroll_run(db, run, "hr")
+    _approve(db, run, "hr")
     assert it.net_pay == D("5900.00")
 
 
 def test_payment_only_after_close_and_not_above_net(db):
     run, it = make_run(db)
-    pw.approve_payroll_run(db, run, "hr")
+    _approve(db, run, "hr")
     with pytest.raises(ValueError, match="only after payroll is closed"):
-        pw.add_payroll_payment(db, it, amount=D("1"), paid_date=date(2026, 12, 5),
+        pw.add_payroll_payment(db, it, amount=D("1"), paid_date=date(2026, 11, 30),
                                method="cash", reference=None, actor="fin")
     pw.close_payroll_run(db, run, "hr")
-    pw.add_payroll_payment(db, it, amount=D("6000"), paid_date=date(2026, 12, 5),
+    pw.add_payroll_payment(db, it, amount=D("6000"), paid_date=date(2026, 11, 30),
                            method="cash", reference=None, actor="fin")
     with pytest.raises(ValueError, match="exceeds the remaining"):
-        pw.add_payroll_payment(db, it, amount=D("0.01"), paid_date=date(2026, 12, 5),
+        pw.add_payroll_payment(db, it, amount=D("0.01"), paid_date=date(2026, 11, 30),
                                method="cash", reference=None, actor="fin")
 
 
 def test_payment_correction_supersedes_without_deleting_original(db):
     run, it = make_run(db)
-    pw.approve_payroll_run(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
-    p = pw.add_payroll_payment(db, it, amount=D("1000"), paid_date=date(2026, 12, 5),
+    _approve(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
+    p = pw.add_payroll_payment(db, it, amount=D("1000"), paid_date=date(2026, 11, 30),
                                method="cash", reference="r", actor="fin")
     with pytest.raises(ValueError, match="reason is required"):
         pw.correct_payroll_payment(db, p, corrected_amount=D("900"), reason=" ", actor="fin")
@@ -171,8 +178,8 @@ def test_payment_correction_supersedes_without_deleting_original(db):
 
 def test_paid_item_cannot_be_edited_after_reopen(db):
     run, it = make_run(db)
-    pw.approve_payroll_run(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
-    pw.add_payroll_payment(db, it, amount=D("100"), paid_date=date(2026, 12, 5),
+    _approve(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
+    pw.add_payroll_payment(db, it, amount=D("100"), paid_date=date(2026, 11, 30),
                            method="cash", reference=None, actor="fin")
     pw.reopen_payroll_run(db, run, "hr", "fix")
     with pytest.raises(ValueError, match="recorded payments cannot be edited"):
@@ -244,7 +251,7 @@ def _created_run(db):
 def test_created_run_full_chain_without_overtime(db):
     run, it = _created_run(db)
     assert run.overtime_daily_required is True and it.net_pay == D("6000.00")
-    pw.approve_payroll_run(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
+    _approve(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
     assert run.status == "closed"
 
 
@@ -278,7 +285,7 @@ def test_hand_month_with_paid_advance_reward_sanction_close_and_reopen(db, monke
     assert (it.advance_deduction, it.staff_reward_amount, it.staff_sanction_amount) == (
         D("1000.00"), D("300.00"), D("200.00"))
     assert it.net_pay == D("5100.00")
-    pw.approve_payroll_run(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
+    _approve(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
     assert adv.status == "deducted"
     inst = db.scalar(select(AdvanceInstallment))
     assert inst.applied_payroll_run_id == run.id
@@ -295,17 +302,17 @@ if __name__ == "__main__":
 def test_approval_refused_until_the_month_has_ended_and_allowed_from_the_first(db):
     run, _ = make_run(db)
     with pytest.raises(pw.PayrollMonthNotEndedError, match="before the month has ended"):
-        pw.approve_payroll_run(db, run, "hr", today=date(2026, 11, 30))
+        _approve(db, run, "hr", today=date(2026, 11, 30))
     with pytest.raises(pw.PayrollMonthNotEndedError):
-        pw.approve_payroll_run(db, run, "hr", today=date(2026, 11, 1))
+        _approve(db, run, "hr", today=date(2026, 11, 1))
     assert run.status == "draft"
-    pw.approve_payroll_run(db, run, "hr", today=date(2026, 12, 1))
+    _approve(db, run, "hr", today=date(2026, 12, 1))
     assert run.status == "approved"
 
 
 def test_late_approval_after_the_planned_pay_date_is_allowed_and_marked_in_the_audit(db):
     run, _ = make_run(db)
-    pw.approve_payroll_run(db, run, "hr", today=date(2026, 12, 20))
+    _approve(db, run, "hr", today=date(2026, 12, 20))
     assert run.status == "approved"
     reasons = [a.reason for a in db.scalars(select(AuditLog).where(AuditLog.action == "payroll_run_approved"))]
     assert any("Late approval" in (r or "") for r in reasons)
@@ -313,7 +320,7 @@ def test_late_approval_after_the_planned_pay_date_is_allowed_and_marked_in_the_a
 
 def test_approval_on_the_fifth_is_not_marked_late(db):
     run, _ = make_run(db)
-    pw.approve_payroll_run(db, run, "hr", today=date(2026, 12, 5))
+    _approve(db, run, "hr", today=date(2026, 12, 5))
     reasons = [a.reason for a in db.scalars(select(AuditLog).where(AuditLog.action == "payroll_run_approved"))]
     assert reasons and not any("Late approval" in (r or "") for r in reasons)
 
@@ -337,7 +344,7 @@ def test_cairo_calendar_decides_the_month_end_not_utc(db, monkeypatch):
     run, _ = make_run(db)
     # 23:30 UTC on 30 Nov is already 01:30 on 1 Dec in Cairo: allowed.
     _FakeNow.instant_utc = real_datetime(2026, 11, 30, 23, 30)
-    pw.approve_payroll_run(db, run, "hr")
+    _approve(db, run, "hr")
     assert run.status == "approved"
     run2 = PayrollRun(period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
                       pay_date=date(2027, 1, 5), status="draft", created_by="hr")
@@ -345,4 +352,4 @@ def test_cairo_calendar_decides_the_month_end_not_utc(db, monkeypatch):
     # 21:30 UTC on 31 Dec is 23:30 on 31 Dec in Cairo: refused.
     _FakeNow.instant_utc = real_datetime(2026, 12, 31, 21, 30)
     with pytest.raises(pw.PayrollMonthNotEndedError):
-        pw.approve_payroll_run(db, run2, "hr")
+        _approve(db, run2, "hr")

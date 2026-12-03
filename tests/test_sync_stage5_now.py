@@ -1,10 +1,9 @@
 """Step 2: sync-now button and the 30-minute automatic sync (08:00 to 18:00 Cairo), secondary device only."""
 import asyncio
-import io
 import json
 import re
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -304,14 +303,16 @@ def _token(c):
     return re.search(r'<input type="hidden" name="csrf_token" value="([^"]+)"', form).group(1)
 
 
-def test_admin_and_assistant_see_the_page_finance_and_anonymous_do_not(page):
+def test_all_three_roles_see_the_page_and_anonymous_does_not(page):
+    """decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR, so finance presses sync-now too; anonymous stays out."""
     with TestClient(app) as anon:
         assert anon.get("/sync/now", follow_redirects=False).status_code in (303, 401, 403)
         assert anon.post("/sync/now", follow_redirects=False).status_code in (303, 401, 403)
     with TestClient(app) as fin:
         _login(fin, "n-fin")
-        assert fin.get("/sync/now").status_code == 403
-        assert fin.post("/sync/now", data={"csrf_token": "x"}).status_code == 403
+        fin_page = fin.get("/sync/now")
+        assert fin_page.status_code == 200 and "زامن الآن" in fin_page.text
+        assert fin.post("/sync/now", data={"csrf_token": "x"}).status_code == 403  # CSRF still required
     for who in ("n-admin", "n-asst"):
         with TestClient(app) as c:
             _login(c, who)

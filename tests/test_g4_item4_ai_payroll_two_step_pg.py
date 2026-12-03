@@ -62,6 +62,10 @@ def test_assistant_payroll_approval_needs_review_receipt_and_fresh_snapshot(pgap
         states = {a.status for a in db.scalars(select(AICommandApproval))}
         assert "invalidated" in states
     # fresh preview and its own receipt: approves, and the same token cannot be used twice
+    with c.factory.begin() as db:      # decision 11: the figures are reviewed (refreshed) before approval
+        from app.models import PayrollRun
+        from app.payroll_workflow import refresh_payroll_figures
+        refresh_payroll_figures(db, db.get(PayrollRun, run_id))
     fresh, fresh_receipt = _prepare(c, run_id)
     post(token=fresh, review_receipt=fresh_receipt)
     assert _status(c, run_id) == "approved"

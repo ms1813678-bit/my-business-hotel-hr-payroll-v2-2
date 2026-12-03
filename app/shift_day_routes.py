@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
 from app.models import AdminAccount,Employee,ShiftPattern
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.csrf import csrf_protect,get_csrf_token
 from app.shift_day_store import read_saved_shift_days
 from app.shift_evidence_source import preview_configured_shift_evidence

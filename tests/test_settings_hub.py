@@ -33,7 +33,7 @@ def test_settings_role_visibility_no_mutating_forms(settings_client):
         assert '/settings/password' in content
         assert ('/settings/accounts' in content)==(role=='system_admin')
         assert ('/settings/backup' in content)==(role=='system_admin')
-        assert ('/settings/audit' in content)==(role=='system_admin')
+        assert ('/settings/audit' in content)==(role in ('system_admin','finance'))  # Mo, 3 Dec 18:41 "2": finance views the audit page
         assert ('telegram-settings' in content)==(role=='system_admin')
         assert 'method="post"' not in content
         assert 'language-switch' not in page.text
@@ -51,7 +51,6 @@ def test_login_has_compact_access_and_native_language_names():
 
 @pytest.mark.parametrize('language',['en','zh'])
 def test_settings_labels_localize_except_explicit_native_picker(settings_client,language):
-    from html.parser import HTMLParser
     client,_=settings_client;client.cookies.set('my_hr_language',language)
     content=client.get('/settings').text.split('<main class="content">')[1].split('<footer>')[0]
     content=re.sub(r'<a[^>]*data-no-translate[^>]*>.*?</a>','',content,flags=re.S)

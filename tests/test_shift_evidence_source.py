@@ -28,12 +28,11 @@ def test_actual_parser_source_aliases_duplicates_unknown_and_no_writes(history_c
     assert result.source_digest!=preview_configured_shift_evidence(db,**args).source_digest
 
 
-@pytest.mark.parametrize('change',['epoch','session','finance','otherdepartment','inactive','collision','missingmargin'])
+@pytest.mark.parametrize('change',['epoch','session','otherdepartment','inactive','collision','missingmargin'])
 def test_current_identity_configuration_refusals(history_context,change):
     db,auth,employee,pattern,args=setup_source(history_context)
     if change=='epoch':args['expected_epoch']='stale'
     elif change=='session':args['session_version']+=1
-    elif change=='finance':history_context[1].role='finance'
     elif change=='inactive':pattern.active=False
     elif change=='missingmargin':pattern.match_before_minutes=None
     elif change=='otherdepartment':
@@ -43,6 +42,13 @@ def test_current_identity_configuration_refusals(history_context,change):
         other=Employee(code='SYN-OTHER',fingerprint_id=employee.code,full_name='Synthetic',department_id=employee.department_id,position='Synthetic',hire_date=date(2025,1,1),status='active',basic_salary=Decimal(1),daily_hours=Decimal(8));db.add(other)
     db.flush()
     with pytest.raises(ValueError):preview_configured_shift_evidence(db,**args)
+
+
+def test_finance_is_an_allowed_editor(history_context):
+    # Item 25: finance has the HR write set, so the finance role is no longer a refusal reason here.
+    db,auth,employee,pattern,args=setup_source(history_context)
+    history_context[1].role='finance';db.flush()
+    preview_configured_shift_evidence(db,**args)
 
 
 def test_actual_parser_known_coworker_not_laundered_into_unknown(history_context):

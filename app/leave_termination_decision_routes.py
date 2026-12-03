@@ -21,7 +21,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_store import _guard
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.leave_exact_amount import canonical_amount
 from app.leave_termination_decision import (MODES, deduction_amount, basis_for, basis_sha256, basis_snapshot, decide_days,
     employee_of_selection, information_amount, latest_decision, payroll_choices, record_decision,

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.csrf import get_csrf_token
 from app.db import get_db
-from app.dependencies import ROLE_LABELS, require_system_admin, require_staff_write
+from app.dependencies import ROLE_LABELS, require_staff_write
 from app.models import AdminAccount, SyncDeviceState, SyncRefusedPush
 from app.sync_auto import CAIRO
 

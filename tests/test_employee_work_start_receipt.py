@@ -149,13 +149,21 @@ def test_download_writes_one_audit_row_without_personal_data(receipt_client):
     assert not row.new_value or "Synthetic" not in row.new_value
 
 
-@pytest.mark.parametrize("username", ["receipt-finance", "receipt-assistant"])
+@pytest.mark.parametrize("username", ["receipt-assistant"])
 def test_other_roles_are_refused(receipt_client, username):
     client = receipt_client
     login(client, username)
     first = employee_id(client, "MY-TEST-RCPT-1")
     assert client.get(ROUTE.format(employee_id=first)).status_code == 403
     assert audit_rows(client) == []
+
+
+def test_finance_issues_the_receipt_like_hr(receipt_client):
+    """Decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR, so the receipt route is open to finance."""
+    client = receipt_client
+    login(client, "receipt-finance")
+    first = employee_id(client, "MY-TEST-RCPT-1")
+    assert client.get(ROUTE.format(employee_id=first)).status_code == 200
 
 
 def test_unauthenticated_is_refused(receipt_client):
@@ -185,7 +193,7 @@ def test_unknown_employee_is_404(receipt_client):
     assert client.get(ROUTE.format(employee_id=999999)).status_code == 404
 
 
-def test_button_only_for_system_admin_and_only_with_national_id(receipt_client):
+def test_button_only_for_hr_and_finance_and_only_with_national_id(receipt_client):
     client = receipt_client
     first, third = employee_id(client, "MY-TEST-RCPT-1"), employee_id(client, "MY-TEST-RCPT-3")
     link = ROUTE.format(employee_id=first)
@@ -199,7 +207,9 @@ def test_button_only_for_system_admin_and_only_with_national_id(receipt_client):
     login(client, "receipt-finance")
     page = client.get("/employees")
     assert page.status_code == 200
-    assert "work-start-receipt.docx" not in page.text  # kills the mutant that shows it to finance
+    assert link in page.text  # decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR
+    client.cookies.clear()
+    login(client, "receipt-assistant")
     assert client.get(link).status_code == 403
 
 

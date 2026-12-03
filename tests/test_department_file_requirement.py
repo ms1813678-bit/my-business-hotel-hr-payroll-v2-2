@@ -136,7 +136,7 @@ def test_approve_attendance_month_calls_the_block(db, monkeypatch):
         fingerprint_import_batch_id=batches[1].id, status="approved"))
     db.flush()
     with pytest.raises(MissingDepartmentFilesError):
-        aw.approve_attendance_month(db, month_id=month.id, actor="a", reason="r", coverage_confirmed=True)
+        aw.approve_attendance_month(db, month_id=month.id, actor="a", reason="reviewed", coverage_confirmed=True)
     assert month.status == "under_review"
 
 

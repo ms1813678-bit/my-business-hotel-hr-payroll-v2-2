@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.models import AdminAccount, AuditLog, Department, Employee, LeaveType
 from app.sync_pull_routes import serves_devices
 from app.sync_refused_pushes import mark_reviewed, open_refused_pushes

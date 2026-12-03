@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from decimal import Decimal
 from io import BytesIO
 
@@ -10,7 +10,6 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base
 from app.models import (
     AdvanceInstallment,
-    AdvanceRequest,
     AdminAccount,
     AttendanceDailyRecord,
     AttendanceImportBatch,
@@ -23,10 +22,8 @@ from app.models import (
     LeaveType,
     PayrollItem,
     PayrollPayment,
-    PayrollRun,
     SecurityShiftAssignment,
     ShiftPattern,
-    StaffAction,
 )
 from app.advance_workflow import (
     approve_advance,
@@ -400,6 +397,8 @@ def test_complete_synthetic_hr_to_payroll_acceptance_flow(monkeypatch):
             assert employee_item.staff_sanction_amount == Decimal("100.00")
             assert employee_item.net_pay == Decimal("3100.00")
 
+            from app.payroll_workflow import refresh_payroll_figures
+            refresh_payroll_figures(db, run)  # decision 11: approval refuses stale figures, so review first
             approve_payroll_run(db, run, actor)
             close_payroll_run(db, run, actor)
             assert run.status == "closed"
@@ -417,7 +416,7 @@ def test_complete_synthetic_hr_to_payroll_acceptance_flow(monkeypatch):
                     db,
                     item,
                     amount=Decimal(item.net_pay),
-                    paid_date=run.pay_date,
+                    paid_date=run.period_end,  # decision 9: a payment date cannot be in the future
                     method="bank_transfer",
                     reference=f"SYNTHETIC-PAY-{item.employee_code_snapshot}",
                     actor=actor,

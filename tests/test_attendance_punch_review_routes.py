@@ -87,12 +87,12 @@ def test_http_auth_csrf_roles_and_nothing_written(seeded):
     with TestClient(main.app) as client:
         assert client.get('/attendance/punch-review').status_code == 401
         assert client.post('/attendance/punch-review', files={'file': ('a.xlsx', fixture_bytes())}).status_code in (401, 403)
-        with TestClient(main.app) as c:        # decision 18: finance may read the screen, never upload into it
+        with TestClient(main.app) as c:        # decision 25 (finance writes like HR): finance may read the screen and review a file; the review writes nothing
             login(c, 'finance')
             assert c.get('/attendance/punch-review').status_code == 200
             fin_page = c.get('/attendance/import')
             fin_token = token(fin_page)
-            assert c.post('/attendance/punch-review', data={'csrf_token': fin_token}, files={'file': ('a.xlsx', fixture_bytes())}).status_code == 403
+            assert c.post('/attendance/punch-review', data={'csrf_token': fin_token}, files={'file': ('a.xlsx', fixture_bytes())}).status_code == 200
         for role in ('system_admin', 'assistant_manager'):
             with TestClient(main.app) as c:
                 login(c, role)

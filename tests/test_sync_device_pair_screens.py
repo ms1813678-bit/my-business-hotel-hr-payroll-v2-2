@@ -40,16 +40,20 @@ def test_routes_exist_on_an_enabled_main_device_only():
         assert ("/sync/devices/new" in _paths(probe)) is expected
 
 
-def test_only_the_system_admin_can_open_or_issue(pair):
+def test_finance_opens_what_hr_opens_and_the_assistant_stays_out(pair):
+    """decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR, so finance opens the pairing screens; the assistant is still refused."""
     path = "/sync/devices/replace/" + pair.fin
     with TestClient(app) as anon:
         assert anon.get(path, follow_redirects=False).status_code in (303, 401, 403)
-    for who in (pair.asst_user, pair.fin_user):
-        with TestClient(app) as c:
-            _login(c, who)
-            assert c.get(path).status_code == 403 and c.get("/sync/devices/new").status_code == 403
-            assert c.post(path, data={"csrf_token": "x", "new_device_id": "fin-2"}).status_code == 403
-            assert c.post("/sync/devices/new", data={"csrf_token": "x", "new_device_id": "n-1", "intended_role": "finance"}).status_code == 403
+    with TestClient(app) as c:
+        _login(c, pair.fin_user)
+        assert c.get(path).status_code == 200 and c.get("/sync/devices/new").status_code == 200
+        assert c.post(path, data={"csrf_token": "x", "new_device_id": "fin-2"}).status_code == 403  # CSRF still required
+    with TestClient(app) as c:
+        _login(c, pair.asst_user)
+        assert c.get(path).status_code == 403 and c.get("/sync/devices/new").status_code == 403
+        assert c.post(path, data={"csrf_token": "x", "new_device_id": "asst-2"}).status_code == 403
+        assert c.post("/sync/devices/new", data={"csrf_token": "x", "new_device_id": "n-1", "intended_role": "finance"}).status_code == 403
 
 
 def test_a_post_without_the_csrf_token_changes_nothing(pair):

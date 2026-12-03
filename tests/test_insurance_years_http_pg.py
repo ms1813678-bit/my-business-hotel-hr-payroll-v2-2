@@ -62,16 +62,15 @@ def test_screen_roles_review_save_and_secondary(monkeypatch):
     with TestClient(main.app) as anon:
         assert anon.get(url).status_code in (401, 403)
         assert anon.post(f'{url}/{eid}/save', data={}).status_code in (401, 403)
-    # finance: reads (sees the birth date), never writes
+    # finance: reads (sees the birth date) and, with decision 25 (finance writes like HR), gets the edit link too
     with TestClient(main.app) as fin:
         login(fin, f'syn-ins-finance-{tag}')
         page = fin.get(url)
         assert page.status_code == 200 and code in page.text and '1990-05-01' in page.text
-        assert f'{url}/{eid}' not in page.text                         # no edit link for finance
+        assert f'{url}/{eid}' in page.text
         assert page.headers['cache-control'] == 'no-store'
-        assert fin.get(f'{url}/{eid}').status_code == 403
-        assert fin.post(f'{url}/{eid}/review', data=dict(csrf_token=csrf(page))).status_code == 403
-        assert fin.post(f'{url}/{eid}/save', data=dict(csrf_token=csrf(page))).status_code == 403
+        assert fin.get(f'{url}/{eid}').status_code == 200
+        assert fin.post(f'{url}/{eid}/review', data=dict(csrf_token='x')).status_code == 403   # CSRF still required
     # assistant: types, reviews, saves
     with TestClient(main.app) as asst:
         login(asst, f'syn-ins-assistant_manager-{tag}')

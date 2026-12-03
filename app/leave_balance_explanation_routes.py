@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.leave_balance_explanation import explain_selected_balance
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import AdminAccount,Employee

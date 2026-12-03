@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app import clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance, forms_print
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import require_system_admin, require_staff_write
+from app.dependencies import require_staff_write
 from app.form_engine import TemplateFillError
 from app.models import AdminAccount, Employee
 

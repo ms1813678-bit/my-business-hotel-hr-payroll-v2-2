@@ -7,7 +7,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from app.db import get_db
 from app.main import app, templates
 from app.models import AdminAccount, AuditLog, Employee, SyncRefusedPush, SyncRefusedPushRow
 from app.security import hash_password
@@ -81,15 +80,19 @@ def test_the_screen_exists_on_an_enabled_main_device_only():
         assert ("/sync/refused" in _paths(probe)) is expected
 
 
-def test_only_the_system_admin_can_open_or_review(lst):
+def test_hr_and_finance_open_and_review_the_assistant_stays_out(lst):
+    """decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR, so the refused list is open to finance too; the assistant is still refused."""
     _refuse(lst)
     with TestClient(app) as anon:
         assert anon.get("/sync/refused", follow_redirects=False).status_code in (303, 401, 403)
-    for who in (lst.asst_user, lst.fin_user):
-        with TestClient(app) as c:
-            _login(c, who)
-            assert c.get("/sync/refused").status_code == 403
-            assert c.post("/sync/refused/1/reviewed", data={"csrf_token": "x"}).status_code == 403
+    with TestClient(app) as c:
+        _login(c, lst.asst_user)
+        assert c.get("/sync/refused").status_code == 403
+        assert c.post("/sync/refused/1/reviewed", data={"csrf_token": "x"}).status_code == 403
+    with TestClient(app) as c:
+        _login(c, lst.fin_user)
+        assert c.get("/sync/refused").status_code == 200
+        assert c.post("/sync/refused/1/reviewed", data={"csrf_token": "x"}).status_code == 403  # CSRF still required
     with TestClient(app) as c:
         _login(c, lst.admin)
         page = c.get("/sync/refused")
