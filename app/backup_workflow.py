@@ -4,9 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import secrets
-import os
 import shutil
 import stat
 import subprocess
@@ -36,9 +36,13 @@ from app.backup_crypto import (
     unwrap_data_key_from_record,
 )
 from app.config import settings
-from app.models import utcnow, BackupRun, SystemSetting
-from app.restore_lock import (RESTORE_EPOCH_KEY, RESTORE_LOCK_KEY, database_is_postgres,
-                              hold_restore_lock, open_direct_connection)
+from app.models import BackupRun, SystemSetting, utcnow
+from app.restore_lock import (
+    RESTORE_EPOCH_KEY,
+    RESTORE_LOCK_KEY,
+    hold_restore_lock,
+    open_direct_connection,
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -506,32 +510,27 @@ def verify_backup_archive(
     return manifest
 
 
-def _restore_in_progress(*, attempts: int = 10, pause: float = 0.2) -> bool:
+def _restore_in_progress(db, *, attempts: int = 10, pause: float = 0.2) -> bool:
     """True while a restore holds the restore lock. Never blocks.
 
     A backup that runs through a restore can record a success for a database
     that is being swapped underneath it. The probe takes the same advisory key
-    SHARED and non-blocking on its own connection, then rolls it back at once:
-    a shared probe never collides with the shared gate ordinary requests hold,
-    and it fails only against the restore's exclusive lock (or a credential
-    write's exclusive transaction lock, which the short bounded retry absorbs).
+    SHARED and non-blocking on the caller's own transaction, so it never
+    collides with a lock that transaction already holds (a month close takes
+    the exclusive credential lock first), and it holds the shared side until
+    that transaction ends, which keeps a restore from starting mid-backup. It
+    fails only against the restore's exclusive session lock, or another
+    session's exclusive transaction lock, which the short bounded retry
+    absorbs.
     """
-    if not database_is_postgres():
+    if db.get_bind().dialect.name != "postgresql":
         return False
-    connection = open_direct_connection(autocommit=False)
-    try:
-        for attempt in range(attempts):
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_try_advisory_xact_lock_shared(%s)", (RESTORE_LOCK_KEY,))
-                acquired = cursor.fetchone()[0]
-            connection.rollback()
-            if acquired:
-                return False
-            if attempt + 1 < attempts:
-                time.sleep(pause)
-        return True
-    finally:
-        connection.close()
+    for attempt in range(attempts):
+        if db.scalar(text("SELECT pg_try_advisory_xact_lock_shared(:key)"), {"key": RESTORE_LOCK_KEY}):
+            return False
+        if attempt + 1 < attempts:
+            time.sleep(pause)
+    return True
 
 
 def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
@@ -542,7 +541,7 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
     # backup used to run straight through it and record a success for a moving
     # target, so it skips instead. The pre-restore snapshot runs inside the
     # restore's own lock by construction and is never skipped.
-    if backup_type != "pre_restore" and _restore_in_progress():
+    if backup_type != "pre_restore" and _restore_in_progress(db):
         logger.warning("Backup type=%s skipped: a restore is in progress.", backup_type)
         run = BackupRun(
             backup_type=backup_type,
