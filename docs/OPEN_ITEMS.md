@@ -59,6 +59,13 @@ Mo's reply "2" at 18:41:02 on 3 December 2026 (relayed by Main; quoted question 
 - The payroll report's allowances column left out the allowance catalog rows, so the row did not balance against net pay.
 - The per-employee report breakdown left out the catalog allowances, the leave cash and the carried-in deduction, and listed the salary basis as if it were a summand; the lines now add up to the net.
 
+## Fixed from the second review round (c425a98, 4 Dec 2026)
+
+Three review findings, checked in code at 45cfd62 and now written into `USER_GUIDE.md`:
+- Clearance form with no employee selected: the gate used to return nothing. It now prints the typed form and the screen alone carries the warning «تنبيه: لم يُحدَّد موظف، فلا يمكن التحقق من المستحقات والدين. الورقة تُطبع بما كُتب في الحقول.» (`NO_EMPLOYEE_WARNING`, `app/forms_routes.py`, rendered in the `forms_print.html` toolbar `.warn` span, never on the printed sheet). Decision 3 (warn only, no block) is unchanged. Guide: section 16أ item 1.
+- Backup during a restore: `create_backup` now probes the restore lock shared and non-blocking on its own connection (`_restore_in_progress`, `app/backup_workflow.py`) and records a failed run with `A backup restore is in progress; this backup was skipped.` and no file, instead of a success for a database a restore is swapping. The `pre_restore` snapshot is never skipped. What a successful backup means is unchanged. Guide: section 9 item 14.
+- Excel report datetimes: `_excel_datetime` (`app/reports.py` lines 35 to 43) converts aware values to Cairo wall time before dropping the tzinfo, at the leave-balance, staff-action and payroll-payment cells; the report builder's staff-action date column does the same (`app/report_builder.py` line 1114). A record after 22:00 Cairo no longer shows the previous day. Guide: section 8 item 13.
+
 ## Proposal only: full English and Chinese user guides (not requested by Mo)
 
 `USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: Main is holding it until Mo asks about docs.
