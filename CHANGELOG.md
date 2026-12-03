@@ -1,3 +1,8 @@
+## Termination cap: expiry receipts are bounded by the service period (H10)
+
+- `expired_days` summed every annual carry-expiry receipt for the employee, while `cashout_status` is bounded by the service period, so a rehired employee had an earlier period's expiry subtracted from the new period's cap. It now takes the same bound, using the receipt's date from its ledger row (`released_on`), which `verify_expiry_receipt` already checks against the receipt's own evaluated date.
+- Tests: `tests/test_termination_decision.py` (a rehire's old-period expiry stays out of the new period's cap and the new one out of the old; without a bound both still sum).
+
 ## Lateness: the tolerated allowance scales with a partly worked month (Mo, 4 Dec 2026)
 
 - The six tolerated 4-8 minute lates were fixed at six while the cancel threshold scaled, so a 15-of-31 month cancelled at 5 while still allowing 6: the cancel arrived inside the allowance, which a full month never does. Both figures now come from one function, `app/lateness_rules.month_lateness_limits`: `ceil(9 x employed_days / days_in_month)` and `ceil(6 x employed_days / days_in_month)`, each never below 1. A full month keeps 9 and 6, a 15-of-31 month gets 5 and 3. P15 and P120 stay unscaled on top.

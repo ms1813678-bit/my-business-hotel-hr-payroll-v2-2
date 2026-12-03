@@ -195,3 +195,58 @@ def test_a_posted_carry_expiry_is_subtracted_from_the_cap():
     assert info_from_evidence(evidence, 0, date(2026, 1, 1), expired_days=Fraction(3))['cap'] == 6
     assert info_from_evidence(evidence, 0, date(2026, 1, 1), cashout_days=Fraction(4),
                               expired_days=Fraction(8))['cap'] == 0
+
+
+def test_an_older_period_expiry_does_not_eat_the_new_periods_cap(monkeypatch):
+    """H10: expired_days is bounded by the service period, as cashout_status is, so a rehire starts clean."""
+    from datetime import date
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app import leave_carry_expiry
+    from app.db import Base
+    from app.leave_termination_decision import expired_days
+    from app.models import (Department, Employee, EmployeeServicePeriod, LeaveBalanceTransaction,
+                            LeaveCarryExpiry, LeaveType)
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(bind=engine, autoflush=False)()
+    monkeypatch.setattr(leave_carry_expiry, "verify_expiry_receipt", lambda db, row: row)
+    department = Department(name="D", name_en="D", name_zh="D", active=True)
+    db.add(department)
+    db.flush()
+    annual = LeaveType(code="annual", name_ar="سنوي", name_en="Annual", active=True, tracks_balance=True)
+    db.add(annual)
+    db.flush()
+    employee = Employee(code="REHIRE", full_name="REHIRE", department_id=department.id, position="P",
+                        hire_date=date(2025, 1, 1), status="active",
+                        basic_salary=Decimal("3000"), daily_hours=Decimal("8"))
+    db.add(employee)
+    db.flush()
+    db.add_all([
+        EmployeeServicePeriod(employee_id=employee.id, start_date=date(2025, 1, 1),
+                              end_date=date(2025, 12, 31), start_reason="hire"),
+        EmployeeServicePeriod(employee_id=employee.id, start_date=date(2026, 3, 1),
+                              end_date=date(2026, 9, 30), start_reason="rehire"),
+    ])
+    for index, (released_on, days) in enumerate([(date(2025, 12, 15), 4), (date(2026, 5, 1), 3)]):
+        ledger = LeaveBalanceTransaction(
+            employee_id=employee.id, leave_type_id=annual.id, transaction_type="adjustment",
+            days_delta=-days, reason="Synthetic expiry", created_by="synthetic",
+            source_operation_key=("a" if index == 0 else "b") * 64, source_digest=("c" if index == 0 else "d") * 64,
+            earning_year=released_on.year, released_on=released_on)
+        db.add(ledger)
+        db.flush()
+        db.add(LeaveCarryExpiry(id=f"expiry-{index}", employee_id=employee.id, leave_type_id=annual.id,
+                                grant_kind="carry",
+                                grant_id=f"grant-{index}", ledger_id=ledger.id,
+                                excluded_canonical=str(Fraction(days)),
+                                source_digest="e" * 64, request_json="{}", request_digest="f" * 64,
+                                result_json="{}", result_digest="1" * 64))
+    db.flush()
+    assert expired_days(db, employee.id) == Fraction(7)                          # both periods, unbounded
+    assert expired_days(db, employee.id, date(2026, 9, 30)) == Fraction(3)       # the new period only
+    assert expired_days(db, employee.id, date(2025, 12, 31)) == Fraction(4)      # the old period only
+    db.close()
+    engine.dispose()

@@ -121,7 +121,7 @@ def through_date_information(db, *, selection_id, employee, end, identity):
         release_evaluated_on=release_on, **identity)
     cashed, unverified = cashout_status(db, employee.id, end)
     return info_from_evidence(evidence, ledger_entries_after(db, employee.id, end), release_on,
-        cashout_days=cashed, cashout_unverified=unverified, expired_days=expired_days(db, employee.id))
+        cashout_days=cashed, cashout_unverified=unverified, expired_days=expired_days(db, employee.id, end))
 
 
 def verified_cashout_days(db, employee_id, end=None):
@@ -162,18 +162,29 @@ def opening_basis_date(db, employee_id):
     return date.fromisoformat(review_manual_opening(row)['effective_start'])
 
 
-def expired_days(db, employee_id):
-    """Annual days removed by posted carry-expiry receipts: verified receipts only, never a guess (H10)."""
+def expired_days(db, employee_id, end=None):
+    """Annual days removed by posted carry-expiry receipts: verified receipts only, never a guess (H10).
+
+    With `end`, only receipts dated inside that service period count, the same bound cashout_status uses: a
+    rehired employee's earlier period must not eat into the new period's cap. The receipt's date is the one its
+    ledger row carries, which verify_expiry_receipt checks against the receipt's own evaluated_on.
+    """
     from app.leave_carry_expiry import verify_expiry_receipt
-    from app.models import LeaveCarryExpiry
+    from app.models import LeaveBalanceTransaction, LeaveCarryExpiry
     annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
     if annual is None:
         return Fraction(0)
+    bounds = service_period_bounds(db, employee_id, end) if end is not None else (None, None)
     total = Fraction(0)
     for row in db.scalars(select(LeaveCarryExpiry).where(
             LeaveCarryExpiry.employee_id == employee_id,
             LeaveCarryExpiry.leave_type_id == annual.id)).all():
         verify_expiry_receipt(db, row)
+        expired_on = db.get(LeaveBalanceTransaction, row.ledger_id).released_on
+        if bounds[0] is not None and expired_on < bounds[0]:
+            continue
+        if bounds[1] is not None and expired_on >= bounds[1]:
+            continue
         total += abs(Fraction(row.excluded_canonical))
     return total
 
