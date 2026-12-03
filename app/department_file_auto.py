@@ -27,6 +27,7 @@ from app.department_mismatch_review import create_mismatch_review_record, MISMAT
 from app.department_workbook_store import decode_receipt_evidence
 from app.leave_ledger_read import ledger_balance
 from app.leave_register_review import RegisterEdit, prepare_register_edit
+from app.time_semantics import local_elapsed_minutes_detail
 from app.models import (
     AttendanceDailyRecord, AttendanceMonth, AuditLog, Employee, EmployeeServicePeriod, LeaveHoliday,
     LeaveMonthClose, LeaveMonthEarning, LeaveRegisterEntry, LeaveType, PayrollRun,
@@ -251,7 +252,12 @@ def _handle_p(db, sha, row, day, record, existing, actor):
              and not (record.review_notes or '').strip())
     if not clean:
         return _list(db, sha, row, 'presence_not_clean', actor)
-    worked = (record.last_clock_out - record.first_clock_in).total_seconds() / 60
+    worked, basis = local_elapsed_minutes_detail(record.first_clock_in, record.last_clock_out)
+    if basis == 'wall_fallback':
+        # A shift that spans a Cairo clock change has two possible real durations, so the
+        # 300-minute rule cannot decide it. HR reviews the day instead of the importer guessing.
+        return _list(db, sha, row, 'presence_not_clean', actor,
+                     'clock change on this day; %d minutes by wall clock, elapsed time uncertain' % worked)
     if worked <= SHORT_DAY_MAX_WORKED_MINUTES:  # ordinary late or early leave still auto-approves and deducts as usual
         return _list(db, sha, row, 'short_presence_day', actor, 'worked %d minutes' % worked)
     if existing is None:

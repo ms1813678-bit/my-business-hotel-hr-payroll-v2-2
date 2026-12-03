@@ -13,6 +13,7 @@ from app.department_file_auto import (
 )
 from app.leave_workflow import add_balance_entry
 from app.models import (
+    CAIRO_TZ,
     AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceMonth, AuditLog, Base, Department,
     DepartmentWorkbookExport, DepartmentWorkbookPreparation, Employee, EmployeeServicePeriod, LeaveBalanceTransaction,
     LeaveHoliday, LeaveRecord, LeaveRegisterEntry, LeaveType,
@@ -420,3 +421,64 @@ def test_listed_day_with_an_existing_attendance_row_reaches_hr_and_resolves(db):
     resolve_review_day(db, record_id=record.id, code="A", actor="hr", reason="HR decided")
     assert db.get(AttendanceDailyRecord, record.id).status == "rejected"
     assert db.scalar(select(LeaveRegisterEntry.code).where(LeaveRegisterEntry.work_date == D)) == "A"
+
+
+def _cairo_transition_days(year):
+    """Days where Cairo's UTC offset changes, with the offset before and after."""
+    found = {}
+    previous = None
+    day = date(year, 1, 1)
+    while day.year == year:
+        offset = datetime(day.year, day.month, day.day, 12).replace(tzinfo=CAIRO_TZ).utcoffset()
+        if previous is not None and offset != previous:
+            found[day] = (previous, offset)
+        previous = offset
+        day += timedelta(days=1)
+    return found
+
+
+def _punch_record(db, work_date, first, last, scheduled):
+    record = AttendanceDailyRecord(employee_id=db.emp_id, work_date=work_date, status="needs_review",
+                                   scheduled_start_at=scheduled[0], scheduled_end_at=scheduled[1],
+                                   first_clock_in=first, last_clock_out=last)
+    db.add(record)
+    db.flush()
+    return record
+
+
+def test_shift_across_the_spring_forward_hour_is_judged_by_real_elapsed_time(db):
+    """Wall-clock subtraction reads 310 minutes; the real elapsed time is 250, so the day is short."""
+    transitions = _cairo_transition_days(2026)
+    forward = [day for day, (before, after) in transitions.items() if after > before][0]
+    start = datetime.combine(forward - timedelta(days=1), datetime.min.time()) + timedelta(hours=23)
+    end = datetime.combine(forward, datetime.min.time()) + timedelta(hours=4, minutes=10)
+    assert int((end - start).total_seconds() // 60) == 310          # what the old arithmetic saw
+    record = _punch_record(db, forward, start, end, (start, end))
+    result = _results(_run(db, [(forward, "P")]))
+    assert result[forward] == ("review", "short_presence_day")
+    assert db.get(AttendanceDailyRecord, record.id).status == "needs_review"
+
+
+def _ambiguous_evening(year):
+    """The night where Cairo's 23:30 wall time exists twice."""
+    from app.time_semantics import local_elapsed_minutes_detail
+    day = date(year, 1, 1)
+    while day.year == year:
+        stamp = datetime.combine(day, datetime.min.time()) + timedelta(hours=23, minutes=30)
+        if local_elapsed_minutes_detail(stamp, stamp + timedelta(minutes=10))[1] == "wall_fallback":
+            return day
+        day += timedelta(days=1)
+    raise AssertionError("no repeated Cairo hour in %d" % year)
+
+
+def test_shift_touching_the_repeated_fall_back_hour_goes_to_hr_instead_of_auto_approving(db):
+    """Both endpoints exist twice on the fall-back night, so the importer must not pick one."""
+    back = _ambiguous_evening(2026)
+    start = datetime.combine(back, datetime.min.time()) + timedelta(hours=18)
+    end = datetime.combine(back, datetime.min.time()) + timedelta(hours=23, minutes=30)
+    assert int((end - start).total_seconds() // 60) == 330          # over 5 hours, so the old code auto-approved
+    record = _punch_record(db, back, start, end, (start, end))
+    result = _results(_run(db, [(back, "P")]))
+    assert result[back] == ("review", "presence_not_clean")
+    db.refresh(record)
+    assert record.status == "needs_review"      # never auto-approved
