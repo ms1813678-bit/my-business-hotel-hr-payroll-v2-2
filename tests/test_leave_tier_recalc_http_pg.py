@@ -54,7 +54,7 @@ def test_only_the_hr_manager_role_reaches_every_route(accounts):
                 if role == 'assistant_manager':
                     assert response.status_code == 403, (role, path)
                 else:  # decision 25: finance writes like HR, so the role gate lets it through (the route may still refuse the input)
-                    assert response.status_code != 403, (role, path)
+                    assert response.status_code in (200, 303, 400, 404, 422), (role, path)
 
 
 def test_hr_manager_sees_empty_preview_and_refuses_empty_batch_and_bad_decisions(accounts):

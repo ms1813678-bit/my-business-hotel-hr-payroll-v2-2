@@ -27,7 +27,7 @@ def test_finance_can_set_weights(advance_client):
     page = client.get("/attendance/absence-weights")
     assert page.status_code == 200
     r = client.post("/attendance/absence-weights", data={**WEIGHT, "employee_id": eid, "csrf_token": csrf(page)})
-    assert r.status_code != 403
+    assert r.status_code in (200, 303), r.status_code
     with client.test_session_factory() as db:
         assert db.scalars(select(AbsenceDayWeight)).all() != []
 

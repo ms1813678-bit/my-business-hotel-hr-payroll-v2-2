@@ -50,7 +50,7 @@ def test_finance_can_assign_lateness_permissions(advance_client, username, role)
     assert page.status_code == 200
     token = csrf(page)
     assert client.post("/attendance/lateness-permissions",
-                       data={**PERM, "employee_id": eid, "csrf_token": token}).status_code != 403
+                       data={**PERM, "employee_id": eid, "csrf_token": token}).status_code in (200, 303)
     with client.test_session_factory() as db:
         assert db.scalars(select(LatenessPermission)).all() != []
 

@@ -199,5 +199,5 @@ def test_waive_day_refuses_when_a_permission_already_covers_the_event(db):
     """Decision 20: nothing to waive once the day's deduction is already cancelled."""
     eid = day(db, 4, late=10)
     svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), kind="late", code="P15", reason=None)
-    with pytest.raises(svc.PermissionRefused, match="لا يوجد خصم لهذا يوم حتى يُعفى منه."):
+    with pytest.raises(svc.PermissionRefused, match="لا يوجد خصم لهذا اليوم حتى يُعفى منه."):
         svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), reason="waive it")

@@ -226,7 +226,7 @@ def test_finance_full_write_like_hr(three_clients):
               "clock_in": "2026-10-05T09:00", "clock_out": "2026-10-05T17:00", "reason": "سبب تجريبي"},
         follow_redirects=False,
     )
-    assert response.status_code != 403, "finance writes attendance like HR"
+    assert response.status_code in (200, 303, 400), response.status_code   # 400 = the synthetic payload, not the role gate
     # system surfaces stay with the system administrator
     for url in ("/settings/backup", "/settings/accounts", "/ai"):
         assert finance.get(url, follow_redirects=False).status_code == 403, url
@@ -238,7 +238,7 @@ def test_finance_full_write_like_hr(three_clients):
         data={"csrf_token": token, "full_name": "x", "position": "x", "reason": "x"},
         follow_redirects=False,
     )
-    assert response.status_code != 403, "finance edits employees like HR"
+    assert response.status_code in (200, 303, 400, 422), response.status_code  # 400/422 = the synthetic payload
 
 
 def test_non_admin_cannot_manage_accounts(three_clients):
@@ -335,7 +335,7 @@ def test_finance_leave_pages_writable(three_clients):
                       ("/leave/records", {}),
                       ("/leave/records/1/confirm", {}),
                       ("/leave/records/1/cancel", {"reason": "x"})):
-        assert finance.post(url, data={"csrf_token": token, **data}).status_code != 403, url
+        assert finance.post(url, data={"csrf_token": token, **data}).status_code in (200, 303, 400, 422), url
 
 
 def test_assistant_reports_exclude_national_id(three_clients):
@@ -549,4 +549,4 @@ def test_finance_can_bulk_approve_attendance(three_clients):
         data={"csrf_token": token, "reason": "مصادر متطابقة"},
         follow_redirects=False,
     )
-    assert response.status_code != 403
+    assert response.status_code in (200, 303), response.status_code

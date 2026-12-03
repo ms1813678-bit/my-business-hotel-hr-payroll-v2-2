@@ -146,8 +146,8 @@ def test_roles_and_csrf(forms_client):
         assert client.get(path).status_code == 200
     csrf_value = token(client.get("/forms"))
     for path in ("/forms/clearance/print", "/forms/clearance/docx"):
-        assert client.post(path, data={**GOOD, "csrf_token": csrf_value}).status_code != 403
-    assert client.post("/forms/receipt/print", data={**GOOD_RECEIPT, "csrf_token": csrf_value}).status_code != 403
+        assert client.post(path, data={**GOOD, "csrf_token": csrf_value}).status_code in (200, 303)
+    assert client.post("/forms/receipt/print", data={**GOOD_RECEIPT, "csrf_token": csrf_value}).status_code in (200, 303)
     client.cookies.clear()
     login(client, "forms-assistant")
     assert client.get("/forms/clearance").status_code == 403

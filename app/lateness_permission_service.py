@@ -148,7 +148,7 @@ def waive_day(db: Session, *, actor, employee_id: int, work_date: date, reason: 
     for (_day, kind), code in load_lateness_permissions(db, employee_id, work_date, work_date).items():
         limit = 15 if code == P15 else 120
         if (kind == LATE and late <= limit) or (kind == EARLY and early <= limit):
-            raise PermissionRefused("لا يوجد خصم لهذا يوم حتى يُعفى منه.")
+            raise PermissionRefused("لا يوجد خصم لهذا اليوم حتى يُعفى منه.")
     row = LatenessWaiver(employee_id=employee_id, scope="day", work_date=work_date,
                          month_start=month_bounds(work_date)[0], reason=reason, waived_by=actor.username)
     db.add(row)
