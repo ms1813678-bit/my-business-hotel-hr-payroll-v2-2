@@ -146,3 +146,9 @@ def test_audit_pagination_links_keep_the_filter_encoded(client):
     page = client.get("/settings/audit", params={"q": "A&B"})
     assert page.status_code == 200
     assert "q=A%26B" in page.text
+
+
+def test_viewed_acknowledgement_has_an_arabic_label():
+    """Decision 22: 'viewed' used to show in English inside the Arabic screen."""
+    from app.audit_display import STATUS_LABELS_AR
+    assert STATUS_LABELS_AR["viewed"] == "تم الاطلاع"

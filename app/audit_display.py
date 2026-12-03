@@ -24,6 +24,7 @@ STATUS_LABELS_AR = {
     "needs_review": "تحتاج مراجعة",
     "open": "مفتوح",
     "paid": "مدفوع",
+    "viewed": "تم الاطلاع",
     "parsed": "مقروءة",
     "ready_for_review": "جاهزة للاعتماد",
     "under_review": "قيد المراجعة",
