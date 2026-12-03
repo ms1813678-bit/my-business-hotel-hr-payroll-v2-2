@@ -58,3 +58,8 @@ Mo's reply "2" at 18:41:02 on 3 December 2026 (relayed by Main; quoted question 
 - The payslip receipt offered only cash and bank transfer while payment offered the four decided methods; the receipt now reads the one list in `app/payment_methods.py` (0026).
 - The payroll report's allowances column left out the allowance catalog rows, so the row did not balance against net pay.
 - The per-employee report breakdown left out the catalog allowances, the leave cash and the carried-in deduction, and listed the salary basis as if it were a summand; the lines now add up to the net.
+
+## Proposal only: full English and Chinese user guides (not requested by Mo)
+
+`USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: Main is holding it until Mo asks about docs.
+
