@@ -9,6 +9,9 @@ from app.db import SessionLocal
 from app.models import AdminAccount,LeaveBalanceTransaction,LeaveCarryConsumption
 from app.security import hash_password
 from tests.test_leave_carry_consumption import ready
+from tests.test_department_workbook_store import context  # noqa: F401
+from tests.test_leave_historical_evidence import history_context  # noqa: F401
+from tests.test_leave_completed_year_source import prior_year  # noqa: F401  (the fixtures this file parametrizes)
 from tests.test_leave_next_year_earning import FULL
 from tests.test_shift_day_http import token
 
