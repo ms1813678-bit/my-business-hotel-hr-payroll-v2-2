@@ -125,3 +125,16 @@ def test_lookup_carries_no_row_limit():
     mod.matched_day_marks(Db(), [(1, D)])
     assert 'LIMIT' not in captured['sql'].upper()
     assert 'created_at >=' in captured['sql']
+
+
+def test_same_day_comparison_saved_just_after_cairo_midnight_is_not_cut_off():
+    # Saved 00:30 Cairo on D = 22:30 UTC on D-1: earlier than D 00:00 UTC, yet it covers D.
+    from datetime import timedelta
+    early = (('early'), json.dumps({'days': [day(1, D, MATCHED_STATE)]}), 'b' * 64,
+             datetime(2026, 11, 2, 22, 30, tzinfo=UTC))
+    m = matched_day_marks(FakeDb([early]), [(1, D)])
+    assert m[(1, D)]['comparison_id'] == 'early'
+    # A row older than the day before is still skipped.
+    old = ('old', json.dumps({'days': [day(1, D, MATCHED_STATE)]}), 'c' * 64,
+           datetime(2026, 11, 2, 0, 0, tzinfo=UTC) - timedelta(seconds=1))
+    assert matched_day_marks(FakeDb([old]), [(1, D)]) == {}

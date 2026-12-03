@@ -15,7 +15,7 @@ The newest stored comparison that covers a day decides whether it is marked.
 """
 
 import json
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import select
 
@@ -30,8 +30,10 @@ def matched_day_marks(db, keys, *, since=None):
     Every stored comparison that can cover a requested day is considered, however
     old: the lookup is bounded by the requested days themselves, not by a fixed
     number of newest comparisons. A comparison of a day is always written on or
-    after that day, so `since` (the earliest requested work_date by default) is a
-    sound lower bound on created_at, and older days keep their marks.
+    after that day (in Cairo time), so the day before `since` (the earliest requested
+    work_date by default), at 00:00 UTC, is a sound lower bound on created_at: a
+    comparison saved 00:00-03:00 Cairo is still the previous day in UTC. Older days
+    keep their marks.
 
     mark carries comparison_id, reference (first 12 hex of the comparison's
     review_sha256) and compared_at. A day is resolved by the newest stored
@@ -45,7 +47,9 @@ def matched_day_marks(db, keys, *, since=None):
         return marks
     if since is None:
         since = min(work_date for _, work_date in requested)
-    cutoff = datetime.combine(since, time.min, tzinfo=timezone.utc)
+    # A comparison of a day can be saved just after Cairo midnight, which is still the previous day in UTC, so the
+    # lower bound is the start of the day before: a same-day comparison saved 00:00-03:00 Cairo must not be excluded.
+    cutoff = datetime.combine(since - timedelta(days=1), time.min, tzinfo=timezone.utc)
     resolved = set()
     rows = db.execute(
         select(DepartmentFingerprintPreparation.id,
