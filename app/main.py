@@ -5329,7 +5329,7 @@ def employees_page(
 
         return templates.TemplateResponse(
             request=request, name="employees.html",
-            context={"departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url},
+            context={"departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "submission_key": uuid4().hex, "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url},
         )
 
 
@@ -5358,6 +5358,7 @@ def create_employee(
     daily_hours: Decimal = Form(...),
     fingerprint_id: str = Form(""),
     photo: UploadFile | None = File(None),
+    submission_key: str = Form(""),
     admin: AdminAccount = Depends(require_system_admin),
 ):
     if basic_salary < 0 or daily_hours <= 0 or daily_hours > 24:
@@ -5388,7 +5389,22 @@ def create_employee(
             raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
     if not full_name or not position:
         raise HTTPException(status_code=400, detail="اسم الموظف والمسمى الوظيفي مطلوبان.")
+    submission_key = submission_key.strip()
+    if submission_key and not 32 <= len(submission_key) <= 80:
+        raise HTTPException(status_code=400, detail="مفتاح إرسال غير صالح.")
     with SessionLocal.begin() as db:
+        if submission_key:
+            # One form, one employee: a double click or a re-sent form carries the
+            # same key, and the second attempt finds the first already accepted.
+            already = db.scalar(
+                select(AuditLog.id).where(
+                    AuditLog.action == "employee_submission_accepted",
+                    AuditLog.entity_type == "employee_submission",
+                    AuditLog.entity_id == submission_key,
+                ).limit(1)
+            )
+            if already is not None:
+                return RedirectResponse("/employees", status_code=303)
         department = db.get(Department, department_id)
         if department is None or not department.active:
             raise HTTPException(status_code=400, detail="القسم المحدد غير متاح.")
@@ -5420,6 +5436,13 @@ def create_employee(
             new_value=f"code={employee.code}; full_name={employee.full_name}; department_id={department_id}; branch_id={branch_id}",
             reason="Initial employee record created",
         ))
+        if submission_key:
+            db.add(AuditLog(
+                actor=admin.username, action="employee_submission_accepted",
+                entity_type="employee_submission", entity_id=submission_key,
+                new_value=str(employee.id),
+                reason="This form submission created the employee once.",
+            ))
     return RedirectResponse("/employees", status_code=303)
 
 

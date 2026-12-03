@@ -216,3 +216,24 @@ def test_sync_field_lists_cover_new_name_columns():
     assert "full_name_latin" not in set(sv.visible_columns("employees", sv.ROLE_ASSISTANT))  # assistant view is pinned to the attendance-safe fields
     assert {"name_en", "name_zh"} <= set(sv.visible_columns("departments", sv.ROLE_ASSISTANT))
     assert ("employees", "position_en") in MAIN_ONLY_EDIT_FIELDS and ("employees", "position_zh") in MAIN_ONLY_EDIT_FIELDS
+
+
+def test_double_submitted_employee_form_creates_one_employee(client):
+    """B-F4: the same form submitted twice (double click or re-sent form) creates one employee."""
+    import re as _re
+    from app.models import Employee, EmployeeCodeCounter
+    from tests.test_payslip import csrf
+    with client.test_session_factory() as db:
+        if db.get(EmployeeCodeCounter, 1) is None:
+            db.add(EmployeeCodeCounter(id=1, last_number=700)); db.commit()
+    login(client)
+    page = client.get("/employees")
+    tok = csrf(page)
+    key = _re.search(r'name="submission_key" value="([0-9a-f]{32})"', page.text).group(1)
+    data = {"csrf_token": tok, "submission_key": key, "full_name": "حسن مراد", "position": "Reception",
+            "department_id": "1", "hire_date": "2026-01-01", "basic_salary": "5000", "daily_hours": "8"}
+    first = client.post("/employees", data=data, follow_redirects=False)
+    second = client.post("/employees", data=data, follow_redirects=False)
+    assert first.status_code == 303 and second.status_code == 303
+    with client.test_session_factory() as db:
+        assert len(db.scalars(select(Employee).where(Employee.full_name == "حسن مراد")).all()) == 1

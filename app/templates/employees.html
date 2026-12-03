@@ -335,6 +335,7 @@
     </div>
   <form method="post" action="/employees" enctype="multipart/form-data" data-label="ترجمة تلقائية">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="submission_key" value="{{ submission_key }}">
     <div class="form-grid">
       <label>الاسم بالكامل<input name="full_name" required maxlength="200" title="اسم الموظف بالعربية فقط: حروف عربية ومسافات." pattern="[\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671 ]+" data-tr-kind="person_name" data-tr-lang="ar" data-tr-group="n"></label>
       <label>الاسم بالحروف اللاتينية<input name="full_name_latin" maxlength="200" dir="ltr" data-no-translate data-tr-kind="person_name" data-tr-lang="en" data-tr-group="n"></label>
@@ -365,4 +366,20 @@
 </div>
 {% endif %}
 
+<script>
+(() => {
+  document.querySelectorAll('form[action="/employees"]').forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (form.dataset.submitting === "true") {
+        event.preventDefault();
+        return;
+      }
+      form.dataset.submitting = "true";
+      form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach((button) => {
+        button.disabled = true;
+      });
+    });
+  });
+})();
+</script>
 {% endblock %}
