@@ -5623,7 +5623,7 @@ def edit_employee(
             from app.salary_notices import add_notice
             _old_salary = next(old for name, old, _ in changes if name == "basic_salary")
             add_notice(db, employee, _old_salary, basic_salary, effective_date, reason,
-                       actor_role="system_admin", actor_label=admin.username, status="applied")
+                       actor_role=admin.role, actor_label=admin.username, status="applied")
         if changes:
             db.add(AuditLog(
                 actor=admin.username,

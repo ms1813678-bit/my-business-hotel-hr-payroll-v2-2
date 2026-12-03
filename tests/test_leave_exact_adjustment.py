@@ -60,12 +60,12 @@ def test_exact_adjustment_atomic_idempotent_and_negative(adjustment_store):
             apply_reviewed_exact_adjustment(engine, proposal=replace(proposal, **{field: changed[field]}), **kwargs)
 
 
-@pytest.mark.parametrize('change', ['finance', 'assistant_manager', 'inactive', 'reset', 'password', 'version', 'session'])
+@pytest.mark.parametrize('change', ['assistant_manager', 'inactive', 'reset', 'password', 'version', 'session'])
 def test_current_operator_and_session_rechecked(adjustment_store, change):
     engine, proposal, kwargs = adjustment_store
     with Session(engine) as db, db.begin():
         actor = db.get(AdminAccount, kwargs['actor_id'])
-        if change in ('finance', 'assistant_manager'):
+        if change in ('assistant_manager',):
             actor.role = change
         elif change == 'inactive':
             actor.active = False
@@ -183,5 +183,15 @@ def test_competing_different_operations_require_new_review(adjustment_store):
     with pytest.raises(ValueError, match='stale'):
         apply_reviewed_exact_adjustment(engine, proposal=second,
             **{**kwargs, 'reviewed_digest': second_digest})
+    with Session(engine) as db:
+        assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == 2
+
+
+def test_finance_operator_allowed(adjustment_store):
+    """Item 25: finance writes leave like HR, so a finance operator passes the recheck."""
+    engine, proposal, kwargs = adjustment_store
+    with Session(engine) as db, db.begin():
+        db.get(AdminAccount, kwargs['actor_id']).role = 'finance'
+    apply_reviewed_exact_adjustment(engine, proposal=proposal, **kwargs)
     with Session(engine) as db:
         assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == 2

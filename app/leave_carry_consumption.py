@@ -26,7 +26,7 @@ def consumption_guard(db, *, actor_id,session_id,session_version,expected_epoch,
     login=db.get(AdminSession,session_id,populate_existing=True)
     if (actor is None or login is None or login.admin_account_id!=actor.id or not actor.active
             or actor.must_change_password or actor.pending_credential_reset
-            or actor.role not in {'system_admin','assistant_manager'} or actor.session_version!=session_version):
+            or actor.role not in {'system_admin','finance','assistant_manager'} or actor.session_version!=session_version):
         raise ValueError('Current authorized leave editor required.')
     return actor
 

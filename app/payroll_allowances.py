@@ -32,7 +32,7 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
     if effective_device_role(settings) == 'secondary':
         raise ValueError('سجّل البدلات على الجهاز الرئيسي فقط.')
     actor = authority(db, identity)
-    if actor.role != 'system_admin':
+    if actor.role not in ('system_admin', 'finance'):
         raise ValueError('تعديل البدلات متاح لمدير الموارد البشرية فقط.')
     # Existing approval/payment paths may not take row locks. A shared table
     # write lock serializes against their UPDATE/INSERT as well as this writer.

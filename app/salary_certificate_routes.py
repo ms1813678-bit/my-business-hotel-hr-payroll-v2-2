@@ -53,7 +53,7 @@ def certificate_router(templates):
             employee_id = int(str(form.get('employee_id', '')))
             with SessionLocal.begin() as db:
                 actor = authority(db, identity(request, admin))
-                if actor.role != 'system_admin':
+                if actor.role not in ('system_admin', 'finance'):
                     raise ValueError('إصدار الشهادة متاح لمدير الموارد البشرية فقط.')
                 from sqlalchemy import text
                 db.execute(text('LOCK TABLE employees, employee_service_periods, payroll_runs, payroll_items, payroll_item_allowances IN SHARE MODE'))

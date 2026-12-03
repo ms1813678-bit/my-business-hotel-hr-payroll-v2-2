@@ -31,16 +31,15 @@ def who(role="assistant_manager"):
 
 def test_set_clear_audit_and_roles(db):
     eid = db.scalar(select(Employee.id))
-    for role in ("finance", "viewer"):
+    # item 25: finance writes attendance like HR; only unknown roles are refused
+    for role in ("viewer",):
         with pytest.raises(eo.ExcelOnlyRefused):
             eo.set_flag(db, actor=who(role), employee_id=eid)
     eo.set_flag(db, actor=who("system_admin"), employee_id=eid, reason="x")
     assert eo.is_flagged(db, eid) and eo.flagged_ids(db) == {eid}
     with pytest.raises(eo.ExcelOnlyRefused):
         eo.set_flag(db, actor=who(), employee_id=eid)
-    with pytest.raises(eo.ExcelOnlyRefused):
-        eo.clear_flag(db, actor=who("finance"), employee_id=eid)
-    eo.clear_flag(db, actor=who(), employee_id=eid)
+    eo.clear_flag(db, actor=who("finance"), employee_id=eid)  # item 25: finance clears like HR
     assert not eo.is_flagged(db, eid)
     actions = [a.action for a in db.scalars(select(AuditLog).order_by(AuditLog.id))]
     assert actions == ["attendance_excel_only_set", "attendance_excel_only_cleared"]

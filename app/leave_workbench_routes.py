@@ -40,7 +40,7 @@ def leave_workbench_router(templates):
                 employee = db.execute(select(Employee.id, Employee.code, Employee.full_name)
                     .where(Employee.id == employee_id)).first()
                 if employee is not None:
-                    if admin.role == 'system_admin':
+                    if admin.role in {'system_admin', 'finance'}:
                         annual_selections = db.execute(select(LeaveOpeningSelection.id, LeaveMonthEarning.month_start)
                             .join(LeaveMonthEarning, LeaveMonthEarning.selection_id == LeaveOpeningSelection.id)
                             .where(LeaveOpeningSelection.employee_id == employee.id,
@@ -51,8 +51,8 @@ def leave_workbench_router(templates):
                                 ).order_by(LeaveType.id)).all():
                             balances.append((kind.name_ar, kind.name_en, kind.name_zh,
                                 display_days(exact_ledger_balance(db, employee.id, kind.id))))
-                    # Finance reads balances, not the assistant's day-entry workspace.
-                    if admin.role in {'system_admin', 'assistant_manager'} and valid_period:
+                    # Item 25: finance has the HR write set, so the day-entry workspace shows for every role that can write it.
+                    if admin.role in {'system_admin', 'finance', 'assistant_manager'} and valid_period:
                         rows = db.execute(select(LeaveRegisterEntry.work_date, LeaveRegisterEntry.code,
                             LeaveRegisterEntry.notes, LeaveRegisterEntry.revision).where(
                             LeaveRegisterEntry.employee_id == employee_id,

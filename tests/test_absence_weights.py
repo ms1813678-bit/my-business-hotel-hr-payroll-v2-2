@@ -68,7 +68,8 @@ def test_only_on_recorded_absence_day(db):
 
 def test_roles_and_values(db):
     eid = reg(db, 3)
-    for role in ("finance", "viewer"):
+    # item 25: finance writes attendance like HR; only unknown roles are refused
+    for role in ("viewer",):
         with pytest.raises(svc.WeightRefused):
             svc.set_weight(db, actor=actor(role), employee_id=eid, work_date=date(2026, 11, 3), weight=2)
     with pytest.raises(svc.WeightRefused):

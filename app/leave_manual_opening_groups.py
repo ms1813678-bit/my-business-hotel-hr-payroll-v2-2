@@ -56,7 +56,7 @@ def read_manual_opening_group(db, *, group_id, actor_id, session_id, session_ver
     actor = db.scalar(select(AdminAccount).where(AdminAccount.id==actor_id).execution_options(populate_existing=True))
     login = db.scalar(select(AdminSession).where(AdminSession.id==session_id).execution_options(populate_existing=True))
     if (actor is None or login is None or login.admin_account_id!=actor.id or not actor.active
-            or actor.must_change_password or actor.pending_credential_reset or actor.role!='system_admin'
+            or actor.must_change_password or actor.pending_credential_reset or actor.role not in ('system_admin', 'finance')
             or actor.session_version!=session_version):
         raise ValueError('Current HR session required.')
     return _read_verified_manual_group(db,group_id=group_id,expected_epoch=expected_epoch)

@@ -128,7 +128,7 @@ def apply_reviewed_exact_adjustment(engine, *, proposal: ExactAdjustment,
         actor = db.scalar(select(AdminAccount).where(AdminAccount.id == actor_id).with_for_update())
         login = db.scalar(select(AdminSession).where(AdminSession.id == session_id).with_for_update())
         if (actor is None or login is None or login.admin_account_id != actor_id
-                or not actor.active or actor.role != 'system_admin'
+                or not actor.active or actor.role not in ('system_admin', 'finance')
                 or actor.must_change_password or actor.pending_credential_reset
                 or actor.session_version != session_version):
             raise PermissionError('Current HR manager session is required.')

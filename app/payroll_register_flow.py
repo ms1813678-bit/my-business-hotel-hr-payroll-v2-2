@@ -38,7 +38,7 @@ def register_approved(run: PayrollRun) -> bool:
 
 
 def send_to_finance(db: Session, run: PayrollRun, actor: str, actor_role: str) -> None:
-    if actor_role != ROLE_SYSTEM_ADMIN:
+    if actor_role not in (ROLE_SYSTEM_ADMIN, ROLE_FINANCE):
         raise RegisterFlowError("Only the HR manager sends the register to finance.")
     if run.status not in {"approved", "closed"}:
         raise RegisterFlowError("The payroll run must be approved before it goes to finance.")

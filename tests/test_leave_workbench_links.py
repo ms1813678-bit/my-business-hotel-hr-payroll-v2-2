@@ -76,10 +76,10 @@ def test_every_link_is_wired_with_its_approved_label():
 
 def test_links_sit_inside_the_system_admin_blocks():
     text = _template_text()
-    general = _block(text, "{% if role == 'system_admin' %}")
+    general = _block(text, "{% if role in ['system_admin','finance'] %}")
     for href in ADMIN_ROW:
         assert href in general, href
-    employee = _block(text, "{% if employee and role == 'system_admin' %}")
+    employee = _block(text, "{% if employee and role in ['system_admin','finance'] %}")
     assert "/leave/adjustment/{{ employee.id }}" in employee
     annual = _block(text, "{% for selection,month in annual_selections %}")
     for href in ("/leave/carry-grant/{{ selection }}", "/leave/termination-evidence/{{ selection }}"):
@@ -92,7 +92,7 @@ def test_link_targets_are_registered_and_pinned_in_the_golden_matrix():
         golden = json.load(handle)
     for key in ROUTES:
         assert key in by_key, key
-        assert golden.get(key) == ["require_system_admin"], (key, golden.get(key))
+        assert golden.get(key) == ["require_staff_write"], (key, golden.get(key))
 
 
 @pytest.mark.parametrize("language", ["en", "zh"])
@@ -112,11 +112,12 @@ def _page(client, employee_id, identity, role=None, language=None):
 
 
 @pytest.mark.parametrize("role", ["system_admin", "assistant_manager", "finance"])
-def test_only_the_hr_manager_gets_the_admin_screen_links(workbench_client, role):
+def test_hr_and_finance_get_the_admin_screen_links(workbench_client, role):
+    """Item 25: finance has the HR write set, so the admin links show for finance too."""
     client, employee_id, identity = workbench_client
     page = _page(client, employee_id, identity, role=role)
     present = [href for href in ADMIN_ROW + (f"/leave/adjustment/{employee_id}",) if f'href="{href}"' in page.text]
-    if role == "system_admin":
+    if role in ("system_admin", "finance"):
         assert present == list(ADMIN_ROW) + [f"/leave/adjustment/{employee_id}"]
         for label in ADMIN_LABELS:
             assert label in page.text

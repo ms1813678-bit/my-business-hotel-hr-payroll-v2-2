@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.lateness_rules import EARLY, LATE, P15, P120
 from app.models import AttendanceDailyRecord, AuditLog, Employee, LatenessPermission, LatenessWaiver, PayrollRun
 
-ROLE_OK = ("system_admin", "assistant_manager")
+ROLE_OK = ("system_admin", "finance", "assistant_manager")
 LOCKED = ("approved", "closed")
 IGNORE_LIMIT = {LATE: 2, EARLY: 3}
 

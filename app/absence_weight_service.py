@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.models import (AbsenceDayWeight, AuditLog, EmployeeServicePeriod, LeaveMonthClose, LeaveMonthEarning,
                         LeaveRegisterEntry, PayrollRun)
 
-ROLE_OK = ("system_admin", "assistant_manager")
+ROLE_OK = ("system_admin", "finance", "assistant_manager")
 LOCKED = ("approved", "closed")
 
 

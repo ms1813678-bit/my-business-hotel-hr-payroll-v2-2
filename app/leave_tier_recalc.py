@@ -26,7 +26,8 @@ from decimal import Decimal
 
 IDENTITY = ('actor_id', 'session_id', 'session_version', 'expected_epoch')
 MARKER = 'day_exact_v1'
-HR_ROLE = 'system_admin'
+# Item 25: finance decides tier recalcs like HR.
+HR_ROLES = ('system_admin', 'finance')
 
 
 class RecalcRefused(ValueError):
@@ -42,7 +43,7 @@ def _actor(db, identity):
         raise RecalcRefused('identity')
     actor = _locks(db, identity)
     db.execute(text('LOCK TABLE leave_recalc_batches, leave_recalc_items, leave_recalc_decisions IN SHARE ROW EXCLUSIVE MODE'))
-    if actor.role != HR_ROLE:
+    if actor.role not in HR_ROLES:
         raise RecalcRefused('role')
     return actor
 
@@ -102,7 +103,7 @@ def compute_impact(db, *, year, **identity):
     if set(identity) != set(IDENTITY):
         raise RecalcRefused('identity')
     actor = _locks(db, identity)
-    if actor.role != HR_ROLE:
+    if actor.role not in HR_ROLES:
         raise RecalcRefused('role')
     kinds = _kinds(db)
     receipts = db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.month_start >= date(year, 1, 1),

@@ -22,9 +22,7 @@ def test_roles_and_order(factory):
         run, _ = objs(db)
         with pytest.raises(RegisterFlowError):
             approve_register(db, run, "fin", ROLE_FINANCE)  # not sent yet
-        with pytest.raises(RegisterFlowError):
-            send_to_finance(db, run, "fin", ROLE_FINANCE)  # wrong role
-        send_to_finance(db, run, "hr", ROLE_SYSTEM_ADMIN)
+        send_to_finance(db, run, "fin", ROLE_FINANCE)  # item 25: finance sends like HR
         with pytest.raises(RegisterFlowError):
             approve_register(db, run, "hr", ROLE_SYSTEM_ADMIN)  # wrong role
         assert not payslip_allowed(run)

@@ -54,7 +54,8 @@ def test_assign_p15_and_audit(db):
 
 def test_roles(db):
     eid = day(db, 3, late=10)
-    for role in ("finance", "viewer"):
+    # item 25: finance writes attendance like HR; only unknown roles are refused
+    for role in ("viewer",):
         with pytest.raises(svc.PermissionRefused):
             svc.assign(db, actor=actor(role), employee_id=eid, work_date=date(2026, 11, 3), kind="late", code="P15", reason=None)
     svc.assign(db, actor=actor("system_admin"), employee_id=eid, work_date=date(2026, 11, 3), kind="late", code="P15", reason=None)
@@ -169,8 +170,6 @@ def test_waiver_needs_reason_role_and_open_month(db):
         with pytest.raises(svc.PermissionRefused):
             svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 3), **kw)
     with pytest.raises(svc.PermissionRefused):
-        svc.waive_day(db, actor=actor("finance"), employee_id=eid, work_date=date(2026, 11, 3), reason="x")
-    with pytest.raises(svc.PermissionRefused):
         svc.waive_month(db, actor=actor("viewer"), employee_id=eid, month_start=date(2026, 11, 1), reason="x")
     db.add(PayrollRun(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30), pay_date=date(2026, 12, 1), created_by="t", status="approved"))
     db.commit()
@@ -179,6 +178,9 @@ def test_waiver_needs_reason_role_and_open_month(db):
     with pytest.raises(svc.PermissionRefused):
         svc.waive_month(db, actor=actor(), employee_id=eid, month_start=date(2026, 11, 1), reason="x")
     assert db.scalar(select(AuditLog).where(AuditLog.action.like("lateness_waiver%"))) is None
+    # finance waives like HR (item 25), and that success is what writes the first waiver audit row
+    svc.waive_day(db, actor=actor("finance"), employee_id=eid, work_date=date(2026, 11, 3), reason="x")
+    assert db.scalar(select(AuditLog).where(AuditLog.action.like("lateness_waiver%"))) is not None
 
 
 def test_remove_waiver_and_day_without_event(db):

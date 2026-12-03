@@ -43,7 +43,7 @@ def save_reviewed_register_preparation(engine, *, edit: RegisterEdit,
         actor = db.scalar(select(AdminAccount).where(AdminAccount.id == actor_id).with_for_update())
         login = db.scalar(select(AdminSession).where(AdminSession.id == session_id).with_for_update())
         if (actor is None or login is None or login.admin_account_id != actor_id
-                or not actor.active or actor.role not in {'system_admin', 'assistant_manager'}
+                or not actor.active or actor.role not in {'system_admin', 'finance', 'assistant_manager'}
                 or actor.must_change_password or actor.pending_credential_reset
                 or actor.session_version != session_version):
             raise PermissionError('Current authorized register preparer session is required.')

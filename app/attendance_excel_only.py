@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models import AuditLog, AttendanceExcelOnly, Employee
 
-ROLE_OK = ("system_admin", "assistant_manager")
+ROLE_OK = ("system_admin", "finance", "assistant_manager")
 
 
 class ExcelOnlyRefused(ValueError):

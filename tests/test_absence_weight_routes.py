@@ -18,16 +18,18 @@ def seed_u(client):
         return emp.id
 
 
-def test_finance_gets_403(advance_client):
+def test_finance_can_set_weights(advance_client):
+    """Item 25: finance writes attendance like HR, so absence weights are open to finance."""
     client = advance_client
     eid = seed_u(client)
     add_account(client, "fin", "finance")
     login_as(client, "fin")
-    assert client.get("/attendance/absence-weights").status_code == 403
-    r = client.post("/attendance/absence-weights", data={**WEIGHT, "employee_id": eid, "csrf_token": "x"})
-    assert r.status_code == 403
+    page = client.get("/attendance/absence-weights")
+    assert page.status_code == 200
+    r = client.post("/attendance/absence-weights", data={**WEIGHT, "employee_id": eid, "csrf_token": csrf(page)})
+    assert r.status_code != 403
     with client.test_session_factory() as db:
-        assert db.scalars(select(AbsenceDayWeight)).all() == []
+        assert db.scalars(select(AbsenceDayWeight)).all() != []
 
 
 def test_assistant_needs_csrf_and_can_set_weight(advance_client):

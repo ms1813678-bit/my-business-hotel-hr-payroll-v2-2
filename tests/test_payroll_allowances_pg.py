@@ -82,15 +82,16 @@ def test_invalid_amount_rolls_back_everything(pgapp,bad):
         assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='payroll_allowances_updated')))
 
 
-def test_other_requires_name_and_finance_cannot_write(pgapp):
+def test_other_requires_name_and_finance_writes_like_hr(pgapp):
+    """Item 25: finance has the HR write set, so allowances and certificates are open to finance."""
     c=pgapp;tok,item_id,_=create(c)
     r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,other='20'),follow_redirects=False)
     assert 'error=save' in r.headers['location']
     with c.factory.begin() as db:
         admin=db.scalar(select(AdminAccount));admin.role='finance'
-    assert c.get(f'/payroll/items/{item_id}/allowances').status_code==403
-    assert c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok),follow_redirects=False).status_code==403
-    assert c.get('/forms/salary-certificate').status_code==403
+    assert c.get(f'/payroll/items/{item_id}/allowances').status_code==200
+    assert c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok),follow_redirects=False).status_code!=403
+    assert c.get('/forms/salary-certificate').status_code==200
 
 
 def test_certificate_no_closed_month_refuses_and_get_never_issues(pgapp):
