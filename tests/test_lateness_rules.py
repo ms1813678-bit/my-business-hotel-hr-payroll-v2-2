@@ -1,3 +1,10 @@
+"""The monthly lateness ladder Mo confirmed on 4 Dec 2026 01:00, and the counters that hang off it.
+
+Bands: late 1-3 min ignored; late 4-8 min counted with six allowed per month; late 9+ deducted at once
+and counted; early departure 1-6 min ignored; early departure over 6 min deducted at once and never
+counted; the counter above 8 cancels every exception except the 1-3 minute lates; the warning is its own
+counter and never moves money.
+"""
 from datetime import date
 from decimal import Decimal
 
@@ -16,106 +23,150 @@ def run(*items):
     return evaluate_month(ev(*items), B, H)
 
 
-def test_ignored_and_tolerated_are_free():
-    r = run((1, LATE, 2), (2, LATE, 5), (3, EARLY, 3))
-    assert r.deducted_minutes == 0 and r.deduction == Decimal("0.00")
-    assert r.counted_events == 0 and r.warning_events == 0
+# ---- the bands ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("minutes", [1, 2, 3])
+def test_late_one_to_three_minutes_is_never_counted_or_deducted(minutes):
+    r = run((1, LATE, minutes))
+    assert r.deducted_minutes == 0 and r.counted_events == 0 and r.warning_events == 0
 
 
-def test_six_plus_late_deducted_at_once_full_minutes():
-    r = run((1, LATE, 8))
-    assert r.deducted_minutes == 8 and r.counted_events == 1
+@pytest.mark.parametrize("minutes", [1, 2, 3, 4, 5, 6])
+def test_early_departure_up_to_six_minutes_is_never_counted_or_deducted(minutes):
+    r = run((1, EARLY, minutes))
+    assert r.deducted_minutes == 0 and r.counted_events == 0 and r.warning_events == 0
 
 
-def test_early_leave_above_3_deducted_not_counted():
-    r = run((1, EARLY, 4))
-    assert r.deducted_minutes == 4 and r.counted_events == 0 and r.warning_events == 1
+@pytest.mark.parametrize("minutes", [4, 5, 6, 7, 8])
+def test_late_four_to_eight_minutes_counts_and_is_tolerated_six_times(minutes):
+    r = run((1, LATE, minutes))
+    assert r.deducted_minutes == 0 and r.counted_events == 1 and not r.cancelled
 
 
-def test_seventh_tolerated_size_late_is_deducted_and_not_counted():
+def test_late_nine_minutes_and_over_is_deducted_at_once_and_counted():
+    for minutes in (9, 10, 45):
+        r = run((1, LATE, minutes))
+        assert r.deducted_minutes == minutes and r.counted_events == 1
+
+
+def test_early_departure_over_six_minutes_is_deducted_and_never_counted():
+    r = run((1, EARLY, 7), (2, EARLY, 90))
+    assert r.deducted_minutes == 97 and r.counted_events == 0 and not r.cancelled
+
+
+def test_the_seventh_tolerated_late_is_deducted_at_once_and_still_counts():
+    """Mo, 4 Dec 2026: every late of 4 minutes or more counts, the 7th-and-later ones included."""
     r = run(*[(d, LATE, 4) for d in range(1, 8)])
-    assert r.deducted_minutes == 4 and r.counted_events == 0 and r.warning_events == 1
+    assert r.deducted_minutes == 4 and r.counted_events == 7 and not r.cancelled
 
 
-def test_many_tolerated_size_lates_never_cancel_the_exceptions():
-    r = run(*[(d, LATE, 4) for d in range(1, 20)], (20, LATE, 10, P15))
-    assert r.counted_events == 1 and not r.cancelled
-    assert r.deducted_minutes == 13 * 4          # lates 7 to 19 deducted at once, nothing else
+def test_six_tolerated_lates_alone_never_cancel():
+    r = run(*[(d, LATE, 8) for d in range(1, 7)])
+    assert r.deducted_minutes == 0 and r.counted_events == 6 and not r.cancelled
 
 
-def test_covered_tolerated_size_late_still_counts_toward_the_nine():
-    r = run((1, LATE, 4, P15))
+# ---- the counter and the cancel -------------------------------------------------------------------------
+
+def test_eight_events_no_cancel_and_the_ninth_cancels_everything_except_the_ignored_lates():
+    tolerated = [(d, LATE, 4) for d in range(1, 7)]            # six tolerated, all counting
+    permissions = [(7, LATE, 10, P15), (8, EARLY, 60, P120)]   # one counting late, one early that never counts
+    r = run(*tolerated, *permissions, (9, LATE, 9))            # 6 + 1 + 1 = 8
+    assert r.counted_events == 8 and not r.cancelled and r.deducted_minutes == 9
+    r = run(*tolerated, *permissions, (9, LATE, 9), (10, LATE, 6), (11, LATE, 2), (12, EARLY, 3))
+    assert r.counted_events == 9 and r.cancelled
+    # the cancel is a lateness event: every tolerated late, the covered 10-minute late and both
+    # immediate lates are deducted. The covered 60-minute early departure is NOT deducted, and the
+    # 2-minute late and 3-minute early departure stay ignored.
+    assert r.deducted_minutes == 6 * 4 + 10 + 9 + 6
+
+
+def test_a_cancelled_month_still_ignores_one_to_three_minute_lates():
+    tolerated = [(d, LATE, 4) for d in range(1, 7)]
+    r = run(*tolerated, (7, LATE, 10, P15), (8, LATE, 9), (9, LATE, 9), (10, LATE, 3), (11, LATE, 2))
+    assert r.cancelled and r.deducted_minutes == 6 * 4 + 10 + 9 + 9
+
+
+def test_early_departures_never_count_toward_the_counter():
+    r = run(*[(d, EARLY, 60) for d in range(1, 12)], (20, EARLY, 90, P120))
+    assert r.counted_events == 0 and not r.cancelled
+    assert r.deducted_minutes == 11 * 60
+
+
+# ---- permissions ----------------------------------------------------------------------------------------
+
+def test_p15_covers_a_late_and_counts_toward_the_counter():
+    r = run((1, LATE, 12, P15))
     assert r.deducted_minutes == 0 and r.counted_events == 1
 
 
-def test_seventh_tolerated_late_with_covered_ones_in_the_mix():
-    # six free, then a covered 3-5 min late (counts), then the next uncovered one is deducted and not counted
-    r = run(*[(d, LATE, 4) for d in range(1, 7)], (7, LATE, 4, P15), (8, LATE, 5))
-    assert r.counted_events == 1 and r.deducted_minutes == 5
-
-
-def test_p15_covers_one_late_and_counts():
-    r = run((1, LATE, 12, P15))
-    assert r.deducted_minutes == 0 and r.counted_events == 1 and r.warning_events == 1
-
-
-def test_p120_covers_departure_and_does_not_count():
-    r = run((1, EARLY, 90, P120))
-    assert r.deducted_minutes == 0 and r.counted_events == 0 and r.warning_events == 1
-
-
-def test_permission_covers_up_to_its_limit_and_excess_is_deducted():
-    r = run((1, LATE, 20, P15))
-    assert r.deducted_minutes == 5 and r.counted_events == 1
+def test_permission_covers_up_to_its_limit_and_the_excess_is_deducted():
+    assert run((1, LATE, 20, P15)).deducted_minutes == 5
     assert run((1, EARLY, 130, P120)).deducted_minutes == 10
 
 
-def test_covered_early_leave_over_nine_is_fully_deducted():
-    items = [(d, LATE, 7) for d in range(10, 19)] + [(2, EARLY, 60, P120)]
+def test_p120_covers_an_early_departure_and_does_not_count():
+    r = run((1, EARLY, 90, P120))
+    assert r.deducted_minutes == 0 and r.counted_events == 0
+
+
+def test_the_six_tolerated_lates_and_the_two_permissions_stack():
+    """Mo 15:48:33, answer 2."""
+    items = [(d, LATE, 4) for d in range(1, 7)] + [(7, LATE, 10, P15), (8, EARLY, 60, P120)]
     r = run(*items)
-    assert r.cancelled and r.deducted_minutes == 9 * 7 + 60
+    assert r.counted_events == 7 and not r.cancelled and r.deducted_minutes == 0
 
 
-def test_ninth_event_cancels_all_exceptions():
-    items = [(d, LATE, 4) for d in range(1, 7)]  # 6 tolerated, not counted
-    items += [(d, LATE, 7) for d in range(10, 17)]  # 7 counted, deducted at once
-    items += [(7, LATE, 10, P15), (17, LATE, 12, P120), (8, EARLY, 60), (9, LATE, 2)]
+# ---- the warning counter --------------------------------------------------------------------------------
+
+def test_the_warning_needs_five_events_after_the_tolerance():
+    four = [(1, LATE, 9), (2, LATE, 9), (3, EARLY, 10), (4, EARLY, 10)]
+    assert run(*four).warning_events == 4 and not run(*four).warning
+    five = four + [(5, LATE, 12, P15)]
+    assert run(*five).warning_events == 5 and run(*five).warning
+
+
+def test_the_warning_excludes_ignored_and_tolerated_events():
+    items = [(1, LATE, 3), (2, EARLY, 6)] + [(d, LATE, 5) for d in range(3, 9)]
     r = run(*items)
-    assert r.counted_events == 9 and r.cancelled
-    assert r.deducted_minutes == 6 * 4 + 7 * 7 + 10 + 12 + 60  # the 2 min late stays ignored
+    assert r.warning_events == 0 and not r.warning
 
 
-def test_eight_events_no_cancel():
-    items = [(d, LATE, 4) for d in range(1, 7)] + [(d, LATE, 7) for d in range(10, 16)]
-    items += [(7, LATE, 10, P15), (17, LATE, 12, P120)]
+def test_the_warning_never_moves_money():
+    items = [(d, LATE, 9) for d in range(1, 6)]
     r = run(*items)
-    assert r.counted_events == 8 and not r.cancelled and r.deducted_minutes == 6 * 7
+    assert r.warning and r.deducted_minutes == 45 and not r.cancelled
 
 
-def test_tolerated_lates_never_reach_the_nine():
-    r = run(*[(d, LATE, 4) for d in range(1, 7)], (7, LATE, 10, P15), (8, EARLY, 60, P120))
-    assert r.counted_events == 1 and not r.cancelled and r.deducted_minutes == 0
+# ---- money ----------------------------------------------------------------------------------------------
+
+def test_a_waived_event_costs_nothing_but_still_counts():
+    r = evaluate_month([E(date(2026, 11, 1), LATE, 9, waived=True)], B, H)
+    assert r.deducted_minutes == 0 and r.counted_events == 1
 
 
-def test_warning_at_five_excludes_tolerated():
-    items = [(d, LATE, 4) for d in range(1, 6)] + [(6, LATE, 7), (7, EARLY, 5), (8, LATE, 9), (9, EARLY, 6)]
-    r = run(*items)
-    assert r.warning_events == 4 and not r.warning
-    assert run(*items, (10, LATE, 6)).warning
+def test_money_is_rounded_once_on_the_month_total():
+    r = run(*[(d, LATE, 10) for d in range(1, 4)])
+    per_day = sum(evaluate_month(ev((d, LATE, 10)), B, H).deduction for d in range(1, 4))
+    assert r.deducted_minutes == 30
+    assert r.deduction == Decimal("12.50")      # 30 minutes at 0.41666..., rounded once
+    assert per_day == Decimal("12.51")          # the same minutes rounded three times: not what we do
 
 
-def test_round_once_on_month_total():
-    # 1 min of pay = 6000/240/60 = 0.41666...; 7 separate 7-minute lates
-    r = run(*[(d, LATE, 7) for d in range(1, 4)])
-    per_day = sum(evaluate_month(ev((d, LATE, 7)), B, H).deduction for d in range(1, 4))
-    assert r.deduction == Decimal("8.75")
-    assert per_day == Decimal("8.76")  # per-day rounding differs; month total wins
-
-
-def test_permission_rules():
+def test_invalid_events_are_refused():
     with pytest.raises(ValueError):
-        run((1, LATE, 10, P15), (2, LATE, 10, P15))
+        evaluate_month([E(date(2026, 11, 1), "other", 5)], B, H)
     with pytest.raises(ValueError):
-        run((1, LATE, 10, P15), (1, EARLY, 30, P120))
+        evaluate_month([E(date(2026, 11, 1), EARLY, 30, P15)], B, H)
     with pytest.raises(ValueError):
-        run((1, EARLY, 10, P15))
+        evaluate_month([E(date(2026, 11, 1), LATE, 30, P15), E(date(2026, 11, 2), LATE, 30, P15)], B, H)
+
+
+def test_the_cancel_never_reaches_early_departures():
+    """Mo, 4 Dec 2026: lateness and early departure are two separate rule sets."""
+    items = [(d, LATE, 4) for d in range(1, 7)] + [(7, LATE, 9), (8, LATE, 9), (9, LATE, 9)]
+    r = run(*items)
+    assert r.cancelled and r.deducted_minutes == 6 * 4 + 27      # lateness only
+    covered_early = run(*items, (10, EARLY, 60, P120))
+    assert covered_early.cancelled and covered_early.deducted_minutes == 6 * 4 + 27
+    plain_early = run(*items, (10, EARLY, 30))
+    assert plain_early.deducted_minutes == 6 * 4 + 27 + 30        # an uncovered one is deducted on its own rule

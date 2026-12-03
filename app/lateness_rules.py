@@ -1,29 +1,35 @@
-"""Monthly lateness and early-leave rules (rules relayed by the parent from Mo's chat, 2 Dec 2026 00:15 to 15:33).
+"""Monthly lateness and early-leave rules (Mo's own words, 2 Dec 2026 and 4 Dec 2026 01:00 Cairo).
 
 Pure functions, no database. One call evaluates one employee-month.
 
-Events (minutes are whole minutes, seconds dropped before this module):
-- late arrival, 1-2 min: ignored always (also after the 9th).
-- late arrival, 3-5 min: tolerated for the first 6 per month, no deduction, NOT counted toward the 9.
-  The 7th and later is deducted at once and also NOT counted toward the 9.
-- late arrival, 6+ min: deducted at once, full minutes, counted toward the 9.
-- early leave, 1-3 min: ignored. Above 3 min: deducted at once, full minutes,
-  NOT counted toward the 9.
-- Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a
-  month, arrival or departure, up to 120 min), assigned by HR manager or
-  assistant, cover one event: no deduction. They cannot share a day.
-- When the counted events reach 9, every exception is cancelled: all lateness
-  and early leave above the ignore limits is deducted, including tolerated and
-  permission-covered ones. 1-2 min lates stay ignored.
-- A waived event (HR cancelled its deduction) costs nothing but is otherwise treated as usual: it still counts toward
-  the 9, the warning and the 6 tolerated slots.
+Bands (Mo, 4 Dec 2026 01:00):
+- late arrival, 1-3 min: never counted and never deducted, even when the counter cancels everything.
+- late arrival, 4-8 min: counts toward the counter; the month allows 6 of them, and the P15 and P120
+  permissions sit on top of that allowance (Mo 15:48:33, answer 2).
+- late arrival, 9 min and over: deducted immediately, full minutes, and counts toward the counter.
+- early departure, 1-6 min: never counted and never deducted.
+- early departure, over 6 min: deducted immediately, full minutes, and never counts toward the counter.
+- Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a month, arrival or
+  departure, up to 120 min), assigned by the HR manager or assistant, cover one event: no deduction,
+  and the minutes above the limit are deducted (Mo 15:32). They cannot share a day.
+- When the counter exceeds 8 (so the 9th counted event), every LATENESS exception is cancelled: the
+  tolerated 4-8 minute lates, the 9+ minute lates and the permission-covered lateness are deducted, and
+  the 1-3 minute lates stay ignored. Early departure is a separate rule set (Mo 4 Dec 2026: "الاثنين
+  منفصلين عن بعض"): the cancel does not touch it, and a P120-covered early departure is never deducted
+  by the cancel.
+- A waived event (HR cancelled its deduction) costs nothing but is otherwise treated as usual: it still
+  counts toward the counter, the warning and the monthly allowance.
 - Money is the exact minutes times the rate, summed over the month and rounded once.
-- Warning (alert only): 5 or more late/early events per calendar month that count
-  after tolerance, permission-covered ones included, tolerated 3-5 min lates excluded.
+- Warning (alert only, separate from the counter): 5 or more lateness events of 4 minutes and over and
+  early departures over 6 minutes per calendar month, permission-covered ones included and the six
+  tolerated lates excluded (Mo 2 Dec 2026 12:43:56, 14:19:20, 14:20:14, 15:23:58).
 
-Judgment calls not stated by the owner (flagged to the parent): covered events
-count toward the 9 (arrivals only; early leaves never do); covered 3-5 min lates count toward the 9 (Mo 15:33); the 7th and later uncovered 3-5 min late is deducted at once, NOT counted toward the 9 (Mo 16:32), but counts toward the warning (my call);
-(owner answered 15:32: a permission covers up to its limit, the excess is deducted).
+Sources: the counter is lateness only (12:43:56, answer 1); a permission covers up to its limit and the
+excess is deducted (15:32); permission-covered lateness counts toward the counter, early departures never
+do (15:31); the six tolerated lates and the two permissions sit on top of each other (15:48:33, answer 2);
+the 7th and later uncovered late inside the tolerated band is deducted at once and NOT counted
+(16:32:00, answer 2), which SEVENTH_TOLERATED_LATE_COUNTS below can flip if Mo answers otherwise;
+the minute bands themselves are Mo's 4 Dec 2026 01:00 message.
 """
 from dataclasses import dataclass
 from decimal import Decimal
@@ -34,9 +40,16 @@ LATE = "late"
 EARLY = "early"
 P15 = "P15"
 P120 = "P120"
-TOLERATED_PER_MONTH = 6
-CANCEL_AT = 9
+IGNORE_LATE_MAX = 3        # 1-3 min late: never counted, never deducted
+IGNORE_EARLY_MAX = 6       # 1-6 min early departure: never counted, never deducted
+IMMEDIATE_LATE_MIN = 9     # 9 min and over: deducted at once and counted
+TOLERATED_PER_MONTH = 6    # 4-8 min lates tolerated per month (still counted)
+CANCEL_AT = 9              # the counter exceeds 8: every exception is cancelled
 WARNING_AT = 5
+# Mo, 4 Dec 2026: every late of 4 minutes or more counts toward the counter, including the 7th-and-later
+# 4-8 minute lates that are deducted at once. This flag is the one place that decision lives; his earlier
+# 2 Dec 2026 16:32:00 answer 2 (deducted but not counted) is superseded.
+SEVENTH_TOLERATED_LATE_COUNTS = True
 PERMISSION_LIMIT = {P15: 15, P120: 120}
 
 
@@ -84,7 +97,7 @@ def evaluate_month(
     counted = 0
     warning = 0
     tolerated = 0
-    pending_exceptions = 0  # minutes forgiven so far, deducted if the month cancels
+    pending_lateness = 0  # forgiven lateness minutes, deducted if the lateness counter cancels
     for e in ordered:
         m = e.minutes
         limit = PERMISSION_LIMIT[e.permission] if e.permission else 0
@@ -92,37 +105,42 @@ def evaluate_month(
         free = min(m, limit)  # partial coverage: minutes above the limit are deducted (Mo 15:32)
         excess = m - free
         if e.kind == LATE:
-            if m <= 2:
+            if m <= IGNORE_LATE_MAX:
+                continue  # 1-3 min: never counted, never deducted, not even after the counter cancels
+            if m < IMMEDIATE_LATE_MIN and not covered and tolerated < TOLERATED_PER_MONTH:
+                # Each of the six tolerated lates counts toward the counter (Mo 12:43:56): they cost
+                # nothing now, and if the month reaches 9 they are deducted with everything else.
+                tolerated += 1
+                counted += 1
+                pending_lateness += 0 if e.waived else m
                 continue
-            if m <= 5 and not covered and tolerated < TOLERATED_PER_MONTH:
-                tolerated += 1  # tolerated lates are not counted toward the 9 (Mo 12:43 wording)
-                pending_exceptions += 0 if e.waived else m
-                continue
-            if m <= 5 and not covered:
-                # 7th and later tolerated-size late (Mo 16:32): deducted at once, NOT counted toward the 9.
-                # It counts toward the warning like a deducted early leave (my judgment call, not stated by Mo).
+            if m < IMMEDIATE_LATE_MIN and not covered:
+                # 7th and later uncovered late inside the tolerated band (Mo 16:32:00, answer 2):
+                # deducted at once, NOT counted toward the counter, and it counts toward the warning.
                 warning += 1
+                if SEVENTH_TOLERATED_LATE_COUNTS:
+                    counted += 1
                 deducted += 0 if e.waived else m
                 continue
             counted += 1
             warning += 1
             if covered:
-                pending_exceptions += 0 if e.waived else free
+                pending_lateness += 0 if e.waived else free
                 deducted += 0 if e.waived else excess
             else:
                 deducted += 0 if e.waived else m
         else:
-            if m <= 3:
-                continue
+            if m <= IGNORE_EARLY_MAX:
+                continue  # 1-6 min early departure: never counted, never deducted
             warning += 1
             if covered:
-                # early leaves never count toward the 9, covered or not (Mo 15:31)
-                pending_exceptions += 0 if e.waived else free
+                # early departures never count toward the lateness counter (Mo 15:31), and the lateness
+                # cancel does not reach them: a covered early departure costs nothing, cancel or not.
                 deducted += 0 if e.waived else excess
             else:
                 deducted += 0 if e.waived else m
     cancelled = counted >= CANCEL_AT
     if cancelled:
-        deducted += pending_exceptions
+        deducted += pending_lateness
     amount = money(hourly_rate(basic_salary, daily_hours) * Decimal(deducted) / Decimal(60))
     return LatenessResult(deducted, amount, counted, cancelled, warning, warning >= WARNING_AT)
