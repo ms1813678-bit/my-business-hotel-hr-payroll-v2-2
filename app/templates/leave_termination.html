@@ -5,6 +5,7 @@
 <section class="notice"><p>عرض أدلة للقراءة فقط. لا يخصم ولا يسوي ولا يرحل أي مبلغ تلقائيا.</p></section>
 <section class="notice"><form method="get" action="/leave/termination-evidence/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date }}" required></label><span>يجب أن يطابق نهاية آخر فترة خدمة مسجلة</span><button class="primary">عرض</button></form></section>
 {% if mismatch %}<section class="notice"><p><span class="badge badge-warning">تاريخ نهاية العمل لا يطابق نهاية آخر فترة خدمة مسجلة</span></p></section>{% endif %}
+{% if unavailable %}<section class="notice"><p><span class="badge badge-warning">بيانات الإثبات غير متاحة، وليس السبب اختلاف التاريخ.</span></p></section>{% endif %}
 {% if evidence %}
 <section class="notice"><h2>الخدمة والسجل</h2><table><tbody>
 <tr><td>تاريخ التعيين الأصلي</td><td><bdi>{{ hire_date }}</bdi></td></tr>

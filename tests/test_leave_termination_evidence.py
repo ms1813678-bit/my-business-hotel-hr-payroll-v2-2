@@ -81,3 +81,13 @@ def test_unusable_dates_leave_the_six_month_classification_incomplete(history_co
     assert r.under_six_months is None and r.six_month_boundary is None
     assert 'six_month_boundary_incomplete_dates' in r.issues
     assert r.annual_taken_since_hire is None
+
+
+def test_the_screen_says_when_the_evidence_is_unavailable_not_a_date_mismatch():
+    """Decision 17: only a real date disagreement may be shown as a mismatch."""
+    from pathlib import Path
+    template = (Path('app') / 'templates' / 'leave_termination.html').read_text(encoding='utf-8')
+    routes = (Path('app') / 'leave_termination_routes.py').read_text(encoding='utf-8')
+    assert 'بيانات الإثبات غير متاحة، وليس السبب اختلاف التاريخ.' in template
+    assert "matching final recorded service end" in routes
+    assert 'unavailable=True' in routes

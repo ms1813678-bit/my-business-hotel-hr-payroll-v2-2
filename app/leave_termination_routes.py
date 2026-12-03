@@ -34,7 +34,7 @@ def termination_router(templates):
 
     def render(request, actor, **values):
         context = dict(admin=actor, selection_id='', employee=None, evidence=None,
-            end_work_date='', mismatch=False, hire_date='',
+            end_work_date='', mismatch=False, unavailable=False, hire_date='',
             service_days=0, annual_taken=None, unknown_days=0, alerts=())
         context.update(values)
         response = templates.TemplateResponse(request=request,
@@ -83,9 +83,14 @@ def termination_router(templates):
                         current_insurance_years=insurance, age_evaluation_dates=age_dates,
                         release_evaluated_on=today_cairo(),
                         **identity(request, admin))
-                except ValueError:
+                except ValueError as exc:
+                    # Decision 17: only a real date disagreement is a mismatch; anything
+                    # else means the evidence itself is unavailable.
+                    if 'matching final recorded service end' in str(exc):
+                        return render(request, admin.username, selection_id=selection_id,
+                            employee=employee, end_work_date=end.isoformat(), mismatch=True)
                     return render(request, admin.username, selection_id=selection_id,
-                        employee=employee, end_work_date=end.isoformat(), mismatch=True)
+                        employee=employee, end_work_date=end.isoformat(), unavailable=True)
                 alerts = [ISSUE_ALERTS[i] for i in evidence.issues if i in ISSUE_ALERTS]
                 if evidence.negative_scenario_categories:
                     alerts.append('أرصدة سيناريو سالبة تحتاج مراجعة')
