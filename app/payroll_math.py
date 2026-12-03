@@ -47,7 +47,9 @@ def lateness_deduction(
     return money(hourly_rate(basic_salary, daily_hours) * hours)
 
 
-def absence_deduction(basic_salary: Decimal, year: int, month: int, absence_days: int) -> Decimal:
+def absence_deduction(
+    basic_salary: Decimal, year: int, month: int, absence_days: Decimal
+) -> Decimal:
     days_in_month = monthrange(year, month)[1]
     if basic_salary < 0 or absence_days < 0 or absence_days > days_in_month:
         raise ValueError("Invalid salary or absence days.")
