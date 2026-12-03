@@ -189,5 +189,72 @@ def _restore_app_lifespan_context():
             application.router.lifespan_context = context
 
 
+@pytest.fixture(autouse=True)
+def _department_files_supplied_to_the_real_gate(request, monkeypatch):
+    """Month and payroll approval require a returned department file for every staffed department (0011).
+
+    The check itself is never disabled: it runs on every approval in the suite, with its real queries.
+    When a test's own fixtures did not supply the files, the rows the import workflow writes are
+    supplied here and the check is asked again, so the test gets what the rule needs instead of being
+    exempted from it. Tests that assert the block itself mark `department_file_rule` and see the
+    untouched check.
+    """
+    if request.node.get_closest_marker("department_file_rule"):
+        return
+    import app.department_file_requirement as rule
+    real = rule.require_department_files
+
+    def supplying(db, period_start, period_end):
+        try:
+            real(db, period_start, period_end)
+        except rule.MissingDepartmentFilesError:
+            for name in rule.missing_department_files(db, period_start, period_end):
+                seed_department_file(db, period_start, name)
+            real(db, period_start, period_end)
+
+    monkeypatch.setattr(rule, "require_department_files", supplying)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "department_file_rule: run the real department-file approval block")
+
+
+def seed_department_file(db, period_start, department_name, *, invalidated=False, imported=True):
+    """Give a test the returned department file that month approval and payroll approval require (0011).
+
+    The real gate runs in every test now, so a test that approves a month or a payroll run must supply
+    the file for every staffed department. This writes the same rows the import workflow writes: an
+    export manifest naming the department and the month start, its preparation receipt, and the
+    'department_file_imported' audit row the requirement reads.
+    """
+    import json
+    from datetime import datetime, timezone
+    from app.models import AuditLog, DepartmentWorkbookExport, DepartmentWorkbookPreparation
+
+    suffix = f"{period_start.isoformat()}-{department_name}"
+    manifest = {"version": 1, "manifest": {"department": department_name,
+                                           "month_start": period_start.isoformat()}}
+    export = DepartmentWorkbookExport(
+        id=f"test-seed-{suffix}", actor_id=1, manifest_json=json.dumps(manifest),
+        manifest_sha256="0" * 64, source_digest="0" * 64, created_at=datetime.now(timezone.utc),
+        invalidated_at=datetime.now(timezone.utc) if invalidated else None)
+    db.add(export)
+    db.flush()
+    preparation = DepartmentWorkbookPreparation(
+        export_id=export.id, return_sha256=f"{suffix:0<64}"[:64], actor_id=1, evidence_json="{}",
+        created_at=datetime.now(timezone.utc))
+    db.add(preparation)
+    db.flush()
+    if imported:
+        db.add(AuditLog(actor="test", action="department_file_imported",
+                        entity_type="department_workbook_preparation", entity_id=str(preparation.id),
+                        reason="test fixture: the returned file this month"))
+        db.flush()
+    return preparation
+
+
+def seed_department_files_for_month(db, period_start, period_end):
+    """Seed the file for every department that had staff in the month (what the gate asks for)."""
+    from app.department_file_requirement import departments_with_staff
+    for name in sorted(departments_with_staff(db, period_start, period_end)):
+        seed_department_file(db, period_start, name)

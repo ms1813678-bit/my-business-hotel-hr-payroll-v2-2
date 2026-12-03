@@ -42,7 +42,7 @@ FIELD_LABELS = {
     "performance_bonus": "مكافأة أداء",
     "occupancy_bonus": "مكافأة إشغال",
     "other_bonus": "مكافآت أخرى",
-    "overtime_hours": "ساعات إضافي",
+    "overtime_hours": "ساعات الوقت الإضافي",
     "absence_days": "أيام غياب معتمدة",
     "lateness_deduction": "خصم تأخير/انصراف مبكر",
     "insurance_share": "حصة التأمين",

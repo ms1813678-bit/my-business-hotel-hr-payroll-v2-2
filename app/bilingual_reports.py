@@ -13,7 +13,7 @@ PREVIEW = {
     "title": ("تقرير الحضور الشهري", "Monthly Attendance Report", "月度考勤报告"),
     "employee": ("الموظف", "Employee", "员工"),
     "days": ("أيام العمل", "Working days", "工作日"),
-    "overtime": ("ساعات إضافية", "Overtime hours", "加班"),
+    "overtime": ("ساعات الوقت الإضافي", "Overtime hours", "加班"),
     "absence": ("غياب", "Absence", "缺勤"),
 }
 

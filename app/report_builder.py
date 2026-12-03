@@ -638,7 +638,7 @@ PAYROLL_BREAKDOWN_DEFS = [
     ("attendance_bonus", "بدل حضور", False),
     ("performance_bonus", "بدل أداء", False),
     ("occupancy_bonus", "بدل إشغال", False),
-    ("overtime_amount", "إضافي", False),
+    ("overtime_amount", "الوقت الإضافي", False),
     ("other_bonus", "مكافآت أخرى", False),
     ("staff_reward_amount", "مكافأة مالية", False),
     ("absence_deduction", "خصم غياب", True),

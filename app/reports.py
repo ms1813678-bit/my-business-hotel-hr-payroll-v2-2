@@ -492,7 +492,7 @@ _LEGACY_LABELS = {
     "Attendance bonus": ("بدل حضور", "出勤津贴"),
     "Performance bonus": ("بدل أداء", "绩效津贴"),
     "Occupancy bonus": ("بدل إشغال", "入住率津贴"),
-    "Overtime": ("إضافي", "加班"),
+    "Overtime": ("الوقت الإضافي", "加班"),
     "Other bonus": ("بدلات أخرى", "其他奖金"),
     "Absence deduction": ("خصم غياب", "缺勤扣款"),
     "Lateness deduction": ("خصم تأخير", "迟到扣款"),

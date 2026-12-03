@@ -67,7 +67,7 @@ FIELD_LABELS_AR = {
     "occupancy_bonus": "بدل الإشغال",
     "other_bonus": "بدلات أخرى",
     "other_deductions": "خصومات أخرى",
-    "overtime_hours": "ساعات العمل الإضافي",
+    "overtime_hours": "ساعات الوقت الإضافي",
     "paid_date": "تاريخ الصرف",
     "passphrase": "عبارة المرور",
     "passport_number": "رقم الباسبور",
