@@ -138,7 +138,9 @@ def test_sick_alert_thresholds_warn_without_rejecting_or_capping():
         thresholds=(90, 180), certificate_flags={first: True, first + timedelta(days=1): False})
     assert state.days == 200
     assert state.reached_thresholds == (90, 180)
-    assert state.missing_certificate_days == 199
+    # Decision 21: only the explicit False is missing; the unrecorded days are unknown.
+    assert state.missing_certificate_days == 1
+    assert state.unknown_certificate_days == 198
     assert employed == frozenset(first + timedelta(days=i) for i in range(200))
 
 

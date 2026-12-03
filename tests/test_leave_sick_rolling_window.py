@@ -31,7 +31,8 @@ def test_counter_resets_at_the_year_boundary():
     assert s26.days == 90 and s26.reached_thresholds == (90,) and m26['anchor'] == ANCHOR
     assert m26['start'] == '2026-01-01' and m26['end'] == '2026-12-31' and m26['posting_allowed'] is False
     s27, _ = calendar_sick_alert_state(dec | jan, employed, date(2027, 1, 5), thresholds=(90, 180), certificate_flags={})
-    assert s27.days == 5 and s27.reached_thresholds == () and s27.missing_certificate_days == 5
+    assert s27.days == 5 and s27.reached_thresholds == () and s27.unknown_certificate_days == 5
+    assert s27.missing_certificate_days == 0   # decision 21: unrecorded status is unknown, not missing
     # the same dates are counted by the year of the as-of date only, whatever day of that year it is
     assert calendar_sick_alert_state(dec | jan, employed, date(2026, 1, 1), thresholds=(90,), certificate_flags={})[0].days == 90
 

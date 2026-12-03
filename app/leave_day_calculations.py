@@ -156,6 +156,7 @@ class SickAlertState:
     days: int
     reached_thresholds: tuple[int, ...]
     missing_certificate_days: int
+    unknown_certificate_days: int = 0
 
 
 def sick_alert_state(sick_dates: set[date], employed: frozenset[date],
@@ -174,5 +175,8 @@ def sick_alert_state(sick_dates: set[date], employed: frozenset[date],
     considered = {day for day in set(sick_dates) & employed if start <= day <= end}
     if any(flag is not None and not isinstance(flag, bool) for flag in certificate_flags.values()):
         raise TypeError("Certificate flags must be boolean or unknown.")
-    missing = sum(certificate_flags.get(day) is not True for day in considered)
-    return SickAlertState(days, tuple(n for n in sorted(thresholds) if days >= n), missing)
+    # Decision 21 (Mo, 3 Dec 2026): a day with no recorded certificate flag is unknown, not missing. Only an explicit
+    # "no certificate" counts as missing; the two are reported separately so the page can show each on its own.
+    missing = sum(certificate_flags.get(day) is False for day in considered)
+    unknown = sum(certificate_flags.get(day) is None for day in considered)
+    return SickAlertState(days, tuple(n for n in sorted(thresholds) if days >= n), missing, unknown)

@@ -12,6 +12,9 @@ only from the program, with no S in the register for that date, are returned as 
 as entered in the program but not yet recorded in the attendance Excel. Writer defaults (not Mo's): the warning is per
 day, with a count per employee; draft and cancelled records are not counted; a day in both sources takes the
 register certificate flag, and the record's flag only when the register flag is unknown.
+
+Decision 21 (Mo, 3 Dec 2026): a sick day whose certificate status was never recorded is reported as unknown in its own
+column, separately from a day explicitly recorded without a certificate. Neither rejects a day.
 """
 from collections.abc import Iterable
 from datetime import date, timedelta
@@ -66,6 +69,7 @@ def sick_counter_by_employee(db: Session, employee_ids: Iterable[int], as_of: da
             'days': state.days,
             'reached': state.reached_thresholds,
             'missing_certificate': state.missing_certificate_days,
+            'unknown_certificate': state.unknown_certificate_days,
             'program_only_days': tuple(d.isoformat() for d in sorted(program_only[employee_id])),
         }
     return result

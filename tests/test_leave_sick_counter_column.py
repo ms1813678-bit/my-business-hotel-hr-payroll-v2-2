@@ -7,11 +7,12 @@ from app.leave_sick_counter_view import sick_counter_by_employee
 from tests.test_leave_routes import leave_client, login  # noqa: F401
 
 
-def _add_sick(client, days, certificate_for=()):
+def _add_sick(client, days, certificate_for=(), missing_for=()):
     with client.test_session_factory() as db:
         for d in days:
             db.add(LeaveRegisterEntry(employee_id=client.test_employee_id, work_date=d, code='S',
-                                      certificate_attached=True if d in certificate_for else None,
+                                      certificate_attached=(True if d in certificate_for
+                                                            else False if d in missing_for else None),
                                       source='synthetic_test', recorded_by='test'))
         db.commit()
 
@@ -27,7 +28,9 @@ def test_counter_counts_calendar_year_only_and_flags_missing_certificates(leave_
         db.commit()
     with c.test_session_factory() as db:
         out = sick_counter_by_employee(db, [c.test_employee_id], date(2026, 11, 17))
-    assert out[c.test_employee_id] == {'days': 3, 'reached': (), 'missing_certificate': 2, 'program_only_days': ()}
+    # Decision 21: a day with no recorded certificate flag is unknown, not missing.
+    assert out[c.test_employee_id] == {'days': 3, 'reached': (), 'missing_certificate': 0,
+                                       'unknown_certificate': 2, 'program_only_days': ()}
 
 
 def test_thresholds_90_and_180_are_reported_and_nothing_is_written(leave_client):
@@ -48,14 +51,18 @@ def test_thresholds_90_and_180_are_reported_and_nothing_is_written(leave_client)
 def test_leave_page_shows_column_alert_and_warning_in_three_languages(leave_client):
     c = leave_client
     login(c)
-    _add_sick(c, [date(2026, 3, 1), date(2026, 3, 2)], certificate_for={date(2026, 3, 1)})
+    _add_sick(c, [date(2026, 3, 1), date(2026, 3, 2), date(2026, 3, 3)],
+              certificate_for={date(2026, 3, 1)}, missing_for={date(2026, 3, 3)})
     ar = c.get('/leave').text
     assert 'مرضية سنة' in ar and '2026' in ar and 'تنبيه المرضي' in ar
-    assert re.search(r'<td>2</td>\s*<td><span>لم يبلغ أي حد</span><br><small><span>أيام بلا شهادة طبية</span> 1</small></td>', ar)
+    assert re.search(r'<td>3</td>\s*<td><span>لم يبلغ أي حد</span></td>\s*<td><small><span>أيام بلا شهادة طبية</span> 1</small><br>'
+                     r'<small><span>غير معروف \(لم تُسجَّل حالة الشهادة\)</span> 1</small></td>', ar)
     assert 'لم يبلغ أي حد' in ar and 'أيام بلا شهادة طبية' in ar and 'تحذير فقط، لا يُرفض أي يوم مرضي' in ar
     for lang, needles in (('en', ['Sick leave, year', 'Sick alert', 'No threshold reached',
-                                   'Days without a medical certificate:', 'Warning only, no sick day is rejected']),
-                          ('zh', ['病假，年份', '病假提醒', '未达到任何阈值', '无医疗证明的天数：', '仅提醒，不会拒绝任何病假日'])):
+                                   'Days without a medical certificate:', 'Warning only, no sick day is rejected',
+                                   'Unknown (certificate status not recorded)']),
+                          ('zh', ['病假，年份', '病假提醒', '未达到任何阈值', '无医疗证明的天数：', '仅提醒，不会拒绝任何病假日',
+                                  '未知（未记录证明状态）'])):
         c.get(f'/language/{lang}', headers={'referer': 'http://testserver/leave'}, follow_redirects=False)
         page = c.get('/leave').text
         for n in needles:
@@ -198,3 +205,38 @@ def test_d8_register_certificate_false_wins_over_the_record_certificate_true(lea
     _sick_record(c, date(2026, 3, 1), date(2026, 3, 1), certificate=True)
     out = _counter(c)
     assert out['days'] == 1 and out['missing_certificate'] == 1 and out['program_only_days'] == ()
+
+
+def test_decision_21_unknown_certificate_has_its_own_column_and_is_not_counted_as_missing(leave_client):
+    c = leave_client
+    login(c)
+    # One day with a certificate, one explicitly without, one with no status recorded at all.
+    _add_sick(c, [date(2026, 3, 1), date(2026, 3, 2), date(2026, 3, 3)],
+              certificate_for={date(2026, 3, 1)}, missing_for={date(2026, 3, 2)})
+    out = _counter(c)
+    assert out['days'] == 3 and out['missing_certificate'] == 1 and out['unknown_certificate'] == 1
+    ar = c.get('/leave').text
+    assert re.search(r'<th><span>الشهادة</span></th>', ar)
+    assert re.search(r'<td><small><span>أيام بلا شهادة طبية</span> 1</small><br>'
+                     r'<small><span>غير معروف \(لم تُسجَّل حالة الشهادة\)</span> 1</small></td>', ar)
+    # The year total line counts only explicit "no certificate", so the unknown day is not added to it.
+    assert re.search(r'أيام مرضية بلا شهادة طبية هذه السنة:</span> 1\b', ar)
+    for lang, needles in (('en', ['<span>Certificate</span>', 'Unknown (certificate status not recorded)']),
+                          ('zh', ['<span>证明</span>', '未知（未记录证明状态）'])):
+        c.get(f'/language/{lang}', headers={'referer': 'http://testserver/leave'}, follow_redirects=False)
+        page = c.get('/leave').text
+        for n in needles:
+            assert n in page, (lang, n)
+        assert 'غير معروف (لم تُسجَّل حالة الشهادة)' not in re.sub(r'<(script|style).*?</\1>', '', page, flags=re.S), lang
+    c.get('/language/ar', headers={'referer': 'http://testserver/leave'}, follow_redirects=False)
+
+
+def test_decision_21_a_fully_recorded_year_shows_no_unknown_and_a_dash(leave_client):
+    c = leave_client
+    login(c)
+    _add_sick(c, [date(2026, 3, 1)], certificate_for={date(2026, 3, 1)})
+    out = _counter(c)
+    assert out['missing_certificate'] == 0 and out['unknown_certificate'] == 0
+    ar = c.get('/leave').text
+    assert re.search(r'<td><span>لم يبلغ أي حد</span></td>\s*<td>—</td>', ar)
+    assert 'غير معروف (لم تُسجَّل حالة الشهادة)' not in ar
