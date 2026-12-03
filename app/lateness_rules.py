@@ -12,7 +12,8 @@ Bands (Mo, 4 Dec 2026 01:00):
 - Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a month, arrival or
   departure, up to 120 min), assigned by the HR manager or assistant, cover one event: no deduction,
   and the minutes above the limit are deducted (Mo 15:32). They cannot share a day.
-- When the counter exceeds 8 (so the 9th counted event), every LATENESS exception is cancelled: the
+- When the counter reaches the month's cancel threshold (9 in a full month; scaled down for a month the
+  employee worked only partly, see proportional_cancel_threshold), every LATENESS exception is cancelled: the
   tolerated 4-8 minute lates, the 9+ minute lates and the permission-covered lateness are deducted, and
   the 1-3 minute lates stay ignored. Early departure is a separate rule set (Mo 4 Dec 2026: "الاثنين
   منفصلين عن بعض"): the cancel does not touch it, and a P120-covered early departure is never deducted
@@ -88,9 +89,25 @@ def _validate(events: list[LatenessEvent]) -> None:
         raise ValueError("P15 and P120 cannot be used on the same day.")
 
 
+def proportional_cancel_threshold(employed_days: int, days_in_month: int) -> int:
+    """The 9-event cancel for a month the employee worked only partly (Mo, 4 Dec 2026).
+
+    ceil(9 x employed_days / days_in_month), never below 1: the cancel point per worked day is then never
+    lower than a full month's, so a partial month is never harsher than a full one. A full month keeps 9.
+    """
+    if days_in_month <= 0:
+        raise ValueError("A month needs at least one day.")
+    if employed_days <= 0:
+        raise ValueError("A month of employment needs at least one day.")
+    employed_days = min(employed_days, days_in_month)
+    return max(1, -(-CANCEL_AT * employed_days // days_in_month))
+
+
 def evaluate_month(
-    events: list[LatenessEvent], basic_salary: Decimal, daily_hours: Decimal
+    events: list[LatenessEvent], basic_salary: Decimal, daily_hours: Decimal, cancel_at: int = CANCEL_AT
 ) -> LatenessResult:
+    if cancel_at < 1:
+        raise ValueError("The cancel threshold must be at least one event.")
     _validate(events)
     ordered = sorted(events, key=lambda e: (e.day, 0 if e.kind == LATE else 1))
     deducted = 0
@@ -139,7 +156,7 @@ def evaluate_month(
                 deducted += 0 if e.waived else excess
             else:
                 deducted += 0 if e.waived else m
-    cancelled = counted >= CANCEL_AT
+    cancelled = counted >= cancel_at
     if cancelled:
         deducted += pending_lateness
     amount = money(hourly_rate(basic_salary, daily_hours) * Decimal(deducted) / Decimal(60))

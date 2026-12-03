@@ -170,3 +170,36 @@ def test_the_cancel_never_reaches_early_departures():
     assert covered_early.cancelled and covered_early.deducted_minutes == 6 * 4 + 27
     plain_early = run(*items, (10, EARLY, 30))
     assert plain_early.deducted_minutes == 6 * 4 + 27 + 30        # an uncovered one is deducted on its own rule
+
+
+# ---- the cancel threshold for a month worked only partly (Mo, 4 Dec 2026) -------------------------------
+
+def test_the_cancel_threshold_scales_with_the_days_worked():
+    from app.lateness_rules import proportional_cancel_threshold as threshold
+    assert threshold(31, 31) == 9          # a full month keeps 9
+    assert threshold(30, 30) == 9
+    assert threshold(16, 31) == 5          # ceil(9 x 16 / 31) = ceil(4.65)
+    assert threshold(15, 31) == 5          # ceil(4.35)
+    assert threshold(15, 30) == 5          # ceil(4.5)
+    assert threshold(1, 31) == 1           # one day employed can never cancel on zero events
+    with pytest.raises(ValueError):
+        threshold(0, 31)
+    with pytest.raises(ValueError):
+        threshold(5, 0)
+
+
+def test_a_partial_month_cancels_at_the_scaled_threshold_not_at_nine():
+    items = [(d, LATE, 5) for d in range(1, 6)]      # five counted 5-minute lates
+    assert evaluate_month(ev(*items), B, H, cancel_at=5).cancelled
+    assert evaluate_month(ev(*items[:4]), B, H, cancel_at=5).cancelled is False
+
+
+def test_the_scaled_cancel_deducts_every_lateness_exception_like_a_full_month():
+    items = [(d, LATE, 5) for d in range(1, 6)]
+    r = evaluate_month(ev(*items), B, H, cancel_at=5)
+    assert r.counted_events == 5 and r.deducted_minutes == 25
+
+
+def test_a_zero_or_negative_threshold_is_refused():
+    with pytest.raises(ValueError):
+        evaluate_month(ev((1, LATE, 5)), B, H, cancel_at=0)

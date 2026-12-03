@@ -1,3 +1,9 @@
+## Lateness cancel scales with a partly worked month (Mo, 4 Dec 2026)
+
+- The 9-event cancel no longer applies unchanged to a month the employee worked only partly. The threshold is `ceil(9 x employed_days / days_in_month)`, never below 1: `app/lateness_rules.py` `proportional_cancel_threshold`, used by the payroll close and by the refresh re-run, so a full month still keeps 9 and a 16-day month in October cancels at 5.
+- The warning counter (5) is unchanged and still unscaled.
+- Tests: `tests/test_lateness_partial_month.py` (full month at 9, a 16-day month at 5, either side of the boundary, the same five lates cancelling only under the scaled threshold) and the formula tests in `tests/test_lateness_rules.py`.
+
 ## Lateness re-run before approval (0120)
 
 Deploy note: run `alembic upgrade head` (new column `payroll_items.lateness_manual`). After HR adds a P15/P120 permission or a waiver, the draft payroll shows the new lateness figure on the next refresh or approval attempt instead of keeping the figure it was created with.
