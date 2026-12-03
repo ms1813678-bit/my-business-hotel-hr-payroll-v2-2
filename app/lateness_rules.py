@@ -18,8 +18,9 @@ Bands (Mo, 4 Dec 2026 01:00):
   the 1-3 minute lates stay ignored. Early departure is a separate rule set (Mo 4 Dec 2026: "الاثنين
   منفصلين عن بعض"): the cancel does not touch it, and a P120-covered early departure is never deducted
   by the cancel.
-- A waived event (HR cancelled its deduction) costs nothing but is otherwise treated as usual: it still
-  counts toward the counter, the warning and the monthly allowance.
+- A waived event (HR cancelled its deduction) is forgiven completely: it costs nothing, never counts toward
+  the counter, never uses one of the six tolerated slots and never raises the warning (Mo, 4 Dec 2026,
+  superseding his earlier "money only" answer).
 - Money is the exact minutes times the rate, summed over the month and rounded once.
 - Warning (alert only, separate from the counter): 5 or more lateness events of 4 minutes and over and
   early departures over 6 minutes per calendar month, permission-covered ones included and the six
@@ -60,7 +61,7 @@ class LatenessEvent:
     kind: str  # LATE or EARLY
     minutes: int
     permission: str | None = None  # P15 or P120 assigned by HR to this event
-    waived: bool = False  # HR cancelled the deduction (Mo 18:41): money only, still counts toward the 9 and the warnings
+    waived: bool = False  # HR cancelled the deduction: forgiven completely, counts toward nothing (Mo, 4 Dec 2026)
 
 
 @dataclass(frozen=True)
@@ -116,6 +117,12 @@ def evaluate_month(
     tolerated = 0
     pending_lateness = 0  # forgiven lateness minutes, deducted if the lateness counter cancels
     for e in ordered:
+        if e.waived:
+            # Mo, 4 Dec 2026 (supersedes his earlier answer): a waived day is forgiven completely. It never
+            # counts toward the 9 counter, never uses one of the six tolerated slots and never raises the
+            # warning; it stays visible on the record and costs nothing. Forgiving 15 of 20 late days must
+            # leave the 5 he kept at 5, not let the forgiven 15 push the month into a cancel.
+            continue
         m = e.minutes
         limit = PERMISSION_LIMIT[e.permission] if e.permission else 0
         covered = bool(e.permission)
@@ -129,7 +136,7 @@ def evaluate_month(
                 # nothing now, and if the month reaches 9 they are deducted with everything else.
                 tolerated += 1
                 counted += 1
-                pending_lateness += 0 if e.waived else m
+                pending_lateness += m
                 continue
             if m < IMMEDIATE_LATE_MIN and not covered:
                 # 7th and later uncovered late inside the tolerated band (Mo 16:32:00, answer 2):
@@ -137,15 +144,15 @@ def evaluate_month(
                 warning += 1
                 if SEVENTH_TOLERATED_LATE_COUNTS:
                     counted += 1
-                deducted += 0 if e.waived else m
+                deducted += m
                 continue
             counted += 1
             warning += 1
             if covered:
-                pending_lateness += 0 if e.waived else free
-                deducted += 0 if e.waived else excess
+                pending_lateness += free
+                deducted += excess
             else:
-                deducted += 0 if e.waived else m
+                deducted += m
         else:
             if m <= IGNORE_EARLY_MAX:
                 continue  # 1-6 min early departure: never counted, never deducted
@@ -153,9 +160,9 @@ def evaluate_month(
             if covered:
                 # early departures never count toward the lateness counter (Mo 15:31), and the lateness
                 # cancel does not reach them: a covered early departure costs nothing, cancel or not.
-                deducted += 0 if e.waived else excess
+                deducted += excess
             else:
-                deducted += 0 if e.waived else m
+                deducted += m
     cancelled = counted >= cancel_at
     if cancelled:
         deducted += pending_lateness

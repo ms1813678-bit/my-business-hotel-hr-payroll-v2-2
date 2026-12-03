@@ -1,3 +1,9 @@
+## A waived day is forgiven completely (Mo, 4 Dec 2026)
+
+- Supersedes the earlier "money only" answer. A waived day no longer counts toward the 9 counter, no longer uses one of the six tolerated slots and no longer raises the warning; it stays visible on the record and costs nothing. Forgiving 15 of 20 late days now leaves the 5 he kept at 5 instead of letting the forgiven 15 push the month into a cancel.
+- `app/lateness_rules.py`: the waiver check is now the first thing the loop does, and the per-branch `0 if e.waived` guards are gone.
+- Tests: 20 late days with 15 waived read 5 on the counter and do not cancel; a waived 9+ minute late counts and deducts nothing; a month of only waived events reads zero on both counters; waived events do not consume the six tolerated slots.
+
 ## Leave cash-out: a confirmed then cancelled record no longer blocks it (LL-H8)
 
 - A cancelled leave record keeps its `leave_use` row, so `app/leave_cash_out.py` refused every cash-out for that employee and leave type forever. A use row whose record is cancelled is now accepted when its reversal row sits in the same ledger with the same days; the pair cancels out exactly.

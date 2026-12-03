@@ -139,9 +139,31 @@ def test_the_warning_never_moves_money():
 
 # ---- money ----------------------------------------------------------------------------------------------
 
-def test_a_waived_event_costs_nothing_but_still_counts():
+def test_a_waived_event_costs_nothing_and_counts_toward_nothing():
+    """Mo, 4 Dec 2026: a waived day is forgiven completely, superseding his earlier money-only answer."""
     r = evaluate_month([E(date(2026, 11, 1), LATE, 9, waived=True)], B, H)
-    assert r.deducted_minutes == 0 and r.counted_events == 1
+    assert r.deducted_minutes == 0 and r.counted_events == 0 and r.warning_events == 0
+
+
+def test_forgiving_fifteen_of_twenty_lates_leaves_the_five_he_kept():
+    items = [E(date(2026, 11, day), LATE, 9, waived=day <= 15) for day in range(1, 21)]
+    r = evaluate_month(items, B, H)
+    assert r.counted_events == 5 and r.cancelled is False
+    assert r.deducted_minutes == 5 * 9 and r.warning_events == 5
+
+
+def test_a_month_of_only_waived_events_reads_zero_on_both_counters():
+    items = [E(date(2026, 11, day), LATE, 12, waived=True) for day in range(1, 15)]
+    items += [E(date(2026, 11, day), EARLY, 40, waived=True) for day in range(15, 20)]
+    r = evaluate_month(items, B, H)
+    assert (r.counted_events, r.warning_events, r.deducted_minutes, r.cancelled) == (0, 0, 0, False)
+
+
+def test_waived_events_do_not_consume_the_six_tolerated_slots():
+    waived = [E(date(2026, 11, day), LATE, 5, waived=True) for day in range(1, 7)]
+    kept = [E(date(2026, 11, day), LATE, 5) for day in range(7, 13)]
+    r = evaluate_month(waived + kept, B, H)
+    assert r.counted_events == 6 and r.deducted_minutes == 0 and r.cancelled is False
 
 
 def test_money_is_rounded_once_on_the_month_total():

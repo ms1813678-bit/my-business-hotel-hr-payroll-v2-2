@@ -153,15 +153,17 @@ def test_waive_month_zeroes_the_deduction(db):
     assert db.scalar(select(AuditLog).where(AuditLog.action == "lateness_waiver_month")) is not None
 
 
-def test_waived_days_still_count_toward_the_nine_and_the_warnings():
+def test_waived_days_no_longer_count_toward_the_nine_or_the_warnings():
+    """Mo, 4 Dec 2026: a waived day is forgiven completely, so one waiver drops the counter to 8 and no cancel."""
     days = [date(2026, 11, d) for d in range(1, 10)]
     events = [LatenessEvent(d, LATE, 10, None, waived=(i == 0)) for i, d in enumerate(days)]
     res = evaluate_month(events, Decimal("6000"), Decimal("8"))
-    assert res.counted_events == 9 and res.cancelled and res.warning
+    assert res.counted_events == 8 and res.cancelled is False and res.warning_events == 8
     plain = evaluate_month([LatenessEvent(d, LATE, 10) for d in days], Decimal("6000"), Decimal("8"))
-    assert res.deducted_minutes == plain.deducted_minutes - 10
+    assert plain.counted_events == 9 and plain.cancelled
+    assert res.deducted_minutes == 8 * 10        # the waived day costs nothing and the cancel never fires
     allw = evaluate_month([LatenessEvent(d, LATE, 4, None, waived=True) for d in days], Decimal("6000"), Decimal("8"))
-    assert allw.deducted_minutes == 0
+    assert allw.deducted_minutes == 0 and allw.counted_events == 0 and allw.warning_events == 0
 
 
 def test_waiver_needs_reason_role_and_open_month(db):
