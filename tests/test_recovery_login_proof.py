@@ -116,3 +116,16 @@ def test_wrong_account_password_never_consumes_proof(factory):
         response=client.post('/login',data={'username':'guard-admin','password':'wrong','backup_passphrase':'synthetic-recovery-phrase-B','csrf_token':csrf(page)},follow_redirects=False)
         assert response.status_code==401
     with factory() as db:assert db.get(SystemSetting,SETTING_KEY).value
+
+
+def test_wrong_password_keeps_the_backup_passphrase_field(factory):
+    """A failed sign-in during a disaster restore must still show the passphrase field."""
+    prepare(factory)
+    with TestClient(app) as client:
+        page=client.get('/login')
+        assert 'backup_passphrase' in page.text
+        bad=client.post('/login',data={'username':'guard-admin','password':'not-the-password','csrf_token':csrf(page)},follow_redirects=False)
+        assert bad.status_code==401
+        assert 'name="backup_passphrase"' in bad.text
+        with factory() as db:
+            assert db.get(SystemSetting,'post_restore_passphrase_required').value

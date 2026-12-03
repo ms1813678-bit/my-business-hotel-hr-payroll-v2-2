@@ -765,6 +765,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
                     "error": "تم إيقاف الدخول مؤقتًا بعد كثرة المحاولات غير الصحيحة. حاول مرة أخرى بعد",
                     "lockout_minutes": minutes,
                     "lockout_unit": "دقيقة.",
+                    "backup_passphrase_required": _post_restore_passphrase_armed(db),
                     "csrf_token": get_csrf_token(request),
                 },
                 status_code=429,
@@ -787,13 +788,18 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
                         "error": "تم إيقاف الدخول مؤقتًا بعد كثرة المحاولات غير الصحيحة. حاول مرة أخرى بعد",
                         "lockout_minutes": LOCKOUT_MINUTES,
                         "lockout_unit": "دقيقة.",
+                        "backup_passphrase_required": _post_restore_passphrase_armed(db),
                         "csrf_token": get_csrf_token(request),
                     },
                     status_code=429,
                 )
             return templates.TemplateResponse(
                 request=request, name="login.html",
-                context={"error": "اسم المستخدم أو كلمة المرور غير صحيحة.", "csrf_token": get_csrf_token(request)},
+                context={
+                    "error": "اسم المستخدم أو كلمة المرور غير صحيحة.",
+                    "backup_passphrase_required": _post_restore_passphrase_armed(db),
+                    "csrf_token": get_csrf_token(request),
+                },
                 status_code=401,
             )
         if _post_restore_passphrase_armed(db):
