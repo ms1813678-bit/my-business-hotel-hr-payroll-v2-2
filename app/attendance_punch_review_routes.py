@@ -11,7 +11,7 @@ from app.attendance_import import parse_attendance_workbook
 from app.attendance_punch_review import build_punch_review
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_attendance_write
+from app.dependencies import require_attendance_read, require_attendance_write
 from app.models import AdminAccount, Employee
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -81,7 +81,8 @@ def punch_review_router(templates):
         return response
 
     @router.get('/attendance/punch-review', response_class=HTMLResponse)
-    def page(request: Request, admin: AdminAccount = Depends(require_attendance_write)):
+    def page(request: Request, admin: AdminAccount = Depends(require_attendance_read)):
+        # Decision 18: Finance may read this screen; only HR may upload into it.
         return render(request, admin)
 
     @router.post('/attendance/punch-review', response_class=HTMLResponse, dependencies=[Depends(csrf_protect)])

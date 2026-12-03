@@ -87,10 +87,9 @@ def test_http_auth_csrf_roles_and_nothing_written(seeded):
     with TestClient(main.app) as client:
         assert client.get('/attendance/punch-review').status_code == 401
         assert client.post('/attendance/punch-review', files={'file': ('a.xlsx', fixture_bytes())}).status_code in (401, 403)
-        with TestClient(main.app) as c:        # finance is read-only on attendance: the upload page is closed to it
+        with TestClient(main.app) as c:        # decision 18: finance may read the screen, never upload into it
             login(c, 'finance')
-            assert c.get('/attendance/punch-review').status_code == 403
-            assert '/attendance/punch-review' not in c.get('/attendance/import').text      # no dead link for finance
+            assert c.get('/attendance/punch-review').status_code == 200
             fin_page = c.get('/attendance/import')
             fin_token = token(fin_page)
             assert c.post('/attendance/punch-review', data={'csrf_token': fin_token}, files={'file': ('a.xlsx', fixture_bytes())}).status_code == 403
