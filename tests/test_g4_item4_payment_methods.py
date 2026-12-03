@@ -1,14 +1,14 @@
 """Item 4: four payment and receipt methods for the whole system (cash, bank transfer, wallet, WeChat). See app/payment_methods.py for Mo's
 words (2:07:22 AM "كدا اربع طرق", 5:25:31 AM "1" on the approved mockup). Synthetic data."""
 import re
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
 from sqlalchemy import select
 
 import app.payroll_workflow as pw
-from app.models import PayrollItem, PayrollPayment, PayrollRun
+from app.models import CAIRO_TZ, PayrollItem, PayrollPayment, PayrollRun
 from app.payment_methods import METHOD_CHECK_SQL, METHOD_LABELS_AR, PAYMENT_METHODS, method_label
 from tests.test_payroll_routes import create_test_payroll_run, csrf, login, payroll_client  # noqa: F401
 
@@ -76,3 +76,23 @@ def test_correction_keeps_wallet_and_wechat(payroll_client):
             p = pw.add_payroll_payment(db, item, amount=D("10"), paid_date=date(2026, 11, 5), method=m, reference=None, actor="t")
             fixed = pw.correct_payroll_payment(db, p, corrected_amount=D("5"), reason="typo", actor="t")
             assert fixed.method == m
+
+
+def test_manual_payment_refuses_a_future_paid_date(payroll_client):
+    """Decision 9: a payment cannot be dated after today in Cairo."""
+    c = payroll_client; login(c)
+    run_id, item_id = _closed_item(c)
+    future = (datetime.now(CAIRO_TZ).date() + timedelta(days=1)).isoformat()
+    token = csrf(c.get(f"/payroll/runs/{run_id}"))
+    r = c.post(f"/payroll/items/{item_id}/payments",
+               data={"csrf_token": token, "amount": "10", "paid_date": future, "method": "cash", "reference": "x"},
+               follow_redirects=False)
+    assert "error=payment" in r.headers["location"]
+    with c.test_session_factory() as db:
+        assert db.scalar(select(PayrollPayment)) is None
+        item = db.get(PayrollItem, item_id)
+        with pytest.raises(ValueError, match="future"):
+            pw.add_payroll_payment(db, item, amount=D("10"), paid_date=datetime.now(CAIRO_TZ).date() + timedelta(days=1),
+                                   method="cash", reference=None, actor="t")
+        pw.add_payroll_payment(db, item, amount=D("10"), paid_date=datetime.now(CAIRO_TZ).date(),
+                               method="cash", reference=None, actor="t")

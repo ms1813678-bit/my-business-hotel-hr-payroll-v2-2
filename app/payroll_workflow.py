@@ -1100,6 +1100,8 @@ def add_payroll_payment(
         verify_frozen_monthly_snapshot(db,item)
     if method not in PAYMENT_METHODS:
         raise ValueError("Invalid payment method.")
+    if paid_date > datetime.now(CAIRO_TZ).date():
+        raise ValueError("Payment date cannot be in the future.")
     if amount <= 0:
         raise ValueError("Payment amount must be positive.")
     paid_total, due, _ = payment_totals(db, item)
