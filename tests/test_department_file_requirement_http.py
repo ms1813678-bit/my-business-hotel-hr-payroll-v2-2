@@ -59,7 +59,7 @@ def test_attendance_month_approval_route_blocks_and_names_department(payroll_cli
         for batch in db.scalars(select(AttendanceImportBatch)):
             batch.status = "parsed"
     tok = csrf(c.get("/attendance/months"))
-    data = {"csrf_token": tok, "reason": "ok", "coverage_confirmed": "true"}
+    data = {"csrf_token": tok, "reason": "approved", "coverage_confirmed": "true"}
     r = c.post(f"/attendance/months/{month_id}/approve", data=data, follow_redirects=False)
     assert r.status_code == 400 and DEPT in r.text
     with c.test_session_factory() as db:

@@ -1366,9 +1366,33 @@ def test_excel_only_employee_fingerprint_row_does_not_block_month_approval(db_se
     from app.models import AdminAccount
     month = _excel_only_month(db_session, manual=manual)
     with pytest.raises(ValueError, match="attendance_month_has_unapproved_daily_records"):
-        approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="ok", coverage_confirmed=True)
+        approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="approved", coverage_confirmed=True)
     eo.set_flag(db_session, actor=AdminAccount(username="hr", password_hash="x", role="assistant_manager"), employee_id=2)
-    approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="ok", coverage_confirmed=True)
+    approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="approved", coverage_confirmed=True)
     assert month.status == "approved"
     row = db_session.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.employee_id == 2))
     assert row.status == "needs_review"  # nothing changed or deleted
+
+
+def test_short_reason_is_refused_on_the_server(db_session):
+    """Decision 19: the three-character minimum holds on the server, not only in the browser."""
+    from app.attendance_workflow import approve_all_matching_attendance
+
+    with pytest.raises(ValueError, match="attendance_approval_reason_required"):
+        approve_all_matching_attendance(db_session, actor="hr-admin", reason="ab")
+    record = persist_daily_attendance_proposal(
+        db_session, employee_id=1,
+        proposal={"work_date": date(2026, 11, 1), "status": "ready_for_review", "issues": []},
+        actor="hr-admin",
+    )
+    with pytest.raises(ValueError, match="attendance_approval_reason_required"):
+        approve_attendance_day(
+            db_session, record_id=record.id,
+            clock_in=datetime(2026, 11, 1, 8, 0),
+            clock_out=datetime(2026, 11, 1, 16, 0),
+            actor="hr-admin", reason="ab",
+        )
+    with pytest.raises(ValueError, match="attendance_month_approval_reason_required"):
+        approve_attendance_month(
+            db_session, month_id=1, actor="hr-admin", reason="ab", coverage_confirmed=True,
+        )

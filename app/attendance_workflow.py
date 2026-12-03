@@ -897,7 +897,7 @@ def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token:
     saw listed are ever approved."""
     if not actor or not actor.strip():
         raise ValueError("attendance_approving_admin_required")
-    if not reason or not reason.strip():
+    if not reason or len(reason.strip()) < 3:
         raise ValueError("attendance_approval_reason_required")
     month = resolve_bulk_month(db, month_id)
     records = db.scalars(
@@ -954,7 +954,7 @@ def approve_attendance_day(
         raise ValueError("attendance_clock_values_must_be_datetimes")
     if clock_out <= clock_in:
         raise ValueError("attendance_clock_out_must_follow_clock_in")
-    if not reason or not reason.strip():
+    if not reason or len(reason.strip()) < 3:
         raise ValueError("attendance_approval_reason_required")
 
     record = db.scalar(
@@ -1015,7 +1015,7 @@ def approve_attendance_month(
     """
     if not actor or not actor.strip():
         raise ValueError("attendance_approving_admin_required")
-    if not reason or not reason.strip():
+    if not reason or len(reason.strip()) < 3:
         raise ValueError("attendance_month_approval_reason_required")
     if coverage_confirmed is not True:
         raise ValueError("attendance_month_coverage_confirmation_required")
