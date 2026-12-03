@@ -184,3 +184,14 @@ def test_active_employee_uses_the_same_inclusive_count():
     hire = date(2026, 1, 1)
     assert is_under_six_months(hire, date(2026, 6, 29)) is True
     assert is_under_six_months(hire, date(2026, 6, 30)) is False
+
+
+def test_a_posted_carry_expiry_is_subtracted_from_the_cap():
+    """H10: days a posted expiry removed are not payable at termination."""
+    from datetime import date
+    from app.leave_termination_decision import info_from_evidence
+    evidence = _stub_evidence(Fraction(9), Fraction(12), Fraction(9))
+    assert info_from_evidence(evidence, 0, date(2026, 1, 1))['cap'] == 9
+    assert info_from_evidence(evidence, 0, date(2026, 1, 1), expired_days=Fraction(3))['cap'] == 6
+    assert info_from_evidence(evidence, 0, date(2026, 1, 1), cashout_days=Fraction(4),
+                              expired_days=Fraction(8))['cap'] == 0

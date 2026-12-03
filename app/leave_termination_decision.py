@@ -121,7 +121,7 @@ def through_date_information(db, *, selection_id, employee, end, identity):
         release_evaluated_on=release_on, **identity)
     cashed, unverified = cashout_status(db, employee.id, end)
     return info_from_evidence(evidence, ledger_entries_after(db, employee.id, end), release_on,
-        cashout_days=cashed, cashout_unverified=unverified)
+        cashout_days=cashed, cashout_unverified=unverified, expired_days=expired_days(db, employee.id))
 
 
 def verified_cashout_days(db, employee_id, end=None):
@@ -140,12 +140,53 @@ def service_period_bounds(db, employee_id, end):
     return current.start_date, (min(later) if later else None)
 
 
+def opening_basis_date(db, employee_id):
+    """Effective start of the employee's confirmed manual opening, or None when there is none.
+
+    Everything before that date is already reflected in the opening balance, so a cash-out receipt dated
+    before it must not be subtracted a second time (H9).
+    """
+    from app.models import LeaveHistoricalEvidencePreparation, LeaveManualOpeningGroup, LeaveOpeningSelection
+    from app.leave_manual_opening import review_manual_opening
+    group_id = db.scalar(select(LeaveOpeningSelection.group_id)
+        .where(LeaveOpeningSelection.employee_id == employee_id)
+        .order_by(LeaveOpeningSelection.created_at.desc()).limit(1))
+    if group_id is None:
+        return None
+    group = db.get(LeaveManualOpeningGroup, group_id)
+    if group is None:
+        return None
+    row = db.get(LeaveHistoricalEvidencePreparation, group.annual_id)
+    if row is None:
+        return None
+    return date.fromisoformat(review_manual_opening(row)['effective_start'])
+
+
+def expired_days(db, employee_id):
+    """Annual days removed by posted carry-expiry receipts: verified receipts only, never a guess (H10)."""
+    from app.leave_carry_expiry import verify_expiry_receipt
+    from app.models import LeaveCarryExpiry
+    annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
+    if annual is None:
+        return Fraction(0)
+    total = Fraction(0)
+    for row in db.scalars(select(LeaveCarryExpiry).where(
+            LeaveCarryExpiry.employee_id == employee_id,
+            LeaveCarryExpiry.leave_type_id == annual.id)).all():
+        verify_expiry_receipt(db, row)
+        total += abs(Fraction(row.excluded_canonical))
+    return total
+
+
 def cashout_status(db, employee_id, end=None):
     """(verified days, number of receipts that failed verification and were NOT counted).
     With `end`, only receipts dated inside that service period count, so a rehire starts clean."""
     # Annual days already cashed out: sum of the days of this employee's annual cash-out receipts whose
     # ledger debit (key leave_cashout:) verifies. A receipt that fails verification is not counted.
     bounds = service_period_bounds(db, employee_id, end) if end is not None else (None, None)
+    # A receipt dated before the opening basis is already inside that opening balance, so subtracting it again
+    # would understate the cap (H9).
+    basis = opening_basis_date(db, employee_id)
     annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
     if annual is None:
         return Fraction(0), 0
@@ -157,6 +198,8 @@ def cashout_status(db, employee_id, end=None):
             continue
         if bounds[1] is not None and row.evaluated_on >= bounds[1]:
             continue
+        if basis is not None and row.evaluated_on < basis:
+            continue
         try:
             _verify_cash_receipt(db, row)
         except ValueError:
@@ -166,7 +209,8 @@ def cashout_status(db, employee_id, end=None):
     return total, failed
 
 
-def info_from_evidence(evidence, later_entries, release_on, cashout_days=Fraction(0), cashout_unverified=0):
+def info_from_evidence(evidence, later_entries, release_on, cashout_days=Fraction(0), cashout_unverified=0,
+                       expired_days=Fraction(0)):
     """Pure: turns one evidence read into the cap and the information rows."""
     row = next((r for r in evidence.reconciliation.rows if r.code == 'A'), None)
     if row is None:
@@ -179,7 +223,9 @@ def info_from_evidence(evidence, later_entries, release_on, cashout_days=Fractio
     short = evidence.under_six_months
     cancelled = short is True
     cashout = as_fraction(cashout_days)
-    cap = Fraction(0) if cancelled else cap_of(through - cashout, bool(blockers))
+    expired = as_fraction(expired_days)
+    # Posted carry-expiry receipts removed those days from the balance, so they are not payable here (H10).
+    cap = Fraction(0) if cancelled else cap_of(through - cashout - expired, bool(blockers))
     taken = evidence.annual_taken_since_hire
     deduction_days = Fraction(taken) if cancelled and taken is not None else None
     return dict(short=short, entitlement_cancelled=cancelled, deduction_days=deduction_days,

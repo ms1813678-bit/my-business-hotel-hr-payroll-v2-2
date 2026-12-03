@@ -1,3 +1,9 @@
+## Termination cap: opening basis and posted expiry (H9/H10)
+
+- `app/leave_termination_decision.py` `cashout_status` counted every annual cash-out receipt in the service period, including one dated before the opening basis, which is already inside the opening balance, so the cap was understated. It is now bounded by the opening basis date.
+- `info_from_evidence` never subtracted a posted carry expiry, so expired days stayed payable. `expired_days` sums the verified `LeaveCarryExpiry` receipts and the cap is `through - cashout - expired`, never negative.
+- Tests: `tests/test_termination_decision.py` (expiry subtracted, cash-out and expiry together never negative); the termination and clearance PG suites still pass.
+
 ## Tier preview: ten completed service years give tier 30 (H1/H2)
 
 - `app/leave_tier_preview.py` `annual_tier_preview` never applied Mo's 30 Nov 2026 rule that ten completed service years earn tier 30, which `department_workbook_tiers.py` `day_tier` does apply. A 10-year employee under 50 with under 10 insurance years therefore previewed tier 21 while his day segments said 30; `leave_month_earning.py` saw segments that did not match the whole-month shape and wrote a one-segment `day_exact_v1` receipt, and `leave_tier_recalc.py` then read `segments[1][1]` and raised IndexError.
