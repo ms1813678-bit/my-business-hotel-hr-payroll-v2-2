@@ -15,15 +15,17 @@ Writer defaults (not owner decisions):
   stays a config file, so there is no LAN screen)."""
 import os
 import re
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_system_admin
-from app.models import AdminAccount, SyncDeviceState
+from app.models import AdminAccount, AuditLog, SyncDeviceState
 from app.sync_device_auth import DEVICE_ID_RE, revoke_with_credential
 from app.sync_pairing_routes import PAIRING_LIFETIME_MINUTES, _audit, _now
 from app.sync_pairing_store import issue_slot
@@ -69,6 +71,18 @@ def sync_device_pair_router(templates, settings):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    def _already_issued(db, submission_key: str) -> bool:
+        key = (submission_key or "").strip()
+        if not 32 <= len(key) <= 80:
+            return False
+        return db.scalar(
+            select(AuditLog.id).where(
+                AuditLog.action == "sync_pairing_form_accepted",
+                AuditLog.entity_type == "sync_pairing_form",
+                AuditLog.entity_id == key,
+            ).limit(1)
+        ) is not None
+
     def _old(db, device_id):
         old = db.get(SyncDeviceState, device_id) if DEVICE_ID_RE.match(device_id) else None
         if old is None:
@@ -81,15 +95,15 @@ def sync_device_pair_router(templates, settings):
         old = _old(db, device_id)
         return _render(request, "sync_device_pair.html", admin, old_id=old.device_id, role=old.role,
                        role_label=ROLE_LABELS.get(old.role, old.role), suggestion=suggest_name(db, old.device_id, main_id),
-                       error=None, roles=None)
+                       error=None, roles=None, submission_key=uuid4().hex)
 
     @router.get("/sync/devices/new")
     def new_form(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         return _render(request, "sync_device_pair.html", admin, old_id=None, role=None, role_label=None,
                        suggestion=suggest_name(db, "device-1", main_id), error=None,
-                       roles=[(r, ROLE_LABELS[r]) for r in ROLES])
+                       roles=[(r, ROLE_LABELS[r]) for r in ROLES], submission_key=uuid4().hex)
 
-    def _issue(request, db, admin, *, new_id, role, old):
+    def _issue(request, db, admin, *, new_id, role, old, submission_key=""):
         error = None
         if not DEVICE_ID_RE.match(new_id) or new_id == main_id:
             error = "name"
@@ -101,7 +115,8 @@ def sync_device_pair_router(templates, settings):
             db.rollback()
             return _render(request, "sync_device_pair.html", admin, old_id=old.device_id if old else None, role=role,
                            role_label=ROLE_LABELS.get(role, role) if old else None, suggestion=new_id, error=error,
-                           roles=None if old else [(r, ROLE_LABELS[r]) for r in ROLES]), 422
+                           roles=None if old else [(r, ROLE_LABELS[r]) for r in ROLES],
+                           submission_key=submission_key or uuid4().hex), 422
         revoked_old = False
         if old is not None and old.status != "revoked":
             revoke_with_credential(db, device_id=old.device_id, revoked_by=admin.username, now=_now())
@@ -109,6 +124,11 @@ def sync_device_pair_router(templates, settings):
             revoked_old = True
         code = issue_slot(db, slot=new_id, intended_role=role, now=_now(), lifetime_minutes=PAIRING_LIFETIME_MINUTES)
         _audit(db, admin.username, "sync_pairing_issued", new_id, role)
+        if submission_key:
+            # One form, one code: a refresh or a double click re-sends the same key,
+            # and the repeat must not replace the code the admin already copied.
+            db.add(AuditLog(actor=admin.username[:80], action="sync_pairing_form_accepted",
+                            entity_type="sync_pairing_form", entity_id=submission_key[:80], new_value=new_id))
         if old is not None:
             _audit(db, admin.username, "sync_device_replacement_started", old.device_id, "new device " + new_id)
         db.commit()
@@ -117,16 +137,24 @@ def sync_device_pair_router(templates, settings):
 
     @router.post("/sync/devices/replace/{device_id}", dependencies=[Depends(csrf_protect)])
     def replace(request: Request, device_id: str, new_device_id: str = Form(..., max_length=64),
+                submission_key: str = Form(""),
                 db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         old = _old(db, device_id)
-        page, status = _issue(request, db, admin, new_id=new_device_id.strip(), role=old.role, old=old)
+        if _already_issued(db, submission_key):
+            return RedirectResponse("/sync/status", status_code=303)
+        page, status = _issue(request, db, admin, new_id=new_device_id.strip(), role=old.role, old=old,
+                              submission_key=submission_key.strip())
         page.status_code = status
         return page
 
     @router.post("/sync/devices/new", dependencies=[Depends(csrf_protect)])
     def new(request: Request, new_device_id: str = Form(..., max_length=64), intended_role: str = Form(..., max_length=20),
+            submission_key: str = Form(""),
             db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
-        page, status = _issue(request, db, admin, new_id=new_device_id.strip(), role=intended_role, old=None)
+        if _already_issued(db, submission_key):
+            return RedirectResponse("/sync/status", status_code=303)
+        page, status = _issue(request, db, admin, new_id=new_device_id.strip(), role=intended_role, old=None,
+                              submission_key=submission_key.strip())
         page.status_code = status
         return page
 

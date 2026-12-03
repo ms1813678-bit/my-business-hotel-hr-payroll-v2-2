@@ -11,6 +11,7 @@
   {% if error == 'role' %}<p class="error">الدور غير صالح.</p>{% endif %}
   <form method="post" action="{% if old_id %}/sync/devices/replace/{{ old_id }}{% else %}/sync/devices/new{% endif %}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="submission_key" value="{{ submission_key }}">
     {% if old_id %}
     <p><b>الدور:</b> <span>{{ role_label }}</span> (<span>نفس دور الجهاز القديم</span>)</p>
     {% else %}
@@ -25,4 +26,20 @@
     <p><button type="submit" class="btn-primary">إنشاء رمز الربط</button> <a class="btn-soft" href="{% if old_id %}/sync/refused{% else %}/sync/status{% endif %}">إلغاء</a></p>
   </form>
 </section>
+<script>
+(() => {
+  document.querySelectorAll('form[action^="/sync/devices/"]').forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (form.dataset.submitting === "true") {
+        event.preventDefault();
+        return;
+      }
+      form.dataset.submitting = "true";
+      form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach((button) => {
+        button.disabled = true;
+      });
+    });
+  });
+})();
+</script>
 {% endblock %}

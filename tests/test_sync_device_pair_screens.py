@@ -146,3 +146,23 @@ def test_the_status_page_lists_devices_with_the_replace_button_only_for_a_refuse
     assert pair.fin in text and pair.asst in text and "مرفوض بعد استرجاع نسخة" in text
     assert text.count('href="/sync/devices/replace/') == 1 and 'href="/sync/devices/replace/%s"' % pair.fin in text
     assert 'href="/sync/devices/new"' in text
+
+
+def test_resubmitting_the_pair_form_does_not_kill_the_code_just_shown(pair):
+    """G-F5: a refresh or a double click re-sends the form; the earlier code must stay the valid one."""
+    with TestClient(app) as c:
+        _login(c, pair.admin)
+        page = c.get("/sync/devices/new")
+        tok = _token(c, "/sync/devices/new")
+        import re as _re
+        key = _re.search(r'name="submission_key" value="([0-9a-f]{32})"', page.text).group(1)
+        name = "asst-dup-" + pair.tag
+        data = {"csrf_token": tok, "submission_key": key, "new_device_id": name, "intended_role": "assistant_manager"}
+        first = c.post("/sync/devices/new", data=data)
+        assert first.status_code == 200 and CODE.search(first.text)
+        with pair.factory() as db:
+            before = db.get(SyncPairingSlot, name).record_json
+        second = c.post("/sync/devices/new", data=data, follow_redirects=False)
+        assert second.status_code == 303 and second.headers["location"] == "/sync/status"
+        with pair.factory() as db:
+            assert db.get(SyncPairingSlot, name).record_json == before
