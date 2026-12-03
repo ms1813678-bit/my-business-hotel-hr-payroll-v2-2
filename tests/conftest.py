@@ -219,6 +219,28 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "department_file_rule: run the real department-file approval block")
 
 
+def _department_file_actor_id(db):
+    """The account the seeded rows are attributed to: any existing one, or a fresh test account.
+
+    The export and preparation rows carry a real foreign key to admin_accounts, and a test that
+    never created an account would otherwise make the seed itself fail.
+    """
+    from uuid import uuid4
+
+    from sqlalchemy import select
+
+    from app.models import AdminAccount
+
+    actor_id = db.scalar(select(AdminAccount.id).order_by(AdminAccount.id).limit(1))
+    if actor_id is not None:
+        return actor_id
+    account = AdminAccount(username=f"test-seed-{uuid4().hex[:12]}", password_hash="x",
+                           display_name="Department file seed", role="system_admin")
+    db.add(account)
+    db.flush()
+    return account.id
+
+
 def seed_department_file(db, period_start, department_name, *, invalidated=False, imported=True):
     """Give a test the returned department file that month approval and payroll approval require (0011).
 
@@ -232,16 +254,17 @@ def seed_department_file(db, period_start, department_name, *, invalidated=False
     from app.models import AuditLog, DepartmentWorkbookExport, DepartmentWorkbookPreparation
 
     suffix = f"{period_start.isoformat()}-{department_name}"
+    actor_id = _department_file_actor_id(db)
     manifest = {"version": 1, "manifest": {"department": department_name,
                                            "month_start": period_start.isoformat()}}
     export = DepartmentWorkbookExport(
-        id=f"test-seed-{suffix}", actor_id=1, manifest_json=json.dumps(manifest),
+        id=f"test-seed-{suffix}", actor_id=actor_id, manifest_json=json.dumps(manifest),
         manifest_sha256="0" * 64, source_digest="0" * 64, created_at=datetime.now(timezone.utc),
         invalidated_at=datetime.now(timezone.utc) if invalidated else None)
     db.add(export)
     db.flush()
     preparation = DepartmentWorkbookPreparation(
-        export_id=export.id, return_sha256=f"{suffix:0<64}"[:64], actor_id=1, evidence_json="{}",
+        export_id=export.id, return_sha256=f"{suffix:0<64}"[:64], actor_id=actor_id, evidence_json="{}",
         created_at=datetime.now(timezone.utc))
     db.add(preparation)
     db.flush()
