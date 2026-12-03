@@ -1,0 +1,169 @@
+name: Windows installer run test (temporary runner, synthetic data)
+# Installs the already-built MYBusinessHotelHR-Setup artifact (run 47045065185, commit a03f317) on a temporary
+# GitHub Windows machine with a throwaway PostgreSQL and test data only. Never touches a hotel computer.
+on:
+  push:
+    branches: [ci-installer-run-v3a]
+    paths: ['.github/workflows/windows-installer-run-test.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  run-installer:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      EVID: ${{ github.workspace }}\evidence
+      APPDIR: ${{ github.workspace }}\appinstall-placeholder
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: 'x64'
+      - name: Download the built installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: MYBusinessHotelHR-Setup
+          path: setup-dl
+          run-id: 47045065185
+          github-token: ${{ github.token }}
+      - name: Prepare evidence folder and show installer hash
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:EVID | Out-Null
+          Get-ChildItem -Recurse setup-dl | Format-Table FullName,Length | Out-String | Tee-Object (Join-Path $env:EVID 'artifact-files.txt')
+          Get-FileHash setup-dl\*.exe -Algorithm SHA256 | Format-List | Out-String | Tee-Object (Join-Path $env:EVID 'installer-sha256.txt')
+          "py launcher: " + ((& py -3.11 --version) 2>&1) | Tee-Object (Join-Path $env:EVID 'py.txt')
+      - name: Throwaway local PostgreSQL (runner only, trust auth, 127.0.0.1)
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem (Join-Path $env:ProgramFiles "PostgreSQL") -Directory | Where-Object { Test-Path (Join-Path $_.FullName "bin\initdb.exe") } | Sort-Object Name -Descending | Select-Object -First 1
+          if(-not $bin){throw 'runner PostgreSQL not found'}
+          $b = Join-Path $bin.FullName "bin"
+          $dir = Join-Path $env:RUNNER_TEMP "inst-pg"
+          & "$b\initdb.exe" -D $dir -U hoteltest --encoding=UTF8 --locale=C --auth=trust
+          if($LASTEXITCODE -ne 0){throw 'initdb failed'}
+          & "$b\pg_ctl.exe" -D $dir -o "-p 5432 -c listen_addresses=127.0.0.1" -w -l (Join-Path $env:RUNNER_TEMP "inst-pg.log") start
+          if($LASTEXITCODE -ne 0){throw 'pg_ctl start failed'}
+          & "$b\createdb.exe" -h 127.0.0.1 -p 5432 -U hoteltest hotelhr_test
+          if($LASTEXITCODE -ne 0){throw 'createdb failed'}
+          "PG version: " + $bin.Name | Tee-Object (Join-Path $env:EVID 'pg.txt')
+      - name: Seed test .env in the default install folder (what setup.ps1 would otherwise ask for)
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
+          New-Item -ItemType Directory -Force $app | Out-Null
+          $sec = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)).Replace('+','A').Replace('/','B').Replace('=','C')
+          $envText = "APP_NAME=`"M.Y. Business Hotel HR`"`nAPP_ENV=production`nALLOW_INSECURE_LOCAL_COOKIES=false`nAPP_HOST=127.0.0.1`nAPP_PORT=8000`nDATABASE_URL=`"postgresql+psycopg://hoteltest:test-only-password@127.0.0.1:5432/hotelhr_test`"`nSESSION_SECRET=`"$sec`"`n"
+          [System.IO.File]::WriteAllText((Join-Path $app '.env'), $envText, [System.Text.UTF8Encoding]::new($false))
+          "seeded .env (test values only) in $app" | Tee-Object (Join-Path $env:EVID 'seed.txt')
+      - name: STEP 1 silent install (setup .exe, log)
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem setup-dl -Recurse -Filter *.exe | Select-Object -First 1).FullName
+          $log = Join-Path $env:EVID 'inno-install.log'
+          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$log`"" -PassThru
+          $done = $p.WaitForExit(170000)
+          if(-not $done){
+            "installer still running after 170 s (setup.ps1 is waiting at the administrator prompt, which needs a person typing); stopping the waiting setup.ps1/python so the test can continue" | Tee-Object (Join-Path $env:EVID 'step1.txt')
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'create_admin|setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            $p.WaitForExit(60000) | Out-Null
+          }
+          "installer exit code: $($p.ExitCode)" | Tee-Object (Join-Path $env:EVID 'step1.txt') -Append
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
+          "app folder exists: $(Test-Path $app); venv python: $(Test-Path (Join-Path $app '.venv\Scripts\python.exe')); pythonw: $(Test-Path (Join-Path $app '.venv\Scripts\pythonw.exe')); hony.ico: $(Test-Path (Join-Path $app 'app\static\hony.ico')); .env kept: $(Test-Path (Join-Path $app '.env'))" | Tee-Object (Join-Path $env:EVID 'step1.txt') -Append
+          Get-Content $log -Tail 40 | Tee-Object (Join-Path $env:EVID 'step1-log-tail.txt')
+          $desk = [Environment]::GetFolderPath('Desktop')
+          "desktop shortcuts after install: " + ((Get-ChildItem $desk -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ') | Tee-Object (Join-Path $env:EVID 'step1.txt') -Append
+      - name: STEP 2 admin prompt answered by script, then re-run setup.ps1 (finishes shortcuts)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
+          $py = Join-Path $app '.venv\Scripts\python.exe'
+          Set-Location $app
+          $code = @'
+          import builtins, getpass, runpy, sys
+          builtins.input = lambda prompt="": "testadmin"
+          getpass.getpass = lambda prompt="": "Test-Only-Admin-12345"
+          sys.argv = ["create_admin", "--skip-if-exists"]
+          runpy.run_module("scripts.create_admin", run_name="__main__")
+          '@
+          $code | & $py - 2>&1 | Tee-Object (Join-Path $env:EVID 'step2-admin.txt')
+          "admin step exit: $LASTEXITCODE" | Tee-Object (Join-Path $env:EVID 'step2-admin.txt') -Append
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'scripts\windows\setup.ps1') 2>&1 | Tee-Object (Join-Path $env:EVID 'step2-setup-rerun.txt')
+          "setup.ps1 re-run exit: $LASTEXITCODE" | Tee-Object (Join-Path $env:EVID 'step2-setup-rerun.txt') -Append
+          $desk = [Environment]::GetFolderPath('Desktop')
+          "desktop shortcuts: " + ((Get-ChildItem $desk -Filter *.lnk | ForEach-Object Name) -join ', ') | Tee-Object (Join-Path $env:EVID 'step2-shortcuts.txt')
+          $sh = New-Object -ComObject WScript.Shell
+          Get-ChildItem $desk -Filter *.lnk | ForEach-Object { $l=$sh.CreateShortcut($_.FullName); "$($_.Name) -> target=$($l.TargetPath) args=$($l.Arguments) icon=$($l.IconLocation)" } | Tee-Object (Join-Path $env:EVID 'step2-shortcuts.txt') -Append
+          $sm = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+          "start menu items: " + ((Get-ChildItem $sm -Recurse -Filter *.lnk | ForEach-Object FullName) -join '; ') | Tee-Object (Join-Path $env:EVID 'step2-shortcuts.txt') -Append
+      - name: STEP 2b why the Arabic-named stop shortcut fails here (locale check)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $o = Join-Path $env:EVID 'step2b-locale.txt'
+          "ANSI code page (ACP): " + (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').ACP | Tee-Object $o
+          "system locale: " + (Get-WinSystemLocale).Name + " ; user culture: " + (Get-Culture).Name | Tee-Object $o -Append
+          $StopName = -join ([char[]](0x0625, 0x064A, 0x0642, 0x0627, 0x0641, 0x0020, 0x0627, 0x0644, 0x0628, 0x0631, 0x0646, 0x0627, 0x0645, 0x062C))
+          $desk = [Environment]::GetFolderPath('Desktop')
+          $sh = New-Object -ComObject WScript.Shell
+          try { $l = $sh.CreateShortcut((Join-Path $desk ($StopName + '.lnk'))); $l.TargetPath = 'C:\Windows\System32\cmd.exe'; $l.Save(); "direct save of Arabic-named .lnk: OK" | Tee-Object $o -Append } catch { "direct save of Arabic-named .lnk: FAILED " + $_.Exception.GetType().Name | Tee-Object $o -Append }
+          try { $t = Join-Path $desk 'stoptmp.lnk'; $l = $sh.CreateShortcut($t); $l.TargetPath = 'C:\Windows\System32\cmd.exe'; $l.Save(); Rename-Item -LiteralPath $t -NewName ($StopName + '.lnk'); "save as ASCII name then rename to Arabic: " + (Test-Path -LiteralPath (Join-Path $desk ($StopName + '.lnk'))) | Tee-Object $o -Append } catch { "ascii-then-rename FAILED " + $_.Exception.Message | Tee-Object $o -Append }
+      - name: STEP 3 launch like the desktop icon, check window, screenshot
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
+          $out = Join-Path $env:EVID 'step3.txt'
+          $sh = New-Object -ComObject WScript.Shell
+          $desk = [Environment]::GetFolderPath('Desktop')
+          $lnk = Get-ChildItem $desk -Filter 'M.Y.*.lnk' | Select-Object -First 1
+          if(-not $lnk){ "NO desktop shortcut found" | Tee-Object $out -Append; exit 1 }
+          $l = $sh.CreateShortcut($lnk.FullName)
+          $proc = Start-Process -FilePath $l.TargetPath -ArgumentList $l.Arguments -WorkingDirectory $l.WorkingDirectory -PassThru
+          "started via shortcut target: $($l.TargetPath) $($l.Arguments)" | Tee-Object $out -Append
+          $ok = $false
+          for($i=0;$i -lt 60;$i++){ Start-Sleep 2; try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/health -TimeoutSec 3; if($r.StatusCode -eq 200){ $ok=$true; "health: $($r.Content)" | Tee-Object $out -Append; break } } catch {} }
+          "health reached: $ok" | Tee-Object $out -Append
+          try { $lg = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/ -MaximumRedirection 5 -TimeoutSec 10; "GET / status=$($lg.StatusCode) final=$($lg.BaseResponse.ResponseUri) title=" + ([regex]::Match($lg.Content,'<title>(.*?)</title>','Singleline').Groups[1].Value.Trim()) | Tee-Object $out -Append } catch { "GET / failed: $($_.Exception.Message)" | Tee-Object $out -Append }
+          Start-Sleep 10
+          $wins = Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'msedge.exe' -or $_.Name -eq 'chrome.exe') -and $_.CommandLine -match 'window-profile' } | Select-Object -First 3 ProcessId,Name,CommandLine
+          "app-mode browser processes using the program's own window-profile: $(@($wins).Count)" | Tee-Object $out -Append
+          $wins | Format-List | Out-String | Tee-Object $out -Append
+          Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object Name,MainWindowTitle | Format-Table | Out-String | Tee-Object $out -Append
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width,$b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size)
+          $bmp.Save((Join-Path $env:EVID 'screen-with-app-window.png')); $g.Dispose(); $bmp.Dispose()
+          $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($lnk.FullName)
+          $big = New-Object System.Drawing.Bitmap 256,256
+          $g2 = [System.Drawing.Graphics]::FromImage($big); $g2.Clear([System.Drawing.Color]::White); $g2.DrawIcon($ico,(New-Object System.Drawing.Rectangle 0,0,256,256)); $g2.Dispose()
+          $big.Save((Join-Path $env:EVID 'desktop-shortcut-icon.png')); $big.Dispose()
+          Get-Content (Join-Path $app 'var\launcher.log') -Tail 30 -ErrorAction SilentlyContinue | Tee-Object (Join-Path $env:EVID 'step3-launcher-log.txt')
+      - name: STEP 4 stop with the installed stop script, then silent uninstall
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
+          $out = Join-Path $env:EVID 'step4.txt'
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'scripts\windows\stop.ps1') 2>&1 | Tee-Object $out
+          "stop.ps1 exit: $LASTEXITCODE" | Tee-Object $out -Append
+          Start-Sleep 3
+          $still = $false; try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/health -TimeoutSec 3 | Out-Null; $still=$true } catch {}
+          "program still answering after stop: $still" | Tee-Object $out -Append
+          $un = Join-Path $app 'unins000.exe'
+          "uninstaller present: $(Test-Path $un)" | Tee-Object $out -Append
+          $p = Start-Process -FilePath $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$(Join-Path $env:EVID 'inno-uninstall.log')`"" -Wait -PassThru
+          "uninstaller exit: $($p.ExitCode)" | Tee-Object $out -Append
+          Start-Sleep 3
+          "after uninstall: .env kept=$(Test-Path (Join-Path $app '.env')); var kept=$(Test-Path (Join-Path $app 'var')); .venv kept=$(Test-Path (Join-Path $app '.venv')); app code removed=$(-not (Test-Path (Join-Path $app 'app\main.py')))" | Tee-Object $out -Append
+          $desk = [Environment]::GetFolderPath('Desktop')
+          "desktop shortcuts after uninstall: " + ((Get-ChildItem $desk -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ') | Tee-Object $out -Append
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-run-evidence
+          path: evidence/
+          retention-days: 30
