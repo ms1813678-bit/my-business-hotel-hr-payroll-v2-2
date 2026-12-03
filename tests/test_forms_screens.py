@@ -627,3 +627,19 @@ def test_application_form_links_are_labelled_in_the_page_language(forms_client, 
         assert not ARABIC.search(visible) and not CHINESE.search(visible.replace("米亚酒店", ""))
     if language == "ar":
         assert not CHINESE.search(visible.replace("米亚酒店", ""))
+
+
+def test_blank_employee_print_still_prints_and_warns_the_check_could_not_run(forms_client):
+    """Finding H7: gate() returned nothing when no employee was selected, so the
+    dues/debt check vanished silently. Decision 3 keeps the typed form warn-only."""
+    client = forms_client
+    login(client)
+    page = post(client, "/forms/clearance/print", GOOD)  # GOOD carries no employee_id
+    assert page.status_code == 200
+    assert 'data-sheet="ar"' in page.text and 'data-sheet="zh"' in page.text
+    assert "لم يُحدَّد موظف" in page.text
+    warning_at = page.text.index('class="warn"')
+    assert warning_at < page.text.index('<section class="sheet"')  # toolbar only, never on the paper
+    docx = post(client, "/forms/clearance/docx", GOOD)
+    assert docx.status_code == 200
+    assert docx.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument")

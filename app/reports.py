@@ -33,9 +33,13 @@ def _filtered_date(column, start_date: date, end_date: date):
 
 
 def _excel_datetime(value):
-    """Remove timezone metadata from datetimes before writing Excel cells."""
+    """Write a datetime as Cairo wall time; Excel cells carry no timezone.
+
+    The report filters are Cairo-aware, so a UTC value written as-is showed the
+    previous day for anything after 22:00 Cairo.
+    """
     if isinstance(value, datetime) and value.tzinfo is not None:
-        return value.replace(tzinfo=None)
+        return value.astimezone(CAIRO_TZ).replace(tzinfo=None)
     return value
 
 

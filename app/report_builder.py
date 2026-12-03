@@ -1111,7 +1111,7 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
     )
     employee_columns = [key for key, _, _ in _ordered_columns(selection, ["employee"])]
     record_columns = [
-        ("action_date", lambda r: r.created_at.strftime("%d/%m/%Y")),
+        ("action_date", lambda r: r.created_at.astimezone(CAIRO_TZ).strftime("%d/%m/%Y")),
         ("kind", lambda r: ACTION_KIND_LABELS.get(r.kind, r.kind)),
         ("title", lambda r: r.title),
         ("amount", lambda r: r.amount),

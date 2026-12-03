@@ -1003,3 +1003,22 @@ def test_full_database_dump_has_no_attendance_claim_table_selection_exclusion():
     tables=Base.metadata.tables
     for name in ('attendance_daily_records','attendance_evidence_review_receipts','attendance_evidence_consumptions','attendance_evidence_occurrence_claims'):
         assert name in tables and tables[name].schema is None
+
+
+def test_scheduled_backup_skips_while_a_restore_holds_the_lock():
+    """A backup used to run straight through a restore and record a success for a
+    database being swapped underneath it. It now skips, and says why."""
+    from app.db import SessionLocal, engine
+    from app.restore_lock import hold_restore_lock
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("the restore lock is a PostgreSQL advisory lock")
+    with hold_restore_lock():
+        with SessionLocal.begin() as db:
+            run = create_backup(db, "daily", "synthetic-scheduler")
+            assert run.status == "failed"
+            assert "restore is in progress" in run.error_message
+            assert run.archive_path is None
+            # The pre-restore snapshot runs inside the restore's own lock by construction.
+            snapshot = create_backup(db, "pre_restore", "synthetic-restore")
+            assert "restore is in progress" not in (snapshot.error_message or "")

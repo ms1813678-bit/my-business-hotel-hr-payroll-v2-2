@@ -318,3 +318,17 @@ def test_local_report_save_failure_returns_clear_service_error(monkeypatch, tmp_
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_excel_datetime_writes_cairo_wall_time_not_utc():
+    from datetime import datetime, timezone
+
+    from app.reports import _excel_datetime
+
+    value = datetime(2026, 10, 31, 22, 30, tzinfo=timezone.utc)
+    written = _excel_datetime(value)
+    assert written.tzinfo is None
+    assert written == datetime(2026, 11, 1, 0, 30)  # Cairo is UTC+2 in November
+    assert written != value.replace(tzinfo=None)  # the raw UTC wall time is the old wrong value
+    assert _excel_datetime(datetime(2026, 10, 31, 9, 0)) == datetime(2026, 10, 31, 9, 0)  # naive kept
+

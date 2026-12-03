@@ -215,3 +215,22 @@ def test_payroll_report_groups_under_period_department_snapshot_on_pg(synthetic)
     assert "G8A-0001" not in groups.get("G8A Security", [])
     row = next(row for row in _rows(result) if row["emp_code"] == "G8A-0001")
     assert row["emp_department"] == "G8A Reception"
+
+
+def test_staff_action_date_column_shows_the_cairo_calendar_day(synthetic):
+    """A staff action entered at 22:30 UTC is 00:30 the NEXT day in Cairo, and the
+    report already places it in that Cairo month; the date column must agree."""
+    from datetime import timezone
+
+    with SessionLocal() as db:
+        db.add(StaffAction(
+            employee_id=synthetic["employee"], kind="reward", category="general",
+            title="G8A late-evening UTC entry", is_financial=False,
+            reason="synthetic", status="approved", created_by=CREATOR,
+            created_at=datetime(2026, 10, 31, 22, 30, tzinfo=timezone.utc),
+        ))
+        db.commit()
+        november = build_report(db, _selection("staff_actions", date(2026, 11, 1), date(2026, 11, 30)))
+    rows = [row for row in _rows(november) if row["title"] == "G8A late-evening UTC entry"]
+    assert len(rows) == 1
+    assert rows[0]["action_date"] == "01/11/2026"

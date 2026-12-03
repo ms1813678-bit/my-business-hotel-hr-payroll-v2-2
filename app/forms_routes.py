@@ -5,7 +5,7 @@ system_admin only, real CSRF. Clearance: with ?employee_id=N the dues fields are
 sources (app/clearance_prefill.py). The fields stay editable (HR reviews). Salary is paid by payroll, not
 here. The connected screen records nothing: print and Word are refused while a debt is open and has no repayment plan,
 or when debt cannot be confirmed (Mo, 30 Nov 10:36 and 10:50 as relayed by the lead). A plan is not a payment.
-The typed screen without employee_id is unchanged. Nothing posts to payroll, leave or any ledger.
+The typed screen without employee_id stays open and prints; it now says that the dues/debt check could not run. Nothing posts to payroll, leave or any ledger.
 The print page has the Arabic sheet on the front and the Chinese sheet on the back.
 """
 from urllib.parse import quote
@@ -20,6 +20,11 @@ from app.db import get_db
 from app.dependencies import require_staff_write
 from app.form_engine import TemplateFillError
 from app.models import AdminAccount, Employee
+
+# Decision 3 keeps the typed clearance form warn-only: without an employee the
+# gate cannot verify dues or debt, so it says so instead of passing silently.
+NO_EMPLOYEE_WARNING = ("تنبيه: لم يُحدَّد موظف، فلا يمكن التحقق من المستحقات والدين. "
+                       "الورقة تُطبع بما كُتب في الحقول.")
 
 CLEARANCE_FIELDS = ("date", "employee_name", "job_title", "national_id", "reason", "reason_other",
                     "advance_deduction", "basic_salary", "amount_received")
@@ -40,9 +45,9 @@ def forms_router(templates):
     def keep(form, fields):
         return {name: str(form.get(name, ""))[:200] for name in fields}
 
-    def sheets_page(request, ar, zh, back):
+    def sheets_page(request, ar, zh, back, warning=None):
         response = templates.TemplateResponse(request=request, name="forms_print.html",
-                                              context=dict(sheets=(ar, zh), back=back))
+                                              context=dict(sheets=(ar, zh), back=back, warning=warning))
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -104,10 +109,15 @@ def forms_router(templates):
         return page(request, admin, "forms_clearance.html", values=values, error=error, connected=connected)
 
     def gate(db, form, ident):
-        """For the connected screen: refuse while a debt is open or the debt cannot be confirmed. Returns (error, None)."""
+        """For the connected screen: refuse while a debt is open or the debt cannot be confirmed.
+
+        Returns (error, warning). Decision 3 keeps typed amounts warn-only, so a
+        form with no employee still prints; it only says that the check could not
+        run, instead of skipping the gate silently.
+        """
         raw = form.get("employee_id")
         if raw is None or str(raw) == "":
-            return None, None
+            return None, NO_EMPLOYEE_WARNING
         employee_id = employee_id_of(form)
         if employee_id is None:
             return "الموظف غير صالح.", None
@@ -124,9 +134,9 @@ def forms_router(templates):
         return None, None
 
     def connected_form(db, form, ident):
-        """(blocked message or None, form dict). The paper prints what was posted; nothing is recorded."""
-        error, _ = gate(db, form, ident)
-        return error, dict(form)
+        """(blocked message or None, warning or None, form dict). The paper prints what was posted; nothing is recorded."""
+        error, warning = gate(db, form, ident)
+        return error, warning, dict(form)
 
     @router.get("/forms/clearance")
     def clearance_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
@@ -160,19 +170,19 @@ def forms_router(templates):
     @router.post("/forms/clearance/print", dependencies=[Depends(csrf_protect)])
     async def clearance_print(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
-        blocked, form = connected_form(db, form, identity_of(request, admin))
+        blocked, warning, form = connected_form(db, form, identity_of(request, admin))
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         try:
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
-        return sheets_page(request, *forms_print.clearance_sheets(data), back="/forms/clearance")
+        return sheets_page(request, *forms_print.clearance_sheets(data), back="/forms/clearance", warning=warning)
 
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
     async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
-        blocked, form = connected_form(db, form, identity_of(request, admin))
+        blocked, _warning, form = connected_form(db, form, identity_of(request, admin))
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         try:
