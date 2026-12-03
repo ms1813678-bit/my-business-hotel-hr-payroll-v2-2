@@ -4364,6 +4364,7 @@ def change_password_route(
                 "success": success,
                 "forced": admin.must_change_password and not success,
                 "csrf_token": get_csrf_token(request),
+                **_telegram_context(request),
             },
             status_code=status_code,
         )

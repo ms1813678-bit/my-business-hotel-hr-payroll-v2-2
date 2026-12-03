@@ -139,3 +139,13 @@ def test_successful_change_rotates_sessions_and_audits(client):
         follow_redirects=False,
     )
     assert new_login.status_code == 303
+
+
+def test_password_error_keeps_the_telegram_panel(client):
+    """A rejected password change must not drop the Telegram settings panel."""
+    login(client)
+    page = client.get("/settings/password")
+    assert 'id="telegram-settings"' in page.text
+    response = change(client, PASSWORD, NEW_PASSWORD, "Different-Confirm-Password-789!")
+    assert response.status_code == 400
+    assert 'id="telegram-settings"' in response.text
