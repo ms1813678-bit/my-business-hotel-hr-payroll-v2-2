@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from app.models import SyncChangeLog
-from app.sync_device_client import DeviceClientError, NETWORK, urllib_transport
+from app.sync_device_client import APPLIED, DeviceClientError, NETWORK, urllib_transport
 from app.sync_device_cli import Setup, _check_settings, _load_all, _state_path, _transport, sync_cycle
 
 CAIRO = ZoneInfo("Africa/Cairo")
@@ -78,7 +78,12 @@ class SyncRunner:
         self.last_slot = latest_slot(self.clock())   # a start at 10:12 does not run the 10:00 slot
 
     def run_once(self):
-        """One sync. Returns 'applied', 'network', 'attention', 'setup' or 'busy'. Never raises, never prints."""
+        """One sync. Returns 'applied', 'partial', 'network', 'attention', 'setup' or 'busy'. Never raises, never prints.
+
+        A pull that applies counts as a sync: the pull only runs after the push applied, so that is the 'applied' answer,
+        which is the one that moves the last-successful-sync time. 'partial' is the case decision 16 names: the data was
+        sent but the updates could not be received, so it is not counted as a successful sync.
+        """
         if not self._lock.acquire(blocking=False):
             return "busy"
         try:
@@ -105,6 +110,11 @@ class SyncRunner:
             return "attention"
         if code == 0:
             return "applied"
+        push = results.get("push") or {}
+        pull = results.get("pull") or {}
+        if push.get("kind") == APPLIED and pull and pull.get("kind") != APPLIED:
+            # Decision 16: what went up arrived, what was due down did not. Its own answer, not a plain failure.
+            return "partial"
         kinds = [r.get("kind") for r in results.values()]
         return "network" if kinds and kinds[-1] == NETWORK else "attention"
 

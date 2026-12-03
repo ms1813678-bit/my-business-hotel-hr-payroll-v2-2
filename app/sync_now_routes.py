@@ -35,7 +35,7 @@ def sync_now_router(templates, runner: SyncRunner):
         response = templates.TemplateResponse(request=request, name="sync_now.html", context=dict(
             admin=admin.username, csrf_token=get_csrf_token(request), last_ok=_clock(snap["last_ok"]),
             last_kind=snap["last_kind"], unsent=snap["unsent"], next_run=_clock(snap["next_run"]),
-            pressed=message if message in ("applied", "network", "attention", "setup", "busy") else None))
+            pressed=message if message in ("applied", "partial", "network", "attention", "setup", "busy") else None))
         response.headers["Cache-Control"] = "no-store"
         return response
 

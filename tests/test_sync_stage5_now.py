@@ -354,7 +354,8 @@ def test_the_button_needs_csrf_runs_one_sync_audits_and_shows_the_result(page):
 
 
 @pytest.mark.parametrize("kind,word", [("network", "غير متاح الآن"), ("busy", "قيد التنفيذ"), ("attention", "أبلغ مدير الموارد البشرية"),
-                                       ("setup", "أبلغ مدير الموارد البشرية")])
+                                       ("setup", "أبلغ مدير الموارد البشرية"),
+                                       ("partial", "تمت المزامنة جزئيًا: أُرسلت البيانات لكن تعذّر استلام التحديثات.")])
 def test_each_answer_has_its_own_message_and_the_unreachable_one_is_red(page, kind, word):
     page.stub.kind = kind
     with TestClient(app) as c:
@@ -389,7 +390,7 @@ def test_every_arabic_string_of_the_template_has_a_pure_english_and_chinese_entr
     from app.i18n import EN, ZH
     source = Path("app/templates/sync_now.html").read_text(encoding="utf-8")
     texts = {t.strip() for t in re.findall(r"[^<>{}%]*[\u0600-\u06FF][^<>{}%]*", source) if t.strip() not in ("(", ")")}
-    assert len(texts) == 16
+    assert len(texts) == 17
     for ar in texts:
         assert EN.get(ar) and ZH.get(ar), ar
         assert not re.search(r"[\u0600-\u06FF]", EN[ar] + ZH[ar]), ar
@@ -444,3 +445,16 @@ def test_the_audit_screen_has_a_label_in_three_languages_for_the_button():
     from app.i18n import EN, ZH
     ar = ACTION_LABELS["sync_now_pressed"]
     assert EN.get(ar) and ZH.get(ar) and not re.search(r"[\u0600-\u06FF]", EN[ar] + ZH[ar])
+
+
+def test_decision_16_a_sent_push_with_a_failed_pull_is_partial_and_not_a_success(env, tmp_path):
+    with env.factory() as db:
+        record_change(db, device_id=env.adm, entity="employees", uid=env.emp_uid, field="full_name", old="Ann", new="n")
+        db.commit()
+    write_state(tmp_path, env.adm)
+    spy = Spy(canned=lambda m, p: (200, {"outcome": "applied", "last_counter": 1, "conflicts": []}) if p == "/sync/push"
+              else (500, {}))
+    runner = _runner(env, tmp_path, spy)
+    assert runner.run_once() == "partial"
+    assert [c[1] for c in spy.calls][:2] == ["/sync/push", "/sync/pull"]
+    assert runner.last_kind == "partial" and runner.last_ok is None   # not counted as a successful sync

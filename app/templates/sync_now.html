@@ -2,6 +2,7 @@
 <h1>مزامنة هذا الجهاز</h1>
 {{ page_intro('sync_now') }}
 {% if pressed == 'applied' %}<section class="notice"><p>تمت المزامنة.</p></section>
+{% elif pressed == 'partial' %}<section class="notice" style="border-color:#b45309;color:#b45309"><p>تمت المزامنة جزئيًا: أُرسلت البيانات لكن تعذّر استلام التحديثات.</p></section>
 {% elif pressed == 'network' %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.</p></section>
 {% elif pressed == 'busy' %}<section class="notice"><p>مزامنة أخرى قيد التنفيذ الآن.</p></section>
 {% elif pressed in ('attention', 'setup') %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>لم تكتمل المزامنة. أبلغ مدير الموارد البشرية.</p></section>
