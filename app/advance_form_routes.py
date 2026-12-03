@@ -19,8 +19,8 @@ from app.models import AdminAccount, AuditLog
 def advance_form_router():
     router = APIRouter()
 
-    def pdf_response(doc, language, filename):
-        return Response(content=render_form(doc, language), media_type="application/pdf",
+    def pdf_response(content, filename):
+        return Response(content=content, media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{filename}"', "Cache-Control": "no-store"})
 
     @router.get("/advances/form.pdf")
@@ -28,10 +28,11 @@ def advance_form_router():
                            admin: AdminAccount = Depends(require_payroll_access)):
         language = getattr(request.state, "language", "ar")
         doc = forms_advance.build_advance_form(None, language)
+        content = render_form(doc, language)  # render first: no "printed" audit row for a sheet that failed to render
         db.add(AuditLog(actor=admin.username, action="advance_form_printed", entity_type="advance_form",
                         entity_id="blank", new_value=f"language={language}", reason="Blank advance request form printed"))
         db.commit()
-        return pdf_response(doc, language, "advance-request-blank.pdf")
+        return pdf_response(content, "advance-request-blank.pdf")
 
     @router.get("/advances/{request_id}/form.pdf")
     def advance_form(request_id: int, request: Request, db: Session = Depends(get_db),
@@ -41,10 +42,11 @@ def advance_form_router():
         if data is None:
             raise HTTPException(status_code=404, detail="طلب السلفة غير موجود.")
         doc = forms_advance.build_advance_form(data, language)
+        content = render_form(doc, language)  # render first: no "printed" audit row for a sheet that failed to render
         db.add(AuditLog(actor=admin.username, action="advance_form_printed", entity_type="advance_request",
                         entity_id=str(request_id), new_value=f"language={language}",
                         reason="Advance request form printed"))
         db.commit()
-        return pdf_response(doc, language, f"advance-request-{request_id}.pdf")
+        return pdf_response(content, f"advance-request-{request_id}.pdf")
 
     return router

@@ -445,9 +445,9 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             if national_id and not is_valid_egyptian_national_id(national_id):
                 raise ValueError(NATIONAL_ID_ERROR)
             fingerprint_id = str(plan.get("fingerprint_id") or "").strip() or None
-            for field, value in (("national_id", national_id), ("fingerprint_id", fingerprint_id)):
-                if value and db.scalar(select(Employee.id).where(getattr(Employee, field) == value).limit(1)):
-                    raise ValueError(f"{field} مستخدم بالفعل.")
+            for column_name, value in (("national_id", national_id), ("fingerprint_id", fingerprint_id)):
+                if value and db.scalar(select(Employee.id).where(getattr(Employee, column_name) == value).limit(1)):
+                    raise ValueError(f"{column_name} مستخدم بالفعل.")
             employee = Employee(code=allocate_employee_code(db), full_name=full_name,
                 national_id=national_id, phone=str(plan.get("phone") or "").strip() or None,
                 address=str(plan.get("address") or "").strip() or None,

@@ -237,7 +237,6 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     title_style = ParagraphStyle("ECTitle", parent=key_style, fontSize=17, leading=22, alignment=TA_CENTER, textColor=colors.HexColor(INK))
     hotel_style = ParagraphStyle("ECHotel", parent=key_style, fontName=arabic_font, alignment=TA_LEFT, textColor=colors.HexColor(INK))
     sig_style = ParagraphStyle("ECSig", parent=key_style, alignment=TA_CENTER, textColor=colors.HexColor(INK))
-    foot_style = ParagraphStyle("ECFoot", parent=key_style, fontSize=7.5, alignment=TA_RIGHT)
 
     page = A4
     margin = 17 * mm

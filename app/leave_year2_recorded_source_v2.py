@@ -108,7 +108,8 @@ def _check_allocations(db, allocations, *, employee_id, leave_type_id, year):
             from app.leave_grant_reversal import verify_reversal_ledger_for_year
             reversal = db.get(LeaveConsumptionReversal, item['receipt_id'], populate_existing=True)
             if (reversal is None or item['annual_id'] is not None or reversal.reversal_ledger_id != item['ledger_id']
-                    or reversal.source_year != year or reversal.result_digest != item['result_digest']):
+                    or reversal.source_year != year or reversal.request_digest != item['source_digest']
+                    or reversal.result_digest != item['result_digest']):
                 raise ValueError('Year zero reversal allocation receipt changed.')
             verify_reversal_ledger_for_year(db, ledger, employee_id=employee_id, leave_type_id=leave_type_id, source_year=year)
         else:

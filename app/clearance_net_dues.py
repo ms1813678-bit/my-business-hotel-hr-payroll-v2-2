@@ -53,6 +53,8 @@ def _money_input(value, field):
 
 
 def _round_half_up(value: Fraction) -> Decimal:
+    if value < 0:
+        raise ClearanceDuesError('amount to round must not be negative')
     scaled = value * 100
     cents, rem = divmod(scaled.numerator, scaled.denominator)
     if rem * 2 >= scaled.denominator:

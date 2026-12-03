@@ -149,7 +149,7 @@ from app.backup_crypto import (
     set_passphrase as set_backup_passphrase,
 )
 from app.backup_workflow import create_backup, export_key_file, get_backup_root, read_restore_failure_note, restore_backup, save_backup_root
-from app.department_file_requirement import MissingDepartmentFilesError
+from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollMonthNotEndedError,
@@ -3277,8 +3277,7 @@ def payroll_run_page(
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
                 "missing_departments": (
-                    __import__("app.department_file_requirement", fromlist=["x"]).missing_department_files(
-                        db, run.period_start, run.period_end)
+                    missing_department_files(db, run.period_start, run.period_end)
                     if request.query_params.get("error") == "missing_dept_files" else []),
                 "simulation": simulation,
                 "simulation_error": simulation_error,

@@ -57,7 +57,6 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle("PSTitle", parent=base_styles["Title"], fontName=font_name, fontSize=16, leading=20, alignment=TA_CENTER, spaceAfter=2 * mm)
     meta_style = ParagraphStyle("PSMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_CENTER)
-    section_style = ParagraphStyle("PSSection", parent=base_styles["BodyText"], fontName=font_name, fontSize=11, leading=14, alignment=TA_RIGHT, spaceBefore=4 * mm, spaceAfter=1.5 * mm)
     cell_style = ParagraphStyle("PSCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=9.5, leading=12.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("PSHeader", parent=cell_style, fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.white)
 

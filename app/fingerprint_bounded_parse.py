@@ -9,7 +9,7 @@ from pathlib import Path
 from hashlib import sha256
 from types import MappingProxyType
 from app.fingerprint_evidence import FingerprintEvidence
-from app.attendance_import import normalize
+from app.attendance_import import _code_key
 
 OUTPUT_BYTES=4_000_000
 PLATFORM_UNAVAILABLE_MESSAGE = 'قراءة ملف البصمة المعزولة غير متاحة على نظام التشغيل الحالي. لم يتم حفظ مراجعة أو تسجيل حضور. يلزم استكمال دعم ويندوز قبل المتابعة.'
@@ -47,7 +47,7 @@ def _decode_worker(raw,verified_aliases=None):
     events=data['occurrences'];issues=data['issues']
     if type(events) is not list or len(events)>200000 or type(issues) is not list or len(issues)>20000:raise ValueError('Invalid parser result bounds.')
     event_fields={'employee_id','raw_employee_code','raw_employee_name','punch_at','raw_timestamp','event_type','source_sheet','source_row','event_index'}
-    aliases={normalize(k):v for k,v in (verified_aliases or {}).items()}
+    aliases={_code_key(k):v for k,v in (verified_aliases or {}).items()}  # same key the importer uses: 7.0 and 7 are one code
     for event in events:
         if type(event) is not dict or set(event)!=event_fields:raise ValueError('Invalid parser occurrence schema.')
         if event['employee_id'] is not None and (type(event['employee_id']) is not int or not 1<=event['employee_id']<=2147483647):raise ValueError('Invalid parser identity.')
@@ -63,7 +63,7 @@ def _decode_worker(raw,verified_aliases=None):
         if event['source_row']<1 or not isinstance(event['source_sheet'],str) or not event['source_sheet'] or not isinstance(event['event_type'],str) or not event['event_type'] or not isinstance(event['raw_timestamp'],str):raise ValueError('Exact source provenance required.')
         if verified_aliases is not None:
             # Raw mode binds code only, never a name-based guessed identity.
-            expected=aliases.get(normalize(event['raw_employee_code'])) if event['raw_employee_code'] else None
+            expected=aliases.get(_code_key(event['raw_employee_code'])) if event['raw_employee_code'] else None
             if event['employee_id']!=expected:raise ValueError('Worker identity differs from trusted alias inputs.')
         event['punch_at']=stamp
     allowed_issue_keys={'reason','sheet','row','employee_id','work_date','raw_employee_code','raw_employee_name','raw_time_value','raw_row','value'}

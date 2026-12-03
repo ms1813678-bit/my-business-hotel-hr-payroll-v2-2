@@ -7,8 +7,8 @@ Writer defaults, not owner decisions:
   main's own table by uid (the mockup shows an employee name). Nothing the device sent is ever shown. A record main does not have
   shows only the kind.
 - the mockup's single button marks the whole refusal as entered by hand (status open to reviewed); the per-line tag follows it.
-- the mockup's 'pair a new device in its place' button is NOT built: there is no screen to issue a pairing code yet (the issue
-  step is a JSON route), so the page carries the note only. It needs its own mockup first."""
+- the mockup's 'pair a new device in its place' button is a link to the pairing screen (/sync/devices/replace/<device_id>,
+  sync_device_pair_routes.py)."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select

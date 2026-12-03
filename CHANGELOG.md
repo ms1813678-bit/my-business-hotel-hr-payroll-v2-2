@@ -1,3 +1,6 @@
+## Excel-only attendance setting (0119)
+Deploy note: run `alembic upgrade head` (new table attendance_excel_only). HR manager and assistant manager set it per employee on /attendance/excel-only. After any change, recalculate the draft payroll run.
+
 ## 2026-12-02, Deploy note: P15 is for a late arrival only (migration 0118)
 
 - Migration 0116 had dropped the arrival-only check on lateness permissions; migration 0118 restores it. A fresh install has no rows, so nothing to move. If a database somewhere holds a P15 permission on an early leave, 0118 refuses to run with a clear message: change that row to P120 first. No such data exists today.
@@ -1006,6 +1009,3 @@ Normal POSIX PostgreSQL HR source-review->pendingattendance->P+A/W/H/S/U factual
 ## Instinct1759: preserve application warnings through in-process migration
 
 fileConfig now keeps existing application loggers enabled; original warning tests unchanged. Real migrated-PG regression fails old behavior and passes fixed behavior. Two existing source checks explicitly readUTF8. Isolated44pass13warnings, independent focused source review accepted. Actual852Linux firstshard3AIwarningfailures identified, no full hosted green or Windows parser claim. Details:docs/MIGRATION_LOGGING_1759.md.
-
-## Excel-only attendance setting (0119)
-Deploy note: run `alembic upgrade head` (new table attendance_excel_only). HR manager and assistant manager set it per employee on /attendance/excel-only. After any change, recalculate the draft payroll run.

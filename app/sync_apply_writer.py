@@ -434,7 +434,6 @@ def _bad(reason):
 def validate_touched(db, rows, *, device_id):
     created = {(r["entity"], r["uid"]) for r in rows if r["op"] == "create"}
     touched = sorted({(r["entity"], r["uid"]) for r in rows})
-    today = today_cairo()
     for entity, uid in touched:
         obj = _find(db, entity, uid)
         if obj is None:

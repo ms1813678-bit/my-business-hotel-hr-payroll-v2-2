@@ -121,3 +121,18 @@ def test_platform_readiness_localized_existing_error_response(language):
     assert detail==translate_text(PLATFORM_UNAVAILABLE_MESSAGE,language)
     if language!='ar':assert detail!=PLATFORM_UNAVAILABLE_MESSAGE
     assert 'Windows' in detail if language!='ar' else 'ويندوز' in detail
+
+
+def test_decode_worker_accepts_numeric_xls_code_seven_point_zero_for_alias_seven():
+    """A numeric .xls code cell reaches the worker result as "7.0"; the importer keys it "7", so the identity check must too."""
+    import json
+    from app.fingerprint_bounded_parse import _decode_worker
+    event = dict(employee_id=5, raw_employee_code='7.0', raw_employee_name=None, punch_at='2026-11-01T09:00:00',
+                 raw_timestamp='2026-11-01 09:00', event_type='punch', source_sheet='S', source_row=2, event_index=0)
+    raw = json.dumps(dict(status='ok', period_start='2026-11-01', period_end='2026-11-01', occurrences=[event], issues=[])).encode()
+    first, last, events, issues = _decode_worker(raw, {'7': 5})
+    assert events[0]['employee_id'] == 5
+    wrong = dict(event, employee_id=6)
+    raw_wrong = json.dumps(dict(status='ok', period_start='2026-11-01', period_end='2026-11-01', occurrences=[wrong], issues=[])).encode()
+    with pytest.raises(ValueError):
+        _decode_worker(raw_wrong, {'7': 5})

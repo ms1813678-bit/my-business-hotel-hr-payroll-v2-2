@@ -672,7 +672,8 @@ def build_attendance_analysis(*, work_date: date | None, month_start: date | Non
             query = query.where(AttendanceDailyRecord.work_date == work_date)
             period_label = work_date.isoformat()
         else:
-            assert month_start is not None
+            if month_start is None:
+                raise ValueError("month_start is required when work_date is not given")
             end = _month_end(month_start)
             query = query.where(
                 AttendanceDailyRecord.work_date >= month_start,
