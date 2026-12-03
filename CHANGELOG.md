@@ -1,7 +1,7 @@
 ## Payroll: what a typed lateness figure does (recorded, behaviour unchanged)
 
 - The pin engages only when the typed figure differs from the computed one. Typing the same number leaves the item unpinned, so the lateness rules keep re-running for it on the next refresh or approval attempt. A reviewer who retypes the figure already on screen has not overruled the rules.
-- Once the typed figure differs, the item is pinned and nothing clears the pin: not a later waiver or permission, and not reopening the run. A new run for a later month is a new item and recomputes from the rules.
+- Once the typed figure differs, the item is pinned: a later waiver, a later permission and the pre-approval re-run all leave it alone, and reopening the run clears the pin so the rules own the item again (Main, 4 Dec 2026: a figure nothing could ever clear would be a trap, and reopen is already the start-over action). A new run for a later month is a new item and recomputes from the rules.
 - Both are deliberate; this entry only writes them down.
 
 ## Termination cap: expiry receipts are bounded by the service period (H10)
