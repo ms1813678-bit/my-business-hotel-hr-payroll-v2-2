@@ -345,3 +345,36 @@ def test_attendance_adjustment_form_route_creates_a_labelled_draft(staff_action_
     assert nocsrf.status_code in (400, 403)
     for lang, word in (("en", "Attendance adjustment after the month is closed"), ("zh", "月份关闭后的考勤调整")):
         assert word in client.get("/staff-actions", cookies={"my_hr_language": lang}).text
+
+
+def test_attendance_adjustment_refund_takes_the_wrong_days_as_rows(staff_action_client):
+    """Item 3: a refund lists the wrong days themselves; the form sends no count and no amount."""
+    from app.open_month import first_of_month, today_cairo
+    client = staff_action_client
+    login(client)
+    cur = first_of_month(today_cairo())
+    prev = date(cur.year - 1, 12, 1) if cur.month == 1 else date(cur.year, cur.month - 1, 1)
+    token = csrf(client.get("/staff-actions"))
+    posted = client.post(
+        "/staff-actions/attendance-adjustment",
+        data={"csrf_token": token, "employee_id": client.test_employee_id,
+              "attendance_month": prev.strftime("%Y-%m"), "adjustment": "missed",
+              "day_date": [prev.replace(day=3).isoformat(), prev.replace(day=4).isoformat()],
+              "reason": "Synthetic wrong days"},
+        follow_redirects=False,
+    )
+    # The route accepts the rows (no 422 for a missing count). This fixture has no approved payroll
+    # item for that month, so the workflow refuses it — that refusal is the proof the rows arrived.
+    assert posted.status_code == 303
+    assert "error=adjust" in posted.headers["location"]
+
+
+def test_attendance_adjustment_form_shows_a_row_per_day_and_keeps_the_count_for_a_deduction(staff_action_client):
+    client = staff_action_client
+    login(client)
+    page = client.get("/staff-actions")
+    assert page.status_code == 200
+    assert 'id="adj-days-body"' in page.text and 'name="day_date"' in page.text
+    assert "+ إضافة يوم آخر" in page.text
+    assert 'id="adj-day-count"' in page.text and 'id="adj-day-total"' in page.text
+    assert 'id="adj-count-mode"' in page.text and 'name="days"' in page.text

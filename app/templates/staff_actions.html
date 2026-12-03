@@ -32,13 +32,27 @@
         </select></label>
       <label>شهر الحضور الخاطئ <span class="field-hint">{{ field_hint('staff_actions','attendance_month') }}</span><input type="month" name="attendance_month" id="adj-month" required></label>
       <label>نوع التسوية
-        <select name="adjustment" required>
+        <select name="adjustment" id="adj-type" required>
           <option value="overpaid">أيام احتُسبت حضورًا بالخطأ (خصم)</option>
           <option value="missed">أيام لم تُحتسب (إضافة)</option>
         </select></label>
-      <label>عدد الأيام (يقبل نصف يوم) <span class="field-hint">{{ field_hint('staff_actions','days') }}</span><input type="number" name="days" id="adj-days" min="0.5" step="0.5" required></label>
-      <label>المبلغ المقترح (جنيه) <span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" id="adj-amount" min="0.01" step="0.01"></label>
-      <p class="muted small">المبلغ المقترح = عدد الأيام × الراتب الأساسي ÷ عدد أيام ذلك الشهر. يمكنك تعديله قبل الحفظ.</p>
+      <div id="adj-count-mode">
+        <label>عدد الأيام (يقبل نصف يوم) <span class="field-hint">{{ field_hint('staff_actions','days') }}</span><input type="number" name="days" id="adj-days" min="0.5" step="0.5"></label>
+        <label>المبلغ المقترح (جنيه) <span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" id="adj-amount" min="0.01" step="0.01"></label>
+        <p class="muted small">المبلغ المقترح = عدد الأيام × الراتب الأساسي ÷ عدد أيام ذلك الشهر. يمكنك تعديله قبل الحفظ.</p>
+      </div>
+      <div id="adj-days-mode" hidden>
+        <p class="small" style="margin:12px 0 4px"><b>أيام الشهر التي وقع فيها الخطأ</b> <span class="muted">(كل يوم في سطر، والمبلغ المرتجع لكل يوم من مسير ذلك الشهر)</span></p>
+        <table class="days-table" id="adj-days-table">
+          <thead><tr><th>التاريخ</th><th>المبلغ المرتجع (جنيه)</th><th></th></tr></thead>
+          <tbody id="adj-days-body">
+            <tr><td><input type="date" name="day_date" class="adj-day"></td><td><output class="adj-day-amount">—</output></td><td><a href="#" class="adj-remove">حذف</a></td></tr>
+          </tbody>
+        </table>
+        <button type="button" id="adj-add-day" class="add-row">+ إضافة يوم آخر</button>
+        <div class="adj-total">عدد الأيام: <b id="adj-day-count">0</b> — الإجمالي: <b id="adj-day-total">0.00</b> ج.م
+          <span class="muted small">يُصرف مع مرتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.</span></div>
+      </div>
       <label>السبب (مطلوب) <span class="field-hint">{{ field_hint('staff_actions','reason') }}</span><input type="text" name="reason" maxlength="500" required></label>
       <p class="muted small">سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع مرتب الشهر الحالي.</p>
       <button type="submit">تسجيل التسوية</button>
@@ -46,19 +60,76 @@
     <script>
     (function () {
       var emp = document.getElementById('adj-emp'), m = document.getElementById('adj-month'),
-          d = document.getElementById('adj-days'), a = document.getElementById('adj-amount');
+          type = document.getElementById('adj-type'),
+          countMode = document.getElementById('adj-count-mode'), daysMode = document.getElementById('adj-days-mode'),
+          d = document.getElementById('adj-days'), a = document.getElementById('adj-amount'),
+          body = document.getElementById('adj-days-body'), addBtn = document.getElementById('adj-add-day'),
+          countOut = document.getElementById('adj-day-count'), totalOut = document.getElementById('adj-day-total');
       var touched = false;
       a.addEventListener('input', function () { touched = true; });
-      function calc() {
-        if (touched || !m.value || !d.value) { return; }
-        var p = m.value.split('-'), dim = new Date(+p[0], +p[1], 0).getDate();
+      function basicFor() {
+        if (!m.value) { return NaN; }
         var tl = JSON.parse(emp.options[emp.selectedIndex].dataset.timeline || '{}');
         var first = m.value + '-01', raw = tl.base;
         (tl.steps || []).forEach(function (s) { if (s[0] <= first) { raw = s[1]; } });
-        var basic = parseFloat(raw);
-        if (!isNaN(basic)) { a.value = (basic * parseFloat(d.value) / dim).toFixed(2); }
+        return parseFloat(raw);
       }
-      [emp, m, d].forEach(function (x) { x.addEventListener('input', calc); });
+      function daysInMonth() {
+        if (!m.value) { return 0; }
+        var p = m.value.split('-');
+        return new Date(+p[0], +p[1], 0).getDate();
+      }
+      function calcCount() {
+        if (touched || !m.value || !d.value) { return; }
+        var basic = basicFor();
+        if (!isNaN(basic)) { a.value = (basic * parseFloat(d.value) / daysInMonth()).toFixed(2); }
+      }
+      function calcDays() {
+        var basic = basicFor(), dim = daysInMonth(), per = (isNaN(basic) || !dim) ? NaN : basic / dim;
+        var n = 0, total = 0;
+        Array.prototype.forEach.call(body.querySelectorAll('tr'), function (row) {
+          var input = row.querySelector('.adj-day'), out = row.querySelector('.adj-day-amount');
+          var inside = input.value && m.value && input.value.slice(0, 7) === m.value;
+          if (input.value) { n += 1; }
+          if (inside && !isNaN(per)) { out.textContent = per.toFixed(2); total += per; }
+          else { out.textContent = '—'; }
+        });
+        countOut.textContent = String(n);
+        totalOut.textContent = total.toFixed(2);
+      }
+      function mode() {
+        var refund = type.value === 'missed';
+        daysMode.hidden = !refund;
+        countMode.hidden = refund;
+        d.required = !refund;
+        d.disabled = refund;
+        a.disabled = refund;
+        Array.prototype.forEach.call(body.querySelectorAll('.adj-day'), function (x) { x.required = refund; });
+        calcDays();
+      }
+      addBtn.addEventListener('click', function () {
+        var row = document.createElement('tr');
+        row.innerHTML = '<td><input type="date" name="day_date" class="adj-day"></td>' +
+                        '<td><output class="adj-day-amount">—</output></td>' +
+                        '<td><a href="#" class="adj-remove">حذف</a></td>';
+        body.appendChild(row);
+        mode();
+        var inputs = body.querySelectorAll('.adj-day');
+        inputs[inputs.length - 1].focus();
+      });
+      body.addEventListener('click', function (e) {
+        if (!e.target.classList.contains('adj-remove')) { return; }
+        e.preventDefault();
+        var rows = body.querySelectorAll('tr');
+        if (rows.length === 1) { rows[0].querySelector('.adj-day').value = ''; }
+        else { e.target.parentNode.parentNode.remove(); }
+        calcDays();
+      });
+      body.addEventListener('input', calcDays);
+      [emp, m, d].forEach(function (x) { x.addEventListener('input', calcCount); });
+      [emp, m].forEach(function (x) { x.addEventListener('input', calcDays); });
+      type.addEventListener('change', mode);
+      mode();
     })();
     </script>
   </section>

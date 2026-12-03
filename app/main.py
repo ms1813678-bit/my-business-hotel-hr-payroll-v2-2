@@ -2911,17 +2911,24 @@ def create_attendance_adjustment_route(
     employee_id: int = Form(...),
     attendance_month: str = Form(...),
     adjustment: str = Form(...),
-    days: Decimal = Form(...),
+    days: Decimal | None = Form(None),
     amount: Decimal | None = Form(None),
+    day_date: list[str] = Form([]),
     reason: str = Form(...),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
         month = date.fromisoformat(attendance_month + "-01") if len(attendance_month) == 7 else date.fromisoformat(attendance_month)
+        # Item 3: a refund lists the wrong days themselves, one row per day; the amount is what that
+        # month's payroll deducted for them, so no count and no amount are taken from the form.
+        day_dates = [date.fromisoformat(value) for value in (day_date or []) if value]
+        if day_dates:
+            days = None
+            amount = None
         with SessionLocal.begin() as db:
             create_attendance_adjustment(
                 db, employee_id=employee_id, attendance_month=month, adjustment=adjustment,
-                days=days, amount=amount, reason=reason, actor=admin.username,
+                days=days, amount=amount, reason=reason, actor=admin.username, day_dates=day_dates or None,
             )
     except (ValueError, ArithmeticError, SQLAlchemyError):
         return RedirectResponse("/staff-actions?error=adjust", status_code=303)

@@ -1293,3 +1293,13 @@ a.rep-run:not(.btn-primary) { border: 1.5px solid var(--border-strong); color: v
 input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .tr-note { display: block; color: #8a6d1a; font-size: 0.78rem; margin-top: 2px; }
 .needs-translation { color: #9a5b00; background: #fff1d6; border-radius: 6px; padding: 2px 8px; font-size: 0.8rem; }
+
+/* Attendance adjustment: one row per wrong day (item 3, mockup 1). */
+.days-table { width: 100%; border-collapse: collapse; margin: 8px 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.days-table th, .days-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: start; font-size: 14px; }
+.days-table th { background: var(--surface-2); color: var(--text-muted); font-weight: 600; }
+.days-table tr:last-child td { border-bottom: none; }
+.days-table output { font-variant-numeric: tabular-nums; color: var(--text); }
+.adj-remove { color: var(--danger); font-size: 13px; text-decoration: none; }
+.add-row { background: var(--surface); border: 1px dashed var(--accent); color: var(--primary-hover); border-radius: var(--radius-sm); padding: 8px 14px; font: inherit; cursor: pointer; }
+.adj-total { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; background: var(--primary-soft); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 10px 14px; margin: 10px 0 14px; }
