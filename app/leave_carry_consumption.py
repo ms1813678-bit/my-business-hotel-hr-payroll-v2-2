@@ -78,6 +78,12 @@ def _grant(db, *, grant_kind, grant_id, employee_id, leave_type_id, work_date, i
         verified=False
         for month in db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id==employee_id)).all():
             if any(item['id']==release.id for item in _verify_receipt(db,month)['ledger']):verified=True
+        if not verified:
+            # A standalone annual release (apply_annual_release) records its rows only in its own
+            # leave_annual_released audit, never in a monthly receipt, so the verified audit is the proof for
+            # those rows (H5). The same helper already covers them for cash-out and carry source.
+            from app.leave_month_earning import verified_annual_release_ledger_ids
+            verified=release.id in verified_annual_release_ledger_ids(db,employee_id)
         if not verified:raise ValueError('Annual grant release lacks monthly receipt proof.')
     return dict(kind=grant_kind,id=grant_id,employee_id=employee_id,leave_type_id=leave_type_id,
         ceiling=canonical_amount(ceiling),source_digest=row.source_digest,

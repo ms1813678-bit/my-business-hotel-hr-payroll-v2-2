@@ -116,3 +116,33 @@ def test_released_annual_rows_are_verified_carry_source(monthly):
         select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id)).all())
     assert result['amount'] == earned
     assert result['source']['held_annual'] == []
+
+
+def test_a_standalone_release_row_is_proven_by_its_audit_not_a_monthly_receipt(monthly):
+    """H5: carry consumption must accept a release written by apply_annual_release.
+
+    That release records its rows only in its leave_annual_released audit, so the monthly receipts cannot
+    prove them. This pins the evidence the consumption fix relies on: the audit proves the row, and no month
+    receipt carries it.
+    """
+    from app.leave_month_earning import (_verify_receipt, apply_annual_release, review_annual_release,
+                                        verified_annual_release_ledger_ids)
+    from app.models import LeaveMonthEarning, LeaveRegisterEntry
+    db, employee, kinds, args = monthly
+    usage = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == employee.id,
+                                                       LeaveRegisterEntry.work_date == date(2026, 2, 28)))
+    usage.code = ''
+    db.flush()
+    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
+    post(db, args(date(2026, 3, 1), date(2026, 3, 31)), 'b' * 64)
+    selection = args(date(2026, 3, 1), date(2026, 4, 1))
+    review = review_annual_release(db, **selection)
+    released = apply_annual_release(db, operation_id='e' * 64, reviewed_digest=review['reviewed_digest'],
+                                    human_confirmed=True, reason='Synthetic release', **selection)
+    released_ids = {item['id'] for item in released['ledger']}
+    assert released_ids
+    assert released_ids <= verified_annual_release_ledger_ids(db, employee.id)
+    in_receipts = set()
+    for receipt in db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id)).all():
+        in_receipts |= {item['id'] for item in _verify_receipt(db, receipt)['ledger']}
+    assert not (released_ids & in_receipts)     # the audit is the only proof these rows have
