@@ -23,6 +23,7 @@
     {% else %}
     <div class="notice">الجهاز الجديد يبدأ من نسخة من الرئيسي. الرمز صالح لعشر دقائق ويستخدم مرة واحدة.</div>
     {% endif %}
+    <p class="muted">إصدار رمز جديد يُلغي الرمز السابق.</p>
     <p><button type="submit" class="btn-primary">إنشاء رمز الربط</button> <a class="btn-soft" href="{% if old_id %}/sync/refused{% else %}/sync/status{% endif %}">إلغاء</a></p>
   </form>
 </section>
