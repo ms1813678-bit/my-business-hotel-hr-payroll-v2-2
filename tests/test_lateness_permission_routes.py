@@ -40,17 +40,19 @@ PERM = {"work_date": "2026-11-03", "kind": "late", "code": "P15", "reason": ""}
 
 
 @pytest.mark.parametrize("username,role", [("fin", "finance")])
-def test_finance_gets_403_everywhere(advance_client, username, role):
+def test_finance_can_assign_lateness_permissions(advance_client, username, role):
+    """Item 25: finance writes attendance like HR, so lateness permissions are open to finance."""
     client = advance_client
     eid = seed(client)
     add_account(client, username, role)
     login_as(client, username)
-    assert client.get("/attendance/lateness-permissions").status_code == 403
-    token = csrf(client.get("/advances")) if client.get("/advances").status_code == 200 else "x"
+    page = client.get("/attendance/lateness-permissions")
+    assert page.status_code == 200
+    token = csrf(page)
     assert client.post("/attendance/lateness-permissions",
-                       data={**PERM, "employee_id": eid, "csrf_token": token}).status_code == 403
+                       data={**PERM, "employee_id": eid, "csrf_token": token}).status_code != 403
     with client.test_session_factory() as db:
-        assert db.scalars(select(LatenessPermission)).all() == []
+        assert db.scalars(select(LatenessPermission)).all() != []
 
 
 def test_anonymous_cannot_open_or_post(advance_client):
