@@ -4,8 +4,9 @@ Pure functions, no database. One call evaluates one employee-month.
 
 Bands (Mo, 4 Dec 2026 01:00):
 - late arrival, 1-3 min: never counted and never deducted, even when the counter cancels everything.
-- late arrival, 4-8 min: counts toward the counter; the month allows 6 of them, and the P15 and P120
-  permissions sit on top of that allowance (Mo 15:48:33, answer 2).
+- late arrival, 4-8 min: counts toward the counter; a full month allows 6 of them, scaled down for a
+  month the employee worked only partly (see month_lateness_limits), and the P15 and P120 permissions sit
+  on top of that allowance (Mo 15:48:33, answer 2).
 - late arrival, 9 min and over: deducted immediately, full minutes, and counts toward the counter.
 - early departure, 1-6 min: never counted and never deducted.
 - early departure, over 6 min: deducted immediately, full minutes, and never counts toward the counter.
@@ -13,25 +14,25 @@ Bands (Mo, 4 Dec 2026 01:00):
   departure, up to 120 min), assigned by the HR manager or assistant, cover one event: no deduction,
   and the minutes above the limit are deducted (Mo 15:32). They cannot share a day.
 - When the counter reaches the month's cancel threshold (9 in a full month; scaled down for a month the
-  employee worked only partly, see proportional_cancel_threshold), every LATENESS exception is cancelled: the
+  employee worked only partly, see month_lateness_limits), every LATENESS exception is cancelled: the
   tolerated 4-8 minute lates, the 9+ minute lates and the permission-covered lateness are deducted, and
   the 1-3 minute lates stay ignored. Early departure is a separate rule set (Mo 4 Dec 2026: "الاثنين
   منفصلين عن بعض"): the cancel does not touch it, and a P120-covered early departure is never deducted
   by the cancel.
 - A waived event (HR cancelled its deduction) is forgiven completely: it costs nothing, never counts toward
-  the counter, never uses one of the six tolerated slots and never raises the warning (Mo, 4 Dec 2026,
+  the counter, never uses one of the tolerated slots and never raises the warning (Mo, 4 Dec 2026,
   superseding his earlier "money only" answer).
 - Money is the exact minutes times the rate, summed over the month and rounded once.
 - Warning (alert only, separate from the counter): 5 or more lateness events of 4 minutes and over and
-  early departures over 6 minutes per calendar month, permission-covered ones included and the six
-  tolerated lates excluded (Mo 2 Dec 2026 12:43:56, 14:19:20, 14:20:14, 15:23:58).
+  early departures over 6 minutes per calendar month, permission-covered ones included and the tolerated
+  lates excluded (Mo 2 Dec 2026 12:43:56, 14:19:20, 14:20:14, 15:23:58).
 
 Sources: the counter is lateness only (12:43:56, answer 1); a permission covers up to its limit and the
 excess is deducted (15:32); permission-covered lateness counts toward the counter, early departures never
-do (15:31); the six tolerated lates and the two permissions sit on top of each other (15:48:33, answer 2);
-the 7th and later uncovered late inside the tolerated band is deducted at once and NOT counted
-(16:32:00, answer 2), which SEVENTH_TOLERATED_LATE_COUNTS below can flip if Mo answers otherwise;
-the minute bands themselves are Mo's 4 Dec 2026 01:00 message.
+do (15:31); the tolerated lates and the two permissions sit on top of each other (15:48:33, answer 2);
+a late past the allowance is deducted at once and counts as well (Mo, 4 Dec 2026, superseding his
+16:32:00 answer 2), which SEVENTH_TOLERATED_LATE_COUNTS below decides; the minute bands themselves are
+Mo's 4 Dec 2026 01:00 message.
 """
 from dataclasses import dataclass
 from decimal import Decimal
@@ -45,7 +46,7 @@ P120 = "P120"
 IGNORE_LATE_MAX = 3        # 1-3 min late: never counted, never deducted
 IGNORE_EARLY_MAX = 6       # 1-6 min early departure: never counted, never deducted
 IMMEDIATE_LATE_MIN = 9     # 9 min and over: deducted at once and counted
-TOLERATED_PER_MONTH = 6    # 4-8 min lates tolerated per month (still counted)
+TOLERATED_PER_MONTH = 6    # 4-8 min lates tolerated in a full month (still counted); scaled for a partial month
 CANCEL_AT = 9              # the counter exceeds 8: every exception is cancelled
 WARNING_AT = 5
 # Mo, 4 Dec 2026: every late of 4 minutes or more counts toward the counter, including the 7th-and-later
@@ -90,25 +91,42 @@ def _validate(events: list[LatenessEvent]) -> None:
         raise ValueError("P15 and P120 cannot be used on the same day.")
 
 
-def proportional_cancel_threshold(employed_days: int, days_in_month: int) -> int:
-    """The 9-event cancel for a month the employee worked only partly (Mo, 4 Dec 2026).
+def month_lateness_limits(employed_days: int, days_in_month: int) -> tuple[int, int]:
+    """The month's (cancel threshold, tolerated allowance), scaled by the days actually worked.
 
-    ceil(9 x employed_days / days_in_month), never below 1: the cancel point per worked day is then never
-    lower than a full month's, so a partial month is never harsher than a full one. A full month keeps 9.
+    Mo, 4 Dec 2026: a month the employee worked only partly must not be judged more harshly per worked day
+    than a full one, so both figures scale with the same ceil rule - ceil(9 x employed_days /
+    days_in_month) and ceil(6 x employed_days / days_in_month), each never below 1. A full month therefore
+    keeps 9 and 6, and a 15-of-31 month gets 5 and 3. A month with no employed day cannot carry an event at
+    all, so it takes the floor of 1 rather than a full month's figure. Both paths that run the rules (the
+    payroll close and the pre-approval re-run) take their figures from here and nowhere else.
     """
     if days_in_month <= 0:
         raise ValueError("A month needs at least one day.")
-    if employed_days <= 0:
-        raise ValueError("A month of employment needs at least one day.")
+    if employed_days < 0:
+        raise ValueError("A month of employment cannot be negative.")
     employed_days = min(employed_days, days_in_month)
-    return max(1, -(-CANCEL_AT * employed_days // days_in_month))
+    cancel_at = max(1, -(-CANCEL_AT * employed_days // days_in_month))
+    tolerated_limit = max(1, -(-TOLERATED_PER_MONTH * employed_days // days_in_month))
+    return cancel_at, tolerated_limit
+
+
+def proportional_cancel_threshold(employed_days: int, days_in_month: int) -> int:
+    """The 9-event cancel for a month the employee worked only partly (Mo, 4 Dec 2026)."""
+    return month_lateness_limits(employed_days, days_in_month)[0]
 
 
 def evaluate_month(
-    events: list[LatenessEvent], basic_salary: Decimal, daily_hours: Decimal, cancel_at: int = CANCEL_AT
+    events: list[LatenessEvent],
+    basic_salary: Decimal,
+    daily_hours: Decimal,
+    cancel_at: int = CANCEL_AT,
+    tolerated_limit: int = TOLERATED_PER_MONTH,
 ) -> LatenessResult:
     if cancel_at < 1:
         raise ValueError("The cancel threshold must be at least one event.")
+    if tolerated_limit < 1:
+        raise ValueError("The tolerated allowance must be at least one event.")
     _validate(events)
     ordered = sorted(events, key=lambda e: (e.day, 0 if e.kind == LATE else 1))
     deducted = 0
@@ -131,16 +149,18 @@ def evaluate_month(
         if e.kind == LATE:
             if m <= IGNORE_LATE_MAX:
                 continue  # 1-3 min: never counted, never deducted, not even after the counter cancels
-            if m < IMMEDIATE_LATE_MIN and not covered and tolerated < TOLERATED_PER_MONTH:
-                # Each of the six tolerated lates counts toward the counter (Mo 12:43:56): they cost
-                # nothing now, and if the month reaches 9 they are deducted with everything else.
+            if m < IMMEDIATE_LATE_MIN and not covered and tolerated < tolerated_limit:
+                # Each tolerated late counts toward the counter (Mo 12:43:56): they cost nothing now, and
+                # if the month reaches its cancel threshold they are deducted with everything else. The
+                # allowance itself scales with the days worked (month_lateness_limits).
                 tolerated += 1
                 counted += 1
                 pending_lateness += m
                 continue
             if m < IMMEDIATE_LATE_MIN and not covered:
-                # 7th and later uncovered late inside the tolerated band (Mo 16:32:00, answer 2):
-                # deducted at once, NOT counted toward the counter, and it counts toward the warning.
+                # Past the allowance, an uncovered 4-8 minute late is deducted at once and counts toward
+                # the warning; it counts toward the counter too (Mo, 4 Dec 2026), which
+                # SEVENTH_TOLERATED_LATE_COUNTS below decides.
                 warning += 1
                 if SEVENTH_TOLERATED_LATE_COUNTS:
                     counted += 1

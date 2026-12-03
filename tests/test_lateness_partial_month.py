@@ -1,4 +1,4 @@
-"""The 9-event cancel scales with the days the employee was employed in the month (Mo, 4 Dec 2026).
+"""The 9-event cancel and the six tolerated lates both scale with the days employed (Mo, 4 Dec 2026).
 
 A month worked in full keeps 9. A month the employee worked only partly scales the threshold by the days
 actually employed against the days in the month, so a leaver or a mid-month joiner is judged on the same
@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import payroll_workflow as pw
 from app.db import Base
-from app.lateness_rules import proportional_cancel_threshold
+from app.lateness_rules import month_lateness_limits, proportional_cancel_threshold
 from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceMonth, Department, Employee,
                         EmployeeServicePeriod, PayrollItem)
 from app.payroll_math import hourly_rate, money
@@ -66,7 +66,8 @@ def _session(employees):
 
 @pytest.fixture()
 def items():
-    engine, db = _session([("FULL8", 1, 8), ("NINE", 1, 9), ("HALF4", 16, 4), ("HALF5", 16, 5)])
+    engine, db = _session([("FULL8", 1, 8), ("NINE", 1, 9), ("HALF4", 16, 4), ("HALF5", 16, 5),
+                           ("SOLO1", 1, 1)])
     run = pw.create_payroll_run(db, year=2026, month=10, actor="hr")
     db.commit()
     by_code = {i.employee_code_snapshot: i for i in db.scalars(
@@ -82,8 +83,16 @@ def test_the_threshold_scales_with_the_days_employed(items):
     assert proportional_cancel_threshold(16, 31) == 5    # ceil(9 x 16 / 31) = ceil(4.65)
     assert proportional_cancel_threshold(15, 31) == 5    # ceil(4.35)
     assert proportional_cancel_threshold(1, 31) == 1     # one day employed never cancels on zero events
+    assert proportional_cancel_threshold(0, 31) == 1     # no employed day takes the floor, not a full month's 9
     with pytest.raises(ValueError):
-        proportional_cancel_threshold(0, 31)
+        proportional_cancel_threshold(-1, 31)
+
+
+def test_the_tolerated_allowance_scales_with_the_same_rule():
+    assert month_lateness_limits(31, 31) == (9, 6)
+    assert month_lateness_limits(15, 31) == (5, 3)      # ceil(6 x 15 / 31) = ceil(2.90)
+    assert month_lateness_limits(1, 31) == (1, 1)       # the floor of 1
+    assert month_lateness_limits(0, 31) == (1, 1)
 
 
 def test_a_full_month_still_cancels_only_at_nine(items):
@@ -109,3 +118,50 @@ def test_the_scaling_is_what_changes_the_outcome(items):
     assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=9).cancelled is False
     assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=5).cancelled is True
     assert evaluate_month(events, SALARY, Decimal("8"), cancel_at=6).cancelled is False   # one above the boundary
+
+
+def test_a_partial_month_uses_its_scaled_allowance(items):
+    """Fifteen of 31 days allows 3 tolerated lates and cancels at 5, so five 5-minute lates still cancel."""
+    from app.lateness_rules import LATE, LatenessEvent, evaluate_month
+    four = [LatenessEvent(date(2026, 10, day), LATE, 5) for day in range(16, 20)]
+    five = four + [LatenessEvent(date(2026, 10, 20), LATE, 5)]
+    cancel_at, tolerated_limit = month_lateness_limits(15, 31)
+    r4 = evaluate_month(four, SALARY, Decimal("8"), cancel_at=cancel_at, tolerated_limit=tolerated_limit)
+    assert r4.cancelled is False and r4.counted_events == 4 and r4.deducted_minutes == 5
+    r5 = evaluate_month(five, SALARY, Decimal("8"), cancel_at=cancel_at, tolerated_limit=tolerated_limit)
+    assert r5.cancelled is True and r5.deducted_minutes == 25
+
+
+def test_the_create_and_refresh_paths_take_the_month_figures_from_one_function(monkeypatch):
+    """Grok Low: the close and the pre-approval re-run must not compute the threshold separately."""
+    engine, db = _session([("ONE", 1, 1)])
+    calls = []
+    real = pw.month_lateness_limits
+
+    def recorder(employed_days, days_in_month):
+        calls.append((employed_days, days_in_month))
+        return real(employed_days, days_in_month)
+
+    monkeypatch.setattr(pw, "month_lateness_limits", recorder)
+    run = pw.create_payroll_run(db, year=2026, month=10, actor="hr")
+    db.commit()
+    assert calls == [(31, 31)]                      # the create path
+    calls.clear()
+    item = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).one()
+    pw._refresh_item_lateness(db, [item], run)       # the re-run path
+    assert calls == [(31, 31)]
+    db.close()
+    engine.dispose()
+
+
+def test_the_refresh_path_with_no_employed_days_uses_the_floor(items):
+    """Grok Low: zero employed days gives the floor of 1, not the full-month 9 a single late would sit under."""
+    db, run, by_code = items
+    item = by_code["SOLO1"]
+    period = db.scalars(select(EmployeeServicePeriod).where(
+        EmployeeServicePeriod.employee_id == item.employee_id)).one()
+    period.start_date = date(2026, 11, 1)            # nothing employed inside October any more
+    db.flush()
+    pw._refresh_item_lateness(db, [item], run)
+    assert item.late_minutes == 5
+    assert item.lateness_deduction == _expected(5)   # one late reaches the floor of 1 and cancels the month

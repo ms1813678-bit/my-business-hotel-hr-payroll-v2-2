@@ -1,3 +1,10 @@
+## Lateness: the tolerated allowance scales with a partly worked month (Mo, 4 Dec 2026)
+
+- The six tolerated 4-8 minute lates were fixed at six while the cancel threshold scaled, so a 15-of-31 month cancelled at 5 while still allowing 6: the cancel arrived inside the allowance, which a full month never does. Both figures now come from one function, `app/lateness_rules.month_lateness_limits`: `ceil(9 x employed_days / days_in_month)` and `ceil(6 x employed_days / days_in_month)`, each never below 1. A full month keeps 9 and 6, a 15-of-31 month gets 5 and 3. P15 and P120 stay unscaled on top.
+- Both paths that run the rules take their figures from that one function: the payroll close (`create_payroll_run`) and the pre-approval re-run (`_refresh_item_lateness`). The re-run used to fall back to the full-month 9 when an item had no employed days in the period; zero days now takes the floor of 1, as the close already did.
+- The stale notes are corrected: the `_attendance_lateness` waiver comment no longer says a waived day is counted toward the 9 (a waived day counts for nothing), and the comment in `evaluate_month` no longer says a late past the allowance is not counted while `SEVENTH_TOLERATED_LATE_COUNTS` is True.
+- Tests: `tests/test_lateness_rules.py` (the scaled allowance at 31/31, 15/31, 1/31 and zero days, a tolerated allowance below 1 refused) and `tests/test_lateness_partial_month.py` (four lates in a 15-day month cost 5 minutes and do not cancel; five still cancel at 25; the close and the re-run both call the one function; a re-run with no employed days uses the floor).
+
 ## Carry expiry: a verified cash-out or exact adjustment no longer blocks it (H6)
 
 - `app/leave_carry_expiry.py` `_derive` refused to expire a grant whenever any ledger row for the employee and leave type was not provably sourced, and a cash-out debit or a reviewed manual exact adjustment had no source it recognised. One such row blocked expiry of every grant for that employee and type forever.

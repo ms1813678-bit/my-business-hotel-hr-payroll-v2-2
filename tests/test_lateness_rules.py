@@ -204,10 +204,47 @@ def test_the_cancel_threshold_scales_with_the_days_worked():
     assert threshold(15, 31) == 5          # ceil(4.35)
     assert threshold(15, 30) == 5          # ceil(4.5)
     assert threshold(1, 31) == 1           # one day employed can never cancel on zero events
+    assert threshold(0, 31) == 1           # no employed day at all takes the floor, not a full month's 9
     with pytest.raises(ValueError):
-        threshold(0, 31)
+        threshold(-1, 31)
     with pytest.raises(ValueError):
         threshold(5, 0)
+
+
+def test_the_tolerated_allowance_scales_with_the_days_worked():
+    """Mo, 4 Dec 2026: the six tolerated lates scale with the threshold, by the same ceil rule."""
+    from app.lateness_rules import month_lateness_limits
+    assert month_lateness_limits(31, 31) == (9, 6)     # a full month keeps 9 and 6
+    assert month_lateness_limits(30, 30) == (9, 6)
+    assert month_lateness_limits(15, 31) == (5, 3)     # ceil(4.35) and ceil(2.90)
+    assert month_lateness_limits(16, 31) == (5, 4)     # ceil(4.65) and ceil(3.10)
+    assert month_lateness_limits(1, 31) == (1, 1)      # the floor of 1 on both
+    assert month_lateness_limits(0, 31) == (1, 1)      # a month with no employed day cannot carry an event
+    with pytest.raises(ValueError):
+        month_lateness_limits(5, 0)
+    with pytest.raises(ValueError):
+        month_lateness_limits(-1, 31)
+
+
+def test_a_tolerated_allowance_below_one_is_refused():
+    with pytest.raises(ValueError):
+        evaluate_month(ev((1, LATE, 5)), B, H, tolerated_limit=0)
+
+
+def test_the_scaled_allowance_is_what_a_partial_month_uses():
+    """Fifteen of 31 days: allowance 3 and threshold 5, so the month is judged on the same rate per day."""
+    five = [(d, LATE, 5) for d in range(1, 6)]
+    four = five[:4]
+    # Four lates: three inside the allowance, the fourth deducted at once, and the counter stays under 5.
+    r4 = evaluate_month(ev(*four), B, H, cancel_at=5, tolerated_limit=3)
+    assert r4.cancelled is False and r4.deducted_minutes == 5 and r4.counted_events == 4
+    # Five lates: still cancelled - three tolerated plus two past the allowance all count, which reaches the
+    # threshold of 5 itself. The scaled allowance cannot stop that; only a counting-rule change could.
+    r5 = evaluate_month(ev(*five), B, H, cancel_at=5, tolerated_limit=3)
+    assert r5.cancelled is True and r5.deducted_minutes == 25
+    # The unscaled allowance lets all five sit inside it, and the same five still reach the threshold of 5.
+    r5_unscaled = evaluate_month(ev(*five), B, H, cancel_at=5, tolerated_limit=6)
+    assert r5_unscaled.cancelled is True and r5_unscaled.deducted_minutes == 25
 
 
 def test_a_partial_month_cancels_at_the_scaled_threshold_not_at_nine():

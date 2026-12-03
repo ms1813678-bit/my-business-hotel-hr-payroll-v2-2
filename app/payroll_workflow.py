@@ -33,7 +33,7 @@ from app.lateness_permission_service import (  # noqa: F401 - the single-employe
     load_lateness_waivers_bulk,
 )
 from app.payroll_math import absence_deduction, money, overtime_hourly_rate
-from app.lateness_rules import CANCEL_AT, proportional_cancel_threshold
+from app.lateness_rules import month_lateness_limits
 
 
 MANUAL_ITEM_FIELDS = {
@@ -213,14 +213,17 @@ def _attendance_lateness(
     permissions: dict | None = None,
     waivers: tuple[set, bool] | None = None,
     cancel_at: int | None = None,
+    tolerated_limit: int | None = None,
 ) -> tuple[int, int, Decimal]:
     """Month lateness from approved daily records, under the monthly rules in app/lateness_rules.py.
 
     permissions maps (work_date, kind) to "P15" or "P120" for HR-assigned permissions (table lateness_permissions).
-    cancel_at is the month's cancel threshold (9 in a full month, scaled for a partly worked month).
+    cancel_at and tolerated_limit are the month's figures from lateness_rules.month_lateness_limits (9 and 6
+    in a full month, scaled down together for a partly worked month).
     Minutes are whole minutes (seconds dropped). Money is summed exactly and rounded once.
     """
-    from app.lateness_rules import CANCEL_AT, EARLY, LATE, LatenessEvent, evaluate_month
+    from app.lateness_rules import (CANCEL_AT, EARLY, LATE, TOLERATED_PER_MONTH, LatenessEvent,
+                                    evaluate_month)
 
     permissions = permissions or {}
     waived_days, waived_month = waivers or (set(), False)
@@ -230,7 +233,10 @@ def _attendance_lateness(
     for record in records:
         if record.status != "approved":
             continue
-        waived = waived_month or record.work_date in waived_days  # money only: still counted toward the 9 and warnings
+        # A waived day is forgiven completely (Mo, 4 Dec 2026): it costs nothing, counts toward neither the
+        # cancel counter nor the warning, and does not use a tolerated slot. The earlier "money only" answer
+        # is superseded; app.lateness_rules.evaluate_month does the forgiving.
+        waived = waived_month or record.work_date in waived_days
         late, early = record_late_early_minutes(record)
         late_total += late
         early_total += early
@@ -239,7 +245,8 @@ def _attendance_lateness(
             events.append(LatenessEvent(day, LATE, late, permissions.get((day, LATE)), waived))
         if early:
             events.append(LatenessEvent(day, EARLY, early, permissions.get((day, EARLY)), waived))
-    result = evaluate_month(events, salary_basis, daily_hours, cancel_at or CANCEL_AT)
+    result = evaluate_month(events, salary_basis, daily_hours, cancel_at or CANCEL_AT,
+                            tolerated_limit or TOLERATED_PER_MONTH)
     return late_total, early_total, result.deduction
 
 
@@ -607,11 +614,13 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
             # Excel-only attendance (Mo, 2 Dec 18:17): the fingerprint gives no lateness or early-leave deduction.
             late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
         else:
+            cancel_at, tolerated_limit = month_lateness_limits(payable_days, days_in_month)
             late_minutes, early_minutes, late_deduction = _attendance_lateness(
                 attendance_records, salary_basis, daily_hours,
                 lateness_permissions_by_employee.get(employee_id, {}),
                 lateness_waivers_by_employee.get(employee_id, (set(), False)),
-                proportional_cancel_threshold(payable_days, days_in_month),
+                cancel_at,
+                tolerated_limit,
             )
         payroll_item = PayrollItem(
             payroll_run_id=run.id,
@@ -982,13 +991,17 @@ def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
             item.late_minutes, item.early_minutes, item.lateness_deduction = 0, 0, Decimal("0.00")
             continue
         employed_days = _active_days(periods.get(item.employee_id, []), start, end)
+        # Same function as the create path, so the two cannot drift; zero employed days takes the floor of 1
+        # rather than the full-month 9, since such an item can carry no event anyway.
+        cancel_at, tolerated_limit = month_lateness_limits(employed_days, days_in_month)
         late, early, deduction = _attendance_lateness(
             records.get(item.employee_id, []),
             Decimal(item.salary_basis),
             Decimal(item.daily_hours),
             permissions.get(item.employee_id, {}),
             waivers.get(item.employee_id, (set(), False)),
-            proportional_cancel_threshold(employed_days, days_in_month) if employed_days else CANCEL_AT,
+            cancel_at,
+            tolerated_limit,
         )
         item.late_minutes, item.early_minutes, item.lateness_deduction = late, early, deduction
 
