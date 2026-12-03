@@ -204,6 +204,23 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
     ]))
+    # Decision 10: what this month could not deduct is shown as its own line, outside the net pay above.
+    if Decimal(str(item.carried_out_amount or 0)):
+        carried_line = LongTable(
+            [[Paragraph(_fmt_number(item.carried_out_amount), net_value_style),
+              Paragraph(cell_(L("مرحَّل إلى الشهر التالي")), net_label_style)]],
+            colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT",
+        )
+        carried_line.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F3EDE0")),
+            ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(GOLD_DARK)),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ]))
+        story.append(Spacer(1, 2 * mm))
+        story.append(carried_line)
+
     story.append(Spacer(1, 4 * mm))
     story.append(net_table)
 

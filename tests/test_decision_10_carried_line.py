@@ -1,0 +1,95 @@
+"""Decision 10: the amount a month could not deduct is shown as its own line, in Arabic, English and Chinese.
+
+Real PG, py3.11. Synthetic data only. November deducts a 7000 installment from a 6000 basic, so net is held at
+zero and 1000.00 carries to December; that 1000.00 is the figure these screens must show.
+"""
+import subprocess
+import tempfile
+from datetime import date
+from decimal import Decimal as D
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from tests.test_g4_payroll_real_pg_chain import _run, _seed_month, _step
+from tests.test_g4_payroll_real_pg_flow import _login, pgapp  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("after_month_end")
+
+CARRIED_LABEL = "مرحَّل إلى الشهر التالي"
+
+
+def _pdf_text(client, url):
+    response = client.get(url)
+    assert response.status_code == 200 and response.content[:4] == b"%PDF"
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "document.pdf"
+        path.write_bytes(response.content)
+        out = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        assert out.returncode == 0, out.stderr
+        return out.stdout
+
+
+def test_decision_10_carried_line_on_the_run_page_payslip_register_and_summary(pgapp):
+    from app.models import PayrollItem, PayrollRun, utcnow
+    from app.report_builder import _payroll_totals
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30), advance="7000.00")
+    oct_id, tok = _run(c, 2026, 10)
+    _step(c, oct_id, tok, "approve", "close")
+    nov_id, tok = _run(c, 2026, 11)
+    _step(c, nov_id, tok, "approve", "close")
+
+    with c.factory() as db:
+        run = db.get(PayrollRun, nov_id)
+        run.finance_ready_at = utcnow()
+        run.register_approved_at = utcnow()
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == nov_id))
+        item_id, employee_id = item.id, item.employee_id
+        db.commit()
+        assert (item.net_pay, item.carried_out_amount) == (D("0.00"), D("1000.00"))
+        totals = _payroll_totals(db, [employee_id], date(2026, 11, 1), date(2026, 11, 30))
+
+    # The report summary reads this total and prints it as its own line, outside the net.
+    assert totals["carried_out"] == D("1000.00")
+
+    page = c.get(f"/payroll/runs/{nov_id}").text
+    assert CARRIED_LABEL in page
+    assert "1000.00" in page
+
+    slip = _pdf_text(c, f"/payroll/runs/{nov_id}/items/{item_id}/payslip.pdf")
+    assert "1000" in slip.replace(",", "")
+    register = _pdf_text(c, f"/payroll/runs/{nov_id}/register.pdf")
+    assert "1000" in register.replace(",", "")
+
+    for lang, label in (("en", "Carried to next month"), ("zh", "结转至下月")):
+        c.get(f"/language/{lang}", headers={"referer": f"http://testserver/payroll/runs/{nov_id}"},
+              follow_redirects=False)
+        page = c.get(f"/payroll/runs/{nov_id}").text
+        assert label in page, lang
+        assert CARRIED_LABEL not in page, lang
+    c.get("/language/ar", headers={"referer": f"http://testserver/payroll/runs/{nov_id}"}, follow_redirects=False)
+
+
+def test_decision_10_nothing_is_shown_when_no_amount_carries(pgapp):
+    from app.models import PayrollItem, PayrollRun, utcnow
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    run_id, tok = _run(c, 2026, 11)
+    with c.factory() as db:
+        run = db.get(PayrollRun, run_id)
+        run.finance_ready_at = utcnow()
+        run.register_approved_at = utcnow()
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        item_id = item.id
+        db.commit()
+        assert item.carried_out_amount == D("0.00")
+    assert CARRIED_LABEL not in c.get(f"/payroll/runs/{run_id}").text
+    # The register still renders; with nothing carried there is no carried column to fill.
+    assert _pdf_text(c, f"/payroll/runs/{run_id}/register.pdf").strip()

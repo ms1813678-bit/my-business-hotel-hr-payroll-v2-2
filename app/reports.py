@@ -504,6 +504,7 @@ _LEGACY_LABELS = {
     "Financial sanction": ("جزاء مالي", "罚款"),
     "Leave cash payout": ("بدل رصيد الإجازات", "休假余额兑现"),
     "Carried in deduction": ("مرحّل من الشهر السابق", "上月结转扣款"),
+    "Carried to next month": ("مرحَّل إلى الشهر التالي", "结转至下月"),
     "Carried out (unabsorbed)": ("خصم مرحّل للشهر القادم", "结转至下月"),
     "Net pay": ("صافي المرتب", "实发工资"),
     "Paid": ("المصروف", "已发放"),

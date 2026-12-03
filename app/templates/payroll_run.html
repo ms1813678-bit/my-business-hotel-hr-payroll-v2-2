@@ -111,6 +111,7 @@
           <a class="button-link" href="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip" target="_blank">قسيمة PDF</a>
         </div>
       </div>
+      {% if item.carried_out_amount %}<p class="payroll-card-extra muted"><span>مرحَّل إلى الشهر التالي</span> {{ "%.2f"|format(item.carried_out_amount) }}</p>{% endif %}
       <p class="payroll-card-extra muted"><span>الأساسي</span> {{ "%.2f"|format(item.salary_basis) }} · <span>بعد التناسب</span> {{ "%.2f"|format(item.base_salary) }} · <span>المدفوع</span> {{ "%.2f"|format(p[0]) }} · <span>المتبقي</span> {{ "%.2f"|format(p[1]) }}</p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: {{ "%.2f"|format(row.amount) }} {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
     {% if request.state.admin_role == 'system_admin' %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>

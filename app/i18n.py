@@ -5496,6 +5496,7 @@ ZH.update({
 EN.update({'لا يمكن تسجيل تغيير في الراتب الأساسي بتاريخ سريان داخل شهر رواتب مقفل. اختر تاريخًا في الشهر الحالي، وسجّل الفرق كمكافأة أو خصم بأثر رجعي.': 'A basic salary change cannot be dated inside a closed payroll month. Choose a date in the current month and record the difference as a retroactive bonus or deduction.'})
 ZH.update({'لا يمكن تسجيل تغيير في الراتب الأساسي بتاريخ سريان داخل شهر رواتب مقفل. اختر تاريخًا في الشهر الحالي، وسجّل الفرق كمكافأة أو خصم بأثر رجعي.': '不能登记生效日期在已关闭工资月份内的基本工资变更。请选择当月日期，并将差额记为追溯奖金或扣款。'})
 
+EN['مرحَّل إلى الشهر التالي']='Carried to next month'
 EN.update({
     'أيام مدخلة في البرنامج ولم تُسجل بعد في إكسل الحضور': 'Days entered in the program but not yet recorded in the attendance Excel',
     'مرضية سنة': 'Sick leave, year',
@@ -5506,6 +5507,7 @@ EN.update({
     'تحذير فقط، لا يُرفض أي يوم مرضي. أيام مرضية بلا شهادة طبية هذه السنة:': 'Warning only, no sick day is rejected. Sick days without a medical certificate this year:',
     'غير معروف (لم تُسجَّل حالة الشهادة)': 'Unknown (certificate status not recorded)',
 })
+ZH['مرحَّل إلى الشهر التالي']='结转至下月'
 ZH.update({
     'أيام مدخلة في البرنامج ولم تُسجل بعد في إكسل الحضور': '已在程序中录入但尚未记入考勤 Excel 的天数',
     'مرضية سنة': '病假，年份',

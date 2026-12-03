@@ -200,6 +200,8 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     columns = [("no", ""), ("who", T("employee"))]
     columns += [(c[0], L(c[1])) for c in earn_cols] + [("t_earn", L("إجمالي المستحقات"))]
     columns += [(c[0], L(c[1])) for c in ded_cols] + [("t_ded", L("إجمالي الخصومات"))]
+    # Decision 10: what the month could not deduct. Its own column, never added to the deduction total.
+    columns += [("carried_out", L("مرحَّل إلى الشهر التالي"))]
     columns += [("net", L("صافي المستحق"))]
     n_cols = len(columns)
 
@@ -211,6 +213,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     earn_getters = {c[0]: c[2] for c in earn_cols}
     ded_getters = {c[0]: c[2] for c in ded_cols}
+    carried_out_total = sum((_dec(i.carried_out_amount) for i in items), Decimal(0))
 
     def row_for(number, item):
         e_total = sum(_dec(g(item)) for g in earn_getters.values())
@@ -221,6 +224,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         ]
         row += [num(g(item)) for g in earn_getters.values()] + [num(e_total)]
         row += [num(g(item)) for g in ded_getters.values()] + [num(d_total)]
+        row += [num(item.carried_out_amount)]
         row += [num(item.net_pay, zero_dash=False)]
         return row
 
@@ -228,6 +232,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     total_row = [Paragraph("", num_style), Paragraph(cell_(T("total")), name_style)]
     total_row += [num(sum((_dec(g(i)) for i in items), Decimal(0)), False) for g in earn_getters.values()] + [num(totals_earn, False)]
     total_row += [num(sum((_dec(g(i)) for i in items), Decimal(0)), False) for g in ded_getters.values()] + [num(totals_ded, False)]
+    total_row += [num(carried_out_total, False)]
     total_row += [num(totals_net, False)]
 
     # Two header rows: group bands over earnings and deductions.

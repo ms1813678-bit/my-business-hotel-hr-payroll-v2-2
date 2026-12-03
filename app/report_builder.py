@@ -410,6 +410,7 @@ def _payroll_totals(db: Session, employee_ids: list[int], start: date, end: date
         "earnings": earnings,
         "deductions": deductions,
         "net": net,
+        "carried_out": sum((Decimal(str(item.carried_out_amount or 0)) for item in items), Decimal(0)),
         "employees": len({item.employee_id for item in items}),
     }
 
@@ -781,6 +782,9 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         ("صافي المرتبات", f"{_fmt_number(totals_all['net'])} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
+    # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
+    if totals_all.get("carried_out"):
+        summary.append(("مرحَّل إلى الشهر التالي", f"{_fmt_number(totals_all['carried_out'])} ج.م"))
 
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
