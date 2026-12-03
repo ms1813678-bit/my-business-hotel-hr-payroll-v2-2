@@ -228,3 +228,7 @@ Ruff F841 still reports four assignments that were not removed because each coul
 - `app/leave_month_review_routes.py`: `target` (parsed month value) is not used after assignment.
 - `app/leave_synthetic_register.py`: `employee = db.get(..., populate_existing=True)` is not used; the call refreshes the row.
 The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so these four do not fail CI.
+
+## 32) سطر BRG خصم التأخير قبل سلّم 4 ديسمبر 2026
+
+3. **خصم التأخير:** تسري القواعد الشهرية فقط (قرار Mo 2 ديسمبر 2026، نقله Main؛ تفاصيلها في PROJECT_DECISIONS_NOTEBOOK_AR، قسم «2026-12-02 00:12-10:13» وتوضيحاته): لا سماح يوميًا، 1-2 دقيقة لا تُحسب، 3-5 دقائق مسموحة حتى 6 مرات، تسعة أحداث معدودة في الشهر تلغي التسامح فتُخصم كل التأخيرات عدا 1-2 دقيقة (المعدود: التأخير من 6 دقائق فأكثر، والمغطى بإذن؛ لا يُعدّ التأخير المتسامح فيه 3-5 دقائق ولا السابع فصاعدًا منه، ولا الانصراف المبكر)؛ دقائق كاملة بلا ثوانٍ؛ المبلغ يُجمع على الشهر ويُقرَّب مرة واحدة؛ المعدل ÷ 30 ثابت. الحالة في 2 ديسمبر 2026: مبني على ui-overhaul (الباتشات 0003-0010، ثم 0020: إذن P15 للتأخير في الحضور فقط، قرار Mo 2 ديسمبر 19:13:01؛ الثابت CANCEL_AT=9 في app/lateness_rules.py). إذن P15 للحضور فقط وP120 للحضور أو الانصراف. القاعدة القديمة (سماح يومي 10/5) محفوظة في docs/مهملات/SUPERSEDED_RULES_AR.md.
