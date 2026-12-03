@@ -3,7 +3,7 @@
 <h1>مراجعة الوقت الإضافي اليوم</h1><h2>{{ item.employee_name_snapshot }} · {{ item.employee_code_snapshot }}</h2>
 <p><a href="/payroll/runs/{{ run.id }}">العودة للمسير</a> · {{ run.period_start }} <span>إلى</span> {{ run.period_end }}</p>
 {% if error %}<section class="notice error">لم يتم التأكيد. تغير المصدر أو انتهت المراجعة أو أن البيانات غير مكتملة. راجع السجل الحالي وأعد المراجعة.</section>{% endif %}
-<section class="notice"><p><span>الساعات تدخل يدويًا وتقارن بحضور نفس اليوم. 8 و9 و12 أساس ساعات اليوم لحساب السعر فقط وليست جدول ورديات. الأساسي المحفوظ</span> {{ item.salary_basis }} <span>ومكافأة الأداء</span> {{ item.performance_bonus }} <span>فقط يدخلان الحساب.</span></p><p>تأكيد اليوم ليس صرفًا ولا اعتمادًا نهائيًا للمسير. التصحيح يحفظ القرار السابق ويضيف بديلًا مع السبب.</p></section>
+<section class="notice"><p><span>الساعات تدخل يدويًا وتقارن بحضور نفس اليوم. 8 و9 و12 أساس ساعات اليوم لحساب السعر فقط وليست جدول ورديات. الأساسي المحفوظ</span> {{ item.salary_basis }} <span>. سعر الساعة = الراتب الأساسي ÷ (30 × ساعات اليوم)، دون أي مكافأة.</span></p><p>تأكيد اليوم ليس صرفًا ولا اعتمادًا نهائيًا للمسير. التصحيح يحفظ القرار السابق ويضيف بديلًا مع السبب.</p></section>
 {% if run.status in ['draft','reopened'] %}
 <section class="notice"><form method="post" action="/payroll/items/{{ item.id }}/overtime-days/review">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="predecessor_id" value="">
