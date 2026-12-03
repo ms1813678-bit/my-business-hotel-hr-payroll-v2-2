@@ -27,11 +27,22 @@ def month_bounds(day: date) -> tuple[date, date]:
     return day.replace(day=1), day.replace(day=monthrange(day.year, day.month)[1])
 
 
-def load_lateness_permissions(db: Session, employee_id: int, start: date, end: date) -> dict:
+def load_lateness_permissions_bulk(db: Session, employee_ids, start: date, end: date) -> dict:
+    """The same month permissions for many employees, in one query (payroll close prefetch)."""
+    ids = list(employee_ids)
+    if not ids:
+        return {}
     rows = db.scalars(select(LatenessPermission).where(
-        LatenessPermission.employee_id == employee_id,
+        LatenessPermission.employee_id.in_(ids),
         LatenessPermission.work_date >= start, LatenessPermission.work_date <= end)).all()
-    return {(r.work_date, r.kind): r.code for r in rows}
+    by_employee: dict[int, dict] = {}
+    for row in rows:
+        by_employee.setdefault(row.employee_id, {})[(row.work_date, row.kind)] = row.code
+    return by_employee
+
+
+def load_lateness_permissions(db: Session, employee_id: int, start: date, end: date) -> dict:
+    return load_lateness_permissions_bulk(db, [employee_id], start, end).get(employee_id, {})
 
 
 def _locked(db: Session, day: date) -> bool:
@@ -103,14 +114,28 @@ def remove(db: Session, *, actor, permission_id: int):
 
 # ---- Waivers (Mo, 2 Dec 2026 18:39): cancel one day's deduction or the whole month's ----
 
+def load_lateness_waivers_bulk(db: Session, employee_ids, start: date, end: date) -> dict:
+    """The same waivers for many employees, in one query (payroll close prefetch)."""
+    ids = list(employee_ids)
+    if not ids:
+        return {}
+    rows = db.scalars(select(LatenessWaiver).where(
+        LatenessWaiver.employee_id.in_(ids), LatenessWaiver.month_start <= end,
+        LatenessWaiver.month_start >= start.replace(day=1))).all()
+    grouped: dict[int, list] = {}
+    for row in rows:
+        grouped.setdefault(row.employee_id, []).append(row)
+    result: dict[int, tuple[set, bool]] = {}
+    for employee_id, employee_rows in grouped.items():
+        days = {r.work_date for r in employee_rows if r.scope == "day" and start <= r.work_date <= end}
+        whole = any(r.scope == "month" for r in employee_rows)
+        result[employee_id] = (days, whole)
+    return result
+
+
 def load_lateness_waivers(db: Session, employee_id: int, start: date, end: date) -> tuple[set, bool]:
     """Waived days in [start, end], and whether a whole-month waiver overlaps the period."""
-    rows = db.scalars(select(LatenessWaiver).where(
-        LatenessWaiver.employee_id == employee_id, LatenessWaiver.month_start <= end,
-        LatenessWaiver.month_start >= start.replace(day=1))).all()
-    days = {r.work_date for r in rows if r.scope == "day" and start <= r.work_date <= end}
-    whole = any(r.scope == "month" for r in rows)
-    return days, whole
+    return load_lateness_waivers_bulk(db, [employee_id], start, end).get(employee_id, (set(), False))
 
 
 def _month_locked(db: Session, first: date) -> bool:

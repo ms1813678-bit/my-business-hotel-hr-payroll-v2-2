@@ -26,7 +26,12 @@ from app.models import (
     StaffAction,
 )
 from app.absence_weight_service import absence_days_for_period
-from app.lateness_permission_service import load_lateness_permissions, load_lateness_waivers
+from app.lateness_permission_service import (  # noqa: F401 - the single-employee loaders stay importable here
+    load_lateness_permissions,
+    load_lateness_permissions_bulk,
+    load_lateness_waivers,
+    load_lateness_waivers_bulk,
+)
 from app.payroll_math import absence_deduction, money, overtime_hourly_rate
 
 
@@ -148,18 +153,24 @@ def _employee_snapshot_on_date(
     db: Session,
     employee: Employee,
     effective_date: date,
+    changes: list[EmployeeChange] | None = None,
 ) -> tuple[dict, list[EmployeeChange]]:
     """Resolve profile values as of a date by reversing later effective changes.
 
     Employee rows hold the latest entered value. Payroll must not silently use a
     later-effective salary, hours, department, position, or name for an earlier
     month. Inconsistent/out-of-order audit history fails closed.
+
+    changes is the employee's change history in the order this function expects
+    (effective_date desc, id desc); a payroll close passes the rows it already
+    loaded for every employee instead of querying them one employee at a time.
     """
-    changes = db.scalars(
-        select(EmployeeChange)
-        .where(EmployeeChange.employee_id == employee.id)
-        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc())
-    ).all()
+    if changes is None:
+        changes = db.scalars(
+            select(EmployeeChange)
+            .where(EmployeeChange.employee_id == employee.id)
+            .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc())
+        ).all()
     by_field: dict[str, list[EmployeeChange]] = {}
     for change in changes:
         by_field.setdefault(change.field_name, []).append(change)
@@ -513,11 +524,56 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
     from app.attendance_excel_only import flagged_ids
     excel_only_ids = flagged_ids(db)
     included_employee_ids = set()
+    # One prefetch per source table instead of one query per employee: the close used to
+    # load the employee, their change history, their attendance days, their lateness
+    # permissions and waivers, and their department row by row. Same rows, same filters,
+    # same order, same results; only the number of round trips changes.
+    run_employee_ids = list(periods_by_employee)
+    employees_by_id = {
+        employee.id: employee
+        for employee in db.scalars(select(Employee).where(Employee.id.in_(run_employee_ids)))
+    }
+    changes_by_employee: dict[int, list[EmployeeChange]] = {}
+    attendance_by_employee: dict[int, list[AttendanceDailyRecord]] = {}
+    if run_employee_ids:
+        for change in db.scalars(
+            select(EmployeeChange)
+            .where(EmployeeChange.employee_id.in_(run_employee_ids))
+            .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc())
+        ):
+            changes_by_employee.setdefault(change.employee_id, []).append(change)
+        for record in db.scalars(
+            select(AttendanceDailyRecord).where(
+                AttendanceDailyRecord.employee_id.in_(run_employee_ids),
+                AttendanceDailyRecord.work_date >= start,
+                AttendanceDailyRecord.work_date <= end,
+                AttendanceDailyRecord.status == "approved",
+            )
+        ):
+            attendance_by_employee.setdefault(record.employee_id, []).append(record)
+    lateness_permissions_by_employee = load_lateness_permissions_bulk(db, run_employee_ids, start, end)
+    lateness_waivers_by_employee = load_lateness_waivers_bulk(db, run_employee_ids, start, end)
+    department_ids = {e.department_id for e in employees_by_id.values() if e.department_id is not None}
+    for employee_changes in changes_by_employee.values():
+        for change in employee_changes:
+            if change.field_name != "department_id":
+                continue
+            for raw in (change.old_value, change.new_value):
+                try:
+                    department_ids.add(int(raw))
+                except (TypeError, ValueError):
+                    continue
+    departments_by_id = {
+        department.id: department
+        for department in db.scalars(select(Department).where(Department.id.in_(department_ids)))
+    } if department_ids else {}
     for employee_id, periods in periods_by_employee.items():
-        employee = db.get(Employee, employee_id)
+        employee = employees_by_id.get(employee_id)
         if employee is None:
             continue
-        employee_snapshot, employee_changes = _employee_snapshot_on_date(db, employee, start)
+        employee_snapshot, employee_changes = _employee_snapshot_on_date(
+            db, employee, start, changes_by_employee.get(employee_id, [])
+        )
         mid_period_changes = [
             change for change in employee_changes
             if change.field_name in {"basic_salary", "daily_hours"}
@@ -543,22 +599,15 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
             )
         else:
             base_salary = money(salary_basis * Decimal(payable_days) / Decimal(days_in_month))
-        attendance_records = db.scalars(
-            select(AttendanceDailyRecord).where(
-                AttendanceDailyRecord.employee_id == employee_id,
-                AttendanceDailyRecord.work_date >= start,
-                AttendanceDailyRecord.work_date <= end,
-                AttendanceDailyRecord.status == "approved",
-            )
-        ).all()
+        attendance_records = attendance_by_employee.get(employee_id, [])
         if employee_id in excel_only_ids:
             # Excel-only attendance (Mo, 2 Dec 18:17): the fingerprint gives no lateness or early-leave deduction.
             late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
         else:
             late_minutes, early_minutes, late_deduction = _attendance_lateness(
                 attendance_records, salary_basis, daily_hours,
-                load_lateness_permissions(db, employee_id, start, end),
-                load_lateness_waivers(db, employee_id, start, end),
+                lateness_permissions_by_employee.get(employee_id, {}),
+                lateness_waivers_by_employee.get(employee_id, (set(), False)),
             )
         payroll_item = PayrollItem(
             payroll_run_id=run.id,
@@ -567,14 +616,15 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
             employee_name_snapshot=employee_snapshot["full_name"],
             employee_name_latin_snapshot=(employee.full_name_latin if employee.full_name == employee_snapshot["full_name"] else None),
             department_name_snapshot=(
-                db.get(Department, employee_snapshot["department_id"]).name
-                if employee_snapshot["department_id"] is not None
-                and db.get(Department, employee_snapshot["department_id"]) is not None
-                else ""
+                getattr(departments_by_id.get(employee_snapshot["department_id"]), "name", None) or ""
             ),
             position_snapshot=employee_snapshot["position"],
-            department_name_en_snapshot=_dept_attr(db, employee_snapshot["department_id"], "name_en"),
-            department_name_zh_snapshot=_dept_attr(db, employee_snapshot["department_id"], "name_zh"),
+            department_name_en_snapshot=getattr(
+                departments_by_id.get(employee_snapshot["department_id"]), "name_en", None
+            ),
+            department_name_zh_snapshot=getattr(
+                departments_by_id.get(employee_snapshot["department_id"]), "name_zh", None
+            ),
             position_en_snapshot=employee.position_en if employee.position == employee_snapshot["position"] else None,
             position_zh_snapshot=employee.position_zh if employee.position == employee_snapshot["position"] else None,
             salary_basis=salary_basis,
