@@ -102,6 +102,26 @@ def adjustment_evidence_digest(db: Session, proposal: ExactAdjustment) -> str:
                       leave_type.code, leave_type.active, leave_type.tracks_balance, payload])
 
 
+def verified_exact_adjustment_ledger_ids(db, employee_id, leave_type_id):
+    """Ledger ids of reviewed manual exact adjustments for one employee and type.
+
+    The audit row and the ledger row are written in the same transaction, so a ledger row whose source digest
+    carries that audit row is verified. A row without one is not, and no caller may treat it as known.
+    """
+    from app.models import AuditLog
+    digests = {row.new_value for row in db.scalars(select(AuditLog).where(
+        AuditLog.action == 'leave_exact_manual_adjustment',
+        AuditLog.entity_type == 'employee_leave_balance',
+        AuditLog.entity_id == f'{employee_id}:{leave_type_id}')).all()}
+    if not digests:
+        return set()
+    return {row.id for row in db.scalars(select(LeaveBalanceTransaction).where(
+        LeaveBalanceTransaction.employee_id == employee_id,
+        LeaveBalanceTransaction.leave_type_id == leave_type_id,
+        LeaveBalanceTransaction.transaction_type == 'adjustment',
+        LeaveBalanceTransaction.source_digest.in_(digests))).all()}
+
+
 def apply_reviewed_exact_adjustment(engine, *, proposal: ExactAdjustment,
                                     actor_id: int, session_id: str,
                                     session_version: int, reviewed_digest: str) -> int:

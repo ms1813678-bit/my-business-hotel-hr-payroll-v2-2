@@ -1,3 +1,9 @@
+## Carry expiry: a verified cash-out or exact adjustment no longer blocks it (H6)
+
+- `app/leave_carry_expiry.py` `_derive` refused to expire a grant whenever any ledger row for the employee and leave type was not provably sourced, and a cash-out debit or a reviewed manual exact adjustment had no source it recognised. One such row blocked expiry of every grant for that employee and type forever.
+- Both are now added to the proven set, each only after its own verification: a `LeaveCashOut` row through `_verify_cash_receipt`, and an adjustment row through the new `app/leave_exact_adjustment.verified_exact_adjustment_ledger_ids`, which accepts an `adjustment` row only when its source digest matches the audit row written with it. A row without that audit row is still unverified and still blocks expiry.
+- Tests: `tests/test_leave_carry_expiry.py` (a reviewed exact adjustment no longer blocks expiry, written and annual).
+
 ## Termination cap: opening basis and posted expiry (H9/H10)
 
 - `app/leave_termination_decision.py` `cashout_status` counted every annual cash-out receipt in the service period, including one dated before the opening basis, which is already inside the opening balance, so the cap was understated. It is now bounded by the opening basis date.

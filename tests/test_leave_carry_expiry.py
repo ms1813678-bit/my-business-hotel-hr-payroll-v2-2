@@ -1,4 +1,5 @@
 from datetime import date,timedelta
+from decimal import Decimal
 from fractions import Fraction
 import pytest
 from sqlalchemy import select,func
@@ -155,3 +156,25 @@ def test_expiry_atomicity_fresh_sources_immutable_receipt_and_authority(prior_ye
             db.execute(text("UPDATE audit_logs SET reason='changed' WHERE action='leave_carry_expired'"))
             db.execute(text('ALTER TABLE audit_logs ENABLE TRIGGER USER'));db.expire_all()
     with pytest.raises(ValueError):apply_carry_expiry(db,**confirm)
+
+
+@pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
+@pytest.mark.parametrize('category',['W','A'])
+def test_a_reviewed_exact_adjustment_does_not_block_expiry(prior_year,category):
+    """H6: a reviewed exact adjustment cannot have consumed the grant, so it is excluded, not fatal."""
+    from app.models import AuditLog, Employee
+    from app.leave_exact_adjustment import verified_exact_adjustment_ledger_ids
+    db,call,usage,result=prepared_expiry(prior_year,category)
+    employee=db.get(Employee,usage['employee_id']); kind=usage['leave_type_id']
+    digest='f'*64
+    row=LeaveBalanceTransaction(employee_id=employee.id,leave_type_id=kind,transaction_type='adjustment',
+        days_delta=None,exact_numerator=1,exact_denominator=4,reason='Synthetic reviewed exact adjustment',created_by='synthetic',
+        source_operation_key='g'*64,source_digest=digest,earning_year=2026,released_on=date(2026,1,1))
+    db.add(row);db.flush()
+    db.add(AuditLog(actor='synthetic',action='leave_exact_manual_adjustment',entity_type='employee_leave_balance',
+        entity_id=f'{employee.id}:{kind}',old_value='e'*64,new_value=digest,reason='Synthetic reviewed exact adjustment'))
+    db.flush()
+    assert row.id in verified_exact_adjustment_ledger_ids(db,employee.id,kind)
+    again=review_carry_expiry(db,**call)          # before the fix this raised "Unallocated later ledger"
+    assert Fraction(again['plan']['excluded'])==Fraction(result['plan']['excluded'])
+

@@ -134,6 +134,15 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     for expiry in db.scalars(select(LeaveCarryExpiry).where(LeaveCarryExpiry.employee_id==employee_id,
             LeaveCarryExpiry.leave_type_id==leave_type_id)).all():
         verify_expiry_receipt(db,expiry);proven.add(expiry.ledger_id)
+    # A cash-out debit or a reviewed exact adjustment cannot have consumed this grant, so it is excluded from the
+    # unknown-row check instead of blocking expiry forever (H6). Both are verified before they count.
+    from app.models import LeaveCashOut
+    from app.leave_cash_out import _verify_cash_receipt
+    from app.leave_exact_adjustment import verified_exact_adjustment_ledger_ids
+    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id,
+            LeaveCashOut.leave_type_id==leave_type_id)).all():
+        _verify_cash_receipt(db,cash);proven.add(cash.ledger_id)
+    proven.update(verified_exact_adjustment_ledger_ids(db,employee_id,leave_type_id))
     ledger=db.scalars(select(LeaveBalanceTransaction).where(LeaveBalanceTransaction.employee_id==employee_id,
         LeaveBalanceTransaction.leave_type_id==leave_type_id).limit(10001)).all()
     if len(ledger)>10000 or any(entry.id not in proven for entry in ledger):
