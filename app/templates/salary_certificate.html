@@ -21,10 +21,14 @@
 <label>الراتب بالحروف الصينية<input name="salary_words_zh" value="{{ values.salary_words_zh }}" maxlength="150" required></label>
 </div>
 <p>راجع المبلغ بالحروف بعد أي تعديل في إجمالي الراتب.</p>
+<p id="certificate-difference" class="badge badge-warning" role="status" hidden><span>تنبيه: المبلغ المكتوب يختلف عن المبلغ المحسوب من الرواتب المقفلة. راجعه قبل الطباعة.</span></p>
 <label style="display:flex;align-items:center;gap:12px"><input style="width:auto" id="issue-confirmed" type="checkbox" name="confirmed" value="yes" required>راجعت بيانات الموظف والشهر المصدر وإجمالي الراتب، وأؤكد إصدار الشهادة.</label>
 <button disabled class="issue-button" type="submit" name="output" value="print">تأكيد الإصدار والمعاينة</button>
 <button disabled class="issue-button" type="submit" name="output" value="docx">تنزيل ملف Word</button>
 </form></section>
 {% endif %}
-<script>const confirmIssue=document.getElementById('issue-confirmed');if(confirmIssue){confirmIssue.addEventListener('change',function(){document.querySelectorAll('.issue-button').forEach(function(button){button.disabled=!confirmIssue.checked;});});}</script>
+<script>const confirmIssue=document.getElementById('issue-confirmed');if(confirmIssue){confirmIssue.addEventListener('change',function(){document.querySelectorAll('.issue-button').forEach(function(button){button.disabled=!confirmIssue.checked;});});}
+// Decision 2: warn, never block, when the typed total differs from the closed-payroll figure.
+const salaryInput=document.querySelector('input[name="salary"]');const differenceNote=document.getElementById('certificate-difference');const computedTotal={{ (source.total if source else '')|tojson }};
+if(salaryInput&&differenceNote){const checkDifference=function(){const typed=parseFloat(salaryInput.value);const computed=parseFloat(computedTotal);differenceNote.hidden=!(isFinite(typed)&&isFinite(computed)&&Math.round(typed*100)!==Math.round(computed*100));};salaryInput.addEventListener('input',checkDifference);salaryInput.addEventListener('change',checkDifference);checkDifference();}</script>
 {% endblock %}

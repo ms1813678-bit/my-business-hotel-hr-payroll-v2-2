@@ -223,3 +223,33 @@ def test_overlong_certificate_refused_instead_of_clipped():
     from app.salary_certificate_text import paragraphs
     values=dict(employee_name='Synthetic',national_id='00000000000000',start_date='2020-01-01',date='2026-11-30',salary='100.00',salary_words_ar='كلمة '*70,salary_words_zh='壹佰埃及镑整',latin_name='Synthetic',bank_ar='بنك تجريبي',bank_zh='示例银行')
     with pytest.raises(ValueError):paragraphs(values)
+
+
+def test_decision_2_typed_total_difference_warns_and_never_blocks(pgapp):
+    from app.salary_certificate_text import FIELDS
+    c = pgapp; tok, item_id, run_id = create(c)
+    for step in ('approve', 'close'):
+        r = c.post(f'/payroll/runs/{run_id}/{step}', data={'csrf_token': tok}, follow_redirects=False)
+        assert r.status_code == 303 and 'error' not in r.headers['location']
+    from app.models import Employee
+    with c.factory() as db:
+        employee_id = db.get(PayrollItem, item_id).employee_id
+        employee = db.get(Employee, employee_id)
+        employee.national_id = '00000000000000'
+        db.commit()
+    with c.factory() as db:
+        source, values = certificate_source(db, employee_id)
+    page = c.get(f'/forms/salary-certificate?employee_id={employee_id}').text
+    assert 'id="certificate-difference"' in page and 'hidden' in page
+    assert 'تنبيه: المبلغ المكتوب يختلف عن المبلغ المحسوب من الرواتب المقفلة. راجعه قبل الطباعة.' in page
+    assert f'const computedTotal="{source["total"]}"' in page
+    for lang, needle in (('en', 'Warning: the typed amount differs from the amount calculated from the closed payroll.'),
+                         ('zh', '提醒：所填金额与已结账工资的计算金额不一致')):
+        c.get(f'/language/{lang}', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
+        assert needle in c.get(f'/forms/salary-certificate?employee_id={employee_id}').text, lang
+    c.get('/language/ar', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
+    values.update(latin_name='Synthetic Employee', bank_ar='بنك تجريبي', bank_zh='示例银行', salary='6500.00')
+    data = {k: values[k] for k in FIELDS}
+    data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
+    r = c.post('/forms/salary-certificate/issue', data=data)
+    assert r.status_code == 200 and '6,500.00' in r.text
