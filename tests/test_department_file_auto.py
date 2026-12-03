@@ -387,3 +387,36 @@ def test_clean_p_day_via_auto_path_reconciles_in_register_evidence(db):
     assert res.outcomes[0].result == "auto"
     ev = register_evidence_summary(db, db.emp_id, D, D)
     assert (ev.present_days, ev.unknown_days) == (1, 0)
+
+
+def test_leaver_served_days_are_inside_service(db):
+    """Finding 20: an archived employee's served days used to be refused as outside service."""
+    from app.models import Employee
+    emp = db.get(Employee, db.emp_id)
+    emp.status = "archived"
+    period = db.scalar(select(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id == db.emp_id))
+    period.end_date = D + timedelta(days=1)
+    db.flush()
+    db.add(LeaveHoliday(holiday_date=D + timedelta(days=5), name="h", created_by="a"))
+    db.flush()
+    _balance(db, 5)
+    r = _results(_run(db, [(D, "A"), (D + timedelta(days=1), "A"), (D + timedelta(days=2), "A")]))
+    assert r[D][0] == "auto" and r[D + timedelta(days=1)][0] == "auto"
+    assert r[D + timedelta(days=2)] == ("review", "outside_service")   # after the service ended
+
+
+def test_listed_day_with_an_existing_attendance_row_reaches_hr_and_resolves(db):
+    """Finding 15: a day whose attendance row already existed was listed but never shown or resolvable."""
+    from app.department_mismatch_review import listed_for_review, listed_review_days
+    record = _record(db, D, first=None, last=None, batch=True)      # the fingerprint-absence row that already exists
+    prep = _prep(db, [(D, "A")])
+    result = auto_handle_returned_file(db, preparation=prep, actor="hr")
+    outcome = {o.work_date: o for o in result.outcomes}[D]
+    assert (outcome.result, outcome.reason) == ("review", "leave_with_fingerprint_absence")
+    listed = listed_review_days(db, comparison_sha=prep.return_sha256)
+    assert [item["id"] for item in listed] == [record.id]
+    assert listed[0]["kind"] == "leave_with_fingerprint_absence" and listed[0]["code"] == "A"
+    assert listed_for_review(db, record.id)
+    resolve_review_day(db, record_id=record.id, code="A", actor="hr", reason="HR decided")
+    assert db.get(AttendanceDailyRecord, record.id).status == "rejected"
+    assert db.scalar(select(LeaveRegisterEntry.code).where(LeaveRegisterEntry.work_date == D)) == "A"

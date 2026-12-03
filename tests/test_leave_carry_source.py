@@ -1,6 +1,7 @@
 """Actual source-year boundary tests, not authority from arbitrary ledger tags."""
 from datetime import date
 from decimal import Decimal
+import json
 from fractions import Fraction
 
 import pytest
@@ -10,6 +11,7 @@ from app.leave_carry_source import review_carry_source
 from app.models import LeaveBalanceTransaction, LeaveType
 from tests.test_department_workbook_store import context  # noqa: F401
 from tests.test_leave_historical_evidence import history_context  # noqa: F401
+from tests.test_leave_completed_year_source import prior_year  # noqa: F401
 from tests.test_leave_month_earning import monthly, post  # noqa: F401
 
 
@@ -87,3 +89,30 @@ def test_future_review_date_cannot_imply_closed_year(monthly):
     with pytest.raises(ValueError, match='current review'):
         review_carry_source(db, employee_id=employee.id, leave_type_id=kinds['W'],
             source_year=2026, reviewed_on=date(2026, 12, 31), **auth)
+
+
+def test_released_annual_rows_are_verified_carry_source(monthly):
+    """Released annual rows are proven by their own release audit; carry source
+    must not refuse them as a year tag without a monthly receipt."""
+    from app.leave_month_earning import apply_annual_release, review_annual_release
+    from app.models import LeaveMonthEarning, LeaveRegisterEntry
+    db, employee, kinds, args = monthly
+    usage = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == employee.id,
+                                                       LeaveRegisterEntry.work_date == date(2026, 2, 28)))
+    usage.code = ''
+    db.flush()
+    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
+    post(db, args(date(2026, 3, 1), date(2026, 3, 31)), 'b' * 64)
+    selection = args(date(2026, 3, 1), date(2026, 4, 1))
+    review = review_annual_release(db, **selection)
+    released = apply_annual_release(db, operation_id='d' * 64, reviewed_digest=review['reviewed_digest'],
+                                    human_confirmed=True, reason='Synthetic release', **selection)
+    identity = {k: selection[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')}
+    result = review_carry_source(db, employee_id=employee.id, leave_type_id=kinds['A'],
+                                 source_year=2026, reviewed_on=date(2026, 11, 25), **identity)
+    released_ids = {item['id'] for item in released['ledger']}
+    assert released_ids <= set(result['source']['selected_ids'])
+    earned = sum(Fraction(json.loads(row.source_json)['earned']['A']) for row in db.scalars(
+        select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id)).all())
+    assert result['amount'] == earned
+    assert result['source']['held_annual'] == []

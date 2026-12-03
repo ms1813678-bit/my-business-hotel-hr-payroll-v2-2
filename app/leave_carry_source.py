@@ -79,6 +79,8 @@ def review_carry_source(db, *, employee_id, leave_type_id, source_year, reviewed
                 held.append((receipt.id, canonical_amount(Fraction(source['earned']['A']))))
     from app.leave_month_correction import verified_correction_ledger_ids
     proven_ids.update(verified_correction_ledger_ids(db, employee_id))
+    from app.leave_month_earning import verified_annual_release_ledger_ids
+    proven_ids.update(verified_annual_release_ledger_ids(db, employee_id))
     # Annual settlement cash debits retain their completed earning-source year,
     # independent of the later review/payment date. A manual all-time cash debit
     # has no such allocation proof and cannot be inferred into a carry year.

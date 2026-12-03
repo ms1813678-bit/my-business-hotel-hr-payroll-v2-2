@@ -354,6 +354,36 @@ def review_annual_release(db,**selection):
 
 
 @bounded_workbook_operation
+def verified_annual_release_ledger_ids(db, employee_id):
+    """Ledger ids written by a reviewed annual release, proven against their own audit.
+
+    A release credits held annual as month_earning:<emp>:<month>:A:earned rows, recorded only in
+    its leave_annual_released audit. Cash-out, carry source and carry verification must accept
+    those rows as released source, so they read their ids from here instead of the receipts.
+    """
+    ids = set()
+    audits = db.scalars(select(AuditLog).where(
+        AuditLog.action == 'leave_annual_released',
+        AuditLog.entity_type == 'leave_annual_release')).all()
+    for audit in audits:
+        try:
+            result = json.loads(audit.new_value or '{}')
+        except ValueError as exc:
+            raise ValueError('Release audit is not readable.') from exc
+        if not isinstance(result, dict) or result.get('employee_id') != employee_id:
+            continue
+        for item in result.get('ledger') or []:
+            if not isinstance(item, dict) or not isinstance(item.get('id'), int) or not isinstance(item.get('key'), str):
+                raise ValueError('Release audit ledger entry changed.')
+            row = db.get(LeaveBalanceTransaction, item['id'], populate_existing=True)
+            if (row is None or row.employee_id != employee_id or row.source_operation_key != item['key']
+                    or canonical_amount(ledger_amount(row)) != item['amount']):
+                raise ValueError('Release ledger result changed.')
+            ids.add(row.id)
+    return ids
+
+
+@bounded_workbook_operation
 def apply_annual_release(db,*,operation_id,reviewed_digest,human_confirmed,reason,**selection):
     if db.new or db.dirty or db.deleted:raise ValueError('Clean transaction required.')
     if (not isinstance(operation_id,str) or re.fullmatch('[0-9a-f]{64}',operation_id) is None

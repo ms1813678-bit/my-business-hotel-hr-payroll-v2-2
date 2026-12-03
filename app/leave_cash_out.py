@@ -173,6 +173,8 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
         zero_ledger_ids=verified_zero_ledger_ids(db,employee_id)
         from app.leave_month_correction import verified_correction_ledger_ids
         correction_ledger_ids=verified_correction_ledger_ids(db,employee_id)
+        from app.leave_month_earning import verified_annual_release_ledger_ids
+        release_ledger_ids=verified_annual_release_ledger_ids(db,employee_id)
         cash_ledger_ids = set()
         for receipt in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id)).all():
             _verify_cash_receipt(db, receipt)
@@ -196,7 +198,7 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
                 if row.id not in bound or row.id in unverified:
                     raise ValueError('Manual opening ledger is not verified released source.')
             elif key is not None and key.startswith('month_earning:'):
-                if row.id not in month_ledger_ids:
+                if row.id not in month_ledger_ids and row.id not in release_ledger_ids:
                     raise ValueError('Monthly ledger is not verified released source.')
             elif key is not None and key.startswith('month_correction:'):
                 if row.id not in correction_ledger_ids:raise ValueError('Month correction ledger is not verified.')

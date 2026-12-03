@@ -126,6 +126,15 @@ def compare_one_assignment(
     first_punch = unique_relevant[0]
     last_punch = unique_relevant[-1] if len(unique_relevant) >= 2 else None
 
+    # Lateness is decided by the first punch alone, so a single punch still reports it.
+    late_minutes = _minutes_between(scheduled_start, first_punch)
+    if late_minutes > 0:
+        mismatches.append({
+            **base,
+            "mismatch_type": "late_arrival",
+            "difference_minutes": late_minutes,
+            "detail": f"تأخر عن بداية الوردية بمقدار {late_minutes} دقيقة.",
+        })
     if last_punch is None:
         mismatches.append({
             **base,
@@ -134,14 +143,6 @@ def compare_one_assignment(
             "detail": "يوجد دخول بدون بصمة انصراف واضحة.",
         })
     else:
-        late_minutes = _minutes_between(scheduled_start, first_punch)
-        if late_minutes > 0:
-            mismatches.append({
-                **base,
-                "mismatch_type": "late_arrival",
-                "difference_minutes": late_minutes,
-                "detail": f"تأخر عن بداية الوردية بمقدار {late_minutes} دقيقة.",
-            })
         early_minutes = _minutes_between(last_punch, scheduled_end)
         if early_minutes > 0:
             mismatches.append({
@@ -195,13 +196,20 @@ def detect_off_day_punches(
     work_date: date,
     fingerprint_punches: list[datetime],
     assigned_employee_ids: set[int],
+    other_shift_windows: list[tuple[datetime, datetime]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Flag fingerprint activity on a day when the guard has no approved assignment."""
+    """Flag fingerprint activity on a day when the guard has no approved assignment.
+
+    A punch that sits inside another approved shift of the same guard (a night shift's morning
+    exit, or an ordinary next-day shift) belongs to that shift, not to this off day.
+    """
     if employee_id in assigned_employee_ids:
         return []
+    windows = other_shift_windows or []
     day_punches = [
         punch for punch in fingerprint_punches
-        if punch.date() == work_date or punch.date() == work_date + timedelta(days=1)
+        if (punch.date() == work_date or punch.date() == work_date + timedelta(days=1))
+        and not any(low <= punch <= high for low, high in windows)
     ]
     if not day_punches:
         return []
@@ -229,6 +237,7 @@ def build_security_fingerprint_comparison_report(
     security_employees: list[dict[str, Any]],
     fingerprint_punches_by_employee: dict[int, list[datetime]],
     margin_minutes: int = 120,
+    other_shift_windows_by_employee: dict[int, list[tuple[datetime, datetime]]] | None = None,
 ) -> dict[str, Any]:
     """Build a full-day review report without mutating any records."""
     mismatches: list[dict[str, Any]] = []
@@ -261,6 +270,7 @@ def build_security_fingerprint_comparison_report(
                 work_date=work_date,
                 fingerprint_punches=fingerprint_punches_by_employee.get(employee["id"], []),
                 assigned_employee_ids=assigned_ids,
+                other_shift_windows=(other_shift_windows_by_employee or {}).get(employee["id"], []),
             )
         )
 
@@ -369,11 +379,27 @@ def load_security_fingerprint_comparison(work_date: date) -> dict[str, Any]:
                 ),
             }
 
+        next_rows = db.scalars(
+            select(SecurityShiftAssignment).where(
+                SecurityShiftAssignment.work_date == work_date + timedelta(days=1),
+                SecurityShiftAssignment.employee_id.in_([item.id for item in employees] or [-1]),
+            )
+        ).all()
+        other_windows: dict[int, list[tuple[datetime, datetime]]] = {}
+        for row in next_rows:
+            pattern = patterns.get(row.shift_pattern_id)
+            if pattern is None:
+                continue
+            start, end = shift_window(work_date + timedelta(days=1), pattern)
+            other_windows.setdefault(row.employee_id, []).append(
+                (start - timedelta(minutes=120), end + timedelta(minutes=120)))
+
         return build_security_fingerprint_comparison_report(
             work_date=work_date,
             assignments=assignments,
             security_employees=security_employees,
             fingerprint_punches_by_employee=by_employee,
+            other_shift_windows_by_employee=other_windows,
         )
 
 

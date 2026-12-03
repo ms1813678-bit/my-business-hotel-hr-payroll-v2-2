@@ -110,7 +110,9 @@ def _locked(db, day):
 
 
 def _in_service(db, employee, day):
-    if employee is None or employee.status != 'active':
+    # Decided by the service period alone: an archived (left) employee is inside service for the
+    # days they actually served, which the department-file requirement also counts.
+    if employee is None:
         return False
     return db.scalar(select(EmployeeServicePeriod.id).where(
         EmployeeServicePeriod.employee_id == employee.id, EmployeeServicePeriod.start_date <= day,
@@ -281,7 +283,9 @@ def resolve_review_day(db, *, record_id, code, actor, reason):
     except (ValueError, KeyError, TypeError):
         source = None
     if source != MISMATCH_NOTE_SOURCE:
-        raise ValueError('Only a listed department file day can be resolved here.')
+        from app.department_mismatch_review import listed_for_review
+        if not listed_for_review(db, record.id):
+            raise ValueError('Only a listed department file day can be resolved here.')
     if _locked(db, record.work_date):
         raise ValueError('The month is closed or approved.')
     issues = _write_register(db, record.employee_id, record.work_date, code, actor, note=reason.strip()[:400])

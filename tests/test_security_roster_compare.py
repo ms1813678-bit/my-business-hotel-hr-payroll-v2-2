@@ -150,3 +150,44 @@ def test_is_security_comparison_request_detects_english_and_chinese():
     assert is_security_comparison_request("比较安保考勤和班次")
     # security word alone without a compare/roster intent does not fire
     assert not is_security_comparison_request("How many security guards are active?")
+
+
+def test_single_punch_still_reports_lateness():
+    """Finding 23: with only a punch-in, lateness used to be skipped entirely."""
+    result = compare_one_assignment(
+        employee_id=4,
+        employee_code="MY-0004",
+        employee_name="حارس 4",
+        work_date=date(2026, 11, 2),
+        shift_start=time(8, 0),
+        shift_end=time(20, 0),
+        shift_pattern_id=1,
+        fingerprint_punches=[datetime(2026, 11, 2, 9, 15)],
+    )
+    types = [item["mismatch_type"] for item in result["mismatches"]]
+    assert "late_arrival" in types and "missing_departure_punch" in types
+    late = next(item for item in result["mismatches"] if item["mismatch_type"] == "late_arrival")
+    assert late["difference_minutes"] == 75
+
+
+def test_next_day_shift_punch_is_not_an_off_day_punch():
+    """Finding 23: a punch that belongs to the guard's next approved shift is not an off-day punch."""
+    punches = [datetime(2026, 11, 3, 7, 55)]
+    assert detect_off_day_punches(
+        employee_id=5,
+        employee_code="MY-0005",
+        employee_name="حارس 5",
+        work_date=date(2026, 11, 2),
+        fingerprint_punches=punches,
+        assigned_employee_ids={1, 2},
+        other_shift_windows=[(datetime(2026, 11, 3, 6, 0), datetime(2026, 11, 3, 22, 0))],
+    ) == []
+    # the same punch is still flagged when no other shift claims it
+    assert detect_off_day_punches(
+        employee_id=5,
+        employee_code="MY-0005",
+        employee_name="حارس 5",
+        work_date=date(2026, 11, 2),
+        fingerprint_punches=punches,
+        assigned_employee_ids={1, 2},
+    )

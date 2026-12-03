@@ -183,7 +183,14 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
                         raise ValueError('attendance_workbook_archive_limit')
             except BadZipFile:
                 pass  # openpyxl reports its own decode error for malformed workbooks
-        workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
+        from zipfile import BadZipFile
+        try:
+            workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
+        except BadZipFile as exc:
+            # A corrupt .xlsx used to escape as an uncaught zip error and became a 500. Reuses the
+            # existing approved 'unsupported file' message; a dedicated corrupt-file message is
+            # wording and belongs to the wording batch.
+            raise ValueError('unsupported_attendance_file_extension') from exc
         try:
             result = []
             cells = 0

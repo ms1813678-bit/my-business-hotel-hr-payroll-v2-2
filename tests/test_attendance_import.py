@@ -308,3 +308,11 @@ def test_five_column_table_with_a_styled_empty_cell_at_column_300_still_parses(s
 def test_csv_trailing_empty_columns_do_not_count_toward_the_column_cap():
     raw = ("AC-No.,Name,Date,Clock In,Clock Out" + "," * 300 + "\nSEC-01,Fayez,2026-11-01,08:00,16:00" + "," * 300 + "\n").encode()
     assert parse_attendance_workbook(raw, "x.csv", "program_report", ALIASES)["events"]
+
+
+def test_corrupt_xlsx_is_refused_with_a_controlled_error_not_a_zip_crash():
+    """Finding 9 addition: a corrupt .xlsx used to raise BadZipFile and become a 500."""
+    from app.attendance_import import parse_attendance_workbook
+    with pytest.raises(ValueError) as raised:
+        parse_attendance_workbook(b"PK\x03\x04broken", "broken.xlsx", "program_report", ALIASES)
+    assert "unsupported_attendance_file_extension" in str(raised.value)

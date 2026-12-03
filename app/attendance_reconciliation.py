@@ -204,6 +204,12 @@ def build_monthly_reconciliation_proposals(
         calendar_days.append(current)
         current += timedelta(days=1)
 
+    # Group the program-report events by employee once; the employee-day loop below used to
+    # rescan the whole list for every day.
+    program_events_by_employee: dict[int, list[dict]] = {}
+    for item in program_events:
+        program_events_by_employee.setdefault(item.get("employee_id"), []).append(item)
+
     proposals = []
     for employee in employees:
         employee_id = employee["id"]
@@ -484,7 +490,7 @@ def build_monthly_reconciliation_proposals(
             # Group program-report IN/OUT events by the scheduled shift window,
             # not by calendar date, so an overnight OUT remains on shift start day.
             program_day = [
-                item for item in program_events
+                item for item in program_events_by_employee.get(employee_id, [])
                 if item.get("employee_id") == employee_id
                 and isinstance(item.get("punch_at"), datetime)
                 and evidence_start <= item["punch_at"] <= evidence_end

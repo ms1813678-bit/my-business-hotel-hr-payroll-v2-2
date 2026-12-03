@@ -74,19 +74,10 @@ def department_workflow_router(templates):
                             previous=('/leave/departments?receipt='+str(row.id)+'&receipt_page='+str(page-1)) if page else None,
                             next=('/leave/departments?receipt='+str(row.id)+'&receipt_page='+str(page+1)) if (page+1)*200<len(evidence) else None)
                         selected_export=export.id
-                        from app.models import AttendanceDailyRecord
-                        listed=db.scalars(select(AttendanceDailyRecord).where(
-                            AttendanceDailyRecord.status=='needs_review',
-                            AttendanceDailyRecord.review_notes.like('%'+row.return_sha256+'%')).order_by(
-                            AttendanceDailyRecord.work_date,AttendanceDailyRecord.employee_id).limit(200)).all()
-                        receipt['listed']=[]
-                        for item in listed:
-                            try:
-                                note=json.loads(item.review_notes)
-                            except ValueError:
-                                continue
-                            receipt['listed'].append(dict(id=item.id,employee_id=item.employee_id,date=item.work_date,
-                                kind=note.get('kind'),code=note.get('code'),detail=note.get('detail',''),balance=note.get('balance')))
+                        from app.department_mismatch_review import listed_review_days
+                        # A day whose attendance row already existed (a punch, a fingerprint absence) is
+                        # listed through its listing audit, so it reaches HR like any other listed day.
+                        receipt['listed']=listed_review_days(db,comparison_sha=row.return_sha256)
                     except (ValueError,TypeError):
                         raise HTTPException(status_code=404,detail='Not found')
             epoch=request.state.restore_epoch
@@ -163,7 +154,7 @@ def department_workflow_router(templates):
         return templates.TemplateResponse(request=request,name='leave_departments.html',context=dict(
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
-            comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error')=='1'))
+            comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error') in ('1','resolve')))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     async def export(request: Request,admin: AdminAccount=Depends(require_staff_write)):

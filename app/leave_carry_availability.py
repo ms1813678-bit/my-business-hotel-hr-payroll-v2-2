@@ -286,6 +286,10 @@ def _verify_recorded_source(db, *, result, employee_id, leave_type_id):
             raise ValueError('Carry source monthly binding changed.')
         verified = _verify_receipt(db, receipt)
         proven.update(item['id'] for item in verified['ledger'])
+    from app.leave_month_correction import verified_correction_ledger_ids
+    proven.update(verified_correction_ledger_ids(db, employee_id))
+    from app.leave_month_earning import verified_annual_release_ledger_ids
+    proven.update(verified_annual_release_ledger_ids(db, employee_id))
     from app.models import LeaveCarryExpiry
     from app.leave_carry_expiry import verify_expiry_receipt
     for ledger_id in selected:

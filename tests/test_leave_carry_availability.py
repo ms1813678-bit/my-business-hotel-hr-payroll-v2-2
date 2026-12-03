@@ -331,3 +331,33 @@ def test_pure_evidence_binding_and_consistent_digest_attack():
     with pytest.raises(ValueError):
         verify_allocation_evidence(**{**base, 'row_result_json': canonical({**result, 'extra': 1}),
             'row_result_digest': digest({**result, 'extra': 1})})
+
+
+def test_reviewed_month_correction_does_not_block_recorded_carry_verification(prior_year):
+    """A reviewed month correction writes reversal/replacement rows proven by its
+    own receipt. A carry recorded after it must still re-verify, not refuse them."""
+    from app.leave_month_correction import apply_month_correction, review_month_correction
+    from app.models import LeaveMonthEarning
+    db, employee, kinds, args = prior_year
+    identity = {k: args[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')}
+    receipt = db.scalar(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id,
+                                                       LeaveMonthEarning.month_start == date(2025, 12, 1)))
+    earned = Fraction(json.loads(receipt.source_json)['earned']['W'])
+    corrected = earned - Fraction(1, 7)
+    reason = 'Synthetic: reviewed correction before the carry is recorded'
+    correction = dict(employee_id=employee.id, month_start=date(2025, 12, 1),
+                      corrected_earned={'W': corrected}, evaluated_on=date(2026, 1, 10), **identity)
+    review = review_month_correction(db, reason=reason, **correction)
+    out = apply_month_correction(db, operation_id='a' * 64, reviewed_digest=review['reviewed_digest'],
+                                 human_confirmed=True, reason=reason, **correction)
+    correction_ids = {item['id'] for item in out['ledger']}
+    selection = call(args)
+    carried = review_carry_allocation(db, **selection)
+    record_carry_allocation(db, operation_id=OPERATION, reviewed_digest=carried['reviewed_digest'],
+                            human_confirmed=True, **selection)
+    allocation = db.get(LeaveCarryAllocation, OPERATION)
+    recorded_source = json.loads(allocation.result_json)
+    assert correction_ids <= set(recorded_source['source']['source']['selected_ids'])
+    result = read(db, employee, kinds, identity)
+    assert result['eligible'] is True
+    assert result['source_amount'] == '36/7'

@@ -57,6 +57,14 @@ def create_mismatch_review_record(db, *, employee_id, work_date, comparison_id, 
         AttendanceDailyRecord.employee_id == employee_id,
         AttendanceDailyRecord.work_date == work_date).execution_options(populate_existing=True))
     if existing is not None:
+        # The row already carries its own evidence (a punch or a fingerprint absence, for example),
+        # so it is referenced, never rewritten. The listing is recorded as its own audit row: that
+        # is what the HR list and the resolve action read for such a day.
+        if existing.status not in ('approved', 'rejected'):
+            db.add(AuditLog(actor=actor, action='department_mismatch_review_listed',
+                entity_type='attendance_daily_record', entity_id=str(existing.id),
+                new_value=notes, reason=reason))
+            db.flush()
         return existing, False
     record = AttendanceDailyRecord(employee_id=employee_id, work_date=work_date,
         status='needs_review', review_notes=notes)
@@ -68,6 +76,61 @@ def create_mismatch_review_record(db, *, employee_id, work_date, comparison_id, 
     # Leave the session clean for callers that re-derive right after listing.
     db.flush()
     return record, True
+
+
+LISTED_AUDIT_ACTION = 'department_mismatch_review_listed'
+
+
+def listed_for_review(db, record_id):
+    """True when this record was listed for department-file review, including a pre-existing row."""
+    return db.scalar(select(AuditLog.id).where(
+        AuditLog.action == LISTED_AUDIT_ACTION,
+        AuditLog.entity_type == 'attendance_daily_record',
+        AuditLog.entity_id == str(record_id)).limit(1)) is not None
+
+
+def listed_review_days(db, *, comparison_sha, limit=200):
+    """Open days listed for this comparison, whether the row was created or already existed.
+
+    Returns dicts of record id, employee, date, kind, code, detail and balance. A row that already
+    existed keeps its own notes, so its kind and code come from the listing audit instead.
+    """
+    found = {}
+    rows = db.scalars(select(AttendanceDailyRecord).where(
+        AttendanceDailyRecord.status.not_in(('approved', 'rejected')),
+        AttendanceDailyRecord.review_notes.like('%' + comparison_sha + '%')).order_by(
+        AttendanceDailyRecord.work_date, AttendanceDailyRecord.employee_id).limit(limit)).all()
+    for record in rows:
+        found[record.id] = (record, None)
+    audits = db.scalars(select(AuditLog).where(
+        AuditLog.action == LISTED_AUDIT_ACTION,
+        AuditLog.new_value.like('%' + comparison_sha + '%')).order_by(AuditLog.id.desc()).limit(limit)).all()
+    for audit in audits:
+        try:
+            record_id = int(audit.entity_id)
+        except (TypeError, ValueError):
+            continue
+        if record_id in found:
+            continue
+        record = db.get(AttendanceDailyRecord, record_id, populate_existing=True)
+        if record is not None and record.status not in ('approved', 'rejected'):
+            found[record_id] = (record, audit.new_value)
+    days = []
+    for record, audit_notes in found.values():
+        notes = None
+        for raw in (record.review_notes, audit_notes):
+            try:
+                value = json.loads(raw or '')
+            except (TypeError, ValueError):
+                continue
+            if type(value) is dict and value.get('source') == MISMATCH_NOTE_SOURCE:
+                notes = value
+                break
+        days.append(dict(id=record.id, employee_id=record.employee_id, date=record.work_date,
+                         kind=(notes or {}).get('kind'), code=(notes or {}).get('code'),
+                         detail=(notes or {}).get('detail', ''), balance=(notes or {}).get('balance')))
+    days.sort(key=lambda item: (item['date'], item['employee_id']))
+    return days[:limit]
 
 
 def pending_mismatch_review_exists(db, *, period_start, period_end):
