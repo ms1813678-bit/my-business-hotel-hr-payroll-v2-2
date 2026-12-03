@@ -192,3 +192,44 @@ def test_released_annual_rows_are_verified_cash_out_source(monthly):
     _plan, result = cash(db, auth_of(args), e, kinds['A'], item, '3/7', operation='c' * 64)
     assert result['cash_egp'] == '42.86'
     assert leave_balance(db, e.id, kinds['A']) == 0
+
+
+def test_a_confirmed_then_cancelled_record_does_not_block_the_cash_out(monthly):
+    """LL-H8: a cancelled record keeps its leave_use row, so the reversal row is what verifies the pair."""
+    from app.leave_workflow import cancel_leave, confirm_leave
+    from app.models import LeaveRecord
+    db, e, kinds, args = monthly
+    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
+    post(db, args(date(2026, 3, 1), date(2026, 4, 1)), 'b' * 64)
+    _run, item = payroll(db, e)
+    assert leave_balance(db, e.id, kinds['A']) == Fraction(3, 7)
+    record = LeaveRecord(employee_id=e.id, leave_type_id=kinds['A'], start_date=date(2026, 2, 28),
+                         end_date=date(2026, 2, 28), calendar_days=1, charged_days=Decimal(1),
+                         reason='Synthetic confirmed then cancelled', status='draft', created_by='synthetic')
+    db.add(record); db.flush()
+    confirm_leave(db, record, actor='synthetic')
+    cancel_leave(db, record, actor='synthetic', reason='Synthetic cancel')
+    db.flush()
+    assert leave_balance(db, e.id, kinds['A']) == Fraction(3, 7)   # the pair cancels out exactly
+    _review, result = cash(db, auth_of(args), e, kinds['A'], item, '3/7')
+    assert result['cash_egp'] == '42.86'
+    assert leave_balance(db, e.id, kinds['A']) == 0
+
+
+def test_a_cancelled_record_without_its_reversal_row_is_still_refused(monthly):
+    """The fix accepts the pair, never a lone use row: an orphan stays an unverified source."""
+    from app.models import LeaveRecord
+    db, e, kinds, args = monthly
+    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
+    post(db, args(date(2026, 3, 1), date(2026, 4, 1)), 'b' * 64)
+    _run, item = payroll(db, e)
+    record = LeaveRecord(employee_id=e.id, leave_type_id=kinds['A'], start_date=date(2026, 2, 28),
+                         end_date=date(2026, 2, 28), calendar_days=1, charged_days=Decimal(1),
+                         reason='Synthetic orphan', status='cancelled', created_by='synthetic')
+    db.add(record); db.flush()
+    db.add(LeaveBalanceTransaction(employee_id=e.id, leave_type_id=kinds['A'], leave_record_id=record.id,
+                                   transaction_type='leave_use', days_delta=Decimal(-1),
+                                   reason='Synthetic orphan use', created_by='synthetic'))
+    db.flush()
+    with pytest.raises(ValueError, match='not verified source'):
+        cash(db, auth_of(args), e, kinds['A'], item, '3/7')

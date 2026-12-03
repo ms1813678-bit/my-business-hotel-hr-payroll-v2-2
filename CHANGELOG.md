@@ -1,3 +1,9 @@
+## Leave cash-out: a confirmed then cancelled record no longer blocks it (LL-H8)
+
+- A cancelled leave record keeps its `leave_use` row, so `app/leave_cash_out.py` refused every cash-out for that employee and leave type forever. A use row whose record is cancelled is now accepted when its reversal row sits in the same ledger with the same days; the pair cancels out exactly.
+- A cancelled record with no reversal row is still refused as an unverified source.
+- Tests: `tests/test_leave_cash_out.py` (confirm, cancel, then cash out 3/7 at 42.86; an orphan use row still refused).
+
 ## Attendance import: a 12-hour text time keeps its PM (LL-H11)
 
 - `app/attendance_import.py` matched only 24-hour `HH:MM`, so a text cell "02:30 PM" imported as 02:30 and the whole afternoon shift sat 12 hours off, which feeds late and early minutes and therefore money. A single AM/PM marker (also "a.m." and "p.m.") now applies to the one time token a cell holds. Real Excel time cells, datetime cells and day fractions are untouched, and a cell holding two times with one marker keeps its 24-hour reading because it is ambiguous.

@@ -188,6 +188,13 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
         audits = db.scalars(select(AuditLog).where(AuditLog.entity_type == 'employee_leave_balance',
             AuditLog.entity_id == f'{employee_id}:{leave_type_id}')).all()
         running = Fraction()
+        # A record confirmed and then cancelled keeps its leave_use row and gains a reversal row for the same
+        # days. That pair is a verified source: the use row alone, with no reversal beside it, is not (LL-H8).
+        reversal_pairs = {
+            (row.leave_record_id, abs(as_fraction(ledger_amount(row))))
+            for row in rows
+            if row.transaction_type == 'leave_reversal' and row.leave_record_id is not None
+        }
         for row in rows:
             amount = as_fraction(ledger_amount(row))
             key = row.source_operation_key
@@ -212,6 +219,13 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
             elif key is None and row.transaction_type in ('leave_use', 'leave_reversal') and row.leave_record_id is not None:
                 record = db.get(LeaveRecord, row.leave_record_id, populate_existing=True)
                 expected_status = 'confirmed' if row.transaction_type == 'leave_use' else 'cancelled'
+                if row.transaction_type == 'leave_use' and record is not None and record.status == 'cancelled':
+                    # Confirmed then cancelled: the use row is never deleted, so it is accepted only when the
+                    # reversal row that cancels it out sits in the same ledger with the same days. Without that
+                    # pair the source stays unverified and the cash-out is refused, never guessed.
+                    if (row.leave_record_id, abs(amount)) not in reversal_pairs:
+                        raise ValueError('Leave record ledger is not verified source.')
+                    expected_status = 'cancelled'
                 if (record is None or record.employee_id != employee_id or record.leave_type_id != leave_type_id
                         or record.status != expected_status
                         or as_fraction(record.charged_days) != abs(amount)
