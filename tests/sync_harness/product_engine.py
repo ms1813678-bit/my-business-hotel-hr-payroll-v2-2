@@ -804,14 +804,25 @@ def resolve_conflict(connection: Connection, *, conflict_id: int, decision: str,
                                             uid=row.uid, op="delete",
                                             field=sync_change_log.MARKER_FIELD,
                                             local_time=utcnow())
+                accepted_value = None
+                mirrored_op, mirrored_field = "delete", ""
             else:
+                accepted_value = (value_of(row.device_new_value, row.entity, row.uid, row.field)
+                                  if row.device_new_value is not None else None)
                 stamped_row = record_change(
                     db, device_id="main", entity=row.entity, uid=row.uid, op="set",
-                    field=row.field,
-                    new=value_of(row.device_new_value, row.entity, row.uid, row.field)
-                    if row.device_new_value is not None else None,
-                    local_time=utcnow())
+                    field=row.field, new=accepted_value, local_time=utcnow())
+                mirrored_op, mirrored_field = "set", row.field
             stamp_main_seq(db, [stamped_row])
+            # The accepted value is a real change on the main device, so the observation
+            # table records it as applied, exactly as an imported session is mirrored.
+            # Without this row the "no lost change" guard reads the value the conflict
+            # replaced as the last applied change and reports a silent overwrite.
+            reference_engine._log(
+                db.connection(), device_id="main", seq=int(stamped_row.main_seq),
+                op=mirrored_op, entity=row.entity, uid=row.uid, field=mirrored_field,
+                old=None, new=accepted_value, local_time=utcnow(),
+                counter=int(stamped_row.main_seq), status="applied")
         db.commit()  # create_savepoint session: RELEASE keeps the outer transaction atomic
     connection.execute(
         text("""UPDATE harness_sync_conflict SET status = :status, resolved_by = :actor,
