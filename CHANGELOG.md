@@ -1,3 +1,9 @@
+## Payroll: what a typed lateness figure does (recorded, behaviour unchanged)
+
+- The pin engages only when the typed figure differs from the computed one. Typing the same number leaves the item unpinned, so the lateness rules keep re-running for it on the next refresh or approval attempt. A reviewer who retypes the figure already on screen has not overruled the rules.
+- Once the typed figure differs, the item is pinned and nothing clears the pin: not a later waiver or permission, and not reopening the run. A new run for a later month is a new item and recomputes from the rules.
+- Both are deliberate; this entry only writes them down.
+
 ## Termination cap: expiry receipts are bounded by the service period (H10)
 
 - `expired_days` summed every annual carry-expiry receipt for the employee, while `cashout_status` is bounded by the service period, so a rehired employee had an earlier period's expiry subtracted from the new period's cap. It now takes the same bound, using the receipt's date from its ledger row (`released_on`), which `verify_expiry_receipt` already checks against the receipt's own evaluated date.
