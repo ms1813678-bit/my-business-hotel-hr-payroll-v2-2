@@ -1,3 +1,11 @@
+## Payroll: approve or cancel a deduction line (Mo, 4 Dec 2026, mockup 1) - the record and the money
+
+- The four deduction lines HR can already change - late/early, absence, other deductions and staff sanctions - now carry a recorded decision: approved or cancelled, with the reason, the user and the time, on the item and in the audit log (`payroll_deduction_approved` / `payroll_deduction_cancelled`).
+- A cancelled line keeps its amount on the item for the record and leaves the deduction total and the net (`cancelled_deduction_total`, applied in `recompute_payroll_item`). Approve records the decision and never moves money by itself; the pin still comes only from typing a different figure.
+- Insurance share and taxes are outside this control: the law computes them and cancelling one would produce a payroll that is simply wrong. The advance deduction is outside it too: waiving an installment belongs in the debt module, where the balance lives.
+- Reopening a run clears every decision, exactly as it clears a typed lateness figure, and the month recomputes from the rules.
+- Migration 0121 adds `payroll_items.deduction_decisions`. Tests: `tests/test_payroll_deduction_decisions.py` (cancel leaves the net and keeps the amount, approve moves nothing, a reason is required to cancel, the statutory and debt lines are refused, reopen clears the decision and the rules own the figure again).
+
 ## Reopen: the typed lateness figure is cleared only after every refusing step
 
 - `reopen_payroll_run` validates the items, then `drop_debts_for_reopened_run` can still refuse (a debt of the month with a payment recorded) and the advance-installment reversal can still fail. The pin clear now runs last, after both, so a refused reopen leaves every typed figure exactly as it was.

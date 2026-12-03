@@ -1203,6 +1203,9 @@ class PayrollItem(Base):
     lateness_manual: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
+    # HR's per-line decision on the deductions HR can change (Mo, 4 Dec 2026, mockup 1): a JSON map of
+    # kind -> {status, reason, by, at}. A cancelled line keeps its amount here and leaves the total and net.
+    deduction_decisions: Mapped[str | None] = mapped_column(Text)
     insurance_share: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     taxes: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     other_deductions: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)

@@ -1,4 +1,5 @@
 """Payroll lifecycle and calculations using the approved HR policy."""
+import json
 from calendar import monthrange
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -373,6 +374,43 @@ def _leaver_later_installments(db: Session, run: PayrollRun, employee_ids, lock:
     return list(db.execute(q).all())
 
 
+# The deduction lines HR may approve or cancel by hand (Mo, 4 Dec 2026, mockup 1). Insurance share and taxes
+# are not here: the law computes them, and cancelling one would produce a payroll that is simply wrong. The
+# advance deduction is not here either: waiving an installment belongs in the debt module, where the balance
+# lives, not in a payroll line that would silently leave the debt outstanding.
+DEDUCTION_LINES = {
+    "lateness": "lateness_deduction",
+    "absence": "absence_deduction",
+    "other": "other_deductions",
+    "sanction": "staff_sanction_amount",
+}
+
+
+def deduction_decisions(item: PayrollItem) -> dict:
+    """The item's recorded per-line decisions, as a plain dict. Never guesses: unreadable evidence raises."""
+    raw = getattr(item, "deduction_decisions", None)
+    if not raw:
+        return {}
+    try:
+        saved = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError("Recorded deduction decision evidence is unreadable.") from exc
+    if not isinstance(saved, dict) or any(key not in DEDUCTION_LINES or not isinstance(value, dict)
+                                          or value.get("status") not in {"approved", "cancelled"}
+                                          for key, value in saved.items()):
+        raise ValueError("Recorded deduction decision evidence is unreadable.")
+    return saved
+
+
+def cancelled_deduction_total(item: PayrollItem) -> Decimal:
+    """Money the cancelled lines remove from the total: their own amount, never a recomputation."""
+    total = Decimal("0.00")
+    for kind, decision in deduction_decisions(item).items():
+        if decision["status"] == "cancelled":
+            total += Decimal(getattr(item, DEDUCTION_LINES[kind]) or 0)
+    return total
+
+
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     overtime_rate = overtime_hourly_rate(
         Decimal(item.salary_basis), Decimal(item.daily_hours)
@@ -412,6 +450,7 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         + Decimal(item.staff_sanction_amount)
         + Decimal(item.carried_in_deduction or 0)
     )
+    deductions -= cancelled_deduction_total(item)   # a cancelled line keeps its amount and leaves the total
     net = money(gross - deductions)
     if net < 0:
         # Net pay never goes below zero; the excess is carried to the employee's next month as a separate
@@ -1207,6 +1246,43 @@ def _reverse_advance_installments_for_run(db: Session, run: PayrollRun, actor: s
             advance.payroll_run_id = None
 
 
+def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve: bool,
+                          reason: str | None, actor: str) -> None:
+    """HR approves or cancels one deduction line of a payroll item (Mo, 4 Dec 2026, mockup 1).
+
+    Approve records the decision and leaves the figure exactly as the engine computed it: it never moves money
+    by itself, and the pin still comes only from typing a different number. Cancel keeps the amount on the item
+    for the record and takes it out of the deduction total and the net, and needs a reason. Both write an audit
+    row with the user and the time. Reopening the run clears every decision, like a typed figure.
+    """
+    run = db.get(PayrollRun, item.payroll_run_id)
+    if run is None or run.status not in {"draft", "reopened"}:
+        raise ValueError("Payroll items can be edited only while the run is draft or reopened.")
+    paid_total = db.scalar(
+        select(func.coalesce(func.sum(PayrollPayment.amount), 0)).where(
+            PayrollPayment.payroll_item_id == item.id
+        )
+    )
+    if Decimal(str(paid_total or 0)) > 0:
+        raise ValueError("A payroll item with recorded payments cannot be edited; record an adjustment separately.")
+    if kind not in DEDUCTION_LINES:
+        raise ValueError("Field deduction_decisions cannot be edited.")
+    clean_reason = (reason or "").strip()
+    if not approve and not clean_reason:
+        raise ValueError("A reason is required to cancel a deduction.")
+    saved = deduction_decisions(item)
+    old = json.dumps(saved, sort_keys=True, separators=(",", ":")) if saved else None
+    saved[kind] = {"status": "approved" if approve else "cancelled",
+                   "reason": clean_reason or None, "by": actor, "at": utcnow().isoformat()}
+    item.deduction_decisions = json.dumps(saved, sort_keys=True, separators=(",", ":"))
+    _audit(db, actor=actor,
+           action="payroll_deduction_approved" if approve else "payroll_deduction_cancelled",
+           entity_type="payroll_item", entity_id=str(item.id), old_value=old,
+           new_value=item.deduction_decisions, reason=clean_reason or None)
+    recompute_payroll_item(item, run)
+    db.flush()
+
+
 def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) -> None:
     if run.status != "closed":
         raise ValueError("Only a closed payroll run can be reopened.")
@@ -1228,6 +1304,7 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
     # (Main, 4 Dec 2026).
     for it in items:
         it.lateness_manual = False
+        it.deduction_decisions = None
     run.status = "reopened"
     run.overtime_daily_required=True
     run.reopened_by = actor
