@@ -1,3 +1,8 @@
+## Attendance import: a 12-hour text time keeps its PM (LL-H11)
+
+- `app/attendance_import.py` matched only 24-hour `HH:MM`, so a text cell "02:30 PM" imported as 02:30 and the whole afternoon shift sat 12 hours off, which feeds late and early minutes and therefore money. A single AM/PM marker (also "a.m." and "p.m.") now applies to the one time token a cell holds. Real Excel time cells, datetime cells and day fractions are untouched, and a cell holding two times with one marker keeps its 24-hour reading because it is ambiguous.
+- Tests: `tests/test_attendance_import.py` (`_time_tokens` cases plus a program-report workbook whose afternoon cells import at 14:30 and 23:00).
+
 ## Lateness cancel scales with a partly worked month (Mo, 4 Dec 2026)
 
 - The 9-event cancel no longer applies unchanged to a month the employee worked only partly. The threshold is `ceil(9 x employed_days / days_in_month)`, never below 1: `app/lateness_rules.py` `proportional_cancel_threshold`, used by the payroll close and by the refresh re-run, so a full month still keeps 9 and a 16-day month in October cancels at 5.

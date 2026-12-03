@@ -348,3 +348,32 @@ def test_lazily_parsed_corrupt_parts_are_refused_with_the_supported_file_message
     with pytest.raises(ValueError) as raised:
         parse_attendance_workbook(corrupt, "corrupt.xlsx", "program_report", ALIASES)
     assert "unsupported_attendance_file_extension" in str(raised.value)
+
+
+def test_a_text_time_cell_honours_am_and_pm():
+    """LL-H11: "02:30 PM" is 14:30, not 02:30. A 12-hour text cell must not shift the whole shift."""
+    from app.attendance_import import _time_tokens
+    assert _time_tokens("02:30 PM") == [time(14, 30)]
+    assert _time_tokens("02:30 p.m.") == [time(14, 30)]
+    assert _time_tokens("2:30PM") == [time(14, 30)]
+    assert _time_tokens("12:15 AM") == [time(0, 15)]
+    assert _time_tokens("12:45 PM") == [time(12, 45)]
+    assert _time_tokens("09:05 a.m.") == [time(9, 5)]
+    assert _time_tokens("14:30") == [time(14, 30)]                       # 24-hour text is unchanged
+    assert _time_tokens(time(14, 30)) == [time(14, 30)]                  # a real Excel time cell
+    assert _time_tokens(datetime(2026, 11, 1, 14, 30)) == [time(14, 30)]
+    assert _time_tokens(870 / 1440) == [time(14, 30)]                    # an Excel day fraction
+    # Two times with one marker is ambiguous, so the 24-hour reading it already has is kept.
+    assert _time_tokens("08:00 - 17:00 PM") == [time(8, 0), time(17, 0)]
+
+
+def test_an_afternoon_text_cell_imports_as_the_afternoon():
+    raw = workbook_bytes([("Sheet1", [
+        ["AC-No.", "Name", "Date", "Clock In", "Clock Out"],
+        ["SEC-01", "Fayez", date(2026, 11, 1), "02:30 PM", "11:00 PM"],
+    ])])
+    parsed = parse_attendance_workbook(raw, "program.xlsx", "program_report", ALIASES)
+    assert [item["punch_at"] for item in parsed["events"]] == [
+        datetime(2026, 11, 1, 14, 30), datetime(2026, 11, 1, 23, 0)
+    ]
+    assert parsed["issues"] == []

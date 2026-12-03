@@ -22,6 +22,9 @@ OUT_HEADERS = {"clock out", "check out", "out time", "وقت الانصراف", 
 EVENT_HEADERS = {"check time", "punch time", "attendance time", "att. time", "time", "وقت البصمة", "وقت", "توقيت البصمة"}
 EVENT_TYPE_HEADERS = {"state", "status", "event type", "type", "الحالة", "نوع الحركة"}
 TIME_TOKEN = re.compile(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?!\d)")
+# A text cell such as "02:30 PM" carries a meridian the 24-hour token match drops (LL-H11). Excel writes
+# "PM", "p.m." and "p.m" depending on the file, so all three are read.
+MERIDIAN_TOKEN = re.compile(r"(?<![a-z])(a\.?m\.?|p\.?m\.?)(?![a-z])", re.IGNORECASE)
 
 
 def normalize(value) -> str:
@@ -80,6 +83,23 @@ def _evidence_date_value(value, datemode=0):
     return _date_value(value,datemode)
 
 
+def _with_meridian(parsed: list[time], raw: str) -> list[time]:
+    """Apply an AM/PM marker to the one time token a text cell holds.
+
+    "02:30 PM" is 14:30 and "12:15 AM" is 00:15. A marker is applied only when the cell holds exactly one time
+    and exactly one marker: "08:00 - 17:00 PM" is ambiguous, so it is left to the 24-hour reading it already has,
+    and an hour above 12 is already 24-hour. Real time and datetime cells never reach here.
+    """
+    markers = MERIDIAN_TOKEN.findall(raw)
+    if len(markers) != 1 or len(parsed) != 1 or parsed[0].hour > 12:
+        return parsed
+    marker = markers[0].replace(".", "").casefold()
+    hour = parsed[0].hour % 12
+    if marker == "pm":
+        hour += 12
+    return [parsed[0].replace(hour=hour)]
+
+
 def _time_tokens(value):
     if isinstance(value, datetime):
         return [value.time().replace(microsecond=0)]
@@ -97,7 +117,7 @@ def _time_tokens(value):
         for match in matches
     ]
     if parsed:
-        return parsed
+        return _with_meridian(parsed, raw)
     try:
         return [time.fromisoformat(raw)]
     except ValueError:
