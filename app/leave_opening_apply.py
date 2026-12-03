@@ -78,6 +78,19 @@ def _receipt_body(raw):
         raise ValueError('Malformed opening receipt evidence.') from exc
 
 
+def opening_receipt_exists(db, *, employee_id):
+    """True when this employee already has a posted opening receipt, whichever selection it names.
+
+    One receipt per employee is the rule (see _evidence), so any caller about to change the source must ask
+    this first: once a receipt exists the source can no longer be replaced.
+    """
+    for raw in db.scalars(select(AuditLog.new_value).where(
+            AuditLog.action == RECEIPT_ACTION, AuditLog.entity_type == 'leave_opening_selection')):
+        if _receipt_body(raw)['employee_id'] == employee_id:
+            return True
+    return False
+
+
 def _evidence(db, *, employee_id, type_map):
     """Current state this apply depends on. Raises on any conflicting evidence."""
     with db.no_autoflush:
@@ -94,10 +107,8 @@ def _evidence(db, *, employee_id, type_map):
             if row.code != CANONICAL_TYPES[code]:
                 raise ValueError('Canonical leave category changed; reviewed evidence is stale.')
             types[code] = [row.id, row.code]
-        for raw in db.scalars(select(AuditLog.new_value).where(
-                AuditLog.action == RECEIPT_ACTION, AuditLog.entity_type == 'leave_opening_selection')):
-            if _receipt_body(raw)['employee_id'] == employee_id:
-                raise ValueError('Existing opening receipt; use a reviewed adjustment.')
+        if opening_receipt_exists(db, employee_id=employee_id):
+            raise ValueError('Existing opening receipt; use a reviewed adjustment.')
         ids = list(type_map.values())
         ledger = db.scalar(select(LeaveBalanceTransaction.id).where(
             LeaveBalanceTransaction.employee_id == employee_id,

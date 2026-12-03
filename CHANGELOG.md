@@ -1,3 +1,9 @@
+## Opening source: a replacement cannot be confirmed once the opening is applied (H4)
+
+- `confirm_opening_source` had no applied check, so a second selection could be confirmed after the first had been applied. Then nothing worked: the first selection was no longer the head so its receipt could not verify, and the second had no receipt and could not be applied either, because apply refuses any employee that already has one. The posted opening sat in the ledger and every path that verifies the manual opening failed for that employee for good.
+- It now refuses once a receipt exists, reusing the existing wording `Existing opening receipt; use a reviewed adjustment.`, so the reviewed adjustment is the only way forward. The receipt check is one helper, `opening_receipt_exists` in `app/leave_opening_apply.py`, used by both the apply evidence check and the confirmation.
+- Tests: `tests/test_leave_opening_apply.py` (apply, then a replacement confirmation is refused and the posted opening still verifies; the two tests that used to characterize the deadlock now assert the refusal).
+
 ## Payroll: what a typed lateness figure does (recorded, behaviour unchanged)
 
 - The pin engages only when the typed figure differs from the computed one. Typing the same number leaves the item unpinned, so the lateness rules keep re-running for it on the next refresh or approval attempt. A reviewer who retypes the figure already on screen has not overruled the rules.
