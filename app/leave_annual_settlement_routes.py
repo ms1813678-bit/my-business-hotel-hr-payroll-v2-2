@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.department_workbook_store import _guard
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_policy_store import policy_read_guard
@@ -67,14 +67,14 @@ def annual_settlement_router(templates):
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
     root='/leave/annual-settlement/{selection_id}'
     @router.get(root)
-    def page(request:Request,selection_id:str,admin:AdminAccount=Depends(require_system_admin)):
+    def page(request:Request,selection_id:str,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 _,employee,tier,items=source(db,selection_id,None,identity(request,admin),writing=False)
                 return render(request,admin.username,selection_id=selection_id,employee=employee,tier=tier,items=items)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
-    async def review(request:Request,selection_id:str,admin:AdminAccount=Depends(require_system_admin)):
+    async def review(request:Request,selection_id:str,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/annual-settlement/{selection_id}/review':
             raise HTTPException(400,'Canonical operation path required.')
         try:
@@ -99,7 +99,7 @@ def annual_settlement_router(templates):
             return await run_in_threadpool(transaction)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
-    async def confirm(request:Request,selection_id:str,admin:AdminAccount=Depends(require_system_admin)):
+    async def confirm(request:Request,selection_id:str,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/annual-settlement/{selection_id}/confirm':
             raise HTTPException(400,'Canonical operation path required.')
         try:

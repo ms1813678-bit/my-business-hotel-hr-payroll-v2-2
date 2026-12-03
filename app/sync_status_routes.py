@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.csrf import get_csrf_token
 from app.db import get_db
-from app.dependencies import ROLE_LABELS, require_system_admin
+from app.dependencies import ROLE_LABELS, require_system_admin, require_staff_write
 from app.models import AdminAccount, SyncDeviceState, SyncRefusedPush
 from app.sync_auto import CAIRO
 
@@ -29,7 +29,7 @@ def sync_status_router(templates, *, role: str):
     router = APIRouter()
 
     @router.get("/sync/status")
-    def sync_status(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    def sync_status(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         response = templates.TemplateResponse(request=request, name="sync_status.html", context=dict(
             admin=admin.username, csrf_token=get_csrf_token(request), device_role=role,
             devices=_devices(db) if role == "main" else [],

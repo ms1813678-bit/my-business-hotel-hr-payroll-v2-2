@@ -14,7 +14,7 @@ from itsdangerous import URLSafeTimedSerializer,BadSignature
 from app.config import settings
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.models import (AdminAccount,DepartmentFingerprintPreparation,DepartmentWorkbookPreparation,
     DepartmentWorkbookExport,DepartmentPreparationContract,LeaveSyntheticRegisterConsumption,
     EmployeeServicePeriod,Employee,LeaveMonthClose,LeaveReconciliationReviewReceipt,LeaveRegisterConsumption)
@@ -114,7 +114,7 @@ def monthly_review_router(templates):
         raise HTTPException(status_code=503 if code=='55P03' else 400,detail='تعذرت مراجعة الشهر. راجع المصدر والفترة والجلسة.',
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
     @router.get('/leave/month-review')
-    def page(request:Request,month:str='',year:str='',month_number:str='',close_stage:str='readiness',admin:AdminAccount=Depends(require_system_admin)):
+    def page(request:Request,month:str='',year:str='',month_number:str='',close_stage:str='readiness',admin:AdminAccount=Depends(require_staff_write)):
         try:
             if year or month_number:
                 if month or re.fullmatch('[0-9]{4}',year) is None or re.fullmatch('0[1-9]|1[0-2]',month_number) is None:raise ValueError('Exact month/year required.')
@@ -132,7 +132,7 @@ def monthly_review_router(templates):
                 return render(request,admin,**values,_close_preview=preview,_close_stage=close_stage)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc)
     @router.post('/leave/month-review/register-review',dependencies=[Depends(csrf_protect)])
-    async def prepare(request:Request,admin:AdminAccount=Depends(require_system_admin)):
+    async def prepare(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_register_available():
             raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})
         if request.scope.get('path')!='/leave/month-review/register-review':
@@ -159,7 +159,7 @@ def monthly_review_router(templates):
             return await run_in_threadpool(transaction)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc)
     @router.post('/leave/month-review/register-confirm',dependencies=[Depends(csrf_protect)])
-    async def confirm(request:Request,admin:AdminAccount=Depends(require_system_admin)):
+    async def confirm(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_register_available():
             raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})
         if request.scope.get('path')!='/leave/month-review/register-confirm':

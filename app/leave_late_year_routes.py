@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
 from app.open_month import today_cairo
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import display_days
 from app.leave_late_year_preservation import describe_late_year_annual
@@ -34,7 +34,7 @@ def late_year_router(templates):
 
     @router.get('/leave/late-year-preservation')
     def page(request: Request, year: str | None = None,
-             admin: AdminAccount = Depends(require_system_admin)):
+             admin: AdminAccount = Depends(require_staff_write)):
         try:
             today = today_cairo()
             if year:

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.models import AdminAccount, AuditLog, Department, Employee, LeaveType
 from app.sync_pull_routes import serves_devices
 from app.sync_refused_pushes import mark_reviewed, open_refused_pushes
@@ -43,7 +43,7 @@ def sync_refused_router(templates):
     router = APIRouter()
 
     @router.get("/sync/refused")
-    def page(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    def page(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         items = []
         for head, rows in open_refused_pushes(db):
             lines = []
@@ -58,7 +58,7 @@ def sync_refused_router(templates):
         return response
 
     @router.post("/sync/refused/{push_id}/reviewed", dependencies=[Depends(csrf_protect)])
-    def reviewed(push_id: int, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    def reviewed(push_id: int, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         if not 1 <= push_id <= 2 ** 62:        # a number the database cannot hold is 'nothing to review', never a 500
             raise HTTPException(status_code=404, detail="nothing to review")
         try:

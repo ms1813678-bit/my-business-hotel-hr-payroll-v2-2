@@ -13,14 +13,14 @@
 </header>
 {{ page_intro('employees') }}
 
-{% if request.state.admin_role == 'system_admin' %}
+{% if request.state.admin_role in ('system_admin', 'finance') %}
 <input type="checkbox" id="add-employee-toggle" class="modal-toggle" aria-hidden="true">
 {% endif %}
 
 <section>
   <div class="section-heading">
     <div><span class="section-kicker">السجل</span><h2>بطاقات الموظفين</h2></div>
-    {% if request.state.admin_role == 'system_admin' %}
+    {% if request.state.admin_role in ('system_admin', 'finance') %}
     <label for="add-employee-toggle" class="btn-primary modal-open-btn">إضافة موظف جديد</label>
     {% endif %}
   </div>
@@ -122,7 +122,7 @@
         {% if can_payroll and tiles.payslip_run_id %}
         <a class="btn btn-outline btn-sm" href="/payroll/runs/{{ tiles.payslip_run_id }}/items/{{ tiles.payslip_item_id }}/payslip">قسيمة الراتب</a>
         {% endif %}
-        {% if request.state.admin_role == 'system_admin' %}
+        {% if request.state.admin_role in ('system_admin', 'finance') %}
         {% if e.national_id %}
         <a class="btn btn-outline btn-sm" href="/employees/{{ e.id }}/work-start-receipt.docx">إيصال استلام عمل (Word)</a>
         {% else %}
@@ -132,7 +132,7 @@
       </div>
       {% endif %}
 
-      {% if request.state.admin_role == 'system_admin' %}
+      {% if request.state.admin_role in ('system_admin', 'finance') %}
       <div class="employee-actions">
         <details class="action-panel">
           <summary>تعديل البيانات</summary>
@@ -240,7 +240,7 @@
   {% endif %}
 </section>
 
-{% if request.state.admin_role == 'system_admin' %}
+{% if request.state.admin_role in ('system_admin', 'finance') %}
 <section class="notice">
   <div class="section-heading" style="margin-top:0">
     <div><span class="section-kicker">مراجعة</span><h2>طلبات تصحيح البيانات الشخصية</h2></div>
@@ -281,7 +281,7 @@
 </section>
 {% endif %}
 
-{% if request.state.admin_role == 'system_admin' %}
+{% if request.state.admin_role in ('system_admin', 'finance') %}
 <section class="notice">
   <div class="section-heading" style="margin-top:0">
     <div><span class="section-kicker">الهيكل</span><h2>الأقسام والفروع</h2></div>
@@ -326,7 +326,7 @@
   {% endfor %}
 </section>
 {% endif %}
-{% if request.state.admin_role == 'system_admin' %}
+{% if request.state.admin_role in ('system_admin', 'finance') %}
 <div class="employee-modal" role="dialog" aria-modal="true" aria-label="إضافة موظف جديد">
   <label for="add-employee-toggle" class="employee-modal-overlay" aria-hidden="true"></label>
   <div class="employee-modal-dialog notice">

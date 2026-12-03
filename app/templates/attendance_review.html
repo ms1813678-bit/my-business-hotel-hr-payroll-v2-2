@@ -14,7 +14,7 @@
 
 
 
-    {% if request.state.admin_role != 'finance' %}
+    
     <section class="notice">
       <h2>إضافة حضور يدوي</h2>
       <p>هذا الإدخال يسجل كحضور يدوي بواسطة مسؤول HR ولا يغيّر البصمة الأصلية. سيظل اليوم بحاجة إلى المراجعة والاعتماد قبل استخدامه في الرواتب.</p>
@@ -38,7 +38,7 @@
         <button type="submit">إضافة الحضور للمراجعة</button>
       </form>
     </section>
-      {% endif %}
+      
     {% if not records %}
     <section class="notice">
       <h2>لا توجد سجلات معلقة</h2>
@@ -66,11 +66,11 @@
       {% if bulk_stale %}
       <p class="error">تغيّرت السجلات الجاهزة أو أوقاتها المقترحة بعد عرض هذه الصفحة، فلم يُعتمد أي سجل. راجع القائمة والأوقات من جديد ثم أعد المحاولة.</p>
       {% endif %}
-      {% if request.state.admin_role != 'finance' and bulk_month_required %}
+      {% if bulk_month_required %}
       <p class="muted small"><span>اختر الشهر قبل الاعتماد الجماعي: يوجد أكثر من شهر قيد المراجعة، والاعتماد الجماعي يخص شهرًا واحدًا.</span></p>
       <ul>{% for m in bulk_months %}<li>{% if m.id == selected_month_id %}<strong>{{ m.period_start|fmt_d }} — {{ m.period_end|fmt_d }}</strong>{% else %}<a href="/attendance/review?month_id={{ m.id }}">{{ m.period_start|fmt_d }} — {{ m.period_end|fmt_d }}</a>{% endif %}</li>{% endfor %}</ul>
       {% endif %}
-      {% if request.state.admin_role != 'finance' and matching_count %}
+      {% if matching_count %}
       <form method="post" action="/attendance/approve-all-matching" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="month_id" value="{{ bulk_month_id }}">
@@ -130,7 +130,7 @@
       <p>الدقائق المقترحة: {{ record.worked_minutes if record.worked_minutes is not none else "غير محسوبة" }}</p>
       {% if record.review_notes and 'dst_wall_clock_duration_uncertain' in record.review_notes %}<p class="error">أحد وقتَي الحضور يقع داخل ساعة تغيير التوقيت الصيفي، لذلك لا يمكن تحديد اللحظة الفعلية؛ المدة معروضة بفرق الساعة المحلية الظاهرة وليست الزمن الفعلي المؤكد. راجع الوقتين قبل الاعتماد.</p>{% endif %}
       {% if record.review_notes %}<p><span>ملاحظات:</span> {{ record.review_notes_display }}</p>{% endif %}
-      {% if request.state.admin_role != 'finance' %}
+      
       <form method="post" action="/attendance/{{ record.id }}/approve">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label for="in-{{ record.id }}">وقت الدخول المعتمد بعد المراجعة</label>
@@ -143,7 +143,7 @@
         <input id="reason-{{ record.id }}" name="reason" type="text" minlength="3" maxlength="500" required>
         <button type="submit">اعتماد هذا اليوم</button>
       </form>
-      {% endif %}
+      
             </div>
           </td>
         </tr>

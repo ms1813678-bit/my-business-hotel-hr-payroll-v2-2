@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_tier_recalc import RecalcRefused, compute_impact, create_batch, decide_employee, read_batch, reported
 from app.models import AdminAccount, Employee
 
@@ -91,7 +91,7 @@ def leave_tier_recalc_router(templates):
     root = '/leave/tier-recalc'
 
     @router.get(root)
-    async def preview(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    async def preview(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         auth = identity(request, admin)
 
         def work():
@@ -107,7 +107,7 @@ def leave_tier_recalc_router(templates):
         return render(request, admin, mode='preview', **values)
 
     @router.post(root + '/batches', dependencies=[Depends(csrf_protect)])
-    async def create(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    async def create(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != root + '/batches':
             raise HTTPException(400, 'Canonical operation path required.')
         form = await request.form()
@@ -131,7 +131,7 @@ def leave_tier_recalc_router(templates):
         return RedirectResponse(f'{root}/batches/{batch_id}', status_code=303)
 
     @router.get(root + '/batches/{batch_id}')
-    async def batch(request: Request, batch_id: str, admin: AdminAccount = Depends(require_system_admin)):
+    async def batch(request: Request, batch_id: str, admin: AdminAccount = Depends(require_staff_write)):
         if HEX64.fullmatch(batch_id) is None:
             raise HTTPException(404, 'Not found.')
         try:
@@ -143,7 +143,7 @@ def leave_tier_recalc_router(templates):
         return render(request, admin, mode='batch', **values)
 
     @router.post(root + '/batches/{batch_id}/decide', dependencies=[Depends(csrf_protect)])
-    async def decide(request: Request, batch_id: str, admin: AdminAccount = Depends(require_system_admin)):
+    async def decide(request: Request, batch_id: str, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'{root}/batches/{batch_id}/decide' or HEX64.fullmatch(batch_id) is None:
             raise HTTPException(400, 'Canonical operation path required.')
         form = await request.form()

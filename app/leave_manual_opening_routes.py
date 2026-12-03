@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_manual_opening_groups import persist_manual_opening_group, read_manual_opening_group
 from app.models import AdminAccount, Employee, LeaveManualOpeningGroup, LeavePolicyVersion
 from app.leave_policy_store import OWNER_DEFAULT_POLICY, persist_policy_version, read_policy_version
@@ -68,11 +68,11 @@ def manual_opening_router(templates):
             'confirmed':bool(source_review and source_review['is_current'])})
 
     @router.get('/leave/opening')
-    def opening_form(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    def opening_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         return render(request, admin, error=request.query_params.get('error') == '1')
 
     @router.get('/leave/opening/groups/{group_id}')
-    def saved_group(request: Request, group_id: str, admin: AdminAccount = Depends(require_system_admin)):
+    def saved_group(request: Request, group_id: str, admin: AdminAccount = Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 reviews = read_manual_opening_group(db, group_id=group_id, actor_id=admin.id,
@@ -111,7 +111,7 @@ def manual_opening_router(templates):
     def opening_review(request: Request, employee_id: int = Form(...),
                        effective_start: date = Form(...), annual: str = Form(...),
                        weekly: str = Form(...), holiday: str = Form(...), reason: str = Form(...),
-                       admin: AdminAccount = Depends(require_system_admin)):
+                       admin: AdminAccount = Depends(require_staff_write)):
         try:
             # Bound before Decimal construction, no floats/locale coercion.
             import re
@@ -137,7 +137,7 @@ def manual_opening_router(templates):
 
     @router.post('/leave/opening/policy-defaults', dependencies=[Depends(csrf_protect)])
     def initialize_policy(request: Request, group_id: str=Form(...),
-                          admin: AdminAccount=Depends(require_system_admin)):
+                          admin: AdminAccount=Depends(require_staff_write)):
         try:
             import re
             if any(re.fullmatch('[0-9a-f]{64}',value) is None for value in (group_id,)):
@@ -160,7 +160,7 @@ def manual_opening_router(templates):
                        response_format: str=Form('json'),
                        reviewed_apply_sha256: str=Form(''),
                        reason: str=Form(...),human_confirmed: str=Form(''),
-                       admin: AdminAccount=Depends(require_system_admin)):
+                       admin: AdminAccount=Depends(require_staff_write)):
         from starlette.concurrency import run_in_threadpool
         parsed_form = await request.form()
         def execute():

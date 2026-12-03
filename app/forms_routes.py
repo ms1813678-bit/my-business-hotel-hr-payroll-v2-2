@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app import clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance, forms_print
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.form_engine import TemplateFillError
 from app.models import AdminAccount, Employee
 
@@ -47,7 +47,7 @@ def forms_router(templates):
         return response
 
     @router.get("/forms")
-    def forms_index(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    def forms_index(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         return page(request, admin, "forms_index.html")
 
     def employee_id_of(form):
@@ -130,12 +130,12 @@ def forms_router(templates):
 
     @router.get("/forms/clearance")
     def clearance_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
-                       admin: AdminAccount = Depends(require_system_admin)):
+                       admin: AdminAccount = Depends(require_staff_write)):
         return clearance_view(request, admin, db, employee_id)
 
     @router.post("/forms/clearance/repayment-plan", dependencies=[Depends(csrf_protect)])
     async def clearance_repayment_plan(request: Request, db: Session = Depends(get_db),
-                                       admin: AdminAccount = Depends(require_system_admin)):
+                                       admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         employee_id = employee_id_of(form)
         try:
@@ -154,11 +154,11 @@ def forms_router(templates):
         return RedirectResponse(f"/forms/clearance?employee_id={employee_id}", status_code=303)
 
     @router.get("/forms/receipt")
-    def receipt_form(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    def receipt_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         return page(request, admin, "forms_receipt.html")
 
     @router.post("/forms/clearance/print", dependencies=[Depends(csrf_protect)])
-    async def clearance_print(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    async def clearance_print(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         blocked, form = connected_form(db, form, identity_of(request, admin))
         if blocked:
@@ -170,7 +170,7 @@ def forms_router(templates):
         return sheets_page(request, *forms_print.clearance_sheets(data), back="/forms/clearance")
 
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
-    async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         blocked, form = connected_form(db, form, identity_of(request, admin))
         if blocked:
@@ -186,7 +186,7 @@ def forms_router(templates):
                                  "Cache-Control": "no-store"})
 
     @router.post("/forms/receipt/print", dependencies=[Depends(csrf_protect)])
-    async def receipt_print(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    async def receipt_print(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         try:
             data = forms_print.parse_receipt(form)

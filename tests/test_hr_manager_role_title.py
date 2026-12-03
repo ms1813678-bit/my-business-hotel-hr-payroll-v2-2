@@ -19,11 +19,26 @@ ALLOWED_OLD = {
     "app/launcher.py", "app/launch_guard.py", "app/launcher_text.py",
     "app/leave_policy_effective.py",  # code comment quoting an old note
 }
+# Mo's approved restore sentence (wording batch line 14, his "1" at 16:26 on 3 Dec 2026)
+# uses the old title for the technical administrator stored in the backup; allow it verbatim.
+APPROVED_RESTORE_SENTENCE = "عند الاستعادة على جهاز جديد سجّل الدخول ببيانات مدير النظام المحفوظة في النسخة."
+ALLOWED_OLD_SNIPPETS = {
+    "app/i18n.py": [APPROVED_RESTORE_SENTENCE],
+    "app/templates/backup.html": [APPROVED_RESTORE_SENTENCE],
+    "tests/test_backup_routes.py": [APPROVED_RESTORE_SENTENCE],
+}
 SCAN_SUFFIXES = {".py", ".html", ".md"}
 SKIP_PARTS = {".git", "__pycache__", "alembic", "verification", ".venv", "node_modules"}
 # Ledger, notebook and changelog are owned elsewhere and keep history verbatim.
 SKIP_FILES = {"CHANGELOG.md", "docs/PROJECT_DECISIONS_NOTEBOOK_AR.md", "docs/CENTRAL_EXECUTION_LEDGER_AR.md",
               "tests/test_hr_manager_role_title.py"}
+
+
+def has_old(path, rel):
+    text = path.read_text(encoding="utf-8")
+    for snippet in ALLOWED_OLD_SNIPPETS.get(rel, []):
+        text = text.replace(snippet, "")
+    return OLD_AR in text
 
 
 def _visible_files():
@@ -45,13 +60,13 @@ def test_role_label_is_hr_manager_and_internal_code_unchanged():
 
 def test_old_arabic_title_survives_only_in_the_allowed_technical_files():
     offenders = [rel for rel, path in _visible_files()
-                 if rel not in ALLOWED_OLD and not rel.startswith("tests/") and OLD_AR in path.read_text(encoding="utf-8")]
+                 if rel not in ALLOWED_OLD and not rel.startswith("tests/") and has_old(path, rel)]
     assert offenders == []
 
 
 def test_tests_no_longer_use_the_old_title():
     offenders = [rel for rel, path in _visible_files()
-                 if rel.startswith("tests/") and OLD_AR in path.read_text(encoding="utf-8")]
+                 if rel.startswith("tests/") and has_old(path, rel)]
     assert offenders == []
 
 

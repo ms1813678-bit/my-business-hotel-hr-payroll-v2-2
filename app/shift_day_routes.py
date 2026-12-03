@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
 from app.models import AdminAccount,Employee,ShiftPattern
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.csrf import csrf_protect,get_csrf_token
 from app.shift_day_store import read_saved_shift_days
 from app.shift_evidence_source import preview_configured_shift_evidence
@@ -48,7 +48,7 @@ def shift_day_router(templates):
         if len(patterns)>100:raise ValueError('Configuration exceeds bounded window choices.')
         return patterns
     @router.get('/attendance/shift-evidence/{comparison_id}/{employee_id}')
-    def page(request:Request,comparison_id:str,employee_id:int,work_date:date|None=None,admin:AdminAccount=Depends(require_system_admin)):
+    def page(request:Request,comparison_id:str,employee_id:int,work_date:date|None=None,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 source=read_saved_shift_days(db,comparison_id=comparison_id,employee_id=employee_id,**identity(request,admin))
@@ -56,7 +56,7 @@ def shift_day_router(templates):
                 return render(request,admin,source,work_date,config(db,source))
         except (ValueError,TypeError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='Saved source unavailable.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/attendance/shift-evidence/{comparison_id}/{employee_id}',dependencies=[Depends(csrf_protect)])
-    async def preview(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def preview(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             form=await request.form()
             if set(form)!={'csrf_token','work_date','windows'} or any(len(form.getlist(k))!=1 for k in ('csrf_token','work_date')):raise ValueError('Exact preview fields required.')
@@ -79,7 +79,7 @@ def shift_day_router(templates):
             return await run_in_threadpool(transaction)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:raise HTTPException(status_code=400,detail='Preview unavailable. Recheck selected source, day and current configuration.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/attendance/shift-evidence/{comparison_id}/{employee_id}/review',dependencies=[Depends(csrf_protect)])
-    async def prepare(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def prepare(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_attendance_available():raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})
         canonical_operational_path(request,comparison_id,employee_id,'review')
         try:
@@ -109,7 +109,7 @@ def shift_day_router(templates):
             raise HTTPException(status_code=400,detail='Database operation unavailable; no registration completed.',headers={'Cache-Control':'no-store'}) from exc
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:raise HTTPException(status_code=400,detail='Review unavailable. Recheck current month, service, source and selections.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/attendance/shift-evidence/{comparison_id}/{employee_id}/confirm',dependencies=[Depends(csrf_protect)])
-    async def confirm(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def confirm(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_attendance_available():raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})
         canonical_operational_path(request,comparison_id,employee_id,'confirm')
         try:

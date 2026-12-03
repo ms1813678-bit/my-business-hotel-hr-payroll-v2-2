@@ -4,7 +4,7 @@
 {% block content %}
   <header class="topbar">
     <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>الجزاءات والمكافآت</h1>
-      <p class="muted">الجزاءات والمكافآت · مسؤول الموارد البشرية فقط</p></div>
+      <p class="muted">الجزاءات والمكافآت · {% if request.state.language == 'en' %}HR and Finance only{% elif request.state.language == 'zh' %}仅限人力资源和财务{% else %}HR والحسابات{% endif %}</p></div>
     <nav><a href="/">الرئيسية</a> · <a href="/employees">الموظفون</a> · <a href="/leave">الإجازات</a> · <a href="/advances">السلف</a></nav>
   </header>
 

@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_balance_explanation import explain_selected_balance
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import AdminAccount,Employee
@@ -59,12 +59,12 @@ def balance_explanation_router(templates):
         response.headers['Cache-Control']='no-store'
         return response
     @router.get('/leave/balance-explanation')
-    def page(request:Request,selection_id:str,month:str='',admin:AdminAccount=Depends(require_system_admin)):
+    def page(request:Request,selection_id:str,month:str='',admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:return render(db,request,admin,selection_id,month)
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض تفسير الرصيد. راجع المصدر الحالي والفترة والجلسة.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/leave/balance-explanation',dependencies=[Depends(csrf_protect)])
-    async def preview(request:Request,admin:AdminAccount=Depends(require_system_admin)):
+    async def preview(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         try:
             form=await request.form()
             fixed={'csrf_token','selection_id','month','release_evaluated_on'}

@@ -67,7 +67,7 @@
     </form>
     {% endif %}
     {% else %}
-    {% if request.state.admin_role == 'system_admin' %}
+    {% if request.state.admin_role in ('system_admin', 'finance') %}
     <form method="post" action="/payroll/runs/{{ run.id }}/send-to-finance" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">إرسال إلى المالية للطباعة</button>
     </form>
@@ -108,14 +108,14 @@
         </dl>
         <div class="payroll-card-actions">
           {% if run.status in ["draft", "reopened"] %}<button type="button" class="payroll-edit-toggle btn-primary">تعديل</button>{% elif run.status == "closed" and payments_by_item.get(item.id) %}<button type="button" class="payroll-edit-toggle btn-primary">الدفعات</button>{% endif %}
-          {% if request.state.admin_role=='system_admin' %}<a class="button-link" href="/payroll/items/{{ item.id }}/basis-preview">معاينة سياسة أساس الأجر</a>{% endif %}
+          {% if request.state.admin_role in ('system_admin', 'finance') %}<a class="button-link" href="/payroll/items/{{ item.id }}/basis-preview">معاينة سياسة أساس الأجر</a>{% endif %}
           <a class="button-link" href="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip" target="_blank">قسيمة PDF</a>
         </div>
       </div>
       {% if item.carried_out_amount %}<p class="payroll-card-extra muted"><span>مرحَّل إلى الشهر التالي</span> {{ "%.2f"|format(item.carried_out_amount) }}</p>{% endif %}
       <p class="payroll-card-extra muted"><span>الأساسي</span> {{ "%.2f"|format(item.salary_basis) }} · <span>بعد التناسب</span> {{ "%.2f"|format(item.base_salary) }} · <span>المدفوع</span> {{ "%.2f"|format(p[0]) }} · <span>المتبقي</span> {{ "%.2f"|format(p[1]) }}</p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: {{ "%.2f"|format(row.amount) }} {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
-    {% if request.state.admin_role == 'system_admin' %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
+    {% if request.state.admin_role in ('system_admin', 'finance') %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
     {% if run.status in ["draft", "reopened"] %}
     <div class="payroll-edit-row"{% if not conflict_map.get(item.id) %} hidden{% endif %}>
       <form method="post" action="/payroll/items/{{ item.id }}/update" class="payroll-item-edit">

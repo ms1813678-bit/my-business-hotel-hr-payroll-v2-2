@@ -4,7 +4,7 @@
 Mirrors leave_month_earning_routes: signed/session-bound proof, exact form
 field allowlists, real CSRF, system_admin only. The confirmation transaction
 runs the exclusive-first credential/restore gate (_guard) BEFORE the service
-takes any table lock. Finance/assistant get 403 from require_system_admin on
+takes any table lock. Finance/assistant get 403 from require_staff_write on
 every route here; finance read visibility stays on the existing leave read
 surface, unchanged.
 """
@@ -23,7 +23,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_store import _guard
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.audit_display import STATUS_LABELS_AR
 from app.i18n import translate_text
 from app.leave_cash_out import apply_cash_out, parse_cash_days, review_cash_out
@@ -78,7 +78,7 @@ def cash_out_router(templates):
     root = '/leave/cash-out/{employee_id}'
 
     @router.get(root)
-    def page(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+    def page(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 employee, types, items = choices(db, employee_id)
@@ -88,7 +88,7 @@ def cash_out_router(templates):
             fail(exc)
 
     @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
-    async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+    async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope.get('path') != f'/leave/cash-out/{employee_id}/review':
             raise HTTPException(400, 'Canonical operation path required.')
         try:
@@ -127,7 +127,7 @@ def cash_out_router(templates):
             fail(exc)
 
     @router.post(root + '/confirm', dependencies=[Depends(csrf_protect)])
-    async def confirm(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+    async def confirm(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope.get('path') != f'/leave/cash-out/{employee_id}/confirm':
             raise HTTPException(400, 'Canonical operation path required.')
         try:

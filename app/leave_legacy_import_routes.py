@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.legacy_department_evidence import parse_legacy_department, prepare_import_review
 from app.leave_identity_preview import EmployeeIdentity
 from app.models import AdminAccount, Employee
@@ -45,12 +45,12 @@ def legacy_import_router(templates):
         return response
 
     @router.get('/leave/legacy-import')
-    def page(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    def page(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         return render(request, admin.username)
 
     @router.post('/leave/legacy-import', dependencies=[Depends(csrf_protect)])
     def review(request: Request, file: UploadFile = File(None), year: str = Form(''),
-               admin: AdminAccount = Depends(require_system_admin)):
+               admin: AdminAccount = Depends(require_staff_write)):
         try:
             if file is None or not (file.filename or '').strip():
                 return render(request, admin.username, 400, error='الملف مطلوب.')

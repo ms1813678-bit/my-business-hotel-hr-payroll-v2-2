@@ -209,14 +209,14 @@ def test_assistant_attendance_write_and_reports_scope(three_clients):
     assert response.status_code == 403
 
 
-def test_finance_payroll_full_attendance_readonly(three_clients):
+def test_finance_full_write_like_hr(three_clients):
+    """Item 25: finance has the HR write set on every business screen."""
     _, finance, _ = three_clients
     assert finance.get("/payroll").status_code == 200
     assert finance.get("/advances").status_code == 200
     assert finance.get("/staff-actions").status_code == 200
     assert finance.get("/employees").status_code == 200
     assert finance.get("/").status_code == 200
-    # attendance visible but read-only
     assert finance.get("/attendance/review").status_code == 200
     page = finance.get("/attendance/review")
     token = csrf(page) if "csrf_token" in page.text else ""
@@ -226,17 +226,17 @@ def test_finance_payroll_full_attendance_readonly(three_clients):
               "clock_in": "2026-10-05T09:00", "clock_out": "2026-10-05T17:00", "reason": "سبب تجريبي"},
         follow_redirects=False,
     )
-    assert response.status_code == 403
-    # no system settings, no AI (leave viewing is allowed, read-only)
+    assert response.status_code != 403, "finance writes attendance like HR"
+    # system surfaces stay with the system administrator
     for url in ("/settings/backup", "/settings/audit", "/settings/accounts", "/ai"):
         assert finance.get(url, follow_redirects=False).status_code == 403, url
-    # employee edits refused
+    # employee edits pass the role gate
     response = finance.post(
         "/employees/1/edit",
         data={"csrf_token": token, "full_name": "x", "position": "x", "reason": "x"},
         follow_redirects=False,
     )
-    assert response.status_code == 403
+    assert response.status_code != 403, "finance edits employees like HR"
 
 
 def test_non_admin_cannot_manage_accounts(three_clients):
@@ -319,20 +319,21 @@ def test_finance_leave_readonly_and_comprehensive_still_excluded(three_clients):
     assert 'value="payroll"' in page.text
 
 
-def test_finance_leave_pages_readonly_writes_refused(three_clients):
+def test_finance_leave_pages_writable(three_clients):
+    """Item 25: finance writes leave like HR; the forms render and the role gate passes."""
     _, finance, _ = three_clients
     page = finance.get("/leave")
-    assert page.status_code == 200, "finance may view leave and balances"
-    assert 'action="/leave/records"' not in page.text, "no record form in the finance view"
-    assert 'action="/leave/balances"' not in page.text, "no balance form in the finance view"
-    assert 'action="/leave/types"' not in page.text, "no type form in the finance view"
-    assert "/confirm" not in page.text and "تأكيد الإجازة وخصم الرصيد" not in page.text
-    # server-side: every leave write stays refused for finance
-    assert finance.post("/leave/types", data={"code": "x", "name_ar": "x", "name_en": "x"}).status_code == 403
-    assert finance.post("/leave/balances", data={}).status_code == 403
-    assert finance.post("/leave/records", data={}).status_code == 403
-    assert finance.post("/leave/records/1/confirm").status_code == 403
-    assert finance.post("/leave/records/1/cancel", data={"reason": "x"}).status_code == 403
+    assert page.status_code == 200
+    assert 'action="/leave/records"' in page.text
+    assert 'action="/leave/balances"' in page.text
+    assert 'action="/leave/types"' in page.text
+    token = csrf(page)
+    for url, data in (("/leave/types", {"code": "x", "name_ar": "x", "name_en": "x"}),
+                      ("/leave/balances", {}),
+                      ("/leave/records", {}),
+                      ("/leave/records/1/confirm", {}),
+                      ("/leave/records/1/cancel", {"reason": "x"})):
+        assert finance.post(url, data={"csrf_token": token, **data}).status_code != 403, url
 
 
 def test_assistant_reports_exclude_national_id(three_clients):
@@ -535,17 +536,15 @@ def test_only_system_admin_reaches_any_backup_entrypoint(three_clients):
             follow_redirects=False).status_code == 403
 
 
-def test_finance_cannot_bulk_approve_attendance(three_clients):
+def test_finance_can_bulk_approve_attendance(three_clients):
+    """Item 25: finance writes attendance like HR, including the bulk-approve form."""
     _, finance, _ = three_clients
     page = finance.get("/attendance/review")
     assert page.status_code == 200
-    # read-only: no bulk form rendered for finance
-    assert "approve-all-matching" not in page.text
-    # valid CSRF token from a page finance can write on: refusal must come from the role guard
     token = csrf(finance.get("/advances"))
     response = finance.post(
         "/attendance/approve-all-matching",
         data={"csrf_token": token, "reason": "مصادر متطابقة"},
         follow_redirects=False,
     )
-    assert response.status_code == 403
+    assert response.status_code != 403

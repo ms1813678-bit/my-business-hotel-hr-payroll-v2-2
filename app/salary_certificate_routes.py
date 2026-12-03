@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.salary_certificate import certificate_source
@@ -24,7 +24,7 @@ def certificate_router(templates):
                     expected_epoch=getattr(request.state, 'restore_epoch', None))
 
     @router.get('/forms/salary-certificate')
-    def review(request: Request, employee_id: int | None = None, admin: AdminAccount = Depends(require_system_admin)):
+    def review(request: Request, employee_id: int | None = None, admin: AdminAccount = Depends(require_staff_write)):
         source, values, error = None, {}, None
         with SessionLocal() as db:
             employees = db.scalars(select(Employee).where(Employee.status == 'active').order_by(Employee.full_name)).all()
@@ -40,7 +40,7 @@ def certificate_router(templates):
             return response
 
     @router.post('/forms/salary-certificate/issue', dependencies=[Depends(csrf_protect)])
-    async def issue(request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    async def issue(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         allowed = set(FIELDS) | {'csrf_token', 'employee_id', 'digest', 'confirmed', 'output'}
         if set(form) - allowed or any(len(form.getlist(k)) != 1 for k in form) or form.get('confirmed') != 'yes':

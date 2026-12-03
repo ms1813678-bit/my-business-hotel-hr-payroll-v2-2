@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_policy_store import policy_read_guard
 from app.leave_month_earning import _locks
 from app.department_workbook_guard import bounded_workbook_operation
@@ -73,14 +73,14 @@ def carry_expiry_router(templates):
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
     root='/leave/carry-expiry/{employee_id}'
     @router.get(root)
-    def page(request:Request,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    def page(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 employee,grants=options(db,employee_id,identity(request,admin))
                 return render(request,admin.username,employee,grants)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
-    async def review(request:Request,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def review(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/carry-expiry/{employee_id}/review':raise HTTPException(400,'Canonical operation path required.')
         try:
             form=await request.form()
@@ -99,7 +99,7 @@ def carry_expiry_router(templates):
             return await run_in_threadpool(transaction)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
-    async def confirm(request:Request,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def confirm(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/carry-expiry/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
         try:
             form=await request.form()

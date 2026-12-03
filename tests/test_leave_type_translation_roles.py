@@ -1,5 +1,5 @@
 """Leave-type translation: the assistant manager sees the suggested English/Chinese names and approves or edits them,
-same as the HR manager (Mo's decision relayed 1 Dec 2026 19:49). Branches stay HR-only; finance is untouched."""
+same as the HR manager (Mo's decision relayed 1 Dec 2026 19:49). Branches stay HR-only; item 25 (3 Dec 2026) gives finance the HR write set."""
 import re
 
 from sqlalchemy import select
@@ -21,7 +21,8 @@ def test_create_form_carries_the_suggestion_preview_for_hr_and_assistant(three_c
         for lang in ("ar", "en", "zh"):
             assert re.search(r'<input[^>]*data-tr-kind="leave_type"[^>]*data-tr-lang="%s"' % lang, form), lang
         assert "تُملأ تلقائيًا عند الحفظ" not in form  # nothing is filled at save any more
-    assert 'action="/leave/types"' not in finance.get("/leave").text
+    # item 25: finance writes leave like HR, so the form renders for finance too
+    assert 'action="/leave/types"' in finance.get("/leave").text
 
 
 def test_saving_does_not_fill_the_other_languages_and_assistant_can_complete_them(three_clients):

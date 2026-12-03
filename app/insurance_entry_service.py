@@ -8,11 +8,11 @@ from decimal import Decimal
 
 from sqlalchemy import select, text
 
-from app.dependencies import ROLE_ASSISTANT, ROLE_SYSTEM_ADMIN
+from app.dependencies import ROLE_ASSISTANT, ROLE_FINANCE, ROLE_SYSTEM_ADMIN
 from app.leave_preview_segments import effective_device_role
 from app.models import AuditLog, Employee, EmployeeInsuranceEntry, LeaveMonthEarning
 
-WRITER_ROLES = (ROLE_SYSTEM_ADMIN, ROLE_ASSISTANT)
+WRITER_ROLES = (ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 
 
 class InsuranceEntryRefused(ValueError):

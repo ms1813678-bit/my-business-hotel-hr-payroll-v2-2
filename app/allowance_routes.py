@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.allowance_catalog import KINDS, total, label
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.models import AdminAccount, PayrollItem, PayrollRun
 from app.payroll_allowances import save_allowances
 
@@ -16,7 +16,7 @@ def allowance_router(templates):
     router = APIRouter()
 
     @router.get('/payroll/items/{item_id}/allowances')
-    def entry(item_id: int, request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    def entry(item_id: int, request: Request, admin: AdminAccount = Depends(require_staff_write)):
         with SessionLocal() as db:
             item = db.get(PayrollItem, item_id)
             if item is None:
@@ -31,7 +31,7 @@ def allowance_router(templates):
             return response
 
     @router.post('/payroll/items/{item_id}/allowances', dependencies=[Depends(csrf_protect)])
-    async def save(item_id: int, request: Request, admin: AdminAccount = Depends(require_system_admin)):
+    async def save(item_id: int, request: Request, admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         allowed = {'csrf_token', 'other_note'} | set(KINDS)
         if set(form) - allowed or any(len(form.getlist(k)) != 1 for k in form):

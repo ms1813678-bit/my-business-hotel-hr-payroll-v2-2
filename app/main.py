@@ -54,6 +54,7 @@ from app.dependencies import (
     require_leave_read,
     require_employee_read,
     require_payroll_access,
+    require_staff_write,
     require_system_admin,
 )
 from app.login_security import (
@@ -2155,7 +2156,7 @@ def create_department(
     name: str = Form(...),
     name_en: str = Form(""),
     name_zh: str = Form(""),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     name = name.strip()
     if not name:
@@ -2183,7 +2184,7 @@ def edit_department(
     name_en: str = Form(""),
     name_zh: str = Form(""),
     active: bool = Form(False),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     name = name.strip()
     if not name:
@@ -2226,7 +2227,7 @@ def create_branch(
     name: str = Form(...),
     name_en: str = Form(""),
     name_zh: str = Form(""),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     name = name.strip()
     if not name:
@@ -2261,7 +2262,7 @@ def edit_branch(
     name_en: str | None = Form(None),
     name_zh: str | None = Form(None),
     active: bool = Form(False),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     name = name.strip()
     if not name:
@@ -2355,7 +2356,7 @@ def employee_photo(
 @app.get("/employees/{employee_id}/work-start-receipt.docx")
 def employee_work_start_receipt_docx(
     employee_id: int,
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     """Item 8ج: the work-start receipt Word file, filled from the employee record.
 
@@ -5390,7 +5391,7 @@ def create_employee(
     fingerprint_id: str = Form(""),
     photo: UploadFile | None = File(None),
     submission_key: str = Form(""),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     if basic_salary < 0 or daily_hours <= 0 or daily_hours > 24:
         return HTMLResponse("بيانات الراتب أو ساعات العمل غير صحيحة.", status_code=400)
@@ -5499,7 +5500,7 @@ def edit_employee(
     probation_end_date: date | None = Form(None),
     effective_date: date = Form(...),
     reason: str = Form(...),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     reason = reason.strip()
     full_name = full_name.strip()
@@ -5663,7 +5664,7 @@ def create_employee_data_change_request(
     field_name: str = Form(...),
     requested_value: str = Form(...),
     request_reason: str = Form(...),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     requested_value = requested_value.strip()
     request_reason = request_reason.strip()
@@ -5695,7 +5696,7 @@ def review_employee_data_change_request(
     decision: str = Form(...),
     decision_reason: str = Form(...),
     effective_date: date | None = Form(None),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     decision_reason = decision_reason.strip()
     if decision not in {"apply", "reject"} or not decision_reason:
@@ -5792,7 +5793,7 @@ def transfer_employee(
     branch_id: int | None = Form(None),
     effective_date: date = Form(...),
     reason: str = Form(...),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     reason = reason.strip()
     if not reason:
@@ -5847,7 +5848,7 @@ def transfer_employee(
 def archive_employee(
     employee_id: int,
     reason: str = Form(...),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     reason = reason.strip()
     if not reason:
@@ -5885,7 +5886,7 @@ def rehire_employee(
     employee_id: int,
     new_hire_date: date = Form(...),
     reason: str = Form(...),
-    admin: AdminAccount = Depends(require_system_admin),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     reason = reason.strip()
     if not reason:

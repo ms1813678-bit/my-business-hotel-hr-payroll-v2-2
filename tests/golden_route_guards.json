@@ -39,7 +39,7 @@
   "require_attendance_read"
  ],
  "GET /attendance/punch-review": [
-  "require_attendance_write"
+  "require_attendance_read"
  ],
  "GET /attendance/reconcile": [
   "require_attendance_read"
@@ -48,7 +48,7 @@
   "require_attendance_read"
  ],
  "GET /attendance/shift-evidence/{comparison_id}/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /employee-debts": [
   "require_payroll_access"
@@ -63,19 +63,19 @@
   "require_employee_read"
  ],
  "GET /employees/{employee_id}/work-start-receipt.docx": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /forms": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /forms/clearance": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /forms/receipt": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /forms/salary-certificate": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /health": [],
  "GET /language/{language}": [],
@@ -83,28 +83,28 @@
   "require_leave_read"
  ],
  "GET /leave/adjustment/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/annual-settlement/{selection_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/balance-explanation": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/carry-consumption/{employee_id}": [
   "require_attendance_write"
  ],
  "GET /leave/carry-expiry/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/carry-grant/{selection_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/cash-out/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/departments": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/insurance-years": [
   "require_leave_read"
@@ -113,64 +113,64 @@
   "require_attendance_write"
  ],
  "GET /leave/late-year-preservation": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/legacy-import": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/month-preview": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/month-review": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/month-review/earning/{comparison_id}/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/month-review/reconciliation-approval/{receipt_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/month-review/reconciliation-receipt/{receipt_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/month-review/reconciliation/{comparison_id}/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/opening": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/opening-rebind/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/opening/groups/{group_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/payroll-day-handoff": [
   "require_payroll_access"
  ],
  "GET /leave/policies": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/policies/impact": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/termination-decision/{selection_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/termination-evidence/{selection_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/tier-recalc": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/tier-recalc/batches/{batch_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /leave/workbench": [
   "require_leave_read"
  ],
  "GET /leave/zero-decision/{employee_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /login": [],
  "GET /login/recover": [],
@@ -181,13 +181,13 @@
   "require_payroll_access"
  ],
  "GET /payroll/items/{item_id}/allowances": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /payroll/items/{item_id}/basis-preview": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /payroll/items/{item_id}/overtime-day-preview": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /payroll/items/{item_id}/overtime-days": [
   "require_payroll_access"
@@ -256,25 +256,25 @@
   "require_sync_device"
  ],
  "GET /sync/devices/new": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /sync/devices/replace/{device_id}": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /sync/now": [
   "require_attendance_write"
  ],
  "GET /sync/pairing/pending": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /sync/pull": [
   "require_sync_device"
  ],
  "GET /sync/refused": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "GET /sync/status": [
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /advances": [
   "csrf_protect",
@@ -370,15 +370,15 @@
  ],
  "POST /attendance/shift-evidence/{comparison_id}/{employee_id}": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /attendance/shift-evidence/{comparison_id}/{employee_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /attendance/shift-evidence/{comparison_id}/{employee_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /attendance/{record_id}/approve": [
   "csrf_protect",
@@ -386,23 +386,23 @@
  ],
  "POST /branches": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /branches/{branch_id}/edit": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /departments": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /departments/{department_id}/edit": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /employee-data-change-requests/{request_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /employee-debts/payments": [
   "csrf_protect",
@@ -410,67 +410,67 @@
  ],
  "POST /employees": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /employees/{employee_id}/archive": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /employees/{employee_id}/data-change-requests": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /employees/{employee_id}/edit": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /employees/{employee_id}/rehire": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /employees/{employee_id}/transfer": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /forms/clearance/docx": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /forms/clearance/print": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /forms/clearance/repayment-plan": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /forms/receipt/print": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /forms/salary-certificate/issue": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/adjustment/{employee_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/adjustment/{employee_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/annual-settlement/{selection_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/annual-settlement/{selection_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/balance-explanation": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/balances": [
   "csrf_protect",
@@ -486,51 +486,51 @@
  ],
  "POST /leave/carry-expiry/{employee_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/carry-expiry/{employee_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/carry-grant/{selection_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/carry-grant/{selection_id}/reverse": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/carry-grant/{selection_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/cash-out/{employee_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/cash-out/{employee_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/departments/compare": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/departments/export": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/departments/receipts/{receipt_id}/import": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/departments/return": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/departments/review/{record_id}/resolve": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/insurance-years/{employee_id}/review": [
   "csrf_protect",
@@ -542,71 +542,71 @@
  ],
  "POST /leave/legacy-import": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/earning/{comparison_id}/{employee_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/earning/{comparison_id}/{employee_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/reconciliation-approve": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/reconciliation-draft": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/reconciliation-record": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/reconciliation-snapshot": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/register-confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/month-review/register-review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/opening-rebind/{employee_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/opening-rebind/{employee_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/opening/confirm-source": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/opening/policy-defaults": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/opening/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/policies/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/policies/impact": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/policies/preview": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/records": [
   "csrf_protect",
@@ -622,15 +622,15 @@
  ],
  "POST /leave/termination-decision/{selection_id}": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/tier-recalc/batches": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/tier-recalc/batches/{batch_id}/decide": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/types": [
   "csrf_protect",
@@ -642,15 +642,15 @@
  ],
  "POST /leave/zero-decision/{employee_id}/confirm": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/zero-decision/{employee_id}/reverse": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /leave/zero-decision/{employee_id}/review": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /login": [
   "csrf_protect"
@@ -671,11 +671,11 @@
  ],
  "POST /payroll/items/{item_id}/allowances": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /payroll/items/{item_id}/basis-preview": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /payroll/items/{item_id}/overtime-approve": [
   "csrf_protect",
@@ -683,7 +683,7 @@
  ],
  "POST /payroll/items/{item_id}/overtime-day-preview": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /payroll/items/{item_id}/overtime-days/confirm": [
   "csrf_protect",
@@ -851,15 +851,15 @@
  ],
  "POST /sync/devices/new": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /sync/devices/replace/{device_id}": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /sync/devices/{device_id}/revoke": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /sync/now": [
   "csrf_protect",
@@ -867,7 +867,7 @@
  ],
  "POST /sync/pairing/issue": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /sync/pairing/redeem": [
   "_raw_body"
@@ -877,11 +877,11 @@
  ],
  "POST /sync/pairing/{slot}/approve": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /sync/pairing/{slot}/reject": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /sync/push": [
   "_capped_body",
@@ -892,7 +892,7 @@
  ],
  "POST /sync/refused/{push_id}/reviewed": [
   "csrf_protect",
-  "require_system_admin"
+  "require_staff_write"
  ],
  "POST /translate-suggest": [
   "csrf_protect",

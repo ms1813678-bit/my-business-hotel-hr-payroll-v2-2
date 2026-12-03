@@ -38,6 +38,8 @@ def _bundles():
             if isinstance(n.value, ast.Constant): consts[name] = n.value.value
             elif isinstance(n.value, ast.Call) and getattr(n.value.func, "id", "") == "require_roles":
                 out[name] = {consts[a.id] for a in n.value.args}
+            elif isinstance(n.value, ast.Name) and n.value.id in out:
+                out[name] = out[n.value.id]
     out["get_current_admin"] = {"system_admin", "finance", "assistant_manager"}
     return out
 
@@ -47,13 +49,13 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("e0df96d372ebc7c3efb5")  # app/dependencies.py after the HR-manager display rename (was dca6efb196447579dd75 at e60b73f/d6e868b)
+    assert h.startswith("0dbdd93f75b943a99973")  # app/dependencies.py after item 25 finance write parity (was e0df96d372ebc7c3efb5)
 
 
 def test_bundles_match_owner_split():
     assert BUNDLES[ADMIN] == {"system_admin"}
     assert BUNDLES[PAY] == {"system_admin", "finance"}
-    assert BUNDLES[AW] == {"system_admin", "assistant_manager"}      # finance never writes attendance/leave
+    assert BUNDLES[AW] == {"system_admin", "finance", "assistant_manager"}  # item 25: finance writes like HR
     assert BUNDLES[AR] == {"system_admin", "finance", "assistant_manager"}
     assert BUNDLES[LR] == {"system_admin", "finance", "assistant_manager"}
     assert BUNDLES[ER] == {"system_admin", "finance"}
@@ -80,35 +82,40 @@ def test_assistant_never_reaches_payroll_money_routes():
         assert r is not None and "assistant_manager" not in r, k
 
 
+ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/settings/backup", "/settings/audit")
+
 def test_admin_only_surfaces():
-    for k, r in _eff(lambda p: p.startswith(("/settings/accounts", "/settings/backup", "/settings/audit",
-                                                "/settings/telegram", "/ai"))).items():
+    for k, r in _eff(lambda p: p.startswith(ADMIN_ONLY_PREFIXES)).items():
         assert r == {"system_admin"}, k
     for k in by_key:
         m, p = k.split(" ", 1)
         if p.startswith(("/employees", "/departments", "/branches", "/employee-data-change-requests")) and m == "POST":
-            assert roles_of(by_key[k]) == {"system_admin"}, k
+            assert roles_of(by_key[k]) == {"system_admin", "finance"}, k
 
 
-def test_finance_is_read_only_on_attendance_and_leave():
+def test_finance_writes_wherever_hr_writes():
+    """Item 25: finance has the HR write set on every screen; only account management,
+    telegram credentials, backup passphrase/root and restore stay system-admin only."""
     for k, v in by_key.items():
         m, p = k.split(" ", 1)
-        if p.startswith(("/attendance", "/security-roster", "/leave")) and m != "GET" and p != "/leave/payroll-day-handoff":
-            r = roles_of(v)
-            assert r is not None and "finance" not in r, k
+        if p.startswith(ADMIN_ONLY_PREFIXES):
+            continue
+        r = roles_of(v)
+        if r and "system_admin" in r:
+            assert "finance" in r, k
 
 
 def test_all_leave_workflow_routes_admin_or_attendance_writers():
     for k, v in by_key.items():
         if k.split(" ", 1)[1].startswith("/leave/") and "/payroll-day-handoff" not in k and k not in ("GET /leave/workbench", "GET /leave/insurance-years"):  # insurance years: finance reads (owner, 30 Nov 2026)
-            assert roles_of(v) in ({"system_admin"}, {"system_admin", "assistant_manager"}), k
+            assert roles_of(v) in ({"system_admin", "finance"}, {"system_admin", "finance", "assistant_manager"}), k
 
 
-def test_insurance_years_read_is_all_three_roles_and_every_write_is_admin_or_assistant():
+def test_insurance_years_is_all_three_roles_for_read_and_write():
     assert roles_of(by_key["GET /leave/insurance-years"]) == {"system_admin", "finance", "assistant_manager"}
     for k in by_key:
         if "/leave/insurance-years/" in k:
-            assert roles_of(by_key[k]) == {"system_admin", "assistant_manager"}, k
+            assert roles_of(by_key[k]) == {"system_admin", "finance", "assistant_manager"}, k
 
 
 def test_report_routes_gate_in_body():
@@ -139,8 +146,8 @@ def test_golden_matrix_unchanged():
     assert by_key == golden
 
 
-def test_tier_recalc_routes_are_system_admin_only():
+def test_tier_recalc_routes_are_hr_and_finance():
     keys = [k for k in by_key if "/leave/tier-recalc" in k]
     assert len(keys) == 4
     for k in keys:
-        assert roles_of(by_key[k]) == {"system_admin"}, k
+        assert roles_of(by_key[k]) == {"system_admin", "finance"}, k

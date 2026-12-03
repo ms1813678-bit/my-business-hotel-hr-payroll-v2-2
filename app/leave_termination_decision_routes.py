@@ -21,7 +21,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_store import _guard
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_exact_amount import canonical_amount
 from app.leave_termination_decision import (MODES, deduction_amount, basis_for, basis_sha256, basis_snapshot, decide_days,
     employee_of_selection, information_amount, latest_decision, payroll_choices, record_decision,
@@ -105,7 +105,7 @@ def termination_decision_router(templates):
     @router.get(root)
     def page(request: Request, selection_id: str, end_work_date: str | None = None,
              payroll_item_id: str | None = None, mode: str = 'none', days: str = '',
-             admin: AdminAccount = Depends(require_system_admin)):
+             admin: AdminAccount = Depends(require_staff_write)):
         try:
             parse_selection(selection_id)
             if mode not in MODES or len(days) > 130:
@@ -121,7 +121,7 @@ def termination_decision_router(templates):
 
     @router.post(root, dependencies=[Depends(csrf_protect)])
     async def save(request: Request, selection_id: str,
-                   admin: AdminAccount = Depends(require_system_admin)):
+                   admin: AdminAccount = Depends(require_staff_write)):
         if request.scope.get('path') != f'/leave/termination-decision/{selection_id}':
             raise HTTPException(400, 'Canonical operation path required.')
         try:

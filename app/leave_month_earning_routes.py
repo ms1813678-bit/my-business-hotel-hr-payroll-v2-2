@@ -16,7 +16,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_contract import decode_selection
 from app.department_workbook_store import _guard
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_exact_amount import display_days
 from app.leave_month_earning import (
     apply_annual_release,
@@ -73,7 +73,7 @@ def monthly_earning_router(templates):
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
     root='/leave/month-review/earning/{comparison_id}/{employee_id}'
     @router.get(root)
-    def page(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    def page(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 auth=identity(request,admin)
@@ -81,7 +81,7 @@ def monthly_earning_router(templates):
                 return render(request,admin.username,comparison_id=comparison_id,employee=employee)
         except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
-    async def review(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def review(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!=f'/leave/month-review/earning/{comparison_id}/{employee_id}/review':raise HTTPException(400,'Canonical operation path required.')
         try:
             form=await request.form()
@@ -99,7 +99,7 @@ def monthly_earning_router(templates):
             return await run_in_threadpool(transaction)
         except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
-    async def confirm(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def confirm(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!=f'/leave/month-review/earning/{comparison_id}/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
         try:
             form=await request.form()

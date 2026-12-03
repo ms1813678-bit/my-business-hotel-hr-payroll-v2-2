@@ -380,9 +380,9 @@ PAGE_HELP.update({
                 "用于登录的用户名。",
             ),
             "role": (
-                "مساعد المدير: الحضور والإجازات وورديات الأمن دون أي ظهور للرواتب. مدير المالية: الرواتب والسلف والجزاءات كاملة، والحضور قراءة فقط.",
-                "Assistant manager: attendance, leave and security shifts, with no access to salaries. Finance manager: full payroll, advances and sanctions, and attendance read only.",
-                "助理经理：考勤、休假和保安班次，看不到任何工资信息。财务经理：完整的工资、预支和处罚管理，考勤仅可查看。",
+                "مساعد المدير: الحضور والإجازات وورديات الأمن دون أي ظهور للرواتب. مدير المالية: نفس صلاحيات مسؤول الموارد البشرية في كل الشاشات، ولا يدير الحسابات.",
+                "Assistant manager: attendance, leave and security shifts, with no access to salaries. Finance manager: the same permissions as the HR administrator on every screen; only the system administrator manages accounts.",
+                "助理经理：考勤、休假和保安班次，看不到任何工资信息。财务经理：与人力资源管理员相同的全部权限，只有系统管理员管理账户。",
             ),
             "password": (
                 "كلمة مرور أولية من 12 حرفا على الأقل.",

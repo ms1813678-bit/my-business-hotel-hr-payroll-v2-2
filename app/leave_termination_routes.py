@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
 from app.open_month import today_cairo
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.leave_termination_evidence import read_termination_evidence, service_days_since_hire
 from app.models import AdminAccount, Employee, LeaveMonthEarning, LeaveOpeningSelection
 from decimal import Decimal
@@ -45,7 +45,7 @@ def termination_router(templates):
     root = '/leave/termination-evidence/{selection_id}'
     @router.get(root)
     def page(request: Request, selection_id: str, end_work_date: str | None = None,
-             admin: AdminAccount = Depends(require_system_admin)):
+             admin: AdminAccount = Depends(require_staff_write)):
         try:
             if re.fullmatch('[0-9a-f]{64}', selection_id) is None:
                 raise ValueError('Canonical source selection required.')

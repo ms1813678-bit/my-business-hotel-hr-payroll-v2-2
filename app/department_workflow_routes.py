@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.department_contract import export_confirmed_department, review_confirmed_department_return
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import AdminAccount, Department, Employee, LeaveOpeningSelection, DepartmentWorkbookPreparation, DepartmentWorkbookExport, DepartmentFingerprintPreparation
@@ -27,7 +27,7 @@ def department_workflow_router(templates):
 
     @router.get('/leave/departments')
     def workspace(request: Request,department_id: int|None=None,month: str='',
-                  admin: AdminAccount=Depends(require_system_admin)):
+                  admin: AdminAccount=Depends(require_staff_write)):
         months=[];choices=[];receipt=None;comparison=None;history=[];history_next=None;receipt_history=[];receipt_history_next=None;selected_export=''
         try:
             target=date.fromisoformat(month+'-01') if month else None
@@ -166,7 +166,7 @@ def department_workflow_router(templates):
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error')=='1'))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
-    async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):
+    async def export(request: Request,admin: AdminAccount=Depends(require_staff_write)):
         try:
             form=await request.form()
             selected=tuple(form.getlist('selection_ids'))
@@ -197,7 +197,7 @@ def department_workflow_router(templates):
 
     @router.post('/leave/departments/return',dependencies=[Depends(csrf_protect)])
     async def returned(request: Request,export_id: str=Form(...),workbook: UploadFile=File(...),
-                       admin: AdminAccount=Depends(require_system_admin)):
+                       admin: AdminAccount=Depends(require_staff_write)):
         try:
             if re.fullmatch('[0-9a-f]{64}',export_id) is None:
                 raise ValueError('Exact export reference required.')
@@ -213,7 +213,7 @@ def department_workflow_router(templates):
 
     @router.post('/leave/departments/compare',dependencies=[Depends(csrf_protect)])
     async def compare(request: Request,export_id: str=Form(...),department_workbook: UploadFile=File(...),
-                      fingerprint_workbook: UploadFile=File(...),admin: AdminAccount=Depends(require_system_admin)):
+                      fingerprint_workbook: UploadFile=File(...),admin: AdminAccount=Depends(require_staff_write)):
         try:
             if re.fullmatch('[0-9a-f]{64}',export_id) is None:
                 raise ValueError('Exact export reference required.')
@@ -230,7 +230,7 @@ def department_workflow_router(templates):
         except (ValueError,SQLAlchemyError):
             return RedirectResponse('/leave/departments?error=1',status_code=303)
     @router.post('/leave/departments/receipts/{receipt_id}/import',dependencies=[Depends(csrf_protect)])
-    def import_receipt(receipt_id: int,request: Request,admin: AdminAccount=Depends(require_system_admin)):
+    def import_receipt(receipt_id: int,request: Request,admin: AdminAccount=Depends(require_staff_write)):
         """Apply a saved clean returned file by code (0012). Same HR-only rule as the other department routes."""
         from app.department_file_auto import auto_handle_returned_file
         try:
@@ -248,7 +248,7 @@ def department_workflow_router(templates):
 
     @router.post('/leave/departments/review/{record_id}/resolve',dependencies=[Depends(csrf_protect)])
     def resolve_listed_day(record_id: int,request: Request,code: str=Form(...),reason: str=Form(...),
-                           admin: AdminAccount=Depends(require_system_admin)):
+                           admin: AdminAccount=Depends(require_staff_write)):
         """HR decision on a listed day: writes the register entry (never a leave record) and closes the row."""
         from app.department_file_auto import resolve_review_day
         try:

@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.models import AdminAccount
 from app.pay_basis_source import preview_stored_pay_basis
 
@@ -28,14 +28,14 @@ def pay_basis_router(templates):
         response=templates.TemplateResponse(request=request,name='pay_basis_preview.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),comparison=result,submitted=submitted))
         response.headers['Cache-Control']='no-store';return response
     @router.get('/payroll/items/{item_id}/basis-preview')
-    def page(request:Request,item_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    def page(request:Request,item_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 result=preview_stored_pay_basis(db,item_id=item_id,cashout_days=Decimal(0),manual_overtime_hours=Decimal(0),overtime_divisor_hours=8,**identity(request,admin))
                 return render(request,admin,result,{})
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض معاينة أساس الأجر المحفوظ.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/basis-preview',dependencies=[Depends(csrf_protect)])
-    async def preview(request:Request,item_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def preview(request:Request,item_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             form=await request.form()
             expected={'csrf_token','cashout_days','manual_overtime_hours','overtime_divisor_hours'}
@@ -47,7 +47,7 @@ def pay_basis_router(templates):
                 response=render(request,admin,result,dict(form));db.rollback();return response
         except (ValueError,KeyError,TypeError,SQLAlchemyError):return RedirectResponse('/payroll?error=item',status_code=303,headers={'Cache-Control':'no-store'})
     @router.get('/payroll/items/{item_id}/overtime-day-preview')
-    def overtime_page(request:Request,item_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    def overtime_page(request:Request,item_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 payroll=preview_stored_pay_basis(db,item_id=item_id,cashout_days=Decimal(0),manual_overtime_hours=Decimal(0),overtime_divisor_hours=8,**identity(request,admin))
@@ -55,7 +55,7 @@ def pay_basis_router(templates):
                 response.headers['Cache-Control']='no-store';return response
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='Saved payroll item unavailable.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-day-preview',dependencies=[Depends(csrf_protect)])
-    async def overtime_preview(request:Request,item_id:int,admin:AdminAccount=Depends(require_system_admin)):
+    async def overtime_preview(request:Request,item_id:int,admin:AdminAccount=Depends(require_staff_write)):
         from datetime import date
         from app.overtime_day_source import preview_stored_overtime_day
         try:

@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.department_workbook_store import _guard
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_exact_amount import display_days
@@ -81,7 +81,7 @@ def zero_decision_router(templates):
     root = '/leave/zero-decision/{employee_id}'
 
     @router.get(root)
-    def page(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+    def page(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
                 employee, _o, _y, _k, choices = options(db, employee_id, identity(request, admin), writing=False)
@@ -90,7 +90,7 @@ def zero_decision_router(templates):
             fail(exc)
 
     @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
-    async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+    async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/zero-decision/{employee_id}/review':
             raise HTTPException(400, 'Canonical operation path required.')
         try:
@@ -113,7 +113,7 @@ def zero_decision_router(templates):
             fail(exc)
 
     @router.post(root + '/confirm', dependencies=[Depends(csrf_protect)])
-    async def confirm(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+    async def confirm(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/zero-decision/{employee_id}/confirm':
             raise HTTPException(400, 'Canonical operation path required.')
         try:
@@ -141,7 +141,7 @@ def zero_decision_router(templates):
         except (BadSignature, ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/reverse', dependencies=[Depends(csrf_protect)])
-    async def reverse(request: Request, employee_id: int, admin: AdminAccount = Depends(require_system_admin)):
+    async def reverse(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/zero-decision/{employee_id}/reverse':
             raise HTTPException(400, 'Canonical operation path required.')
         try:

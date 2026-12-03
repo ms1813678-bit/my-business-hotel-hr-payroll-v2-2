@@ -28,7 +28,7 @@ from app import sync_pairing as pairing
 from app import sync_pairing_store as store
 from app.csrf import csrf_protect
 from app.db import get_db
-from app.dependencies import require_system_admin
+from app.dependencies import require_system_admin, require_staff_write
 from app.models import AdminAccount, AuditLog, SyncDeviceState
 from app.sync_change_log import SyncLogError
 from app.sync_device_auth import (DEVICE_ID_RE, SLOT_RE, authenticate, hash_token, redeem_with_credential,
@@ -85,7 +85,7 @@ def sync_pairing_router(*, main_device_id: str, templates=None):
 
     @router.post("/sync/pairing/issue", dependencies=[Depends(csrf_protect)])
     def issue(slot: str = Form(...), intended_role: str = Form(...), db: Session = Depends(get_db),
-              admin: AdminAccount = Depends(require_system_admin)):
+              admin: AdminAccount = Depends(require_staff_write)):
         from app.sync_pairing_store import issue_slot
         if not SLOT_RE.match(slot) or intended_role not in ROLES:
             raise HTTPException(status_code=422, detail="invalid slot or role")
@@ -149,7 +149,7 @@ def sync_pairing_router(*, main_device_id: str, templates=None):
         return _json({"device_id": body.device_id, "role": state.role, "main_epoch": read_restore_epoch(db)})
 
     @router.post("/sync/pairing/{slot}/approve", dependencies=[Depends(csrf_protect)])
-    def approve(slot: str, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    def approve(slot: str, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         if not SLOT_RE.match(slot):
             raise HTTPException(status_code=404, detail="nothing is waiting")
         try:
@@ -163,7 +163,7 @@ def sync_pairing_router(*, main_device_id: str, templates=None):
         return RedirectResponse("/sync/pairing/pending", status_code=303)
 
     @router.post("/sync/pairing/{slot}/reject", dependencies=[Depends(csrf_protect)])
-    def reject(slot: str, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    def reject(slot: str, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         if not SLOT_RE.match(slot):
             raise HTTPException(status_code=404, detail="nothing is waiting")
         try:
@@ -178,7 +178,7 @@ def sync_pairing_router(*, main_device_id: str, templates=None):
     if templates is not None:
         @router.get("/sync/pairing/pending")
         def pending_page(request: Request, db: Session = Depends(get_db),
-                         admin: AdminAccount = Depends(require_system_admin)):
+                         admin: AdminAccount = Depends(require_staff_write)):
             from zoneinfo import ZoneInfo
             from app.csrf import get_csrf_token
             from app.dependencies import ROLE_LABELS
@@ -198,7 +198,7 @@ def sync_pairing_router(*, main_device_id: str, templates=None):
         return _json({"device_id": state.device_id, "role": state.role})
 
     @router.post("/sync/devices/{device_id}/revoke", dependencies=[Depends(csrf_protect)])
-    def revoke(device_id: str, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
+    def revoke(device_id: str, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         try:
             existing = db.get(SyncDeviceState, device_id)
             first = existing is not None and existing.status != "revoked"
