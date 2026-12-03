@@ -506,7 +506,7 @@ def test_paper_content_scoped_components_and_signatures():
             assert len(paper["components_by_employee"]) == 3
             for components in paper["components_by_employee"].values():
                 assert [label for label, _, _ in components] == [label for _, label, _ in PAYROLL_BREAKDOWN_DEFS]
-                assert len(components) == 16
+                assert len(components) == len(PAYROLL_BREAKDOWN_DEFS)
             selected = next(iter(paper["components_by_employee"]))
             scoped = report_paper_content(build_report(db, _november_selection(employee_id=selected)))
             assert set(scoped["components_by_employee"]) == {selected}
@@ -542,6 +542,39 @@ def test_pay_allowances_column_includes_catalog_allowance_rows():
             after["pay_basic"] + after["pay_allowances"] - after["pay_deductions"] - after["pay_advances"]
             == after["pay_net"]
         )
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_breakdown_explains_the_net_with_allowances_leave_cash_and_carried_in():
+    """C-F4: every component of the stored net appears, and the salary basis is not a summand."""
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            _seed(db)
+            item = db.scalar(
+                select(PayrollItem)
+                .join(PayrollRun)
+                .where(PayrollItem.employee_code_snapshot == "MY-0001", PayrollRun.period_start == date(2026, 11, 1))
+            )
+            item.leave_cash_amount = Decimal("300")
+            item.carried_in_deduction = Decimal("100")
+            item.allowances.append(
+                PayrollItemAllowance(kind="housing", amount=Decimal("200"), note="", created_by="admin", updated_by="admin")
+            )
+            item.net_pay = item.net_pay + Decimal("300") + Decimal("200") - Decimal("100")
+            db.commit()
+            rows = [row for group in build_report(db, _november_selection()).groups for row in group["rows"]]
+            ahmed = next(row for row in rows if row["emp_code"] == "MY-0001")
+            labels = [label for label, _, _ in ahmed["breakdown"]]
+            assert "بدلات الكتالوج" in labels
+            assert "البدل النقدي للإجازات" in labels
+            assert "خصم مرحّل من الشهر السابق" in labels
+            assert "أساس الاحتساب" not in labels
+            earned = sum(value for _, value, is_deduction in ahmed["breakdown"] if not is_deduction and _ != "صافي المرتب")
+            spent = sum(value for _, value, is_deduction in ahmed["breakdown"] if is_deduction)
+            assert earned - spent == ahmed["pay_net"]
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()

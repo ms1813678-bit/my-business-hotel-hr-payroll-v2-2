@@ -632,15 +632,19 @@ class ReportResult:
 
 # Per-employee amount explanation: every component that builds the net pay,
 # in display order, as (key, Arabic label, is_deduction).
+# The salary basis is deliberately not listed: it is the figure the other lines are
+# computed from, not a summand, and adding it double-counted the base.
 PAYROLL_BREAKDOWN_DEFS = [
-    ("salary_basis", "أساس الاحتساب", False),
     ("base_salary", "الأساسي بعد التناسب", False),
+    ("catalog_allowances", "بدلات الكتالوج", False),
     ("attendance_bonus", "بدل حضور", False),
     ("performance_bonus", "بدل أداء", False),
     ("occupancy_bonus", "بدل إشغال", False),
     ("overtime_amount", "الوقت الإضافي", False),
     ("other_bonus", "مكافآت أخرى", False),
     ("staff_reward_amount", "مكافأة مالية", False),
+    ("leave_cash_amount", "البدل النقدي للإجازات", False),
+    ("carried_in_deduction", "خصم مرحّل من الشهر السابق", True),
     ("absence_deduction", "خصم غياب", True),
     ("lateness_deduction", "خصم تأخير", True),
     ("insurance_share", "تأمينات", True),
@@ -654,7 +658,16 @@ PAYROLL_BREAKDOWN_DEFS = [
 
 def _payroll_breakdown(items: list[PayrollItem]) -> list[tuple[str, Decimal, bool]]:
     """Sum every pay component across the period's runs for one employee."""
-    return [(label, _sum_items(items, key), is_deduction) for key, label, is_deduction in PAYROLL_BREAKDOWN_DEFS]
+    from app.allowance_catalog import total as allowance_total
+
+    rows = []
+    for key, label, is_deduction in PAYROLL_BREAKDOWN_DEFS:
+        if key == "catalog_allowances":
+            value = sum((allowance_total(item) for item in items), Decimal(0))
+        else:
+            value = _sum_items(items, key)
+        rows.append((label, value, is_deduction))
+    return rows
 
 
 def _ordered_columns(selection: ReportSelection, group_keys: list[str]) -> list[tuple[str, str, bool]]:
