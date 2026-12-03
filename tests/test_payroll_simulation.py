@@ -203,6 +203,14 @@ def test_simulation_route_renders_results_and_stays_read_only(monkeypatch):
             assert response.status_code == 200
             assert "محاكاة ماذا لو" in response.text
             assert "6650.00" in response.text  # 6150 + 500
+            # Decision 15: the simulation shows what would carry to next month.
+            carried = client.get(
+                f"/payroll/runs/{run_id}",
+                params={"sim_field": "other_deductions", "sim_mode": "add", "sim_value": "9000"},
+            )
+            assert carried.status_code == 200
+            assert "\u0645\u0631\u062d\u064e\u0651\u0644 \u0625\u0644\u0649 \u0627\u0644\u0634\u0647\u0631 \u0627\u0644\u062a\u0627\u0644\u064a" in carried.text
+            assert "2850.00" in carried.text   # 9000 - 6150: net held at zero, this carries
             # stored values untouched
             with session_factory() as db:
                 item = db.scalar(select(PayrollItem))

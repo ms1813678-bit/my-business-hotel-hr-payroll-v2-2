@@ -253,7 +253,7 @@
     <h3>نتيجة المحاكاة</h3>
     <p class="muted">نتيجة استرشادية — لم يتغير أي بند محفوظ في المسير.</p>
     <div class="table-wrap"><table><thead><tr>
-      <th>الموظف</th><th>القيمة الحالية</th><th>القيمة الافتراضية</th><th>الصافي قبل</th><th>الصافي بعد</th><th>الفرق</th>
+      <th>الموظف</th><th>القيمة الحالية</th><th>القيمة الافتراضية</th><th>الصافي قبل</th><th>الصافي بعد</th><th>الفرق</th><th>مرحَّل إلى الشهر التالي</th>
     </tr></thead><tbody>
     {% for row in simulation.rows %}
     <tr>
@@ -264,13 +264,14 @@
       {% if row.feasible %}
       <td>{{ row.net_after }}</td>
       <td>{{ row.net_delta }}</td>
+      <td>{{ row.carried_out_after }}</td>
       {% else %}
       {% if row.infeasible_reason == "absence_bounds" %}
-      <td colspan="2">غير ممكن: القيمة خارج نطاق أيام الشهر</td>
+      <td colspan="3">غير ممكن: القيمة خارج نطاق أيام الشهر</td>
       {% elif row.infeasible_reason == "net_negative" %}
-      <td colspan="2">غير ممكن: الخصومات تتجاوز المستحق</td>
+      <td colspan="3">غير ممكن: الخصومات تتجاوز المستحق</td>
       {% else %}
-      <td colspan="2">غير ممكن: القيمة مرفوضة من محرك الرواتب</td>
+      <td colspan="3">غير ممكن: القيمة مرفوضة من محرك الرواتب</td>
       {% endif %}
       {% endif %}
     </tr>
@@ -281,8 +282,9 @@
       {% if simulation.totals_complete %}
       <td><strong>{{ simulation.total_net_after }}</strong></td>
       <td><strong>{{ simulation.total_net_delta }}</strong></td>
+      <td></td>
       {% else %}
-      <td colspan="2"><strong>غير مكتمل: توجد بنود غير ممكنة</strong></td>
+      <td colspan="3"><strong>غير مكتمل: توجد بنود غير ممكنة</strong></td>
       {% endif %}
     </tr>
     </tbody></table></div>
