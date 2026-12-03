@@ -63,9 +63,9 @@ jobs:
           $exe = (Get-ChildItem setup-dl -Recurse -Filter *.exe | Select-Object -First 1).FullName
           $log = Join-Path $env:EVID 'inno-install.log'
           $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$log`"" -PassThru
-          $done = $p.WaitForExit(240000)
+          $done = $p.WaitForExit(170000)
           if(-not $done){
-            "installer still running after 240 s (setup.ps1 is waiting at the administrator prompt, which needs a person typing); stopping the waiting setup.ps1/python so the test can continue" | Tee-Object (Join-Path $env:EVID 'step1.txt')
+            "installer still running after 170 s (setup.ps1 is waiting at the administrator prompt, which needs a person typing); stopping the waiting setup.ps1/python so the test can continue" | Tee-Object (Join-Path $env:EVID 'step1.txt')
             Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'create_admin|setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
             $p.WaitForExit(60000) | Out-Null
           }
@@ -76,6 +76,7 @@ jobs:
           $desk = [Environment]::GetFolderPath('Desktop')
           "desktop shortcuts after install: " + ((Get-ChildItem $desk -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ') | Tee-Object (Join-Path $env:EVID 'step1.txt') -Append
       - name: STEP 2 admin prompt answered by script, then re-run setup.ps1 (finishes shortcuts)
+        continue-on-error: true
         shell: pwsh
         run: |
           $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
@@ -98,6 +99,18 @@ jobs:
           Get-ChildItem $desk -Filter *.lnk | ForEach-Object { $l=$sh.CreateShortcut($_.FullName); "$($_.Name) -> target=$($l.TargetPath) args=$($l.Arguments) icon=$($l.IconLocation)" } | Tee-Object (Join-Path $env:EVID 'step2-shortcuts.txt') -Append
           $sm = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
           "start menu items: " + ((Get-ChildItem $sm -Recurse -Filter *.lnk | ForEach-Object FullName) -join '; ') | Tee-Object (Join-Path $env:EVID 'step2-shortcuts.txt') -Append
+      - name: STEP 2b why the Arabic-named stop shortcut fails here (locale check)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $o = Join-Path $env:EVID 'step2b-locale.txt'
+          "ANSI code page (ACP): " + (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').ACP | Tee-Object $o
+          "system locale: " + (Get-WinSystemLocale).Name + " ; user culture: " + (Get-Culture).Name | Tee-Object $o -Append
+          $StopName = -join ([char[]](0x0625, 0x064A, 0x0642, 0x0627, 0x0641, 0x0020, 0x0627, 0x0644, 0x0628, 0x0631, 0x0646, 0x0627, 0x0645, 0x062C))
+          $desk = [Environment]::GetFolderPath('Desktop')
+          $sh = New-Object -ComObject WScript.Shell
+          try { $l = $sh.CreateShortcut((Join-Path $desk ($StopName + '.lnk'))); $l.TargetPath = 'C:\Windows\System32\cmd.exe'; $l.Save(); "direct save of Arabic-named .lnk: OK" | Tee-Object $o -Append } catch { "direct save of Arabic-named .lnk: FAILED " + $_.Exception.GetType().Name | Tee-Object $o -Append }
+          try { $t = Join-Path $desk 'stoptmp.lnk'; $l = $sh.CreateShortcut($t); $l.TargetPath = 'C:\Windows\System32\cmd.exe'; $l.Save(); Rename-Item -LiteralPath $t -NewName ($StopName + '.lnk'); "save as ASCII name then rename to Arabic: " + (Test-Path -LiteralPath (Join-Path $desk ($StopName + '.lnk'))) | Tee-Object $o -Append } catch { "ascii-then-rename FAILED " + $_.Exception.Message | Tee-Object $o -Append }
       - name: STEP 3 launch like the desktop icon, check window, screenshot
         shell: pwsh
         run: |
