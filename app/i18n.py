@@ -6803,3 +6803,6 @@ ZH.update({'الحضور من الإكسل فقط': '仅按Excel考勤', 'الم
 
 EN.update({'اكتب بالعربية. يظهر اقتراح للإنجليزية والصينية، راجعه أو عدّله ثم احفظ.': 'Type in Arabic. A suggestion appears for English and Chinese. Review or edit it, then save.'})
 ZH.update({'اكتب بالعربية. يظهر اقتراح للإنجليزية والصينية، راجعه أو عدّله ثم احفظ.': '请用阿拉伯语输入。系统会给出英文和中文建议，请检查或修改后再保存。'})
+
+EN.update({'تعذر حفظ الاختيار الآن، حاول مرة أخرى.': 'Could not save the selection right now. Please try again.'})
+ZH.update({'تعذر حفظ الاختيار الآن، حاول مرة أخرى.': '暂时无法保存方案，请重试。'})
