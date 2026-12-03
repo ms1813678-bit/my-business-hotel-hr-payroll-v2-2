@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import ROLE_LABELS, require_staff_write
+from app.dependencies import ROLE_LABELS, require_system_admin
 from app.models import AdminAccount, AuditLog, SyncDeviceState
 from app.sync_device_auth import DEVICE_ID_RE, revoke_with_credential
 from app.sync_pairing_routes import PAIRING_LIFETIME_MINUTES, _audit, _now
@@ -91,14 +91,14 @@ def sync_device_pair_router(templates, settings):
 
     @router.get("/sync/devices/replace/{device_id}")
     def replace_form(request: Request, device_id: str, db: Session = Depends(get_db),
-                     admin: AdminAccount = Depends(require_staff_write)):
+                     admin: AdminAccount = Depends(require_system_admin)):
         old = _old(db, device_id)
         return _render(request, "sync_device_pair.html", admin, old_id=old.device_id, role=old.role,
                        role_label=ROLE_LABELS.get(old.role, old.role), suggestion=suggest_name(db, old.device_id, main_id),
                        error=None, roles=None, submission_key=uuid4().hex)
 
     @router.get("/sync/devices/new")
-    def new_form(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
+    def new_form(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         return _render(request, "sync_device_pair.html", admin, old_id=None, role=None, role_label=None,
                        suggestion=suggest_name(db, "device-1", main_id), error=None,
                        roles=[(r, ROLE_LABELS[r]) for r in ROLES], submission_key=uuid4().hex)
@@ -138,7 +138,7 @@ def sync_device_pair_router(templates, settings):
     @router.post("/sync/devices/replace/{device_id}", dependencies=[Depends(csrf_protect)])
     def replace(request: Request, device_id: str, new_device_id: str = Form(..., max_length=64),
                 submission_key: str = Form(""),
-                db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
+                db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         old = _old(db, device_id)
         if _already_issued(db, submission_key):
             return RedirectResponse("/sync/status", status_code=303)
@@ -150,7 +150,7 @@ def sync_device_pair_router(templates, settings):
     @router.post("/sync/devices/new", dependencies=[Depends(csrf_protect)])
     def new(request: Request, new_device_id: str = Form(..., max_length=64), intended_role: str = Form(..., max_length=20),
             submission_key: str = Form(""),
-            db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
+            db: Session = Depends(get_db), admin: AdminAccount = Depends(require_system_admin)):
         if _already_issued(db, submission_key):
             return RedirectResponse("/sync/status", status_code=303)
         page, status = _issue(request, db, admin, new_id=new_device_id.strip(), role=intended_role, old=None,

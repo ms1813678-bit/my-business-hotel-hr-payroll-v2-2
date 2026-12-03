@@ -256,16 +256,16 @@
   "require_sync_device"
  ],
  "GET /sync/devices/new": [
-  "require_staff_write"
+  "require_system_admin"
  ],
  "GET /sync/devices/replace/{device_id}": [
-  "require_staff_write"
+  "require_system_admin"
  ],
  "GET /sync/now": [
   "require_attendance_write"
  ],
  "GET /sync/pairing/pending": [
-  "require_staff_write"
+  "require_system_admin"
  ],
  "GET /sync/pull": [
   "require_sync_device"
@@ -851,15 +851,15 @@
  ],
  "POST /sync/devices/new": [
   "csrf_protect",
-  "require_staff_write"
+  "require_system_admin"
  ],
  "POST /sync/devices/replace/{device_id}": [
   "csrf_protect",
-  "require_staff_write"
+  "require_system_admin"
  ],
  "POST /sync/devices/{device_id}/revoke": [
   "csrf_protect",
-  "require_staff_write"
+  "require_system_admin"
  ],
  "POST /sync/now": [
   "csrf_protect",
@@ -867,7 +867,7 @@
  ],
  "POST /sync/pairing/issue": [
   "csrf_protect",
-  "require_staff_write"
+  "require_system_admin"
  ],
  "POST /sync/pairing/redeem": [
   "_raw_body"
@@ -877,11 +877,11 @@
  ],
  "POST /sync/pairing/{slot}/approve": [
   "csrf_protect",
-  "require_staff_write"
+  "require_system_admin"
  ],
  "POST /sync/pairing/{slot}/reject": [
   "csrf_protect",
-  "require_staff_write"
+  "require_system_admin"
  ],
  "POST /sync/push": [
   "_capped_body",

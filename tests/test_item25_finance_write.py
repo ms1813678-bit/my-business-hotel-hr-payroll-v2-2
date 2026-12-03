@@ -1,5 +1,6 @@
-"""Item 25: finance has the HR write set on every screen; only account management
-(accounts, telegram credentials, backup passphrase/root, restore) stays system-admin only.
+"""Item 25: finance has the HR write set on the business screens; account management
+(accounts, telegram credentials, backup passphrase/root, restore) and device pairing/enrollment
+stay system-admin only (Main, 3 Dec 2026 20:08).
 Headings say 'HR والحسابات / HR and Finance only / 仅限人力资源和财务' from one template constant."""
 import re
 from pathlib import Path
@@ -11,7 +12,8 @@ from fastapi import HTTPException
 from app.dependencies import require_staff_write, require_system_admin, require_payroll_access
 
 ROOT = Path(__file__).resolve().parents[1]
-ADMIN_ONLY_URLS = re.compile(r"/settings/accounts|/settings/telegram|/ai|/settings/backup")
+ADMIN_ONLY_URLS = re.compile(r"/settings/accounts|/settings/telegram|/ai|/settings/backup|"
+                             r"/sync/devices|/sync/pairing")  # pairing/enrollment is infrastructure, not a business screen
 
 
 def _role(name):

@@ -82,10 +82,15 @@ def test_assistant_never_reaches_payroll_money_routes():
         assert r is not None and "assistant_manager" not in r, k
 
 
-ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/settings/backup")
+# Device pairing and enrollment stay with the system administrator: pairing a machine changes what can read the
+# hotel database, like backup/restore and accounts (Main, 3 Dec 2026 20:08). Status, refused pushes and sync-now are open.
+ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/settings/backup",
+                       "/sync/devices", "/sync/pairing")
 
 def test_admin_only_surfaces():
     for k, r in _eff(lambda p: p.startswith(ADMIN_ONLY_PREFIXES)).items():
+        if k in DEVICE_API:
+            continue  # the pairing device API authenticates by one-time code/device token, not a session role
         assert r == {"system_admin"}, k
     for k in by_key:
         m, p = k.split(" ", 1)

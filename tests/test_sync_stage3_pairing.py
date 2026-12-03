@@ -88,17 +88,15 @@ def _auth(device, token):
     return {"X-Sync-Device": device, "Authorization": "Bearer " + token}
 
 
-def test_issue_is_hr_and_finance_and_needs_csrf_and_valid_input(env):
-    """decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR."""
+def test_issue_is_admin_only_needs_csrf_and_valid_input(env):
+    """Pairing a device is infrastructure like backup/restore: system-admin only (Main, 3 Dec 2026 20:08)."""
     with TestClient(app) as anon:
         assert anon.post("/sync/pairing/issue", data={"slot": "s1", "intended_role": "finance"},
                          follow_redirects=False).status_code in (303, 401, 403)
     with TestClient(app) as fin:
         fcsrf = _login(fin, "s3-finance")
-        assert fin.post("/sync/pairing/issue", data={"slot": "s1", "intended_role": "finance"}).status_code == 403  # CSRF
-        fin_body = fin.post("/sync/pairing/issue",
-                            data={"slot": "s1", "intended_role": "finance", "csrf_token": fcsrf}).json()
-        assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", fin_body["code"])
+        assert fin.post("/sync/pairing/issue", data={"slot": "s1", "intended_role": "finance", "csrf_token": fcsrf},
+                        follow_redirects=False).status_code in (303, 401, 403)
     with TestClient(app) as admin:
         csrf = _login(admin, "s3-admin")
         assert admin.post("/sync/pairing/issue", data={"slot": "s1", "intended_role": "finance"}).status_code == 403
@@ -191,9 +189,8 @@ def test_revoke_blocks_the_device_and_clears_the_hash(env):
             assert st.status == "revoked" and st.credential_hash is None and st.revoked_by == "s3-admin"
     with TestClient(app) as fin:
         fcsrf = _login(fin, "s3-finance")
-        assert fin.post("/sync/devices/fin-pc/revoke", data={}).status_code == 403  # CSRF still required
-        assert fin.post("/sync/devices/fin-pc/revoke",
-                        data={"csrf_token": fcsrf}).status_code in (200, 404)  # finance may revoke like HR
+        assert fin.post("/sync/devices/fin-pc/revoke", data={"csrf_token": fcsrf},
+                        follow_redirects=False).status_code in (303, 401, 403)
 
 
 def test_authenticate_unit_refuses_hashless_and_revoked(env):
@@ -383,20 +380,18 @@ def test_a_rejected_re_pairing_activates_nothing_and_the_device_gets_the_generic
             assert (last.actor, last.action, last.entity_id) == ("s3-admin", "sync_device_repair_rejected", "fin-pc")
 
 
-def test_finance_approves_like_hr_anonymous_is_refused_and_odd_slots_are_404(env):
-    """decision 25 (Mo, 3 Dec 2026 12:59 "1"): finance writes like HR, so finance approves and rejects; anonymous stays out."""
+def test_approve_reject_and_the_page_are_for_the_system_admin_only_and_odd_slots_are_404(env):
+    """Approving a pairing request enrolls a machine: system-admin only (Main, 3 Dec 2026 20:08)."""
     with TestClient(app) as admin, TestClient(app) as dev, TestClient(app) as fin, TestClient(app) as anon:
         csrf = _login(admin, "s3-admin")
         _revoked_pair(admin, dev, csrf)
         _repair(dev, _issue(admin, csrf))
-        for path in ("/sync/pairing/s1/approve", "/sync/pairing/s1/reject"):
-            assert anon.post(path, data={"csrf_token": "x"}, follow_redirects=False).status_code in (303, 401, 403)
-        assert anon.get("/sync/pairing/pending", follow_redirects=False).status_code in (303, 401, 403)
-        assert _status(dev).status_code == 202                                           # still waiting
         fcsrf = _login(fin, "s3-finance")
-        assert fin.get("/sync/pairing/pending").status_code == 200
-        assert fin.post("/sync/pairing/s1/approve", data={"csrf_token": fcsrf}).status_code == 200
-        assert _status(dev).status_code == 200
+        for client, token in ((fin, fcsrf), (anon, "x")):
+            for path in ("/sync/pairing/s1/approve", "/sync/pairing/s1/reject"):
+                assert client.post(path, data={"csrf_token": token}, follow_redirects=False).status_code in (303, 401, 403)
+            assert client.get("/sync/pairing/pending", follow_redirects=False).status_code in (303, 401, 403)
+        assert _status(dev).status_code == 202                                           # still waiting
         for slot in ("nope", "bad slot", "a" * 70):
             assert admin.post(f"/sync/pairing/{slot}/approve", data={"csrf_token": csrf}).status_code in (404, 422)
 
