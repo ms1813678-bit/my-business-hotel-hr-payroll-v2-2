@@ -53,7 +53,7 @@ jobs:
         run: |
           $app = Join-Path $env:LOCALAPPDATA 'Programs\MYBusinessHotelHR'
           New-Item -ItemType Directory -Force $app | Out-Null
-          $sec = -join ((48..57)+(97..102) | Get-Random -Count 48 | ForEach-Object {[char]$_})
+          $sec = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)).Replace('+','A').Replace('/','B').Replace('=','C')
           $envText = "APP_NAME=`"M.Y. Business Hotel HR`"`nAPP_ENV=production`nALLOW_INSECURE_LOCAL_COOKIES=false`nAPP_HOST=127.0.0.1`nAPP_PORT=8000`nDATABASE_URL=`"postgresql+psycopg://hoteltest:test-only-password@127.0.0.1:5432/hotelhr_test`"`nSESSION_SECRET=`"$sec`"`n"
           [System.IO.File]::WriteAllText((Join-Path $app '.env'), $envText, [System.Text.UTF8Encoding]::new($false))
           "seeded .env (test values only) in $app" | Tee-Object (Join-Path $env:EVID 'seed.txt')
