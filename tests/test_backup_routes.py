@@ -475,3 +475,12 @@ def test_restore_failure_note_outside_backup_folder_is_ignored(tmp_path):
         jsonlib.dumps({"pre_restore_archive": str(inside), "rolled_back": False}), encoding="utf-8")
     assert read_restore_failure_note(root) == {"pre_restore_archive": str(inside.resolve()), "rolled_back": False}
     assert read_restore_failure_note(None) is None
+
+
+def test_the_restore_warning_separates_a_normal_restore_from_a_new_device():
+    """Decision 14: a normal restore keeps the current password; only a new device needs the backup's admin."""
+    from pathlib import Path
+    page = (Path('app') / 'templates' / 'backup.html').read_text(encoding='utf-8')
+    assert 'بعد الاستعادة العادية سجّل الدخول بكلمة مرورك الحالية.' in page
+    assert 'عند الاستعادة على جهاز جديد سجّل الدخول ببيانات مدير النظام المحفوظة في النسخة.' in page
+    assert 'بعد نجاحها ستحتاج إلى تسجيل الدخول مرة أخرى باستخدام بيانات المسؤول الموجودة في النسخة المستعادة.' not in page
