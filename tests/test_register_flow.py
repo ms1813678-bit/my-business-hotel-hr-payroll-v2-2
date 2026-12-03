@@ -50,6 +50,20 @@ def test_receipt_records_once_then_nothing_due(factory):
             record_receipt(db, run, item, "cash", "hr", date(2026, 12, 1))
 
 
+def test_receipt_takes_all_four_system_methods(factory):
+    """Receipt uses the same four methods as payment (Mo, 29 Nov), not its own pair."""
+    from app.payment_methods import PAYMENT_METHODS
+    from app.payroll_register_flow import RECEIPT_METHODS
+
+    assert RECEIPT_METHODS == PAYMENT_METHODS == ("cash", "bank_transfer", "wallet", "wechat")
+    for method in ("wallet", "wechat"):
+        with factory() as db:
+            run, item = objs(db)
+            send_to_finance(db, run, "hr", ROLE_SYSTEM_ADMIN)
+            approve_register(db, run, "fin", ROLE_FINANCE)
+            assert record_receipt(db, run, item, method, "hr", date(2026, 12, 1)) == item.net_pay
+
+
 def test_register_pdf_gated_and_served(client):
     login(client)
     assert client.get("/payroll/runs/1/register.pdf").status_code == 403

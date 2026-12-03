@@ -20,8 +20,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>طريقة الاستلام
         <select name="method" required>
-          <option value="cash">نقدي</option>
-          <option value="bank_transfer">تحويل بنكي</option>
+          {% for m in PAYMENT_METHODS %}<option value="{{ m }}">{{ m|method_label }}</option>{% endfor %}
         </select>
       </label>
       <button type="submit">تسجيل الاستلام وطباعة</button>

@@ -5,7 +5,8 @@ Workflow rules (implemented as specified in the task brief):
 - Finance prints the register (three signatures) and the finance manager marks it approved/disbursed;
   that mark also closes the month.
 - Employee payslips can be printed only after the mark, as often as wanted. On the first print
-  the user may record that the employee received the money (cash or bank transfer).
+  the user may record that the employee received the money (one of the four system methods in
+  app/payment_methods.py: cash, bank transfer, wallet, WeChat).
 """
 from __future__ import annotations
 
@@ -16,9 +17,12 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import ROLE_FINANCE, ROLE_SYSTEM_ADMIN
 from app.models import PayrollItem, PayrollRun, utcnow
+from app.payment_methods import PAYMENT_METHODS
 from app.payroll_workflow import _audit, add_payroll_payment, close_payroll_run, payment_totals
 
-RECEIPT_METHODS = ("cash", "bank_transfer")
+# Receipt uses the same four methods as payment (Mo, 29 Nov: four methods for payment and receipt
+# across the whole system), not its own pair.
+RECEIPT_METHODS = PAYMENT_METHODS
 
 
 class RegisterFlowError(ValueError):
