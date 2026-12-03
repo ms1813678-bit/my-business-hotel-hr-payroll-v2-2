@@ -237,3 +237,24 @@ def test_double_submitted_employee_form_creates_one_employee(client):
     assert first.status_code == 303 and second.status_code == 303
     with client.test_session_factory() as db:
         assert len(db.scalars(select(Employee).where(Employee.full_name == "حسن مراد")).all()) == 1
+
+
+def test_employee_card_shows_the_last_approved_salary_and_names_a_draft(client):
+    """Decision 6: a draft run never passes for the last net salary; the card says a draft exists."""
+    from decimal import Decimal as _D
+    from app.models import Employee, PayrollItem, PayrollRun
+    login(client)
+    with client.test_session_factory() as db:
+        emp = db.scalar(select(Employee))
+        draft = PayrollRun(period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+                           pay_date=date(2027, 1, 5), status="draft", created_by="admin")
+        db.add(draft); db.flush()
+        db.add(PayrollItem(payroll_run_id=draft.id, employee_id=emp.id,
+                           employee_code_snapshot=emp.code, employee_name_snapshot=emp.full_name,
+                           department_name_snapshot="قسم", position_snapshot="Reception",
+                           salary_basis=emp.basic_salary, base_salary=emp.basic_salary,
+                           daily_hours=emp.daily_hours, net_pay=_D("9999")))
+        db.commit()
+    page = client.get("/employees").text
+    assert "9999.00" not in page
+    assert "مسودة (غير معتمد)" in page

@@ -5276,6 +5276,7 @@ def employees_page(
                             for emp_id in {owner for owner, _kind in grouped}}
         can_payroll = admin.role in (ROLE_SYSTEM_ADMIN, ROLE_FINANCE)
         latest_payroll: dict[int, tuple[PayrollItem, PayrollRun]] = {}
+        draft_runs: dict[int, int] = {}
         if can_payroll:
             payroll_rows = db.execute(
                 select(PayrollItem, PayrollRun)
@@ -5284,7 +5285,12 @@ def employees_page(
                 .order_by(PayrollItem.employee_id, PayrollRun.period_start.desc(), PayrollRun.id.desc())
             ).all()
             for item, run in payroll_rows:
-                latest_payroll.setdefault(item.employee_id, (item, run))
+                # Decision 6: the card shows the last approved salary only; a draft
+                # run is named as a draft instead of passing for a final figure.
+                if run.status in ("approved", "closed"):
+                    latest_payroll.setdefault(item.employee_id, (item, run))
+                elif item.employee_id not in draft_runs:
+                    draft_runs[item.employee_id] = run.id
         for e in employees:
             total_days, present_days = attendance_map.get(e.id, (0, 0))
             service_years = None
@@ -5299,6 +5305,7 @@ def employees_page(
                 "payslip_run_id": latest[1].id if latest else None,
                 "payslip_item_id": latest[0].id if latest else None,
                 "service_years": service_years,
+                "draft_run_id": draft_runs.get(e.id),
             }
         employee_changes = db.scalars(
             select(EmployeeChange)
