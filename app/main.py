@@ -1697,15 +1697,26 @@ def attendance_review_page(
     page = max(1, page)
     pending_filter = AttendanceDailyRecord.status.in_(["ready_for_review", "needs_review"])
     with SessionLocal() as db:
+        # Decision 13: a month link on this screen filters the table to that month, not only the bulk scope.
+        selected_month = None
+        if month_id is not None:
+            try:
+                selected_month = resolve_bulk_month(db, month_id)
+            except ValueError:
+                selected_month = None
+        month_filter = []
+        if selected_month is not None:
+            month_filter = [AttendanceDailyRecord.work_date >= selected_month.period_start,
+                            AttendanceDailyRecord.work_date <= selected_month.period_end]
         total_records = db.scalar(
-            select(func.count()).select_from(AttendanceDailyRecord).where(pending_filter)
+            select(func.count()).select_from(AttendanceDailyRecord).where(pending_filter, *month_filter)
         ) or 0
         total_pages = max(1, (total_records + page_size - 1) // page_size)
         page = min(page, total_pages)
         rows = db.execute(
             select(AttendanceDailyRecord, Employee)
             .join(Employee, Employee.id == AttendanceDailyRecord.employee_id)
-            .where(pending_filter)
+            .where(pending_filter, *month_filter)
             .order_by(AttendanceDailyRecord.work_date, Employee.full_name, AttendanceDailyRecord.id)
             .offset((page - 1) * page_size)
             .limit(page_size)
@@ -1713,7 +1724,7 @@ def attendance_review_page(
         status_counts = dict(
             db.execute(
                 select(AttendanceDailyRecord.status, func.count())
-                .where(pending_filter)
+                .where(pending_filter, *month_filter)
                 .group_by(AttendanceDailyRecord.status)
             ).all()
         )
@@ -1787,6 +1798,7 @@ def attendance_review_page(
                  "bulk_scope_token": bulk_scope_token,
                  "bulk_month_required": bulk_month_required,
                  "bulk_month_id": bulk_month.id if bulk_month is not None else "",
+                 "selected_month_id": selected_month.id if selected_month is not None else "",
                  "bulk_months": [{"id": m.id, "period_start": m.period_start, "period_end": m.period_end} for m in bulk_months],
                  "bulk_approved": request.query_params.get("bulk_approved"),
                  "bulk_skipped": request.query_params.get("bulk_skipped"),

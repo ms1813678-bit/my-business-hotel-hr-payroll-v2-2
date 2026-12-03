@@ -49,8 +49,8 @@
     <section class="notice">
       <p><span>عرض</span> {{ records|length }} / {{ total_records }} <span>سجلًا معلقًا</span> — <span>صفحة</span> {{ page }} / {{ total_pages }}</p>
       <nav aria-label="صفحات مراجعة الحضور">
-        {% if page > 1 %}<a href="/attendance/review?page={{ page - 1 }}">السابق</a>{% endif %}
-        {% if page < total_pages %}<a href="/attendance/review?page={{ page + 1 }}">التالي</a>{% endif %}
+        {% if page > 1 %}<a href="/attendance/review?page={{ page - 1 }}{% if selected_month_id %}&month_id={{ selected_month_id }}{% endif %}">السابق</a>{% endif %}
+        {% if page < total_pages %}<a href="/attendance/review?page={{ page + 1 }}{% if selected_month_id %}&month_id={{ selected_month_id }}{% endif %}">التالي</a>{% endif %}
       </nav>
     </section>
     {% endif %}
@@ -68,7 +68,7 @@
       {% endif %}
       {% if request.state.admin_role != 'finance' and bulk_month_required %}
       <p class="muted small"><span>اختر الشهر قبل الاعتماد الجماعي: يوجد أكثر من شهر قيد المراجعة، والاعتماد الجماعي يخص شهرًا واحدًا.</span></p>
-      <ul>{% for m in bulk_months %}<li><a href="/attendance/review?month_id={{ m.id }}">{{ m.period_start|fmt_d }} — {{ m.period_end|fmt_d }}</a></li>{% endfor %}</ul>
+      <ul>{% for m in bulk_months %}<li>{% if m.id == selected_month_id %}<strong>{{ m.period_start|fmt_d }} — {{ m.period_end|fmt_d }}</strong>{% else %}<a href="/attendance/review?month_id={{ m.id }}">{{ m.period_start|fmt_d }} — {{ m.period_end|fmt_d }}</a>{% endif %}</li>{% endfor %}</ul>
       {% endif %}
       {% if request.state.admin_role != 'finance' and matching_count %}
       <form method="post" action="/attendance/approve-all-matching" class="inline-form">

@@ -62,3 +62,16 @@ def test_two_months_need_a_choice_and_one_click_approves_only_that_month(client)
     again = client.post("/attendance/approve-all-matching", follow_redirects=False,
         data={"csrf_token": csrf_from(chosen), "reason": "synthetic", "scope_token": scope})
     assert "bulk_stale=1" in again.headers["location"]
+
+
+def test_decision_13_month_link_filters_the_review_table(client):
+    """Decision 13: the month links filter the table to that month, not only the bulk scope."""
+    ids = _seed(client)
+    assert login(client).status_code == 303
+    whole = client.get("/attendance/review").text
+    assert "2 / 2" in whole
+    filtered = client.get(f"/attendance/review?month_id={ids['2'][0]}").text
+    assert "1 / 1" in filtered
+    assert "06/11/2026" in filtered and "06/10/2026" not in filtered
+    other = client.get(f"/attendance/review?month_id={ids['1'][0]}").text
+    assert "1 / 1" in other and "06/10/2026" in other and "06/11/2026" not in other
