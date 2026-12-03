@@ -6,7 +6,7 @@ from io import BytesIO
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -20,6 +20,7 @@ from app.models import (
     Department,
     Employee,
     PayrollItem,
+    PayrollItemAllowance,
     PayrollRun,
     ReportPreset,
 )
@@ -509,6 +510,38 @@ def test_paper_content_scoped_components_and_signatures():
             selected = next(iter(paper["components_by_employee"]))
             scoped = report_paper_content(build_report(db, _november_selection(employee_id=selected)))
             assert set(scoped["components_by_employee"]) == {selected}
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_pay_allowances_column_includes_catalog_allowance_rows():
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            _seed(db)
+            before_rows = [row for group in build_report(db, _november_selection()).groups for row in group["rows"]]
+            before = next(row for row in before_rows if row["emp_code"] == "MY-0001")
+            assert before["pay_allowances"] == Decimal("1200")
+            item = db.scalar(
+                select(PayrollItem)
+                .join(PayrollRun)
+                .where(PayrollItem.employee_code_snapshot == "MY-0001", PayrollRun.period_start == date(2026, 11, 1))
+            )
+            item.allowances.append(
+                PayrollItemAllowance(kind="housing", amount=Decimal("500"), note="", created_by="admin", updated_by="admin")
+            )
+            item.net_pay = item.net_pay + Decimal("500")
+            db.commit()
+        with Session(engine) as db:
+            after_rows = [row for group in build_report(db, _november_selection()).groups for row in group["rows"]]
+        after = next(row for row in after_rows if row["emp_code"] == "MY-0001")
+        assert after["pay_allowances"] == before["pay_allowances"] + Decimal("500")
+        assert after["pay_net"] == before["pay_net"] + Decimal("500")
+        assert (
+            after["pay_basic"] + after["pay_allowances"] - after["pay_deductions"] - after["pay_advances"]
+            == after["pay_net"]
+        )
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()

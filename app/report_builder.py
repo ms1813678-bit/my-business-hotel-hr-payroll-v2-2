@@ -734,10 +734,13 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
                 if key == "emp_department" and employee_id in period_departments:
                     row[key] = period_departments[employee_id]
         row["pay_basic"] = _sum_items(employee_items, "base_salary")
+        from app.allowance_catalog import total as allowance_total
+
         row["pay_allowances"] = sum(
             (
                 item.attendance_bonus + item.performance_bonus + item.occupancy_bonus
                 + item.overtime_amount + item.other_bonus + item.staff_reward_amount + item.leave_cash_amount
+                + allowance_total(item)
                 for item in employee_items
             ),
             Decimal(0),
