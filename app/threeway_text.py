@@ -1,0 +1,107 @@
+"""Wording for the three-source comparator issues (U9). Arabic is the key and the primary text.
+
+Every sentence here is NEW WORDING awaiting Mo's approval before merge; the report lists them. Departments and job titles are never
+translated. `describe(issue, language)` returns the sentence plus the difference line; unknown codes get one generic sentence and
+nothing from the input is echoed back except short language-neutral values such as 08:02, OFF or A.
+"""
+from __future__ import annotations
+
+import re
+
+from app.threeway_types import ISSUE_CODES
+
+_SENTENCES: dict[str, tuple[str, str, str]] = {
+    "schedule_off_or_leave_but_punched": (
+        "الجدول يحدد راحة أو إجازة لهذا اليوم لكن توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
+        "The schedule shows a day off or leave for this day, but there are fingerprint punches. Review the day before it counts toward salary.",
+        "排班表显示当天休息或请假，但有指纹打卡记录。请先核对，再计入工资。"),
+    "department_leave_but_punched": (
+        "ملف القسم يسجل إجازة أو غيابًا لهذا اليوم لكن توجد بصمة.",
+        "The department file records leave or absence for this day, but there are fingerprint punches.",
+        "部门表记录当天请假或缺勤，但有指纹打卡记录。"),
+    "department_present_no_punches": (
+        "ملف القسم يسجل حضورًا لهذا اليوم لكن لا توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
+        "The department file records presence for this day, but there are no fingerprint punches. Review the day before it counts toward salary.",
+        "部门表记录当天出勤，但没有指纹打卡记录。请先核对，再计入工资。"),
+    "schedule_shift_no_punches": (
+        "الجدول يحدد وردية لهذا اليوم لكن لا توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
+        "The schedule has a shift for this day, but there are no fingerprint punches. Review the day before it counts toward salary.",
+        "排班表安排了当天班次，但没有指纹打卡记录。请先核对，再计入工资。"),
+    "shift_start_outside_window": (
+        "أول بصمة خارج نافذة المطابقة لبداية الوردية في الجدول.",
+        "The first punch is outside the matching window for the shift start in the schedule.",
+        "第一次打卡不在排班表班次开始时间的匹配范围内。"),
+    "schedule_department_presence_differs": (
+        "الجدول وملف القسم مختلفان: أحدهما يسجل عملًا والآخر يسجل إجازة.",
+        "The schedule and the department file differ: one records work and the other records leave.",
+        "排班表与部门表不一致：一个记录上班，另一个记录请假。"),
+    "schedule_department_leave_differs": (
+        "الجدول وملف القسم يسجلان إجازتين مختلفتين في هذا اليوم.",
+        "The schedule and the department file record different leave types for this day.",
+        "排班表与部门表记录的请假类型不一致。"),
+    "fingerprint_incomplete_endpoints": (
+        "بصمات هذا اليوم لا تعطي وقت حضور ووقت انصراف معًا.",
+        "The fingerprint punches for this day do not give both a check-in and a check-out time.",
+        "当天的指纹打卡记录无法同时确定上班和下班时间。"),
+    "source_missing": (
+        "مصدر مطلوب لهذا اليوم ليس فيه أي سجل لهذا الموظف.",
+        "A source required for this day has no entry for this employee.",
+        "当天必需的数据来源中没有该员工的记录。"),
+}
+_GENERIC = ("يوجد فرق بين المصادر يحتاج إلى مراجعة.",
+            "There is a difference between the sources that needs review.",
+            "数据来源之间存在差异，需要核对。")
+_SOURCES = {
+    "fingerprint": ("البصمة", "Fingerprint", "指纹打卡"),
+    "schedule": ("الجدول", "Schedule", "排班表"),
+    "department": ("ملف القسم", "Department file", "部门表"),
+}
+_NONE = ("لا يوجد", "None", "无")
+_SEPARATOR = " | "
+_LANGS = {"ar": 0, "en": 1, "zh": 2}
+_VALUE = re.compile(r"^[0-9A-Za-z:+\-]{1,12}$")
+
+assert set(_SENTENCES) == set(ISSUE_CODES)
+
+
+def _build() -> dict[str, dict[str, str]]:
+    en, zh = {}, {}
+    rows = list(_SENTENCES.values()) + [_GENERIC] + list(_SOURCES.values()) + [_NONE]
+    for ar, e, z in rows:
+        en[ar], zh[ar] = e, z
+    return {"en": en, "zh": zh}
+
+
+TEXT = _build()
+
+
+def _index(language) -> int:
+    return _LANGS.get(language if isinstance(language, str) else "", 0)
+
+
+def _sentence(code, i: int) -> str:
+    return (_SENTENCES.get(code) or _GENERIC)[i] if isinstance(code, str) else _GENERIC[i]
+
+
+def _value(raw, i: int) -> str:
+    text = raw.strip() if isinstance(raw, str) else ""
+    return text if _VALUE.match(text) else _NONE[i]
+
+
+def difference_line(issue, language: str = "ar") -> str:
+    """e.g. "البصمة: 08:02 | الجدول: إجازة". Only known sources, in the issue's order; values are language-neutral tokens."""
+    i = _index(language)
+    diff = getattr(issue, "difference", None)
+    sources = getattr(issue, "sources", ())
+    if not isinstance(diff, dict) or not isinstance(sources, (tuple, list)):
+        return ""
+    parts = [f"{_SOURCES[s][i]}: {_value(diff.get(s), i)}" for s in sources if isinstance(s, str) and s in _SOURCES]
+    return _SEPARATOR.join(parts)
+
+
+def describe(issue, language: str = "ar") -> str:
+    """Sentence, then a new line with the difference line when there is one. Unknown code or language falls back safely."""
+    i = _index(language)
+    text = _sentence(getattr(issue, "code", None), i)
+    line = difference_line(issue, language)
+    return f"{text}\n{line}" if line else text
