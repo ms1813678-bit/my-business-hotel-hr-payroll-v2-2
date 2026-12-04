@@ -8,11 +8,20 @@ name: windows-installer-compile
 # already registered, and this one is.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Windows runner image for both jobs. Not a delivery gate: the default image is what every dispatch uses."
+        required: false
+        default: windows-2025
+        type: choice
+        options:
+          - windows-2025
+          - windows-2022
 permissions:
   contents: read
 jobs:
   compile:
-    runs-on: windows-2025
+    runs-on: ${{ inputs.runner || 'windows-2025' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +41,7 @@ jobs:
           if-no-files-found: error
 
   install:
-    runs-on: windows-2025
+    runs-on: ${{ inputs.runner || 'windows-2025' }}
     timeout-minutes: 60
     env:
       MYHOTEL_CI_ADMIN_USER: ci-admin
