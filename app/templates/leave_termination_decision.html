@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% set active_nav='leave' %}
-{% block title %}قرار الإجازة السنوية عند إنهاء الخدمة{% endblock %}
+{% block title %}المخالصة السنوية{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>قرار الإجازة السنوية عند إنهاء الخدمة</h1><p>{{ employee.full_name }} — <bdi>{{ employee.code }}</bdi></p></div></header>
+<header class="topbar"><div><h1>المخالصة السنوية</h1><p class="muted">قرار الإجازة السنوية عند إنهاء الخدمة</p><p>{{ employee.full_name }} — <bdi>{{ employee.code }}</bdi></p></div></header>
 {{ page_intro('leave_termination_decision') }}
 <section class="notice"><p>تسجيل قرار فقط. لا يخصم من الرصيد ولا يرحل مبلغا ولا يغير الرواتب أو نموذج إخلاء الطرف. المبلغ المعروض للعلم فقط.</p><p>هذا القرار يغذي شاشات إخلاء الطرف والمستحقات. سجل التدقيق هو مرجع ما تم تسجيله.</p></section>
 <section class="notice"><form method="get" action="/leave/termination-decision/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date }}" required></label><button class="primary">عرض</button></form></section>

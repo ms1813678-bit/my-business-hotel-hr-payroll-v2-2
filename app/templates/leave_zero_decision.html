@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% set active_nav='leave' %}
-{% block title %}تصفير رصيد الراحة والعطلة{% endblock %}
+{% block title %}تصفير الرصيد عند المخالصة{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>تصفير رصيد الراحة والعطلة</h1><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
+<header class="topbar"><div><h1>تصفير الرصيد عند المخالصة</h1><p class="muted">تصفير رصيد الراحة والعطلة</p><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
 {{ page_intro('leave_zero_decision') }}
 <section class="notice"><p>قرار صريح من الموارد البشرية لموظف واحد: تصفير المتبقي الموجب من الراحة الأسبوعية أو العطلة الرسمية لسنة مكتملة بدل ترحيله.</p><p>التصفير لا يدفع نقدًا. الصرف النقدي اليدوي لأي نوع يبقى منفصلًا. الرصيد السالب لا يُمحى ولا يصفّر.</p></section>
 {% macro type_name(kind) %}{% set names={'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{% set entry=names.get(kind.code) %}{{ entry[request.state.language] if entry else (kind.name_zh if request.state.language == 'zh' and kind.name_zh else kind.name_en if request.state.language == 'en' and kind.name_en else kind.name_ar) }}{% endmacro %}
