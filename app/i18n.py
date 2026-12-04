@@ -2709,6 +2709,8 @@ ZH.update({
 
 EN.update({"ج.م": "EGP"})
 ZH.update({"ج.م": "埃及镑"})
+EN.update({"الرقم القومي / رقم الجواز": "National ID / Passport No."})
+ZH.update({"الرقم القومي / رقم الجواز": "身份证/护照号"})
 
 # Wording 62f: a before/after comparison says what changed, not just "before"/"after".
 EN.update({"قبل التعديل": "Before", "بعد التعديل": "After"})

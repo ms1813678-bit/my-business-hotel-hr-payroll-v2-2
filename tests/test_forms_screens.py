@@ -89,7 +89,7 @@ def test_fixed_wording_matches_the_clearance_template():
     for paragraph in CLEARANCE_AR_PARAGRAPHS:
         head = re.sub(r"\{\w+\}", "", paragraph).split("{")[0][:60]
         assert head in text
-    assert len(CLEARANCE_AR_PARAGRAPHS) == 5 and len(CLEARANCE_ZH_PARAGRAPHS) == 3
+    assert len(CLEARANCE_AR_PARAGRAPHS) == 5 and len(CLEARANCE_ZH_PARAGRAPHS) == 5
     for paragraph in CLEARANCE_ZH_PARAGRAPHS:
         assert paragraph[:30] in text
 
@@ -216,7 +216,7 @@ def test_print_page_is_arabic_front_chinese_back_in_every_ui_language(forms_clie
     tags = re.findall(r'<section class="sheet"[^>]*>', page.text)
     assert 'dir="rtl"' in tags[0] and 'lang="ar"' in tags[0] and 'dir="ltr"' in tags[1] and 'lang="zh"' in tags[1]
     assert all("data-no-translate" in tag for tag in tags) and not ARABIC.search(zh_part.split("</section>")[0])
-    assert "نموذج اخلاء طرف موظف" in ar_part and "员工離職" in zh_part
+    assert "نموذج اخلاء طرف موظف" in ar_part and "员工离职" in zh_part
     assert "4900.50" in ar_part and "4900.50" in zh_part
     assert "@page" in page.text and "break-after: page" in page.text and "A4" in page.text
     assert page.text.count('class="sheet"') == 2

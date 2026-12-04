@@ -166,12 +166,12 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
     ar = Sheet(
         "ar", "rtl", HOTEL_AR, "نموذج اخلاء طرف موظف",
         (("التاريخ", display_date(data.date)), ("اسم الموظف", data.employee_name.strip()),
-         ("المسمى الوظيفي", data.job_title.strip()), ("الرقم القومي", data.national_id.strip())),
+         ("المسمى الوظيفي", data.job_title.strip()), ("الرقم القومي / رقم الجواز", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_AR_PARAGRAPHS),
         reasons(REASON_LABELS_AR),
         SIGNATURES_AR)
     zh = Sheet(
-        "zh", "ltr", HOTEL_ZH, "员工離職",
+        "zh", "ltr", HOTEL_ZH, "员工离职",
         (("日期", display_date(data.date)), ("员工姓名", data.employee_name.strip()),
          ("职位", data.job_title.strip()), ("身份证/护照号", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS),
