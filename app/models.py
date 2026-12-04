@@ -2047,3 +2047,40 @@ class SyncRefusedPushRow(Base):
     uid: Mapped[str] = mapped_column(String(36), nullable=False)
     field: Mapped[str] = mapped_column(String(80), nullable=False)
     op: Mapped[str] = mapped_column(String(10), nullable=False)
+
+
+class ScheduleWeek(Base):
+    __tablename__ = "schedule_weeks"
+    __table_args__ = (
+        UniqueConstraint("department_id", "week_start", name="uq_schedule_weeks_department_week"),
+        CheckConstraint("extract(dow from week_start) = 6", name="ck_schedule_weeks_start_saturday"),
+        CheckConstraint("status IN ('draft','returned','approved')", name="ck_schedule_weeks_status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    week_start: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+    export_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(80))
+
+
+class ScheduleCell(Base):
+    __tablename__ = "schedule_cells"
+    __table_args__ = (
+        UniqueConstraint("week_id", "employee_id", "work_date", name="uq_schedule_cells_week_employee_date"),
+        CheckConstraint("kind IN ('shift','off','leave')", name="ck_schedule_cells_kind"),
+        CheckConstraint(
+            "(kind = 'shift' AND shift_start IS NOT NULL AND leave_name IS NULL)"
+            " OR (kind = 'leave' AND leave_name IS NOT NULL AND shift_start IS NULL)"
+            " OR (kind = 'off' AND shift_start IS NULL AND leave_name IS NULL)",
+            name="ck_schedule_cells_kind_fields",
+        ),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("schedule_weeks.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    shift_start: Mapped[time | None] = mapped_column(Time)
+    leave_name: Mapped[str | None] = mapped_column(Text)
