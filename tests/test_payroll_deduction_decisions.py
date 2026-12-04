@@ -64,3 +64,15 @@ def test_reopening_clears_every_decision(draft):  # noqa: F811
     pw.refresh_payroll_figures(db, run)
     db.flush()
     assert item.net_pay == net_before
+
+
+def test_approving_leaves_every_figure_untouched_even_when_the_stored_net_is_stale(draft):  # noqa: F811
+    """Approve records the decision only. It must not re-run the engine and quietly correct a stale figure."""
+    db, run, item, _employee = draft
+    item.net_pay = Decimal("1.23")            # deliberately stale, as if the stored figure had drifted
+    db.flush()
+    before = (item.net_pay, item.absence_deduction, item.lateness_deduction, item.overtime_amount)
+    pw.decide_deduction_line(db, item, kind="lateness", approve=True, reason=None, actor="hr")
+    db.flush()
+    assert (item.net_pay, item.absence_deduction, item.lateness_deduction, item.overtime_amount) == before
+    assert item.net_pay == Decimal("1.23")

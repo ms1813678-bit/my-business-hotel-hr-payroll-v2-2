@@ -1340,7 +1340,10 @@ def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve:
            action="payroll_deduction_approved" if approve else "payroll_deduction_cancelled",
            entity_type="payroll_item", entity_id=str(item.id), old_value=old,
            new_value=item.deduction_decisions, reason=clean_reason or None)
-    recompute_payroll_item(item, run)
+    if not approve:
+        # Cancel moves money, so the figures are re-run. Approve records the decision and leaves every figure
+        # exactly as the engine computed it: it must never change money by itself (Main, 4 Dec 2026).
+        recompute_payroll_item(item, run)
     _record_decision_amounts(db, item, actor)
     db.flush()
 
