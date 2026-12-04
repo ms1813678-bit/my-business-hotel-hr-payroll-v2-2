@@ -158,6 +158,24 @@ def normalize(text: str) -> str:
     return " ".join(out)
 
 
+# Mo approved الراتب as the interface word, and the assistant's phrase lists still
+# carry the المرتب forms people have been typing. Mapping the salary spellings onto
+# those forms inside normalize() means both spellings score byte-identically, so no
+# threshold, margin or near-tie moves (Main, 4 Dec 2026). One place to grow later.
+_SALARY_SYNONYMS = (
+    ("الرواتب", "المرتبات"),
+    ("رواتب", "مرتبات"),
+    ("الراتب", "المرتب"),
+    ("راتب", "مرتب"),
+)
+
+
+def _map_salary_spellings(text: str) -> str:
+    for source, target in _SALARY_SYNONYMS:
+        text = text.replace(source, target)
+    return text
+
+
 # Write-like and how-to phrasings. The write gate (ai_agent.is_command_request) runs BEFORE this module and is
 # the only thing that prepares a change; the guard below only stops the router from answering a request to DO
 # something (or a "how do I / where is" question) with a read report. Such a question returns "none" (the
@@ -271,6 +289,7 @@ def _model():
 
 def scores(question: str) -> list[tuple[str, float]]:
     """Cosine similarity of the question to every class, best first."""
+    question = _map_salary_spellings(str(question or ""))
     vec, centroids = _model()
     v = vec(_grams(question))
     out = [(k, sum(x * c.get(t, 0.0) for t, x in v.items())) for k, c in centroids.items()]
@@ -286,6 +305,7 @@ class Decision:
 
 
 def decide(question: str) -> Decision:
+    question = _map_salary_spellings(str(question or ""))
     if is_write_like(question) or is_howto_like(question):
         return Decision("none")
     ranked = scores(question)
