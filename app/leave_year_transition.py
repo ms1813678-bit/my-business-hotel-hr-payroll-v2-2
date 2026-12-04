@@ -188,11 +188,14 @@ def _selection_epoch(db,selection_id):
     return None if row is None else row.restore_epoch
 
 
-def verify_transition_for_month(db, *, employee_id, selection_id, month_start, identity):
+def verify_transition_for_month(db, *, employee_id, selection_id, month_start, identity, require=True):
     """Verify every intervening checkpoint and original monthly source evidence.
 
     This admits monthly accrual/register accounting only. It does not grant carry
     spending, erase expired days, or enable the completed-year cash service.
+
+    Mo 4 Dec 2026 21:25, answer "1" (through Main): a new year's months are recorded without this checkpoint, so a caller
+    that only records a month passes require=False. Money paths keep require=True (see require_transition_before_money).
     """
     from app.models import LeaveMonthEarning, Employee
     from app.leave_month_earning import _verify_receipt, _earning_binding
@@ -211,7 +214,9 @@ def verify_transition_for_month(db, *, employee_id, selection_id, month_start, i
     for year in range(baseline.year,month_start.year):
         row=db.scalar(select(LeaveYearTransition).where(LeaveYearTransition.employee_id==employee_id,
             LeaveYearTransition.source_year==year))
-        if row is None:raise ValueError('Reviewed year-transition checkpoint required before next-year earning.')
+        if row is None:
+            if require:raise ValueError('Reviewed year-transition checkpoint required before next-year earning.')
+            continue
         result=json.loads(row.result_json);request=json.loads(row.request_json)
         audits=db.scalars(select(AuditLog).where(AuditLog.action=='leave_year_transition_recorded',
             AuditLog.entity_type=='leave_year_transition',AuditLog.entity_id==row.id)).all()
@@ -266,3 +271,24 @@ def verify_transition_for_month(db, *, employee_id, selection_id, month_start, i
                     or old['opening']!=opening['apply_sha256']):raise ValueError('Transition prior tier or opening changed.')
         bindings.append([row.id,row.source_digest,row.result_digest])
     return bindings
+
+
+def require_transition_before_money(db, *, employee_id, month_start, identity):
+    """The old year's close stays required before a cash-out or a carry from that year's balance.
+
+    Mo 4 Dec 2026 21:25, answer "1" (through Main). Recording a month in the new year no longer needs the checkpoint; using
+    the old year's balance still does, and the checkpoint's own evidence is verified here, not just its presence.
+    """
+    from app.models import LeaveOpeningSelection
+    selection_id = db.scalar(select(LeaveOpeningSelection.id)
+        .where(LeaveOpeningSelection.employee_id == employee_id)
+        .order_by(LeaveOpeningSelection.created_at.desc(), LeaveOpeningSelection.id.desc()).limit(1))
+    if selection_id is None:
+        return []
+    try:
+        return verify_transition_for_month(db, employee_id=employee_id, selection_id=selection_id,
+            month_start=month_start, identity=identity)
+    except ValueError as error:
+        if 'Earlier baseline required' in str(error):
+            return []      # the confirmed baseline is in the same year: no intervening year to close
+        raise

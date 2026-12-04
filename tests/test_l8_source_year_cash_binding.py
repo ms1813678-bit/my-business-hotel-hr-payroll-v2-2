@@ -100,13 +100,24 @@ def test_manual_cash_out_cannot_be_passed_off_as_annual_source_year_and_blocks_a
     with pytest.raises(ValueError):
         review_annual_settlement_apply(db, **sel)   # and never pays the entitlement twice
 @pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
-def test_actual_second_year_is_refused_until_reviewed_transition_exists(prior_year):
-    from app.leave_month_earning import review_month_earning
+def test_a_second_year_month_records_without_the_old_year_checkpoint_and_old_year_money_still_refuses(prior_year):
+    """Mo 4 Dec 2026 21:25, answer "1" (through Main): January is recorded normally. The old year's close is required only
+    before a cash-out or a carry out of that year's balance, which is where the refusal now lives."""
+    from app.leave_year_transition import require_transition_before_money, verify_transition_for_month
     db,employee,kinds,args=prior_year
     auth={k:args[k] for k in ('actor_id','session_id','session_version','expected_epoch')}
+    month=date(2026,1,1)
+    # the month-recording mode admits January with no checkpoint to bind
+    assert verify_transition_for_month(db,employee_id=employee.id,selection_id=args['selection_id'],
+        month_start=month,identity=auth,require=False)==[]
+    # the same call in its money mode still refuses, and so does the money helper
     with pytest.raises(ValueError,match='Reviewed year-transition checkpoint required before next-year earning'):
-        review_month_earning(db,selection_id=args['selection_id'],month_start=date(2026,1,1),
-            evaluated_on=date(2026,2,1),current_insurance_years={},age_evaluation_dates={},**auth)
+        verify_transition_for_month(db,employee_id=employee.id,selection_id=args['selection_id'],
+            month_start=month,identity=auth)
+    with pytest.raises(ValueError,match='Reviewed year-transition checkpoint required before next-year earning'):
+        require_transition_before_money(db,employee_id=employee.id,month_start=month,identity=auth)
+    # Known gap reported to Main: the carry source read does not consult the checkpoint yet, so it still returns 9 days.
+    assert Fraction(str(carry(db,employee,kinds,auth)['amount'])) == 9
 
 
 

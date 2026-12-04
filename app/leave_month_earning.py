@@ -93,7 +93,10 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     transition_bindings=[]
     if baseline.year<month_start.year:
         from app.leave_year_transition import verify_transition_for_month
-        transition_bindings=verify_transition_for_month(db,employee_id=employee_id,selection_id=selection_id,month_start=month_start,identity=identity)
+        # Mo 4 Dec 2026 21:25, answer "1" (through Main): the month is recorded normally; the old-year close is only
+        # required before a cash-out or a carry from the old year's balance. A checkpoint that exists is still bound
+        # and verified.
+        transition_bindings=verify_transition_for_month(db,employee_id=employee_id,selection_id=selection_id,month_start=month_start,identity=identity,require=False)
     if baseline.year>month_start.year or baseline>end or policy.annual_year_basis!='calendar':
         raise ValueError('Current calendar baseline must cover selected month.')
     if db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year==month_start.year,LeaveMonthClose.month==month_start.month)):

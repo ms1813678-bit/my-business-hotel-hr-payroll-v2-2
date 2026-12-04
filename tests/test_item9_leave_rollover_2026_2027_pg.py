@@ -1,6 +1,6 @@
 """Item 9 (a): leave earning across the 2026 -> 2027 rollover on real PostgreSQL, synthetic employee, hand oracle.
 Hired 2025-12-10, opening baseline 2026-11-01. The first anniversary is 2026-12-10, so December 2026 splits at day 10
-(tier 15 for days 1-9, tier 21 from day 10) and January 2027 would be a whole tier-21 month but is refused until a reviewed 2026 year-transition checkpoint exists (needs the 2026 annual settlement, carry and zero decisions first: not simulated here, see the gap list); November 2026 is whole tier 15.
+(tier 15 for days 1-9, tier 21 from day 10) and January 2027 is a whole tier-21 month and is recorded normally (Mo 4 Dec 2026 21:25, answer "1": the 2026 close is only required before a cash-out or a carry out of 2026's balance); November 2026 is whole tier 15.
 Each month is reviewed (the plan is the evidence), then posted in order, as the source requires. Characterization of the source; no policy claim."""
 from datetime import date, timedelta
 
@@ -29,8 +29,10 @@ def test_nov_dec_jan_earn_across_the_year_boundary(history_context):
         apply_month_earning(db, operation_id=str(k + 1) * 64, reviewed_digest=review['reviewed_digest'],
                             human_confirmed=True, reason='Synthetic sequential post', **selection)
     nov, dec = plans
-    with pytest.raises(ValueError, match='year-transition checkpoint required'):
-        review_month_earning(db, **args(date(2027, 1, 1)))        # the rollover gate: no January without the 2026 checkpoint
+    # Mo 4 Dec 2026 21:25, answer "1" (through Main): January is recorded normally; the 2026 close is only required before
+    # a cash-out or a carry out of 2026's balance.
+    january = review_month_earning(db, **args(date(2027, 1, 1)))
+    assert january['plan']['tier'] == 21
     assert 'tier_segments' not in nov and nov['tier'] == 15 and annual(nov) == Fraction(15, 12)
     assert dec['tier_rule'] == 'day_exact_v1' and dec['tier_segments'] == [[15, 1, 9], [21, 10, 31]]
     assert annual(dec) == Fraction(9, 31) * Fraction(15, 12) + Fraction(22, 31) * Fraction(21, 12)
