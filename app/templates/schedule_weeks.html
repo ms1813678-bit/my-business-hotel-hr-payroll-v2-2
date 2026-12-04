@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set active_nav = "schedules" %}
+{% block title %}{{ t.title }}{% endblock %}
+{% block content %}
+<header class="topbar"><div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>{{ t.title }}</h1><p>المسؤول: {{ admin }}</p></div><a href="/">{{ t.home }}</a></header>
+{% if error %}<section class="notice"><strong>{{ t.error }}</strong></section>{% endif %}
+{% if stored %}<section class="notice"><strong>{{ t.stored }}</strong></section>{% endif %}
+<section class="notice">
+  <h2>{{ t.export_heading }}</h2>
+  <p>{{ t.export_intro }}</p>
+  <form method="get" action="/schedules"><label>{{ t.month }}</label><input type="month" name="month" value="{{ month }}"><button type="submit">{{ t.search }}</button></form>
+  {% for group in groups %}
+  <article class="tile notice">
+    <h3>{{ group.department_name }}</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>{{ t.week }}</th><th>{{ t.status }}</th><th></th></tr></thead>
+      <tbody>
+      {% for row in group.rows %}
+      <tr>
+        <td><bdi>{{ row.week_start|fmt_d }}</bdi> — <bdi>{{ row.week_end|fmt_d }}</bdi></td>
+        <td>{{ row.status }}</td>
+        <td><form method="post" action="/schedules/export"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="department_id" value="{{ group.department_id }}"><input type="hidden" name="week_start" value="{{ row.week_start.isoformat() }}"><button type="submit">{{ t.export }}</button></form></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </article>
+  {% endfor %}
+  {% if not groups %}<p>{{ t.no_data }}</p>{% endif %}
+</section>
+<section class="notice">
+  <h2>{{ t.return_heading }}</h2>
+  <form method="post" action="/schedules/return" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <span class="file-picker"><input id="schedule-week-file" class="file-picker-input" type="file" name="workbook" accept=".xlsx" required><label for="schedule-week-file" class="file-picker-btn">اختر الملف</label><span class="file-picker-name">لم يُختر ملف بعد</span></span>
+    <button type="submit">{{ t.upload }}</button>
+  </form>
+</section>
+{% endblock %}
