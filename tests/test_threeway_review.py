@@ -226,6 +226,19 @@ def test_a_second_pass_of_the_same_item_is_refused(db):
     assert len(_audits(db, store.PASSED_ACTION)) == 1
 
 
+def test_a_passed_day_stays_resolved_even_if_its_record_is_reopened(db):
+    record = _record(db, REVIEW_DAY)
+    _run(db, {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)})
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+    store.pass_review_item(db, item_id=item["id"], reason="HR decision", actor="hr")
+
+    record.status = "needs_review"      # a later re-import of the month resets the attendance row
+    db.flush()
+
+    assert store.open_item_count(db, START, END) == 0
+    assert store.list_review_days(db, period_start=START, period_end=END) == []
+
+
 def test_rerunning_the_month_never_lists_a_resolved_day_again(db):
     _record(db, REVIEW_DAY)
     verdicts = {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)}
