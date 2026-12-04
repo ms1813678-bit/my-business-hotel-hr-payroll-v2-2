@@ -50,7 +50,7 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
         raise ValueError('Explicit first-of-month target required.')
     # HR and finance: the export and return files keep the HR-only gate at their own
     # entry points; this projection is also read by the leave register, policy impact,
-    # balance explanation, reconciliation and termination screens (Mo, 4 Dec 2026 22:58).
+    # balance explanation, reconciliation and termination screens (Mo, 3 Dec 2026 22:58:13).
     leave_write_guard(db, **identity)  # Exclusive gate before group/source reads or writes.
     reviews=[]
     for group_id in sorted(group_ids):
@@ -146,7 +146,7 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
         raise ValueError('Explicit first-of-month target required.')
     # HR and finance: the department export and return keep the HR-only gate at their
     # own entry points; this projection is also read by the leave register, policy
-    # impact and reconciliation screens, which finance opens (Mo, 4 Dec 2026 22:58).
+    # impact and reconciliation screens, which finance opens (Mo, 3 Dec 2026 22:58:13).
     leave_write_guard(db, **identity)
     groups=[]; policy=None; policy_id=None; confirmed=[]
     for selection_id in selection_ids:

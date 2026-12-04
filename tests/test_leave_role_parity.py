@@ -1,6 +1,6 @@
 """Leave screens: the role that can open a screen can save on it.
 
-Mo's rule (approved 4 Dec 2026 22:58, relayed by Main): the finance manager writes
+Mo's rule (approved 3 Dec 2026 22:58:13, relayed by Main): the finance manager writes
 leave exactly like the HR manager. The failure this pins is a screen that opens for
 a role and then refuses its save, which is what happened when the department
 workbook gate was reused as the generic leave write gate. The department Excel

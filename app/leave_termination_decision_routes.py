@@ -1,7 +1,7 @@
 # ruff: noqa: B008
 """Termination annual-leave decision screen: information plus one audit record.
 
-HR and finance write here, the roles require_staff_write opens the page to (Mo, 4 Dec 2026 22:58); real CSRF, exact form
+HR and finance write here, the roles require_staff_write opens the page to (Mo, 3 Dec 2026 22:58:13); real CSRF, exact form
 fields, signed one-time operation token.
 The cap is the remaining annual balance through the last work day from the
 existing projection kernel (see leave_termination_decision). It posts nothing:

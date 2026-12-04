@@ -44,7 +44,7 @@ def test_saving_does_not_fill_the_other_languages_and_assistant_can_complete_the
 
 
 def test_finance_completes_leave_type_names_like_hr(three_clients):
-    """Finance writes leave like HR (Mo, 4 Dec 2026 22:58). The old version of this test posted without a CSRF
+    """Finance writes leave like HR (Mo, 3 Dec 2026 22:58:13). The old version of this test posted without a CSRF
     token, so it saw a 403 from csrf_protect and read it as a role rule the route never had."""
     admin, finance, assistant = three_clients
     admin.post("/leave/types", data={"csrf_token": csrf(admin.get("/leave")), "code": "study", "name_ar": "دراسة"}, follow_redirects=False)

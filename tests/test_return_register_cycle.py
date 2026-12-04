@@ -182,7 +182,7 @@ def test_material_register_refusals_no_partial_rows(history_context,monkeypatch,
 
 
 def test_finance_saves_the_month_review_registration(history_context,monkeypatch):
-    """Mo's rule, 4 Dec 2026 22:58: a leave screen finance can open, finance can save on.
+    """Mo's rule, 3 Dec 2026 22:58:13: a leave screen finance can open, finance can save on.
 
     /leave/month-review and its register-review and register-confirm posts are
     require_staff_write (HR and finance), and the page shows the forms to whoever can open

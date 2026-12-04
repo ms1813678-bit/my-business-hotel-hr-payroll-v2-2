@@ -60,7 +60,7 @@ def _guard(db, *, actor_id, session_id, session_version, expected_epoch):
     """HR only: department exports, returns and compares carry leave balances (Mo, 23 Nov 2026).
 
     Every other leave write uses app.write_guards.leave_write_guard (HR and finance),
-    because whoever can open a leave screen can save on it (Mo, 4 Dec 2026 22:58).
+    because whoever can open a leave screen can save on it (Mo, 3 Dec 2026 22:58:13).
     """
     from app.write_guards import hr_write_guard
     return hr_write_guard(db, actor_id=actor_id, session_id=session_id,

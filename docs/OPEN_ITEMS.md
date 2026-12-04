@@ -114,3 +114,14 @@ approval is recorded with the account that made it, and that a paid run refuses 
 
 Recorded after the security review raised it (M3, 4 Dec 2026) so the next reader sees it as a known,
 accepted limit of a single-hotel deployment rather than a defect to "fix" by adding a second approver.
+
+## Chinese for the dashboard's payroll link: 查看工资 against English "Open Payroll" (for Mo)
+
+Status: open, Mo's wording call.
+
+The dashboard link `فتح الرواتب ←` reads "Open Payroll →" in English and `查看工资 →` in Chinese. The
+salary word is settled - language batch 4b (2e9ff93) retired `薪资` in favour of `工资` everywhere - and
+`查看` is the established rendering for "Open" on the sibling links (`查看操作` for Open Actions,
+`查看预支` for Open Advances). What is not settled is the verb: Chinese says "view payroll" while English
+says "open payroll". Changing it would be new wording, so it waits for Mo rather than being changed
+silently. Raised by Main on 4 Dec 2026.
