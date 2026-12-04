@@ -90,7 +90,8 @@ def test_real_termination_decision_http_records_audit_only(prior_year, monkeypat
         assert page.status_code == 200, page.text[:250]
         assert page.headers['cache-control'] == 'no-store'
         assert 'الرصيد حتى آخر يوم عمل' in page.text and 'لا يحدد الحد' in page.text
-        assert 'غير مبنية (بند 9)' in page.text
+        # Mo 4 Dec 2026 22:05 (through Main): the screen now says the decision does feed clearance and dues.
+        assert 'هذا القرار يغذي شاشات إخلاء الطرف والمستحقات' in page.text and 'غير مبنية' not in page.text
         assert client.get(url, params={'end_work_date': '2025-12-30'}).status_code == 400
         assert client.get(url, params={'end_work_date': 'x'}).status_code == 400
         assert client.get('/leave/termination-decision/not-hex').status_code == 400

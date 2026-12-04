@@ -131,7 +131,8 @@ def test_release_pin_and_short_service_default_fixture(prior_year, monkeypatch):
         assert shown_days == expected_taken
         shown_amount = Decimal(re.search(r'مبلغ الخصم للعلم[^<]*</td><td><bdi>([-0-9.]+)', short.text).group(1))
         assert shown_amount == (Decimal(expected_taken) * Decimal(3000) / 30).quantize(Decimal('0.01'))  # basic only, bonus excluded
-        assert 'لا تغذي شاشات المستحقات بعد' in short.text
+        # Mo 4 Dec 2026 22:05 (through Main): the short-service line now says the amount is used in the dues screens.
+        assert 'يُستخدم في شاشات المستحقات ولا يُرحّل' in short.text
         # Without a payroll basis the amount is unavailable, never guessed.
         nobasis = client.get(url, params={'end_work_date': END})
         assert 'غير متاح — اختر بند راتب وأياما مأخوذة' in nobasis.text

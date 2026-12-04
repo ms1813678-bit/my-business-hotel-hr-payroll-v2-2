@@ -46,7 +46,7 @@ def exercise_annual_http(prior_year,shown=('7.50','1.50'),kept='1.5',monkeypatch
             password='Synthetic-Annual-Only-1500!'),follow_redirects=False).status_code==303
         page=client.get(root);assert page.status_code==200
         assert page.headers['content-language']=={'ar':'ar','en':'en','zh':'zh-CN'}[lang]
-        assert {'ar':'التسوية السنوية','en':'Annual Leave Settlement','zh':'年假结算'}[lang] in page.text
+        assert {'ar':'المخالصة السنوية','en':'Annual Leave Settlement','zh':'年假结算'}[lang] in page.text
         work=client.get('/leave/workbench',params={'employee_id':employee_id})
         assert work.status_code==200 and root in work.text
 

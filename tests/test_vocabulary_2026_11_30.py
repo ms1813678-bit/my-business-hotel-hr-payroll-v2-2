@@ -37,5 +37,6 @@ def test_new_arabic_keys_exist_in_english_and_chinese():
 
 def test_other_meanings_of_tasweya_are_kept():
     text = (ROOT / 'app' / 'templates' / 'leave_annual_settlement.html').read_text(encoding='utf-8')
-    assert 'التسوية السنوية' in text
+    # Mo 4 Dec 2026 22:05 (through Main): the year-end settlement reads المخالصة السنوية; تسوية stays for balance adjustments.
+    assert 'المخالصة السنوية' in text and 'التسوية السنوية' not in text
     assert 'تسوية حضور' in (ROOT / 'app' / 'staff_actions_workflow.py').read_text(encoding='utf-8')
