@@ -4,8 +4,34 @@ Set-Location $ProjectRoot
 Write-Host "M.Y. Business Hotel HR - Windows setup" -ForegroundColor Cyan
 Write-Host "Local-only setup; no Windows auto-start is configured."
 
+# The person installing this reads Arabic first, and English is kept underneath so
+# the same screen works on an English Windows. No paths, no log excerpts, no stack
+# text: a failure says what went wrong, what to do, and points back to the installer.
+function Write-SetupFailure($Case) {
+    $Sentences = @{
+        python = @(
+            "لا يوجد Python على هذا الجهاز. نزّل Python 3.11 أو أحدث من python.org، ثم شغّل المثبّت مرة أخرى.",
+            "Python is not installed on this computer. Install Python 3.11 or later from python.org, then run the installer again."
+        )
+        postgresql = @(
+            "خدمة PostgreSQL لا تعمل. افتح «الخدمات» (Services) وشغّل خدمة PostgreSQL، ثم شغّل المثبّت مرة أخرى.",
+            "The PostgreSQL service is not running. Start the PostgreSQL service from Services, then run the installer again."
+        )
+        credentials = @(
+            "اسم المستخدم أو كلمة المرور لقاعدة البيانات غير صحيحة. راجع بيانات الاتصال بقاعدة البيانات، ثم شغّل المثبّت مرة أخرى.",
+            "The database user name or password is not correct. Check the database connection details, then run the installer again."
+        )
+    }
+    $Pair = $Sentences[$Case]
+    if (-not $Pair) { $Pair = $Sentences["credentials"] }
+    Write-Host ""
+    Write-Host $Pair[0] -ForegroundColor Yellow
+    Write-Host $Pair[1] -ForegroundColor Yellow
+    exit 1
+}
+
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
-    throw "Install Python 3.11+ with the Python Launcher (py)."
+    Write-SetupFailure "python"
 }
 
 # Python selection: 3.11 is the preferred, application-tested runtime (ruff
@@ -19,7 +45,7 @@ foreach ($candidate in @("3.11", "3.12", "3.13")) {
     & py -$candidate --version *> $null
     if ($LASTEXITCODE -eq 0) { $PyLauncher = $candidate; break }
 }
-if (-not $PyLauncher) { throw "Python 3.11, 3.12, or 3.13 was not found." }
+if (-not $PyLauncher) { Write-SetupFailure "python" }
 # requirements.lock pins exact versions with sha256 hashes (pinning approved by Mo, 2026-11-27 17:29).
 # The lock is for CPython 3.11 on Windows x64 only, so other Python versions are refused instead of installing unpinned.
 if ($PyLauncher -ne "3.11") { throw "Python 3.11 is required (the pinned dependency lock is for 3.11). Install Python 3.11 and run setup again." }
@@ -100,7 +126,11 @@ else {
 
 & $VenvPython -m scripts.initialize_database
 if ($LASTEXITCODE -ne 0) {
-    throw "Database migration failed. Check PostgreSQL and .env; administrator was not created."
+    $Service = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $Service -or $Service.Status -ne "Running") {
+        Write-SetupFailure "postgresql"
+    }
+    Write-SetupFailure "credentials"
 }
 & $VenvPython -m scripts.seed_departments
 if ($LASTEXITCODE -ne 0) { throw "Department initialization failed." }
