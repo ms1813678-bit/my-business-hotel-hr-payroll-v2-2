@@ -232,7 +232,7 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             assert client.post('/leave/departments/compare',data={'export_id':export_id},files=files).status_code==403
             rejected=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                 files={**files,'fingerprint_workbook':('invalid.xls',b'not a workbook')},follow_redirects=False)
-            assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=1'
+            assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare'
             from io import BytesIO
             from zipfile import ZipFile
             missing_parts=BytesIO()
@@ -240,13 +240,13 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             for filename,payload in [('corrupt.xls',b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'+b'\0'*600),('missing.xlsx',missing_parts.getvalue())]:
                 rejected=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                     files={**files,'fingerprint_workbook':(filename,payload)},follow_redirects=False)
-                assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=1'
+                assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare'
 
             from tests.test_fingerprint_boundaries import malformed_decoder_cases
             for filename,payload in malformed_decoder_cases():
                 rejected=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                     files={**files,'fingerprint_workbook':(filename,payload)},follow_redirects=False)
-                assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=1'
+                assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare'
             comparison=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                 files={'department_workbook':('department.xlsx',exported.content),
                     'fingerprint_workbook':('fingerprint.xlsx',fingerprint)})
@@ -336,7 +336,7 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                 row.review_sha256=sha256(original_text.encode()).hexdigest()
 
 
-            assert client.post('/leave/departments/export',data={**export_fields,'selection_ids':'0'*64},follow_redirects=False).headers['location']=='/leave/departments?error=1'
+            assert client.post('/leave/departments/export',data={**export_fields,'selection_ids':'0'*64},follow_redirects=False).headers['location']=='/leave/departments?error=export'
             with SessionLocal() as selected_db:
                 assert selected_db.scalar(select(func.count()).select_from(LeaveOpeningSelection))==1
                 assert selected_db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==ledger_before
