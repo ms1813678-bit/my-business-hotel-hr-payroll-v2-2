@@ -83,4 +83,5 @@ def test_year_field_default_2027_refusals_and_system_admin_only(monkeypatch):
             assert client.post('/login', data={'csrf_token': token(client.get('/login')), 'username': 'synthetic-' + role,
                 'password': PW}, follow_redirects=False).status_code == 303
             assert client.post('/leave/policies/preview', data={**edit, 'effective_from_year': '2027'}).status_code == 403
-            assert client.get('/leave/policies').status_code == 403
+            # Mo 4 Dec 2026 21:47 (through Main): HR alone sets the policy. Finance may read it; the assistant may not.
+            assert client.get('/leave/policies').status_code == (200 if role == 'finance' else 403)

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_staff_write
+from app.dependencies import require_leave_policy_read, require_leave_policy_write
 from app.models import AdminAccount,LeavePolicyVersion
 from app.leave_policy_store import read_policy_version,canonical_policy,policy_read_guard,matching_policy_id
 from app.leave_policy_edit import prepare_policy_edit,read_policy_edit,confirm_policy_edit
@@ -22,7 +22,7 @@ def policy_editor_router(templates):
             session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)
 
     @router.get('/leave/policies')
-    def page(request:Request,base_id:str='',draft_id:str='',admin:AdminAccount=Depends(require_staff_write)):
+    def page(request:Request,base_id:str='',draft_id:str='',admin:AdminAccount=Depends(require_leave_policy_read)):
         values=None;draft=None;before=None;versions=[]
         try:
             with SessionLocal() as db:
@@ -51,7 +51,7 @@ def policy_editor_router(templates):
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='Not found') from exc
 
     @router.post('/leave/policies/preview',dependencies=[Depends(csrf_protect)])
-    async def preview(request:Request,admin:AdminAccount=Depends(require_staff_write)):
+    async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()
             allowed={'csrf_token','base_id','reason','tier30_by_insurance_years','tier30_by_age_50','annual_deduct_unpaid_absence',
@@ -70,7 +70,7 @@ def policy_editor_router(templates):
         except (ValueError,SQLAlchemyError):return RedirectResponse('/leave/policies?error=1',status_code=303)
 
     @router.post('/leave/policies/confirm',dependencies=[Depends(csrf_protect)])
-    async def confirm(request:Request,admin:AdminAccount=Depends(require_staff_write)):
+    async def confirm(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()
             if set(form)!={'csrf_token','draft_id','reviewed_sha256','human_confirmed'} or any(len(form.getlist(k))!=1 for k in form):raise ValueError('Exact confirmation fields required.')

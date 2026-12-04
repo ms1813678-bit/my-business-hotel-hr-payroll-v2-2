@@ -159,6 +159,9 @@ require_system_admin = require_roles(ROLE_SYSTEM_ADMIN)
 # app/leave_operator_permissions.py stated a narrower one and was deleted on 4 Dec 2026):
 # HR (system_admin) and finance write; the assistant prepares and reads reports. Mo's decision 25.
 require_staff_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE)
+# Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave policy; Finance reads it and cannot change it.
+require_leave_policy_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE)
+require_leave_policy_write = require_roles(ROLE_SYSTEM_ADMIN)
 # Payroll screens were the first users of the HR+Finance bundle; keep the old name as an alias.
 require_payroll_access = require_staff_write
 require_attendance_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)

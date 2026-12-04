@@ -9,7 +9,7 @@ from sqlalchemy import select,func,and_
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_staff_write
+from app.dependencies import require_leave_policy_read, require_leave_policy_write
 from app.leave_policy_edit import read_policy_edit
 from app.leave_policy_store import policy_read_guard
 from app.leave_policy_impact import preview_earned_policy_impact
@@ -75,13 +75,13 @@ def policy_impact_router(templates):
         response.headers['Cache-Control']='no-store'
         return response
     @router.get('/leave/policies/impact')
-    def page(request:Request,draft_id:str,department_id:str='',month:str='',admin:AdminAccount=Depends(require_staff_write)):
+    def page(request:Request,draft_id:str,department_id:str='',month:str='',admin:AdminAccount=Depends(require_leave_policy_read)):
         try:
             with SessionLocal() as db:
                 return render(request,admin,db,draft_id,parse_department(department_id) if department_id else None,month)
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض المعاينة. راجع مرجع المسودة والقسم والشهر وصلاحية الجلسة. قد تتجاوز المصادر حد المعاينة المحلية.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/leave/policies/impact',dependencies=[Depends(csrf_protect)])
-    async def preview(request:Request,admin:AdminAccount=Depends(require_staff_write)):
+    async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()
             fixed={'csrf_token','draft_id','reviewed_sha256','department_id','month','selection_ids'}

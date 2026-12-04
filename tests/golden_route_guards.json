@@ -152,10 +152,10 @@
   "require_payroll_access"
  ],
  "GET /leave/policies": [
-  "require_staff_write"
+  "require_leave_policy_read"
  ],
  "GET /leave/policies/impact": [
-  "require_staff_write"
+  "require_leave_policy_read"
  ],
  "GET /leave/termination-decision/{selection_id}": [
   "require_staff_write"
@@ -612,15 +612,15 @@
  ],
  "POST /leave/policies/confirm": [
   "csrf_protect",
-  "require_staff_write"
+  "require_leave_policy_write"
  ],
  "POST /leave/policies/impact": [
   "csrf_protect",
-  "require_staff_write"
+  "require_leave_policy_write"
  ],
  "POST /leave/policies/preview": [
   "csrf_protect",
-  "require_staff_write"
+  "require_leave_policy_write"
  ],
  "POST /leave/records": [
   "csrf_protect",

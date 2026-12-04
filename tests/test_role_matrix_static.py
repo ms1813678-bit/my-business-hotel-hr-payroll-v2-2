@@ -49,9 +49,10 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("b464deb5863e9cca25019b9d")  # app/dependencies.py after 4682cba wrote the leave write rule
-    # as a comment above require_staff_write (comment only; the role bundles are unchanged and asserted below).
-    # was 0dbdd93f75b943a99973 after item 25 finance write parity, and e0df96d372ebc7c3efb5 before that.
+    assert h.startswith("4c66fc51d5e7c4ce7d119a91")  # Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave
+    # policy, so require_leave_policy_read (HR+Finance) and require_leave_policy_write (HR) were added.
+    # was b464deb5863e9cca25019b9d after 4682cba wrote the leave write rule as a comment above require_staff_write,
+    # 0dbdd93f75b943a99973 after item 25 finance write parity, and e0df96d372ebc7c3efb5 before that.
 
 
 def test_bundles_match_owner_split():
@@ -93,6 +94,8 @@ ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/sett
 # return and compare, which stay with the system administrator alone. The three-source review is that compare, and the
 # weekly schedule screens are that export and return, so these two surfaces are the named exception to item 25.
 HR_ONLY_EXCEPTIONS = ("/attendance/threeway-review", "/schedules")
+# Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave policy; Finance reads it and cannot change it.
+POLICY_WRITE_ONLY = ("POST /leave/policies",)
 
 def test_admin_only_surfaces():
     for k, r in _eff(lambda p: p.startswith(ADMIN_ONLY_PREFIXES)).items():
@@ -110,11 +113,19 @@ def test_finance_writes_wherever_hr_writes():
     telegram credentials, backup passphrase/root and restore stay system-admin only."""
     for k, v in by_key.items():
         m, p = k.split(" ", 1)
-        if p.startswith(ADMIN_ONLY_PREFIXES) or p.startswith(HR_ONLY_EXCEPTIONS):
+        if p.startswith(ADMIN_ONLY_PREFIXES) or p.startswith(HR_ONLY_EXCEPTIONS) or k.startswith(POLICY_WRITE_ONLY):
             continue
         r = roles_of(v)
         if r and "system_admin" in r:
             assert "finance" in r, k
+
+
+def test_leave_policy_writes_are_hr_only_and_reads_include_finance():
+    """Mo 4 Dec 2026 21:47 (through Main): "HR alone sets it, Finance must not be able to change it"."""
+    writes = [k for k in by_key if k.startswith(POLICY_WRITE_ONLY)]
+    assert writes and all(roles_of(by_key[k]) == {"system_admin"} for k in writes), writes
+    assert roles_of(by_key["GET /leave/policies"]) == {"system_admin", "finance"}
+    assert roles_of(by_key["GET /leave/policies/impact"]) == {"system_admin", "finance"}
 
 
 def test_the_department_file_exception_stays_hr_only():
@@ -130,7 +141,9 @@ def test_the_department_file_exception_stays_hr_only():
 def test_all_leave_workflow_routes_admin_or_attendance_writers():
     for k, v in by_key.items():
         if k.split(" ", 1)[1].startswith("/leave/") and "/payroll-day-handoff" not in k and k not in ("GET /leave/workbench", "GET /leave/insurance-years"):  # insurance years: finance reads (owner, 30 Nov 2026)
-            assert roles_of(v) in ({"system_admin", "finance"}, {"system_admin", "finance", "assistant_manager"}), k
+            # policy writes are HR only since Mo's 21:47 decision; every other leave workflow route keeps HR+Finance.
+            assert roles_of(v) in ({"system_admin", "finance"}, {"system_admin", "finance", "assistant_manager"},
+                                   {"system_admin"}), k
 
 
 def test_insurance_years_is_all_three_roles_for_read_and_write():
