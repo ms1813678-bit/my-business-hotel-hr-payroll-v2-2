@@ -575,7 +575,7 @@ EN = _Catalog('EN', {
 "لا توجد طلبات سلف مسجلة.": "No advance requests recorded.",
 "ملاحظة:": "Note:",
 "ملخص السلف يفصل بين الرصيد العادي والرصيد المقسط. الـ25% يطبق على السلفة الشهرية العادية فقط. السلفة المقسطة لا تخضع له، ويمكن أن تتجاوز الراتب، وخصمها يتم حسب جدول الأقساط. هذه الوحدة تسجل السلفة واعتمادها وصرفها وجدول الأقساط والشهر المستحق لكل خصم. الخصم الفعلي لا يُسجل كمخصوم إلا عند إغلاق دورة الرواتب، ويمكن عكسه عند إعادة فتح الدورة.": "The advance summary separates regular and installment balances. The 25% limit applies only to regular monthly advances. Installment advances are exempt and may exceed salary; deductions follow their installment schedule. This module records the advance, approval, payment, installment schedule, and accounting month for each deduction. A deduction is only marked as applied when payroll is closed and can be reversed if the payroll run is reopened.",
-"تقارير الموارد البشرية · HR reports": "Human Resources Reports",
+"تقارير الموارد البشرية": "Human Resources Reports",
 "الحضور وحالات المراجعة كما هي مسجلة؛ لا يتم تحويل السجلات غير المحسومة إلى غياب.": "Attendance and review statuses are shown as recorded; unresolved records are not converted into absences.",
 "التقرير قراءة فقط ولا يغيّر أي بيانات داخل النظام. التقرير بصيغة Excel يحتوي جميع الحقول، ونسخة PDF مناسبة للطباعة. التقرير يُنشأ يدويًا حسب الفترة والموظف المحددين ولا يتم تشغيله تلقائيًا.": "Reports are read-only and do not change system data. The Excel report contains all fields, and the PDF version is print-ready. Reports are generated manually for the selected period and employee and are never run automatically.",
 "مساعد موارد بشرية للمسؤول فقط، يعمل محليًا. أي عملية تعديل تتطلب موافقتك الصريحة قبل التنفيذ.": "An HR assistant for the administrator only, running locally. Any change requires your explicit approval before execution.",
@@ -1645,7 +1645,7 @@ ZH = _Catalog('ZH', {
 "تأكيد الصرف": "确认发放",
 "لا توجد طلبات سلف مسجلة.": "没有预支申请记录。",
 "ملخص السلف يفصل بين الرصيد العادي والرصيد المقسط. الـ25% يطبق على السلفة الشهرية العادية فقط. السلفة المقسطة لا تخضع له، ويمكن أن تتجاوز الراتب، وخصمها يتم حسب جدول الأقساط. هذه الوحدة تسجل السلفة واعتمادها وصرفها وجدول الأقساط والشهر المستحق لكل خصم. الخصم الفعلي لا يُسجل كمخصوم إلا عند إغلاق دورة الرواتب، ويمكن عكسه عند إعادة فتح الدورة.": "预支汇总区分普通余额和分期余额。25%上限仅适用于普通月度预支。分期预支不受此限制，金额可超过工资，并按分期计划扣款。本模块记录申请、批准、发放、分期计划以及每笔扣款的会计月份。只有工资批次关闭后，扣款才标记为已扣减；重新打开批次时可以撤销。",
-"تقارير الموارد البشرية · HR reports": "人力资源报表",
+"تقارير الموارد البشرية": "人力资源报表",
 "اختر الفترة والموظف المطلوب يدويًا. سيحتوي الملف على أوراق منفصلة للموظفين، والحضور، والإجازات، وحركات الأرصدة، والجزاءات والمكافآت، والسلف، والرواتب، ومقارنة الأقسام.": "手动选择日期范围和员工。工作簿包含员工、考勤、休假、余额交易、奖惩、预支工资、工资和部门比较等独立工作表。",
 "تعذر إنشاء التقرير. راجع التاريخين وحاول مرة أخرى.": "无法生成报表，请检查日期后重试。",
 "نسخة للطباعة بنفس الفترة وبنفس بيانات تقرير Excel، مع دعم الخط العربي.": "可打印版本，日期范围和数据与 Excel 报表相同，并支持阿拉伯字体。",
@@ -2709,6 +2709,10 @@ ZH.update({
 
 EN.update({"ج.م": "EGP"})
 ZH.update({"ج.م": "埃及镑"})
+
+# Wording 62f: a before/after comparison says what changed, not just "before"/"after".
+EN.update({"قبل التعديل": "Before", "بعد التعديل": "After"})
+ZH.update({"قبل التعديل": "修改前", "بعد التعديل": "修改后"})
 
 EN.update({
     "التقرير": "Report", "المقارنة": "Comparison", "تفصيل الحساب": "Pay Breakdown",

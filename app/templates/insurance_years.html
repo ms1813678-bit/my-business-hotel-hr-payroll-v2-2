@@ -22,7 +22,7 @@
 {% if edit and can_write %}
 <section class="notice" id="insurance-edit"><h2>إدخال سنوات التأمينات</h2><p>الموظف: <bdi>{{ edit.code }} · {{ edit.name }}</bdi></p>
 {% if preview %}<h3>معاينة قبل الحفظ</h3>
-<table id="insurance-preview"><thead><tr><th>البند</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+<table id="insurance-preview"><thead><tr><th>البند</th><th>قبل التعديل</th><th>بعد التعديل</th></tr></thead><tbody>
 <tr><td>السنوات المدخلة</td><td><bdi>{{ preview.before.years if preview.before.years is not none else '-' }}</bdi></td><td><strong><bdi>{{ preview.after.years if preview.after.years is not none else '-' }}</bdi></strong></td></tr>
 <tr><td>تاريخ الإدخال</td><td><bdi dir="ltr">{{ preview.before.entered_on or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.entered_on or '-' }}</bdi></strong></td></tr>
 <tr><td>تاريخ الميلاد</td><td><bdi dir="ltr">{{ preview.before.birth or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.birth or '-' }}</bdi></strong></td></tr>
