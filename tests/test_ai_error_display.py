@@ -21,7 +21,12 @@ ENTRY = {
     "ai_agent": ["execute_plan"],
 }
 # Static messages deliberately NOT shown (internal/operator facts): they get the generic text.
-GENERIC_ON_PURPOSE = {"Human confirmation must be explicit boolean."}
+GENERIC_ON_PURPOSE = {
+    "Human confirmation must be explicit boolean.",
+    # Stored decision evidence that cannot be parsed is a data-integrity fact, not a business refusal HR can act
+    # on: the generic text is the right answer, and no new user-facing wording is introduced for it.
+    "Recorded deduction decision evidence is unreadable.",
+}
 
 
 def _static_raise_messages():
