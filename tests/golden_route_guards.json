@@ -50,6 +50,9 @@
  "GET /attendance/shift-evidence/{comparison_id}/{employee_id}": [
   "require_staff_write"
  ],
+ "GET /attendance/threeway-review": [
+  "require_system_admin"
+ ],
  "GET /employee-debts": [
   "require_payroll_access"
  ],
@@ -228,6 +231,9 @@
  "GET /salary-notices": [
   "require_payroll_access"
  ],
+ "GET /schedules": [
+  "require_staff_write"
+ ],
  "GET /security-roster": [
   "require_attendance_read"
  ],
@@ -379,6 +385,14 @@
  "POST /attendance/shift-evidence/{comparison_id}/{employee_id}/review": [
   "csrf_protect",
   "require_staff_write"
+ ],
+ "POST /attendance/threeway-review/run": [
+  "csrf_protect",
+  "require_system_admin"
+ ],
+ "POST /attendance/threeway-review/{item_id}/pass": [
+  "csrf_protect",
+  "require_system_admin"
  ],
  "POST /attendance/{record_id}/approve": [
   "csrf_protect",
@@ -764,6 +778,14 @@
  "POST /salary-notices/{uid}/seen": [
   "csrf_protect",
   "require_payroll_access"
+ ],
+ "POST /schedules/export": [
+  "csrf_protect",
+  "require_staff_write"
+ ],
+ "POST /schedules/return": [
+  "csrf_protect",
+  "require_staff_write"
  ],
  "POST /security-roster/confirm": [
   "csrf_protect",

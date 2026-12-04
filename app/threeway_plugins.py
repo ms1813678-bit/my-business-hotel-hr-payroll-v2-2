@@ -9,6 +9,7 @@ from importlib import import_module
 PLUGIN_MODULES: tuple[str, ...] = (
     "app.threeway_text",
     "app.threeway_review_routes",
+    "app.schedule_routes",
 )
 
 

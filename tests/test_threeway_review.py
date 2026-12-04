@@ -347,9 +347,8 @@ from fastapi.testclient import TestClient
 
 from app import main as main_module
 from app.db import get_db
-from app.threeway_plugins import register_plugins
 
-register_plugins(main_module.app, main_module.templates, modules=("app.threeway_review_routes",))
+# app.threeway_review_routes is in app.threeway_plugins.PLUGIN_MODULES, so importing app.main mounts it once.
 
 PASSWORD = "Threeway-Test-Password-123!"
 

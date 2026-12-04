@@ -14,10 +14,8 @@ from app import i18n, schedule_routes
 from app.attendance_reasons import reason_text
 from app.main import app as main_app
 from app.main import templates
-from app.threeway_plugins import register_plugins
 
-# The integrator adds app.schedule_routes to PLUGIN_MODULES at merge time; the same seam registers it for these tests.
-register_plugins(main_app, templates, modules=("app.schedule_routes",))
+# app.schedule_routes is in app.threeway_plugins.PLUGIN_MODULES, so importing app.main mounts it on the app above.
 
 PASSWORD = "Synthetic-Schedule-1500!"
 ARABIC = re.compile(r"[\u0600-\u06FF]")
@@ -219,6 +217,36 @@ def test_export_downloads_the_empty_week_and_records_its_number(schedule_client,
     client.cookies.set("my_hr_language", "ar")
     assert "مُصدَّر" in client.get("/schedules?month=2026-12").text
 
+
+def test_the_export_number_is_on_the_week_row_before_the_file_is_built(schedule_client, monkeypatch):
+    """Main's rule: export_id is saved on schedule_weeks before the file leaves. The builder is handed a session in which
+    the week row already carries that number, and the response is sent only after the commit."""
+    client = schedule_client
+    login(client)
+    from app.db import SessionLocal
+    from app.models import ScheduleWeek
+
+    seen = {}
+
+    def builder(db, *, department_id, week_start, export_id):
+        row = db.scalar(select(ScheduleWeek).where(ScheduleWeek.department_id == department_id,
+                                                   ScheduleWeek.week_start == week_start))
+        seen["row"] = None if row is None else (row.export_id, row.status)
+        seen["export_id"] = export_id
+        return b"PK-synthetic-week"
+
+    monkeypatch.setattr(schedule_routes, "_build_week_workbook", builder)
+    token = csrf(client.get("/schedules"))
+    response = client.post("/schedules/export",
+                           data={"department_id": str(client.schedule_departments["Housekeeping"]),
+                                 "week_start": SATURDAY, "csrf_token": token}, follow_redirects=False)
+    assert response.status_code == 200, response.text
+    assert seen["row"] == (seen["export_id"], "draft"), "the week row carries the export number before the file is built"
+    with SessionLocal() as db:
+        stored = db.scalar(select(ScheduleWeek.export_id).where(
+            ScheduleWeek.department_id == client.schedule_departments["Housekeeping"],
+            ScheduleWeek.week_start == date(2026, 12, 5)))
+    assert stored == seen["export_id"], "the number the file carries is the number the database committed"
 
 def test_a_second_export_takes_a_new_number(schedule_client, monkeypatch):
     client = schedule_client

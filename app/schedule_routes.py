@@ -370,6 +370,9 @@ def router(templates):
             export_id = _reserve_export_id(db)
             _week_row(db, department_id=department.id, week_start=week_start, export_id=export_id,
                       actor=admin.username)
+            # The export number is on the week row before the file is built, so no file can leave carrying a number the
+            # database never took (Main, 4 Dec 2026).
+            db.flush()
             payload = _build_week_workbook(db, department_id=department.id, week_start=week_start,
                                            export_id=export_id)
             if not isinstance(payload, (bytes, bytearray)) or not payload:
