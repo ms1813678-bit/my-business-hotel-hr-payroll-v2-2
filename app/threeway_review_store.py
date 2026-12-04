@@ -24,6 +24,7 @@ from datetime import date, timezone
 from sqlalchemy import select
 
 from app.attendance_workflow import approve_attendance_day
+from app.shift_matching import effective_bounds
 from app.models import (
     CAIRO_TZ,
     AttendanceDailyRecord,
@@ -162,6 +163,7 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
     keys = sorted({key for table in facts.values() for key in table})
     employees = _employees(db, {employee_id for employee_id, _day in keys})
     scheduled = _employees_with_schedule(db, facts.get("schedule", {}), set(employees))
+    department_patterns = _pattern_dicts(db, employees)
 
     result = RunResult(period_start=period_start, period_end=period_end)
     hashes = []
@@ -169,7 +171,8 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
     for employee_id, work_date in keys:
         record = records.get((employee_id, work_date))
         pattern = patterns.get(record.shift_pattern_id) if record is not None and record.shift_pattern_id else None
-        context = _context(employee_id, work_date, employee_id in scheduled, pattern)
+        bounds = _bounds_for(pattern, employees.get(employee_id), department_patterns)
+        context = _context(employee_id, work_date, employee_id in scheduled, bounds)
         verdict = compare_day(context, facts["fingerprint"].get((employee_id, work_date)),
                               facts["schedule"].get((employee_id, work_date)),
                               facts["department"].get((employee_id, work_date)))
@@ -437,11 +440,45 @@ def month_lock(db, period_start, period_end):
     return ""
 
 
-def _context(employee_id, work_date, has_schedule, pattern):
+def _pattern_dicts(db, employees):
+    """The active shift patterns of every department the month touches, in the shape app.shift_matching reads."""
+    department_ids = {employee.department_id for employee in employees.values() if employee is not None}
+    if not department_ids:
+        return {}
+    rows = db.scalars(select(ShiftPattern).where(ShiftPattern.department_id.in_(department_ids),
+                                                ShiftPattern.active.is_(True))).all()
+    out: dict[int, list[dict]] = {}
+    for pattern in rows:
+        out.setdefault(pattern.department_id, []).append({
+            "id": pattern.id, "name": pattern.name, "start_time": pattern.start_time,
+            "match_before_minutes": pattern.match_before_minutes,
+            "match_after_minutes": pattern.match_after_minutes})
+    return out
+
+
+def _bounds_for(pattern, employee, department_patterns):
+    """The bounds the comparator uses: the shift's own margins, trimmed by its neighbouring starts.
+
+    app.shift_matching already does that trimming when it reads a punch, so the review screen takes the same numbers;
+    otherwise one punch could belong to one shift for the matcher and to another for the review.
+    """
+    if pattern is None or employee is None:
+        return None, None
+    siblings = department_patterns.get(employee.department_id) or []
+    own = next((item for item in siblings if item["id"] == pattern.id), None)
+    if own is None or own["start_time"] is None or own["match_before_minutes"] is None or own["match_after_minutes"] is None:
+        return None, None
+    try:
+        return effective_bounds(own, siblings)
+    except ValueError:
+        return None, None
+
+
+def _context(employee_id, work_date, has_schedule, bounds):
     from app.threeway_types import DayContext
+    before, after = bounds
     return DayContext(employee_id=employee_id, work_date=work_date, has_schedule=has_schedule,
-                      match_before_minutes=getattr(pattern, "match_before_minutes", None),
-                      match_after_minutes=getattr(pattern, "match_after_minutes", None))
+                      match_before_minutes=before, match_after_minutes=after)
 
 
 def _employees_with_schedule(db, schedule_facts, employee_ids):

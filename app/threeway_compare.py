@@ -9,6 +9,8 @@ Rules fixed here (see docs/THREEWAY_CONTRACTS.md and the U8 report):
 - Schedule absent while context.has_schedule is True: source_missing. Department absent: silent.
 - Shift window: first punch minute within [shift_start - match_before, shift_start + match_after]. Seconds ignored.
   Same arithmetic as app/shift_matching.py (inclusive, wrapped). A missing margin is "not matched", as there.
+  The caller supplies match_before/match_after already trimmed by the neighbouring shift starts, the way
+  app.shift_matching.effective_bounds trims them, so one punch never belongs to two different shifts.
 - A schedule OFF or leave name is a LEAVE day; the leave type comes from the department file (Mo, 4 Dec 2026 19:26).
   So a schedule leave against a department leave code is not a difference, whatever the two words are. The unpaid-absence
   code U is not a leave type: a schedule leave against U stays schedule_department_leave_differs.

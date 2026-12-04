@@ -309,9 +309,12 @@ def _imported_modules(src):
 
 
 def test_matcher_is_imported_only_by_legacy_reconciliation_not_by_the_shift_screen():
+    # threeway_review_store reads the same trimmed window (app.shift_matching.effective_bounds) so the review screen and the
+    # matcher cannot give one punch two different shifts. It is not the shift screen: the rule this test protects, that the
+    # shift screen never chooses a shift by itself, still holds, and the four screen modules below are still checked.
     users = sorted(p.name for p in (ROOT / 'app').glob('*.py')
                    if any(x.endswith('shift_matching') for x in _imported_modules(p.read_text(encoding='utf-8'))))
-    assert users == ['attendance_reconciliation.py']
+    assert users == ['attendance_reconciliation.py', 'threeway_review_store.py']
     for name in ('shift_day_routes.py', 'shift_evidence_source.py', 'shift_evidence_preview.py', 'shift_day_store.py'):
         assert 'match_shift_by_clock' not in _app(name)
     assert 'match_shift_by_clock' not in (ROOT / 'app/templates/shift_day_review.html').read_text(encoding='utf-8')

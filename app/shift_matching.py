@@ -44,6 +44,15 @@ def _effective_bounds(pattern: dict, starts: list[int]) -> tuple[int, int]:
     return effective_before, effective_after
 
 
+def effective_bounds(pattern: dict, patterns: list[dict]) -> tuple[int, int]:
+    """The margins this shift really gets once its neighbouring starts are respected.
+
+    One entry point for every caller, so the matcher and the review screen can never disagree about a punch.
+    """
+    starts = [_minutes(item["start_time"]) for item in patterns if item.get("start_time") is not None]
+    return _effective_bounds(pattern, starts)
+
+
 def match_shift_by_clock(clock_in: datetime, patterns: list[dict]) -> dict:
     """Return matched/unmatched/ambiguous without guessing.
 

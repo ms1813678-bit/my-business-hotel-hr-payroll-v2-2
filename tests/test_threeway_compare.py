@@ -4,6 +4,7 @@ from itertools import product
 
 import pytest
 
+from app.shift_matching import effective_bounds, match_shift_by_clock
 from app.threeway_compare import compare_day
 from app.threeway_types import ISSUE_CODES, SOURCES, DayContext, DayFacts
 
@@ -106,6 +107,24 @@ def test_unpaid_absence_is_not_a_leave_type():
     assert dict(v.issues[0].difference) == {"schedule": "OFF", "department": "U"}
     v = compare_day(ctx(), fp_none(), sch_leave("Annual"), dept("U"))
     assert codes(v) == ["schedule_department_leave_differs"]
+
+
+def test_a_punch_gets_the_same_shift_answer_in_both_paths():
+    """The matcher trims a window by its neighbouring starts, so the review must be handed the same trimmed numbers."""
+    patterns = [
+        dict(id=1, name="08:00-16:00", start_time=time(8, 0), match_before_minutes=120, match_after_minutes=120),
+        dict(id=2, name="09:00-17:00", start_time=time(9, 0), match_before_minutes=120, match_after_minutes=120),
+    ]
+    punch = datetime(2026, 12, 1, 8, 45)
+    matched = match_shift_by_clock(punch, patterns)
+    assert matched["status"] == "matched" and matched["shift"]["id"] == 2
+    before, after = effective_bounds(patterns[0], patterns)
+    assert (before, after) == (120, 29)
+    trimmed = DayContext(1, D, True, before, after)
+    assert codes(compare_day(trimmed, fp("08:45", "17:00"), sch_shift("08:00"), None)) == ["shift_start_outside_window"]
+    # the untrimmed margins would have kept the punch on the 08:00 shift, which is the disagreement this prevents
+    untrimmed = DayContext(1, D, True, 120, 120)
+    assert "shift_start_outside_window" not in codes(compare_day(untrimmed, fp("08:45", "17:00"), sch_shift("08:00"), None))
 
 
 def test_every_issue_code_is_reachable():
