@@ -155,6 +155,9 @@ def require_roles(*roles: str):
 # Role bundles matching the owner's approved account split.
 require_system_admin = require_roles(ROLE_SYSTEM_ADMIN)
 # HR and Finance share the same write set; only the system administrator manages accounts.
+# Leave and business-screen writes (the rule the leave routes rely on, recorded here because
+# app/leave_operator_permissions.py stated a narrower one and was deleted on 4 Dec 2026):
+# HR (system_admin) and finance write; the assistant prepares and reads reports. Mo's decision 25.
 require_staff_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE)
 # Payroll screens were the first users of the HR+Finance bundle; keep the old name as an alias.
 require_payroll_access = require_staff_write

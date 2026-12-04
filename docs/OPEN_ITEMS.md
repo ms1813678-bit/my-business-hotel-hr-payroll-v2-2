@@ -86,3 +86,14 @@ Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 0
 
 `USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: Main is holding it until Mo asks about docs.
 
+## Separation of duties on money screens (accepted risk, 4 Dec 2026)
+
+Status: accepted risk, no code change.
+
+A hotel with one HR manager and one finance person cannot run four-eyes control: the same person who
+prepares a payroll run may approve it, and nothing in the system can prove otherwise. Mo never asked
+for separation of duties, and the system does not claim it. What the system does enforce is that every
+approval is recorded with the account that made it, and that a paid run refuses further changes.
+
+Recorded after the security review raised it (M3, 4 Dec 2026) so the next reader sees it as a known,
+accepted limit of a single-hotel deployment rather than a defect to "fix" by adding a second approver.

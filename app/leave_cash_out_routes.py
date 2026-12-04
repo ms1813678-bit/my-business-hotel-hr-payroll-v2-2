@@ -2,11 +2,13 @@
 """HR explicit manual leave cash-out: review GET/read, review POST, confirm POST.
 
 Mirrors leave_month_earning_routes: signed/session-bound proof, exact form
-field allowlists, real CSRF, system_admin only. The confirmation transaction
-runs the exclusive-first credential/restore gate (_guard) BEFORE the service
-takes any table lock. Finance/assistant get 403 from require_staff_write on
-every route here; finance read visibility stays on the existing leave read
-surface, unchanged.
+field allowlists, real CSRF. HR (system_admin) and finance both write here:
+require_staff_write admits both, because Mo's decision 25 gives finance the same
+writes as HR on every business screen (this header said finance was refused,
+which was wrong; security review M1, 4 Dec 2026). Assistant gets 403 from
+require_staff_write and keeps read-only report access. The confirmation
+transaction runs the exclusive-first credential/restore gate (_guard) BEFORE
+the service takes any table lock.
 """
 import secrets
 from datetime import date
