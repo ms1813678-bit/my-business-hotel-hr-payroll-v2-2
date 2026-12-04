@@ -1303,3 +1303,11 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .adj-remove { color: var(--danger); font-size: 13px; text-decoration: none; }
 .add-row { background: var(--surface); border: 1px dashed var(--accent); color: var(--primary-hover); border-radius: var(--radius-sm); padding: 8px 14px; font: inherit; cursor: pointer; }
 .adj-total { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; background: var(--primary-soft); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 10px 14px; margin: 10px 0 14px; }
+
+/* The deduction decision table: a line name never breaks inside a word (Chinese names wrapped mid-word), and the
+   actions column keeps the approve button and the cancel reason stacked in reading order. */
+.deduction-table td:first-child, .deduction-table th:first-child { min-width: 11em; word-break: keep-all; overflow-wrap: anywhere; }
+.deduction-table td:nth-child(4) { word-break: keep-all; }
+.deduction-table td:last-child form { display: block; margin: 0 0 .4em; }
+.deduction-table td:last-child button { width: 100%; }
+.deduction-reason { display: block; margin: 0 0 .2em; }

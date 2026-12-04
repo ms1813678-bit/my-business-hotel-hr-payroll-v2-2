@@ -120,7 +120,7 @@
     {% if cards and (run.status in ["draft", "reopened"] or cards|selectattr("status")|list) %}
     <details class="deduction-decisions"{% if cards|selectattr("status")|list %} open{% endif %}>
       <summary>اعتماد الخصومات وإلغاؤها</summary>
-      <table>
+      <table class="deduction-table">
         <thead><tr><th>البند</th><th>المبلغ</th><th>المصدر</th><th>القرار</th><th></th></tr></thead>
         <tbody>
         {% for row in cards %}
@@ -144,7 +144,7 @@
             </form>
             <form method="post" action="/payroll/items/{{ item.id }}/deductions/{{ row.kind }}/cancel">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <label>السبب (مطلوب)<input name="reason" required></label>
+              <label class="deduction-reason">سبب الإلغاء (مطلوب)<input name="reason" required></label>
               <button type="submit">إلغاء الخصم</button>
             </form>
             {% endif %}
