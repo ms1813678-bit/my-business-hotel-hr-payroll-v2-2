@@ -6865,3 +6865,7 @@ ZH.update({
     "تعذر عرض معاينة أساس الأجر المحفوظ.": "无法显示已保存的工资基数预览。",
     "تم اعتماد جدول يوم {date} بنجاح.": "{date} 的考勤表已批准。",
 })
+
+# Batch 2: the refund path states that absence days are whole days.
+EN.update({"الأيام كاملة فقط.": "Whole days only."})
+ZH.update({"الأيام كاملة فقط.": "仅限整天。"})

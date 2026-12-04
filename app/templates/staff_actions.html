@@ -45,7 +45,7 @@
         <p class="muted small">المبلغ المقترح = عدد الأيام × الراتب الأساسي ÷ عدد أيام ذلك الشهر. يمكنك تعديله قبل الحفظ.</p>
       </div>
       <div id="adj-days-mode" hidden>
-        <p class="small" style="margin:12px 0 4px"><b>أيام الشهر التي وقع فيها الخطأ</b> <span class="muted">(كل يوم في سطر، والمبلغ المرتجع لكل يوم من مسير ذلك الشهر)</span></p>
+        <p class="small" style="margin:12px 0 4px"><b>أيام الشهر التي وقع فيها الخطأ</b> <span class="muted">(كل يوم في سطر، والمبلغ المرتجع لكل يوم من مسير ذلك الشهر)</span> <span class="muted">الأيام كاملة فقط.</span></p>
         <table class="days-table" id="adj-days-table">
           <thead><tr><th>التاريخ</th><th>المبلغ المرتجع (جنيه)</th><th></th></tr></thead>
           <tbody id="adj-days-body">
@@ -366,7 +366,7 @@
         {% endif %}
       </td>
     </tr>
-    <tr><td colspan="9"><span class="muted">السبب: {{ a.reason }}{% if a.acknowledgement_note %} · إفادة الموظف: {{ a.acknowledgement_note }}{% endif %}{% if a.cancellation_reason %} · سبب الإلغاء: {{ a.cancellation_reason }}{% endif %}</span></td></tr>
+    <tr><td colspan="9"><span class="muted"><span>السبب</span>: {{ a.reason }}{% if a.acknowledgement_note %} · <span>إفادة الموظف</span>: {{ a.acknowledgement_note }}{% endif %}{% if a.cancellation_reason %} · <span>سبب الإلغاء</span>: {{ a.cancellation_reason }}{% endif %}</span></td></tr>
     {% else %}<tr><td colspan="9">لا توجد جزاءات أو مكافآت مسجلة.</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
