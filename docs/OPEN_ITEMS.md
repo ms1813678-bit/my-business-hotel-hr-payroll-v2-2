@@ -91,6 +91,7 @@ Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 0
 - 2e9ff93 and d6ebe35 settle the Chinese side (工资, 埃及镑, 工资条 for the payslip and 工资表 for the run, 扣减 for balance deductions, 请假 for a leave request against 休假 for a balance). This is the vocabulary the proposed English and Chinese guides would have to use, and it is now recorded under the proposal below.
 - eb572d1 adds the full-year export warning; USER_GUIDE §8 item 14 quotes it.
 - d884cd6 gives the three setup failures (no Python, PostgreSQL service down, wrong credentials) one short sentence each in Arabic and English. They belong to the installer, which USER_GUIDE does not cover; noted here so the installer guide, when written, uses the same sentences.
+- dda44f6 saves setup.ps1 and install_backup_tasks.ps1 as UTF-8 with a BOM and switches the console to UTF-8 before printing, so the Arabic failure sentences are readable on the machine the installer runs on (tests/test_powershell_encoding.py guards the class). b01567a makes the install job read the Arabic sentence back from a real failing run, and 77e140f fixes the reinstall comparison to use the administrator count the marker step now records. Installer only.
 
 ## Leave write parity (9b65289, 4 Dec 2026)
 
