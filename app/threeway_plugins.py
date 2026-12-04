@@ -6,7 +6,9 @@ A unit adds its module name to PLUGIN_MODULES (the integrator does this at merge
 """
 from importlib import import_module
 
-PLUGIN_MODULES: tuple[str, ...] = ()
+PLUGIN_MODULES: tuple[str, ...] = (
+    "app.threeway_text",
+)
 
 
 def register_plugins(app, templates, modules=None) -> list[str]:
