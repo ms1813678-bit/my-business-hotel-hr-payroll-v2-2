@@ -21,14 +21,17 @@ def year_earned_annual_days(db, *, employee_id, source_year):
     from app.leave_month_earning import _verify_receipt
     from app.leave_month_correction import verify_correction_receipt
     from app.models import LeaveMonthCorrection, LeaveMonthEarning
-    rows = db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee_id,
-        LeaveMonthEarning.month_start >= date(source_year, 1, 1), LeaveMonthEarning.month_start <= date(source_year, 12, 1))
+    rows = db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee_id)
         .order_by(LeaveMonthEarning.month_start)).all()
     total = Fraction()
     for row in rows:
         result = _verify_receipt(db, row)
+        # The year an entry belongs to is the month it was earned, not the month of the receipt that released it: a
+        # held annual month released later sits inside a later receipt and would otherwise inflate that year's cap
+        # while the year that earned it loses the days (M15).
         total += sum((Fraction(item['amount']) for item in result['ledger']
-                      if item['category'] == 'A' and item['kind'] == 'earned'), Fraction())
+                      if item['category'] == 'A' and item['kind'] == 'earned'
+                      and str(item.get('earning_month') or '').startswith(f'{source_year}-')), Fraction())
     # A corrected month keeps its original receipt, so the receipt sum above still holds the uncorrected figure. The
     # correction's own reversal and replacement rows carry the difference and are the only record of it (M1); without
     # them the settlement cap is computed on a total that was never earned.

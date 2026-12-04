@@ -179,3 +179,67 @@ def test_a_corrected_month_moves_the_earned_year_and_its_cap(prior_year):
     plan = review_annual_settlement(db, source_selection={**args, 'leave_type_id': kinds['A']},
                                     full_annual_entitlement=None, other_half_action='carry')['plan']
     assert plan['earned_year_days'] == '57/4' and plan['cash_days'] == '57/8'
+
+
+def test_a_released_held_month_counts_in_the_year_it_was_earned(history_context, monkeypatch):
+    """M15: a held month released inside a later receipt belongs to the year it was earned, not to the receipt's year.
+
+    The year-transition checkpoint gate is covered by its own suite; here only the year of the earned entry matters.
+    """
+    import app.leave_year_transition as transitions
+    monkeypatch.setattr(transitions, 'verify_transition_for_month', lambda *a, **kw: [])
+    from datetime import timedelta
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.leave_annual_settlement_source import year_earned_annual_days
+    from app.leave_manual_opening_groups import persist_manual_opening_group
+    from app.leave_month_earning import apply_month_earning, review_month_earning
+    from app.leave_opening_apply import apply_confirmed_opening, review_opening_apply
+    from app.leave_opening_source import confirm_opening_source, review_opening_source
+    from app.leave_policy_preview import LeavePolicy
+    from app.leave_policy_store import persist_policy_version
+    from app.models import Employee, EmployeeServicePeriod, LeaveRegisterEntry, LeaveType
+    db, _actor, auth, fact = history_context
+    employee = db.get(Employee, fact.employee_id)
+    employee.hire_date = date(2025, 12, 1)
+    db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=employee.hire_date))
+    policy = persist_policy_version(db, policy=LeavePolicy(False, False, True, False, 'calendar', 'prorated', False, (90, 180)),
+                                    reason='Synthetic explicit', **auth)
+    group, _ = persist_manual_opening_group(db, employee_id=employee.id, balances={c: Decimal(0) for c in ('A', 'W', 'H')},
+        effective_start=employee.hire_date, reason='Synthetic baseline', **auth)
+    reviewed = review_opening_source(db, group_id=group.id, policy_id=policy.id, **auth)
+    selected = confirm_opening_source(db, group_id=group.id, policy_id=policy.id, expected_previous_id=None,
+        reviewed_source_sha256=reviewed['source_sha256'], human_confirmed=True, reason='Synthetic confirm', **auth)
+    kinds = {c: db.scalar(select(LeaveType.id).where(LeaveType.code == host))
+             for c, host in {'A': 'annual', 'W': 'weekly_rest', 'H': 'official_holiday'}.items()}
+    opening = review_opening_apply(db, selection_id=selected.id, type_map=kinds, **auth)
+    apply_confirmed_opening(db, selection_id=selected.id, type_map=kinds, reviewed_apply_sha256=opening['apply_sha256'],
+                            human_confirmed=True, reason='Synthetic opening', **auth)
+    day = employee.hire_date
+    while day <= date(2026, 1, 31):
+        db.add(LeaveRegisterEntry(employee_id=employee.id, work_date=day, code='', source='synthetic', recorded_by='synthetic'))
+        day += timedelta(days=1)
+    db.flush()
+
+    def call(month, evaluated):
+        months = [date(month.year, m, 1) for m in range(1, month.month + 1)]
+        return dict(selection_id=selected.id, month_start=month, evaluated_on=evaluated,
+                    current_insurance_years={(employee.id, m): None for m in months},
+                    age_evaluation_dates={m: m for m in months}, **auth)
+
+    def post(month, evaluated, operation):
+        args = call(month, evaluated)
+        review = review_month_earning(db, **args)
+        return apply_month_earning(db, operation_id=operation, reviewed_digest=review['reviewed_digest'],
+                                   human_confirmed=True, reason='Synthetic reviewed earning', **args)
+
+    december = post(date(2025, 12, 1), date(2025, 12, 31), 'a' * 64)     # partial hire month: annual held
+    assert december['held_annual'] != '0/1'
+    assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == 0
+    january = post(date(2026, 1, 1), date(2026, 2, 1), 'b' * 64)         # releases the held December inside January
+    earned = [item for item in january['ledger'] if item['category'] == 'A' and item['kind'] == 'earned']
+    assert sorted(item['earning_month'] for item in earned) == ['2025-12-01', '2026-01-01']
+    released = Fraction(next(item['amount'] for item in earned if item['earning_month'] == '2025-12-01'))
+    january_earned = Fraction(next(item['amount'] for item in earned if item['earning_month'] == '2026-01-01'))
+    assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == released
+    assert year_earned_annual_days(db, employee_id=employee.id, source_year=2026) == january_earned
