@@ -1059,6 +1059,7 @@ a.metric-card .metric-link { color: var(--brand, #b8860b); font-size: 12px; font
 .payroll-card-figures dt { font-size: 0.78rem; color: var(--text-soft); }
 .payroll-card-figures dd { margin: 0; font-weight: 600; }
 .payroll-neg { color: var(--danger); }
+.leave-neg { color: var(--danger); }
 .payroll-card-actions { display: flex; gap: 10px; align-items: center; margin-inline-start: auto; }
 .payroll-card-extra { margin: 8px 0 0; font-size: 0.85rem; }
 .payroll-card .payroll-edit-row, .payroll-card .payroll-pay-row {

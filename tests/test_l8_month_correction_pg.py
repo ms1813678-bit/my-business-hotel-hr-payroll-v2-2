@@ -132,25 +132,23 @@ def test_correction_receipt_is_immutable(monthly):
                 db.execute(text(sql))
 
 
-def test_downward_correction_below_already_consumed_is_refused_and_writes_nothing(monthly):
-    """W earned 4/7, 2/7 cashed out, balance 2/7: correcting W to 1/7 would need 3/7 back, so it refuses.
-    Correcting to 2/7 (balance exactly 0) is allowed; upward is not blocked."""
+def test_downward_correction_below_already_consumed_is_accepted_and_carries_negative(monthly):
+    """Mo 4 Dec 2026 21:23, answer "1" (through Main): a downward correction that pushes the balance below zero is
+    accepted. W earned 4/7, 2/7 cashed out, balance 2/7; correcting W to 1/7 leaves -1/7, and that shortfall carries
+    against future accruals because the balance is the running ledger sum."""
     from tests.test_leave_cash_out import cash
     db, e, kinds, auth = setup(monthly)
     _run, item = payroll(db, e, status='draft')
     cash(db, auth, e, kinds['W'], item, '2/7', operation='9' * 64)
     assert leave_balance(db, e.id, kinds['W']) == Fraction(2, 7)
-    before = snap(db)
-    with pytest.raises(ValueError, match='already consumed'):
-        review_month_correction(db, reason=REASON, **call(e, auth, {'W': Fraction(1, 7)}))
-    with pytest.raises(ValueError, match='already consumed'):
-        apply_month_correction(db, operation_id='b' * 64, reviewed_digest='1' * 64, human_confirmed=True,
-                               reason=REASON, **call(e, auth, {'W': Fraction(1, 7)}))
-    assert snap(db) == before
-    ok = review_month_correction(db, reason=REASON, **call(e, auth, {'W': Fraction(2, 7)}))      # balance lands on 0
-    assert ok['plan']['lines'][0]['new'] == '2/7'
-    up = review_month_correction(db, reason=REASON, **call(e, auth, {'W': Fraction(5, 7)}))
-    assert up['plan']['lines'][0]['new'] == '5/7'
+    rv = review_month_correction(db, reason=REASON, **call(e, auth, {'W': Fraction(1, 7)}))
+    assert rv['plan']['lines'] == [{'code': 'W', 'leave_type_id': kinds['W'], 'old': '4/7', 'new': '1/7'}]
+    out = apply_month_correction(db, operation_id='b' * 64, reviewed_digest=rv['reviewed_digest'], human_confirmed=True,
+                                 reason=REASON, **call(e, auth, {'W': Fraction(1, 7)}))
+    assert [(i['role'], i['signed']) for i in out['ledger']] == [('reversal', '-4/7'), ('replacement', '1/7')]
+    assert leave_balance(db, e.id, kinds['W']) == Fraction(-1, 7)          # negative, and it stays as a running sum
+    up = review_month_correction(db, reason=REASON, **call(e, auth, {'W': Fraction(2, 7)}))
+    assert up['plan']['lines'][0]['new'] == '2/7'                          # chained from the corrected 1/7
 
 
 def test_closed_leave_month_refuses_review_and_apply_without_writes(monthly):

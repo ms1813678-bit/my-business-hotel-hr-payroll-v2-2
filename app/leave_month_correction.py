@@ -4,8 +4,9 @@ reversing-entry correction. The module design and the limits below are technical
 Scope of this first version (everything else fails closed):
 * earned lines only (A released, W, H). Usage lines depend on register-day attribution and are refused.
 * a held annual line (never credited) cannot be corrected here; release it first.
-* a downward correction is refused when the projected balance of that leave type would fall below zero, i.e. below
-  what the ledger already consumed (usage, cash-out, zero decision, carry); the balance is read from the full ledger.
+* a downward correction is accepted even when the balance falls below zero (Mo 4 Dec 2026 21:23, answer "1", through
+  Main): the balance goes negative, is shown in red, and the shortfall carries against future accruals because the
+  balance is the running ledger sum. The corrected amount itself is still an exact nonnegative amount.
 * only while the leave month is not closed and no approved/closed payroll overlaps the month (same gates as earning).
 * the original receipt and its ledger rows are never touched; each correction adds a reversal row
   (the negative of the line's current effective amount) and a replacement row (the corrected amount), under a
@@ -106,11 +107,6 @@ def _plan(db, *, employee_id, month_start, corrected_earned, evaluated_on, reaso
             raise ValueError('Held annual line was never credited; release it before any correction.')
         if new == old:
             continue
-        if new < old:
-            projected = as_fraction(leave_balance(db, employee_id, kinds[code])) + (new - old)   # the ledger read is a Decimal when every row is a plain decimal
-            if projected < 0:
-                raise ValueError('Correction would drop the balance below what is already consumed '
-                                 '(cash-out, zero decision, carry or usage); reverse that consumption first.')
         lines.append({'code': code, 'leave_type_id': kinds[code], 'old': canonical_amount(old), 'new': canonical_amount(new)})
     if not lines:
         raise ValueError('Corrected amounts equal the current amounts; nothing to correct.')
