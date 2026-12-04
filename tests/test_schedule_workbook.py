@@ -26,11 +26,19 @@ def _employee(db, department, code, name, status='active'):
 def ctx():
     with SessionLocal() as db:
         try:
-            housekeeping = Department(name='Housekeeping', name_en='Housekeeping')
-            security = Department(name='Security')
-            management = Department(name='Management')
-            db.add_all([housekeeping, security, management])
-            db.flush()
+            # The database may already hold these departments (the schedule screen tests create them too), and
+            # uq_departments_name refuses a second insert, so take the existing row when there is one.
+            def _department(name):
+                row = db.scalar(select(Department).where(Department.name == name))
+                if row is None:
+                    row = Department(name=name, name_en=name)
+                    db.add(row)
+                    db.flush()
+                return row
+
+            housekeeping = _department('Housekeeping')
+            security = _department('Security')
+            management = _department('Management')
             e10 = _employee(db, housekeeping, 'W10', 'موظف عشرة')
             e9 = _employee(db, housekeeping, 'W9', 'موظف تسعة')
             _employee(db, housekeeping, 'W11', 'خارج الخدمة', status='terminated')
