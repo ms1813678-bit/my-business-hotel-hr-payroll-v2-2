@@ -5,6 +5,7 @@ this gateway. Approval tokens are single-use, hashed at rest, time-limited, and
 bound to the administrator who requested the plan.
 """
 from __future__ import annotations
+from app.attendance_import import canonical_id
 from app.leave_exact_amount import canonical_amount
 
 import hashlib
@@ -94,7 +95,7 @@ def build_confirmation_preview(plan: dict[str, Any], *, session=None) -> dict[st
                         "basic_salary", "daily_hours", "phone", "address", "national_id", "fingerprint_id")
                 new_values = {key: _display_value(plan[key]) for key in keys if key in plan}
                 if isinstance(new_values.get("fingerprint_id"), str):
-                    new_values["fingerprint_id"] = new_values["fingerprint_id"].strip() or None
+                    new_values["fingerprint_id"] = canonical_id(new_values["fingerprint_id"]) or None
                 risks.append("سيتم إنشاء سجل وظيفي جديد وتخصيص كود موظف لا يُعاد استخدامه.")
             elif action == "edit_employee":
                 keys = ("full_name", "position", "department_id", "branch_id", "basic_salary",
@@ -102,7 +103,7 @@ def build_confirmation_preview(plan: dict[str, Any], *, session=None) -> dict[st
                 # execute_plan skips null fields (unchanged), so the preview must not show them as changes.
                 new_values = {key: _display_value(plan[key]) for key in keys if plan.get(key) is not None}
                 if isinstance(new_values.get("fingerprint_id"), str):
-                    new_values["fingerprint_id"] = new_values["fingerprint_id"].strip()
+                    new_values["fingerprint_id"] = canonical_id(new_values["fingerprint_id"])
                 if plan.get("basic_salary") is not None or plan.get("daily_hours") is not None:
                     risks.append("تغيير الراتب أو ساعات العمل يؤثر على احتساب الرواتب حسب تاريخ السريان.")
             elif action == "transfer_employee":

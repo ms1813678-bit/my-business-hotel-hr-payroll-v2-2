@@ -7,20 +7,20 @@ here instead, so the clash is found when it is typed and not when the month is u
 """
 from sqlalchemy import select
 
-from app.attendance_import import normalize
+from app.attendance_import import canonical_key
 from app.models import Employee
 
 
 def fingerprint_clash(db, value, *, exclude_employee_id=None):
     """Return the other employee whose normalized fingerprint number or code equals value, or None."""
-    if not value or not normalize(value):
+    if not value or not canonical_key(value):
         return None
-    key = normalize(value)
+    key = canonical_key(value)
     rows = db.execute(select(Employee.id, Employee.code, Employee.fingerprint_id, Employee.full_name).where(
         Employee.status != "incomplete")).all()
     for employee_id, code, fingerprint_id, full_name in rows:
         if employee_id == exclude_employee_id:
             continue
-        if key in {normalize(code), normalize(fingerprint_id)}:
+        if key in {canonical_key(code), canonical_key(fingerprint_id)}:
             return {"id": employee_id, "code": code, "full_name": full_name}
     return None

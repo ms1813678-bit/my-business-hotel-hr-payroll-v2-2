@@ -172,7 +172,8 @@ from app.payroll_workflow import (
 )
 from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
 from app.security_roster_import import parse_security_roster_xlsx
-from app.attendance_import import parse_attendance_workbook
+from app.attendance_import import canonical_id, parse_attendance_workbook
+from app.hire_date_rule import HireDateInFuture, check_hire_date
 from app.attendance_workflow import persist_attendance_import, prepare_and_persist_monthly_reconciliation, approve_attendance_day, approve_attendance_month, approve_all_matching_attendance, bulk_approval_scope, bulk_month_choices, resolve_bulk_month, BulkScopeMismatch, suggested_clock_pair, add_manual_attendance, resolve_unknown_attendance_employee, summarize_attendance_month_coverage
 from app.security_roster_workflow import prepare_security_roster, confirm_security_roster_day
 from app.ai_assistant import ask_local_model_labeled, local_fallback_answer, local_model_status, local_model_state
@@ -5594,6 +5595,10 @@ def create_employee(
         return HTMLResponse("بيانات الراتب أو ساعات العمل غير صحيحة.", status_code=400)
     if probation_start_date and probation_end_date and probation_end_date < probation_start_date:
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
+    try:
+        check_hire_date(hire_date)
+    except HireDateInFuture as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     full_name = full_name.strip()
     position = position.strip()
     if not arabic_name_ok(full_name):
@@ -5605,7 +5610,7 @@ def create_employee(
         raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
     position_en, position_zh = position, ""
     national_id = national_id.strip() or None
-    fingerprint_id = fingerprint_id.strip() or None
+    fingerprint_id = canonical_id(fingerprint_id) or None
     nationality = nationality.strip() or "egyptian"
     if nationality not in ("egyptian", "foreign"):
         raise HTTPException(status_code=400, detail="الجنسية يجب أن تكون مصري أو أجنبي.")
@@ -5784,7 +5789,7 @@ def edit_employee(
             "position_zh": position_zh.strip() or None,
             "basic_salary": basic_salary,
             "daily_hours": daily_hours,
-            "fingerprint_id": fingerprint_id.strip() or None,
+            "fingerprint_id": canonical_id(fingerprint_id) or None,
             "probation_start_date": probation_start_date,
             "probation_end_date": probation_end_date,
         }
@@ -6108,6 +6113,10 @@ def rehire_employee(
             raise HTTPException(status_code=409, detail="سجل فترة الخدمة السابقة غير مكتمل؛ راجع بيانات الأرشفة أولاً.")
         if new_hire_date <= previous_period.end_date:
             raise HTTPException(status_code=400, detail="تاريخ إعادة التعيين يجب أن يكون بعد انتهاء فترة الخدمة السابقة.")
+        try:
+            check_hire_date(new_hire_date)
+        except HireDateInFuture as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
         employee.status = "active"
         employee.hire_date = new_hire_date
         db.add(EmployeeServicePeriod(

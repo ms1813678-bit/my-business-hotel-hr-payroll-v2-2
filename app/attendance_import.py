@@ -43,6 +43,32 @@ def _code_key(value) -> str:
     return re.sub(r"^(\d+)\.0+$", r"\1", text)
 
 
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def canonical_id(value) -> str:
+    """One identifier text for codes and fingerprint numbers (Mo 5 Dec 2026 00:39, through Main).
+
+    Western digits are the only form: Arabic-Indic and Persian digits become 0123456789, and "7.0" from a spreadsheet is "7".
+    An all-digit value loses its leading zeros ("007" is "7"), so one fingerprint has one number. A value that is not all
+    digits is only trimmed and digit-translated, so a code like HK-007 keeps its letters and case.
+    """
+    if isinstance(value, float) and not isinstance(value, bool) and math.isfinite(value) and value == int(value):
+        text = str(int(value))
+    else:
+        text = unicodedata.normalize("NFKC", str(value or "")).strip().translate(_DIGITS)
+        text = re.sub(r"\s+", " ", text)
+        text = re.sub(r"^(\d+)\.0+$", r"\1", text)
+    if text.isdigit():
+        return text.lstrip("0") or "0"
+    return text
+
+
+def canonical_key(value) -> str:
+    """canonical_id for matching: case does not distinguish two identifiers ("HK-007" is "hk-007")."""
+    return canonical_id(value).casefold()
+
+
 def _date_value(value, datemode=0):
     if isinstance(value, datetime):
         return value.date()
@@ -100,6 +126,17 @@ def _with_meridian(parsed: list[time], raw: str) -> list[time]:
     if marker in ("pm", "م") or marker.startswith("مساء"):
         hour += 12
     return [parsed[0].replace(hour=hour)]
+
+
+def _split_meridian(raw: str) -> tuple[str, str]:
+    """Cell text without its meridian marker(s), plus the markers themselves.
+
+    Used by the evidence and matrix readers so "02:30 PM" is read as 14:30 there too (Mo, 5 Dec 2026 00:40, through
+    Main): the marker is taken out of the text first, so it never shows up as an unreadable remainder, then
+    _with_meridian applies it to the one time the cell holds.
+    """
+    markers = MERIDIAN_TOKEN.findall(raw)
+    return MERIDIAN_TOKEN.sub(" ", raw), " ".join(markers)
 
 
 def _time_tokens(value):
@@ -340,6 +377,7 @@ def _evidence_time_tokens(value):
     if len(raw) > 16384:
         raise ValueError('fingerprint_evidence_scan_limit')
     if not raw: return [], False
+    raw, meridian = _split_meridian(raw)
     pattern=re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?')
     tokens=[]; invalid=False; position=0; joined_before=False
     while position<len(raw):
@@ -364,7 +402,7 @@ def _evidence_time_tokens(value):
             # of an invalid token such as25:00 as a different valid time.
             while position<len(raw) and not raw[position].isspace() and raw[position] not in ',;|':
                 position+=1
-    return tokens, invalid
+    return _with_meridian(tokens, meridian), invalid
 
 
 def _matrix_time_tokens(value):
@@ -374,6 +412,7 @@ def _matrix_time_tokens(value):
     raw = str(value or "").strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
     if not raw:
         return []
+    raw, meridian = _split_meridian(raw)
     token_pattern = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?")
     tokens = []
     position = 0
@@ -389,7 +428,7 @@ def _matrix_time_tokens(value):
         except ValueError:
             return []
         position = match.end()
-    return tokens
+    return _with_meridian(tokens, meridian)
 
 
 def _parse_att_log_matrix(sheet_name: str, rows: list, aliases: dict, *, raw_evidence=False):

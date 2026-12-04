@@ -19,6 +19,8 @@ from urllib.parse import urlparse
 
 from sqlalchemy import select
 
+from app.attendance_import import canonical_id
+from app.hire_date_rule import check_hire_date
 from app.employee_identifier_guard import fingerprint_clash
 from app.advance_workflow import approve_advance, create_advance, mark_advance_paid, reject_advance
 from app.ai_assistant import local_model_status
@@ -432,6 +434,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             department_id = int(plan["department_id"])
             branch_id = int(plan["branch_id"]) if plan.get("branch_id") is not None else None
             hire_date = _parse_date(plan.get("hire_date") or today_cairo().isoformat(), "التعيين")
+            check_hire_date(hire_date)
             basic_salary = _decimal(plan.get("basic_salary"), "الراتب")
             daily_hours = _decimal(plan.get("daily_hours") or 8, "ساعات العمل")
             if not full_name or not position or basic_salary < 0 or not (0 < daily_hours <= 24) or daily_hours.quantize(Decimal('0.01')) <= 0:
@@ -445,7 +448,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             national_id = str(plan.get("national_id") or "").strip() or None
             if national_id and not is_valid_egyptian_national_id(national_id):
                 raise ValueError(NATIONAL_ID_ERROR)
-            fingerprint_id = str(plan.get("fingerprint_id") or "").strip() or None
+            fingerprint_id = canonical_id(plan.get("fingerprint_id")) or None
             for column_name, value in (("national_id", national_id), ("fingerprint_id", fingerprint_id)):
                 if value and db.scalar(select(Employee.id).where(getattr(Employee, column_name) == value).limit(1)):
                     raise ValueError(f"{column_name} مستخدم بالفعل.")
@@ -492,7 +495,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                 if field in plan and plan[field] is not None:
                     new_value = plan[field]
                     if field == "fingerprint_id":
-                        new_value = str(new_value).strip()  # same normalisation as the form and create_employee
+                        new_value = canonical_id(new_value)  # same normalisation as the form and create_employee
                     if field in {"department_id", "branch_id"}:
                         new_value = int(new_value)
                     if field in {"basic_salary", "daily_hours"}:
@@ -571,6 +574,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             employee = db.get(Employee, int(plan["employee_id"]))
             if employee is None or employee.status != "archived": raise ValueError("الموظف غير مؤرشف.")
             new_hire = _parse_date(plan.get("hire_date") or today_cairo().isoformat(), "إعادة التعيين")
+            check_hire_date(new_hire)
             previous = db.scalar(select(EmployeeServicePeriod).where(
                 EmployeeServicePeriod.employee_id == employee.id).order_by(EmployeeServicePeriod.id.desc()).limit(1))
             if previous is None or previous.end_date is None or new_hire <= previous.end_date:

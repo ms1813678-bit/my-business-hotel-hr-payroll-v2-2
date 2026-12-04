@@ -5,7 +5,7 @@ punches could go to the wrong person. A full name is the weakest identifier: a n
 left out of the alias map, so punches identified only by that name stay unmatched (counted, never guessed) and the
 clashing names are returned for an HR notice. Pure: no database access.
 """
-from app.attendance_import import normalize
+from app.attendance_import import canonical_key, normalize
 
 
 class StrongAliasClash(ValueError):
@@ -24,7 +24,7 @@ def build_aliases(employees):
         for value in (code, fingerprint_id):
             if not value:
                 continue
-            key = normalize(value)
+            key = canonical_key(value)
             if owners.get(key) not in (None, employee_id):
                 raise StrongAliasClash('ambiguous_employees', (owners[key], employee_id))
             owners[key] = employee_id
