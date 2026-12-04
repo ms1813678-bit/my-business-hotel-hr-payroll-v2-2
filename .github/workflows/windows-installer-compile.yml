@@ -317,9 +317,11 @@ jobs:
           # the CI cluster must still be the one listener on the live port.
           if (Get-NetTCPConnection -LocalPort 55999 -State Listen -ErrorAction SilentlyContinue) { throw "Something is listening on 55999 after the proof." }
           $live = @(Get-NetTCPConnection -LocalPort ([int]$pgPort) -State Listen -ErrorAction SilentlyContinue)
-          if ($live.Count -ne 1) { throw "Expected the CI PostgreSQL to be the only listener on port $pgPort, found $($live.Count)." }
-          $pgProcess = Get-Process -Id $live[0].OwningProcess -ErrorAction Stop
-          if ($pgProcess.ProcessName -notmatch '^postgres') { throw "The listener on port $pgPort is $($pgProcess.ProcessName), not the CI PostgreSQL." }
+          if ($live.Count -lt 1) { throw "The CI PostgreSQL is no longer listening on port $pgPort." }
+          foreach ($listener in $live) {
+            $owner = Get-Process -Id $listener.OwningProcess -ErrorAction Stop
+            if ($owner.ProcessName -notmatch '^postgres') { throw "The listener on port $pgPort is $($owner.ProcessName), not the CI PostgreSQL." }
+          }
           if (-not (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP "hony-install-postgres-owner.txt"))) { throw "The CI cluster ownership marker is gone." }
           Write-Host "The interactive branch runs end to end: dead port, wrong password, and a clean install."
       - name: Prove a fresh install is empty

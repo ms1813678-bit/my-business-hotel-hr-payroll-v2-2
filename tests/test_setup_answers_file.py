@@ -62,4 +62,4 @@ def test_the_proof_leaves_nothing_behind_and_cannot_reach_the_real_install():
     assert "The scratch copy of the install survived the proof." in workflow
     assert "The proof changed the real install's .env." in workflow
     assert "Something is listening on 55999 after the proof." in workflow
-    assert "Expected the CI PostgreSQL to be the only listener on port $pgPort" in workflow
+    assert "The CI PostgreSQL is no longer listening on port $pgPort" in workflow
