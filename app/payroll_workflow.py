@@ -590,6 +590,16 @@ def _later_item(db: Session, item: PayrollItem, run: PayrollRun):
     )
 
 
+def _open_threeway_review_items(db, start: date, end: date) -> int:
+    """Unresolved three-source review items for the period (U10's store owns the definition).
+
+    Imported here rather than at module level so this gate can be tested on its own.
+    """
+    from app.threeway_review_store import open_item_count
+
+    return open_item_count(db, start, end)
+
+
 def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> PayrollRun:
     start, end, pay_date = payroll_period(year, month)
     attendance_month = db.scalar(
@@ -598,11 +608,13 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
             AttendanceMonth.period_end == end,
         )
     )
+    # Mo, 4 Dec 2026: the program report is gone. Attendance for the month must be approved, the fingerprint batch
+    # (the primary source) must be linked, and every three-source review item for the month must be resolved.
     if (
         attendance_month is None
         or attendance_month.status != "approved"
-        or attendance_month.program_import_batch_id is None
         or attendance_month.fingerprint_import_batch_id is None
+        or _open_threeway_review_items(db, start, end) > 0
     ):
         raise ValueError("Attendance for this exact month must be fully approved before payroll.")
     existing = db.scalar(

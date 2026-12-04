@@ -171,7 +171,8 @@ def test_differing_day_is_listed_with_its_reason_and_difference(db):
     assert item["employee_id"] == db.cleaner_id and item["date"] == REVIEW_DAY.isoformat()
     assert item["employee_code"] == "HK1"
     assert item["issues"][0]["code"] == "department_leave_but_punched"
-    assert item["issues"][0]["reason"] == "department_leave_but_punched"   # U9 wording not merged yet
+    assert item["issues"][0]["reason"].startswith("ملف القسم يسجل إجازة")      # U9's sentence, Arabic as the catalog key
+    assert item["issues"][0]["difference_rows"] == [("البصمة", "08:02"), ("ملف القسم", "A")]
     assert item["issues"][0]["difference"] == {"fingerprint": "08:02", "department": "A"}
     assert len(item["verdict_hash"]) == 64
     db.refresh(record)
@@ -435,7 +436,7 @@ def test_hr_sees_the_open_days_and_the_pass_form(client):
     assert page.status_code == 200
     assert "HK1" in page.text and "Housekeeping One" in page.text
     assert "2026-11-03" in page.text
-    assert "department_leave_but_punched" in page.text
+    assert "ملف القسم يسجل إجازة أو غيابًا" in page.text
     assert "08:02" in page.text and ">A<" in page.text
     assert f'/attendance/threeway-review/{_open_item_id(client)}/pass' in page.text
 
