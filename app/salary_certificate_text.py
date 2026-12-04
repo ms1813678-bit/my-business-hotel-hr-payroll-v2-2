@@ -44,7 +44,7 @@ def paragraphs(values):
     ]
     zh = [
         f"日期：{zd(issued)}", f"致：{v['bank_zh']}", '您好！',
-        f"兹证明，{v['latin_name']}（{v['employee_name']}） 先生（国民身份证号码：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
+        f"兹证明，{v['latin_name']}（{v['employee_name']}）先生（国民身份证号码：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
         f"该员工每月工资为 {amount}埃及镑（{v['salary_words_zh']}），含所有津贴。",
         f"本证明应员工本人要求出具，仅供其提交至{v['bank_zh']}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
         '此致敬礼！',
