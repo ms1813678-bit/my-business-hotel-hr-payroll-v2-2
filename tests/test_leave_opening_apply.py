@@ -216,14 +216,16 @@ def test_replaced_selection_refuses_and_original_receipt_still_replays(ready):
         balances={'A': Decimal(9), 'W': Decimal(1), 'H': Decimal(1)}, effective_start=date(2026, 5, 17),
         reason='Synthetic second', **auth)[0]
     r = review_opening_source(db, group_id=group.id, policy_id=policy.id, **auth)
-    # H4: once the opening is applied the source cannot be replaced at all, because the replacement could
-    # neither verify (the old receipt is no longer the head) nor apply (the employee already has a receipt).
-    with pytest.raises(ValueError, match='Existing opening receipt'):
-        confirm_opening_source(db, group_id=group.id, policy_id=policy.id, expected_previous_id=selection.id,
-            reviewed_source_sha256=r['source_sha256'], reason='Synthetic replace', human_confirmed=True, **auth)
     assert apply_confirmed_opening(db, **args)['receipt_audit_id'] == first['receipt_audit_id']
     with pytest.raises(ValueError, match='Existing opening receipt'):
         review_opening_apply(db, selection_id=selection.id, type_map=types, **auth)
+    # The successor source can be confirmed - after a restore it is the only reviewed way back, and
+    # apply_opening_rebind binds it to the old selection - but it cannot be applied as a second opening.
+    replacement = confirm_opening_source(db, group_id=group.id, policy_id=policy.id, expected_previous_id=selection.id,
+        reviewed_source_sha256=r['source_sha256'], reason='Synthetic replace', human_confirmed=True, **auth)
+    assert replacement.id != selection.id
+    with pytest.raises(ValueError, match='Existing opening receipt'):
+        review_opening_apply(db, selection_id=replacement.id, type_map=types, **auth)
 
 
 def test_injected_failure_rolls_back_every_write(ready, monkeypatch):
@@ -337,8 +339,9 @@ def test_all_zero_opening_receipt_blocks_replacement_and_legacy(history_context)
     for k in kinds.values():
         with pytest.raises(ValueError,match='already recorded'):
             add_balance_entry(db,employee_id=fact.employee_id,leave_type=db.get(LeaveType,k),transaction_type='opening',days_delta=Decimal(1),reason='Synthetic',actor='synthetic')
+    replacement=confirmed(db,fact,auth,a='1',w='2',h='3')   # a successor source is still allowed
     with pytest.raises(ValueError,match='Existing opening receipt'):
-        confirmed(db,fact,auth,a='1',w='2',h='3')   # H4: no replacement source once the opening is applied
+        review_opening_apply(db,selection_id=replacement.id,type_map=kinds,**auth)   # but not a second opening
 
 
 @pytest.mark.parametrize('raw',['invalid-json','[]','{}','null'])
@@ -363,18 +366,21 @@ def test_malformed_kernel_receipt_refuses_review_and_apply(ready,raw):
     assert count(db,LeaveBalanceTransaction)==0
 
 
-def test_a_replacement_source_is_refused_once_the_opening_is_applied(ready):
-    """H4: after apply, a replacement selection could neither verify nor apply, so confirming it is refused."""
+def test_a_replacement_source_is_confirmed_but_cannot_be_applied_once_the_opening_is_applied(ready):
+    """A successor source is the only reviewed way back after a restore, so confirming it stays possible.
+    What stays refused is applying a second opening for an employee who already has one."""
     db, auth, fact, _types, selection, _review, args = ready
     apply_confirmed_opening(db, **args)
     second = persist_manual_opening_group(db, employee_id=fact.employee_id,
         balances={'A': Decimal('9'), 'W': Decimal('2'), 'H': Decimal('0')}, effective_start=date(2026, 5, 17),
         reason='Synthetic replacement', **auth)[0]
     replacement = review_opening_source(db, group_id=second.id, policy_id=selection.policy_id, **auth)
+    successor = confirm_opening_source(db, group_id=second.id, policy_id=selection.policy_id,
+        expected_previous_id=replacement['expected_previous_id'],
+        reviewed_source_sha256=replacement['source_sha256'],
+        reason='Synthetic replacement', human_confirmed=True, **auth)
+    assert successor.id != selection.id
     with pytest.raises(ValueError, match='Existing opening receipt'):
-        confirm_opening_source(db, group_id=second.id, policy_id=selection.policy_id,
-            expected_previous_id=replacement['expected_previous_id'],
-            reviewed_source_sha256=replacement['source_sha256'],
-            reason='Synthetic replacement', human_confirmed=True, **auth)
+        review_opening_apply(db, selection_id=successor.id, type_map=_types, **auth)
     assert read_confirmed_opening_source(db, selection_id=selection.id, **auth)[0][0]['days'] == EXACT
-    assert db.scalar(select(func.count()).select_from(LeaveOpeningSelection)) == 1
+    assert db.scalar(select(func.count()).select_from(LeaveOpeningSelection)) == 2

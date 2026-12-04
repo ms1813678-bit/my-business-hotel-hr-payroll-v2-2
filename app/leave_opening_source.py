@@ -52,13 +52,11 @@ def confirm_opening_source(db, *, group_id, policy_id, expected_previous_id,
         return current
     if (current.id if current else None)!=expected_previous_id:
         raise ValueError('Opening source selection changed; review current source first.')
-    # H4: a replacement source would deadlock the employee. The old selection stops being the head, so its
-    # receipt can no longer verify; the new selection has no receipt and cannot be applied either, because
-    # apply refuses any employee that already has one. Once the opening is posted, the reviewed adjustment is
-    # the only way forward, so the replacement is refused here.
-    from app.leave_opening_apply import opening_receipt_exists
-    if opening_receipt_exists(db,employee_id=employee_id):
-        raise ValueError('Existing opening receipt; use a reviewed adjustment.')
+    # A successor source is allowed even after the opening has been posted. It is the only reviewed way back
+    # after a restore: the old selection is epoch-bound and cannot verify, the successor is confirmed here and
+    # then bound to the old one by apply_opening_rebind, whose lineage is what makes it verifiable again. The
+    # guarantee "one applied opening" is enforced where it can be enforced, in review_opening_apply and
+    # apply_confirmed_opening, which refuse a second opening for an employee who already has a receipt.
     # Revision remains globally monotonic across restore epochs in this DB.
     previous=db.scalar(select(LeaveOpeningSelection).where(LeaveOpeningSelection.employee_id==employee_id)
         .order_by(LeaveOpeningSelection.revision.desc()).limit(1))
