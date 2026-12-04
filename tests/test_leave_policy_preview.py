@@ -12,8 +12,9 @@ def explicit_policy():
 
 def test_confirmed_default_shape_is_explicit_not_inferred():
     policy = explicit_policy()
-    assert annual_deductible_count(7, 7, policy) == 7
-    assert annual_deductible_count(7, 7, replace(policy, annual_deduct_sick=True)) == 14
+    # Mo 4 Dec 2026 21:05 (through Main): unpaid absence never reduces annual, whatever the stored flag says.
+    assert annual_deductible_count(7, 7, policy) == 0
+    assert annual_deductible_count(7, 7, replace(policy, annual_deduct_sick=True)) == 7
     assert annual_deductible_count(7, 7, replace(policy, annual_deduct_unpaid_absence=False)) == 0
     with pytest.raises(TypeError):
         LeavePolicy()

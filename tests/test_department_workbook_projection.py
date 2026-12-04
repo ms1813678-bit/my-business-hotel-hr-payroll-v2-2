@@ -97,7 +97,8 @@ def test_explicit_target_planning_preserves_unknown_not_presence(projection_cont
     source['register'] = [{'employee_id': result.employees[0].employee_id, 'work_date': '2026-01-02', 'code': 'U'}]
     reduced = project_earned_workbook(facts=replace(changed, canonical_json=json.dumps(source)),
         policy=policy, opening=opening, annual_tiers=tiers, planning_target_month=True)
-    assert reduced.employees[0].annual.entitled_through_month_end < Decimal('1.25')
+    # Mo 4 Dec 2026 21:05: an unpaid day does not reduce the annual entitlement.
+    assert reduced.employees[0].annual.entitled_through_month_end == Decimal('1.25')
     assert reduced.unresolved_target_days[0][1] == 30
 
 

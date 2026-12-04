@@ -19,3 +19,12 @@ def test_full_month_annual_exact_and_weekly_adds_without_context_rounding(days):
     result=calculate_exact_month(tier=21,days_in_month=days,employed_days=days,unpaid_days=0,sick_days=0,
         annual_deduct_unpaid=True,annual_deduct_sick=False,holiday_days=1)
     assert result.annual==Fraction(7,4) and result.weekly==Fraction(days,7) and result.holiday==1
+
+
+def test_unpaid_absence_never_reduces_the_annual_accrual():
+    """Mo 4 Dec 2026 21:05 (through Main): tier 21, a 30-day month, 6 unpaid days. Annual is the full tier by employed
+    days (7/4); the old rule took the 6 days out (7/5). Weekly rest still subtracts them (24/7)."""
+    result = calculate_exact_month(tier=21, days_in_month=30, employed_days=30, unpaid_days=6, sick_days=0,
+                                   annual_deduct_unpaid=True, annual_deduct_sick=False, holiday_days=0)
+    assert result.annual == Fraction(7, 4)
+    assert result.weekly == Fraction(24, 7)

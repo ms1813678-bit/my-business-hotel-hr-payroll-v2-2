@@ -133,7 +133,8 @@ def test_midmonth_baseline_cutoff_and_unpaid_sick_policy_are_exact(monthly):
     sick=db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id==e.id,LeaveRegisterEntry.work_date==date(2026,2,26)))
     sick.code='S';db.flush()
     review,result=post(db,args(date(2026,2,1),date(2026,2,28)))
-    assert result['held_annual']=='15/112'  # U deducted, S not deducted by explicit policy
+    # Mo 4 Dec 2026 21:05 (through Main): U no longer reduces annual; S still does not, by explicit policy.
+    assert result['held_annual']=='5/28'  # 15 * 4 employed days / (12 * 28)
     assert leave_balance(db,e.id,kinds['W'])==Fraction(2,7)
 
 

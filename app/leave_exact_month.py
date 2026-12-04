@@ -39,7 +39,9 @@ def calculate_exact_month(*,tier,days_in_month,employed_days,unpaid_days,sick_da
         raise ValueError('Month evidence coverage conflicts.')
     if type(annual_deduct_unpaid) is not bool or type(annual_deduct_sick) is not bool:
         raise ValueError('Explicit deduction policy required.')
-    deductible=(unpaid_days if annual_deduct_unpaid else 0)+(sick_days if annual_deduct_sick else 0)
+    # Mo 4 Dec 2026 21:05 (through Main): unpaid absence never reduces the annual accrual. The annual part is the full
+    # tier by employed days; only sickness can still reduce it, under its own policy flag. Weekly rest is unchanged.
+    deductible=(sick_days if annual_deduct_sick else 0)
     return ExactMonthEarned(Fraction(tier*(employed_days-deductible),12*days_in_month),
         Fraction(employed_days-unpaid_days-sick_days,7),Fraction(holiday_days))
 
@@ -66,7 +68,8 @@ def calculate_exact_month_segments(*,segments,days_in_month,holiday_days,weekly_
         if unpaid+sick>employed:
             raise ValueError('Month evidence coverage conflicts.')
         total+=employed
-        annual+=Fraction(tier*(employed-(unpaid if annual_deduct_unpaid else 0)-(sick if annual_deduct_sick else 0)),12*days_in_month)
+        # Unpaid absence never reduces the annual accrual (Mo 4 Dec 2026 21:05); sickness still does.
+        annual+=Fraction(tier*(employed-(sick if annual_deduct_sick else 0)),12*days_in_month)
     if total>days_in_month or type(holiday_days) is not int or not 0<=holiday_days<=total:
         raise ValueError('Month evidence coverage conflicts.')
     return ExactMonthEarned(annual,Fraction(weekly_employed-weekly_unpaid-weekly_sick,7),Fraction(holiday_days))
