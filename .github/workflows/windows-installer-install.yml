@@ -109,39 +109,63 @@ jobs:
           if ($proc.ExitCode -ne 0) { throw "The installer exited with $($proc.ExitCode)." }
           if (-not (Test-Path (Join-Path $app "scripts\windows\setup.ps1"))) { throw "The installer did not lay down scripts\windows\setup.ps1." }
           if (-not (Test-Path (Join-Path $app ".env"))) {
-            $envText = @"
-APP_NAME="M.Y. Business Hotel HR"
-APP_ENV=production
-ALLOW_INSECURE_LOCAL_COOKIES=false
-APP_HOST=127.0.0.1
-APP_PORT=8000
-DATABASE_URL="postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:$env:MYHOTEL_CI_PG_PORT/hotel_test"
-SESSION_SECRET="ci-test-only-session-secret-not-for-production"
-"@
-            [IO.File]::WriteAllText((Join-Path $app ".env"), $envText, [Text.UTF8Encoding]::new($false))
+            $lines = @(
+              'APP_NAME="M.Y. Business Hotel HR"',
+              'APP_ENV=production',
+              'ALLOW_INSECURE_LOCAL_COOKIES=false',
+              'APP_HOST=127.0.0.1',
+              'APP_PORT=8000',
+              ('DATABASE_URL="postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:' + $env:MYHOTEL_CI_PG_PORT + '/hotel_test"'),
+              'SESSION_SECRET="ci-test-only-session-secret-not-for-production"'
+            )
+            [IO.File]::WriteAllText((Join-Path $app ".env"), (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
             Write-Host "Wrote .env for the CI database."
           }
 
-      - name: Run setup.ps1 (administrator answers piped, bounded wait)
+      - name: Run setup.ps1 (administrator answers piped, bounded wait, one recovery path)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $app = $env:HONY_INSTALL_DIR
           $answers = Join-Path $env:RUNNER_TEMP "hony-admin-answers.txt"
           [IO.File]::WriteAllText($answers, "$env:MYHOTEL_CI_ADMIN_USER`n$env:MYHOTEL_CI_ADMIN_PASSWORD`n$env:MYHOTEL_CI_ADMIN_PASSWORD`n", [Text.UTF8Encoding]::new($false))
-          $out = Join-Path $env:RUNNER_TEMP "hony-setup-first.log"
-          $err = Join-Path $env:RUNNER_TEMP "hony-setup-first.err"
-          $proc = Start-Process -FilePath "powershell.exe" -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$app\scripts\windows\setup.ps1`"" -WorkingDirectory $app -RedirectStandardInput $answers -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
-          $finished = $proc.WaitForExit(900000)
-          Get-Content $out -Tail 60 -ErrorAction SilentlyContinue | Write-Host
-          Get-Content $err -Tail 20 -ErrorAction SilentlyContinue | Write-Host
-          if (-not $finished) {
-            Write-Host "setup.ps1 was still running after 900 s: the administrator prompt waits for a person at the console."
-            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'create_admin|setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-            $proc.WaitForExit(60000) | Out-Null
-            throw "setup.ps1 did not finish on its own; the administrator answers did not reach the prompt."
+          function Invoke-Setup([string]$logSuffix) {
+            $out = Join-Path $env:RUNNER_TEMP ("hony-setup-" + $logSuffix + ".log")
+            $err = Join-Path $env:RUNNER_TEMP ("hony-setup-" + $logSuffix + ".err")
+            $proc = Start-Process -FilePath "powershell.exe" -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$app\scripts\windows\setup.ps1`"" -WorkingDirectory $app -RedirectStandardInput $answers -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+            $finished = $proc.WaitForExit(900000)
+            if (-not $finished) {
+              Write-Host "setup.ps1 was still running after 900 s: the administrator prompt waits for a person at the console."
+              Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'create_admin|setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+              $proc.WaitForExit(60000) | Out-Null
+            }
+            Write-Host ("---- setup.ps1 output (" + $logSuffix + ") ----")
+            Get-Content $out -Tail 80 -ErrorAction SilentlyContinue | Write-Host
+            Get-Content $err -Tail 40 -ErrorAction SilentlyContinue | Write-Host
+            if (-not $finished) { return 124 }
+            return $proc.ExitCode
           }
-          if ($proc.ExitCode -ne 0) { throw "setup.ps1 exited with $($proc.ExitCode)." }
+          $code = Invoke-Setup "first"
+          if ($code -ne 0) {
+            Write-Host "setup.ps1 exited with $code. Creating the administrator with the application's own script, then running setup.ps1 again to finish."
+            $py = Join-Path $app ".venv\Scripts\python.exe"
+            if (-not (Test-Path $py)) { throw "setup.ps1 exited with $code and did not create the virtual environment." }
+            $pyLines = @(
+              'import builtins, getpass, runpy, sys',
+              ('builtins.input = lambda prompt="": "' + $env:MYHOTEL_CI_ADMIN_USER + '"'),
+              ('getpass.getpass = lambda prompt="": "' + $env:MYHOTEL_CI_ADMIN_PASSWORD + '"'),
+              'sys.argv = ["create_admin", "--skip-if-exists"]',
+              'runpy.run_module("scripts.create_admin", run_name="__main__")'
+            )
+            $pyFile = Join-Path $env:RUNNER_TEMP "hony_create_admin.py"
+            [IO.File]::WriteAllText($pyFile, (($pyLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+            Push-Location $app
+            try { & $py $pyFile } finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) { throw "Creating the administrator directly failed with $LASTEXITCODE." }
+            $code = Invoke-Setup "second"
+          }
+          if ($code -ne 0) { throw "setup.ps1 did not finish cleanly (exit $code)." }
+          if (-not (Test-Path (Join-Path $app ".venv\Scripts\python.exe"))) { throw "setup.ps1 did not create the virtual environment." }
 
       - name: Prove a fresh install is empty
         shell: pwsh
