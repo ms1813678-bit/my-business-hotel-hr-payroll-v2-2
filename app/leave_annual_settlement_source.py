@@ -15,11 +15,12 @@ from app.models import Employee
 
 
 def year_earned_annual_days(db, *, employee_id, source_year):
-    """Annual days actually earned in the year: the sum of the verified monthly receipts' annual earned entries, exact."""
+    """Annual days actually earned in the year: the verified monthly receipts plus their corrections, exact."""
     from datetime import date
     from sqlalchemy import select
     from app.leave_month_earning import _verify_receipt
-    from app.models import LeaveMonthEarning
+    from app.leave_month_correction import verify_correction_receipt
+    from app.models import LeaveMonthCorrection, LeaveMonthEarning
     rows = db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee_id,
         LeaveMonthEarning.month_start >= date(source_year, 1, 1), LeaveMonthEarning.month_start <= date(source_year, 12, 1))
         .order_by(LeaveMonthEarning.month_start)).all()
@@ -28,6 +29,17 @@ def year_earned_annual_days(db, *, employee_id, source_year):
         result = _verify_receipt(db, row)
         total += sum((Fraction(item['amount']) for item in result['ledger']
                       if item['category'] == 'A' and item['kind'] == 'earned'), Fraction())
+    # A corrected month keeps its original receipt, so the receipt sum above still holds the uncorrected figure. The
+    # correction's own reversal and replacement rows carry the difference and are the only record of it (M1); without
+    # them the settlement cap is computed on a total that was never earned.
+    corrections = db.scalars(select(LeaveMonthCorrection).where(LeaveMonthCorrection.employee_id == employee_id,
+        LeaveMonthCorrection.month_start >= date(source_year, 1, 1),
+        LeaveMonthCorrection.month_start <= date(source_year, 12, 1))
+        .order_by(LeaveMonthCorrection.month_start, LeaveMonthCorrection.sequence)).all()
+    for correction in corrections:
+        for item in verify_correction_receipt(db, correction)['ledger']:
+            if item['category'] == 'A':
+                total += Fraction(item['signed'])
     return total
 
 

@@ -158,3 +158,24 @@ def test_the_store_refuses_an_explicit_entitlement_before_it_reviews_anything(pr
         with pytest.raises(ValueError, match='earned-year basis'):
             call(db, source_selection={**args, 'leave_type_id': kinds['A']}, full_annual_entitlement=15, payroll_item_id=None,
                  available_from=date(2026, 1, 1), available_through=date(2026, 4, 30), reason='Synthetic', **extra)
+
+
+@pytest.mark.parametrize('prior_year', [{'hire_date': date(2025, 1, 1)}], indirect=True)
+def test_a_corrected_month_moves_the_earned_year_and_its_cap(prior_year):
+    """M1: a corrected month keeps its original receipt, so the cap must follow the correction, not the receipt."""
+    from app.leave_annual_settlement_source import year_earned_annual_days
+    from app.leave_month_correction import apply_month_correction, review_month_correction
+    db, employee, kinds, args = prior_year
+    assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == 15
+    auth = {k: args[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')}
+    reason = 'Synthetic December correction'
+    call = dict(employee_id=employee.id, month_start=date(2025, 12, 1), corrected_earned={'A': Fraction(1, 2)},
+                evaluated_on=date(2026, 1, 2), **auth)
+    review = review_month_correction(db, reason=reason, **call)
+    apply_month_correction(db, operation_id='e' * 64, reviewed_digest=review['reviewed_digest'],
+                           human_confirmed=True, reason=reason, **call)
+    # December was 1.25 and is now 0.5: 15 - 1.25 + 0.5 = 14.25, and cash is at most half of that.
+    assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == Fraction(57, 4)
+    plan = review_annual_settlement(db, source_selection={**args, 'leave_type_id': kinds['A']},
+                                    full_annual_entitlement=None, other_half_action='carry')['plan']
+    assert plan['earned_year_days'] == '57/4' and plan['cash_days'] == '57/8'
