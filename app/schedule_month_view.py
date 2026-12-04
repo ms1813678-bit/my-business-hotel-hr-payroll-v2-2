@@ -5,8 +5,10 @@ straddles two months needs no special case. Each day counts in its own month, an
 that month's days. Only weekly departments (housekeeping, reception) are asked for cells; management (no schedule) and security
 (monthly roster, day 1 to month end) are not asked for weekly cells.
 
-Seams. CELL_LOADER and EMPLOYEE_LOADER are bound to the U1 tables; KIND_RESOLVER (which department is weekly) is NOT bound
-because no source says which department is housekeeping or reception: the integrator binds it.
+Seams. All three are bound. CELL_LOADER and EMPLOYEE_LOADER read the U1 tables; KIND_RESOLVER carries Mo's department
+kinds of 4 Dec 2026 (relayed through Main): housekeeping and reception weekly, security monthly, every other department,
+management included, has no schedule. Departments are recognised by name, the way the weekly export and the security
+adapter do it.
   CELL_LOADER(db, department_id, start, end)   -> {employee_id: set[date]} of dates that have a schedule cell
   KIND_RESOLVER(db, department_id)             -> "weekly" | "monthly" | "none"
   EMPLOYEE_LOADER(db, department_id, start, end) -> list[int] active employee ids of the department in the month
@@ -25,13 +27,26 @@ def month_days(month_start: date, month_end: date) -> list[date]:
     return [month_start + timedelta(days=n) for n in range((month_end - month_start).days + 1)]
 
 
-def _unbound(name):
-    def fail(*_a, **_k):
-        raise NotImplementedError(f"{name} is bound to the U1 schedule tables at integration")
-    return fail
+WEEKLY_DEPARTMENTS = frozenset({"housekeeping", "reception"})
+MONTHLY_DEPARTMENTS = frozenset({"security"})
 
 
-KIND_RESOLVER: Callable = _unbound("KIND_RESOLVER")
+def db_kind_resolver(db, department_id: int) -> str:
+    """Mo's department kinds (4 Dec 2026): housekeeping and reception weekly, security monthly, every other department none."""
+    from app.models import Department
+
+    department = db.get(Department, department_id)
+    if department is None:
+        return NONE
+    names = {(department.name or "").strip().lower(), (getattr(department, "name_en", None) or "").strip().lower()}
+    if names & WEEKLY_DEPARTMENTS:
+        return WEEKLY
+    if names & MONTHLY_DEPARTMENTS:
+        return MONTHLY
+    return NONE
+
+
+KIND_RESOLVER: Callable = db_kind_resolver
 
 
 def db_cell_loader(db, department_id: int, start: date, end: date) -> dict[int, set[date]]:

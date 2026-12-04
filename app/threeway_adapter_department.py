@@ -26,6 +26,7 @@ from hashlib import sha256
 
 from sqlalchemy import select
 
+from app.department_file_auto import LEAVE_CODES
 from app.department_workbook_store import decode_receipt_evidence
 from app.models import DepartmentWorkbookExport, DepartmentWorkbookPreparation
 from app.restore_lock import read_restore_epoch
@@ -33,7 +34,6 @@ from app.threeway_types import DayFacts
 
 SOURCE = "department"
 PRESENT_CODE = "P"
-LEAVE_CODES: tuple[str, ...] = ("A", "S", "U", "H", "W")
 
 
 def facts_for_month(db, period_start: date, period_end: date) -> dict[tuple[int, date], DayFacts]:

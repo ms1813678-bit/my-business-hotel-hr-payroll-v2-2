@@ -57,16 +57,41 @@ def test_management_and_security_are_not_asked_for_weekly_cells():
 def test_bad_range_and_unbound_seams():
     with pytest.raises(ValueError):
         mv.month_days(date(2026, 12, 2), date(2026, 12, 1))
-    with pytest.raises(NotImplementedError):
-        mv.missing_schedule_days(None, 1, date(2026, 12, 1), date(2026, 12, 31))
+    assert mv.KIND_RESOLVER is mv.db_kind_resolver
 
 
 def test_default_loaders_are_the_u1_bindings():
     assert mv.CELL_LOADER is mv.db_cell_loader and mv.EMPLOYEE_LOADER is mv.db_employee_loader
 
 
+def test_kind_map_is_mos_decision():
+    class FakeDepartment:
+        def __init__(self, name, name_en=None):
+            self.name = name
+            self.name_en = name_en
+
+    class FakeDB:
+        def __init__(self, departments):
+            self.departments = departments
+
+        def get(self, _model, pk):
+            return self.departments.get(pk)
+
+    db = FakeDB({1: FakeDepartment("Housekeeping"), 2: FakeDepartment("Reception"),
+                 3: FakeDepartment("Security"), 4: FakeDepartment("Administration"),
+                 5: FakeDepartment("Maintenance"), 6: FakeDepartment("النظافة", "Housekeeping")})
+    assert mv.KIND_RESOLVER(db, 1) == mv.WEEKLY
+    assert mv.KIND_RESOLVER(db, 2) == mv.WEEKLY
+    assert mv.KIND_RESOLVER(db, 6) == mv.WEEKLY
+    assert mv.KIND_RESOLVER(db, 3) == mv.MONTHLY
+    assert mv.KIND_RESOLVER(db, 4) == mv.NONE
+    assert mv.KIND_RESOLVER(db, 5) == mv.NONE
+    assert mv.KIND_RESOLVER(db, 99) == mv.NONE
+
+
 def test_db_loaders_read_u1_tables_and_ignore_drafts():
     from datetime import time
+    from decimal import Decimal
 
     from app.db import SessionLocal
     from app.models import Department, Employee, ScheduleCell, ScheduleWeek
@@ -75,7 +100,8 @@ def test_db_loaders_read_u1_tables_and_ignore_drafts():
         dept = Department(name="قسم اختبار الشهر", name_en="MonthViewTest")
         db.add(dept)
         db.flush()
-        emp = Employee(code="MV14", full_name="Month View", department_id=dept.id, position="x", hire_date=date(2020, 1, 1))
+        emp = Employee(code="MV14", full_name="Month View", department_id=dept.id, position="x", hire_date=date(2020, 1, 1),
+                       status="active", basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
         db.add(emp)
         db.flush()
         try:
