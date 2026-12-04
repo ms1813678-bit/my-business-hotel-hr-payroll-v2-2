@@ -49,7 +49,9 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("0dbdd93f75b943a99973")  # app/dependencies.py after item 25 finance write parity (was e0df96d372ebc7c3efb5)
+    assert h.startswith("b464deb5863e9cca25019b9d")  # app/dependencies.py after 4682cba wrote the leave write rule
+    # as a comment above require_staff_write (comment only; the role bundles are unchanged and asserted below).
+    # was 0dbdd93f75b943a99973 after item 25 finance write parity, and e0df96d372ebc7c3efb5 before that.
 
 
 def test_bundles_match_owner_split():

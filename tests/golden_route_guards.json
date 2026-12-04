@@ -677,6 +677,14 @@
   "csrf_protect",
   "require_staff_write"
  ],
+ "POST /payroll/items/{item_id}/deductions/{kind}/approve": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
+ "POST /payroll/items/{item_id}/deductions/{kind}/cancel": [
+  "csrf_protect",
+  "require_payroll_access"
+ ],
  "POST /payroll/items/{item_id}/overtime-approve": [
   "csrf_protect",
   "require_payroll_access"
