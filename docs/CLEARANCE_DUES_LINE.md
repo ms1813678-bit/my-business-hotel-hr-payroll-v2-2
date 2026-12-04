@@ -34,3 +34,10 @@ Round half-up once per line; partial debt payments allowed; the system administr
 ## Where a bonus is still used (not dues)
 Overtime rate and leave cash-out are basic only now (owner: 9:06:51 AM "1" for overtime, 12:43:29 AM "1" for leave cash), so a bonus is no longer in any rate or amount.
 The performance bonus is still shown or paid in these places, as its own earnings line or display only: payroll items and payslip (gross earnings), the overtime day review screen, the pay-basis preview, reports, the payroll run screen and the decision screen's displayed payroll basis row (display only, not used in the amounts).
+
+## The salary line carries the month's absence and lateness (Mo, 4 Dec 2026, option 1)
+The salary line must equal what the employee is actually paid. It is the pay for the days worked less the month's absence and lateness deductions, with no second copy of the arithmetic:
+- A payroll item exists for the last month: the item's own base salary less its own absence and lateness lines (a line HR cancelled reads zero, a lateness figure HR typed stays as typed). The item's net is not taken whole, because it also holds bonuses, the advance and other lines; bonuses stay outside dues (owner decision 29 Nov) and the advance is deducted separately.
+- No item yet: `payroll_workflow.employee_month_deductions`, which calls the same functions `create_payroll_run` calls.
+- Deductions larger than the pay: incomplete, reason `deductions_exceed_salary`. Payroll carries that excess to a next month a leaver does not have, so no amount is guessed.
+Pinned by `tests/test_clearance_matches_payroll.py`: salary line equals the payroll net on both paths, and net dues equal salary line plus leave cash.

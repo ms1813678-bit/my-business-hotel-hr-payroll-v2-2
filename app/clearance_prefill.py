@@ -7,6 +7,7 @@ nothing, pays nothing and excludes nobody from payroll. Four things stay separat
   3. recorded paid/received amounts: not recorded anywhere yet, so always None here;
   4. outstanding debt (advance larger than the dues).
 A payroll item, even approved or closed, is shown as status only. It is never proof of payment.
+The salary line is the month's pay less its absence and lateness, taken from the payroll item or from payroll's own functions (_net_of_deductions).
 Sources: Employee.basic_salary (basic only), EmployeeServicePeriod.end_date (last work day),
 the latest termination-decision audit payload (leave line), paid advances' unapplied installments
 (the same rows payroll's leaver rule takes). Days worked = calendar days from the 1st (or the
@@ -18,7 +19,7 @@ salary-history gaps and a daily-hours change in the month all give incomplete, n
 from __future__ import annotations
 
 from calendar import monthrange
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from decimal import Decimal
 
@@ -30,7 +31,8 @@ from app.employee_debts import open_debt_total, settlement_can_finalize
 from app.leave_termination_decision import employee_of_selection, latest_decision, through_date_information
 from app.models import (AdvanceInstallment, AdvanceRequest, Employee, EmployeeServicePeriod, PayrollItem,
                         PayrollRun)
-from app.payroll_workflow import _active_day_set, _employee_snapshot_on_date, _prorated_base_by_calendar_days
+from app.payroll_workflow import (_active_day_set, _employee_snapshot_on_date, _prorated_base_by_calendar_days,
+                                  deduction_line_amounts, employee_month_deductions)
 
 SETTLED_RUN_STATUSES = ('approved', 'closed')  # warning only: the end month is already in such a run
 PAYMENT_SOURCE_OPEN = 'open'  # payroll run vs clearance cash: not decided
@@ -115,15 +117,16 @@ def _salary(db, emp, end, dim):
 
     Basic comes from the employee's history as of the month start (not the latest mirror). A basic
     change inside the month is prorated by payroll's helper; a daily-hours change inside the month
-    is refused as payroll refuses it. Returns (basic, days_worked, SalaryDueLine) or (reason, ...)."""
+    is refused as payroll refuses it. Returns (reason, basic, days_worked, SalaryDueLine, (daily_hours, periods)).
+    This is the pay for the days worked, before absence and lateness: _net_of_deductions takes those off."""
     first = end.replace(day=1)
     try:
         snap, changes = _employee_snapshot_on_date(db, emp, first)
     except ValueError:
-        return 'salary_history_inconsistent', None, None, None
+        return 'salary_history_inconsistent', None, None, None, None
     mid = [c for c in changes if c.field_name in {'basic_salary', 'daily_hours'} and first < c.effective_date <= end.replace(day=dim)]
     if any(c.field_name == 'daily_hours' for c in mid):
-        return 'daily_hours_change_in_month', None, None, None
+        return 'daily_hours_change_in_month', None, None, None, None
     basic = Decimal(snap['basic_salary'])
     periods = db.scalars(select(EmployeeServicePeriod).where(
         EmployeeServicePeriod.employee_id == emp.id, EmployeeServicePeriod.start_date <= end,
@@ -132,8 +135,38 @@ def _salary(db, emp, end, dim):
     basic_changes = [c for c in mid if c.field_name == 'basic_salary']
     if basic_changes:
         amount = _prorated_base_by_calendar_days(basic, basic_changes, active, first, dim)
-        return None, basic, len(active), SalaryDueLine(COMPLETE, amount, 'basic_prorated_by_payroll_helper')
-    return None, basic, len(active), salary_due_line(basic_salary=basic, days_in_month=dim, days_worked=len(active))
+        return (None, basic, len(active), SalaryDueLine(COMPLETE, amount, 'basic_prorated_by_payroll_helper'),
+                (Decimal(snap['daily_hours']), periods))
+    return (None, basic, len(active), salary_due_line(basic_salary=basic, days_in_month=dim, days_worked=len(active)),
+            (Decimal(snap['daily_hours']), periods))
+
+
+def _net_of_deductions(db, emp, end, basic, salary, context, item):
+    """The salary line a leaver is actually paid: the month's pay less absence and lateness (Mo, 4 Dec 2026, option 1).
+
+    One source for the figures, never a second copy of the arithmetic:
+    - a payroll item exists for the last month: its own base salary and its own absence and lateness lines, as
+      payroll counts them (a line HR cancelled reads zero, a lateness figure HR typed stays as typed);
+    - no item yet: payroll_workflow.employee_month_deductions, which runs the functions create_payroll_run runs.
+    Bonuses, the advance and every other payroll line stay outside, as before (owner decision 29 Nov: only basic
+    salary enters dues). Returns the SalaryDueLine, or an incomplete reason when the deductions exceed the pay:
+    payroll carries that excess to a next month a leaver does not have, so no amount is guessed.
+    """
+    if item is not None:
+        lines = deduction_line_amounts(item)
+        pay = Decimal(item.base_salary)
+        absence, lateness = lines['absence_deduction'], lines['lateness_deduction']
+        reason = 'payroll_item_net_of_absence_and_lateness'
+    else:
+        daily_hours, periods = context
+        month = employee_month_deductions(db, emp.id, salary_basis=basic, daily_hours=daily_hours, periods=periods,
+                                          year=end.year, month=end.month)
+        pay, absence, lateness = salary.amount, month.absence_deduction, month.lateness_deduction
+        reason = 'computed_net_of_absence_and_lateness'
+    amount = pay - absence - lateness
+    if amount < 0:
+        return None
+    return replace(salary, amount=amount, reason=reason)
 
 
 def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
@@ -146,7 +179,7 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
     if end is None:
         return _incomplete('last_work_day_not_recorded', employee_id, None)
     dim = monthrange(end.year, end.month)[1]
-    problem, basic, worked, salary = _salary(db, emp, end, dim)
+    problem, basic, worked, salary, context = _salary(db, emp, end, dim)
     if problem:
         return _incomplete(problem, employee_id, end)
     try:
@@ -155,10 +188,15 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
         return _incomplete('leave_decision_unreadable', employee_id, end)
     before, inside, after = split_advance(advance_installments(db, employee_id), end)
     advance = inside + after
-    item = db.execute(select(PayrollItem.id, PayrollRun.status).join(
+    row = db.execute(select(PayrollItem, PayrollRun.status).join(
         PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id).where(
         PayrollItem.employee_id == employee_id, PayrollRun.period_start == end.replace(day=1)).order_by(
         PayrollRun.id.desc()).limit(1)).first()
+    item = (row[0].id, row[1]) if row else None
+    salary = _net_of_deductions(db, emp, end, basic, salary, context, row[0] if row else None)
+    if salary is None:
+        return _incomplete('deductions_exceed_salary', employee_id, end, basic_salary=basic, days_in_month=dim,
+                           days_worked=worked)
     net = net_dues(salary, leave, advance)
     if before > 0:
         reason = 'advance_installment_before_month_unapplied'

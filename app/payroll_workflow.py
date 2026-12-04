@@ -1,6 +1,7 @@
 """Payroll lifecycle and calculations using the approved HR policy."""
 import json
 from calendar import monthrange
+from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
 
@@ -249,6 +250,52 @@ def _attendance_lateness(
     result = evaluate_month(events, salary_basis, daily_hours, cancel_at or CANCEL_AT,
                             tolerated_limit or TOLERATED_PER_MONTH)
     return late_total, early_total, result.deduction
+
+
+@dataclass(frozen=True)
+class MonthDeductions:
+    """What payroll takes off one employee's month for absence and lateness, before any other line."""
+    absence_days: Decimal
+    absence_deduction: Decimal
+    late_minutes: int
+    early_minutes: int
+    lateness_deduction: Decimal
+
+
+def employee_month_deductions(db: Session, employee_id: int, *, salary_basis: Decimal, daily_hours: Decimal,
+                              periods: list, year: int, month: int) -> MonthDeductions:
+    """The absence and lateness deductions for one employee-month, through the very functions the payroll run uses.
+
+    Used where a figure must match what payroll will pay without a payroll run existing yet (the clearance of a
+    leaver). It reads the same sources as create_payroll_run: approved daily records, lateness permissions and
+    waivers, the Excel-only flag, month_lateness_limits for the days employed, absence_days_for_period and
+    absence_deduction. It writes nothing. A change to how payroll takes absence or lateness off must be made in
+    those functions, so both readers move together; tests/test_clearance_matches_payroll.py pins the equality.
+    """
+    from app.attendance_excel_only import flagged_ids
+
+    start, end, _pay_date = payroll_period(year, month)
+    days_in_month = monthrange(year, month)[1]
+    payable_days = _active_days(periods, start, end)
+    if employee_id in flagged_ids(db):
+        late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
+    else:
+        records = db.scalars(select(AttendanceDailyRecord).where(
+            AttendanceDailyRecord.employee_id == employee_id,
+            AttendanceDailyRecord.work_date >= start,
+            AttendanceDailyRecord.work_date <= end,
+            AttendanceDailyRecord.status == "approved",
+        )).all()
+        cancel_at, tolerated_limit = month_lateness_limits(payable_days, days_in_month)
+        late_minutes, early_minutes, late_deduction = _attendance_lateness(
+            records, salary_basis, daily_hours,
+            load_lateness_permissions_bulk(db, [employee_id], start, end).get(employee_id, {}),
+            load_lateness_waivers_bulk(db, [employee_id], start, end).get(employee_id, (set(), False)),
+            cancel_at, tolerated_limit,
+        )
+    days = absence_days_for_period(db, employee_id, start, end)
+    return MonthDeductions(days, absence_deduction(salary_basis, year, month, days),
+                           late_minutes, early_minutes, late_deduction)
 
 
 class AbsenceLeaveConflictError(ValueError):

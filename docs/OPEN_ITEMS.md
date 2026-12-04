@@ -196,3 +196,4 @@ the fix belongs in the harness, not in the product.
   card showed a formula where the money should be. Fixed. Four tests that expected unformatted money (`6100.00`,
   `10100.00`, `1000.00`, `2000.00`) now expect the one money format with separators.
 - Not run here: pytest (no PostgreSQL in this box). Read and checked in code.
+- Clearance salary line now carries the month's absence and lateness (Mo option 1, 4 Dec 2026), through payroll's own item lines or functions. Deductions above the pay stay incomplete (`deductions_exceed_salary`), no new wording: the generic message shows. CI to confirm; not acceptance.
