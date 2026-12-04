@@ -181,17 +181,16 @@ def test_a_corrected_month_moves_the_earned_year_and_its_cap(prior_year):
     assert plan['earned_year_days'] == '57/4' and plan['cash_days'] == '57/8'
 
 
-def test_a_released_held_month_counts_in_the_year_it_was_earned(history_context, monkeypatch):
-    """M15: a held month released inside a later receipt belongs to the year it was earned, not to the receipt's year.
+def _december_hire(history_context, monkeypatch):
+    """An employee hired 1 Dec 2025: December's annual is held, and a full register runs to the end of January 2026.
 
-    The year-transition checkpoint gate is covered by its own suite; here only the year of the earned entry matters.
+    The year-transition checkpoint gate is covered by its own suite; here only the year of an earned entry matters.
     """
     import app.leave_year_transition as transitions
     monkeypatch.setattr(transitions, 'verify_transition_for_month', lambda *a, **kw: [])
     from datetime import timedelta
     from decimal import Decimal
     from sqlalchemy import select
-    from app.leave_annual_settlement_source import year_earned_annual_days
     from app.leave_manual_opening_groups import persist_manual_opening_group
     from app.leave_month_earning import apply_month_earning, review_month_earning
     from app.leave_opening_apply import apply_confirmed_opening, review_opening_apply
@@ -233,6 +232,13 @@ def test_a_released_held_month_counts_in_the_year_it_was_earned(history_context,
         return apply_month_earning(db, operation_id=operation, reviewed_digest=review['reviewed_digest'],
                                    human_confirmed=True, reason='Synthetic reviewed earning', **args)
 
+    return db, employee, kinds, selected, auth, call, post
+
+
+def test_a_released_held_month_counts_in_the_year_it_was_earned(history_context, monkeypatch):
+    """M15: a held month released inside a later receipt belongs to the year it was earned, not to the receipt's year."""
+    from app.leave_annual_settlement_source import year_earned_annual_days
+    db, employee, kinds, selected, auth, call, post = _december_hire(history_context, monkeypatch)
     december = post(date(2025, 12, 1), date(2025, 12, 31), 'a' * 64)     # partial hire month: annual held
     assert december['held_annual'] != '0/1'
     assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == 0
@@ -243,3 +249,33 @@ def test_a_released_held_month_counts_in_the_year_it_was_earned(history_context,
     january_earned = Fraction(next(item['amount'] for item in earned if item['earning_month'] == '2026-01-01'))
     assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == released
     assert year_earned_annual_days(db, employee_id=employee.id, source_year=2026) == january_earned
+
+
+def test_a_standalone_release_counts_in_the_earned_year_and_its_cap(history_context, monkeypatch):
+    """The standalone annual release writes only its audit, so the earned-year total has to read it (Main, 4 Dec 2026)."""
+    from app.leave_annual_settlement import annual_settlement_split
+    from app.leave_annual_settlement_source import review_annual_settlement, year_earned_annual_days
+    from app.leave_exact_amount import canonical_amount
+    from app.leave_month_earning import apply_annual_release, review_annual_release
+    db, employee, kinds, selected, auth, call, post = _december_hire(history_context, monkeypatch)
+    december = post(date(2025, 12, 1), date(2025, 12, 31), 'a' * 64)
+    assert december['held_annual'] != '0/1' and year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == 0
+    release = call(date(2025, 12, 1), date(2026, 2, 1))        # the same month, now past the release date
+    review = review_annual_release(db, **release)
+    assert [held['month'] for held in review['plan']['held']] == ['2025-12-01']
+    result = apply_annual_release(db, operation_id='c' * 64, reviewed_digest=review['reviewed_digest'],
+                                  human_confirmed=True, reason='Synthetic standalone annual release', **release)
+    released = Fraction(result['ledger'][0]['amount'])
+    assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == released
+    assert year_earned_annual_days(db, employee_id=employee.id, source_year=2026) == 0
+    # The December hire keeps the days (late-year preservation), so the cap shows in the earned-year figure itself.
+    plan = annual_settlement_split(remaining=released, hire_date=employee.hire_date, source_year=2025,
+                                   other_half_action='carry', earned_year_days=released, annual_release_proven=True)
+    assert plan.carried_days == released
+    months = [date(2025, m, 1) for m in range(1, 13)]
+    selection = dict(employee_id=employee.id, leave_type_id=kinds['A'], source_year=2025, selection_id=selected.id,
+                     reviewed_on=date(2026, 2, 1), current_insurance_years={(employee.id, m): None for m in months},
+                     age_evaluation_dates={m: m for m in months}, **auth)
+    settlement = review_annual_settlement(db, source_selection=selection, full_annual_entitlement=None,
+                                          other_half_action='carry')['plan']
+    assert settlement['earned_year_days'] == canonical_amount(released)

@@ -9,7 +9,7 @@ from fractions import Fraction
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_annual_settlement import annual_settlement_split
 from app.leave_completed_year_source import review_completed_year_source
-from app.leave_exact_amount import canonical_amount, exact_sum
+from app.leave_exact_amount import as_fraction, canonical_amount, exact_sum, ledger_amount
 from app.leave_month_earning import digest
 from app.models import Employee
 
@@ -43,6 +43,17 @@ def year_earned_annual_days(db, *, employee_id, source_year):
         for item in verify_correction_receipt(db, correction)['ledger']:
             if item['category'] == 'A':
                 total += Fraction(item['signed'])
+    # Days released by the standalone annual release are written only into its leave_annual_released audit and sit in
+    # no receipt, so the receipt walk above cannot see them. The same verified helper the cash-out source uses proves
+    # those rows, and each counts in the year it was earned (Main, 4 Dec 2026).
+    from app.leave_month_earning import verified_annual_release_ledger_ids
+    from app.models import LeaveBalanceTransaction
+    released = verified_annual_release_ledger_ids(db, employee_id)
+    if released:
+        for released_row in db.scalars(select(LeaveBalanceTransaction).where(
+                LeaveBalanceTransaction.id.in_(released))).all():
+            if released_row.earning_year == source_year:
+                total += as_fraction(ledger_amount(released_row))
     return total
 
 
