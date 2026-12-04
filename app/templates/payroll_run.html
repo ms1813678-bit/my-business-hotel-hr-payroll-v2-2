@@ -130,7 +130,7 @@
             {% if row.status == "cancelled" %}<s class="muted">{{ "%.2f"|format(row.stored) }}</s> {{ "%.2f"|format(row.amount) }}
             {% else %}{{ "%.2f"|format(row.amount) }}{% endif %}
           </td>
-          <td class="muted">{% if row.hint_label %}{{ row.hint_value }} {{ row.hint_label }}{% endif %}</td>
+          <td class="muted">{% if row.hint_label and row.hint_value %}<span data-no-translate>{{ row.hint_value }}</span> <span>{{ row.hint_label }}</span>{% endif %}</td>
           <td>
             {% if row.status == "cancelled" %}<span class="badge badge-danger">ملغى</span>{% if row.reason %} <span class="muted">{{ row.reason }}</span>{% endif %}
             {% elif row.status == "approved" %}<span class="badge badge-success">معتمد</span>
