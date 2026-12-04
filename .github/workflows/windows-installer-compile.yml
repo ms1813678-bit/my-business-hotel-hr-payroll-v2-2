@@ -191,6 +191,43 @@ jobs:
           if ($code -ne 0) { throw "setup.ps1 did not finish cleanly (exit $code)." }
           if (-not (Test-Path (Join-Path $app ".venv\Scripts\python.exe"))) { throw "setup.ps1 did not create the virtual environment." }
 
+      # The success path prints only English. These sentences exist for a person to read, so
+      # this runs setup.ps1 once into its own credentials failure and proves the Arabic is
+      # readable in the console output, and not the ANSI misreading of the same bytes.
+      - name: Prove the Arabic failure sentence is readable on the console
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = $env:HONY_INSTALL_DIR
+          $scratch = Join-Path $env:RUNNER_TEMP "hony-arabic-proof"
+          if (Test-Path $scratch) { Remove-Item -Recurse -Force $scratch }
+          Copy-Item -Recurse -Force $app $scratch
+          $scratchEnv = Join-Path $scratch ".env"
+          if (Test-Path $scratchEnv) { Remove-Item -Force $scratchEnv }  # silent setup with no .env asks for credentials and stops
+          $out = Join-Path $env:RUNNER_TEMP "hony-arabic-proof.log"
+          $err = Join-Path $env:RUNNER_TEMP "hony-arabic-proof.err"
+          $answers = Join-Path $env:RUNNER_TEMP "hony-arabic-proof-answers.txt"
+          [IO.File]::WriteAllText($answers, "`n`n`n", [Text.UTF8Encoding]::new($false))
+          Remove-Item Env:MYHOTEL_SETUP_DATABASE_URL -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath "powershell.exe" -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$scratch\scripts\windows\setup.ps1`"",'-Silent' -WorkingDirectory $scratch -RedirectStandardInput $answers -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+          if (-not $proc.WaitForExit(300000)) {
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            throw "setup.ps1 did not reach its credentials failure within 300 s."
+          }
+          Write-Host "---- setup.ps1 credentials-failure output ----"
+          Get-Content $out -Encoding utf8 -ErrorAction SilentlyContinue | Write-Host
+          Get-Content $err -Encoding utf8 -ErrorAction SilentlyContinue | Write-Host
+          if ($proc.ExitCode -ne 1) { throw "setup.ps1 exited $($proc.ExitCode); its credentials failure exits 1." }
+          $captured = [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8)
+          $script = Get-Content (Join-Path $app "scripts\windows\setup.ps1") -Encoding utf8 -Raw
+          $expected = ([regex]::Match($script, '"([^"]*\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645[^"]*)"')).Groups[1].Value
+          if (-not $expected) { throw "The credentials sentence was not found in setup.ps1." }
+          if (-not $captured.Contains($expected)) { throw "The Arabic credentials sentence is not readable in the captured console output." }
+          try { [Text.Encoding]::RegisterProvider([Text.CodePagesEncodingProvider]::Instance) } catch { }
+          $mojibake = [Text.Encoding]::GetEncoding(1252).GetString([Text.Encoding]::UTF8.GetBytes($expected))
+          if ($captured.Contains($mojibake)) { throw "The captured output holds the ANSI misreading of the Arabic sentence." }
+          if ($captured.Contains([char]0xFFFD)) { throw "The captured output holds replacement characters instead of Arabic." }
+          Write-Host "The Arabic failure sentence is readable in the console output."
       - name: Prove a fresh install is empty
         shell: pwsh
         run: |
