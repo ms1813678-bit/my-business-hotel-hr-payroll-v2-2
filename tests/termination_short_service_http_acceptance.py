@@ -90,13 +90,13 @@ def test_release_pin_and_short_service_default_fixture(prior_year, monkeypatch):
         assert later.status_code == 200 and seen and set(seen) == {date(2026, 1, 1)}
         later_cap = Decimal(re.search(r'الحد الأعلى للأيام المقررة</td><td><bdi>([-0-9.]+)', later.text).group(1))
         assert later_cap == cap == 0
-        # Real fixture with earned != released != ledger: with release evaluated ON the last work day
-        # (option 0) the first full month is not finished, so released 0, earned 1.50, ledger 4.50.
+        # Real fixture with earned != released != ledger: with release evaluated ON the last work day (option 0) the
+        # 25 Nov hire has already released on 1 Dec (Mo 4 Dec 2026 20:55), so released 1.50, nothing held, ledger 4.50.
         monkeypatch.setattr(decision_module, 'RELEASE_DAYS_AFTER_END', 0)
         held = client.get(url, params={'end_work_date': END})
         assert held.status_code == 200
         pick = lambda label: Decimal(re.search(label + r'[^<]*</td><td><bdi>([-0-9.]+)', held.text).group(1))
-        assert pick('الرصيد حتى آخر يوم عمل') == 0 and pick('الحد الأعلى للأيام المقررة') == 0
+        assert pick('الرصيد حتى آخر يوم عمل') == Decimal('1.50') and pick('الحد الأعلى للأيام المقررة') == 0
         assert pick('الرصيد المكتسب قبل الإفراج') == Decimal('1.50') and pick('الرصيد الحالي في السجل') == Decimal('4.50')
         assert '<bdi>2025-12-31</bdi>' in held.text and '<bdi>2026-01-01</bdi>' in later.text
         monkeypatch.undo()
