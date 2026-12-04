@@ -150,3 +150,39 @@ def test_run_page_links_payslip(client):
     page = client.get("/payroll/runs/1")
     assert page.status_code == 200
     assert "/payroll/runs/1/items/1/payslip" in page.text
+
+
+def test_payslip_xlsx_builds_in_all_three_languages(factory):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.payslip import build_payslip_xlsx
+
+    run, item = load_run_item(factory)
+    now = datetime.now(timezone.utc)
+    for language in ("ar", "en", "zh"):
+        content = build_payslip_xlsx(run, item, (Decimal("0"), item.net_pay, "unpaid"), now, language=language)
+        assert content.startswith(b"PK"), language
+        sheet = load_workbook(BytesIO(content)).active
+        values = [str(cell.value) for row in sheet.iter_rows() for cell in row if cell.value is not None]
+        assert "M.Y. Business Hotel" in values
+        assert any("MY-0001" in value for value in values), language
+        # The same figures as the PDF: gross 6000 + 300 + 100, deductions 200 + 150, net as stored.
+        assert 6400.0 in [cell.value for row in sheet.iter_rows() for cell in row], language
+        assert 350.0 in [cell.value for row in sheet.iter_rows() for cell in row], language
+        assert float(item.net_pay) in [cell.value for row in sheet.iter_rows() for cell in row], language
+
+
+def test_payslip_xlsx_route_serves_the_workbook(client):
+    approve_register_marks(client.test_session_factory)
+    login(client)
+    response = client.get("/payroll/runs/1/items/1/payslip.xlsx")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    assert response.content.startswith(b"PK")
+    assert "payslip-MY-0001" in response.headers["content-disposition"]
+
+
+def test_payslip_xlsx_route_is_gated_like_the_pdf(client):
+    login(client)
+    assert client.get("/payroll/runs/1/items/1/payslip.xlsx").status_code == 403

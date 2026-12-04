@@ -3540,6 +3540,30 @@ def payroll_item_payslip(
     )
 
 
+@app.get("/payroll/runs/{run_id}/items/{item_id}/payslip.xlsx")
+def payroll_item_payslip_xlsx(
+    run_id: int,
+    item_id: int,
+    request: Request,
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    from app.payroll_register_flow import payslip_allowed
+    from app.payslip import build_payslip_xlsx
+
+    with SessionLocal() as db:
+        run, item = _payslip_item(db, run_id, item_id)
+        if not payslip_allowed(run):
+            raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.")
+        totals = payment_totals(db, item)
+        content = build_payslip_xlsx(run, item, totals, datetime.now(timezone.utc), language=request.state.language)
+        filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
+    )
+
+
 @app.get("/payroll/runs/{run_id}/items/{item_id}/payslip", response_class=HTMLResponse)
 def payroll_item_payslip_entry(
     run_id: int,

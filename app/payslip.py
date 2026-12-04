@@ -291,3 +291,125 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
+
+
+def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = "ar") -> bytes:
+    """The same payslip as the PDF, as an Excel workbook: same blocks, same order, same labels.
+
+    ``payment_totals`` is accepted for symmetry with :func:`build_payslip_pdf`; the
+    payslip itself does not print the payment state, so it is not repeated here.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    from app.allowance_catalog import total as allowance_total
+
+    def L(text):
+        return _L(text, language)
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = L("قسيمة راتب")
+    sheet.sheet_view.rightToLeft = language == "ar"
+    bold = Font(bold=True)
+    head_fill = PatternFill("solid", fgColor="24415E")
+    head_font = Font(bold=True, color="FFFFFF")
+    total_fill = PatternFill("solid", fgColor="FDF6E4")
+    money = "#,##0.00"
+
+    sheet.append(["M.Y. Business Hotel"])
+    sheet["A1"].font = Font(bold=True, size=14)
+    sheet.append([L("قسيمة راتب")])
+    sheet["A2"].font = Font(bold=True, size=12)
+    period = f"{run.period_start.strftime('%d/%m/%Y')} {L('إلى')} {run.period_end.strftime('%d/%m/%Y')}"
+    sheet.append([f"{L('الفترة:')} {period}"])
+    sheet.append([])
+
+    for left, left_value, right, right_value in (
+        (L("كود الموظف"), item.employee_code_snapshot, L("الموظف"), item_employee_name(item, language)),
+        (L("القسم"), item_department(item, language), L("المسمى الوظيفي"), item_position(item, language)),
+    ):
+        sheet.append([left, left_value, right, right_value])
+        sheet.cell(row=sheet.max_row, column=1).font = bold
+        sheet.cell(row=sheet.max_row, column=3).font = bold
+    sheet.append([])
+
+    def money_table(heading, pairs, total_label, total_value):
+        sheet.append([heading])
+        sheet.cell(row=sheet.max_row, column=1).font = Font(bold=True, color="FFFFFF")
+        sheet.cell(row=sheet.max_row, column=1).fill = head_fill
+        sheet.cell(row=sheet.max_row, column=2).fill = head_fill
+        sheet.append([L("البند"), L("المبلغ")])
+        for cell in sheet[sheet.max_row]:
+            cell.font = head_font
+            cell.fill = head_fill
+            cell.alignment = Alignment(horizontal="center")
+        for label, amount in pairs:
+            sheet.append([label, float(amount)])
+            sheet.cell(row=sheet.max_row, column=2).number_format = money
+        sheet.append([total_label, float(total_value)])
+        for cell in sheet[sheet.max_row]:
+            cell.font = bold
+            cell.fill = total_fill
+        sheet.cell(row=sheet.max_row, column=2).number_format = money
+        sheet.append([])
+
+    earnings = [(L("الأساسي"), item.base_salary)]
+    for label, amount in [
+        ("مكافأة حضور", item.attendance_bonus),
+        ("مكافأة أداء", item.performance_bonus),
+        ("مكافأة إشغال", item.occupancy_bonus),
+        ("مكافآت أخرى", item.other_bonus),
+        ("مكافآت الإجراءات", item.staff_reward_amount),
+        ("بدل رصيد الإجازات", item.leave_cash_amount),
+    ]:
+        if not _zero(amount):
+            earnings.append((L(label), amount))
+    if not _zero(item.overtime_amount):
+        hours_word = L("ساعة")
+        if language == "en" and item.overtime_hours == 1 and hours_word == "hours":
+            hours_word = "hour"
+        earnings.append((f"{L('قيمة الوقت الإضافي')} {_count_unit(language, item.overtime_hours, hours_word, 'ساعتان')}",
+                         item.overtime_amount))
+    if allowance_total(item):
+        earnings.append((L("البدلات"), allowance_total(item)))
+    gross = sum((Decimal(str(amount)) for _, amount in earnings), Decimal(0))
+    money_table(L("المستحقات"), earnings, L("إجمالي المستحقات"), gross)
+
+    deductions = deduction_lines(item, L, language)
+    total_deductions = sum((Decimal(str(amount)) for _, amount in deductions), Decimal(0))
+    money_table(L("الخصومات"), deductions or [(L("لا توجد خصومات"), 0)], L("إجمالي الخصومات"), total_deductions)
+
+    sheet.append([L("صافي المستحق"), float(item.net_pay)])
+    for cell in sheet[sheet.max_row]:
+        cell.font = Font(bold=True, size=12)
+        cell.fill = PatternFill("solid", fgColor="B79A5B")
+    sheet.cell(row=sheet.max_row, column=2).number_format = money
+    if Decimal(str(item.carried_out_amount or 0)):
+        sheet.append([L("مرحَّل إلى الشهر التالي"), float(item.carried_out_amount)])
+        sheet.cell(row=sheet.max_row, column=2).number_format = money
+
+    from app.salary_words import currency_words, currency_words_en
+    net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
+    words_ar, words_zh = currency_words(net)
+    if language == "ar":
+        words_text = f"فقط {words_ar}"
+    elif language == "zh":
+        words_text = words_zh
+    else:
+        words_text = "Only " + currency_words_en(net)
+    sheet.append([words_text])
+    if item.note:
+        sheet.append([f"{L('ملاحظات:')} {item.note}"])
+    sheet.append([])
+    sheet.append([L("توقيع الموظف بالاستلام: ........................")])
+    sheet.append([])
+    sheet.append([f"M.Y. Business Hotel — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"])
+
+    sheet.column_dimensions["A"].width = 42
+    sheet.column_dimensions["B"].width = 18
+    sheet.column_dimensions["C"].width = 22
+    sheet.column_dimensions["D"].width = 30
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
