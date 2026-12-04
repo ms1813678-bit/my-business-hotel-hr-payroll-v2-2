@@ -75,8 +75,10 @@ def test_real_month_preview_http_readonly(prior_year, monkeypatch):
         # Mo, 5 Dec 2026 00:50 (through Main, item 53): every employee under six months of service carries the star and the
         # red background on the annual balance in the whole sheet, and nobody else does. Only the December hire has a
         # rendered balance here; the year-old hire is not marked, and the blocked row has no number to mark.
-        assert page.text.count('six-month-balance') == 1
-        assert page.text.count('★') == 1
+        # Both December hires (1 Dec and 10 Dec 2025) are under six months at the month end and are marked; the January
+        # hire is over six months and is not.
+        assert page.text.count('six-month-balance') == 2
+        assert page.text.count('★') == 2
         assert client.get('/leave/month-preview', params={'month': 'bad'}).status_code == 400
         assert client.get('/leave/month-preview', params={'month': '2025-13'}).status_code == 400
     with SessionLocal() as check:
