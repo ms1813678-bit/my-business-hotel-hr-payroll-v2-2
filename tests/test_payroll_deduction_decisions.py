@@ -76,3 +76,47 @@ def test_approving_leaves_every_figure_untouched_even_when_the_stored_net_is_sta
     db.flush()
     assert (item.net_pay, item.absence_deduction, item.lateness_deduction, item.overtime_amount) == before
     assert item.net_pay == Decimal("1.23")
+
+
+def test_undoing_a_cancel_puts_the_money_back_and_the_lines_still_add_up(draft):  # noqa: F811
+    """The reviewer's route-level finding: cancel 40, then approve the same line.
+
+    Approve used to record the decision without re-running the figures, so the line counted as 40 again while the
+    net still had it out - the employee was overpaid by 40 and gross minus the listed lines no longer matched the
+    net. Approving a cancelled line is HR undoing that cancel, so it recomputes.
+    """
+    from app.report_builder import _item_earnings
+
+    db, run, item, _employee = draft
+    item.other_deductions = Decimal("40.00")
+    pw.recompute_payroll_item(item, run)
+    db.flush()
+    net_before = item.net_pay
+    pw.decide_deduction_line(db, item, kind="other", approve=False, reason="Waived", actor="hr")
+    db.flush()
+    assert item.net_pay == net_before + Decimal("40.00")
+    pw.decide_deduction_line(db, item, kind="other", approve=True, reason=None, actor="hr")
+    db.flush()
+    assert item.net_pay == net_before
+    listed = sum(pw.deduction_line_amounts(item).values(), Decimal("0"))
+    assert _item_earnings(item) - listed == item.net_pay
+
+
+def test_undoing_a_cancel_on_the_lateness_line_after_a_rule_rerun(draft):  # noqa: F811
+    """The lateness figure can be re-run between the cancel and the undo; the lines must still add up to the net."""
+    from app.report_builder import _item_earnings
+
+    db, run, item, _employee = draft
+    net_before = item.net_pay
+    amount = Decimal(item.lateness_deduction)
+    pw.decide_deduction_line(db, item, kind="lateness", approve=False, reason="Covered", actor="hr")
+    db.flush()
+    assert item.net_pay == net_before + amount
+    pw.refresh_payroll_figures(db, run)          # the rules own the figure again
+    db.flush()
+    pw.decide_deduction_line(db, item, kind="lateness", approve=True, reason=None, actor="hr")
+    db.flush()
+    assert item.net_pay == net_before
+    listed = sum(pw.deduction_line_amounts(item).values(), Decimal("0"))
+    assert _item_earnings(item) - listed == item.net_pay
+

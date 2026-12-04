@@ -1335,6 +1335,7 @@ def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve:
     if not approve and not clean_reason:
         raise ValueError("A reason is required to cancel a deduction.")
     saved = deduction_decisions(item)
+    previous_status = (saved.get(kind) or {}).get("status")
     old = json.dumps(saved, sort_keys=True, separators=(",", ":")) if saved else None
     saved[kind] = {"status": "approved" if approve else "cancelled",
                    "reason": clean_reason or None, "by": actor, "at": utcnow().isoformat(),
@@ -1344,9 +1345,11 @@ def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve:
            action="payroll_deduction_approved" if approve else "payroll_deduction_cancelled",
            entity_type="payroll_item", entity_id=str(item.id), old_value=old,
            new_value=item.deduction_decisions, reason=clean_reason or None)
-    if not approve:
-        # Cancel moves money, so the figures are re-run. Approve records the decision and leaves every figure
-        # exactly as the engine computed it: it must never change money by itself (Main, 4 Dec 2026).
+    if not approve or previous_status == "cancelled":
+        # Cancel moves money, so the figures are re-run. Approving an undecided line records the decision and
+        # leaves every figure exactly as the engine computed it: a first approve never changes money by itself.
+        # Approving a line that was cancelled is HR undoing that cancel, and only the recompute puts the money
+        # back where it was before the cancel, so the listed lines keep adding up to the net (Main, 4 Dec 2026).
         recompute_payroll_item(item, run)
     _record_decision_amounts(db, item, actor)
     db.flush()
