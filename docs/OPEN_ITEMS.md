@@ -199,3 +199,10 @@ the fix belongs in the harness, not in the product.
   `10100.00`, `1000.00`, `2000.00`) now expect the one money format with separators.
 - Not run here: pytest (no PostgreSQL in this box). Read and checked in code.
 - Clearance salary line now carries the month's absence and lateness (Mo option 1, 4 Dec 2026), through payroll's own item lines or functions. Deductions above the pay stay incomplete (`deductions_exceed_salary`), no new wording: the generic message shows. CI to confirm; not acceptance.
+
+## Wording in 0c2cfda that Mo has not approved (4 Dec 2026)
+
+Status: open, Mo's wording call.
+
+0c2cfda adds new user-facing sentences in Arabic, English and Chinese: the damaged-Excel-file message, the readable reason for every attendance and import reason code (`app/attendance_reasons.py`, 436 lines), the database-stopped page, the three payroll-create errors, the five department-file errors and the "back" link on the 400/403/404/409 pages. The earlier guide said a dedicated damaged-file message was new wording that waits for Mo. I searched Mo's WhatsApp for 4 Dec 2026 and found no approval of any of these sentences. They are in the tree and documented in USER_GUIDE section 4; the wording itself is for Mo to read. Also, the commit message says "CI to confirm; not acceptance", and the proven tree is ebed88a, so 0c2cfda is not proven.
+
