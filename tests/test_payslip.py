@@ -186,3 +186,38 @@ def test_payslip_xlsx_route_serves_the_workbook(client):
 def test_payslip_xlsx_route_is_gated_like_the_pdf(client):
     login(client)
     assert client.get("/payroll/runs/1/items/1/payslip.xlsx").status_code == 403
+
+
+def test_register_xlsx_matches_the_printed_columns(factory):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.payroll_register import build_payroll_register_xlsx
+
+    run, item = load_run_item(factory)
+    with factory() as db:
+        run = db.get(PayrollRun, run.id)
+        content = build_payroll_register_xlsx(db, run, datetime.now(timezone.utc), language="ar")
+    assert content.startswith(b"PK")
+    sheet = load_workbook(BytesIO(content)).active
+    header_row = next(row for row in sheet.iter_rows() if row[0].value == "الموظف")
+    header = [cell.value for cell in header_row]
+    assert "الأساسي" in header and "صافي المستحق" in header
+    # Same order as the register: earnings, their total, deductions, their total, carried out, net.
+    assert header.index("إجمالي المستحقات") < header.index("إجمالي الخصومات") < header.index("صافي المستحق")
+    rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
+    numbers = [value for row in rows for value in row if isinstance(value, (int, float))]
+    assert 6400.0 in numbers and 350.0 in numbers and float(item.net_pay) in numbers
+
+
+def test_register_xlsx_route_is_gated_like_the_pdf(client):
+    login(client)
+    assert client.get("/payroll/runs/1/register.xlsx").status_code == 403
+
+
+def test_register_xlsx_route_serves_the_workbook(client):
+    approve_register_marks(client.test_session_factory)
+    login(client)
+    response = client.get("/payroll/runs/1/register.xlsx")
+    assert response.status_code == 200
+    assert response.content.startswith(b"PK")
+    assert "payroll-register-" in response.headers["content-disposition"]

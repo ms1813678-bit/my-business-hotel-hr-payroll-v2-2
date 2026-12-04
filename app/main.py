@@ -3640,6 +3640,30 @@ def payroll_register_pdf(
     )
 
 
+@app.get("/payroll/runs/{run_id}/register.xlsx")
+def payroll_register_xlsx(
+    run_id: int,
+    request: Request,
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    from app.payroll_register import build_payroll_register_xlsx
+    from app.payroll_register_flow import register_ready
+
+    with SessionLocal() as db:
+        run = db.get(PayrollRun, run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="مسير الرواتب غير موجود.")
+        if not register_ready(run):
+            raise HTTPException(status_code=403, detail="الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.")
+        content = build_payroll_register_xlsx(db, run, datetime.now(timezone.utc), language=request.state.language)
+        filename = f"payroll-register-{run.period_start.isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @app.post("/payroll/runs/{run_id}/send-to-finance", dependencies=[Depends(csrf_protect)])
 def payroll_send_to_finance_route(
     run_id: int,

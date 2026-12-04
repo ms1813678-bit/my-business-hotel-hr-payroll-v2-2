@@ -57,10 +57,10 @@
     <h2>كشف الرواتب والاعتماد المالي</h2>
     {% if run.register_approved_at %}
     <p><span>تم اعتماد الكشف وصرف الرواتب بتاريخ</span> {{ run.register_approved_at|fmt_d }}</p>
-    <p><a class="button-link" href="/payroll/runs/{{ run.id }}/register.pdf" target="_blank">طباعة كشف الرواتب</a></p>
+    <p><a class="button-link" href="/payroll/runs/{{ run.id }}/register.pdf" target="_blank">طباعة كشف الرواتب</a> <a class="button-link" href="/payroll/runs/{{ run.id }}/register.xlsx">Excel</a></p>
     {% elif run.finance_ready_at %}
     <p><span>أُرسل الكشف إلى المالية بتاريخ</span> {{ run.finance_ready_at|fmt_d }}. <span>الكشف جاهز للطباعة والتوقيع.</span></p>
-    <p><a class="button-link" href="/payroll/runs/{{ run.id }}/register.pdf" target="_blank">طباعة كشف الرواتب</a></p>
+    <p><a class="button-link" href="/payroll/runs/{{ run.id }}/register.pdf" target="_blank">طباعة كشف الرواتب</a> <a class="button-link" href="/payroll/runs/{{ run.id }}/register.xlsx">Excel</a></p>
     {% if request.state.admin_role == 'finance' %}
     <form method="post" action="/payroll/runs/{{ run.id }}/register-approve" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">تم الاعتماد / تم الصرف</button>

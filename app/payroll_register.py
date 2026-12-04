@@ -314,3 +314,114 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None),
     )
     return output.getvalue()
+
+
+def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, language: str = "ar") -> bytes:
+    """The same register as the PDF, as an Excel workbook: same columns, same order, same figures.
+
+    Columns that are zero for every employee stay out exactly as on the printed register, and the
+    note that says so travels with the sheet, so an exported copy cannot be read as a full list.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    items = list(db.scalars(
+        select(PayrollItem).where(PayrollItem.payroll_run_id == run.id).order_by(PayrollItem.employee_code_snapshot)
+    ))
+    idx = _LANG_INDEX.get(language, 0)
+
+    def T(key):
+        return TEXT[key][idx]
+
+    def L(text):
+        return _L(text, language)
+
+    earn_cols, ded_cols = register_columns(items)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = T("title")
+    sheet.sheet_view.rightToLeft = language == "ar"
+    money = "#,##0.00"
+    bold = Font(bold=True)
+    head_fill = PatternFill("solid", fgColor="24415E")
+    head_font = Font(bold=True, color="FFFFFF")
+    total_fill = PatternFill("solid", fgColor="FDF6E4")
+
+    month_text = L(f"{_AR_MONTHS[run.period_start.month - 1]} {run.period_start.year}")
+    period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
+
+    sheet.append([HOTEL_NAME])
+    sheet["A1"].font = Font(bold=True, size=14)
+    sheet.append([f"{T('title')} · {month_text}"])
+    sheet["A2"].font = Font(bold=True, size=12)
+    sheet.append([f"{T('period')} {period} · {T('pay_date')} {run.pay_date.strftime('%d/%m/%Y')}"])
+    sheet.append([])
+
+    totals_earn = sum((sum(_dec(c[2](i)) for c in earn_cols) for i in items), Decimal(0))
+    totals_ded = sum((sum(_dec(c[2](i)) for c in ded_cols) for i in items), Decimal(0))
+    totals_net = sum((_dec(i.net_pay) for i in items), Decimal(0))
+    cur = T("currency")
+    for label, value in (
+        (T("net_total"), f"{_money(totals_net)} {cur}"),
+        (L("إجمالي الخصومات"), f"{_money(totals_ded)} {cur}"),
+        (L("إجمالي المستحقات"), f"{_money(totals_earn)} {cur}"),
+        (T("count"), str(len(items))),
+    ):
+        sheet.append([label, value])
+        sheet.cell(row=sheet.max_row, column=1).font = bold
+    sheet.append([])
+
+    headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
+    headers += [L(c[1]) for c in ded_cols] + [L("إجمالي الخصومات")]
+    headers += [L("مرحَّل إلى الشهر التالي"), L("صافي المستحق")]
+    sheet.append(headers)
+    header_row = sheet.max_row
+    for cell in sheet[sheet.max_row]:
+        cell.font = head_font
+        cell.fill = head_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+    def row_values(item):
+        values = [f"{item_employee_name(item, language)} · {item.employee_code_snapshot} · {item_department(item, language)}"]
+        values += [float(_dec(c[2](item))) for c in earn_cols]
+        values.append(float(sum((_dec(c[2](item)) for c in earn_cols), Decimal(0))))
+        values += [float(_dec(c[2](item))) for c in ded_cols]
+        values.append(float(sum((_dec(c[2](item)) for c in ded_cols), Decimal(0))))
+        values += [float(_dec(item.carried_out_amount)), float(_dec(item.net_pay))]
+        return values
+
+    for item in items:
+        sheet.append(row_values(item))
+        for cell in sheet[sheet.max_row][1:]:
+            cell.number_format = money
+
+    totals = [T("total")]
+    totals += [float(sum((_dec(c[2](i)) for i in items), Decimal(0))) for c in earn_cols]
+    totals.append(float(totals_earn))
+    totals += [float(sum((_dec(c[2](i)) for i in items), Decimal(0))) for c in ded_cols]
+    totals.append(float(totals_ded))
+    totals += [float(sum((_dec(i.carried_out_amount) for i in items), Decimal(0))), float(totals_net)]
+    sheet.append(totals)
+    for cell in sheet[sheet.max_row]:
+        cell.font = bold
+        cell.fill = total_fill
+        if cell.column > 1:
+            cell.number_format = money
+
+    sheet.append([])
+    sheet.append([T("note")])
+    sheet.append([])
+    sheet.append([T("sig_prepared"), "", T("sig_reviewed"), "", T("sig_approved")])
+    for cell in sheet[sheet.max_row]:
+        if cell.value:
+            cell.font = bold
+    sheet.append([])
+    sheet.append([f"{HOTEL_NAME} — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"])
+
+    sheet.column_dimensions["A"].width = 34
+    for column in range(2, len(headers) + 1):
+        sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14
+    sheet.freeze_panes = sheet.cell(row=header_row + 1, column=2)
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
