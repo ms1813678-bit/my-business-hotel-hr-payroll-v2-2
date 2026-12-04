@@ -60,7 +60,36 @@ def test_main_lists_filter_incomplete():
     assert 'select(Employee).order_by(Employee.id)).all()\n    aliases' not in MAIN
 
 
+def _unbounded_employee_selects(source: str) -> list[str]:
+    """select(Employee) calls in create_payroll_run that are not bounded by the service-period employee ids.
+
+    Selecting employees to pay is refused; naming the employees whose ids the service periods already produced
+    is not a selection, so a select(Employee) bounded by Employee.id.in_(run_employee_ids) is allowed."""
+    body = source[source.index("def create_payroll_run"):].split("def ", 2)[1]
+    offenders, start = [], 0
+    while (index := body.find("select(Employee)", start)) != -1:
+        statement = body[index:index + 200]
+        if "Employee.id.in_(run_employee_ids)" not in statement:
+            line_start = body.rfind("\n", 0, index) + 1
+            offenders.append(body[line_start:body.find("\n", index)].strip())
+        start = index + 1
+    return offenders
+
+
 def test_payroll_selects_by_service_period_only():
     src = pathlib.Path("app/payroll_workflow.py").read_text(encoding="utf-8")
     body = src[src.index("def create_payroll_run"):]
-    assert "select(EmployeeServicePeriod)" in body and "select(Employee)" not in body.split("def ", 2)[1]
+    assert "select(EmployeeServicePeriod)" in body
+    assert _unbounded_employee_selects(src) == []
+
+
+def test_the_guard_still_refuses_listing_employees_to_pay():
+    # The narrowed guard must still fail on the shape it exists to refuse, or the narrowing removed the protection.
+    source = (
+        "def create_payroll_run(db, *, year, month, actor):\n"
+        "    employees = db.scalars(select(Employee)).all()\n"
+        "\n"
+        "def next_function():\n"
+        "    pass\n"
+    )
+    assert _unbounded_employee_selects(source) == ["employees = db.scalars(select(Employee)).all()"]
