@@ -37,4 +37,19 @@ def test_a_connection_failure_is_only_called_credentials_when_something_answered
     text = _text()
     failure = text[text.index("scripts.initialize_database"):]
     assert failure.index('Write-SetupFailure "port"') < failure.index('Write-SetupFailure "credentials"')
-    assert "$null -ne $PortListening -and -not $PortListening" in failure
+    assert "if ($null -ne $PortListening) {" in failure
+
+
+def test_a_probed_port_never_blames_the_windows_service_list():
+    """Run 47278661519: a wrong password on a pg_ctl cluster was called "service not running".
+
+    The service lookup can only explain a failure when nothing was probed, because a server
+    started without a Windows service still answers on the port.
+    """
+    text = _text()
+    failure = text[text.index("scripts.initialize_database"):]
+    guarded = failure.index("if ($null -ne $PortListening) {")
+    service = failure.index('Get-Service -Name "postgresql*"')
+    assert guarded < service
+    block = failure[guarded:failure.index('Write-SetupFailure "credentials"', guarded)]
+    assert 'Get-Service' not in block, "the probe branch must not consult the service list"

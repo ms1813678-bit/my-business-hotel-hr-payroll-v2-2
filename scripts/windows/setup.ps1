@@ -192,7 +192,15 @@ else {
 
 & $VenvPython -m scripts.initialize_database
 if ($LASTEXITCODE -ne 0) {
-    if ($null -ne $PortListening -and -not $PortListening) { Write-SetupFailure "port" $ParsedPort }
+    if ($null -ne $PortListening) {
+        # The port was probed and something answered on it. A server started any other way than
+        # a Windows service - pg_ctl, a container, a portable install - still answers, so the
+        # service list cannot be trusted to explain this failure: it is credentials or the
+        # database itself. Reporting "the service is not running" here would send the person to
+        # Services for a server that is running.
+        if (-not $PortListening) { Write-SetupFailure "port" $ParsedPort }
+        Write-SetupFailure "credentials"
+    }
     $Service = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $Service -or $Service.Status -ne "Running") {
         Write-SetupFailure "postgresql"
