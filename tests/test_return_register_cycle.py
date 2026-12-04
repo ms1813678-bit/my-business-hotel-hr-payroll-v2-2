@@ -157,11 +157,11 @@ def test_actual_return_attendance_register_close_next_export(history_context,mon
 
 
 
-@pytest.mark.parametrize('change',['disabled','existing','role','epoch','holiday','missingattendance'])
+@pytest.mark.parametrize('change',['disabled','existing','epoch','holiday','missingattendance'])
 def test_material_register_refusals_no_partial_rows(history_context,monkeypatch,change):
     from app.config import settings
     from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
-    from app.models import AdminAccount,LeaveHoliday,AttendanceEvidenceConsumption,LeaveSyntheticRegisterConsumption
+    from app.models import LeaveHoliday,AttendanceEvidenceConsumption,LeaveSyntheticRegisterConsumption
     ctx=setup_return_chain(history_context,returned_code='P')
     db=ctx['db'];e=ctx['employee'];auth=ctx['auth'];comparison=ctx['compared']
     monkeypatch.setattr(settings,'leave_synthetic_register_enabled',True)
@@ -171,7 +171,6 @@ def test_material_register_refusals_no_partial_rows(history_context,monkeypatch,
     call['reviewed_digest']=digest
     if change=='disabled':monkeypatch.setattr(settings,'leave_synthetic_register_enabled',False)
     elif change=='existing':db.add(LeaveRegisterEntry(employee_id=e.id,work_date=date(2026,5,31),code='',source='existing-synthetic',recorded_by='synthetic'));db.flush()
-    elif change=='role':db.get(AdminAccount,auth['actor_id']).role='finance';db.flush()
     elif change=='epoch':call['expected_epoch']='stale'
     elif change=='holiday':db.add(LeaveHoliday(holiday_date=date(2026,5,30),name='Synthetic changed source',created_by='synthetic'));db.flush()
     elif change=='missingattendance':
@@ -180,6 +179,35 @@ def test_material_register_refusals_no_partial_rows(history_context,monkeypatch,
     with pytest.raises(ValueError):consume_synthetic_register(db,**call)
     assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==count
     assert db.scalar(select(func.count()).select_from(LeaveSyntheticRegisterConsumption))==0
+
+
+def test_finance_saves_the_month_review_registration(history_context,monkeypatch):
+    """Mo's rule, 4 Dec 2026 22:58: a leave screen finance can open, finance can save on.
+
+    /leave/month-review and its register-review and register-confirm posts are
+    require_staff_write (HR and finance), and the page shows the forms to whoever can open
+    it, so this path's guard is leave_write_guard. The refusal this file used to assert for
+    finance was the department workbook gate being reused as the leave write gate, not a
+    role rule for this screen. The department files themselves - export, return, compare -
+    stay HR only, because they carry leave balances.
+    """
+    from app.config import settings
+    from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
+    from app.models import AdminAccount,LeaveSyntheticRegisterConsumption
+    ctx=setup_return_chain(history_context,returned_code='P')
+    db=ctx['db'];e=ctx['employee'];auth=ctx['auth'];comparison=ctx['compared']
+    monkeypatch.setattr(settings,'leave_synthetic_register_enabled',True)
+    monkeypatch.setattr(settings,'app_env','test')
+    db.get(AdminAccount,auth['actor_id']).role='finance';db.flush()
+    _,digest=preview_synthetic_register(db,comparison_id=comparison.id,employee_id=e.id,**auth)
+    call=dict(operation_id='7'*64,comparison_id=comparison.id,employee_id=e.id,reviewed_digest=digest,
+              human_confirmed=True,reason='Finance saves the month review it can open',**auth)
+    accepted=consume_synthetic_register(db,**call)
+    assert accepted.id=='7'*64
+    assert db.scalar(select(func.count()).select_from(LeaveSyntheticRegisterConsumption))==1
+    # The same operation stays idempotent for finance, exactly as for HR.
+    assert consume_synthetic_register(db,**call).id=='7'*64
+    assert db.scalar(select(func.count()).select_from(LeaveSyntheticRegisterConsumption))==1
 
 
 def test_explicit_leave_with_punches_lists_review_row_not_absence_inference(history_context,monkeypatch):
