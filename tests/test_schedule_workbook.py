@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.models import Department, Employee, LeaveType
-from app.schedule_workbook import (LISTS_SHEET, MANIFEST_SHEET, SCHEDULE_SHEET, _reference_text, build_empty_week_workbook,
+from app.schedule_workbook import (MANIFEST_SHEET, SCHEDULE_SHEET, _reference_text, build_empty_week_workbook,
                                    read_week_manifest, _reference_text)
 
 SAT = date(2026, 12, 5)
@@ -86,16 +86,20 @@ def test_only_housekeeping_and_reception(ctx):
 
 def test_manifest_round_trip_and_tamper(ctx):
     db, hk, _s, _m, e9, e10 = ctx
-    payload = build_empty_week_workbook(db, hk.id, SAT, export_id='abc123')
+    payload = build_empty_week_workbook(db, hk.id, SAT, export_id=123)
     manifest = read_week_manifest(payload)
     assert (manifest.export_id, manifest.department_id, manifest.department, manifest.week_start) == (
-        'abc123', hk.id, 'Housekeeping', SAT)
+        123, hk.id, 'Housekeeping', SAT)
     assert manifest.employee_ids == (e9.id, e10.id)
     wb = _open(payload)
-    assert wb[MANIFEST_SHEET].sheet_state == 'veryHidden' and wb[LISTS_SHEET].sheet_state == 'hidden'
-    assert 'abc123' in wb[SCHEDULE_SHEET].cell(4, 1).value and wb[SCHEDULE_SHEET].cell(4, 1).value == _reference_text('abc123')
+    assert wb[MANIFEST_SHEET].sheet_state == 'veryHidden'
+    assert [w.title for w in wb if w.sheet_state != 'visible'] == [MANIFEST_SHEET]  # exactly one hidden sheet
+    import json
+    assert json.loads(wb[MANIFEST_SHEET]['A1'].value)['first_employee_row'] == 7
+    assert json.loads(wb[MANIFEST_SHEET]['A1'].value)['first_date_column'] == 3
+    assert '123' in wb[SCHEDULE_SHEET].cell(4, 1).value and wb[SCHEDULE_SHEET].cell(4, 1).value == _reference_text(123)
     # changed employee list is refused
-    wb[MANIFEST_SHEET]['B5'] = '1,2,3'
+    import json as _j; m = _j.loads(wb[MANIFEST_SHEET]['A1'].value); m['employee_ids'] = [1, 2, 3]; wb[MANIFEST_SHEET]['A1'] = _j.dumps(m)
     out = BytesIO(); wb.save(out)
     with pytest.raises(ValueError):
         read_week_manifest(out.getvalue())
@@ -104,7 +108,9 @@ def test_manifest_round_trip_and_tamper(ctx):
     out = BytesIO(); wb.save(out)
     with pytest.raises(ValueError):
         read_week_manifest(out.getvalue())
-    # two exports of the same week get different references
+    # export_id must be an int get different references
+    with pytest.raises(ValueError):
+        build_empty_week_workbook(db, hk.id, SAT, export_id='x')
     assert read_week_manifest(build_empty_week_workbook(db, hk.id, SAT)).export_id != manifest.export_id
 
 
@@ -124,13 +130,14 @@ def test_validation_lists_present_and_use_existing_leave_names(ctx):
     db, hk, *_ = ctx
     wb = _open(build_empty_week_workbook(db, hk.id, SAT))
     ws = wb[SCHEDULE_SHEET]
-    names = [row[0].value for row in wb[LISTS_SHEET].iter_rows()]
+    names = [ws.cell(r, 11).value for r in range(1, 20) if ws.cell(r, 11).value]
+    assert ws.column_dimensions['K'].hidden
     expected = [l.name_ar for l in db.scalars(select(LeaveType).where(LeaveType.active.is_(True)).order_by(LeaveType.id))]
     assert names == expected + ['OFF'] and len(expected) >= 6
     rules = ws.data_validations.dataValidation
     assert len(rules) == 1 and rules[0].errorStyle == 'stop' and rules[0].showErrorMessage
     assert str(rules[0].sqref) == 'C7:I8'
-    assert f'Lists!$A$1:$A${len(expected) + 1}' in rules[0].formula1 and 'ISNUMBER' in rules[0].formula1
+    assert f'$K$1:$K${len(expected) + 1}' in rules[0].formula1 and 'ISNUMBER' in rules[0].formula1
 
 
 def test_inactive_leave_type_is_not_offered(ctx):
@@ -138,5 +145,6 @@ def test_inactive_leave_type_is_not_offered(ctx):
     leave = db.scalars(select(LeaveType).where(LeaveType.code == 'casual')).one()
     leave.active = False
     db.flush()
-    names = [r[0].value for r in _open(build_empty_week_workbook(db, hk.id, SAT))[LISTS_SHEET].iter_rows()]
+    w = _open(build_empty_week_workbook(db, hk.id, SAT))[SCHEDULE_SHEET]
+    names = [w.cell(r, 11).value for r in range(1, 20)]
     assert leave.name_ar not in names

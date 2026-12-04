@@ -27,7 +27,6 @@ from app.department_workbook import CREAM, FIRST_EMPLOYEE_ROW, GOLD, NAVY, _text
 from app.models import Department, Employee, LeaveType
 
 SCHEDULE_SHEET = 'جدول الأسبوع'
-LISTS_SHEET = 'Lists'
 MANIFEST_SHEET = 'Manifest'
 OFF = 'OFF'
 SATURDAY = 5  # date.weekday()
@@ -48,7 +47,7 @@ def _reference_text(export_id) -> str:
 
 @dataclass(frozen=True)
 class WeekManifest:
-    export_id: str
+    export_id: int
     department_id: int
     department: str
     week_start: date
@@ -69,16 +68,17 @@ def _department(db, department_id: int) -> Department:
     return department
 
 
-def _manifest_digest(rows) -> str:
-    return sha256(json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+def _manifest_dict(export_id, department_id, week_start, employee_ids):
+    return {'version': 1, 'export_id': export_id, 'department_id': department_id, 'week_start': week_start.isoformat(),
+            'employee_ids': list(employee_ids), 'first_employee_row': FIRST_EMPLOYEE_ROW,
+            'first_date_column': FIRST_DAY_COLUMN}
 
 
-def _manifest_rows(export_id, department_id, department, week_start, employee_ids):
-    return [['export_id', export_id], ['department_id', str(department_id)], ['department', department],
-            ['week_start', week_start.isoformat()], ['employee_ids', ','.join(str(i) for i in employee_ids)]]
+def _check(manifest: dict) -> str:
+    return sha256(json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def build_empty_week_workbook(db, department_id: int, week_start: date, *, export_id: str | None = None,
+def build_empty_week_workbook(db, department_id: int, week_start: date, *, export_id: int | None = None,
                               logo_path: Path | None = LOGO) -> bytes:
     if type(week_start) is not date or week_start.weekday() != SATURDAY:
         raise ValueError('The week must start on a Saturday.')
@@ -93,8 +93,10 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
         name = (leave.name_ar or '').strip()
         if name and name.upper() != OFF and name not in leaves:
             leaves.append(name)
-    export_id = export_id or sha256(
-        f'{department.id}|{week_start}|{[e.id for e in employees]}|{uuid4().hex}'.encode()).hexdigest()[:32]
+    if export_id is None:
+        export_id = uuid4().int % (2 ** 31 - 1) + 1  # caller stores it in schedule_weeks.export_id
+    if type(export_id) is not int or not 0 < export_id < 2 ** 31:
+        raise ValueError('export_id must be a positive 32-bit integer.')
     dates = [week_start + timedelta(days=n) for n in range(7)]
     last_col = FIRST_DAY_COLUMN + 6
     last_row = FIRST_EMPLOYEE_ROW + len(employees) - 1
@@ -148,13 +150,13 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
     ws.row_dimensions[5].height = 24
     ws.row_dimensions[6].height = 26
 
-    # Hidden list of the existing leave names plus OFF, used by the validation rule.
-    lists = wb.create_sheet(LISTS_SHEET)
+    # The leave names plus OFF sit in a hidden column outside the print area, used by the validation rule.
+    list_col = last_col + 2
     for i, value in enumerate(leaves + [OFF], start=1):
-        _text(lists.cell(i, 1), value)
-    lists.sheet_state = 'hidden'
-    lists.protection.sheet = True
-    list_ref = f"{LISTS_SHEET}!$A$1:$A${len(leaves) + 1}"
+        _text(ws.cell(i, list_col), value)
+    ws.column_dimensions[ws.cell(1, list_col).column_letter].hidden = True
+    letter = ws.cell(1, list_col).column_letter
+    list_ref = f"${letter}$1:${letter}${len(leaves) + 1}"
 
     first_cell = ws.cell(FIRST_EMPLOYEE_ROW, FIRST_DAY_COLUMN).coordinate
     validation = DataValidation(type='custom', allow_blank=True, formula1=(
@@ -200,12 +202,8 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
                 cell.border = Border(left=thin, right=thin, top=Side(style='thin', color=GOLD), bottom=thin)
 
     manifest = wb.create_sheet(MANIFEST_SHEET)
-    rows = _manifest_rows(export_id, department.id, department.name, week_start, [e.id for e in employees])
-    for i, (key, value) in enumerate(rows, start=1):
-        _text(manifest.cell(i, 1), key)
-        _text(manifest.cell(i, 2), value)
-    _text(manifest.cell(len(rows) + 1, 1), 'digest')
-    _text(manifest.cell(len(rows) + 1, 2), _manifest_digest(rows))
+    data = _manifest_dict(export_id, department.id, week_start, [e.id for e in employees])
+    _text(manifest.cell(1, 1), json.dumps({**data, 'check': _check(data)}, separators=(',', ':')))
     manifest.sheet_state = 'veryHidden'
     manifest.protection.sheet = True
     wb.security = WorkbookProtection(lockStructure=True)
@@ -221,18 +219,17 @@ def read_week_manifest(payload: bytes) -> WeekManifest:
     try:
         if MANIFEST_SHEET not in wb.sheetnames or SCHEDULE_SHEET not in wb.sheetnames:
             raise ValueError('Not a weekly schedule export.')
-        sheet = wb[MANIFEST_SHEET]
-        pairs = [[str(sheet.cell(r, 1).value), str(sheet.cell(r, 2).value)] for r in range(1, 7)]
-        if [p[0] for p in pairs] != ['export_id', 'department_id', 'department', 'week_start', 'employee_ids', 'digest']:
-            raise ValueError('Manifest is damaged.')
-        rows, digest = pairs[:5], pairs[5][1]
-        if _manifest_digest(rows) != digest:
-            raise ValueError('Manifest was changed.')
-        values = dict(rows)
-        if wb[SCHEDULE_SHEET].cell(4, 1).value != _reference_text(values['export_id']):
-            raise ValueError('Export reference does not match the file.')
-        ids = tuple(int(x) for x in values['employee_ids'].split(',') if x)
-        return WeekManifest(values['export_id'], int(values['department_id']), values['department'],
-                            date.fromisoformat(values['week_start']), ids)
+        try:
+            values = json.loads(wb[MANIFEST_SHEET].cell(1, 1).value)
+            check = values.pop('check')
+            if _check(values) != check:
+                raise ValueError('Manifest was changed.')
+            export_id = values['export_id']
+            if wb[SCHEDULE_SHEET].cell(4, 1).value != _reference_text(export_id):
+                raise ValueError('Export reference does not match the file.')
+            return WeekManifest(export_id, int(values['department_id']), wb[SCHEDULE_SHEET].cell(1, 1).value.split(' | ', 1)[-1],
+                                date.fromisoformat(values['week_start']), tuple(int(x) for x in values['employee_ids']))
+        except (TypeError, KeyError, json.JSONDecodeError) as error:
+            raise ValueError('Manifest is damaged.') from error
     finally:
         wb.close()
