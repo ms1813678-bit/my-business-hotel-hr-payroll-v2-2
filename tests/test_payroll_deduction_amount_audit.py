@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app import payroll_workflow as pw
 from app.models import AuditLog
 from tests.test_lateness_after_draft_refresh import draft  # noqa: F401
+from tests.test_payroll_routes import payroll_client  # noqa: F401
 
 
 def _decisions(item):
@@ -87,3 +88,31 @@ def test_reopening_writes_one_audit_row_for_each_cleared_decision(draft):  # noq
     cleared = sorted(json.loads(row.old_value).popitem()[0] for row in rows)
     assert cleared == ["lateness", "other"]
     assert {row.reason for row in rows} == {"start over"}
+
+
+def test_a_typed_edit_after_a_cancel_moves_the_recorded_amount(payroll_client):
+    """The reviewer's repro: other_deductions 50, cancel, then type 80 - the record must say 80, not 50."""
+    from sqlalchemy import select as _select
+    from app.models import PayrollItem, PayrollRun
+    from tests.test_payroll_routes import create_test_payroll_run, csrf, login
+
+    c = payroll_client
+    login(c)
+    run_id = create_test_payroll_run(c)
+    tok = csrf(c.get(f"/payroll/runs/{run_id}"))
+    with c.test_session_factory() as db:
+        item = db.scalars(_select(PayrollItem).where(PayrollItem.payroll_run_id == run_id)).first()
+        item.other_deductions = Decimal("50.00")
+        pw.recompute_payroll_item(item, db.get(PayrollRun, run_id))
+        db.commit()
+        item_id = item.id
+    assert c.post(f"/payroll/items/{item_id}/deductions/other/cancel",
+                  data={"csrf_token": tok, "reason": "Waived"}, follow_redirects=False).status_code == 303
+    assert c.post(f"/payroll/items/{item_id}/update",
+                  data={"csrf_token": tok, "other_deductions": "80.00"}, follow_redirects=False).status_code == 303
+    with c.test_session_factory() as db:
+        item = db.get(PayrollItem, item_id)
+        assert _decisions(item)["other"]["amount"] == "80.00"
+        assert pw.deduction_line_amount(item, "other_deductions") == Decimal("0.00")
+        rows = db.scalars(_select(AuditLog).where(AuditLog.action == "payroll_deduction_amount_changed")).all()
+        assert [row.reason for row in rows] == ["cancelled amount changed from 50.00 to 80.00"]

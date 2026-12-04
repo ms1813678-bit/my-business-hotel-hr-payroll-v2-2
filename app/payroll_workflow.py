@@ -785,6 +785,7 @@ def approve_overtime(db: Session, item: PayrollItem, actor: str) -> None:
     item.overtime_approved_by = actor
     item.overtime_approved_at = utcnow()
     recompute_payroll_item(item, run)
+    _record_decision_amounts(db, item, actor)
     _audit(
         db, actor=actor, action="overtime_approved", entity_type="payroll_item",
         entity_id=str(item.id), old_value="false", new_value="true",
@@ -840,6 +841,8 @@ def update_payroll_item(
         item.overtime_approved_by = None
         item.overtime_approved_at = None
     recompute_payroll_item(item, run)
+    # A typed figure can move a line HR already decided on: the decision must say which amount it was made on.
+    _record_decision_amounts(db, item, actor)
     _audit(
         db, actor=actor, action="payroll_item_updated", entity_type="payroll_item",
         entity_id=str(item.id), old_value=str(old), new_value=str(new),
@@ -917,6 +920,7 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str) -> int:
         changed.add(employee_id)
     for employee_id in changed:
         recompute_payroll_item(items[employee_id], run)
+        _record_decision_amounts(db, items[employee_id], actor)
     if changed:
         _audit(
             db, actor=actor, action="payroll_draft_entries_refreshed", entity_type="payroll_run",

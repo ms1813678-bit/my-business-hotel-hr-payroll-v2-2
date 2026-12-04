@@ -61,8 +61,9 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         row.updated_by = actor.username
     db.flush()
     db.expire(item, ['allowances'])
-    from app.payroll_workflow import recompute_payroll_item
+    from app.payroll_workflow import _record_decision_amounts, recompute_payroll_item
     recompute_payroll_item(item, run)
+    _record_decision_amounts(db, item, actor.username)
     after = {r.kind: {'amount': str(r.amount), 'note': r.note} for r in item.allowances}
     if before != after:
         db.add(AuditLog(actor=actor.username, action='payroll_allowances_updated', entity_type='payroll_item',

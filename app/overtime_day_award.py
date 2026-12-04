@@ -212,6 +212,9 @@ def stage_monthly_totals(db,item_id,*,rounding_contract):
         item.overtime_approved_at=last.confirmed_at
     else:item.overtime_approved_by=None;item.overtime_approved_at=None
     recompute_payroll_item(item,run)
+    # Re-running the figures must not leave a recorded decision naming an amount the line no longer holds.
+    from app.payroll_workflow import _record_decision_amounts
+    _record_decision_amounts(db, item, item.overtime_approved_by or "system")
     return item
 
 
