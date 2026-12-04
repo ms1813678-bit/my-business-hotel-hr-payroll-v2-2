@@ -233,3 +233,60 @@ def test_a_cancelled_record_without_its_reversal_row_is_still_refused(monthly):
     db.flush()
     with pytest.raises(ValueError, match='not verified source'):
         cash(db, auth_of(args), e, kinds['A'], item, '3/7')
+
+
+def test_a_reviewed_exact_adjustment_is_a_known_cash_out_source(history_context):
+    """M26: a reviewed exact adjustment is known by its bound audit row, not by an operation-key prefix."""
+    from app.leave_exact_adjustment import verified_exact_adjustment_ledger_ids
+    from app.models import Employee
+    db, _account, auth, fact = history_context
+    employee = db.get(Employee, fact.employee_id)
+    custom = LeaveType(code='synthetic_exact_adjust', name_ar='تسوية دقيقة', name_en='Synthetic exact',
+                       tracks_balance=True, active=True)
+    db.add(custom); db.flush()
+    add_balance_entry(db, employee_id=employee.id, leave_type=custom, transaction_type='opening',
+                      days_delta=Decimal(5), reason='Synthetic opening', actor='synthetic-workbook-store')
+    digest = 'f' * 64
+    row = LeaveBalanceTransaction(employee_id=employee.id, leave_type_id=custom.id, transaction_type='adjustment',
+        days_delta=None, exact_numerator=1, exact_denominator=2, reason='Synthetic reviewed exact adjustment',
+        created_by='synthetic', source_operation_key='g' * 64, source_digest=digest, earning_year=2026,
+        released_on=date(2026, 1, 1))
+    db.add(row); db.flush()
+    db.add(AuditLog(actor='synthetic', action='leave_exact_manual_adjustment',
+        entity_type='employee_leave_balance', entity_id=f'{employee.id}:{custom.id}',
+        old_value='e' * 64, new_value=digest, reason='Synthetic reviewed exact adjustment'))
+    db.flush()
+    assert row.id in verified_exact_adjustment_ledger_ids(db, employee.id, custom.id)
+    _run, item = payroll(db, employee, basic='1500.00', performance='0.00', status='draft')
+    _review, result = cash(db, auth, employee, custom.id, item, Decimal(2))
+    assert result['cash_egp'] == '100.00'
+    assert leave_balance(db, employee.id, custom.id) == Decimal('3.5')
+
+
+def test_a_legacy_rational_audit_chain_adjustment_is_compared_exactly(history_context):
+    """M26: a legacy unkeyed adjustment whose audit chain holds a rational balance (1/3) is exact, not refused."""
+    from app.models import Employee
+    db, _account, auth, fact = history_context
+    employee = db.get(Employee, fact.employee_id)
+    custom = LeaveType(code='synthetic_legacy_rational', name_ar='رصيد كسري', name_en='Synthetic rational',
+                       tracks_balance=True, active=True)
+    db.add(custom); db.flush()
+    opening = LeaveBalanceTransaction(employee_id=employee.id, leave_type_id=custom.id, transaction_type='opening',
+        days_delta=None, exact_numerator=1, exact_denominator=3, reason='Synthetic legacy opening',
+        created_by='synthetic-legacy')
+    db.add(opening); db.flush()
+    db.add(AuditLog(actor='synthetic-legacy', action='leave_balance_opening',
+        entity_type='employee_leave_balance', entity_id=f'{employee.id}:{custom.id}',
+        old_value='0', new_value='1/3', reason='Synthetic legacy opening'))
+    adjustment = LeaveBalanceTransaction(employee_id=employee.id, leave_type_id=custom.id,
+        transaction_type='adjustment', days_delta=None, exact_numerator=1, exact_denominator=2,
+        reason='Synthetic legacy adjustment', created_by='synthetic-legacy')
+    db.add(adjustment); db.flush()
+    db.add(AuditLog(actor='synthetic-legacy', action='leave_balance_adjustment',
+        entity_type='employee_leave_balance', entity_id=f'{employee.id}:{custom.id}',
+        old_value='1/3', new_value='5/6', reason='Synthetic legacy adjustment'))
+    db.flush()
+    _run, item = payroll(db, employee, basic='1500.00', performance='0.00', status='draft')
+    _review, result = cash(db, auth, employee, custom.id, item, Fraction(1, 2))
+    assert result['cash_egp'] == '25.00'
+    assert leave_balance(db, employee.id, custom.id) == Fraction(1, 3)

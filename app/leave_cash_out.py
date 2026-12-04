@@ -175,6 +175,8 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
         correction_ledger_ids=verified_correction_ledger_ids(db,employee_id)
         from app.leave_month_earning import verified_annual_release_ledger_ids
         release_ledger_ids=verified_annual_release_ledger_ids(db,employee_id)
+        from app.leave_exact_adjustment import verified_exact_adjustment_ledger_ids
+        exact_ledger_ids=verified_exact_adjustment_ledger_ids(db,employee_id,leave_type_id)
         cash_ledger_ids = set()
         for receipt in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id)).all():
             _verify_cash_receipt(db, receipt)
@@ -198,7 +200,11 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
         for row in rows:
             amount = as_fraction(ledger_amount(row))
             key = row.source_operation_key
-            if key is not None and key.startswith('manual_opening:'):
+            if row.id in exact_ledger_ids:
+                # A reviewed manual exact adjustment carries an operation key of its own with no month or opening
+                # prefix. It is known only because its audit row is bound to the row's digest (M26), never by shape.
+                pass
+            elif key is not None and key.startswith('manual_opening:'):
                 selection = key.split(':')[1] if len(key.split(':')) == 3 else ''
                 bound, unverified = verified_receipt_ledger_ids(
                     db, ledger_rows={row.id: key}, selection_ids={selection}, **identity)
@@ -237,10 +243,12 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
                     if audit.action != f'leave_balance_{row.transaction_type}' or audit.actor != row.created_by:
                         continue
                     try:
-                        old, new = Decimal(audit.old_value), Decimal(audit.new_value)
-                    except Exception:
+                        # Exact chain arithmetic: a legacy rational balance such as 1/3 is a valid old/new value,
+                        # so parse in Fractions rather than Decimal, which refuses it (M26).
+                        old, new = as_fraction(Fraction(audit.old_value)), as_fraction(Fraction(audit.new_value))
+                    except (ValueError, ZeroDivisionError, TypeError):
                         continue
-                    if as_fraction(new) - as_fraction(old) == amount and as_fraction(old) == running:
+                    if new - old == amount and old == running:
                         matches.append(audit)
                 if len(matches) != 1:
                     raise ValueError('Unkeyed ledger lacks its exact audit-chain evidence; '
