@@ -66,7 +66,7 @@ def certificate_router(templates):
                                         headers={'Content-Disposition': 'attachment; filename="salary-certificate.docx"'})
                 else:
                     response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
-                                                          context=dict(ar=ar, zh=zh, title='مفردات مرتب      工资证明', signatures=('المدير العام / 总经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________')))
+                                                          context=dict(ar=ar, zh=zh, title='مفردات الراتب      工资证明', signatures=('المدير العام / 总经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________')))
                 db.add(AuditLog(actor=actor.username, action='salary_certificate_issued', entity_type='employee',
                     entity_id=str(employee_id), old_value=json.dumps(source, ensure_ascii=True, sort_keys=True),
                     new_value=json.dumps(dict(values=values, output=output), ensure_ascii=True, sort_keys=True),

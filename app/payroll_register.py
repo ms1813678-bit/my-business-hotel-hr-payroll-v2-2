@@ -35,7 +35,7 @@ TEXT = {
     "count": ("عدد الموظفين", "Employees", "员工人数"),
     "total": ("الإجمالي", "Total", "合计"),
     "employee": ("الموظف", "Employee", "员工"),
-    "net_total": ("صافي المرتبات", "Total net pay", "实发合计"),
+    "net_total": ("صافي الرواتب", "Total net pay", "实发合计"),
     "sig_prepared": ("إعداد الموارد البشرية", "Prepared by HR", "人力资源编制"),
     "sig_reviewed": ("مراجعة الحسابات", "Accounts review", "财务审核"),
     "sig_approved": ("اعتماد المدير العام", "General manager approval", "总经理批准"),

@@ -74,7 +74,7 @@ PAYROLL_FIELD_DEFS = [
     ("pay_allowances", "البدلات والحوافز"),
     ("pay_deductions", "الخصومات والجزاءات"),
     ("pay_advances", "السلف المخصومة"),
-    ("pay_net", "صافي المرتب"),
+    ("pay_net", "صافي الراتب"),
     ("pay_work_days", "عدد أيام العمل"),
 ]
 ATTENDANCE_FIELD_DEFS = [
@@ -656,7 +656,7 @@ PAYROLL_BREAKDOWN_DEFS = [
     ("other_deductions", "خصومات أخرى", True),
     ("advance_deduction", "خصم السلفة", True),
     ("staff_sanction_amount", "جزاء مالي", True),
-    ("net_pay", "صافي المرتب", False),
+    ("net_pay", "صافي الراتب", False),
 ]
 
 
@@ -785,7 +785,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     summary = [
         ("إجمالي المستحقات", f"{_fmt_number(totals_all['earnings'])} ج.م"),
         ("إجمالي الاستقطاعات", f"{_fmt_number(totals_all['deductions'])} ج.م"),
-        ("صافي المرتبات", f"{_fmt_number(totals_all['net'])} ج.م"),
+        ("صافي الرواتب", f"{_fmt_number(totals_all['net'])} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
@@ -2233,7 +2233,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 ("البدلات والحوافز", "allowances"),
                 ("الخصومات والجزاءات", "deductions"),
                 ("السلف المخصومة", "advances"),
-                ("صافي المرتبات", "net"),
+                ("صافي الرواتب", "net"),
             ):
                 row = [Paragraph(cell_(L(label)), cell_style),
                        Paragraph(cell_(f"{_fmt_number(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"), cell_style)]
@@ -2257,9 +2257,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             story.append(table)
             if grouped and summary["by_department"]:
                 story.append(Spacer(1, 3 * mm))
-                story.append(Paragraph(cell_(L("التوزيع حسب القسم — صافي المرتبات")), meta_style))
+                story.append(Paragraph(cell_(L("التوزيع حسب القسم — صافي الرواتب")), meta_style))
                 dept_rows = [[Paragraph(cell_(L("القسم")), header_style),
-                              Paragraph(cell_(L("صافي المرتبات")), header_style),
+                              Paragraph(cell_(L("صافي الرواتب")), header_style),
                               Paragraph(cell_(L("عدد الموظفين")), header_style)]]
                 for row in summary["by_department"]:
                     dept_rows.append([

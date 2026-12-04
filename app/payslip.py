@@ -1,4 +1,4 @@
-"""Per-employee payslip (قسيمة مرتب) as a printable one-page PDF."""
+"""Per-employee payslip (قسيمة راتب) as a printable one-page PDF."""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -105,7 +105,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         leftMargin=16 * mm,
         topMargin=14 * mm,
         bottomMargin=14 * mm,
-        title=f"{L('قسيمة مرتب')} {item.employee_code_snapshot}",
+        title=f"{L('قسيمة راتب')} {item.employee_code_snapshot}",
         author="M.Y. Business Hotel HR System",
     )
     available_width = A4[0] - document.leftMargin - document.rightMargin
@@ -118,7 +118,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         Paragraph(HOTEL_NAME, hotel_style),
         Spacer(1, 1.5 * mm),
         HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm),
-        Paragraph(cell_(L("قسيمة مرتب")), title_style),
+        Paragraph(cell_(L("قسيمة راتب")), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {period} · {L('تاريخ الصرف:')} {run.pay_date.strftime('%d/%m/%Y')}"), meta_style),
         Spacer(1, 3 * mm),
     ]

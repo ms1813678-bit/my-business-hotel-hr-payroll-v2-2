@@ -751,7 +751,7 @@ EN = _Catalog('EN', {
 "الجنسية (مصري / أجنبي)": "Nationality (Egyptian / Foreign)",
 "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي": "ID Proof — National ID for Egyptians, passport for foreigners",
 "السلف المخصومة": "Advances",
-"صافي المرتب": "Net Pay",
+"صافي الراتب": "Net Pay",
 "عدد أيام العمل": "Work Days",
 "أيام الغياب": "Absent Days",
 "التأخير (بالدقائق)": "Lateness (minutes)",
@@ -826,7 +826,7 @@ EN = _Catalog('EN', {
 "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "unreviewed attendance day(s) in the period, not counted as work days.",
 "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "attendance day(s) pending review; absence and lateness are counted from approved payroll runs only.",
 "إجمالي الاستقطاعات": "Total deductions",
-"صافي المرتبات": "Net pay",
+"صافي الرواتب": "Net pay",
 "عدد الموظفين": "Employees",
 "أيام الحضور المعتمدة": "Approved attendance days",
 "أيام غير محسومة": "Unsettled days",
@@ -908,7 +908,7 @@ EN = _Catalog('EN', {
 "حفظ كلمة المرور الجديدة": "Save New Password",
 "كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن؛ لا توجد طريقة استعادة من داخل النظام.": "The password must be at least 12 characters. Keep it somewhere safe; there is no recovery from inside the system.",
 "سجل المراجعة": "Audit Log",
-"كل إجراء مهم في النظام مرتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.": "Every important action in the system, newest first. The log cannot be edited or deleted.",
+"كل إجراء مهم في النظام راتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.": "Every important action in the system, newest first. The log cannot be edited or deleted.",
 "بحث في الإجراء أو المعرّف": "Search action or ID",
 "مثال: رواتب أو MY-0001": "e.g. payroll or MY-0001",
 "نوع العنصر": "Entity Type",
@@ -935,8 +935,8 @@ EN = _Catalog('EN', {
 "موظفون نشطون بدون رقم بصمة:": "Active employees without a fingerprint ID:",
 "فتح النسخ الاحتياطي ←": "Open Backup →",
 "فتح الموظفين ←": "Open Employees →",
-"قسيمة مرتب": "Payslip",
-"قسيمة المرتب": "Payslip",
+"قسيمة راتب": "Payslip",
+"قسيمة الراتب": "Payslip",
 "قسيمة PDF": "Payslip PDF",
 "تاريخ الصرف:": "Pay Date:",
 "كود الموظف": "Employee Code",
@@ -1088,7 +1088,7 @@ EN = _Catalog('EN', {
 "المبلغ المقترح (جنيه)": "Suggested amount (EGP)",
 "المبلغ المقترح = عدد الأيام × الراتب الأساسي ÷ عدد أيام ذلك الشهر. يمكنك تعديله قبل الحفظ.": "Suggested amount = number of days x basic salary / days of that month. You can change it before saving.",
 "السبب (مطلوب)": "Reason (required)",
-"سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع مرتب الشهر الحالي.": "It is recorded in the current month with the label \"retroactive for\" the chosen month, and paid or deducted with the current month's salary.",
+"سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع راتب الشهر الحالي.": "It is recorded in the current month with the label \"retroactive for\" the chosen month, and paid or deducted with the current month's salary.",
 "تسجيل التسوية": "Record adjustment",
 "أيام الشهر التي وقع فيها الخطأ": "The days of the month where the error happened",
 "المبلغ المرتجع (جنيه)": "Refunded amount (EGP)",
@@ -1096,7 +1096,7 @@ EN = _Catalog('EN', {
 "+ إضافة يوم آخر": "+ Add another day",
 "عدد الأيام:": "Number of days:",
 "— الإجمالي:": "— Total:",
-"يُصرف مع مرتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.": "Paid with the current month's salary; the final amount is what that month's payroll actually deducted.",
+"يُصرف مع راتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.": "Paid with the current month's salary; the final amount is what that month's payroll actually deducted.",
 "تم تسجيل التسوية كمسودة. اعتمدها من السجل أدناه.": "The adjustment was recorded as a draft. Approve it from the list below.",
 "تعذر تسجيل التسوية. تأكد من الموظف والشهر وعدد الأيام (أنصاف أيام) والسبب.": "The adjustment could not be recorded. Check the employee, the month, the number of days (half days) and the reason.",
 "تسوية حضور": "Attendance adjustment",
@@ -1850,7 +1850,7 @@ ZH = _Catalog('ZH', {
 "البدلات والحوافز": "津贴与奖金",
 "الخصومات والجزاءات": "扣款与罚款",
 "السلف المخصومة": "已扣预支款",
-"صافي المرتب": "实发工资",
+"صافي الراتب": "实发工资",
 "عدد أيام العمل": "工作天数",
 "أيام الحضور": "出勤天数",
 "أيام الغياب": "缺勤天数",
@@ -1926,7 +1926,7 @@ ZH = _Catalog('ZH', {
 "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "天考勤未结算，未计入工作日。",
 "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "天考勤待审核；缺勤和迟到仅从已批准的工资表计算。",
 "إجمالي الاستقطاعات": "扣除总额",
-"صافي المرتبات": "净工资",
+"صافي الرواتب": "净工资",
 "عدد الموظفين": "员工数",
 "أيام الحضور المعتمدة": "已批准出勤天数",
 "أيام غير محسومة": "未结算天数",
@@ -2008,7 +2008,7 @@ ZH = _Catalog('ZH', {
 "حفظ كلمة المرور الجديدة": "保存新密码",
 "كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن؛ لا توجد طريقة استعادة من داخل النظام.": "密码不得少于12个字符。请妥善保管；系统内没有找回功能。",
 "سجل المراجعة": "审计日志",
-"كل إجراء مهم في النظام مرتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.": "系统中所有重要操作，按最新到最早排列。日志不可修改或删除。",
+"كل إجراء مهم في النظام راتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.": "系统中所有重要操作，按最新到最早排列。日志不可修改或删除。",
 "بحث في الإجراء أو المعرّف": "搜索操作或编号",
 "مثال: رواتب أو MY-0001": "例如：工资或 MY-0001",
 "نوع العنصر": "对象类型",
@@ -2035,8 +2035,8 @@ ZH = _Catalog('ZH', {
 "موظفون نشطون بدون رقم بصمة:": "没有指纹编号的在职员工：",
 "فتح النسخ الاحتياطي ←": "打开备份 →",
 "فتح الموظفين ←": "打开员工 →",
-"قسيمة مرتب": "工资条",
-"قسيمة المرتب": "工资条",
+"قسيمة راتب": "工资条",
+"قسيمة الراتب": "工资条",
 "قسيمة PDF": "工资条 PDF",
 "تاريخ الصرف:": "发薪日期：",
 "كود الموظف": "员工编号",
@@ -2188,7 +2188,7 @@ ZH = _Catalog('ZH', {
 "المبلغ المقترح (جنيه)": "建议金额（埃及镑）",
 "المبلغ المقترح = عدد الأيام × الراتب الأساسي ÷ عدد أيام ذلك الشهر. يمكنك تعديله قبل الحفظ.": "建议金额 = 天数 × 基本工资 ÷ 该月天数。保存前可修改。",
 "السبب (مطلوب)": "原因（必填）",
-"سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع مرتب الشهر الحالي.": "将记入当前月份，并标注“追溯”所选月份，随当月工资发放或扣除。",
+"سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع راتب الشهر الحالي.": "将记入当前月份，并标注“追溯”所选月份，随当月工资发放或扣除。",
 "تسجيل التسوية": "记录调整",
 "أيام الشهر التي وقع فيها الخطأ": "发生错误的当月日期",
 "المبلغ المرتجع (جنيه)": "退款金额（埃及镑）",
@@ -2196,7 +2196,7 @@ ZH = _Catalog('ZH', {
 "+ إضافة يوم آخر": "+ 添加另一天",
 "عدد الأيام:": "天数：",
 "— الإجمالي:": "— 合计：",
-"يُصرف مع مرتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.": "随当月工资发放；最终金额以该月工资表实际扣减的金额为准。",
+"يُصرف مع راتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.": "随当月工资发放；最终金额以该月工资表实际扣减的金额为准。",
 "تم تسجيل التسوية كمسودة. اعتمدها من السجل أدناه.": "调整已记为草稿。请在下方列表中批准。",
 "تعذر تسجيل التسوية. تأكد من الموظف والشهر وعدد الأيام (أنصاف أيام) والسبب.": "无法记录调整。请检查员工、月份、天数（半天为单位）和原因。",
 "تسوية حضور": "考勤调整",
@@ -2533,7 +2533,7 @@ EN.update({
 "الجنسية (مصري / أجنبي)":"Nationality (Egyptian / Foreign)",
 "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي":"ID Proof — National ID for Egyptians, passport for foreigners",
 "الأساسي":"Basic",
-"السلف المخصومة":"Advances","صافي المرتب":"Net Pay","عدد أيام العمل":"Work Days",
+"السلف المخصومة":"Advances","صافي الراتب":"Net Pay","عدد أيام العمل":"Work Days",
 "أيام الحضور":"Present Days","أيام الغياب":"Absent Days","التأخير (بالدقائق)":"Lateness (minutes)","الوقت الإضافي (بالساعات)":"Overtime (hours)",
 "عرض التقرير":"View Report","تصدير Excel مباشر":"Export to Excel","تصدير PDF":"Export PDF",
 "اختيارات جاهزة":"Saved Selections","لا توجد اختيارات محفوظة بعد.":"No saved selections yet.","اسم الاختيار…":"Selection name…","حفظ الاختيار الحالي":"Save Current Selection","حذف":"Delete","حذف هذا الاختيار؟":"Delete this selection?",
@@ -2559,7 +2559,7 @@ ZH.update({
 "اسم الموظف":"员工姓名","رقم الموظف":"员工编号","الجنسية (مصري / أجنبي)":"国籍（埃及籍/外籍）",
 "إثبات الهوية — الرقم القومي للمصري، الباسبور للأجنبي":"身份证明——埃及籍为国民身份证号，外籍为护照号",
 "تاريخ التعيين":"入职日期","الأساسي":"基本工资","البدلات والحوافز":"津贴与奖金","الخصومات والجزاءات":"扣款与罚款",
-"السلف المخصومة":"已扣预支款","صافي المرتب":"实发工资","عدد أيام العمل":"工作天数",
+"السلف المخصومة":"已扣预支款","صافي الراتب":"实发工资","عدد أيام العمل":"工作天数",
 "أيام الحضور":"出勤天数","أيام الغياب":"缺勤天数","التأخير (بالدقائق)":"迟到（分钟）","الوقت الإضافي (بالساعات)":"加班（小时）",
 "عرض التقرير":"查看报表","تصدير Excel مباشر":"导出到 Excel","تصدير PDF":"导出 PDF",
 "اختيارات جاهزة":"已保存方案","لا توجد اختيارات محفوظة بعد.":"暂无已保存的方案。","اسم الاختيار…":"方案名称…","حفظ الاختيار الحالي":"保存当前方案","حذف":"删除","حذف هذا الاختيار؟":"删除此方案？",
@@ -2610,7 +2610,7 @@ EN.update({
     "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "unreviewed attendance day(s) in the period, not counted as work days.",
     "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "attendance day(s) pending review; absence and lateness are counted from approved payroll runs only.",
     "إجمالي المستحقات": "Total earnings", "إجمالي الاستقطاعات": "Total deductions",
-    "صافي المرتبات": "Net pay", "الصافي": "Net", "عدد الموظفين": "Employees", "الموظفون": "Employees",
+    "صافي الرواتب": "Net pay", "الصافي": "Net", "عدد الموظفين": "Employees", "الموظفون": "Employees",
     "أيام الحضور المعتمدة": "Approved attendance days", "أيام غير محسومة": "Unsettled days",
     "إجمالي الأيام": "Total days", "إجمالي المبالغ": "Total amounts",
     "عدد الإجازات": "Leave requests", "عدد الإجراءات": "Staff actions", "عدد الطلبات": "Requests",
@@ -2676,7 +2676,7 @@ ZH.update({
     "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "天考勤未结算，未计入工作日。",
     "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "天考勤待审核；缺勤和迟到仅从已批准的工资表计算。",
     "إجمالي المستحقات": "应发总额", "إجمالي الاستقطاعات": "扣除总额",
-    "صافي المرتبات": "净工资", "الصافي": "净额", "عدد الموظفين": "员工数", "الموظفون": "员工",
+    "صافي الرواتب": "净工资", "الصافي": "净额", "عدد الموظفين": "员工数", "الموظفون": "员工",
     "أيام الحضور المعتمدة": "已批准出勤天数", "أيام غير محسومة": "未结算天数",
     "أيام الحضور": "出勤天数", "إجمالي الأيام": "总天数", "إجمالي المبالغ": "总金额",
     "عدد الإجازات": "请假次数", "عدد الإجراءات": "措施数量", "عدد الطلبات": "申请数量",
@@ -2750,7 +2750,7 @@ EN.update({
 'حفظ كلمة المرور الجديدة':'Save New Password',
 'كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن؛ لا توجد طريقة استعادة من داخل النظام.':'The password must be at least 12 characters. Keep it somewhere safe; there is no recovery from inside the system.',
 'سجل المراجعة':'Audit Log',
-'كل إجراء مهم في النظام مرتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.':'Every important action in the system, newest first. The log cannot be edited or deleted.',
+'كل إجراء مهم في النظام راتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.':'Every important action in the system, newest first. The log cannot be edited or deleted.',
 'بحث في الإجراء أو المعرّف':'Search action or ID',
 'مثال: رواتب أو MY-0001':'e.g. payroll or MY-0001',
 'نوع العنصر':'Entity Type',
@@ -2779,8 +2779,8 @@ EN.update({
 'موظفون نشطون بدون رقم بصمة:':'Active employees without a fingerprint ID:',
 'فتح النسخ الاحتياطي ←':'Open Backup →',
 'فتح الموظفين ←':'Open Employees →',
-'قسيمة مرتب':'Payslip',
-'قسيمة المرتب':'Payslip',
+'قسيمة راتب':'Payslip',
+'قسيمة الراتب':'Payslip',
 'قسيمة PDF':'Payslip PDF',
 'تاريخ الصرف:':'Pay Date:',
 'كود الموظف':'Employee Code',
@@ -2908,7 +2908,7 @@ ZH.update({
 'حفظ كلمة المرور الجديدة':'保存新密码',
 'كلمة المرور يجب ألا تقل عن 12 حرفًا. احتفظ بها في مكان آمن؛ لا توجد طريقة استعادة من داخل النظام.':'密码不得少于12个字符。请妥善保管；系统内没有找回功能。',
 'سجل المراجعة':'审计日志',
-'كل إجراء مهم في النظام مرتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.':'系统中所有重要操作，按最新到最早排列。日志不可修改或删除。',
+'كل إجراء مهم في النظام راتبًا من الأحدث للأقدم. السجل غير قابل للتعديل أو الحذف.':'系统中所有重要操作，按最新到最早排列。日志不可修改或删除。',
 'بحث في الإجراء أو المعرّف':'搜索操作或编号',
 'مثال: رواتب أو MY-0001':'例如：工资或 MY-0001',
 'نوع العنصر':'对象类型',
@@ -2937,8 +2937,8 @@ ZH.update({
 'موظفون نشطون بدون رقم بصمة:':'没有指纹编号的在职员工：',
 'فتح النسخ الاحتياطي ←':'打开备份 →',
 'فتح الموظفين ←':'打开员工 →',
-'قسيمة مرتب':'工资条',
-'قسيمة المرتب':'工资条',
+'قسيمة راتب':'工资条',
+'قسيمة الراتب':'工资条',
 'قسيمة PDF':'工资条 PDF',
 'تاريخ الصرف:':'发薪日期：',
 'كود الموظف':'员工编号',
@@ -3305,7 +3305,7 @@ EN.update({
 "صيغة صورة الموظف غير مدعومة.":"Employee photo format is not supported.",
 "طلب التعديل غير موجود.":"Edit request not found.",
 "قرار المراجعة وسببه مطلوبان.":"Review decision and its reason are required.",
-"قسيمة المرتب غير موجودة.":"Payslip not found.",
+"قسيمة الراتب غير موجودة.":"Payslip not found.",
 "لا توجد فترة خدمة مفتوحة لهذا الموظف.":"No open service period for this employee.",
 "لا يمكن إعادة توظيف موظف غير مؤرشف.":"Cannot rehire an employee who is not archived.",
 "لا يمكن إنهاء فترة خدمة قبل تاريخ بدايتها.":"A service period cannot end before its start date.",
@@ -3380,7 +3380,7 @@ ZH.update({
 "صيغة صورة الموظف غير مدعومة.":"不支持该员工照片格式。",
 "طلب التعديل غير موجود.":"修改申请不存在。",
 "قرار المراجعة وسببه مطلوبان.":"审核决定及其原因为必填项。",
-"قسيمة المرتب غير موجودة.":"工资条不存在。",
+"قسيمة الراتب غير موجودة.":"工资条不存在。",
 "لا توجد فترة خدمة مفتوحة لهذا الموظف.":"该员工没有未结束的服务期。",
 "لا يمكن إعادة توظيف موظف غير مؤرشف.":"无法重新入职未归档的员工。",
 "لا يمكن إنهاء فترة خدمة قبل تاريخ بدايتها.":"服务期不能早于其开始日期结束。",
@@ -4054,7 +4054,7 @@ EN.update({
     "إجمالي الإجازات المؤكدة حسب النوع — بدون بيانات الموظفين": "Confirmed leave totals by type — no employee details",
     "لا توجد إجازات مؤكدة في هذا الشهر.": "No confirmed leave this month.",
         "الخصم من الرصيد": "Charged to balance",
-    "التوزيع حسب القسم — صافي المرتبات": "Breakdown by department — net pay",
+    "التوزيع حسب القسم — صافي الرواتب": "Breakdown by department — net pay",
     "القسم": "Department",
 })
 ZH.update({
@@ -4074,7 +4074,7 @@ ZH.update({
     "لا توجد إجازات مؤكدة في هذا الشهر.": "本月没有已确认的请假。",
     "عدد الإجازات": "请假次数",
     "الخصم من الرصيد": "扣减余额",
-    "التوزيع حسب القسم — صافي المرتبات": "按部门分类 — 实发工资",
+    "التوزيع حسب القسم — صافي الرواتب": "按部门分类 — 实发工资",
     "القسم": "部门",
 })
 
@@ -4283,7 +4283,7 @@ ZH.update({
 
 EN.update({'الصافي بعد إعادة الحساب': 'Net pay after recalculation'})
 ZH.update({'الصافي بعد إعادة الحساب': '重新计算后的实发金额'})
-EN.update({'مكافأة الحضور':'Attendance bonus','مكافأة الأداء':'Performance bonus','مكافأة الإشغال':'Occupancy bonus','إضافات أخرى':'Other additions','التأمينات':'Insurance','استقطاعات أخرى':'Other deductions','صافي الراتب':'Net pay'})
+EN.update({'مكافأة الحضور':'Attendance bonus','مكافأة الأداء':'Performance bonus','مكافأة الإشغال':'Occupancy bonus','إضافات أخرى':'Other additions','التأمينات':'Insurance','استقطاعات أخرى':'Other deductions','صافي الراتب':'Net Pay'})
 ZH.update({'مكافأة الحضور':'出勤奖金','مكافأة الأداء':'绩效奖金','مكافأة الإشغال':'入住率奖金','إضافات أخرى':'其他补贴','التأمينات':'保险','استقطاعات أخرى':'其他扣款','صافي الراتب':'实发工资'})
 EN.update({'بداية الفترة':'Period start','نهاية الفترة':'Period end'})
 ZH.update({'بداية الفترة':'期间开始','نهاية الفترة':'期间结束'})
@@ -4588,8 +4588,8 @@ EN['عرض مراجعة الشهر']='Show monthly review'
 ZH['عرض مراجعة الشهر']='查看月度复核'
 EN['فتح ملفات الأقسام']='Open department files'
 ZH['فتح ملفات الأقسام']='打开部门文件'
-EN['التسجيل محلي تجريبي فقط، ولا يعتمد إجازة أو يخصم رصيدًا أو يعدل مرتبًا.']='Registration is local and synthetic only. It does not approve leave, debit balances or change pay.'
-ZH['التسجيل محلي تجريبي فقط، ولا يعتمد إجازة أو يخصم رصيدًا أو يعدل مرتبًا.']='登记仅用于本地测试，不会批准休假、扣减余额或更改工资。'
+EN['التسجيل محلي تجريبي فقط، ولا يعتمد إجازة أو يخصم رصيدًا أو يعدل راتبًا.']='Registration is local and synthetic only. It does not approve leave, debit balances or change pay.'
+ZH['التسجيل محلي تجريبي فقط، ولا يعتمد إجازة أو يخصم رصيدًا أو يعدل راتبًا.']='登记仅用于本地测试，不会批准休假、扣减余额或更改工资。'
 EN['تم تسجيل أيام الملف']='File days registered'
 ZH['تم تسجيل أيام الملف']='文件日期已登记'
 EN['لم يتم اعتماد إجازة أو ترحيل محاسبي أو قفل الشهر.']='No leave approval, financial posting or month close occurred.'
@@ -4864,8 +4864,8 @@ ZH['تسليم الأيام للرواتب، قراءة فقط']='休假天数�
 EN['العودة إلى ملف الموظف']='Back to employee file'
 ZH['العودة إلى ملف الموظف']='返回员工档案'
 
-EN['أعداد أيام الشهر وملاحظاته فقط. لا مبلغ أو خصم أو تعديل مرتب أو اعتماد رصيد متاح.']='Monthly day counts and notes only. No money, deduction, salary change or available credit approval.'
-ZH['أعداد أيام الشهر وملاحظاته فقط. لا مبلغ أو خصم أو تعديل مرتب أو اعتماد رصيد متاح.']='仅显示每月日期计数和备注。不涉及金额、扣款、工资更改或可用额度批准。'
+EN['أعداد أيام الشهر وملاحظاته فقط. لا مبلغ أو خصم أو تعديل راتب أو اعتماد رصيد متاح.']='Monthly day counts and notes only. No money, deduction, salary change or available credit approval.'
+ZH['أعداد أيام الشهر وملاحظاته فقط. لا مبلغ أو خصم أو تعديل راتب أو اعتماد رصيد متاح.']='仅显示每月日期计数和备注。不涉及金额、扣款、工资更改或可用额度批准。'
 
 EN['هذا العرض لا يثبت اعتماد الحضور أو الإجازة نهائيًا. اكتمال التسجيل لا يعني اعتماد الصرف.']='This view does not establish final attendance or leave approval. Complete records do not authorize payment.'
 ZH['هذا العرض لا يثبت اعتماد الحضور أو الإجازة نهائيًا. اكتمال التسجيل لا يعني اعتماد الصرف.']='此视图不代表考勤或休假已最终批准。记录完整不代表授权付款。'
@@ -4903,8 +4903,8 @@ ZH['لا توجد ملاحظات مسجلة لهذا الشهر.']='此月没有
 EN['تواريخ متعارضة']='Conflicting dates'
 ZH['تواريخ متعارضة']='冲突日期'
 
-EN['سيناريو الأرصدة وتفسير دفتر الحركات لهما مراجعة مصدر منفصلة؛ لا تُجمع الأرقام في مرتب تلقائيًا.']='Balance scenarios and ledger explanations require separate source review. Figures are not automatically added to pay.'
-ZH['سيناريو الأرصدة وتفسير دفتر الحركات لهما مراجعة مصدر منفصلة؛ لا تُجمع الأرقام في مرتب تلقائيًا.']='余额方案和账簿说明需要单独复核来源。数字不会自动计入工资。'
+EN['سيناريو الأرصدة وتفسير دفتر الحركات لهما مراجعة مصدر منفصلة؛ لا تُجمع الأرقام في راتب تلقائيًا.']='Balance scenarios and ledger explanations require separate source review. Figures are not automatically added to pay.'
+ZH['سيناريو الأرصدة وتفسير دفتر الحركات لهما مراجعة مصدر منفصلة؛ لا تُجمع الأرقام في راتب تلقائيًا.']='余额方案和账簿说明需要单独复核来源。数字不会自动计入工资。'
 
 EN['تعذر عرض تسليم الأيام. راجع الموظف والفترة والجلسة.']='Day handoff unavailable. Recheck employee, period and session.'
 ZH['تعذر عرض تسليم الأيام. راجع الموظف والفترة والجلسة.']='无法查看日期交接。请检查员工、期间和会话。'
@@ -4936,8 +4936,8 @@ EN['أثر القفل المقترح']='Proposed close effect'
 ZH['أثر القفل المقترح']='拟议月结影响'
 EN['تسجيل قفل الشهر ومنع التعديل العادي عليه. التصحيح أو إعادة الفتح يحتاج مسار مراجعة منفصلًا.']='Record the month close and prevent ordinary changes. Corrections or reopening require a separate review workflow.'
 ZH['تسجيل قفل الشهر ومنع التعديل العادي عليه. التصحيح أو إعادة الفتح يحتاج مسار مراجعة منفصلًا.']='记录月结并阻止常规修改。更正或重新开放需要单独的复核流程。'
-EN['لا يمنح رصيدًا متاحًا، ولا يغيّر مرتبًا، ولا يصرف مستحقات تلقائيًا.']='This does not establish an available balance, change pay or automatically pay entitlements.'
-ZH['لا يمنح رصيدًا متاحًا، ولا يغيّر مرتبًا، ولا يصرف مستحقات تلقائيًا.']='这不会确立可用余额、改变工资或自动支付应得款项。'
+EN['لا يمنح رصيدًا متاحًا، ولا يغيّر راتبًا، ولا يصرف مستحقات تلقائيًا.']='This does not establish an available balance, change pay or automatically pay entitlements.'
+ZH['لا يمنح رصيدًا متاحًا، ولا يغيّر راتبًا، ولا يصرف مستحقات تلقائيًا.']='这不会确立可用余额、改变工资或自动支付应得款项。'
 EN['سبب القفل']='Reason for closing'
 ZH['سبب القفل']='月结原因'
 EN['راجعت نطاق الفندق كله والموانع والمصادر، وأطلب قفل هذا الشهر فقط.']='I reviewed the whole-hotel scope, blockers and sources, and request closing this month only.'
@@ -4946,8 +4946,8 @@ EN['إنشاء النسخة والتحقق ثم قفل الشهر · معطّل'
 ZH['إنشاء النسخة والتحقق ثم قفل الشهر · معطّل']='创建并验证备份，然后月结 · 已禁用'
 EN['العودة إلى الجاهزية دون قفل']='Return to readiness without closing'
 ZH['العودة إلى الجاهزية دون قفل']='返回准备情况，不执行月结'
-EN['يوجد مرتب معتمد أو مقفل يتداخل مع الشهر.']='An approved or closed payroll overlaps this month.'
-ZH['يوجد مرتب معتمد أو مقفل يتداخل مع الشهر.']='已批准或已关闭的工资期间与本月重叠。'
+EN['يوجد راتب معتمد أو مقفل يتداخل مع الشهر.']='An approved or closed payroll overlaps this month.'
+ZH['يوجد راتب معتمد أو مقفل يتداخل مع الشهر.']='已批准或已关闭的工资期间与本月重叠。'
 EN['مراجعة كل موظفي النطاق']='Review every employee in scope'
 ZH['مراجعة كل موظفي النطاق']='复核范围内的每位员工'
 EN['مطابقة المصدر وإتاحة الرصيد لم تُعتمدا في هذه المعاينة.']='Source reconciliation and balance availability are not approved by this preview.'
@@ -4960,8 +4960,8 @@ EN['النسخة الاحتياطية شرط مستقل']='Backup is a separate 
 ZH['النسخة الاحتياطية شرط مستقل']='备份是单独的要求'
 EN['عند تفعيل القفل لاحقًا: إنشاء نسخة مشفّرة جديدة والتحقق من نفس الملف قبل تسجيل القفل. وجود نسخة قديمة لا يكفي.']='If closing is enabled later, create a fresh encrypted backup and verify that exact file before recording the close. An older backup is not enough.'
 ZH['عند تفعيل القفل لاحقًا: إنشاء نسخة مشفّرة جديدة والتحقق من نفس الملف قبل تسجيل القفل. وجود نسخة قديمة لا يكفي.']='日后启用月结时，必须创建新的加密备份，并在记录月结前验证该文件。旧备份不够。'
-EN['اكتمال الأيام ليس اعتمادًا للمطابقة، ولا يثبت رصيدًا متاحًا أو يسمح بصرف مرتب.']='Complete days do not approve reconciliation, establish available balances or authorize pay.'
-ZH['اكتمال الأيام ليس اعتمادًا للمطابقة، ولا يثبت رصيدًا متاحًا أو يسمح بصرف مرتب.']='日期完整不代表批准对账、确立可用余额或授权支付工资。'
+EN['اكتمال الأيام ليس اعتمادًا للمطابقة، ولا يثبت رصيدًا متاحًا أو يسمح بصرف راتب.']='Complete days do not approve reconciliation, establish available balances or authorize pay.'
+ZH['اكتمال الأيام ليس اعتمادًا للمطابقة، ولا يثبت رصيدًا متاحًا أو يسمح بصرف راتب.']='日期完整不代表批准对账、确立可用余额或授权支付工资。'
 EN['معاينة ملخص القفل، دون تنفيذ']='Preview close summary, no execution'
 ZH['معاينة ملخص القفل، دون تنفيذ']='预览月结摘要，不执行'
 EN['يمكن معاينة شكل الملخص مع بقاء الموانع؛ لا يعني ذلك السماح بالتأكيد.']='The summary layout can be previewed while blockers remain. Confirmation is not enabled.'
@@ -4976,8 +4976,8 @@ EN['موافقة مسؤول، وليست إثباتًا آليًا لصحة ال
 ZH['موافقة مسؤول، وليست إثباتًا آليًا لصحة المصدر']='这是负责人决策，不是系统自动证明来源真实'
 EN['تُسجّل هوية المسؤول وقراراته ومصادره وسبب الموافقة وتوقيتها. لا تعني أن النظام تحقق بنفسه من صحة كل إقرار.']='Records the operator, decisions, sources, reason and time. This does not mean the system independently verified each assertion.'
 ZH['تُسجّل هوية المسؤول وقراراته ومصادره وسبب الموافقة وتوقيتها. لا تعني أن النظام تحقق بنفسه من صحة كل إقرار.']='记录负责人、决策、来源、批准理由和时间。这不表示系统已独立核实每项声明。'
-EN['لن تغيّر هذه الخطوة الأرصدة أو سجل الأيام أو المرتب. الترحيل المحاسبي مسار مستقل لم يُفعّل بعد.']='This step does not change balances, day registers or pay. Actual posting is a separate workflow that is not enabled.'
-ZH['لن تغيّر هذه الخطوة الأرصدة أو سجل الأيام أو المرتب. الترحيل المحاسبي مسار مستقل لم يُفعّل بعد.']='此步骤不会更改余额、日期登记或工资。实际过账是独立流程，目前尚未启用。'
+EN['لن تغيّر هذه الخطوة الأرصدة أو سجل الأيام أو الراتب. الترحيل المحاسبي مسار مستقل لم يُفعّل بعد.']='This step does not change balances, day registers or pay. Actual posting is a separate workflow that is not enabled.'
+ZH['لن تغيّر هذه الخطوة الأرصدة أو سجل الأيام أو الراتب. الترحيل المحاسبي مسار مستقل لم يُفعّل بعد.']='此步骤不会更改余额、日期登记或工资。实际过账是独立流程，目前尚未启用。'
 EN['إصدار رمز جديد يُلغي الرمز السابق.']='Issuing a new code cancels the earlier one.'
 EN['مسودة (غير معتمد)']='Draft (not approved)'
 EN['المتاح بعد خصم كل السلف القائمة (جميع الشهور)']='Available after all outstanding advances (all months)'
@@ -5148,10 +5148,10 @@ for _ar, _en, _zh in [
 EN["لا توجد بنود رواتب معتمدة أو مغلقة لهذا الشهر؛ لا تُفترض قيم صفرية للمقارنة."] = "No approved or closed payroll items exist for this month; zero values are not assumed for comparison."
 ZH["لا توجد بنود رواتب معتمدة أو مغلقة لهذا الشهر؛ لا تُفترض قيم صفرية للمقارنة."] = "本月没有已批准或已关闭的工资明细；比较时不假定其数值为零。"
 
-EN["الشهر ده مفيش خصم غياب في مرتبه، فمفيش مبلغ يترجع."] = "This month's payroll took no absence deduction, so there is no amount to refund."
-ZH["الشهر ده مفيش خصم غياب في مرتبه، فمفيش مبلغ يترجع."] = "本月工资没有扣过缺勤，因此没有可退的金额。"
-EN["عدد الأيام أكبر من أيام الغياب المخصومة في مرتب الشهر ده."] = "The number of days is more than the absence days deducted in this month's payroll."
-ZH["عدد الأيام أكبر من أيام الغياب المخصومة في مرتب الشهر ده."] = "天数多于本月工资中扣除的缺勤天数。"
+EN["الشهر ده مفيش خصم غياب في راتبه، فمفيش مبلغ يترجع."] = "This month's payroll took no absence deduction, so there is no amount to refund."
+ZH["الشهر ده مفيش خصم غياب في راتبه، فمفيش مبلغ يترجع."] = "本月工资没有扣过缺勤，因此没有可退的金额。"
+EN["عدد الأيام أكبر من أيام الغياب المخصومة في راتب الشهر ده."] = "The number of days is more than the absence days deducted in this month's payroll."
+ZH["عدد الأيام أكبر من أيام الغياب المخصومة في راتب الشهر ده."] = "天数多于本月工资中扣除的缺勤天数。"
 EN["تعذر تسجيل الاسترداد. تأكد من الموظف والشهر والأيام المحددة والسبب."] = "The refund could not be recorded. Check the employee, the month, the chosen days and the reason."
 ZH["تعذر تسجيل الاسترداد. تأكد من الموظف والشهر والأيام المحددة والسبب."] = "无法登记退款。请核对员工、月份、所选日期和原因。"
 
@@ -5181,11 +5181,11 @@ for _ar, _en, _zh in [
     ZH[_ar]=_zh
 
 EN.update({
-'تسجيل أيام الملف بعد المراجعة لا يعتمد إجازة أو يخصم رصيدًا أو يعدل مرتبًا.':'Recording reviewed file days does not approve leave, debit balances or change pay.',
+'تسجيل أيام الملف بعد المراجعة لا يعتمد إجازة أو يخصم رصيدًا أو يعدل راتبًا.':'Recording reviewed file days does not approve leave, debit balances or change pay.',
 'مقارنة البصمات لا تحدد الاتجاه تلقائيًا. التسجيل المعلق يتطلب اختيارًا صريحًا وتأكيد الملخص، بلا اعتماد نهائي أو إضافي.':'Punch comparison does not infer direction. Pending registration requires explicit selection and summary confirmation, without final approval or overtime award.',
 'يعاد فحص الجلسة والمصدر والفترة قبل حفظ التسجيل المعلق.':'Session, source and period are checked again before saving pending registration.'})
 ZH.update({
-'تسجيل أيام الملف بعد المراجعة لا يعتمد إجازة أو يخصم رصيدًا أو يعدل مرتبًا.':'登记复核后的文件日期不会批准休假、扣减余额或更改工资。',
+'تسجيل أيام الملف بعد المراجعة لا يعتمد إجازة أو يخصم رصيدًا أو يعدل راتبًا.':'登记复核后的文件日期不会批准休假、扣减余额或更改工资。',
 'مقارنة البصمات لا تحدد الاتجاه تلقائيًا. التسجيل المعلق يتطلب اختيارًا صريحًا وتأكيد الملخص، بلا اعتماد نهائي أو إضافي.':'记录比较不会自动推断方向。待复核登记需要明确选择并确认摘要，不会最终批准或授予加班。',
 'يعاد فحص الجلسة والمصدر والفترة قبل حفظ التسجيل المعلق.':'保存待复核登记前会重新检查会话、来源和期间。'})
 
@@ -6399,7 +6399,7 @@ EN.update({
     'البدلات خاصة بالموظف وهذا الشهر. منفصلة عن المكافآت، وتدخل في الإجمالي والصافي.': 'Allowances are specific to this employee and month. They are separate from bonuses and included in gross and net pay.',
     'تعذر حفظ البدلات. راجع المبالغ وحالة المسير ثم أعد المحاولة. لم يُحفظ أي تغيير.': 'Allowances could not be saved. Check the amounts and payroll status, then retry. No changes were saved.',
     'الإدخال والتعديل لمدير الموارد البشرية فقط. تُقفل التعديلات عند اعتماد المسير، ويُسجّل كل تغيير في سجل التدقيق.': 'Only the HR Manager can enter and edit allowances. Approval locks editing. Every change is audited.',
-    'شهادة مفردات مرتب': 'Salary certificate',
+    'شهادة مفردات الراتب': 'Salary certificate',
     'مراجعة البيانات': 'Review details',
     'الراتب من آخر شهر مقفول': 'Salary from the last closed month',
     'الشهر المصدر': 'Source month',
@@ -6447,7 +6447,7 @@ ZH.update({
     'البدلات خاصة بالموظف وهذا الشهر. منفصلة عن المكافآت، وتدخل في الإجمالي والصافي.': '津贴按本员工及本月份录入，与奖金分开，并计入应发和实发工资。',
     'تعذر حفظ البدلات. راجع المبالغ وحالة المسير ثم أعد المحاولة. لم يُحفظ أي تغيير.': '无法保存津贴。请检查金额及工资表状态后重试。未保存任何更改。',
     'الإدخال والتعديل لمدير الموارد البشرية فقط. تُقفل التعديلات عند اعتماد المسير، ويُسجّل كل تغيير في سجل التدقيق.': '仅人力资源经理可录入和修改津贴。工资表批准后禁止修改，每次更改均有审计记录。',
-    'شهادة مفردات مرتب': '工资证明',
+    'شهادة مفردات الراتب': '工资证明',
     'مراجعة البيانات': '审核资料',
     'الراتب من آخر شهر مقفول': '最近已结账月份的工资',
     'الشهر المصدر': '来源月份',
@@ -6500,7 +6500,7 @@ ZH.update({"أدخل إجمالي راتب صحيحا، غير سالب، بمن
 _TIER_RECALC_EN = {
     'أثر تغيير الفئة على إجازات 2026': 'Effect of the tier change on 2026 leave',
     'مراجعة الأشهر المسجلة التي بها يوم تغيّرت فيه الفئة. الاعتماد لمدير الموارد البشرية فقط.': 'Review of recorded months that contain a day on which the tier changed. Approval is for the HR Manager only.',
-    'هذه الصفحة لا تغيّر أي رصيد قبل الاعتماد. لا تُفتح الأشهر المقفولة ولا تُعدَّل المرتبات. الأيام الأسبوعية والرسمية لا تتأثر بالفئة.': 'This page changes no balance before approval. Closed months are not reopened and salaries are not changed. Weekly rest and official holiday days do not depend on the tier.',
+    'هذه الصفحة لا تغيّر أي رصيد قبل الاعتماد. لا تُفتح الأشهر المقفولة ولا تُعدَّل الرواتب. الأيام الأسبوعية والرسمية لا تتأثر بالفئة.': 'This page changes no balance before approval. Closed months are not reopened and salaries are not changed. Weekly rest and official holiday days do not depend on the tier.',
     'عند القبول يُسجَّل الفرق بقيد عكسي وقيد بديل، وتبقى القيم الأصلية كما هي في السجل.': 'On acceptance the difference is recorded as a reversing entry and a replacement entry, and the original values stay unchanged in the ledger.',
     'أشهر بها فرق': 'Months with a difference',
     'أشهر لا تُطبَّق': 'Months that cannot be applied',
@@ -6547,7 +6547,7 @@ _TIER_RECALC_EN = {
 _TIER_RECALC_ZH = {
     'أثر تغيير الفئة على إجازات 2026': '档次调整对2026年休假的影响',
     'مراجعة الأشهر المسجلة التي بها يوم تغيّرت فيه الفئة. الاعتماد لمدير الموارد البشرية فقط.': '审核已记录且含有档次变更日的月份。仅限人力资源经理批准。',
-    'هذه الصفحة لا تغيّر أي رصيد قبل الاعتماد. لا تُفتح الأشهر المقفولة ولا تُعدَّل المرتبات. الأيام الأسبوعية والرسمية لا تتأثر بالفئة.': '批准前本页不会更改任何余额。不会重新开启已关账月份，也不会修改工资。每周休息日和法定假日不受档次影响。',
+    'هذه الصفحة لا تغيّر أي رصيد قبل الاعتماد. لا تُفتح الأشهر المقفولة ولا تُعدَّل الرواتب. الأيام الأسبوعية والرسمية لا تتأثر بالفئة.': '批准前本页不会更改任何余额。不会重新开启已关账月份，也不会修改工资。每周休息日和法定假日不受档次影响。',
     'عند القبول يُسجَّل الفرق بقيد عكسي وقيد بديل، وتبقى القيم الأصلية كما هي في السجل.': '接受后，差额以冲销分录和替代分录记录，原始数值在账簿中保持不变。',
     'أشهر بها فرق': '有差异的月份',
     'أشهر لا تُطبَّق': '无法应用的月份',
@@ -6701,14 +6701,14 @@ _REGISTER_FLOW = {
     "طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.": (
         "Payslip printing starts after the finance manager approves the payroll register.",
         "财务经理批准工资总表后方可打印工资条。"),
-    "هل استلم الموظف المرتب؟": ("Did the employee receive the salary?", "员工是否已领取工资？"),
+    "هل استلم الموظف الراتب؟": ("Did the employee receive the salary?", "员工是否已领取工资？"),
     "المبلغ المتبقي": ("Remaining amount", "剩余金额"),
     "طريقة الاستلام": ("Receipt method", "领取方式"),
     "نقدي": ("Cash", "现金"),
     "تحويل بنكي": ("Bank transfer", "银行转账"),
     "تسجيل الاستلام وطباعة": ("Record receipt and print", "记录领取并打印"),
     "طباعة بدون تسجيل": ("Print without recording", "不记录直接打印"),
-    "قسيمة المرتب": ("Payslip", "工资条"),
+    "قسيمة الراتب": ("Payslip", "工资条"),
     "اسم الفرع بالإنجليزية": ("Branch name (English)", "分支名称（英文）"),
     "اسم الفرع بالصينية": ("Branch name (Chinese)", "分支名称（中文）"),
     "الاسم بالصينية": ("Name (Chinese)", "名称（中文）"),
@@ -6719,7 +6719,7 @@ _REGISTER_FLOW = {
     "المسمى الوظيفي بالصينية": ("Job title (Chinese)", "职位（中文）"),
     "اسم القسم بالإنجليزية": ("Department name (English)", "部门名称（英文）"),
     "اسم القسم بالصينية": ("Department name (Chinese)", "部门名称（中文）"),
-    "قسيمة المرتب | M.Y. Business Hotel": ("Payslip | M.Y. Business Hotel", "工资条 | M.Y. Business Hotel"),
+    "قسيمة الراتب | M.Y. Business Hotel": ("Payslip | M.Y. Business Hotel", "工资条 | M.Y. Business Hotel"),
 }
 for _ar, (_en, _zh) in _REGISTER_FLOW.items():
     EN.setdefault(_ar, _en)

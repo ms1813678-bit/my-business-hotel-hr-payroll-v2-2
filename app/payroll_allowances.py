@@ -41,7 +41,7 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         db.execute(text('LOCK TABLE payroll_runs, payroll_items, payroll_payments, payroll_item_allowances IN SHARE ROW EXCLUSIVE MODE'))
     item = db.get(PayrollItem, item_id, populate_existing=True)
     if item is None:
-        raise ValueError('بند المرتب غير موجود.')
+        raise ValueError('بند الراتب غير موجود.')
     run = db.get(PayrollRun, item.payroll_run_id, populate_existing=True)
     if run is None or run.status not in {'draft', 'reopened'} or item_has_payment(db, item.id):
         raise ValueError('لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.')

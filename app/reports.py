@@ -524,7 +524,7 @@ _LEGACY_LABELS = {
     "Carried in deduction": ("مرحّل من الشهر السابق", "上月结转扣款"),
     "Carried to next month": ("مرحَّل إلى الشهر التالي", "结转至下月"),
     "Carried out (unabsorbed)": ("خصم مرحّل للشهر القادم", "结转至下月"),
-    "Net pay": ("صافي المرتب", "实发工资"),
+    "Net pay": ("صافي الراتب", "实发工资"),
     "Paid": ("المصروف", "已发放"),
     "Remaining": ("المتبقي", "剩余"),
     "Employee count": ("عدد الموظفين", "员工数"),

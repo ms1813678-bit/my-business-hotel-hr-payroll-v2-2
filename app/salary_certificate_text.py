@@ -65,7 +65,7 @@ def word_document(values):
                 '<w:rFonts w:ascii="Tahoma" w:hAnsi="Microsoft YaHei" w:cs="Tahoma"/>'
                 '<w:sz w:val="' + ('32' if title else '20') + '"/></w:rPr><w:t xml:space="preserve">'
                 + escape(text) + '</w:t></w:r></w:p>')
-    content = paragraph('مفردات مرتب      工资证明', title=True)
+    content = paragraph('مفردات الراتب      工资证明', title=True)
     content += ''.join(paragraph(t, rtl=True) for t in ar)
     content += ''.join(paragraph(t) for t in zh)
     content += ''.join(paragraph(t, rtl=True) for t in

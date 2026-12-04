@@ -56,7 +56,7 @@
                 <thead><tr><th>البند</th><th>المبلغ</th></tr></thead>
                 <tbody>
                   {% for label, value, is_deduction in row.breakdown %}
-                  {% if value != 0 or label == 'صافي المرتب' %}
+                  {% if value != 0 or label == 'صافي الراتب' %}
                   <tr>
                     <td>{{ label }}</td>
                     <td>{% if is_deduction %}− {{ value|fmtnum }}{% else %}{{ value|fmtnum }}{% endif %}</td>

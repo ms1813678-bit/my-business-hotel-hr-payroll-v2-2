@@ -9,7 +9,7 @@
 <h3>الفترة والنطاق</h3><p>كل موظفي نطاق الشهر</p><p>{{ close_preview.rows|length }} <span>موظفون ضمن نطاق المراجعة</span></p>
 <h3>آخر فحص للمصادر</h3><p>عند تفعيل التنفيذ لاحقًا، يعاد فحص المصادر عند التأكيد؛ أي تغيير يتطلب مراجعة جديدة.</p>
 <h3>أثر القفل المقترح</h3><p>تسجيل قفل الشهر ومنع التعديل العادي عليه. التصحيح أو إعادة الفتح يحتاج مسار مراجعة منفصلًا.</p>
-<p>لا يمنح رصيدًا متاحًا، ولا يغيّر مرتبًا، ولا يصرف مستحقات تلقائيًا.</p>
+<p>لا يمنح رصيدًا متاحًا، ولا يغيّر راتبًا، ولا يصرف مستحقات تلقائيًا.</p>
 <label>سبب القفل<textarea disabled rows="2"></textarea></label>
 <label style="display:flex;gap:12px;align-items:flex-start;padding:18px 0"><input disabled type="checkbox" style="width:20px;height:20px;margin-top:5px"><span>راجعت نطاق الفندق كله والموانع والمصادر، وأطلب قفل هذا الشهر فقط.</span></label>
 <button disabled style="color:#626b78;background:#e6e9ed;cursor:not-allowed">إنشاء النسخة والتحقق ثم قفل الشهر · معطّل</button>
@@ -17,7 +17,7 @@
 {% else %}
 <p>{{ close_preview.rows|length }} <span>موظفون ضمن نطاق المراجعة</span></p>
 {% if close_preview.closed %}<p>يوجد قفل مسجل لهذا الشهر. هذه الصفحة لا تعيد فتحه.</p>{% endif %}
-{% if close_preview.payroll_blocked %}<p>يوجد مرتب معتمد أو مقفل يتداخل مع الشهر.</p>{% endif %}
+{% if close_preview.payroll_blocked %}<p>يوجد راتب معتمد أو مقفل يتداخل مع الشهر.</p>{% endif %}
 <h3>مراجعة كل موظفي النطاق</h3>
 {% for row in close_preview.rows %}<article style="padding:18px 0;border-bottom:1px solid #dbe1e7"><h3>{{ row.code }} · {{ row.name }}</h3>
 {% if row.evidence.service_evidence_missing %}<p>لا توجد خدمة موثقة؛ لا نفترض أن الموظف غير موجود.</p>{% endif %}
@@ -29,7 +29,7 @@
 <p><a href="/leave/payroll-day-handoff?employee_id={{ row.employee_id }}&amp;month={{ month }}">فتح أيام الشهر</a></p></article>
 {% else %}<p>لا توجد أدلة موظفين في النطاق؛ لا يُستنتج اكتمال الشهر.</p>{% endfor %}
 <div style="padding:18px;background:#fff9ec;border:1px solid #e7d5ac;border-radius:12px;margin:20px 0"><h3>النسخة الاحتياطية شرط مستقل</h3><p>عند تفعيل القفل لاحقًا: إنشاء نسخة مشفّرة جديدة والتحقق من نفس الملف قبل تسجيل القفل. وجود نسخة قديمة لا يكفي.</p></div>
-<p>اكتمال الأيام ليس اعتمادًا للمطابقة، ولا يثبت رصيدًا متاحًا أو يسمح بصرف مرتب.</p>
+<p>اكتمال الأيام ليس اعتمادًا للمطابقة، ولا يثبت رصيدًا متاحًا أو يسمح بصرف راتب.</p>
 <a class="button-link" href="?month={{ month }}&amp;close_stage=summary#month-close">معاينة ملخص القفل، دون تنفيذ</a>
 <p>يمكن معاينة شكل الملخص مع بقاء الموانع؛ لا يعني ذلك السماح بالتأكيد.</p>
 {% endif %}{% endif %}
