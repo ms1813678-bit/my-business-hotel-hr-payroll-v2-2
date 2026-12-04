@@ -46,9 +46,8 @@ def build_security_day_proposal(roster, shift_patterns):
     """Return a reviewable proposal for one date.
 
     roster maps every active employee ID to an HH:MM start time or "OFF".
-    The shift model follows the full active roster size, including employees marked
-    OFF for this date. Exactly two active guards use 12-hour shifts; three or more
-    use 8-hour shifts. OFF does not reduce the active headcount or change the model.
+    The shift model follows the guards working that date: exactly two working use
+    12-hour shifts; three or more use 8-hour shifts. A guard marked OFF is not working.
     Repeated start times are allowed. The work date stays the date the shift starts;
     this function does not move overnight work onto the next calendar day.
     """
@@ -75,7 +74,10 @@ def build_security_day_proposal(roster, shift_patterns):
     if len(working) < 2:
         return _needs_review(["daily_security_working_count_must_cover_full_day"])
 
-    if len(roster) == 2:
+    # Owner's rule (21 Nov; restated 4 Dec): two guards working the day use 12-hour shifts, three or more use 8-hour
+    # shifts. The model follows the guards working that day, so an OFF guard does not push the others into 8-hour windows
+    # they cannot cover. This is the same count validate_security_roster already uses.
+    if len(working) == 2:
         windows = _TWELVE_HOUR_WINDOWS
         duration = 12
     else:
