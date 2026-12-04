@@ -114,11 +114,12 @@ class SickLeaveYearSource(unittest.TestCase):
         base.update(kw)
         return LeavePolicy(**base)
 
-    def test_sick_days_deduct_from_annual_only_when_flag_true(self):
+    def test_sick_days_never_deduct_from_annual_whatever_the_flag_says(self):
+        # Mo 4 Dec 2026 22:04 (through Main): sickness does not reduce the annual accrual, so the stored flag changes nothing.
         from app.leave_policy_preview import annual_deductible_count as f
-        self.assertEqual(f(2, 5, self.policy(annual_deduct_sick=False)), 2)
-        self.assertEqual(f(2, 5, self.policy(annual_deduct_sick=True)), 7)
-        self.assertEqual(f(2, 5, self.policy(annual_deduct_unpaid_absence=False, annual_deduct_sick=True)), 5)
+        self.assertEqual(f(2, 5, self.policy(annual_deduct_sick=False)), 0)
+        self.assertEqual(f(2, 5, self.policy(annual_deduct_sick=True)), 0)
+        self.assertEqual(f(2, 5, self.policy(annual_deduct_unpaid_absence=False, annual_deduct_sick=True)), 0)
 
     def test_counts_validated(self):
         from app.leave_policy_preview import annual_deductible_count as f

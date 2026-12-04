@@ -106,13 +106,15 @@ def test_first_of_month_anniversary_has_no_marker(history_context):
     assert 'tier_rule' not in plan and plan['tier'] == 21 and annual(plan) == Fraction(21 * 31, 12 * 31)
 
 
-def test_unpaid_days_are_deducted_inside_their_own_segment(history_context):
+def test_unpaid_days_no_longer_reduce_annual_inside_their_segment(history_context):
+    # Mo 4 Dec 2026 21:05 (through Main): unpaid absence does not reduce the annual accrual, so both segments carry their
+    # full employed days and the two U days change nothing.
     db, _actor, auth, fact = history_context
     _e, args, mark = build(db, auth, fact, date(2026, 5, 15), date(2027, 5, 1))
     mark(date(2027, 5, 5), 'U')                                                # before the switch
     mark(date(2027, 5, 20), 'U')                                               # after the switch
     plan = review_month_earning(db, **args(date(2027, 5, 1)))['plan']
-    assert annual(plan) == Fraction(15 * 13 + 21 * 16, 12 * 31)
+    assert annual(plan) == Fraction(15 * 14 + 21 * 17, 12 * 31)
 
 
 def test_age_50_switches_on_the_birthday_inside_the_month(history_context):

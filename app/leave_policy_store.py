@@ -17,6 +17,7 @@ from app.restore_lock import acquire_authenticated_read_lock, read_restore_epoch
 # User defaults Nov23 16:45:27/16:45:42. Calendar confirmed18:35:51.
 # A constant is not a silently active stored policy. Initialization is explicit.
 # The third flag (annual_deduct_unpaid_absence) is off since Mo 4 Dec 2026 21:05: unpaid absence never reduces annual.
+# Mo 4 Dec 2026 22:04 (through Main): sickness does not reduce annual, so the default no longer deducts it.
 OWNER_DEFAULT_POLICY = LeavePolicy(True, True, False, False, 'calendar', 'prorated', False, (90, 180))
 
 

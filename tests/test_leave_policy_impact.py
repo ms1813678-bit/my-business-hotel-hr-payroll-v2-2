@@ -30,7 +30,7 @@ def setup_impact(history_context):
     return db,e,dict(draft_id=draft.id,reviewed_sha256=draft.review_sha256,**args)
 
 
-def test_actual_sick_delta_same_source_and_zero_side_effects(history_context):
+def test_sick_no_longer_moves_annual_and_nothing_is_posted(history_context):
     db,e,args=setup_impact(history_context)
     models=(LeaveOpeningSelection,LeaveRegisterEntry,LeaveBalanceTransaction,AuditLog,LeavePolicyVersion,LeaveMonthClose)
     def snapshot():
@@ -38,8 +38,9 @@ def test_actual_sick_delta_same_source_and_zero_side_effects(history_context):
     before=snapshot()
     result=preview_earned_policy_impact(db,**args)
     annual=next(r for r in result.rows if r.code=='A')
-    assert annual.before_earned>annual.after_earned
-    assert abs(annual.earned_delta+Decimal(15)/Decimal(12)/Decimal(28))<Decimal('1e-27')
+    # Mo 4 Dec 2026 22:04 (through Main): a policy that switches sick deduction on changes nothing, because sickness never
+    # reduces the annual accrual any more.
+    assert annual.before_earned==annual.after_earned and annual.earned_delta==0
     assert next(r for r in result.rows if r.code=='W').earned_delta==0
     assert not result.posting_allowed and result.through==date(2026,2,28)
     assert snapshot()==before

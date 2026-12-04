@@ -88,7 +88,9 @@ def test_one_segment_equals_the_whole_month_kernel_and_deductions_follow_their_s
         holiday_days=1, annual_deduct_unpaid=True, annual_deduct_sick=True)
     two = calculate_exact_month_segments(segments=[(15, 14, 1, 0), (21, 17, 1, 0)], days_in_month=31, holiday_days=0,
         weekly_employed=31, weekly_unpaid=2, weekly_sick=0, annual_deduct_unpaid=True, annual_deduct_sick=False)
-    assert two.annual == Fraction(15 * 13 + 21 * 16, 12 * 31)
+    # Mo 4 Dec 2026 22:04 (through Main): unpaid absence does not reduce annual either, so each segment carries its full
+    # employed days (14 and 17), not the days left after the absence.
+    assert two.annual == Fraction(15 * 14 + 21 * 17, 12 * 31)
     for bad in ([(15, 20, 0, 0), (21, 20, 0, 0)], [(22, 5, 0, 0)], [(15, 5, 6, 0)]):
         with pytest.raises(ValueError):
             calculate_exact_month_segments(segments=bad, days_in_month=31, holiday_days=0, weekly_employed=5,

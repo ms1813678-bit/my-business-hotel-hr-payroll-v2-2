@@ -134,7 +134,7 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     if whole_month_rule:
         earned=calculate_exact_month(tier=tiers.tiers[employee_id,month_start],days_in_month=end.day,
             employed_days=len(employed),unpaid_days=counts['U']+extra,sick_days=counts['S'],holiday_days=len(holidays),
-            annual_deduct_unpaid=False,annual_deduct_sick=policy.annual_deduct_sick)
+            annual_deduct_unpaid=False,annual_deduct_sick=False)
     else:
         parts=[]
         for tier,first_day,last_day in segments:
@@ -142,7 +142,7 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
             parts.append((tier,len(days),sum(entries[d]['code']=='U' for d in days)+extra_unpaid(heavy,[d for d in days if entries[d]['code']=='U']),sum(entries[d]['code']=='S' for d in days)))
         earned=calculate_exact_month_segments(segments=parts,days_in_month=end.day,holiday_days=len(holidays),
             weekly_employed=len(employed),weekly_unpaid=counts['U']+extra,weekly_sick=counts['S'],
-            annual_deduct_unpaid=False,annual_deduct_sick=policy.annual_deduct_sick)
+            annual_deduct_unpaid=False,annual_deduct_sick=False)
     kinds={}
     for code,host in CATEGORIES.items():
         matches=db.scalars(select(LeaveType).where(LeaveType.code==host)).all()
