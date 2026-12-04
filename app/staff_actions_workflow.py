@@ -280,6 +280,10 @@ def basic_salary_timeline(db: Session, employee: Employee) -> dict:
     return {"base": str(changes[0].old_value), "steps": [[c.effective_date.isoformat(), str(c.new_value)] for c in changes]}
 
 
+NO_ABSENCE_REFUND_MESSAGE = "The payroll item deducted no absence for this month."
+EXCESS_REFUND_DAYS_MESSAGE = "The days exceed the absence days that payroll deducted for this month."
+
+
 def stored_absence_refund(db: Session, employee_id: int, attendance_month: date, dates) -> tuple[Decimal, Decimal]:
     """Refund of wrongly deducted absence days, by date, returning exactly what that month's payroll deducted.
 
@@ -321,9 +325,9 @@ def stored_absence_refund(db: Session, employee_id: int, attendance_month: date,
     # refusal below is the honest answer instead of refunding a deduction the employee never paid (Main, 4 Dec 2026).
     stored_deduction = deduction_line_amount(item, "absence_deduction")
     if stored_days <= 0 or stored_deduction <= 0:
-        raise ValueError("The payroll item deducted no absence for this month.")
+        raise ValueError(NO_ABSENCE_REFUND_MESSAGE)
     if weighted_days > stored_days:
-        raise ValueError("The days exceed the absence days that payroll deducted for this month.")
+        raise ValueError(EXCESS_REFUND_DAYS_MESSAGE)
     amount = (stored_deduction / stored_days * weighted_days).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return amount, weighted_days
 

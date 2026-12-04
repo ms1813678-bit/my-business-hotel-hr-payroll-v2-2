@@ -5148,6 +5148,13 @@ for _ar, _en, _zh in [
 EN["لا توجد بنود رواتب معتمدة أو مغلقة لهذا الشهر؛ لا تُفترض قيم صفرية للمقارنة."] = "No approved or closed payroll items exist for this month; zero values are not assumed for comparison."
 ZH["لا توجد بنود رواتب معتمدة أو مغلقة لهذا الشهر؛ لا تُفترض قيم صفرية للمقارنة."] = "本月没有已批准或已关闭的工资明细；比较时不假定其数值为零。"
 
+EN["الشهر ده مفيش خصم غياب في مرتبه، فمفيش مبلغ يترجع."] = "This month's payroll took no absence deduction, so there is no amount to refund."
+ZH["الشهر ده مفيش خصم غياب في مرتبه، فمفيش مبلغ يترجع."] = "本月工资没有扣过缺勤，因此没有可退的金额。"
+EN["عدد الأيام أكبر من أيام الغياب المخصومة في مرتب الشهر ده."] = "The number of days is more than the absence days deducted in this month's payroll."
+ZH["عدد الأيام أكبر من أيام الغياب المخصومة في مرتب الشهر ده."] = "天数多于本月工资中扣除的缺勤天数。"
+EN["تعذر تسجيل الاسترداد. تأكد من الموظف والشهر والأيام المحددة والسبب."] = "The refund could not be recorded. Check the employee, the month, the chosen days and the reason."
+ZH["تعذر تسجيل الاسترداد. تأكد من الموظف والشهر والأيام المحددة والسبب."] = "无法登记退款。请核对员工、月份、所选日期和原因。"
+
 EN["يعرض المعتمد فقط"] = "Approved data only"
 ZH["يعرض المعتمد فقط"] = "仅显示已批准数据"
 

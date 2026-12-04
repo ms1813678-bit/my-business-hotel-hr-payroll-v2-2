@@ -2925,6 +2925,19 @@ def staff_actions_page(request: Request, page: int = 1, admin: AdminAccount = De
         )
 
 
+def _attendance_adjustment_error(exc, refund_requested):
+    """Which banner line HR sees. A refund by date has no half days and has its own two causes (Main, 4 Dec 2026)."""
+    from app.staff_actions_workflow import EXCESS_REFUND_DAYS_MESSAGE, NO_ABSENCE_REFUND_MESSAGE
+    if not refund_requested:
+        return "adjust"
+    text = str(exc)
+    if text == NO_ABSENCE_REFUND_MESSAGE:
+        return "refund_no_absence"
+    if text == EXCESS_REFUND_DAYS_MESSAGE:
+        return "refund_exceeds"
+    return "refund"
+
+
 @app.post("/staff-actions/attendance-adjustment", dependencies=[Depends(csrf_protect)])
 def create_attendance_adjustment_route(
     employee_id: int = Form(...),
@@ -2936,6 +2949,7 @@ def create_attendance_adjustment_route(
     reason: str = Form(...),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
+    refund_requested = bool([value for value in (day_date or []) if value])
     try:
         month = date.fromisoformat(attendance_month + "-01") if len(attendance_month) == 7 else date.fromisoformat(attendance_month)
         # Item 3: a refund lists the wrong days themselves, one row per day; the amount is what that
@@ -2949,8 +2963,9 @@ def create_attendance_adjustment_route(
                 db, employee_id=employee_id, attendance_month=month, adjustment=adjustment,
                 days=days, amount=amount, reason=reason, actor=admin.username, day_dates=day_dates or None,
             )
-    except (ValueError, ArithmeticError, SQLAlchemyError):
-        return RedirectResponse("/staff-actions?error=adjust", status_code=303)
+    except (ValueError, ArithmeticError, SQLAlchemyError) as exc:
+        return RedirectResponse(f"/staff-actions?error={_attendance_adjustment_error(exc, refund_requested)}",
+                                status_code=303)
     return RedirectResponse("/staff-actions?adjusted=1", status_code=303)
 
 
