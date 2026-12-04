@@ -60,11 +60,13 @@ def _month_bounds(month: date) -> tuple[datetime, datetime]:
 
 
 def _reviewable_deductions(item: PayrollItem) -> Decimal:
+    """The four lines HR can change, at their effective amount: a cancelled line is not a deduction to review."""
+    from app.payroll_workflow import deduction_line_amount
     return (
-        Decimal(item.absence_deduction)
-        + Decimal(item.lateness_deduction)
-        + Decimal(item.staff_sanction_amount)
-        + Decimal(item.other_deductions)
+        deduction_line_amount(item, "absence_deduction")
+        + deduction_line_amount(item, "lateness_deduction")
+        + deduction_line_amount(item, "staff_sanction_amount")
+        + deduction_line_amount(item, "other_deductions")
     )
 
 

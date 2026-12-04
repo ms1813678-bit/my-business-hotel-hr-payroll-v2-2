@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.localized_names import item_department, item_employee_name
 from app.models import PayrollItem, PayrollRun
+from app.payroll_workflow import deduction_line_amount
 from app.report_builder import _AR_MONTHS, _L, _NumberedCanvas
 
 CREAM = "#FAF8F4"
@@ -59,15 +60,17 @@ EARNING_COLUMNS = (
     ("leave_cash", "بدل رصيد الإجازات", lambda i: i.leave_cash_amount),
     ("allowances", "البدلات", lambda i: _allowances(i)),
 )
+# The amount getters read the effective line (payroll_workflow.deduction_line_amount), so a cancelled line
+# prints and totals at zero here exactly as it does on the payslip and in the net.
 DEDUCTION_COLUMNS = (
-    ("absence", "خصم الغياب", lambda i: i.absence_deduction),
-    ("lateness", "خصم تأخير/انصراف مبكر", lambda i: i.lateness_deduction),
-    ("insurance", "حصة التأمين", lambda i: i.insurance_share),
-    ("taxes", "الضرائب", lambda i: i.taxes),
-    ("advance", "خصم السلف", lambda i: i.advance_deduction),
-    ("sanctions", "خصم الجزاءات", lambda i: i.staff_sanction_amount),
-    ("carried", "مرحّل من الشهر السابق", lambda i: i.carried_in_deduction),
-    ("other_ded", "خصومات أخرى", lambda i: i.other_deductions),
+    ("absence", "خصم الغياب", lambda i: deduction_line_amount(i, "absence_deduction")),
+    ("lateness", "خصم تأخير/انصراف مبكر", lambda i: deduction_line_amount(i, "lateness_deduction")),
+    ("insurance", "حصة التأمين", lambda i: deduction_line_amount(i, "insurance_share")),
+    ("taxes", "الضرائب", lambda i: deduction_line_amount(i, "taxes")),
+    ("advance", "خصم السلف", lambda i: deduction_line_amount(i, "advance_deduction")),
+    ("sanctions", "خصم الجزاءات", lambda i: deduction_line_amount(i, "staff_sanction_amount")),
+    ("carried", "مرحّل من الشهر السابق", lambda i: deduction_line_amount(i, "carried_in_deduction")),
+    ("other_ded", "خصومات أخرى", lambda i: deduction_line_amount(i, "other_deductions")),
 )
 
 

@@ -3170,16 +3170,9 @@ def payroll_run_page(
                 + Decimal(item.staff_reward_amount)
                 + Decimal(item.leave_cash_amount or 0)
             )
-            deductions = (
-                Decimal(item.absence_deduction)
-                + Decimal(item.lateness_deduction)
-                + Decimal(item.insurance_share)
-                + Decimal(item.taxes)
-                + Decimal(item.other_deductions)
-                + Decimal(item.advance_deduction)
-                + Decimal(item.staff_sanction_amount)
-                + Decimal(item.carried_in_deduction or 0)
-            )
+            from app.payroll_workflow import deduction_line_amounts
+            # Cancelled lines read zero here, as they do on the payslip and in the net.
+            deductions = sum(deduction_line_amounts(item).values(), Decimal("0.00"))
             financials[item.id] = {"gross": gross, "deductions": deductions, "allowances": allowance_total(item)}
         payments = db.scalars(
             select(PayrollPayment)

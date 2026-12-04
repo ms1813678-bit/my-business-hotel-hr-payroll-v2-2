@@ -11,6 +11,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.leave_exact_amount import exact_text, ledger_amount
+from app.payroll_workflow import deduction_line_amount
 from app.models import CAIRO_TZ
 from app.xlsx_safety import neutralize_formula_cells
 from app.models import (
@@ -280,16 +281,16 @@ def build_hr_workbook(
                 float(item.occupancy_bonus),
                 float(item.overtime_amount),
                 float(item.other_bonus),
-                float(item.absence_deduction),
-                float(item.lateness_deduction),
-                float(item.insurance_share),
-                float(item.taxes),
-                float(item.other_deductions),
-                float(item.advance_deduction),
+                float(deduction_line_amount(item, "absence_deduction")),
+                float(deduction_line_amount(item, "lateness_deduction")),
+                float(deduction_line_amount(item, "insurance_share")),
+                float(deduction_line_amount(item, "taxes")),
+                float(deduction_line_amount(item, "other_deductions")),
+                float(deduction_line_amount(item, "advance_deduction")),
                 float(item.staff_reward_amount),
-                float(item.staff_sanction_amount),
+                float(deduction_line_amount(item, "staff_sanction_amount")),
                 float(item.leave_cash_amount),
-                float(item.carried_in_deduction),
+                float(deduction_line_amount(item, "carried_in_deduction")),
                 float(item.carried_out_amount),
                 float(item.net_pay),
                 float(payment_sums.get(item.id, 0)),

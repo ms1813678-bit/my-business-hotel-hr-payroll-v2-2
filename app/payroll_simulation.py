@@ -82,6 +82,7 @@ _ITEM_FIELDS = [
     "advance_deduction",
     "carried_in_deduction",
     "carried_out_amount",
+    "deduction_decisions",
     "staff_reward_amount",
     "leave_cash_amount",
     "staff_sanction_amount",

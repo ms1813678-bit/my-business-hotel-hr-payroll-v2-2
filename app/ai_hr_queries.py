@@ -528,6 +528,7 @@ def build_payroll_report(question: str) -> dict[str, Any]:
         if employee_ids:
             query = query.where(PayrollItem.employee_id.in_(employee_ids))
         items = db.scalars(query.order_by(PayrollItem.employee_code_snapshot)).all()
+        from app.payroll_workflow import deduction_line_amounts
         rows = []
         for item in items:
             paid = db.scalar(select(func.coalesce(func.sum(PayrollPayment.amount), 0)).where(
@@ -543,11 +544,7 @@ def build_payroll_report(question: str) -> dict[str, Any]:
                     + item.overtime_amount + item.other_bonus + item.staff_reward_amount
                     + item.leave_cash_amount
                 ),
-                "deductions": str(
-                    item.absence_deduction + item.lateness_deduction + item.insurance_share
-                    + item.taxes + item.other_deductions + item.advance_deduction
-                    + item.staff_sanction_amount + item.carried_in_deduction
-                ),
+                "deductions": str(sum(deduction_line_amounts(item).values(), Decimal("0.00"))),
                 "net_pay": str(item.net_pay), "paid": str(paid or 0),
                 "status": run.status,
             })

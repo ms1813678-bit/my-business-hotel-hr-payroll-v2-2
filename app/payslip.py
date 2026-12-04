@@ -22,6 +22,43 @@ def _zero(value) -> bool:
     return value is None or float(value) == 0.0
 
 
+def deduction_lines(item, L, language: str = "ar") -> list:
+    """The payslip's deduction lines as (label, amount), cancelled lines included at zero and marked.
+
+    A cancelled line stays visible, with its reason in the audit log, so the listed lines always add up to the
+    net: gross minus these amounts is what the employee is paid. Same helper as the engine
+    (payroll_workflow.deduction_line_amounts), so no total can disagree with it.
+    """
+    from app.payroll_workflow import cancelled_deduction_columns, deduction_line_amounts
+    effective = deduction_line_amounts(item)
+    cancelled = cancelled_deduction_columns(item)
+    cancelled_mark = f" ({L('ملغى')})"
+    lines = []
+    if not _zero(item.absence_deduction) or "absence_deduction" in cancelled:
+        day_word = L("يوم")
+        if language == "en" and item.absence_days == 1 and day_word == "days":
+            # English inflects; Arabic and Chinese forms already fit count 1.
+            day_word = "day"
+        mark = cancelled_mark if "absence_deduction" in cancelled else ""
+        lines.append((
+            f"{L('خصم الغياب')} ({_fmt_number(item.absence_days)} {day_word}){mark}",
+            effective["absence_deduction"],
+        ))
+    for label, column in [
+        ("خصم تأخير/انصراف مبكر", "lateness_deduction"),
+        ("حصة التأمين", "insurance_share"),
+        ("الضرائب", "taxes"),
+        ("خصومات أخرى", "other_deductions"),
+        ("خصم السلف", "advance_deduction"),
+        ("خصم الجزاءات", "staff_sanction_amount"),
+        ("مرحّل من الشهر السابق", "carried_in_deduction"),
+    ]:
+        if not _zero(getattr(item, column)) or column in cancelled:
+            mark = cancelled_mark if column in cancelled else ""
+            lines.append((f"{L(label)}{mark}", effective[column]))
+    return lines
+
+
 def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar") -> bytes:
     """Render one employee's payroll item as an A4 portrait payslip.
 
@@ -134,24 +171,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     earn_rows += money_rows(earnings)
     earn_rows.append([Paragraph(cell_(L("إجمالي المستحقات")), cell_style), Paragraph(cell_(_fmt_number(gross)), cell_style)])
 
-    deductions = []
-    if not _zero(item.absence_deduction):
-        day_word = L("يوم")
-        if language == "en" and item.absence_days == 1 and day_word == "days":
-            # English inflects; Arabic and Chinese forms already fit count 1.
-            day_word = "day"
-        deductions.append((f"{L('خصم الغياب')} ({_fmt_number(item.absence_days)} {day_word})", item.absence_deduction))
-    for label, amount in [
-        ("خصم تأخير/انصراف مبكر", item.lateness_deduction),
-        ("حصة التأمين", item.insurance_share),
-        ("الضرائب", item.taxes),
-        ("خصومات أخرى", item.other_deductions),
-        ("خصم السلف", item.advance_deduction),
-        ("خصم الجزاءات", item.staff_sanction_amount),
-        ("مرحّل من الشهر السابق", item.carried_in_deduction),
-    ]:
-        if not _zero(amount):
-            deductions.append((L(label), amount))
+    deductions = deduction_lines(item, L, language)
     total_deductions = sum((Decimal(str(amount)) for _, amount in deductions), Decimal(0))
 
     ded_rows = [[Paragraph(cell_(L("البند")), header_style), Paragraph(cell_(L("المبلغ")), header_style)]]

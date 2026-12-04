@@ -402,13 +402,51 @@ def deduction_decisions(item: PayrollItem) -> dict:
     return saved
 
 
+# Every deduction line a payslip, register, report or total prints, in print order: (line key, item column).
+# One list, so no screen or total can leave out a line the net still counts.
+DEDUCTION_LINE_COLUMNS = (
+    ("absence", "absence_deduction"),
+    ("lateness", "lateness_deduction"),
+    ("insurance", "insurance_share"),
+    ("taxes", "taxes"),
+    ("other", "other_deductions"),
+    ("advance", "advance_deduction"),
+    ("sanction", "staff_sanction_amount"),
+    ("carried", "carried_in_deduction"),
+)
+_KIND_BY_DEDUCTION_COLUMN = {column: kind for kind, column in DEDUCTION_LINES.items()}
+
+
+def cancelled_deduction_columns(item: PayrollItem) -> set:
+    """The item columns whose line HR cancelled."""
+    return {DEDUCTION_LINES[kind] for kind, decision in deduction_decisions(item).items()
+            if decision["status"] == "cancelled"}
+
+
+def deduction_line_amounts(item: PayrollItem) -> dict:
+    """The money each deduction line actually takes out of the pay, keyed by the item column.
+
+    A line HR cancelled reads zero. Its stored amount stays on the item for the record, so a payslip can
+    print the line at zero and still have gross minus the listed lines equal the net.
+    """
+    decisions = deduction_decisions(item)
+    amounts = {}
+    for kind, column in DEDUCTION_LINE_COLUMNS:
+        amount = Decimal(getattr(item, column) or 0)
+        amounts[column] = (Decimal("0.00") if decisions.get(kind, {}).get("status") == "cancelled"
+                           else amount)
+    return amounts
+
+
+def deduction_line_amount(item: PayrollItem, column: str) -> Decimal:
+    """One deduction line's effective amount, by the item column that stores it (see deduction_line_amounts)."""
+    return deduction_line_amounts(item)[column]
+
+
 def cancelled_deduction_total(item: PayrollItem) -> Decimal:
     """Money the cancelled lines remove from the total: their own amount, never a recomputation."""
-    total = Decimal("0.00")
-    for kind, decision in deduction_decisions(item).items():
-        if decision["status"] == "cancelled":
-            total += Decimal(getattr(item, DEDUCTION_LINES[kind]) or 0)
-    return total
+    stored = {column: Decimal(getattr(item, column) or 0) for _, column in DEDUCTION_LINE_COLUMNS}
+    return sum((stored[column] for column in cancelled_deduction_columns(item)), Decimal("0.00"))
 
 
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
@@ -440,17 +478,9 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         + Decimal(item.staff_reward_amount)
         + Decimal(getattr(item, 'leave_cash_amount', 0) or 0)
     )
-    deductions = (
-        Decimal(item.absence_deduction)
-        + Decimal(item.lateness_deduction)
-        + Decimal(item.insurance_share)
-        + Decimal(item.taxes)
-        + Decimal(item.other_deductions)
-        + Decimal(item.advance_deduction)
-        + Decimal(item.staff_sanction_amount)
-        + Decimal(item.carried_in_deduction or 0)
-    )
-    deductions -= cancelled_deduction_total(item)   # a cancelled line keeps its amount and leaves the total
+    # A cancelled line keeps its amount on the item and leaves the total: the same helper every payslip,
+    # register and report total reads, so no summation can disagree with the net.
+    deductions = sum(deduction_line_amounts(item).values(), Decimal("0.00"))
     net = money(gross - deductions)
     if net < 0:
         # Net pay never goes below zero; the excess is carried to the employee's next month as a separate

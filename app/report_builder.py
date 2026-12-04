@@ -387,17 +387,20 @@ def _item_earnings(item: PayrollItem) -> Decimal:
 
 
 def _item_deductions(item: PayrollItem, *, include_advances: bool = True) -> Decimal:
+    """The item's deduction total, cancelled lines at zero: the same helper the payslip and the net use."""
+    from app.payroll_workflow import deduction_line_amounts
+    effective = deduction_line_amounts(item)
     total = (
-        item.absence_deduction
-        + item.lateness_deduction
-        + item.insurance_share
-        + item.taxes
-        + item.other_deductions
-        + item.staff_sanction_amount
-        + item.carried_in_deduction
+        effective["absence_deduction"]
+        + effective["lateness_deduction"]
+        + effective["insurance_share"]
+        + effective["taxes"]
+        + effective["other_deductions"]
+        + effective["staff_sanction_amount"]
+        + effective["carried_in_deduction"]
     )
     if include_advances:
-        total += item.advance_deduction
+        total += effective["advance_deduction"]
     return total
 
 
@@ -665,6 +668,9 @@ def _payroll_breakdown(items: list[PayrollItem]) -> list[tuple[str, Decimal, boo
     for key, label, is_deduction in PAYROLL_BREAKDOWN_DEFS:
         if key == "catalog_allowances":
             value = sum((allowance_total(item) for item in items), Decimal(0))
+        elif is_deduction:
+            from app.payroll_workflow import deduction_line_amount
+            value = sum((deduction_line_amount(item, key) for item in items), Decimal(0))
         else:
             value = _sum_items(items, key)
         rows.append((label, value, is_deduction))
