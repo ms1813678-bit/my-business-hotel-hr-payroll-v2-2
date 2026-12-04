@@ -6,7 +6,9 @@ schedule is the second attendance source. Housekeeping and Reception get one wee
 returned filled; Security is monthly (U5); management has no schedule. The system never creates shifts: it links, verifies and
 reviews. This screen moves the file and shows what came back. It creates no shift, changes no attendance and no money.
 
-Permission: the routes open under require_staff_write, the same dependency the department-file export declares, and the body
+Permission: the routes open under require_system_admin, because Mo's rule (relayed by Main, 4 Dec 2026) keeps the
+department file's export, return and compare with the system administrator alone, and this screen is that export and return
+for the weekly schedule. The body
 applies app.write_guards.hr_write_guard, the same gate /leave/departments applies, so the screen is HR only when it runs. The
 read is gated with the writes because Mo's rule of 3 Dec 2026 22:58:13 is that whoever can open a screen can save on it.
 
@@ -41,7 +43,7 @@ from sqlalchemy.orm import Session
 from app.attendance_reasons import reason_text
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import ROLE_SYSTEM_ADMIN, require_staff_write
+from app.dependencies import ROLE_SYSTEM_ADMIN, require_system_admin
 from app.i18n import translate_text
 from app.models import AdminAccount, Department, ScheduleWeek
 from app.open_month import today_cairo
@@ -340,7 +342,7 @@ def router(templates):
 
     @router.get("/schedules", response_class=HTMLResponse)
     def weeks(request: Request, month: str = "", db: Session = Depends(get_db),
-              admin: AdminAccount = Depends(require_staff_write)):
+              admin: AdminAccount = Depends(require_system_admin)):
         _require_hr(request, db, admin)
         text = _text(_language(request))
         target = _month_start(month)
@@ -360,7 +362,7 @@ def router(templates):
 
     @router.post("/schedules/export", dependencies=[Depends(csrf_protect)])
     async def export(request: Request, db: Session = Depends(get_db),
-                     admin: AdminAccount = Depends(require_staff_write)):
+                     admin: AdminAccount = Depends(require_system_admin)):
         _require_hr(request, db, admin)
         form = await request.form()
         target = _month_start(str(form.get("month", "")))
@@ -387,7 +389,7 @@ def router(templates):
 
     @router.post("/schedules/return", dependencies=[Depends(csrf_protect)])
     async def returned(request: Request, workbook: UploadFile = File(...), db: Session = Depends(get_db),
-                       admin: AdminAccount = Depends(require_staff_write)):
+                       admin: AdminAccount = Depends(require_system_admin)):
         _require_hr(request, db, admin)
         language = _language(request)
         payload = await workbook.read(MAX_RETURN_BYTES + 1)

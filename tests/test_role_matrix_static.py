@@ -89,6 +89,11 @@ def test_assistant_never_reaches_payroll_money_routes():
 ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/settings/backup",
                        "/sync/devices", "/sync/pairing")
 
+# Mo's standing rule (relayed by Main, 4 Dec 2026): finance writes wherever HR writes, EXCEPT the department file's export,
+# return and compare, which stay with the system administrator alone. The three-source review is that compare, and the
+# weekly schedule screens are that export and return, so these two surfaces are the named exception to item 25.
+HR_ONLY_EXCEPTIONS = ("/attendance/threeway-review", "/schedules")
+
 def test_admin_only_surfaces():
     for k, r in _eff(lambda p: p.startswith(ADMIN_ONLY_PREFIXES)).items():
         if k in DEVICE_API:
@@ -105,11 +110,21 @@ def test_finance_writes_wherever_hr_writes():
     telegram credentials, backup passphrase/root and restore stay system-admin only."""
     for k, v in by_key.items():
         m, p = k.split(" ", 1)
-        if p.startswith(ADMIN_ONLY_PREFIXES):
+        if p.startswith(ADMIN_ONLY_PREFIXES) or p.startswith(HR_ONLY_EXCEPTIONS):
             continue
         r = roles_of(v)
         if r and "system_admin" in r:
             assert "finance" in r, k
+
+
+def test_the_department_file_exception_stays_hr_only():
+    """The one exception to finance write parity, asserted rather than assumed: export, return and compare."""
+    seen = 0
+    for k, v in by_key.items():
+        if k.split(" ", 1)[1].startswith(HR_ONLY_EXCEPTIONS):
+            assert roles_of(v) == {"system_admin"}, k
+            seen += 1
+    assert seen >= 6  # three review routes and three schedule routes
 
 
 def test_all_leave_workflow_routes_admin_or_attendance_writers():
