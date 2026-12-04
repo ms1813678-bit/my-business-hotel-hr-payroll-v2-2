@@ -132,7 +132,7 @@ def test_reader_authority_changes_refuse(prior_year, change):
     from app.models import AdminAccount, AdminSession
     db, employee, kinds, identity = recorded(prior_year)
     if change == 'role':
-        db.get(AdminAccount, identity['actor_id']).role = 'finance'; db.flush()
+        db.get(AdminAccount, identity['actor_id']).role = 'assistant_manager'; db.flush()
     elif change == 'epoch':
         identity = {**identity, 'expected_epoch': 'different-restore-epoch'}
     elif change == 'version':

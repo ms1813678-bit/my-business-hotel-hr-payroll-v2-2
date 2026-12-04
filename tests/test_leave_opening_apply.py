@@ -275,7 +275,7 @@ def test_receipt_replay_revalidates_principal_before_returning_receipt(ready, ch
     elif change in ('role', 'must_change_password', 'pending_reset'):
         account = db.get(AdminAccount, auth['actor_id'])
         if change == 'role':
-            account.role = 'finance'
+            account.role = 'assistant_manager'
         elif change == 'must_change_password':
             account.must_change_password = True
         else:

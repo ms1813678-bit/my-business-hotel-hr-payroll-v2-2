@@ -42,9 +42,11 @@ def test_bad_year_or_review_date_refuses(prior_year, field, value):
         review_completed_year_source(db, **{**args, field: value})
 
 
-def test_finance_and_assistant_roles_refuse_completed_source(prior_year):
+# Finance writes leave like HR (Mo's parity rule, 3 Dec 2026 22:58:13), so the role this test refuses is the
+# assistant manager, the only one outside leave_write_guard. tests/test_leave_role_parity.py proves the finance side.
+def test_assistant_role_refuses_completed_source(prior_year):
     db, employee, kinds, args = prior_year
-    for role in ('finance', 'assistant_manager'):
+    for role in ('assistant_manager',):
         db.get(AdminAccount, args['actor_id']).role = role; db.flush()
         with pytest.raises(ValueError):
             review_completed_year_source(db, **args)

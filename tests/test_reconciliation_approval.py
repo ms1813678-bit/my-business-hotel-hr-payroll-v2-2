@@ -66,7 +66,7 @@ def test_exact_approval_replay_no_posting_or_duplicate_baseline(history_context)
     assert json.loads(audit.new_value)['posted'] is False
 
 
-@pytest.mark.parametrize('change',['finance','assistant_manager','disabled','password','pending','version','session','epoch','confirmation','reason','digest','employee','dirty'])
+@pytest.mark.parametrize('change',['assistant_manager','disabled','password','pending','version','session','epoch','confirmation','reason','digest','employee','dirty'])
 def test_approval_current_authority_negative(history_context,change):
     db,ctx,e,selection,receipt,call=fixture(history_context);before=counts(db)
     account=db.get(AdminAccount,call['actor_id'])

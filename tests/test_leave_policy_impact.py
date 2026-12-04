@@ -64,7 +64,7 @@ def test_unknown_target_and_wrong_review_and_wrong_base_refuse(history_context):
     with pytest.raises(ValueError,match='baseline'):preview_earned_policy_impact(db,**{**args,'draft_id':draft.id,'reviewed_sha256':draft.review_sha256})
 
 
-@pytest.mark.parametrize('change',['epoch','session','finance','disabled','otheractor'])
+@pytest.mark.parametrize('change',['epoch','session','assistant_manager','disabled','otheractor'])
 def test_impact_rechecks_authority_no_writes(history_context,change):
     db,e,args=setup_impact(history_context)
     auth={k:args[k] for k in ('actor_id','session_id','session_version','expected_epoch')}
@@ -72,7 +72,7 @@ def test_impact_rechecks_authority_no_writes(history_context,change):
     actor=db.get(AdminAccount,args['actor_id'])
     if change=='epoch':args['expected_epoch']='stale'
     elif change=='session':args['session_version']+=1
-    elif change=='finance':actor.role='finance'
+    elif change=='assistant_manager':actor.role='assistant_manager'
     elif change=='disabled':actor.active=False
     else:
         other=AdminAccount(username='synthetic-impact-other',role='system_admin',active=True,password_hash='synthetic')

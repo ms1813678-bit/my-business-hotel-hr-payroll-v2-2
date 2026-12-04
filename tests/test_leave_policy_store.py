@@ -21,7 +21,7 @@ def test_explicit_policy_version_retry_and_no_ledger(context):
     assert db.scalar(select(func.count()).select_from(LeavePolicyVersion))==2
     assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action=='leave_policy_version_saved'))==2
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==before
-    account.role='finance';db.flush()
+    account.role='assistant_manager';db.flush()
     with pytest.raises(ValueError):
         persist_policy_version(db,policy=OWNER_DEFAULT_POLICY,reason='Synthetic refusal',**auth)
 

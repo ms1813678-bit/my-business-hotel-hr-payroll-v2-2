@@ -42,7 +42,7 @@ def test_current_source_and_authority_fail_closed(history_context,change):
     elif change=='source_changed':args['employee_selections'][e.id]['selection_ids']=('f'*64,)
     elif change=='wrongmonth':args['employee_selections'][e.id]['month_start']=date(2026,3,1)
     elif change=='override':args['employee_selections'][e.id]['actor_id']=args['actor_id']
-    elif change=='role':history_context[1].role='finance'
+    elif change=='role':history_context[1].role='assistant_manager'
     elif change=='epoch':args['expected_epoch']='stale'
     elif change=='session':args['session_id']='nonexistent'
     db.flush();before=counts(db)

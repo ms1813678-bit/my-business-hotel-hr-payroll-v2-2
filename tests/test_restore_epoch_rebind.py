@@ -171,7 +171,7 @@ def test_authority_and_same_epoch_and_second_successor_refuse(world):
         apply_opening_rebind(db, old_selection_id=old.id, new_selection_id=new.id, reviewed_rebind_sha256=r['rebind_sha256'],
             reason='x', human_confirmed=True, **{**auth2, 'expected_epoch': 'older'})
     actor = db.get(__import__('app.models', fromlist=['AdminAccount']).AdminAccount, auth2['actor_id'])
-    actor.role = 'finance'; db.flush()
+    actor.role = 'assistant_manager'; db.flush()
     with pytest.raises(ValueError):
         apply_opening_rebind(db, old_selection_id=old.id, new_selection_id=new.id, reviewed_rebind_sha256=r['rebind_sha256'],
             reason='x', human_confirmed=True, **auth2)

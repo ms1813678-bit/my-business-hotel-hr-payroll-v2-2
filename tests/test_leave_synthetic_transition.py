@@ -126,7 +126,7 @@ def test_gates_freshness_and_authority(history_context,monkeypatch,change):
     elif change=='epoch':call['expected_epoch']='stale'
     elif change=='role':
         from app.models import AdminAccount
-        db.get(AdminAccount,args['actor_id']).role='finance';db.flush()
+        db.get(AdminAccount,args['actor_id']).role='assistant_manager';db.flush()
     with pytest.raises(ValueError):apply_synthetic_transition(db,**call)
     assert counts(db)==before
 

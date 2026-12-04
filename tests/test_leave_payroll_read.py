@@ -59,7 +59,7 @@ def test_invalid_or_unresolved_month_refuses(history_context,change):
     elif change=='unknown':
         row=db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id==e.id));row.code=None;db.flush()
     elif change=='staleepoch':call['expected_epoch']='stale'
-    elif change=='role':db.get(AdminAccount,call['actor_id']).role='finance';db.flush()
+    elif change=='role':db.get(AdminAccount,call['actor_id']).role='assistant_manager';db.flush()
     before=counts(db)
     with pytest.raises(ValueError):get_month_summary(db,**call)
     assert counts(db)==before

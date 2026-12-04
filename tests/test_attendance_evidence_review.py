@@ -69,7 +69,7 @@ def test_freshness_and_request_refusals(review_context,change):
     elif change=='ordinal':args['out_ordinal']=1
     elif change=='epoch':args['expected_epoch']='stale'
     elif change=='session':args['session_version']+=1
-    elif change=='role':actor.role='finance'
+    elif change=='role':actor.role='assistant_manager'
     elif change=='config':pattern.name='Changed config'
     elif change=='raw':source.fingerprint_bytes+=b'\n'
     elif change=='identity':db.get(Employee,args['employee_id']).full_name='Changed identity'

@@ -43,7 +43,7 @@ def test_draft_tamper_role_epoch_session_refuse(context):
     draft.reason='Synthetic';db.flush()
     for altered in ({'expected_epoch':'stale'},{'session_version':auth['session_version']+1}):
         with pytest.raises(ValueError):read_policy_edit(db,draft_id=draft.id,**{**auth,**altered})
-    actor.role='finance';db.flush()
+    actor.role='assistant_manager';db.flush()
     with pytest.raises(ValueError):confirm_policy_edit(db,draft_id=draft.id,reviewed_sha256=draft.review_sha256,human_confirmed=True,**auth)
 
 

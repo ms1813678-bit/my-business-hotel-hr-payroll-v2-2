@@ -18,12 +18,10 @@ from app.department_manifest import decode_manifest, encode_manifest
 from app.department_workbook import inspect_department_return
 from app.department_workbook_guard import bounded_workbook_operation
 from app.models import (
-    AdminAccount,
-    AdminSession,
     DepartmentWorkbookExport,
     DepartmentWorkbookPreparation,
 )
-from app.restore_lock import acquire_credential_write_lock, read_restore_epoch
+from app.restore_lock import read_restore_epoch
 
 
 

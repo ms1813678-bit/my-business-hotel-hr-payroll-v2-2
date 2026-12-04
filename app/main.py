@@ -29,7 +29,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from app.print_layout import print_logo_url
-from sqlalchemy import case, delete, func, or_, select, text, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -42,7 +42,7 @@ from app.bilingual_reports import PREVIEW as BILINGUAL_PREVIEW, build_bilingual,
 from app.digits import western_digits
 from app.name_rules import arabic_name_ok, english_text_ok, latin_name_ok
 from app.translate_suggest import fill_latin
-from app.db import SessionLocal, engine, get_db
+from app.db import SessionLocal, get_db
 from app.dependencies import (
     ROLE_ASSISTANT,
     ROLE_FINANCE,
