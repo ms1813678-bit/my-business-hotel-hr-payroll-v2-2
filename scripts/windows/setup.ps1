@@ -1,4 +1,4 @@
-﻿param([switch]$Silent)
+﻿param([switch]$Silent, [string]$AnswersFile)
 $ErrorActionPreference = "Stop"
 # The failure sentences below are Arabic. Windows PowerShell 5.1 reads a script with no
 # byte-order mark as ANSI, so this file is saved as UTF-8 with a BOM, and the console is
@@ -8,6 +8,25 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 # the environment. An interactive install - what Mo runs on the hotel device - prompts
 # exactly as before.
 $Silent = $Silent -or ($env:MYHOTEL_SILENT_SETUP -eq "1")
+
+# Test-only answers source: when -AnswersFile points at a JSON file of the prompt answers,
+# the prompts read from it instead of the keyboard, so the installer's interactive branch can
+# be run end to end without a person. Nothing reads a file unless the parameter is passed, and
+# the installer ships no answers file, so an ordinary hotel install cannot be driven from one.
+$Answers = $null
+if ($AnswersFile) {
+    if (-not (Test-Path -LiteralPath $AnswersFile -PathType Leaf)) {
+        throw "Answers file not found. It is a test-only input; leave the parameter out for an interactive install."
+    }
+    $Answers = Get-Content -LiteralPath $AnswersFile -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+function Read-Answer($Key, $Prompt) {
+    if ($null -ne $Answers) {
+        $Value = $Answers.$Key
+        if ($null -ne $Value) { return [string]$Value }
+    }
+    return (Read-Host $Prompt)
+}
 # Mo's laptop already has an old PostgreSQL, so the port he types may hold nothing at all
 # (a new server installed but not started) or a different server. Ask the port before
 # writing .env: "nothing is listening on 5433" is a different sentence from "wrong password".
@@ -100,14 +119,14 @@ if (-not (Test-Path ".env") -and $Silent) {
 }
 elseif (-not (Test-Path ".env")) {
     Write-Host "Enter PostgreSQL connection details." -ForegroundColor Yellow
-    $DbHost = Read-Host "Database host (default 127.0.0.1)"
+    $DbHost = Read-Answer "host" "Database host (default 127.0.0.1)"
     if ([string]::IsNullOrWhiteSpace($DbHost)) { $DbHost = "127.0.0.1" }
     $DbHost = $DbHost.Trim().Trim('[', ']').ToLowerInvariant()
     if ($DbHost -notin @("127.0.0.1", "localhost", "::1")) {
         throw "PostgreSQL must run on this computer. Use localhost, 127.0.0.1, or ::1."
     }
     if ($DbHost -eq "::1") { $DbHost = "[::1]" }
-    $DbPortInput = Read-Host "Database port (default 5432)"
+    $DbPortInput = Read-Answer "port" "Database port (default 5432)"
     if ([string]::IsNullOrWhiteSpace($DbPortInput)) { $DbPortInput = "5432" }
     $ParsedPort = 0
     if (-not [int]::TryParse($DbPortInput, [ref]$ParsedPort) -or $ParsedPort -lt 1 -or $ParsedPort -gt 65535) {
@@ -120,15 +139,20 @@ elseif (-not (Test-Path ".env")) {
         if (Test-PortListening -TargetHost $ProbeHost -PortNumber $ParsedPort) { $PortListening = $true; break }
     }
     if (-not $PortListening) { Write-SetupFailure "port" $ParsedPort }
-    $DbName = Read-Host "Database name"
-    $DbUser = Read-Host "Database username"
-    $SecurePassword = Read-Host "Database password" -AsSecureString
-    $Pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecurePassword)
-    try {
-        $DbPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($Pointer)
+    $DbName = Read-Answer "name" "Database name"
+    $DbUser = Read-Answer "user" "Database username"
+    if ($null -ne $Answers) {
+        $DbPassword = [string]$Answers.password
     }
-    finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Pointer)
+    else {
+        $SecurePassword = Read-Host "Database password" -AsSecureString
+        $Pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecurePassword)
+        try {
+            $DbPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($Pointer)
+        }
+        finally {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Pointer)
+        }
     }
 
     if ([string]::IsNullOrWhiteSpace($DbName) -or [string]::IsNullOrWhiteSpace($DbUser) -or [string]::IsNullOrEmpty($DbPassword)) {

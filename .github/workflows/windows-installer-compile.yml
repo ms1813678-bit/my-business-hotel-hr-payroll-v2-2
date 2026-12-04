@@ -237,6 +237,91 @@ jobs:
           if ($captured.Contains($mojibake)) { throw "The captured output holds the ANSI misreading of the Arabic sentence." }
           if ($captured.Contains([char]0xFFFD)) { throw "The captured output holds replacement characters instead of Arabic." }
           Write-Host "The Arabic failure sentence is readable in the console output."
+      # The interactive branch is the only one a person ever runs: Mo types five answers at
+      # his own laptop, and nothing executed that path before - it was proven by reading. This
+      # drives it end to end in a scratch copy through the test-only answers file, with the
+      # real PostgreSQL listening: a dead port, a wrong password, then the right answers.
+      - name: Prove the interactive branch end to end (answers file)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = $env:HONY_INSTALL_DIR
+          $scratch = Join-Path $env:RUNNER_TEMP "hony-interactive-proof"
+          if (Test-Path $scratch) { Remove-Item -Recurse -Force $scratch }
+          Copy-Item -Recurse -Force $app $scratch
+          $setup = Join-Path $scratch "scripts\windows\setup.ps1"
+          $empty = Join-Path $env:RUNNER_TEMP "hony-interactive-empty-stdin.txt"
+          [IO.File]::WriteAllText($empty, "", [Text.UTF8Encoding]::new($false))
+          # The workflow sets the silent switch for every step; this proof needs it off.
+          Remove-Item Env:MYHOTEL_SILENT_SETUP -ErrorAction SilentlyContinue
+          Remove-Item Env:MYHOTEL_SETUP_DATABASE_URL -ErrorAction SilentlyContinue
+          Remove-Item Env:MYHOTEL_SETUP_SESSION_SECRET -ErrorAction SilentlyContinue
+          $scriptText = Get-Content $setup -Encoding utf8 -Raw
+          # The port sentences are the ones that carry {0} and nothing else: the DATABASE_URL
+          # format string also starts at {0}, so leave anything with {1} out.
+          $portPair = @([regex]::Matches($scriptText, '"([^"]*\{0\}[^"]*)"') | Where-Object { $_.Groups[1].Value -notmatch '\{1\}' })
+          if ($portPair.Count -ne 2) { throw "Expected exactly two sentences carrying {0} in setup.ps1, found $($portPair.Count)." }
+          $arPort = $portPair[0].Groups[1].Value.Replace('{0}', '55999')
+          $enPort = $portPair[1].Groups[1].Value.Replace('{0}', '55999')
+          $arCredentials = [regex]::Match($scriptText, '"([^"]*\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645[^"]*)"').Groups[1].Value
+          if (-not $arCredentials) { throw "The credentials sentence was not found in setup.ps1." }
+          $pgPort = $env:MYHOTEL_CI_PG_PORT
+          function Write-Answers([string]$path, [string]$port, [string]$password) {
+            $json = '{"host":"127.0.0.1","port":"' + $port + '","name":"hotel_test","user":"hotel_test","password":"' + $password + '"}'
+            [IO.File]::WriteAllText($path, $json, [Text.UTF8Encoding]::new($false))
+          }
+          function Invoke-Interactive([string]$label, [string]$answersPath) {
+            $envFile = Join-Path $scratch ".env"
+            if (Test-Path $envFile) { Remove-Item -Force $envFile }
+            $out = Join-Path $env:RUNNER_TEMP ("hony-interactive-" + $label + ".log")
+            $err = Join-Path $env:RUNNER_TEMP ("hony-interactive-" + $label + ".err")
+            $proc = Start-Process -FilePath "powershell.exe" -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$setup`"",'-AnswersFile',"`"$answersPath`"" -WorkingDirectory $scratch -RedirectStandardInput $empty -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+            if (-not $proc.WaitForExit(600000)) {
+              Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+              throw "setup.ps1 ($label) did not finish within 600 s: a prompt is waiting for a person."
+            }
+            Write-Host ("---- interactive setup, " + $label + ", exit " + $proc.ExitCode + " ----")
+            Get-Content $out -Encoding utf8 -ErrorAction SilentlyContinue | Write-Host
+            Get-Content $err -Encoding utf8 -ErrorAction SilentlyContinue | Write-Host
+            return [pscustomobject]@{ Code = $proc.ExitCode; Output = [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8) }
+          }
+          $answersPort = Join-Path $env:RUNNER_TEMP "hony-answers-port.json"
+          Write-Answers $answersPort "55999" "test-only-password"
+          $dead = Invoke-Interactive "dead-port" $answersPort
+          if ($dead.Code -ne 1) { throw "A port with nothing listening exited $($dead.Code); it must stop with exit 1." }
+          if (-not $dead.Output.Contains($arPort)) { throw "The Arabic port sentence with the port typed is not in the output." }
+          if (-not $dead.Output.Contains($enPort)) { throw "The English port sentence with the port typed is not in the output." }
+          if ($dead.Output.Contains($arCredentials)) { throw "A dead port was reported as a credentials failure." }
+          if (Test-Path (Join-Path $scratch ".env")) { throw "A dead port still wrote .env." }
+          $answersWrong = Join-Path $env:RUNNER_TEMP "hony-answers-wrong-password.json"
+          Write-Answers $answersWrong $pgPort "wrong-password-for-the-proof"
+          $wrong = Invoke-Interactive "wrong-password" $answersWrong
+          if ($wrong.Code -ne 1) { throw "A wrong password exited $($wrong.Code); it must stop with exit 1." }
+          if (-not $wrong.Output.Contains($arCredentials)) { throw "The Arabic credentials sentence is not in the output for a wrong password." }
+          if (-not (Test-Path (Join-Path $scratch ".env"))) { throw "The probe passed but .env was not written before the database call." }
+          $answersGood = Join-Path $env:RUNNER_TEMP "hony-answers-good.json"
+          Write-Answers $answersGood $pgPort "test-only-password"
+          $good = Invoke-Interactive "correct-answers" $answersGood
+          if ($good.Code -ne 0) { throw "The interactive install with the right answers exited $($good.Code)." }
+          $envText = [IO.File]::ReadAllText((Join-Path $scratch ".env"), [Text.Encoding]::UTF8)
+          if (-not $envText.Contains("hotel_test:test-only-password@127.0.0.1:" + $pgPort + "/hotel_test")) { throw "The interactive install did not write the typed connection into .env." }
+          # Nothing of this step survives it. The real installed tree is untouched: its .env still
+          # carries the CI connection, and the scratch folder - including the .env the wrong-password
+          # run left behind - is deleted, so no later proof can read it.
+          $realEnv = [IO.File]::ReadAllText((Join-Path $app ".env"), [Text.Encoding]::UTF8)
+          if (-not $realEnv.Contains("hotel_test:test-only-password@127.0.0.1:" + $pgPort + "/hotel_test")) { throw "The proof changed the real install's .env." }
+          Remove-Item -Recurse -Force $scratch
+          if (Test-Path $scratch) { throw "The scratch copy of the install survived the proof." }
+          # This step starts no server and creates no database: the correct-answers run connects to the
+          # database the install job already made. Nothing may be left listening on the dead port, and
+          # the CI cluster must still be the one listener on the live port.
+          if (Get-NetTCPConnection -LocalPort 55999 -State Listen -ErrorAction SilentlyContinue) { throw "Something is listening on 55999 after the proof." }
+          $live = @(Get-NetTCPConnection -LocalPort ([int]$pgPort) -State Listen -ErrorAction SilentlyContinue)
+          if ($live.Count -ne 1) { throw "Expected the CI PostgreSQL to be the only listener on port $pgPort, found $($live.Count)." }
+          $pgProcess = Get-Process -Id $live[0].OwningProcess -ErrorAction Stop
+          if ($pgProcess.ProcessName -notmatch '^postgres') { throw "The listener on port $pgPort is $($pgProcess.ProcessName), not the CI PostgreSQL." }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP "hony-install-postgres-owner.txt"))) { throw "The CI cluster ownership marker is gone." }
+          Write-Host "The interactive branch runs end to end: dead port, wrong password, and a clean install."
       - name: Prove a fresh install is empty
         shell: pwsh
         run: |
