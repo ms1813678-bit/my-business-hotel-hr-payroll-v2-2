@@ -2,6 +2,7 @@
 {% set active_nav = "reports" %}
 {% block title %}التقارير | M.Y. Business Hotel{% endblock %}
 {% block content %}
+{% if full_year_warning %}<section class="notice"><p>الفترة المختارة تغطي سنة كاملة تقريبًا، والتصدير يستغرق وقتًا أطول بكثير. صدّر سنة كاملة فقط إذا كنت تحتاجها فعلًا.</p></section>{% endif %}
 <div class="page-header">
   <div>
     <p class="eyebrow">التقارير</p>

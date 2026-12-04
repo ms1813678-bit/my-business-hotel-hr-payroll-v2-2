@@ -3910,6 +3910,7 @@ def reports_page(
             "selection": selection,
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
+            "full_year_warning": (end - start).days >= 300,
             "employees": employees,
             "departments": departments,
             "presets": presets,

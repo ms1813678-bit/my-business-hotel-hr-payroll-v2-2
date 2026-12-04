@@ -6899,3 +6899,7 @@ ZH.update({
 })
 EN.update({"قسيمة الراتب | M.Y. Business Hotel": "Payslip | M.Y. Business Hotel"})
 ZH.update({"قسيمة الراتب | M.Y. Business Hotel": "工资条 | M.Y. Business Hotel"})
+
+# The export page warns before a full-year workbook.
+EN.update({"الفترة المختارة تغطي سنة كاملة تقريبًا، والتصدير يستغرق وقتًا أطول بكثير. صدّر سنة كاملة فقط إذا كنت تحتاجها فعلًا.": "The selected range covers almost a full year, and the export takes much longer. Export a full year only if you really need it."})
+ZH.update({"الفترة المختارة تغطي سنة كاملة تقريبًا، والتصدير يستغرق وقتًا أطول بكثير. صدّر سنة كاملة فقط إذا كنت تحتاجها فعلًا.": "所选范围接近整年，导出会慢得多。请仅在确实需要时导出整年。"})
