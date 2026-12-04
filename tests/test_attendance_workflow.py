@@ -1285,8 +1285,9 @@ def test_security_roster_uses_department_history_before_the_first_change(db_sess
         SecurityShiftAssignment(employee_id=guards[1].id, work_date=day, shift_pattern_id=p2.id),
     ])
     db_session.flush()
-    with pytest.raises(ValueError, match="security_roster_requires_at_least_two_guards:2026-11-03"):
-        validate_security_roster(db_session, period_start=day, period_end=day)
+    # Mo, 5 Dec 2026 (through Main, item B): a day with one guard on the books no longer refuses the month; it stays a
+    # coverage gap for HR and nothing is approved as covered. Old pin: security_roster_requires_at_least_two_guards:2026-11-03.
+    validate_security_roster(db_session, period_start=day, period_end=day)
     # After the move date the same roster is valid.
     later = date(2026, 11, 12)
     db_session.add_all([
@@ -1479,3 +1480,59 @@ def test_item2_last_day_night_shift_runs_through_reconcile_with_the_out_punch_on
     night_record = db_session.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.employee_id == guards[0].id))
     assert night_record.work_date == d and night_record.last_clock_out == datetime(2026, 12, 1, 8, 0)
     assert night_record.status == "ready_for_review"
+
+
+def _security_department_with_guards(db_session, count):
+    security = Department(name="Security", active=True)
+    db_session.add(security)
+    db_session.flush()
+    guards = []
+    for index in range(count):
+        guard = Employee(
+            code=f"SECG-{index+1}", full_name=f"Guard {index+1}", department_id=security.id, position="Guard",
+            hire_date=date(2026, 1, 1), status="active", basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
+        guards.append(guard)
+    db_session.add_all(guards)
+    db_session.flush()
+    for guard in guards:
+        db_session.add(EmployeeServicePeriod(employee_id=guard.id, start_date=date(2026, 1, 1)))
+    day_pattern = ShiftPattern(department_id=security.id, code="SEC12D", name="12h day",
+                               start_time=time(8, 0), end_time=time(20, 0),
+                               match_before_minutes=0, match_after_minutes=0, active=True)
+    night_pattern = ShiftPattern(department_id=security.id, code="SEC12N", name="12h night",
+                                 start_time=time(20, 0), end_time=time(8, 0),
+                                 match_before_minutes=0, match_after_minutes=0, active=True)
+    db_session.add_all([day_pattern, night_pattern])
+    db_session.flush()
+    return security, guards, day_pattern, night_pattern
+
+
+def test_three_active_guards_with_one_off_cover_the_day_on_two_12_hour_shifts(db_session):
+    """Mo, 4 Dec 17:55 and 5 Dec 2026 (through Main, item A): the shift model follows the guards working that day, so
+    three active guards with one OFF cover 24 hours on two 12-hour shifts and the day is approvable."""
+    from app.attendance_workflow import validate_security_roster
+
+    security, guards, day_pattern, night_pattern = _security_department_with_guards(db_session, 3)
+    day = date(2026, 11, 2)
+    db_session.add_all([
+        SecurityShiftAssignment(employee_id=guards[0].id, work_date=day, shift_pattern_id=day_pattern.id),
+        SecurityShiftAssignment(employee_id=guards[1].id, work_date=day, shift_pattern_id=night_pattern.id),
+    ])
+    db_session.flush()
+    validate_security_roster(db_session, period_start=day, period_end=day)   # the third guard is OFF: still approvable
+
+
+def test_no_security_department_does_not_block_reconciliation(db_session):
+    """Mo, 5 Dec 2026 (through Main, item B): the guard precondition applies only when a security department exists with
+    registered employees, so a fresh install with no guards is not blocked."""
+    from app.attendance_workflow import validate_security_roster
+
+    validate_security_roster(db_session, period_start=date(2026, 11, 2), period_end=date(2026, 11, 2))
+
+
+def test_one_guard_left_in_the_department_does_not_block_reconciliation(db_session):
+    """Same decision: a month where one guard left stays a coverage gap for HR, not a refusal of the whole month."""
+    from app.attendance_workflow import validate_security_roster
+
+    _security_department_with_guards(db_session, 1)
+    validate_security_roster(db_session, period_start=date(2026, 11, 2), period_end=date(2026, 11, 3))

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.csrf import get_csrf_token
 from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_staff_write
+from app.sync_repair import repair_required
 from app.models import AdminAccount, SyncDeviceState, SyncRefusedPush
 from app.sync_auto import CAIRO
 
@@ -33,6 +34,7 @@ def sync_status_router(templates, *, role: str):
         response = templates.TemplateResponse(request=request, name="sync_status.html", context=dict(
             admin=admin.username, csrf_token=get_csrf_token(request), device_role=role,
             devices=_devices(db) if role == "main" else [],
+            repair_required=repair_required(db),
             restore_epoch=getattr(request.state, "restore_epoch", None)))
         response.headers["Cache-Control"] = "no-store"
         return response

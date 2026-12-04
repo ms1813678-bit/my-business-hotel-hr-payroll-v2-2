@@ -4,6 +4,7 @@
 <section class="notice"><p>مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.</p>
 <p><span>دور هذا الجهاز</span>: <strong>{% if device_role == 'main' %}<span>الجهاز الرئيسي</span>{% else %}<span>جهاز ثانوي</span>{% endif %}</strong></p>
 <p><span>رقم عصر الاستعادة</span>: <span dir="ltr">{{ restore_epoch or '—' }}</span></p></section>
+{% if repair_required %}<section class="notice error"><p>هذا الجهاز يحتاج إلى إعادة ربط بالجهاز الرئيسي قبل أن تعمل المزامنة مرة أخرى.</p></section>{% endif %}
 {% if device_role == 'main' %}
 <h2>أجهزة المزامنة</h2>
 <section class="notice">

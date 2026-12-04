@@ -271,8 +271,10 @@ def validate_security_roster(db, *, period_start: date, period_end: date) -> Non
             Department.active.is_(True),
         )
     )
+    # Mo, 5 Dec 2026 (through Main, item B): these preconditions apply only when a security department exists with
+    # registered employees. A fresh install with no guards has nothing to validate and is not blocked.
     if security_department is None:
-        raise ValueError("security_department_not_configured")
+        return
 
     employees = db.scalars(select(Employee).order_by(Employee.id)).all()
     service_rows = db.scalars(
@@ -335,8 +337,16 @@ def validate_security_roster(db, *, period_start: date, period_end: date) -> Non
                 for period in service_by_employee.get(employee.id, [])
             )
         ]
+        if not active_guards:
+            # Same decision: no guard on the books that day means no roster to validate. The day stays a coverage gap
+            # for HR in the review; it is never approved as covered.
+            current += timedelta(days=1)
+            continue
         if len(active_guards) < 2:
-            raise ValueError(f"security_roster_requires_at_least_two_guards:{current.isoformat()}")
+            # A month where one guard left must not block reconciliation on that ground alone: the day cannot be
+            # covered by the approved model, so it stays a coverage gap for HR instead of refusing the whole month.
+            current += timedelta(days=1)
+            continue
 
         rows = by_day.get(current, [])
         active_ids = {employee.id for employee in active_guards}

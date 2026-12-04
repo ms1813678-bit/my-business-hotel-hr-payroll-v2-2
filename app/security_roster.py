@@ -1,12 +1,13 @@
-"""Build full-day security shift proposals using the active guard headcount.
+"""Build full-day security shift proposals from the guards working each day.
 
 The Excel roster must contain every active security employee. Each employee is
-assigned a shift START time or OFF. Exactly two active guards use the approved
-12-hour windows (08:00–20:00 and 20:00–08:00). Three or more active guards use
-the three approved 8-hour windows (08:00–16:00, 16:00–00:00, 00:00–08:00).
-An OFF entry never changes the shift model. Every required window must remain
-covered before the day can be sent for administrator review. Several guards may
-share a window. Nothing is persisted here.
+assigned a shift START time or OFF. The shift model follows the guards working
+that day, not the department headcount: two working guards use the approved
+12-hour windows (08:00–20:00 and 20:00–08:00), so three active guards with one
+OFF still cover the day on 12-hour shifts. Three or more working guards use the
+three approved 8-hour windows (08:00–16:00, 16:00–00:00, 00:00–08:00). Every
+required window must remain covered before the day can be sent for administrator
+review. Several guards may share a window. Nothing is persisted here.
 """
 from datetime import time
 

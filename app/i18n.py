@@ -6115,6 +6115,7 @@ _RESTORE_PREVIEW_EN = {
     'استرجاع على جهاز فرعي': 'Restore on a secondary device',
     'بعد الاسترجاع سيتوقف هذا الجهاز عن المزامنة حتى يُربط من جديد بالجهاز الرئيسي. المزامنة عليه لن تعمل قبل ذلك.': 'After the restore this device stops syncing until it is paired with the main device again. Sync will not work on it before that.',
     'أفهم، أكمل الاسترجاع': 'I understand, continue the restore',
+    'هذا الجهاز يحتاج إلى إعادة ربط بالجهاز الرئيسي قبل أن تعمل المزامنة مرة أخرى.': 'This device needs to be paired with the main device again before sync works.',
     'للاستعادة أكّد أنك فهمت ما سيضيع، واكتب سبب الاستعادة.': 'To restore, confirm that you understand what will be lost, and write the reason for the restore.',
 }
 _RESTORE_PREVIEW_ZH = {
@@ -6133,6 +6134,7 @@ _RESTORE_PREVIEW_ZH = {
     'استرجاع على جهاز فرعي': '在副设备上恢复',
     'بعد الاسترجاع سيتوقف هذا الجهاز عن المزامنة حتى يُربط من جديد بالجهاز الرئيسي. المزامنة عليه لن تعمل قبل ذلك.': '恢复后本设备将停止同步，直到重新与主设备配对。在此之前同步不会工作。',
     'أفهم، أكمل الاسترجاع': '我明白，继续恢复',
+    'هذا الجهاز يحتاج إلى إعادة ربط بالجهاز الرئيسي قبل أن تعمل المزامنة مرة أخرى.': '本设备需要重新与主设备配对后，同步才会恢复工作。',
     'للاستعادة أكّد أنك فهمت ما سيضيع، واكتب سبب الاستعادة.': '恢复时请确认你已了解将丢失的内容，并填写恢复原因。',
 }
 EN.update({k: v for k, v in _RESTORE_PREVIEW_EN.items() if k not in EN})

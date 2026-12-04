@@ -191,3 +191,23 @@ def test_next_day_shift_punch_is_not_an_off_day_punch():
         fingerprint_punches=punches,
         assigned_employee_ids={1, 2},
     )
+
+
+def test_punches_with_seconds_are_compared_at_minute_precision():
+    """Mo, 5 Dec 2026 (through Main, item D): a device export with HH:MM:SS and a program export with HH:MM describe the
+    same clock-in, so seconds never send a matched day to manual review."""
+    result = compare_one_assignment(
+        employee_id=1,
+        employee_code="MY-0001",
+        employee_name="حارس 1",
+        work_date=date(2026, 11, 2),
+        shift_start=time(8, 0),
+        shift_end=time(20, 0),
+        shift_pattern_id=1,
+        fingerprint_punches=[
+            datetime(2026, 11, 2, 8, 0, 37),
+            datetime(2026, 11, 2, 20, 0, 12),
+        ],
+    )
+    assert result["status"] == "matched"
+    assert result["mismatches"] == []
