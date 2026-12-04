@@ -59,3 +59,39 @@ def test_bad_range_and_unbound_seams():
         mv.month_days(date(2026, 12, 2), date(2026, 12, 1))
     with pytest.raises(NotImplementedError):
         mv.missing_schedule_days(None, 1, date(2026, 12, 1), date(2026, 12, 31))
+
+
+def test_default_loaders_are_the_u1_bindings():
+    assert mv.CELL_LOADER is mv.db_cell_loader and mv.EMPLOYEE_LOADER is mv.db_employee_loader
+
+
+def test_db_loaders_read_u1_tables_and_ignore_drafts():
+    from datetime import time
+
+    from app.db import SessionLocal
+    from app.models import Department, Employee, ScheduleCell, ScheduleWeek
+
+    with SessionLocal() as db:
+        dept = Department(name="قسم اختبار الشهر", name_en="MonthViewTest")
+        db.add(dept)
+        db.flush()
+        emp = Employee(code="MV14", full_name="Month View", department_id=dept.id, position="x", hire_date=date(2020, 1, 1))
+        db.add(emp)
+        db.flush()
+        try:
+            returned = ScheduleWeek(department_id=dept.id, week_start=date(2026, 11, 28), status="returned")
+            draft = ScheduleWeek(department_id=dept.id, week_start=date(2026, 12, 5), status="draft")
+            db.add_all([returned, draft])
+            db.flush()
+            for week, start in ((returned, date(2026, 11, 28)), (draft, date(2026, 12, 5))):
+                for n in range(7):
+                    db.add(ScheduleCell(week_id=week.id, employee_id=emp.id, work_date=start + timedelta(days=n), kind="shift",
+                                        shift_start=time(8, 0)))
+            db.flush()
+            got = mv.db_cell_loader(db, dept.id, date(2026, 12, 1), date(2026, 12, 31))
+            assert got[emp.id] == {date(2026, 12, d) for d in range(1, 5)}   # the draft week adds nothing
+            assert mv.db_employee_loader(db, dept.id, date(2026, 12, 1), date(2026, 12, 31)) == [emp.id]
+            miss = mv.missing_schedule_days(db, dept.id, date(2026, 12, 1), date(2026, 12, 31), kind_resolver=lambda *_: mv.WEEKLY)
+            assert miss[emp.id][0] == date(2026, 12, 5) and len(miss[emp.id]) == 27
+        finally:
+            db.rollback()
