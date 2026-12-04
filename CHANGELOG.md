@@ -1,3 +1,8 @@
+## Proven tree and documentation above it
+
+- The proven tree is ebed88a: the Python suite (Linux job re-run after a session timeout, Windows job), PostgreSQL acceptance, Extra groups and the Windows installer proof all concluded success on it. Every commit above ebed88a changes documentation only (docs/, USER_GUIDE.md, CHANGELOG.md), so the tip sha and the proven sha differ on purpose.
+- ebed88a: the clearance salary line carries the month's absence and lateness deductions (Mo, 4 Dec 2026, option 1), through payroll's own item lines or functions.
+
 ## Opening source: a successor source can be confirmed after the opening is posted (rule change)
 
 - 26fa92e refused `confirm_opening_source` once an opening receipt existed. That removed the only reviewed way back after a restore: the old selection is epoch-bound and cannot verify, the successor is confirmed and then bound to the old one by `apply_opening_rebind`, whose lineage is what makes it verifiable again. The guarantee is "one applied opening", and it is enforced where it can be enforced - `review_opening_apply` and `apply_confirmed_opening` still refuse a second opening for an employee who already has a receipt. Main agreed on 4 Dec 2026, on the ground that a system that cannot restore after a year of real data is worse than the risk the check was guarding.
