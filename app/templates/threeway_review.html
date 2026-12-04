@@ -45,9 +45,9 @@
     <bdi dir="ltr">{{ item.date }}</bdi></h2>
   {% for issue in item.issues %}
   <p><span>السبب</span> <bdi>{{ issue.reason }}</bdi></p>
-  {% if issue.difference %}
+  {% if issue.difference_rows %}
   <p><span>الفرق</span>
-    {% for source, value in issue.difference.items() %}<bdi data-no-translate>{{ source }}</bdi>
+    {% for label, value in issue.difference_rows %}<bdi>{{ label }}</bdi>
     <bdi dir="ltr" data-no-translate>{{ value }}</bdi>{% if not loop.last %} <span>·</span> {% endif %}{% endfor %}
   </p>
   {% endif %}

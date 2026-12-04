@@ -2053,7 +2053,9 @@ class ScheduleWeek(Base):
     __tablename__ = "schedule_weeks"
     __table_args__ = (
         UniqueConstraint("department_id", "week_start", name="uq_schedule_weeks_department_week"),
-        CheckConstraint("extract(dow from week_start) = 6", name="ck_schedule_weeks_start_saturday"),
+        # The Saturday-only rule is enforced by migration 0122 (a CHECK there, since a create_all database is not
+        # trusted anyway: see docs/TESTING.md). Keeping it out of the model keeps the metadata portable for the tests
+        # that build it on SQLite, where extract(dow from ...) does not exist.
         CheckConstraint("status IN ('draft','returned','approved')", name="ck_schedule_weeks_status"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)

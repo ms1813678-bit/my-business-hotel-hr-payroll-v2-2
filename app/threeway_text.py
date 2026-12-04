@@ -75,6 +75,12 @@ def _build() -> dict[str, dict[str, str]]:
 TEXT = _build()
 
 
+def source_label(source: str) -> str:
+    """The Arabic label for a source key, which is also its catalog key, so the page translates it like any other word."""
+    entry = _SOURCES.get(source if isinstance(source, str) else "")
+    return entry[0] if entry else ""
+
+
 def _index(language) -> int:
     return _LANGS.get(language if isinstance(language, str) else "", 0)
 

@@ -97,15 +97,32 @@ def default_comparator():
 
 
 def describe_issue(code, sources, difference):
-    """The AR/EN/ZH sentence for one issue (U9's module). Until it is merged, the code itself is shown."""
+    """The sentence for one issue, in Arabic, which is the catalog key the page translates.
+
+    The difference itself is not appended here: it is rendered as its own translatable label plus a language-neutral
+    value, so an English or Chinese page carries no Arabic sentence inside it.
+    """
     try:
         from app.threeway_text import describe
+        from app.threeway_types import Issue
     except ImportError:
         return code
-    try:
-        return describe(code, tuple(sources), dict(difference))
-    except TypeError:
-        return describe(code)
+    return describe(Issue(code=code, sources=tuple(sources), difference=dict(difference)), "ar").split("\n")[0]
+
+
+def difference_rows(sources, difference):
+    """(Arabic source label, value) pairs for the difference line, in the issue's own source order."""
+    from app.threeway_text import source_label
+    rows = []
+    for source in sources or ():
+        label = source_label(source)
+        if not label:
+            continue
+        value = dict(difference or {}).get(source)
+        if value is None:
+            continue
+        rows.append((label, str(value)))
+    return rows
 
 
 def verdict_hash(verdict: Verdict) -> str:
@@ -305,7 +322,8 @@ def _item(row, payload, resolved):
         sources = tuple(raw.get("sources") or ())
         difference = dict(raw.get("difference") or {})
         issues.append({"code": code, "sources": sources, "difference": difference,
-                       "reason": describe_issue(code, sources, difference)})
+                       "reason": describe_issue(code, sources, difference),
+                       "difference_rows": difference_rows(sources, difference)})
     return {"id": row.id, "employee_id": payload.get("employee_id"), "date": payload.get("work_date"),
             "issues": issues, "sources_present": tuple(payload.get("sources_present") or ()),
             "verdict_hash": payload.get("verdict_hash", ""), "resolved": resolved,
@@ -429,18 +447,26 @@ def _context(employee_id, work_date, has_schedule, pattern):
 def _employees_with_schedule(db, schedule_facts, employee_ids):
     """Who the shift schedule must speak for.
 
-    An employee the schedule adapter returned a day for has a schedule. An employee whose department has a configured
-    shift has one too, so a missing week stays a review item instead of reading as "no schedule". Everyone else is
-    fixed hours (management), whose leave comes only from the department file.
+    One source of truth for the department kinds: app.schedule_month_view.db_kind_resolver, the same map the month
+    coverage view uses (Mo, 4 Dec 2026: housekeeping and reception weekly, security monthly, everything else, management
+    included, has no schedule). An employee the schedule adapter already returned a day for counts as covered either way.
     """
+    from app.schedule_month_view import MONTHLY, WEEKLY, db_kind_resolver
+
     covered = {employee_id for employee_id, _day in schedule_facts}
     remaining = set(employee_ids) - covered
     if not remaining:
         return covered
-    with_pattern = db.scalars(select(Employee.id).join(
-        ShiftPattern, ShiftPattern.department_id == Employee.department_id).where(
-        Employee.id.in_(remaining), ShiftPattern.active.is_(True)).distinct()).all()
-    return covered | set(with_pattern)
+    rows = db.execute(select(Employee.id, Employee.department_id).where(Employee.id.in_(remaining))).all()
+    kinds: dict[int, str] = {}
+    for employee_id, department_id in rows:
+        if department_id is None:
+            continue
+        if department_id not in kinds:
+            kinds[department_id] = db_kind_resolver(db, department_id)
+        if kinds[department_id] in (WEEKLY, MONTHLY):
+            covered.add(employee_id)
+    return covered
 
 
 def _records(db, period_start, period_end):

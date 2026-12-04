@@ -130,6 +130,9 @@ ACTION_LABELS = {
     "sanction_cancelled": "إلغاء جزاء",
     "sanction_created": "تسجيل جزاء",
     "security_roster_day_approved": "اعتماد يوم جدول أمن",
+    "threeway_review_run": "تشغيل مراجعة المصادر الثلاثة",
+    "threeway_review_listed": "إدراج يوم للمراجعة",
+    "threeway_review_passed": "اعتماد بند من المراجعة",
 }
 
 ENTITY_LABELS = {
