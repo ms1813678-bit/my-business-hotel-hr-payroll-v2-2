@@ -154,9 +154,12 @@ def cmd_marker(outdir: Path) -> int:
             )
     engine = _engine()
     counts = _counts(engine)
+    with engine.connect() as conn:
+        admins = int(conn.execute(text("SELECT count(*) FROM admin_accounts")).scalar_one())
     payload = {
         "step": "marker",
         "row_counts": counts,
+        "admin_accounts": admins,
         "marker_code": MARKER_CODE,
         "marker_present": counts["employees"] == 1,
         "departments": _departments(engine),
@@ -168,6 +171,29 @@ def cmd_marker(outdir: Path) -> int:
         return 1
     print("OK: marker row stored.")
     return 0
+
+
+def compare_after(before: dict, *, counts: dict, marker_codes: list[str],
+                  departments: list[dict], admins: int) -> list[str]:
+    """What the reinstall changed, judged against the marker step's own record.
+
+    The marker step writes the baseline, so every key read here must be one it wrote;
+    a key it never recorded is a broken comparison, not a difference in the data
+    (run 47266301949 compared the administrator count against a key the marker step
+    did not write, and failed a reinstall that had kept every row).
+    """
+    problems = []
+    if counts != before.get("row_counts"):
+        problems.append(f"row counts changed: before={before.get('row_counts')} after={counts}")
+    if MARKER_CODE not in marker_codes:
+        problems.append(f"marker employee {MARKER_CODE} is missing")
+    if [row["name"] for row in departments] != [row["name"] for row in before.get("departments", [])]:
+        problems.append("department rows changed across the reinstall")
+    if "admin_accounts" not in before:
+        problems.append("the marker step recorded no administrator count, so there is nothing to compare against")
+    elif admins != before["admin_accounts"]:
+        problems.append(f"administrator accounts changed: before={before['admin_accounts']} after={admins}")
+    return problems
 
 
 def cmd_after(outdir: Path) -> int:
@@ -197,15 +223,8 @@ def cmd_after(outdir: Path) -> int:
     print("Row counts after uninstall and reinstall: " + json.dumps(counts))
     print("Employee codes after reinstall: " + json.dumps(marker_codes))
     print(f"Departments after reinstall: {len(departments)}")
-    problems = []
-    if counts != before.get("row_counts"):
-        problems.append(f"row counts changed: before={before.get('row_counts')} after={counts}")
-    if MARKER_CODE not in marker_codes:
-        problems.append(f"marker employee {MARKER_CODE} is missing")
-    if [row["name"] for row in departments] != [row["name"] for row in before.get("departments", [])]:
-        problems.append("department rows changed across the reinstall")
-    if admins != before.get("admin_accounts"):
-        problems.append(f"administrator accounts changed: before={before.get('admin_accounts')} after={admins}")
+    problems = compare_after(before, counts=counts, marker_codes=marker_codes,
+                             departments=departments, admins=admins)
     if problems:
         for problem in problems:
             print("FAIL: " + problem)
