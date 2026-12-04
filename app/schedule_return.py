@@ -49,7 +49,7 @@ class WeekManifest:
     department_id: int
     week_start: date
     employee_ids: tuple[int, ...]
-    first_employee_row: int = DEFAULT_FIRST_EMPLOYEE_ROW
+    first_employee_row: int | None = DEFAULT_FIRST_EMPLOYEE_ROW
     first_date_column: int = DEFAULT_FIRST_DATE_COLUMN
     immutable_digest: str | None = None
 
@@ -117,9 +117,13 @@ def decode_week_manifest(text: str) -> WeekManifest:
         raise ScheduleReturnRefused("manifest_invalid") from exc
     if type(raw) is not dict:
         raise ScheduleReturnRefused("manifest_invalid")
+    if "employee_ids" not in raw and isinstance(raw.get("manifest"), dict):
+        # the department workbook codec wraps its fields under "manifest"; accept the same shape here
+        raw = {"version": raw.get("version"), **raw["manifest"]}
     if type(raw.get("version")) is not int or raw["version"] != 1:
         raise ScheduleReturnRefused("manifest_version")
-    export_id = _export_id(raw.get("export_id"))
+    export_id = _export_id(next((raw[key] for key in ("export_id", "export_reference", "exportId")
+                                 if key in raw), None))
     department_id = raw.get("department_id")
     if type(department_id) is not int or department_id < 1:
         raise ScheduleReturnRefused("manifest_department")
@@ -137,18 +141,20 @@ def decode_week_manifest(text: str) -> WeekManifest:
             or any(type(value) is not int or value < 1 for value in employee_ids)
             or len(set(employee_ids)) != len(employee_ids)):
         raise ScheduleReturnRefused("manifest_employees")
-    layout = {}
-    for key, default in (("first_employee_row", DEFAULT_FIRST_EMPLOYEE_ROW),
-                         ("first_date_column", DEFAULT_FIRST_DATE_COLUMN)):
-        value = raw.get(key, default)
-        if type(value) is not int or not 3 <= value <= 10_000:
-            raise ScheduleReturnRefused("manifest_layout")
-        layout[key] = value
+    first_date_column = raw.get("first_date_column", DEFAULT_FIRST_DATE_COLUMN)
+    if type(first_date_column) is not int or not 3 <= first_date_column <= 10_000:
+        raise ScheduleReturnRefused("manifest_layout")
+    first_employee_row = raw.get("first_employee_row", DEFAULT_FIRST_EMPLOYEE_ROW)
+    if first_employee_row is not None and (type(first_employee_row) is not int
+                                          or not 3 <= first_employee_row <= 10_000):
+        raise ScheduleReturnRefused("manifest_layout")
     digest = raw.get("immutable_digest")
     if digest is not None and (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
         raise ScheduleReturnRefused("manifest_invalid")
+    if digest is not None and first_employee_row is None:
+        raise ScheduleReturnRefused("manifest_layout")
     return WeekManifest(export_id, department_id, start, tuple(employee_ids),
-                        layout["first_employee_row"], layout["first_date_column"], digest)
+                        first_employee_row, first_date_column, digest)
 
 
 def _manifest_sheet(workbook):
@@ -234,6 +240,16 @@ def _cell_facts(value, known_leaves):
 
 # --- parse -------------------------------------------------------------------------------------------------------
 
+def _first_employee_row(sheet, code_column: int, first_code):
+    """The row the employee grid starts on, when the manifest does not name it: the first row carrying the first code."""
+    if first_code is None:
+        return None
+    for row_number in range(2, min(sheet.max_row, 60) + 1):
+        if str(sheet.cell(row_number, code_column).value or "").strip() == str(first_code):
+            return row_number
+    return None
+
+
 def _resolve_week(db, manifest: WeekManifest):
     row = db.execute(
         select(ScheduleWeek.id, ScheduleWeek.department_id, ScheduleWeek.week_start, ScheduleWeek.status)
@@ -284,6 +300,10 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
         first_row, first_column = manifest.first_employee_row, manifest.first_date_column
         if sheet.max_column < first_column + WEEK_DAYS - 1:
             raise ScheduleReturnRefused("week_grid_missing")
+        if first_row is None:
+            first_row = _first_employee_row(sheet, first_column - 2, codes.get(manifest.employee_ids[0]))
+            if first_row is None:
+                raise ScheduleReturnRefused("week_grid_missing")
         issues, cells = [], []
         known_leaves = leave_names(db)
         for index, employee_id in enumerate(manifest.employee_ids):
@@ -328,6 +348,8 @@ def immutable_digest(workbook, manifest: WeekManifest) -> str:
     The hidden manifest sheet is excluded: it is the reference itself, and it is matched against the week row instead.
     U2 writes this digest when it builds the export; a return whose protected cells no longer match is refused.
     """
+    if manifest.first_employee_row is None:
+        raise ValueError("immutable_digest needs the manifest layout (first_employee_row)")
     entry_rows = range(manifest.first_employee_row,
                        manifest.first_employee_row + len(manifest.employee_ids))
     entry_columns = range(manifest.first_date_column, manifest.first_date_column + WEEK_DAYS)

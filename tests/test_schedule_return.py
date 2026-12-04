@@ -71,7 +71,7 @@ def _week(db, seed, *, department="housekeeping", week_start=WEEK_START, export_
 
 
 def build_week(db, seed, *, department="housekeeping", week_start=WEEK_START, export_id=None,
-               values=None, digest=True, employee_ids=None):
+               values=None, digest=True, employee_ids=None, layout=True, wrap=False):
     """A returned week workbook laid out the way the export lays it out: 7 date columns from C, employees from row 7."""
     values = values or {}
     codes = {code: row for code, row in seed["employees"].items()}
@@ -92,13 +92,14 @@ def build_week(db, seed, *, department="housekeeping", week_start=WEEK_START, ex
             if value is not None:
                 sheet.cell(7 + index, 3 + offset, value)
     manifest = {"version": 1, "export_id": export_id, "department_id": seed[department],
-                "week_start": week_start.isoformat(), "employee_ids": list(employee_ids),
-                "first_employee_row": 7, "first_date_column": 3}
+                "week_start": week_start.isoformat(), "employee_ids": list(employee_ids)}
+    if layout:
+        manifest.update(first_employee_row=7, first_date_column=3)
     if digest:
         manifest["immutable_digest"] = sr.immutable_digest(workbook, sr.decode_week_manifest(json.dumps(manifest)))
     hidden = workbook.create_sheet(MANIFEST_SHEET)
     hidden.sheet_state = "hidden"
-    hidden["A1"] = json.dumps(manifest, ensure_ascii=False)
+    hidden["A1"] = json.dumps({"version": 1, "manifest": manifest} if wrap else manifest, ensure_ascii=False)
     stream = BytesIO()
     workbook.save(stream)
     return stream.getvalue()
@@ -258,3 +259,16 @@ def test_an_excel_time_cell_is_a_shift(db):
     sr.store_returned_week(session, sr.parse_returned_week(
         session, build_week(session, seed, export_id=export_id, values={(first, 0): time(9, 30)})), actor())
     assert [(row.shift_start, row.work_date.day) for row in _cells(session, week_id)] == [(time(9, 30), 5)]
+
+
+def test_a_manifest_in_the_department_codec_shape_is_accepted(db):
+    """U2 was told to follow the department workbook codec, which wraps its fields under "manifest" and need not name
+    the layout: the parser accepts that shape and finds the employee grid itself."""
+    session, seed = db
+    first = seed["employees"]["H1"]
+    week_id, export_id = _week(session, seed)
+    parsed = sr.parse_returned_week(session, build_week(
+        session, seed, export_id=export_id, values={(first, 0): "09:00"}, layout=False, wrap=True))
+    assert parsed.issues == ()
+    sr.store_returned_week(session, parsed, actor())
+    assert [(row.shift_start, row.work_date.day) for row in _cells(session, week_id)] == [(time(9, 0), 5)]
