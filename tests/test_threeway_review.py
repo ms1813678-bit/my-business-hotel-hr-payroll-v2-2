@@ -1,0 +1,487 @@
+"""U10: three-source review list, HR pass, and the open-item count the payroll gate reads.
+
+The adapters and the comparator are other units' modules (not merged on this branch), so every test stubs them by the
+contract names in docs/THREEWAY_CONTRACTS.md: facts_for_month(db, period_start, period_end) and
+compare_day(context, fingerprint, schedule, department).
+"""
+import re
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import threeway_review_store as store
+from app.models import (
+    CAIRO_TZ,
+    AdminAccount,
+    AttendanceDailyRecord,
+    AttendanceMonth,
+    AuditLog,
+    Base,
+    Department,
+    Employee,
+    EmployeeServicePeriod,
+    ShiftPattern,
+)
+from app.security import hash_password
+from app.threeway_types import DayFacts, Issue, Verdict
+
+START = date(2026, 11, 1)
+END = date(2026, 11, 30)
+AUTO_DAY = date(2026, 11, 2)
+REVIEW_DAY = date(2026, 11, 3)
+EMPTY_DAY = date(2026, 11, 4)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    with sessionmaker(bind=engine)() as session:
+        session.add(AdminAccount(username="hr", password_hash="x", active=True, role="system_admin"))
+        scheduled = Department(name="Housekeeping", active=True)
+        fixed = Department(name="Administration", active=True)
+        session.add_all([scheduled, fixed])
+        session.flush()
+        session.add(ShiftPattern(department_id=scheduled.id, code="AM", name="AM",
+                                 start_time=datetime(2026, 1, 1, 8, 0).time(),
+                                 end_time=datetime(2026, 1, 1, 16, 0).time(),
+                                 match_before_minutes=20, match_after_minutes=35, active=True))
+        cleaner = Employee(code="HK1", full_name="Housekeeping One", department_id=scheduled.id, position="p",
+                           hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("5000"),
+                           daily_hours=Decimal("8"))
+        manager = Employee(code="AD1", full_name="Administration One", department_id=fixed.id, position="p",
+                           hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("9000"),
+                           daily_hours=Decimal("8"))
+        session.add_all([cleaner, manager])
+        session.flush()
+        session.add_all([EmployeeServicePeriod(employee_id=cleaner.id, start_date=date(2024, 1, 1)),
+                         EmployeeServicePeriod(employee_id=manager.id, start_date=date(2024, 1, 1))])
+        session.flush()
+        session.cleaner_id = cleaner.id
+        session.manager_id = manager.id
+        session.pattern_id = session.scalar(select(ShiftPattern.id))
+        yield session
+
+
+def _record(db, day, employee_id=None, *, first=(8, 2), last=(16, 5), status="needs_review", pattern=True):
+    at = lambda hours, minutes: datetime(day.year, day.month, day.day, hours, minutes)
+    record = AttendanceDailyRecord(
+        employee_id=employee_id if employee_id is not None else db.cleaner_id, work_date=day, status=status,
+        shift_pattern_id=db.pattern_id if pattern else None,
+        scheduled_start_at=at(8, 0) if pattern else None, scheduled_end_at=at(16, 0) if pattern else None,
+        first_clock_in=at(*first) if first else None, last_clock_out=at(*last) if last else None)
+    db.add(record)
+    db.flush()
+    return record
+
+
+def _fingerprint_facts(db, days, employee_id=None):
+    facts = {}
+    for day, (clock_in, clock_out) in days.items():
+        facts[(employee_id if employee_id is not None else db.cleaner_id, day)] = DayFacts(
+            source="fingerprint", employee_id=employee_id if employee_id is not None else db.cleaner_id,
+            work_date=day, clock_in=clock_in, clock_out=clock_out, punch_count=2, evidence_ref="fp")
+    return facts
+
+
+def _adapters(fingerprint=None, schedule=None, department=None):
+    tables = {"fingerprint": fingerprint or {}, "schedule": schedule or {}, "department": department or {}}
+
+    def make(name):
+        return lambda db, period_start, period_end: dict(tables[name])
+
+    return {name: make(name) for name in tables}
+
+
+def _comparator(verdicts, seen=None):
+    def compare_day(context, fingerprint, schedule, department):
+        if seen is not None:
+            seen.append((context, fingerprint, schedule, department))
+        return verdicts[(context.employee_id, context.work_date)]
+
+    return compare_day
+
+
+def _auto(employee_id, day):
+    return Verdict(employee_id=employee_id, work_date=day, status="auto",
+                   sources_present=("fingerprint", "schedule", "department"))
+
+
+def _review(employee_id, day, code="department_leave_but_punched", difference=None):
+    return Verdict(employee_id=employee_id, work_date=day, status="review",
+                   issues=(Issue(code=code, sources=("fingerprint", "department"),
+                                 difference=difference or {"fingerprint": "08:02", "department": "A"}),),
+                   sources_present=("fingerprint", "schedule", "department"))
+
+
+def _punched(employee_id, day):
+    return DayFacts("fingerprint", employee_id, day, clock_in=datetime(day.year, day.month, day.day, 8, 2),
+                    clock_out=datetime(day.year, day.month, day.day, 16, 5), punch_count=2)
+
+
+def _run(db, verdicts, *, fingerprint=None, comparator=None, actor="hr"):
+    if fingerprint is None:
+        fingerprint = {key: _punched(*key) for key in verdicts}
+    return store.run_month_review(
+        db, period_start=START, period_end=END, actor=actor,
+        adapters=_adapters(fingerprint=fingerprint),
+        comparator=comparator or _comparator(verdicts))
+
+
+def _audits(db, action):
+    return db.scalars(select(AuditLog).where(AuditLog.action == action).order_by(AuditLog.id)).all()
+
+
+def test_matching_day_is_approved_with_the_fingerprint_times(db):
+    record = _record(db, AUTO_DAY)
+    result = _run(db, {(db.cleaner_id, AUTO_DAY): _auto(db.cleaner_id, AUTO_DAY)})
+
+    assert (result.verdicts, result.auto, result.approved, result.review, result.listed) == (1, 1, 1, 0, 0)
+    db.refresh(record)
+    assert record.status == "approved"
+    assert record.approved_clock_in == datetime(2026, 11, 2, 8, 2)
+    assert record.approved_clock_out == datetime(2026, 11, 2, 16, 5)
+    assert record.approved_by == "hr"
+    assert store.AUTO_REASON in (record.review_notes or "")
+    approved = _audits(db, "attendance_day_approved")
+    assert len(approved) == 1 and approved[0].reason == store.AUTO_REASON
+    assert store.open_item_count(db, START, END) == 0
+
+
+def test_auto_day_without_an_attendance_record_is_skipped_not_invented(db):
+    result = _run(db, {(db.cleaner_id, AUTO_DAY): _auto(db.cleaner_id, AUTO_DAY)})
+
+    assert result.approved == 0 and result.skipped == 1
+    assert result.skip_reasons == {"no_attendance_day": 1}
+    assert db.scalars(select(AttendanceDailyRecord)).all() == []
+
+
+def test_differing_day_is_listed_with_its_reason_and_difference(db):
+    record = _record(db, REVIEW_DAY)
+    result = _run(db, {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)})
+
+    assert (result.review, result.listed, result.approved) == (1, 1, 0)
+    items = store.list_review_days(db, period_start=START, period_end=END)
+    assert len(items) == 1
+    item = items[0]
+    assert item["employee_id"] == db.cleaner_id and item["date"] == REVIEW_DAY.isoformat()
+    assert item["employee_code"] == "HK1"
+    assert item["issues"][0]["code"] == "department_leave_but_punched"
+    assert item["issues"][0]["reason"] == "department_leave_but_punched"   # U9 wording not merged yet
+    assert item["issues"][0]["difference"] == {"fingerprint": "08:02", "department": "A"}
+    assert len(item["verdict_hash"]) == 64
+    db.refresh(record)
+    assert record.status == "needs_review"      # listed, never approved
+    assert store.open_item_count(db, START, END) == 1
+    listed = _audits(db, store.LISTED_ACTION)
+    assert len(listed) == 1 and listed[0].entity_id == str(record.id)
+
+
+def test_pass_needs_a_reason_and_writes_nothing_without_one(db):
+    _record(db, REVIEW_DAY)
+    _run(db, {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)})
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+
+    with pytest.raises(ValueError) as refused:
+        store.pass_review_item(db, item_id=item["id"], reason="  ", actor="hr")
+    assert str(refused.value) == "threeway_review_pass_reason_required"
+    assert _audits(db, store.PASSED_ACTION) == []
+    assert store.open_item_count(db, START, END) == 1
+
+
+def test_pass_approves_with_fingerprint_times_and_keeps_the_record(db):
+    record = _record(db, REVIEW_DAY)
+    _run(db, {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)})
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+
+    result = store.pass_review_item(db, item_id=item["id"], reason="البصمة هي الصحيحة", actor="hr")
+
+    db.refresh(record)
+    assert record.status == "approved"
+    assert record.approved_clock_in == datetime(2026, 11, 3, 8, 2)
+    assert record.approved_clock_out == datetime(2026, 11, 3, 16, 5)
+    assert result["verdict_hash"] == item["verdict_hash"]
+    passed = _audits(db, store.PASSED_ACTION)
+    assert len(passed) == 1
+    assert passed[0].actor == "hr" and passed[0].reason == "البصمة هي الصحيحة"
+    assert item["verdict_hash"] in passed[0].new_value
+    assert "department_leave_but_punched" in passed[0].new_value   # the difference it resolved survives
+    assert len(_audits(db, store.LISTED_ACTION)) == 1               # the listing is never deleted
+    assert store.open_item_count(db, START, END) == 0
+
+
+def test_a_second_pass_of_the_same_item_is_refused(db):
+    _record(db, REVIEW_DAY)
+    _run(db, {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)})
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+    store.pass_review_item(db, item_id=item["id"], reason="first decision", actor="hr")
+
+    with pytest.raises(ValueError) as refused:
+        store.pass_review_item(db, item_id=item["id"], reason="second decision", actor="hr")
+    assert str(refused.value) == "threeway_review_item_already_passed"
+    assert len(_audits(db, store.PASSED_ACTION)) == 1
+
+
+def test_rerunning_the_month_never_lists_a_resolved_day_again(db):
+    _record(db, REVIEW_DAY)
+    verdicts = {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)}
+    _run(db, verdicts)
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+    store.pass_review_item(db, item_id=item["id"], reason="HR decision", actor="hr")
+
+    again = _run(db, verdicts)
+
+    assert (again.review, again.listed, again.resolved_earlier) == (1, 0, 1)
+    assert len(_audits(db, store.LISTED_ACTION)) == 1
+    assert store.open_item_count(db, START, END) == 0
+
+
+def test_open_item_count_is_zero_for_a_month_without_verdicts(db):
+    assert store.open_item_count(db, START, END) == 0
+    _record(db, REVIEW_DAY)
+    _run(db, {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)})
+    assert store.open_item_count(db, START, END) == 1
+    other_month = (date(2026, 10, 1), date(2026, 10, 31))
+    assert store.open_item_count(db, *other_month) == 0
+
+
+def test_a_closed_or_approved_month_refuses_the_run(db):
+    db.add(AttendanceMonth(period_start=START, period_end=END, status="approved", created_by="hr",
+                           program_import_batch_id=1, fingerprint_import_batch_id=2))
+    db.flush()
+
+    with pytest.raises(ValueError) as refused:
+        _run(db, {(db.cleaner_id, AUTO_DAY): _auto(db.cleaner_id, AUTO_DAY)})
+    assert str(refused.value) == "threeway_review_month_locked"
+    assert _audits(db, store.RUN_ACTION) == []
+
+
+def test_a_missing_adapter_is_one_clear_refusal(db):
+    with pytest.raises(ValueError) as refused:
+        store.run_month_review(db, period_start=START, period_end=END, actor="hr", adapters={},
+                               comparator=_comparator({}))
+    assert str(refused.value) == "threeway_review_unavailable"
+
+
+def test_the_comparator_receives_the_schedule_flag_and_the_match_window(db):
+    _record(db, AUTO_DAY, pattern=True)
+    _record(db, AUTO_DAY, employee_id=db.manager_id, pattern=False)
+    seen = []
+    verdicts = {(db.cleaner_id, AUTO_DAY): _auto(db.cleaner_id, AUTO_DAY),
+                (db.manager_id, AUTO_DAY): _auto(db.manager_id, AUTO_DAY)}
+    _run(db, verdicts, comparator=_comparator(verdicts, seen))
+
+    by_employee = {context.employee_id: context for context, *_ in seen}
+    assert by_employee[db.cleaner_id].has_schedule is True
+    assert (by_employee[db.cleaner_id].match_before_minutes,
+            by_employee[db.cleaner_id].match_after_minutes) == (20, 35)
+    # Administration has no shift pattern and the schedule never speaks for it: fixed hours, no schedule.
+    assert by_employee[db.manager_id].has_schedule is False
+
+
+def test_a_listed_day_without_a_record_is_created_and_needs_fingerprint_times_to_pass(db):
+    result = _run(db, {(db.cleaner_id, EMPTY_DAY): _review(db.cleaner_id, EMPTY_DAY, code="source_missing",
+                                                          difference={"department": "A"})})
+    assert result.listed == 1
+    record = db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.work_date == EMPTY_DAY))
+    assert record.status == "needs_review" and record.first_clock_in is None
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+
+    with pytest.raises(ValueError) as refused:
+        store.pass_review_item(db, item_id=item["id"], reason="HR decision", actor="hr")
+    assert str(refused.value) == "threeway_review_day_without_fingerprint_times"
+
+    record.first_clock_in = datetime(2026, 11, 4, 8, 0)
+    record.last_clock_out = datetime(2026, 11, 4, 16, 0)
+    db.flush()
+    store.pass_review_item(db, item_id=item["id"], reason="HR decision", actor="hr")
+    db.refresh(record)
+    assert record.status == "approved"
+
+
+def test_the_last_run_time_is_shown_in_cairo_time(db):
+    _record(db, REVIEW_DAY)
+    _run(db, {(db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)})
+    stored = _audits(db, store.RUN_ACTION)[0].created_at
+    stored = stored if stored.tzinfo is not None else stored.replace(tzinfo=timezone.utc)
+
+    assert store.last_run(db, START, END)["at"] == stored.astimezone(CAIRO_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def test_verdict_hash_is_stable_and_follows_the_difference(db):
+    first = _review(db.cleaner_id, REVIEW_DAY)
+    same = _review(db.cleaner_id, REVIEW_DAY)
+    other = _review(db.cleaner_id, REVIEW_DAY, difference={"fingerprint": "08:02", "department": "S"})
+
+    assert store.verdict_hash(first) == store.verdict_hash(same)
+    assert store.verdict_hash(first) != store.verdict_hash(other)
+
+
+def test_an_unknown_item_id_is_refused(db):
+    with pytest.raises(ValueError) as refused:
+        store.pass_review_item(db, item_id=999, reason="HR decision", actor="hr")
+    assert str(refused.value) == "threeway_review_item_not_found"
+
+
+# ---------------------------------------------------------------- the screen and who may use it
+
+from fastapi.testclient import TestClient
+
+from app import main as main_module
+from app.db import get_db
+from app.threeway_plugins import register_plugins
+
+register_plugins(main_module.app, main_module.templates, modules=("app.threeway_review_routes",))
+
+PASSWORD = "Threeway-Test-Password-123!"
+
+
+def _csrf(response):
+    match = re.search(r'name="csrf_token" value="([^"]+)"', response.text)
+    assert match
+    return match.group(1)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+    with factory() as session:
+        session.add_all([
+            AdminAccount(username="hr", password_hash=hash_password(PASSWORD), active=True, role="system_admin"),
+            AdminAccount(username="fin", password_hash=hash_password(PASSWORD), active=True, role="finance"),
+            AdminAccount(username="asst", password_hash=hash_password(PASSWORD), active=True,
+                         role="assistant_manager"),
+        ])
+        department = Department(name="Housekeeping", active=True)
+        session.add(department)
+        session.flush()
+        employee = Employee(code="HK1", full_name="Housekeeping One", department_id=department.id, position="p",
+                            hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("5000"),
+                            daily_hours=Decimal("8"))
+        session.add(employee)
+        session.flush()
+        session.add(EmployeeServicePeriod(employee_id=employee.id, start_date=date(2024, 1, 1)))
+        session.flush()
+        employee_id = employee.id
+        session.add(AttendanceDailyRecord(
+            employee_id=employee.id, work_date=REVIEW_DAY, status="needs_review",
+            first_clock_in=datetime(2026, 11, 3, 8, 2), last_clock_out=datetime(2026, 11, 3, 16, 5)))
+        session.flush()
+        verdict = Verdict(employee_id=employee_id, work_date=REVIEW_DAY, status="review",
+                          issues=(Issue(code="department_leave_but_punched", sources=("fingerprint", "department"),
+                                        difference={"fingerprint": "08:02", "department": "A"}),),
+                          sources_present=("fingerprint", "department"))
+        store.run_month_review(
+            session, period_start=START, period_end=END, actor="hr",
+            adapters=_adapters(fingerprint={(employee_id, REVIEW_DAY): DayFacts(
+                "fingerprint", employee_id, REVIEW_DAY, clock_in=datetime(2026, 11, 3, 8, 2),
+                clock_out=datetime(2026, 11, 3, 16, 5), punch_count=2)}),
+            comparator=_comparator({(employee_id, REVIEW_DAY): verdict}))
+        session.commit()
+
+    def override_get_db():
+        with factory() as session:
+            yield session
+
+    main_module.app.dependency_overrides[get_db] = override_get_db
+    monkeypatch.setattr("app.main.SessionLocal", factory)
+    try:
+        with TestClient(main_module.app) as test_client:
+            test_client.test_session_factory = factory
+            test_client.test_employee_id = employee_id
+            yield test_client
+    finally:
+        main_module.app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def _login(client, username="hr"):
+    page = client.get("/login")
+    response = client.post("/login", data={"username": username, "password": PASSWORD, "csrf_token": _csrf(page)},
+                           follow_redirects=False)
+    assert response.status_code == 303
+
+
+def _open_item_id(client):
+    with client.test_session_factory() as session:
+        item = store.list_review_days(session, period_start=START, period_end=END)[0]
+        return item["id"]
+
+
+def test_hr_sees_the_open_days_and_the_pass_form(client):
+    _login(client)
+    page = client.get("/attendance/threeway-review?year=2026&month=11")
+
+    assert page.status_code == 200
+    assert "HK1" in page.text and "Housekeeping One" in page.text
+    assert "2026-11-03" in page.text
+    assert "department_leave_but_punched" in page.text
+    assert "08:02" in page.text and ">A<" in page.text
+    assert f'/attendance/threeway-review/{_open_item_id(client)}/pass' in page.text
+
+
+@pytest.mark.parametrize("username", ["fin", "asst"])
+def test_only_hr_may_open_the_screen_or_pass_an_item(client, username):
+    _login(client, username)
+    item_id = _open_item_id(client)
+
+    assert client.get("/attendance/threeway-review?year=2026&month=11").status_code == 403
+    token_page = client.get("/attendance/import")
+    passed = client.post(f"/attendance/threeway-review/{item_id}/pass",
+                         data={"csrf_token": _csrf(token_page), "year": "2026", "month": "11",
+                               "reason": "not my decision"}, follow_redirects=False)
+    assert passed.status_code == 403
+    with client.test_session_factory() as session:
+        assert store.open_item_count(session, START, END) == 1
+
+
+def test_hr_passes_a_listed_day_over_http(client):
+    _login(client)
+    page = client.get("/attendance/threeway-review?year=2026&month=11")
+    item_id = _open_item_id(client)
+
+    response = client.post(f"/attendance/threeway-review/{item_id}/pass",
+                           data={"csrf_token": _csrf(page), "year": "2026", "month": "11",
+                                 "reason": "البصمة هي الصحيحة"}, follow_redirects=False)
+
+    assert response.status_code == 303 and "done=passed" in response.headers["location"]
+    with client.test_session_factory() as session:
+        record = session.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.work_date == REVIEW_DAY))
+        assert record.status == "approved"
+        assert record.approved_clock_in == datetime(2026, 11, 3, 8, 2)
+        assert store.open_item_count(session, START, END) == 0
+    after = client.get(response.headers["location"])
+    assert "تم اعتماد البند." in after.text
+    assert "0" in after.text
+
+
+def test_a_pass_without_a_reason_is_refused_over_http(client):
+    _login(client)
+    page = client.get("/attendance/threeway-review?year=2026&month=11")
+    item_id = _open_item_id(client)
+
+    response = client.post(f"/attendance/threeway-review/{item_id}/pass",
+                           data={"csrf_token": _csrf(page), "year": "2026", "month": "11", "reason": ""},
+                           follow_redirects=False)
+
+    assert response.status_code == 303 and "error=reason" in response.headers["location"]
+    with client.test_session_factory() as session:
+        assert store.open_item_count(session, START, END) == 1
+
+
+def test_the_screen_is_pure_english_for_an_english_reader(client):
+    _login(client)
+    client.cookies.set("my_hr_language", "en")
+    page = client.get("/attendance/threeway-review?year=2026&month=11")
+
+    assert "Three-source review" in page.text
+    assert "Open days" in page.text
+    assert "Run the comparison" in page.text
+    assert "مراجعة المصادر الثلاثة" not in page.text
