@@ -37,6 +37,10 @@ jobs:
     env:
       MYHOTEL_CI_ADMIN_USER: ci-admin
       MYHOTEL_CI_ADMIN_PASSWORD: Test-only-password-123
+      # A silent install has nobody at the console: setup.ps1 reads these instead of prompting.
+      MYHOTEL_SILENT_SETUP: "1"
+      MYHOTEL_SETUP_ADMIN_USER: ci-admin
+      MYHOTEL_SETUP_ADMIN_PASSWORD: Test-only-password-123
       MYHOTEL_CI_PG_PORT: "55432"
     steps:
       - name: Check out repository
@@ -139,7 +143,7 @@ jobs:
           function Invoke-Setup([string]$logSuffix) {
             $out = Join-Path $env:RUNNER_TEMP ("hony-setup-" + $logSuffix + ".log")
             $err = Join-Path $env:RUNNER_TEMP ("hony-setup-" + $logSuffix + ".err")
-            $proc = Start-Process -FilePath "powershell.exe" -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$app\scripts\windows\setup.ps1`"" -WorkingDirectory $app -RedirectStandardInput $answers -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+            $proc = Start-Process -FilePath "powershell.exe" -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$app\scripts\windows\setup.ps1`"",'-Silent' -WorkingDirectory $app -RedirectStandardInput $answers -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
             $finished = $proc.WaitForExit(900000)
             if (-not $finished) {
               Write-Host "setup.ps1 was still running after 900 s: the administrator prompt waits for a person at the console."
@@ -153,6 +157,16 @@ jobs:
             return $proc.ExitCode
           }
           $code = Invoke-Setup "first"
+          if ($code -eq 0) {
+            # The silent path must not need the recovery path: prove the administrator exists
+            # after the first pass, before any second run could have created it.
+            Push-Location $app
+            try {
+              & (Join-Path $app ".venv\Scripts\python.exe") -c "import sys; sys.path.insert(0, '.'); from app.db import SessionLocal; from app.models import AdminAccount; from sqlalchemy import select; db = SessionLocal(); row = db.scalar(select(AdminAccount.username)); print('administrator row:', row); sys.exit(0 if row else 1)"
+              if ($LASTEXITCODE -ne 0) { throw "The silent first pass finished but created no administrator row." }
+            } finally { Pop-Location }
+            Write-Host "The silent first pass created the administrator; the recovery path was not needed."
+          }
           if ($code -ne 0) {
             Write-Host "setup.ps1 exited with $code. Creating the administrator with the application's own script, then running setup.ps1 again to finish."
             $py = Join-Path $app ".venv\Scripts\python.exe"

@@ -1,4 +1,5 @@
 """Create the single administrator from a local terminal; no public signup route exists."""
+import os
 import sys
 from getpass import getpass
 
@@ -30,10 +31,19 @@ def main() -> None:
             if db.scalar(select(AdminAccount.id).limit(1)) is not None:
                 print("An administrator already exists; this step was skipped. Nothing was changed.")
                 return
-    username = input("Administrator username: ").strip()
-    password = getpass("Administrator password (minimum 12 characters): ")
-    if password != getpass("Confirm administrator password: "):
-        raise SystemExit("Passwords do not match.")
+    silent = "--silent" in sys.argv[1:]
+    if silent:
+        # A silent install has nobody at the console: take the credentials from the
+        # environment the installer sets, and never prompt (Main, 4 Dec 2026).
+        username = (os.environ.get("MYHOTEL_SETUP_ADMIN_USER") or "").strip()
+        password = os.environ.get("MYHOTEL_SETUP_ADMIN_PASSWORD") or ""
+        if not username or not password:
+            raise SystemExit("A silent install needs MYHOTEL_SETUP_ADMIN_USER and MYHOTEL_SETUP_ADMIN_PASSWORD.")
+    else:
+        username = input("Administrator username: ").strip()
+        password = getpass("Administrator password (minimum 12 characters): ")
+        if password != getpass("Confirm administrator password: "):
+            raise SystemExit("Passwords do not match.")
     try:
         with SessionLocal.begin() as db:
             create_admin_account(db, username, password)

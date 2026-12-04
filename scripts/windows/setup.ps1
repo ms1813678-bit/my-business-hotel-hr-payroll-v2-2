@@ -1,4 +1,9 @@
+param([switch]$Silent)
 $ErrorActionPreference = "Stop"
+# A silent install (CI, unattended) must never wait at a prompt: credentials come from
+# the environment. An interactive install - what Mo runs on the hotel device - prompts
+# exactly as before.
+$Silent = $Silent -or ($env:MYHOTEL_SILENT_SETUP -eq "1")
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $ProjectRoot
 Write-Host "M.Y. Business Hotel HR - Windows setup" -ForegroundColor Cyan
@@ -62,7 +67,14 @@ $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 & $VenvPython -m pip install --require-hashes --no-deps --only-binary=:all: -r (Join-Path $ProjectRoot "requirements.lock")
 if ($LASTEXITCODE -ne 0) { throw "Could not install the pinned dependencies." }
 
-if (-not (Test-Path ".env")) {
+if (-not (Test-Path ".env") -and $Silent) {
+    if (-not $env:MYHOTEL_SETUP_DATABASE_URL) {
+        Write-SetupFailure "credentials"
+    }
+    [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), "DATABASE_URL=" + $env:MYHOTEL_SETUP_DATABASE_URL + "`nSESSION_SECRET=" + $env:MYHOTEL_SETUP_SESSION_SECRET + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Host "Created .env from the silent-install environment."
+}
+elseif (-not (Test-Path ".env")) {
     Write-Host "Enter PostgreSQL connection details." -ForegroundColor Yellow
     $DbHost = Read-Host "Database host (default 127.0.0.1)"
     if ([string]::IsNullOrWhiteSpace($DbHost)) { $DbHost = "127.0.0.1" }
@@ -137,8 +149,13 @@ if ($LASTEXITCODE -ne 0) { throw "Department initialization failed." }
 & $VenvPython -m scripts.seed_shifts
 if ($LASTEXITCODE -ne 0) { throw "Shift initialization failed." }
 
-Write-Host "Create the first administrator (skipped automatically if one already exists); password input is hidden and requires 12 characters."
-& $VenvPython -m scripts.create_admin --skip-if-exists
+if ($Silent) {
+    Write-Host "Creating the first administrator from the silent-install environment (skipped if one already exists)."
+    & $VenvPython -m scripts.create_admin --skip-if-exists --silent
+} else {
+    Write-Host "Create the first administrator (skipped automatically if one already exists); password input is hidden and requires 12 characters."
+    & $VenvPython -m scripts.create_admin --skip-if-exists
+}
 if ($LASTEXITCODE -ne 0) {
     throw "Administrator setup failed. Existing credentials were not replaced."
 }
