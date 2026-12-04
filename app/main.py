@@ -350,6 +350,20 @@ from app.report_builder import _fmt_number as _report_fmt_number
 templates.env.filters["fmtnum"] = _report_fmt_number
 
 
+def _fmt_money(value):
+    """Money on screen: thousands separators and always two decimals."""
+    if value is None:
+        return "—"
+    from decimal import Decimal as _Decimal, InvalidOperation
+    try:
+        return f"{_Decimal(str(value)):,.2f}"
+    except (InvalidOperation, ValueError, TypeError):
+        return str(value)
+
+
+templates.env.filters["fmt_money"] = _fmt_money
+
+
 
 def _escape_like(term: str) -> str:
     # Escape LIKE wildcards so a literal % or _ typed in a search box is
@@ -367,6 +381,18 @@ def _fmt_dt(value):
         return value.strftime("%d/%m/%Y %H:%M")
     if isinstance(value, date):
         return value.strftime("%d/%m/%Y")
+    if isinstance(value, str):
+        # Stored ISO strings reach templates as text; format them too so no raw
+        # ISO date is ever printed.
+        try:
+            parsed = datetime.fromisoformat(value.strip())
+        except ValueError:
+            return str(value)
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(CAIRO_TZ)
+        if parsed.hour or parsed.minute:
+            return parsed.strftime("%d/%m/%Y %H:%M")
+        return parsed.strftime("%d/%m/%Y")
     return str(value)
 
 
@@ -375,6 +401,11 @@ def _fmt_d(value):
         return "—"
     if isinstance(value, (datetime, date)):
         return value.strftime("%d/%m/%Y")
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip()).strftime("%d/%m/%Y")
+        except ValueError:
+            return str(value)
     return str(value)
 
 

@@ -80,7 +80,7 @@
 
   <section class="notice">
     <h2>تفاصيل الرواتب</h2>
-    <p><span>عدد الموظفين</span>: {{ totals.count }} · <span>إجمالي المستحقات</span>: {{ "%.2f"|format(totals.gross) }} · <span>إجمالي الخصومات</span>: {{ "%.2f"|format(totals.deductions) }} · <span>إجمالي الصافي</span>: <strong>{{ "%.2f"|format(totals.net) }}</strong> · <span>إجمالي المدفوع</span>: {{ "%.2f"|format(totals.paid) }} · <span>إجمالي المتبقي</span>: {{ "%.2f"|format(totals.due) }}</p>
+    <p><span>عدد الموظفين</span>: {{ totals.count }} · <span>إجمالي المستحقات</span>: <bdi>{{ totals.gross|fmt_money }}</bdi> · <span>إجمالي الخصومات</span>: <bdi>{{ totals.deductions|fmt_money }}</bdi> · <span>إجمالي الصافي</span>: <strong><bdi>{{ totals.net|fmt_money }}</bdi></strong> · <span>إجمالي المدفوع</span>: <bdi>{{ totals.paid|fmt_money }}</bdi> · <span>إجمالي المتبقي</span>: <bdi>{{ totals.due|fmt_money }}</bdi></p>
     <p><input type="search" id="employee-search" placeholder="ابحث بالاسم أو الكود" aria-label="ابحث بالاسم أو الكود"></p>
     <div class="payroll-cards">
     {% for item in items %}
@@ -96,10 +96,10 @@
           </div>
         </div>
         <dl class="payroll-card-figures">
-          <div><dt>المستحقات</dt><dd>{{ "%.2f"|format(f.gross) }}</dd></div>
-          <div><dt>البدلات</dt><dd>{{ "%.2f"|format(f.allowances) }}</dd></div>
-          <div><dt>الخصومات</dt><dd class="payroll-neg">{{ "%.2f"|format(f.deductions) }}</dd></div>
-          <div><dt>الصافي</dt><dd><strong>{{ "%.2f"|format(item.net_pay) }}</strong></dd></div>
+          <div><dt>المستحقات</dt><dd><bdi>{{ f.gross|fmt_money }}</bdi></dd></div>
+          <div><dt>البدلات</dt><dd><bdi>{{ f.allowances|fmt_money }}</bdi></dd></div>
+          <div><dt>الخصومات</dt><dd class="payroll-neg"><bdi>{{ f.deductions|fmt_money }}</bdi></dd></div>
+          <div><dt>الصافي</dt><dd><strong><bdi>{{ item.net_pay|fmt_money }}</bdi></strong></dd></div>
           <div><dt>الصرف</dt><dd>
             {% if p[2] == "unpaid" %}<span class="badge badge-danger">غير مدفوع</span>
             {% elif p[2] == "partially_paid" %}<span class="badge badge-warning">مدفوع جزئيًا</span>
@@ -112,9 +112,9 @@
           <a class="button-link" href="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip" target="_blank">قسيمة PDF</a>
         </div>
       </div>
-      {% if item.carried_out_amount %}<p class="payroll-card-extra muted"><span>مرحَّل إلى الشهر التالي</span> {{ "%.2f"|format(item.carried_out_amount) }}</p>{% endif %}
-      <p class="payroll-card-extra muted"><span>الأساسي</span> {{ "%.2f"|format(item.salary_basis) }} · <span>بعد التناسب</span> {{ "%.2f"|format(item.base_salary) }} · <span>المدفوع</span> {{ "%.2f"|format(p[0]) }} · <span>المتبقي</span> {{ "%.2f"|format(p[1]) }}</p>
-    <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: {{ "%.2f"|format(row.amount) }} {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
+      {% if item.carried_out_amount %}<p class="payroll-card-extra muted"><span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi></p>{% endif %}
+      <p class="payroll-card-extra muted"><span>الأساسي</span> <bdi>{{ item.salary_basis|fmt_money }}</bdi> · <span>بعد التناسب</span> <bdi>{{ item.base_salary|fmt_money }}</bdi> · <span>المدفوع</span> <bdi>{{ p[0]|fmt_money }}</bdi> · <span>المتبقي</span> <bdi>{{ p[1]|fmt_money }}</bdi></p>
+    <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: <bdi>{{ row.amount|fmt_money }}</bdi> {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
     {% if request.state.admin_role in ('system_admin', 'finance') %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
     {% set cards = deduction_cards.get(item.id) or [] %}
     {% if cards and (run.status in ["draft", "reopened"] or cards|selectattr("status")|list) %}
@@ -127,8 +127,8 @@
         <tr{% if row.status == "cancelled" %} class="deduction-cancelled"{% endif %}>
           <td>{{ row.label }}</td>
           <td>
-            {% if row.status == "cancelled" %}<s class="muted">{{ "%.2f"|format(row.stored) }}</s> {{ "%.2f"|format(row.amount) }}
-            {% else %}{{ "%.2f"|format(row.amount) }}{% endif %}
+            {% if row.status == "cancelled" %}<s class="muted"><bdi>{{ row.stored|fmt_money }}</bdi></s> <bdi>{{ row.amount|fmt_money }}</bdi>
+            {% else %}<bdi>{{ row.amount|fmt_money }}</bdi>{% endif %}
           </td>
           <td class="muted">{% if row.hint_label and row.hint_value %}<span data-no-translate>{{ row.hint_value }}</span> <span>{{ row.hint_label }}</span>{% endif %}</td>
           <td>
@@ -209,7 +209,7 @@
       </tr></thead><tbody>
       {% for payment in payments_by_item[item.id] %}
       <tr>
-        <td>{{ "%.2f"|format(payment.amount) }}</td>
+        <td><bdi>{{ payment.amount|fmt_money }}</bdi></td>
         <td>{{ payment.paid_at|fmt_dt }}</td>
         <td>{{ payment.method|method_label }}</td>
         <td>{{ payment.reference or "" }}</td>
