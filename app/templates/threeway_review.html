@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% set active_nav = "attendance" %}
+{% block title %}مراجعة المصادر الثلاثة{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div>
+    <p class="eyebrow">M.Y. BUSINESS HOTEL</p>
+    <h1>مراجعة المصادر الثلاثة</h1>
+    <p>البصمة أولاً، ثم جدول الشيفت، ثم ملف القسم. اليوم المتطابق يُعتمد تلقائياً، والاختلاف يُعرض هنا مع السبب والفرق.</p>
+  </div>
+  <a href="/attendance/import">العودة للاستيراد</a>
+</header>
+
+{% if error %}
+<section class="notice"><strong>تعذر تنفيذ الإجراء:</strong> {{ error }}</section>
+{% endif %}
+
+{% if done %}
+<section class="notice"><p>{{ done }}</p></section>
+{% endif %}
+
+<section class="notice">
+  <form method="post" action="/attendance/threeway-review/run">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="threeway-year">السنة</label>
+    <input id="threeway-year" name="year" type="number" min="2000" max="2100" value="{{ year }}" required>
+    <label for="threeway-month">الشهر</label>
+    <input id="threeway-month" name="month" type="number" min="1" max="12" value="{{ month }}" required>
+    <button type="submit">تشغيل المقارنة</button>
+  </form>
+</section>
+
+<section class="notice">
+  <p><strong>{{ open_count }}</strong> <span>الأيام المفتوحة</span></p>
+  {% if run %}
+  <p><span>آخر تشغيل</span> <bdi dir="ltr">{{ run.at }}</bdi> <bdi data-no-translate>{{ run.actor }}</bdi>
+    <span>—</span> <span>تلقائي</span> <bdi dir="ltr">{{ run.auto }}</bdi> <span>·</span>
+    <span>مراجعة</span> <bdi dir="ltr">{{ run.review }}</bdi></p>
+  {% endif %}
+</section>
+
+{% for item in items %}
+<section class="notice">
+  <h2><bdi data-no-translate>{{ item.employee_code }} {{ item.employee_name }}</bdi> <span>—</span>
+    <bdi dir="ltr">{{ item.date }}</bdi></h2>
+  {% for issue in item.issues %}
+  <p><span>السبب</span> <bdi>{{ issue.reason }}</bdi></p>
+  {% if issue.difference %}
+  <p><span>الفرق</span>
+    {% for source, value in issue.difference.items() %}<bdi data-no-translate>{{ source }}</bdi>
+    <bdi dir="ltr" data-no-translate>{{ value }}</bdi>{% if not loop.last %} <span>·</span> {% endif %}{% endfor %}
+  </p>
+  {% endif %}
+  {% endfor %}
+  <form method="post" action="/attendance/threeway-review/{{ item.id }}/pass">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    <input type="hidden" name="month" value="{{ month }}">
+    <label for="threeway-reason-{{ item.id }}">سبب المراجعة والاعتماد</label>
+    <input id="threeway-reason-{{ item.id }}" name="reason" type="text" maxlength="400" required>
+    <button type="submit">اعتماد</button>
+  </form>
+</section>
+{% else %}
+<section class="notice"><p>لا توجد أيام مفتوحة في هذا الشهر.</p></section>
+{% endfor %}
+{% endblock %}
