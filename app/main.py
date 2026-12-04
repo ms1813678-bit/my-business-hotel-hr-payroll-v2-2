@@ -1986,7 +1986,10 @@ def attendance_months_page(
                 pending_counts[status] = pending_counts.get(status, 0) - count
             program = db.get(AttendanceImportBatch, month.program_import_batch_id) if month.program_import_batch_id else None
             fingerprint = db.get(AttendanceImportBatch, month.fingerprint_import_batch_id) if month.fingerprint_import_batch_id else None
-            coverage = summarize_attendance_month_coverage(db, month)
+            # Coverage is only actionable for a month still under review. Computing it
+            # for every month ever stored is what made this page grow by about 0.2 s per
+            # stored month (performance review, 4 Dec 2026).
+            coverage = summarize_attendance_month_coverage(db, month) if month.status == "under_review" else None
             blocking = []
             blocking_total = 0
             if month.status == "under_review":
@@ -2019,8 +2022,8 @@ def attendance_months_page(
                 "pending": sum(value for key, value in pending_counts.items() if key not in ("approved", "rejected")),
                 "program_issues": program.issue_count if program else None,
                 "fingerprint_issues": fingerprint.issue_count if fingerprint else None,
-                "unrepresented_employee_days": coverage["unrepresented_employee_days"],
-                "coverage_examples": coverage["coverage_examples"],
+                "unrepresented_employee_days": coverage["unrepresented_employee_days"] if coverage else None,
+                "coverage_examples": coverage["coverage_examples"] if coverage else [],
                 "approved_by": month.approved_by,
                 "blocking": blocking,
                 "blocking_total": blocking_total,
