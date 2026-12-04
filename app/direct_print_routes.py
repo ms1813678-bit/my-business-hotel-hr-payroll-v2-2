@@ -31,14 +31,14 @@ def direct_print_router(templates):
     async def stage(request: Request, file: UploadFile, admin: AdminAccount = Depends(get_current_admin)):
         data = await file.read(direct_print.MAX_BYTES + 1)
         try:
-            token = direct_print.stage(data, file.filename)
+            token = direct_print.stage(data, file.filename, admin_id=admin.id)
         except direct_print.PrintError as exc:
             return JSONResponse({"error": exc.code}, status_code=400)
         return JSONResponse({"confirm_url": f"/print/confirm/{token}"})
 
     @router.get("/print/confirm/{token}")
     def confirm_page(request: Request, token: str, admin: AdminAccount = Depends(get_current_admin)):
-        job = direct_print.load(token)
+        job = direct_print.load(token, admin_id=admin.id)
         if job is None:
             return _render(request, admin, job=None, token=token, printers=[], error="unknown")
         printers = direct_print.list_printers()
@@ -50,7 +50,7 @@ def direct_print_router(templates):
                       admin: AdminAccount = Depends(get_current_admin)):
         form = await request.form()
         printer = str(form.get("printer") or "")
-        job = direct_print.load(token)
+        job = direct_print.load(token, admin_id=admin.id)
         try:
             done = direct_print.send(token, printer)
         except direct_print.PrintError as exc:
@@ -64,6 +64,8 @@ def direct_print_router(templates):
 
     @router.post("/print/cancel/{token}", dependencies=[Depends(csrf_protect)])
     def cancel(token: str, admin: AdminAccount = Depends(get_current_admin)):
+        if direct_print.load(token, admin_id=admin.id) is None:
+            return RedirectResponse("/", status_code=303)
         direct_print.discard(token)
         return RedirectResponse("/", status_code=303)
 

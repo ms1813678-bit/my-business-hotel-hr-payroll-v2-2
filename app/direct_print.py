@@ -69,19 +69,25 @@ def clean_name(name: str | None) -> str:
     return base[:100] or "document"
 
 
-def stage(data: bytes, name: str | None, *, spool: Path = SPOOL_DIR, now: float | None = None) -> str:
+def stage(data: bytes, name: str | None, *, spool: Path = SPOOL_DIR, now: float | None = None,
+          admin_id: int | None = None) -> str:
     kind = detect_kind(data)
     spool.mkdir(parents=True, exist_ok=True)
     sweep(spool=spool, now=now)
     token = secrets.token_urlsafe(24)
     (spool / (token + KINDS[kind])).write_bytes(data)
-    meta = {"name": clean_name(name), "kind": kind, "created": now if now is not None else time.time(), "printed": None}
+    meta = {"name": clean_name(name), "kind": kind, "created": now if now is not None else time.time(),
+            "printed": None, "admin_id": admin_id}
     (spool / (token + ".json")).write_text(json.dumps(meta), encoding="utf-8")
     return token
 
 
-def load(token: str, *, spool: Path = SPOOL_DIR, now: float | None = None) -> dict | None:
-    """The staged job (name, kind, path) or None when unknown or expired."""
+_ANY_ACCOUNT = object()
+
+
+def load(token: str, *, spool: Path = SPOOL_DIR, now: float | None = None,
+         admin_id: object = _ANY_ACCOUNT) -> dict | None:
+    """The staged job (name, kind, path) or None when unknown, expired or staged by another account."""
     if not isinstance(token, str) or not TOKEN_RE.match(token):
         return None
     sweep(spool=spool, now=now)
@@ -91,6 +97,10 @@ def load(token: str, *, spool: Path = SPOOL_DIR, now: float | None = None) -> di
         return None
     path = spool / (token + KINDS.get(meta.get("kind"), ".bin"))
     if meta.get("kind") not in KINDS or not path.is_file():
+        return None
+    staged_by = meta.get("admin_id")
+    if admin_id is not _ANY_ACCOUNT and staged_by is not None and staged_by != admin_id:
+        # A job staged by one account is never printed, cancelled or listed by another.
         return None
     return {**meta, "path": path, "token": token}
 

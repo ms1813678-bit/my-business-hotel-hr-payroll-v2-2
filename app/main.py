@@ -286,10 +286,17 @@ def _store_employee_photo(upload: UploadFile | None) -> str | None:
         raise HTTPException(status_code=413, detail="حجم الصورة يجب ألا يتجاوز 5 ميجابايت.")
     try:
         import io
-        with Image.open(io.BytesIO(raw)) as image_file:
-            image_file.verify()
-            image_format = image_file.format
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        import warnings
+
+        # Pillow only warns above MAX_IMAGE_PIXELS and raises only above twice that. A warning here
+        # would let an enormous image through to the decode below, so the warning is a refusal
+        # (security review L7, 4 Dec 2026).
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(raw)) as image_file:
+                image_file.verify()
+                image_format = image_file.format
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise HTTPException(status_code=400, detail="ملف الصورة غير صالح.")
     extensions = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
     extension = extensions.get(image_format)
@@ -297,11 +304,13 @@ def _store_employee_photo(upload: UploadFile | None) -> str | None:
         raise HTTPException(status_code=400, detail="الصورة يجب أن تكون JPG أو PNG أو WEBP.")
     # Phone cameras store orientation in EXIF instead of rotating pixels;
     # apply it so portraits never appear sideways or upside down.
-    with Image.open(io.BytesIO(raw)) as image_file:
-        oriented = ImageOps.exif_transpose(image_file)
-        buffer = io.BytesIO()
-        oriented.save(buffer, format=image_format)
-        raw = buffer.getvalue()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", Image.DecompressionBombWarning)
+        with Image.open(io.BytesIO(raw)) as image_file:
+            oriented = ImageOps.exif_transpose(image_file)
+            buffer = io.BytesIO()
+            oriented.save(buffer, format=image_format)
+            raw = buffer.getvalue()
     EMPLOYEE_PHOTO_DIR.mkdir(parents=True, exist_ok=True)
     filename = f"{uuid4().hex}{extension}"
     (EMPLOYEE_PHOTO_DIR / filename).write_bytes(raw)

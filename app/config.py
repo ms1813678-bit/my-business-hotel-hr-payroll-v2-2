@@ -44,6 +44,18 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")
+    def validate_listen_address(self):
+        # Security review L6, 4 Dec 2026: the program answers on this computer only. A non-loopback
+        # APP_HOST is refused at start-up unless the separate LAN listener is explicitly enabled.
+        host = (self.app_host or "").strip().casefold()
+        if host not in {"127.0.0.1", "localhost", "::1"} and not self.sync_lan_enabled:
+            raise ValueError(
+                "APP_HOST must be this computer (127.0.0.1, localhost or ::1); "
+                "a LAN address is refused unless SYNC_LAN_ENABLED is on."
+            )
+        return self
+
+    @model_validator(mode="after")
     def validate_security_settings(self):
         url = self.database_url.strip()
         if not url or "change_me" in url.lower():
