@@ -130,13 +130,14 @@ def reconcile_selected_opening(db, *, selection_ids, department_id, month_start,
         if employee is None or type(employee.hire_date) is not date:raise ValueError('Current employee and recorded hire date required.')
         hired=employee.hire_date
         initial=annual_release_preview(hire_date=hired,as_of=release_evaluated_on,full_calendar_month_worked=None)
-        # The immediately preceding calendar month is the first full month.
+        # The covered window is every day from the hire date to the day before release.
         first_month_end=date.fromordinal(initial.earliest_release_date.toordinal()-1)
-        first_month_start=first_month_end.replace(day=1)
+        first_month_start=hired
         service=[(p.start_date,p.end_date) for p in periods if p.employee_id==employee.id]
-        full=employed_dates(first_month_start,first_month_end,service)
+        # A hire on the 1st releases on the hire date itself, so the window before release is empty.
+        full=employed_dates(first_month_start,first_month_end,service) if first_month_end>=first_month_start else frozenset()
         released=annual_release_preview(hire_date=hired,as_of=release_evaluated_on,
-            full_calendar_month_worked=len(full)==first_month_end.day)
+            full_calendar_month_worked=len(full)==max(0,first_month_end.toordinal()-first_month_start.toordinal()+1))
         for code,snapshot in (('A',projected.annual),('H',projected.holiday),('W',projected.weekly)):
             # Canonical host codes seeded by migration0016, never display-name matching.
             host_code={'A':'annual','H':'official_holiday','W':'weekly_rest'}[code]

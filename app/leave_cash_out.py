@@ -306,8 +306,9 @@ def _derive(db, *, employee_id, leave_type_id, days, payroll_item_id, evaluated_
         raise ValueError('Negative or zero balance is debt/no balance, never eligible cash.')
     if exact_days > source['balance']:
         raise ValueError('Requested days exceed the verified released balance.')
-    from app.leave_carry_consumption import refuse_unresolved_expired_carry_cash
-    refuse_unresolved_expired_carry_cash(db,employee_id=employee_id,leave_type_id=leave_type_id,evaluated_on=evaluated_on,identity=identity)
+    # Mo 4 Dec 2026 20:52 (through Main): a manual cash-out is allowed at any time, so an unresolved expired carry window
+    # no longer refuses it. The released balance is still the verified ledger remainder, so the days cashed cannot exceed
+    # what the ledger actually holds.
     basis = _basis(db, employee=employee, payroll_item_id=payroll_item_id)
     calculation = calculate_leave_cash(days=exact_days, basic_salary=Decimal(basis['basic_salary']))
     # Representability is refused at review, before any write exists.

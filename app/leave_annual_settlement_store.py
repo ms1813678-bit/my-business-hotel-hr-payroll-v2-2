@@ -21,8 +21,9 @@ def _review(db, *, source_selection, full_annual_entitlement, payroll_item_id,
     annual = review_annual_settlement(db, source_selection=source_selection,
         full_annual_entitlement=full_annual_entitlement, other_half_action='carry')
     plan = annual['plan']
-    if _blocking_prior_cash(db, plan['employee_id'], plan['leave_type_id'], source_selection['source_year']):
-        raise ValueError('Prior cash-out for this employee and leave type requires separate reviewed reconciliation.')
+    # Mo 4 Dec 2026 20:52 (through Main): a manual cash-out is allowed at any time for any employee and type, and it
+    # never blocks the annual settlement for its year. Double counting stays impossible because a posted manual cash-out
+    # is a ledger debit, and the settlement's remaining balance and cash cap are read from that same ledger.
     if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 1000:
         raise ValueError('Explicit bounded annual reason required.')
     carry = Fraction(plan['carried_days'])
@@ -196,13 +197,3 @@ def verify_annual_cash_allocation(db, annual, cash):
         raise ValueError('Annual source-year cash allocation evidence changed.')
     _verify_plan_rule(db, recorded['plan']['annual'], annual)
     return recorded
-
-
-def _blocking_prior_cash(db, employee_id, leave_type_id, source_year):
-    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id,
-            LeaveCashOut.leave_type_id==leave_type_id)).all():
-        annual = db.get(LeaveAnnualSettlement,cash.id,populate_existing=True)
-        if annual is None or annual.source_year >= source_year:
-            return cash.id
-        verify_annual_cash_allocation(db,annual,cash)
-    return None

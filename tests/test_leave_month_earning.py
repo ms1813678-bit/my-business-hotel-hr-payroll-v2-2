@@ -113,19 +113,17 @@ def test_receipt_immutable_all_dml(monthly,command):
     with pytest.raises(DBAPIError,match='immutable'),db.begin_nested():db.execute(text(command))
 
 
-def test_held_full_month_can_release_next_first_without_waiting_another_month(monthly):
-    from app.leave_month_earning import review_annual_release,apply_annual_release
+def test_the_first_month_after_release_releases_the_held_month_without_a_separate_review(monthly):
+    """Mo 4 Dec 2026 20:55 (through Main): a 25 Feb hire releases on 1 Mar, so the March receipt itself releases the days
+    and no separate release-only review is needed for the normal flow."""
+    from app.leave_month_earning import review_annual_release
     db,e,kinds,args=monthly
     post(db,args(date(2026,2,1),date(2026,2,28)))
+    assert leave_balance(db,e.id,kinds['A'])==Decimal(-1)      # February is earned but held
     post(db,args(date(2026,3,1),date(2026,3,31)),'b'*64)
-    assert leave_balance(db,e.id,kinds['A'])==Decimal(-1)
-    selection=args(date(2026,3,1),date(2026,4,1))
-    review=review_annual_release(db,**selection)
-    result=apply_annual_release(db,operation_id='d'*64,reviewed_digest=review['reviewed_digest'],human_confirmed=True,reason='Synthetic release',**selection)
-    assert len(result['ledger'])==2 and leave_balance(db,e.id,kinds['A'])==Fraction(3,7)
-    assert apply_annual_release(db,operation_id='d'*64,reviewed_digest=review['reviewed_digest'],human_confirmed=True,reason='Synthetic release',**selection)==result
-    with pytest.raises(ValueError,match='No unreleased'):
-        review_annual_release(db,**selection)
+    assert leave_balance(db,e.id,kinds['A'])==Fraction(3,7)     # released by the March receipt
+    with pytest.raises(ValueError,match='No unreleased annual earning remains'):
+        review_annual_release(db,**args(date(2026,3,1),date(2026,4,1)))
 
 
 def test_midmonth_baseline_cutoff_and_unpaid_sick_policy_are_exact(monthly):

@@ -10,7 +10,7 @@ def args(hire=date(2026,12,15)):
         full_calendar_month_worked=True,earning_year_attribution_confirmed=True)
 
 
-@pytest.mark.parametrize('hire,released,first_release',[(date(2026,11,1),True,date(2026,12,1)),(date(2026,11,15),False,date(2027,1,1)),(date(2026,12,1),False,date(2027,1,1)),(date(2026,12,15),False,date(2027,2,1))])
+@pytest.mark.parametrize('hire,released,first_release',[(date(2026,11,1),True,date(2026,11,1)),(date(2026,11,15),True,date(2026,12,1)),(date(2026,12,1),True,date(2026,12,1)),(date(2026,12,15),False,date(2027,1,1))])
 def test_late_hire_year_end_preserves_without_accelerating_release(hire,released,first_release):
     a=args(hire);r=describe_late_year_annual(**a)
     assert r.exception_applies and r.preserved_earned_remainder==a['earned_annual']
@@ -37,7 +37,7 @@ def test_interrupted_first_full_month_stays_held_and_low_context_keeps_fraction(
         assert describe_late_year_annual(**a)==r
 
 
-@pytest.mark.parametrize('hire,as_of,release',[(date(2026,11,30),date(2026,12,31),date(2027,1,1)),(date(2026,12,31),date(2027,1,31),date(2027,2,1))])
+@pytest.mark.parametrize('hire,as_of,release',[(date(2026,11,30),date(2026,12,31),date(2026,12,1)),(date(2026,12,31),date(2027,1,31),date(2027,1,1))])
 def test_last_day_hires_preserve_and_wait_for_real_calendar_release(hire,as_of,release):
     r=describe_late_year_annual(**{**args(hire),'release_evaluated_on':as_of,'full_calendar_month_worked':None})
     assert r.preserved_earned_remainder==args(hire)['earned_annual'] and r.released_part==0

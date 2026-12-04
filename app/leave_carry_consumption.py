@@ -229,56 +229,6 @@ def record_carry_consumption(db, *, operation_id,reviewed_digest,human_confirmed
     return json.loads(row.result_json)
 
 
-def refuse_unresolved_expired_carry_cash(db, *, employee_id,leave_type_id,evaluated_on,identity):
-    """An expired grant still in the ledger is NOT automatically cashable.
-
-    Until explicit expiry/exclusion accounting is posted, refuse rather than
-    subtract an assumed amount or let an all-time balance monetize old days.
-    Fully attributed grants have no unconsumed expiry exposure. Unattributed
-    usage is never guessed to have consumed a grant.
-    """
-    from app.models import LeaveCarryAllocation
-    from app.models import CAIRO_TZ
-    evaluated_on=max(evaluated_on,datetime.now(CAIRO_TZ).date())
-    grants=[]
-    for kind,model in [('carry',LeaveCarryAllocation),('annual',LeaveAnnualSettlement)]:
-        from app.leave_grant_active import reversed_receipt_ids
-        gone=reversed_receipt_ids(db,'carry',employee_id) if kind=='carry' else set()
-        for row in db.scalars(select(model).where(model.employee_id==employee_id,model.leave_type_id==leave_type_id)).all():
-            if row.id in gone:continue
-            saved=json.loads(row.result_json)
-            plan=saved['plan'] if kind=='annual' else saved
-            amount=Fraction(plan['annual']['carried_days'] if kind=='annual' else plan['carried_amount'])
-            if amount<=0:continue
-            if kind=='annual' and plan['annual']['late_year_preservation']:
-                end=date(row.source_year+1,12,31)
-            else:end=date.fromisoformat(plan['available_through'])
-            if evaluated_on>end:grants.append((kind,row.id,end,amount))
-    for kind,grant_id,end,amount in grants:
-        grant=_grant(db,grant_kind=kind,grant_id=grant_id,employee_id=employee_id,leave_type_id=leave_type_id,work_date=end,identity=identity)
-        consumed=Fraction()
-        for row in db.scalars(select(LeaveCarryConsumption).where(LeaveCarryConsumption.employee_id==employee_id,
-                LeaveCarryConsumption.leave_type_id==leave_type_id,LeaveCarryConsumption.grant_kind==kind,
-                LeaveCarryConsumption.grant_id==grant_id)).all():
-            _request,saved=_verify_recorded(db,row);plan=saved['plan']
-            if plan['grant']!=grant or _usage(db,monthly_receipt_id=plan['monthly_receipt_id'],usage_ledger_id=row.usage_ledger_id,
-                    employee_id=employee_id,leave_type_id=leave_type_id,work_date=row.work_date,identity=identity)!=plan['usage']:
-                raise ValueError('Expired carry consumption evidence changed.')
-            consumed+=Fraction(row.quantity_canonical)
-        if consumed>amount:raise ValueError('Expired grant consumption exceeds grant proof.')
-        from app.models import LeaveCarryExpiry
-        expiry=db.scalar(select(LeaveCarryExpiry).where(LeaveCarryExpiry.grant_kind==kind,LeaveCarryExpiry.grant_id==grant_id))
-        excluded=Fraction()
-        if expiry is not None:
-            from app.leave_carry_expiry import verify_expiry_receipt
-            result=verify_expiry_receipt(db,expiry)
-            if result['plan']['grant']!=grant or Fraction(result['plan']['consumed'])!=consumed:
-                raise ValueError('Expired grant attribution differs from exclusion proof.')
-            excluded=Fraction(expiry.excluded_canonical)
-        if consumed+excluded!=amount:
-            raise ValueError('Expired carry remains unresolved; cash requires reviewed expiry or exclusion accounting.')
-
-
 def _refuse_unallocated_later_cash(db, *, grant_kind,grant_id,employee_id,leave_type_id):
     """A later cash debit has no grant allocation, so cannot be spent twice.
 

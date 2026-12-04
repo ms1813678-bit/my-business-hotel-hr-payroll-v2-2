@@ -1,3 +1,4 @@
+import pathlib
 import json
 from datetime import date, datetime
 from fractions import Fraction
@@ -5,7 +6,7 @@ import pytest
 from sqlalchemy import select, text
 from app.leave_annual_settlement_store import review_annual_settlement_apply, apply_annual_settlement
 from app.leave_carry_source import review_carry_source
-from app.leave_cash_out import apply_cash_out, review_cash_out, digest, canonical
+from app.leave_cash_out import apply_cash_out, review_cash_out, verified_released_balance, digest, canonical
 from app.models import CAIRO_TZ, LeaveAnnualSettlement, LeaveCashOut
 from tests.test_department_workbook_store import context  # noqa
 from tests.test_leave_historical_evidence import history_context  # noqa
@@ -98,44 +99,6 @@ def test_manual_cash_out_cannot_be_passed_off_as_annual_source_year_and_blocks_a
                available_from=date(2026, 1, 1), available_through=date(2026, 4, 30), reason='Synthetic')
     with pytest.raises(ValueError):
         review_annual_settlement_apply(db, **sel)   # and never pays the entitlement twice
-
-
-@pytest.mark.parametrize('prior_year', [{'hire_date': FULL, 'used_annual': 6}], indirect=True)
-def test_prior_cash_guard_ignores_only_verified_annual_cash_of_another_source_year(prior_year):
-    """This predicate test is separate from next-year admission: the 2026 source needs a reviewed transition.
-    So the guard predicate is proven on a real 2025 settlement receipt, with 2026 as the other year."""
-    from app.leave_annual_settlement_store import _blocking_prior_cash
-    # Keep this predicate-only fixture within its explicitly selected window at the actual wall clock.
-    db, employee, kinds, item, auth = settle(prior_year,carry_end=date(datetime.now(CAIRO_TZ).year+1,12,31))
-    e, a = employee.id, kinds['A']
-    assert _blocking_prior_cash(db, e, a, 2025)            # same source year: still blocks double cash
-    assert not _blocking_prior_cash(db, e, a, 2026)        # other source year, only annual receipt: allowed
-    manual = dict(employee_id=e, leave_type_id=a, days=Fraction(1, 2), payroll_item_id=item.id,
-                  evaluated_on=date(2026, 1, 5), **auth)
-    out = review_cash_out(db, **manual)
-    apply_cash_out(db, operation_id='e' * 64, reviewed_digest=out['reviewed_digest'], human_confirmed=True, reason='Synthetic manual', **manual)
-    assert _blocking_prior_cash(db, e, a, 2026)            # manual cash always blocks
-
-
-@pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
-@pytest.mark.parametrize('mode',['audit','annual_digest','cash_digest','wrong_year'])
-def test_other_year_guard_requires_canonical_annual_proof(prior_year,mode):
-    from app.leave_annual_settlement_store import _blocking_prior_cash
-    from app.models import AuditLog
-    db,employee,kinds,item,auth=settle(prior_year)
-    assert not _blocking_prior_cash(db,employee.id,kinds['A'],2026)
-    tables=['leave_annual_settlements','leave_cash_outs','audit_logs']
-    for t in tables:db.execute(text(f'ALTER TABLE {t} DISABLE TRIGGER USER'))
-    if mode=='audit':db.execute(text("DELETE FROM audit_logs WHERE action='leave_annual_settled'"))
-    if mode=='annual_digest':db.execute(text("UPDATE leave_annual_settlements SET result_digest=repeat('0',64)"))
-    if mode=='cash_digest':db.execute(text("UPDATE leave_cash_outs SET source_digest=repeat('0',64)"))
-    if mode=='wrong_year':db.execute(text("UPDATE leave_annual_settlements SET source_year=2024"))
-    if mode=='wrong_employee':db.execute(text("UPDATE leave_annual_settlements SET employee_id=employee_id+100000"))
-    for t in tables:db.execute(text(f'ALTER TABLE {t} ENABLE TRIGGER USER'))
-    db.expire_all()
-    with pytest.raises(ValueError):_blocking_prior_cash(db,employee.id,kinds['A'],2026)
-
-
 @pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
 def test_actual_second_year_is_refused_until_reviewed_transition_exists(prior_year):
     from app.leave_month_earning import review_month_earning
@@ -146,8 +109,34 @@ def test_actual_second_year_is_refused_until_reviewed_transition_exists(prior_ye
             evaluated_on=date(2026,2,1),current_insurance_years={},age_evaluation_dates={},**auth)
 
 
-@pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
-def test_later_annual_cash_is_not_treated_as_prior_cash(prior_year):
-    from app.leave_annual_settlement_store import _blocking_prior_cash
-    db,employee,kinds,item,auth=settle(prior_year)
-    assert _blocking_prior_cash(db,employee.id,kinds['A'],2024)
+
+@pytest.mark.parametrize('prior_year', [{'hire_date': FULL, 'used_annual': 6}], indirect=True)
+def test_a_manual_cash_out_comes_out_of_the_same_ledger_the_settlement_reads(prior_year):
+    """Mo 4 Dec 2026 20:52 (through Main): a manual cash-out is allowed at any time and never blocks the settlement for
+    its year. It cannot be paid twice either, because it is a ledger debit and the settlement and carry read that ledger."""
+    db, employee, kinds, item, auth = settle(prior_year)
+    balance = dict(employee_id=employee.id, leave_type_id=kinds['A'], identity=auth)
+    before = verified_released_balance(db, **balance)['balance']
+    manual = dict(employee_id=employee.id, leave_type_id=kinds['A'], days=Fraction(1, 2), payroll_item_id=item.id,
+                  evaluated_on=date(2026, 1, 5), **auth)
+    reviewed_cash = review_cash_out(db, **manual)
+    apply_cash_out(db, operation_id='e' * 64, reviewed_digest=reviewed_cash['reviewed_digest'], human_confirmed=True,
+                   reason='Synthetic manual cash', **manual)
+    after = verified_released_balance(db, **balance)['balance']
+    assert before - after == Fraction(1, 2)      # the settlement cap reads this same released balance
+
+
+def test_the_prior_cash_block_and_the_expired_carry_refusal_are_gone_not_bypassed():
+    """The old rule is superseded: no predicate, no refusal message, and no call left behind."""
+    root = pathlib.Path(__file__).resolve().parents[1] / 'app'
+    store = (root / 'leave_annual_settlement_store.py').read_text(encoding='utf-8')
+    cash = (root / 'leave_cash_out.py').read_text(encoding='utf-8')
+    assert '_blocking_prior_cash' not in store
+    assert 'Prior cash-out for this employee and leave type requires separate reviewed reconciliation.' not in store
+    assert 'refuse_unresolved_expired_carry_cash' not in cash
+
+
+def test_a_manual_cash_out_is_not_refused_by_an_unresolved_expired_carry_window():
+    """Mo 4 Dec 2026 20:52 (through Main): allowed at any time. The old refusal is gone, not merely bypassed."""
+    source = (pathlib.Path(__file__).resolve().parents[1] / 'app' / 'leave_cash_out.py').read_text(encoding='utf-8')
+    assert 'refuse_unresolved_expired_carry_cash' not in source

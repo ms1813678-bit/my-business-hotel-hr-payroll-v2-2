@@ -200,11 +200,14 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     if db.scalar(select(LeaveRecord.id).where(LeaveRecord.employee_id==employee_id,LeaveRecord.leave_type_id.in_(kinds.values()),LeaveRecord.status!='cancelled')):
         raise ValueError('Existing leave records require separate overlap reconciliation.')
     initial=annual_release_preview(hire_date=employee.hire_date,as_of=evaluated_on,full_calendar_month_worked=None)
+    # The covered window is every day from the hire date to the day before release, so a mid-month hire is judged on its
+    # own days rather than on a month that never began with the employee.
     first_end=date.fromordinal(initial.earliest_release_date.toordinal()-1)
-    first_start=first_end.replace(day=1)
-    service_full=employed_dates(first_start,first_end,periods)
+    first_start=employee.hire_date
+    # A hire on the 1st releases on the hire date itself, so the window before release is empty and nothing can be missing.
+    service_full=employed_dates(first_start,first_end,periods) if first_end>=first_start else frozenset()
     released=annual_release_preview(hire_date=employee.hire_date,as_of=evaluated_on,
-        full_calendar_month_worked=len(service_full)==first_end.day)
+        full_calendar_month_worked=len(service_full)==max(0,first_end.toordinal()-first_start.toordinal()+1))
     previous=db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id==employee_id).order_by(LeaveMonthEarning.month_start)).all()
     expected_month=max(baseline.replace(day=1),month_start.replace(month=1))
     prior_months=[]

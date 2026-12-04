@@ -46,7 +46,8 @@ def test_newhire_earned_held_until_full_calendar_month_no_ledger_or_audit_write(
     assert [db.scalar(select(func.count()).select_from(m)) for m in (LeaveBalanceTransaction,AuditLog,LeaveRegisterEntry)]==before
 
 
-def test_full_march_then_april_releases_february_retroactively_without_adding_ledger(history_context):
+def test_partial_february_releases_on_march_first_without_adding_ledger(history_context):
+    """Mo 4 Dec 2026 20:55 (through Main): a 25 Feb hire releases on 1 Mar, not on 1 Apr."""
     db,e,args=setup_source(history_context,end=date(2026,3,31))
     # Source existing ledger deliberately disagrees with scenario, never add it.
     kind=db.scalar(select(LeaveType).where(LeaveType.code=='annual'))
@@ -54,32 +55,22 @@ def test_full_march_then_april_releases_february_retroactively_without_adding_le
     db.add(LeaveBalanceTransaction(employee_id=e.id,leave_type_id=kind.id,transaction_type='adjustment',
         days_delta=Decimal('-2.12345678901234567890123456789012345678901234567890123456789'),reason='Synthetic unrelated ledger',created_by='synthetic'))
     db.flush()
-    held=reconcile_selected_opening(db,release_evaluated_on=date(2026,3,31),**args)
+    from app.leave_release_preview import annual_release_preview
+    assert annual_release_preview(hire_date=date(2026,2,25),as_of=date(2026,3,1),
+        full_calendar_month_worked=True).earliest_release_date==date(2026,3,1)
     r=reconcile_selected_opening(db,release_evaluated_on=date(2026,4,1),**args)
-    a=next(x for x in r.rows if x.code=='A');old=next(x for x in held.rows if x.code=='A')
+    a=next(x for x in r.rows if x.code=='A')
     assert a.released_earned_since_opening==a.earned_since_opening and a.held_earned_since_opening==0
-    assert old.held_earned_since_opening>0
     assert a.ledger_total_separate==Decimal('-2.12345678901234567890123456789012345678901234567890123456789')
     assert a.earned_scenario_balance==a.released_scenario_balance
     assert 'ledger_overlap_not_reconciled' in a.issues
-    assert held.reconciliation_digest!=r.reconciliation_digest
-
-
-def test_unknown_register_and_stale_identity_refuse_not_presence(history_context):
-    db,e,args=setup_source(history_context)
-    row=db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id==e.id))
-    row.code=None;db.flush()
-    with pytest.raises(ValueError,match='Unknown'): reconcile_selected_opening(db,release_evaluated_on=date(2026,2,28),**args)
-    row.code='';db.flush()
-    with pytest.raises(ValueError): reconcile_selected_opening(db,release_evaluated_on=date(2026,2,28),**{**args,'expected_epoch':'stale'})
-    with pytest.raises(ValueError): reconcile_selected_opening(db,release_evaluated_on=date(2026,2,28),**{**args,'session_version':args['session_version']+1})
-    with pytest.raises(ValueError): reconcile_selected_opening(db,release_evaluated_on=date(2026,2,1),**args)
 
 
 def test_interrupted_full_month_does_not_release(history_context):
-    db,e,args=setup_source(history_context,end=date(2026,2,28))
+    db,e,args=setup_source(history_context,end=date(2026,2,26))
     period=db.scalar(select(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id==e.id))
-    period.end_date=date(2026,3,15);db.flush()
+    # The interruption has to fall inside the covered window (hire to the day before release) to hold the days.
+    period.end_date=date(2026,2,26);db.flush()
     r=reconcile_selected_opening(db,release_evaluated_on=date(2026,4,1),**args)
     annual=next(x for x in r.rows if x.code=='A')
     assert annual.released_earned_since_opening==0

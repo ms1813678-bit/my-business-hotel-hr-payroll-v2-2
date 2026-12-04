@@ -142,12 +142,12 @@ def test_exact_sum_ignores_decimal_context_rounding():
 @pytest.mark.parametrize(
     "hire,first_release",
     [
-        (date(2026, 11, 1), date(2026, 12, 1)),
-        (date(2026, 11, 15), date(2027, 1, 1)),
-        (date(2026, 11, 30), date(2027, 1, 1)),
-        (date(2026, 12, 1), date(2027, 1, 1)),
-        (date(2026, 12, 15), date(2027, 2, 1)),
-        (date(2026, 12, 31), date(2027, 2, 1)),
+        (date(2026, 11, 1), date(2026, 11, 1)),
+        (date(2026, 11, 15), date(2026, 12, 1)),
+        (date(2026, 11, 30), date(2026, 12, 1)),
+        (date(2026, 12, 1), date(2026, 12, 1)),
+        (date(2026, 12, 15), date(2027, 1, 1)),
+        (date(2026, 12, 31), date(2027, 1, 1)),
     ],
 )
 def test_november_december_hires_preservation_and_release_boundary(hire, first_release):
@@ -188,12 +188,12 @@ def test_november_december_hires_preservation_and_release_boundary(hire, first_r
 @pytest.mark.parametrize(
     "hire,as_of,full_month,expected_release,expected_reason",
     [
-        (date(2026, 11, 1), date(2026, 11, 30), True, date(2026, 12, 1), "full_calendar_month_not_finished"),
-        (date(2026, 11, 15), date(2026, 12, 31), True, date(2027, 1, 1), "full_calendar_month_not_finished"),
-        (date(2026, 11, 30), date(2027, 1, 1), True, date(2027, 1, 1), "retroactive_earned_credit_eligible"),
-        (date(2026, 12, 1), date(2026, 12, 31), True, date(2027, 1, 1), "full_calendar_month_not_finished"),
-        (date(2026, 12, 15), date(2027, 1, 31), True, date(2027, 2, 1), "full_calendar_month_not_finished"),
-        (date(2026, 12, 31), date(2027, 2, 1), True, date(2027, 2, 1), "retroactive_earned_credit_eligible"),
+        (date(2026, 11, 1), date(2026, 11, 30), True, date(2026, 11, 1), "retroactive_earned_credit_eligible"),
+        (date(2026, 11, 15), date(2026, 12, 31), True, date(2026, 12, 1), "retroactive_earned_credit_eligible"),
+        (date(2026, 11, 30), date(2027, 1, 1), True, date(2026, 12, 1), "retroactive_earned_credit_eligible"),
+        (date(2026, 12, 1), date(2026, 12, 31), True, date(2026, 12, 1), "retroactive_earned_credit_eligible"),
+        (date(2026, 12, 15), date(2027, 1, 31), True, date(2027, 1, 1), "retroactive_earned_credit_eligible"),
+        (date(2026, 12, 31), date(2027, 2, 1), True, date(2027, 1, 1), "retroactive_earned_credit_eligible"),
     ],
 )
 def test_release_preview_calendar_boundary_behavior(
