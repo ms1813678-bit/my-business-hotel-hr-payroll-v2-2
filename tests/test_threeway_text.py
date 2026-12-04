@@ -39,7 +39,7 @@ def test_difference_line_format_and_languages():
 
 def test_missing_value_shows_none_in_that_language():
     issue = Issue(code="department_present_no_punches", sources=("fingerprint", "department"), difference={"department": "P"})
-    assert t.difference_line(issue, "en") == "Fingerprint: None | Department file: P"
+    assert t.difference_line(issue, "en") == "Fingerprint: None | Department workbook: P"
     assert t.difference_line(issue, "zh").startswith("指纹打卡: 无")
 
 

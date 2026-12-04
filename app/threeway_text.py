@@ -17,12 +17,12 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
         "排班表显示当天休息或请假，但有指纹打卡记录。请先核对，再计入工资。"),
     "department_leave_but_punched": (
         "ملف القسم يسجل إجازة أو غيابًا لهذا اليوم لكن توجد بصمة.",
-        "The department file records leave or absence for this day, but there are fingerprint punches.",
-        "部门表记录当天请假或缺勤，但有指纹打卡记录。"),
+        "The department workbook records leave or absence for this day, but there are fingerprint punches.",
+        "部门工作簿记录当天请假或缺勤，但有指纹打卡记录。"),
     "department_present_no_punches": (
         "ملف القسم يسجل حضورًا لهذا اليوم لكن لا توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
-        "The department file records presence for this day, but there are no fingerprint punches. Review the day before it counts toward salary.",
-        "部门表记录当天出勤，但没有指纹打卡记录。请先核对，再计入工资。"),
+        "The department workbook records presence for this day, but there are no fingerprint punches. Review the day before it counts toward salary.",
+        "部门工作簿记录当天出勤，但没有指纹打卡记录。请先核对，再计入工资。"),
     "schedule_shift_no_punches": (
         "الجدول يحدد وردية لهذا اليوم لكن لا توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
         "The schedule has a shift for this day, but there are no fingerprint punches. Review the day before it counts toward salary.",
@@ -33,12 +33,12 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
         "第一次打卡不在排班表班次开始时间的匹配范围内。"),
     "schedule_department_presence_differs": (
         "الجدول وملف القسم مختلفان: أحدهما يسجل عملًا والآخر يسجل إجازة.",
-        "The schedule and the department file differ: one records work and the other records leave.",
-        "排班表与部门表不一致：一个记录上班，另一个记录请假。"),
+        "The schedule and the department workbook differ: one records work and the other records leave.",
+        "排班表与部门工作簿不一致：一个记录上班，另一个记录请假。"),
     "schedule_department_leave_differs": (
         "الجدول وملف القسم يسجلان إجازتين مختلفتين في هذا اليوم.",
-        "The schedule and the department file record different leave types for this day.",
-        "排班表与部门表记录的请假类型不一致。"),
+        "The schedule and the department workbook record different leave types for this day.",
+        "排班表与部门工作簿记录的请假类型不一致。"),
     "fingerprint_incomplete_endpoints": (
         "بصمات هذا اليوم لا تعطي وقت حضور ووقت انصراف معًا.",
         "The fingerprint punches for this day do not give both a check-in and a check-out time.",
@@ -54,7 +54,7 @@ _GENERIC = ("يوجد فرق بين المصادر يحتاج إلى مراجع�
 _SOURCES = {
     "fingerprint": ("البصمة", "Fingerprint", "指纹打卡"),
     "schedule": ("الجدول", "Schedule", "排班表"),
-    "department": ("ملف القسم", "Department file", "部门表"),
+    "department": ("ملف القسم", "Department workbook", "部门工作簿"),
 }
 _NONE = ("لا يوجد", "None", "无")
 _SEPARATOR = " | "
