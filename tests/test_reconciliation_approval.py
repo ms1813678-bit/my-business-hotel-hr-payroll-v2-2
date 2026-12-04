@@ -267,3 +267,43 @@ def test_additive_migration_preserves_populated_receipt_and_legacy(history_conte
     assert db.execute(text('SELECT to_jsonb(t) FROM leave_balance_transactions t ORDER BY id')).scalars().all()==ledger_before
     assert db.scalar(select(func.count()).select_from(LeaveReconciliationApproval))==0
     assert approve_reconciliation(db,**call).id==call['operation_id']
+
+
+def test_a_clean_linked_candidate_cannot_be_external_to_the_scenario(history_context):
+    """M12: a row a clean linked leave candidate already covers is in the scenario balance, so calling it external
+    counted the same days twice. The draft refuses that treatment for those rows and leaves them for reconciliation."""
+    from decimal import Decimal
+    from app.models import LeaveRecord
+    ctx = setup_return_chain(history_context, returned_code='A', consume_attendance=False)
+    db = ctx['db']; e = ctx['employee']; auth = ctx['auth']
+    for kind in db.scalars(select(LeaveType).where(LeaveType.code.in_(('annual', 'weekly_rest', 'official_holiday')))):
+        kind.tracks_balance = True
+    annual = db.scalar(select(LeaveType.id).where(LeaveType.code == 'annual'))
+    record = LeaveRecord(employee_id=e.id, leave_type_id=annual, start_date=date(2026, 5, 31), end_date=date(2026, 5, 31),
+                         calendar_days=1, charged_days=Decimal(1), reason='Synthetic confirmed leave',
+                         status='confirmed', created_by='synthetic')
+    db.add(record); db.flush()
+    db.add(LeaveRegisterEntry(employee_id=e.id, work_date=date(2026, 5, 31), code='A', source='synthetic',
+                              recorded_by='synthetic', leave_record_id=record.id))
+    db.add(LeaveBalanceTransaction(employee_id=e.id, leave_type_id=annual, leave_record_id=record.id,
+                                   transaction_type='leave_use', days_delta=Decimal(-1),
+                                   reason='Synthetic confirmed use', created_by='synthetic'))
+    db.flush()
+    selection, _unused, _digest = reconciliation_source(db, ctx['compared'].id, e.id, auth)
+    selection['release_evaluated_on'] = date(2026, 5, 31)
+    selection.update(auth)
+    source = reconcile_selected_opening(db, **selection)
+    clean = [c for c in source.overlap_candidates if c.state == 'explicit_link_candidate_not_reconciled']
+    assert clean and clean[0].ledger_ids
+
+    def draft(treatment):
+        ld = tuple(LedgerDecision(i, treatment, 'Synthetic explicit external') for r in source.rows for i in r.ledger_row_ids)
+        od = tuple(OpeningReleaseDecision(e.id, r.code, True, 'Synthetic release evidence assertion') for r in source.rows)
+        return draft_transition(db, reviewed_reconciliation_digest=source.reconciliation_digest,
+                                ledger_decisions=ld, opening_decisions=od, **selection)
+
+    covered = [r for r in draft('external_to_scenario').rows if set(r.ledger_ids) & set(clean[0].ledger_ids)]
+    assert covered and all('source_overlap_conflict' in r.unresolved for r in covered)
+    assert all(r.reviewed_target is None and r.adjustment_delta is None for r in covered)
+    inside = [r for r in draft('included_in_scenario').rows if set(r.ledger_ids) & set(clean[0].ledger_ids)]
+    assert inside and all('source_overlap_conflict' not in r.unresolved and r.reviewed_target is not None for r in inside)

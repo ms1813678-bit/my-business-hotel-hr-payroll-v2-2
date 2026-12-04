@@ -119,6 +119,10 @@ def draft_transition(db, *, reviewed_reconciliation_digest, ledger_decisions,
     if any(decisions[i].treatment != 'included_in_scenario' for i in bound):
         # The selected opening is already the scenario carry; its verified apply row can only be 'included'.
         raise ValueError('Verified manual-opening receipt rows can only be included_in_scenario.')
+    # A clean linked candidate is a candidate, not a reconciliation: its use row is already part of the scenario
+    # balance, so calling that row external would count the same days twice (M12).
+    clean_linked = {i for c in result.overlap_candidates if c.state == 'explicit_link_candidate_not_reconciled'
+                    for i in c.ledger_ids}
     rows = []
     for r in result.rows:
         unresolved = []
@@ -139,6 +143,8 @@ def draft_transition(db, *, reviewed_reconciliation_digest, ledger_decisions,
             if ((candidate.employee_id == r.employee_id and candidate.category == r.code)
                     or set(candidate.ledger_ids) & set(r.ledger_row_ids)) and candidate.state != 'explicit_link_candidate_not_reconciled':
                 unresolved.append('source_overlap_conflict')
+        if any(decisions[i].treatment == 'external_to_scenario' for i in r.ledger_row_ids if i in clean_linked):
+            unresolved.append('source_overlap_conflict')
         # Identity-crossed source records taint every selected category, as in
         # the existing explanation layer. Explicit decisions do not repair them.
         if any('identity' in issue for c in result.overlap_candidates for issue in c.issues):
