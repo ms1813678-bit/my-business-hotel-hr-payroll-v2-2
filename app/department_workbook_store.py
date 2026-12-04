@@ -57,15 +57,14 @@ def _digest(value):
 
 
 def _guard(db, *, actor_id, session_id, session_version, expected_epoch):
-    acquire_credential_write_lock(db, expected_epoch=expected_epoch)
-    # Always refresh ORM identity-map rows after the restore/credential gate.
-    account = db.scalar(select(AdminAccount).where(AdminAccount.id == actor_id).execution_options(populate_existing=True))
-    session = db.scalar(select(AdminSession).where(AdminSession.id == session_id).execution_options(populate_existing=True))
-    if (account is None or session is None or session.admin_account_id != account.id
-            or not account.active or account.must_change_password or account.pending_credential_reset
-            or account.session_version != session_version or account.role != 'system_admin'):
-        raise ValueError('Current authorized session required.')
-    return account
+    """HR only: department exports, returns and compares carry leave balances (Mo, 23 Nov 2026).
+
+    Every other leave write uses app.write_guards.leave_write_guard (HR and finance),
+    because whoever can open a leave screen can save on it (Mo, 4 Dec 2026 22:58).
+    """
+    from app.write_guards import hr_write_guard
+    return hr_write_guard(db, actor_id=actor_id, session_id=session_id,
+                          session_version=session_version, expected_epoch=expected_epoch)
 
 
 @bounded_workbook_operation

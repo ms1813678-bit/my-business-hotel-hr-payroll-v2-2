@@ -14,7 +14,7 @@ import re
 from sqlalchemy import select, text
 from app.config import settings
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_transition_draft import canonical, draft_transition
 from app.leave_source_reconciliation import reconcile_selected_opening
 from app.models import LeaveSyntheticTransitionEntry, LeaveSyntheticTransition, LeaveBalanceTransaction, LeaveType, AuditLog, LeaveMonthClose, PayrollRun
@@ -45,7 +45,7 @@ def apply_synthetic_transition(db, *, operation_id, reviewed_decision_digest,
     if not isinstance(reviewed_decision_digest, str) or re.fullmatch('[0-9a-f]{64}', reviewed_decision_digest) is None:
         raise ValueError('Exact reviewed decision digest required.')
     identity = {k: selection[k] for k in ('actor_id','session_id','session_version','expected_epoch')}
-    actor = _guard(db, **identity)
+    actor = leave_write_guard(db, **identity)
     # Strongest locks before the source reader's SHARE locks; restore gate first.
     db.execute(text('LOCK TABLE leave_balance_transactions, leave_synthetic_transitions, leave_synthetic_transition_entries, leave_month_close, payroll_runs IN SHARE ROW EXCLUSIVE MODE'))
     month = selection['month_start']

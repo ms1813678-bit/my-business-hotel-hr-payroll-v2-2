@@ -26,7 +26,7 @@ from hashlib import sha256
 from sqlalchemy import func, select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_balance_rules import preview_manual_balance, validate_manual_balance_change
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import (
@@ -196,7 +196,7 @@ def _stored(db, row, type_map):
 def apply_confirmed_opening(db, *, selection_id, type_map, reviewed_apply_sha256, reason,
                             human_confirmed, **identity):
     """Post the three-category opening once, atomically; exact retry returns the receipt."""
-    account = _guard(db, **identity)
+    account = leave_write_guard(db, **identity)
     type_map = _type_map(type_map)
     if human_confirmed is not True or not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
         raise ValueError('Explicit human confirmation and bounded reason required.')

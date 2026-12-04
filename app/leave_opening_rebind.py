@@ -15,7 +15,7 @@ from hashlib import sha256
 from sqlalchemy import select
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_opening_apply import RECEIPT_ACTION
 from app.models import AuditLog, LeaveOpeningSelection
 
@@ -180,7 +180,7 @@ def review_opening_rebind(db, *, old_selection_id, new_selection_id, **identity)
 def apply_opening_rebind(db, *, old_selection_id, new_selection_id, reviewed_rebind_sha256, reason,
                          human_confirmed, **identity):
     """Write one immutable rebind receipt. No ledger, balance, policy or credential change."""
-    account = _guard(db, **identity)
+    account = leave_write_guard(db, **identity)
     if (human_confirmed is not True or not isinstance(reason, str) or not reason.strip() or len(reason) > 1000
             or not isinstance(reviewed_rebind_sha256, str) or not HEX64.match(reviewed_rebind_sha256)):
         raise ValueError('Explicit human confirmation, reviewed digest and bounded reason required.')

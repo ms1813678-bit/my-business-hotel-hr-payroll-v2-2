@@ -7,7 +7,7 @@ from fractions import Fraction
 from sqlalchemy import select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_exact_amount import canonical_amount, exact_sum, ledger_amount
 from app.models import CAIRO_TZ, Employee, LeaveBalanceTransaction, LeaveMonthEarning, LeaveType, LeaveYearAttribution
 from app.leave_month_earning import _verify_receipt
@@ -32,7 +32,7 @@ def review_carry_source(db, *, employee_id, leave_type_id, source_year, reviewed
             or type(reviewed_on) is not date or reviewed_on.year < source_year
             or reviewed_on > datetime.now(CAIRO_TZ).date()):
         raise ValueError('Explicit source year, current review date, employee and type required.')
-    _guard(db, **identity)
+    leave_write_guard(db, **identity)
     db.execute(text('LOCK TABLE employees,leave_types,leave_balance_transactions IN SHARE MODE'))
     employee = db.get(Employee, employee_id, populate_existing=True)
     kind = db.get(LeaveType, leave_type_id, populate_existing=True)

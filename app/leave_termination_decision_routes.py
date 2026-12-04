@@ -1,7 +1,8 @@
 # ruff: noqa: B008
 """Termination annual-leave decision screen: information plus one audit record.
 
-system_admin only, real CSRF, exact form fields, signed one-time operation token.
+HR and finance write here, the roles require_staff_write opens the page to (Mo, 4 Dec 2026 22:58); real CSRF, exact form
+fields, signed one-time operation token.
 The cap is the remaining annual balance through the last work day from the
 existing projection kernel (see leave_termination_decision). It posts nothing:
 no ledger row, no payroll line, no clearance form. The amount is information only.
@@ -20,7 +21,7 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.dependencies import require_staff_write
 from app.leave_exact_amount import canonical_amount
 from app.leave_termination_decision import (MODES, deduction_amount, basis_for, basis_sha256, basis_snapshot, decide_days,
@@ -156,7 +157,7 @@ def termination_decision_router(templates):
 
             def transaction():
                 with SessionLocal() as db:
-                    bounded_workbook_operation(_guard)(db, **auth)
+                    bounded_workbook_operation(leave_write_guard)(db, **auth)
                     employee = employee_of_selection(db, selection_id)
                     if not save_it:
                         # Preview: same values, nothing written.

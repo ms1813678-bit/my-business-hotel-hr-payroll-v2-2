@@ -16,7 +16,7 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_staff_write
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_policy_store import policy_read_guard
 from app.leave_annual_settlement_store import review_annual_settlement_apply, apply_annual_settlement
@@ -30,7 +30,7 @@ def annual_settlement_router(templates):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),
             session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)
     def source(db, selection_id, reviewed_on, auth, *, writing):
-        (bounded_workbook_operation(_guard) if writing else policy_read_guard)(db,**auth)
+        (bounded_workbook_operation(leave_write_guard) if writing else policy_read_guard)(db,**auth)
         if re.fullmatch('[0-9a-f]{64}',selection_id) is None:
             raise ValueError('Canonical source selection required.')
         opening=db.get(LeaveOpeningSelection,selection_id,populate_existing=True)

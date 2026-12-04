@@ -10,7 +10,7 @@ from sqlalchemy import select,text
 
 from app.config import settings
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_payroll_read import get_month_summary
 from app.models import EmployeeServicePeriod,LeaveMonthClose,PayrollRun,AuditLog
 from app.leave_transition_draft import canonical
@@ -38,7 +38,7 @@ def close_synthetic_month(db,*,year,month,employee_selections,reviewed_summary_d
     # absent from its archive even if this Session has no dirty ORM objects.
     if db.scalar(text('SELECT pg_current_xact_id_if_assigned()')) is not None:
         raise ValueError('Fresh read-only transaction required before archive-backed close.')
-    actor=_guard(db,**identity)
+    actor=leave_write_guard(db,**identity)
     db.execute(text('LOCK TABLE employees,employee_service_periods,leave_register_entries,leave_month_notes,leave_records,leave_balance_transactions,leave_types,leave_month_close,payroll_runs IN SHARE ROW EXCLUSIVE MODE'))
     first=date(year,month,1)
     from calendar import monthrange

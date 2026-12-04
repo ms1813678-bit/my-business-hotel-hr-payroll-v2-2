@@ -43,8 +43,15 @@ def test_saving_does_not_fill_the_other_languages_and_assistant_can_complete_the
     assert (item.name_en, item.name_zh) == ("Study", "学习假")
 
 
-def test_finance_still_cannot_complete_leave_type_names(three_clients):
+def test_finance_completes_leave_type_names_like_hr(three_clients):
+    """Finance writes leave like HR (Mo, 4 Dec 2026 22:58). The old version of this test posted without a CSRF
+    token, so it saw a 403 from csrf_protect and read it as a role rule the route never had."""
     admin, finance, assistant = three_clients
     admin.post("/leave/types", data={"csrf_token": csrf(admin.get("/leave")), "code": "study", "name_ar": "دراسة"}, follow_redirects=False)
     item = _type(admin, "study")
-    assert finance.post(f"/leave/types/{item.id}/names", data={"name_en": "Study", "name_zh": "学习假"}).status_code == 403
+    done = finance.post(f"/leave/types/{item.id}/names",
+                        data={"csrf_token": csrf(finance.get("/leave")), "name_en": "Study", "name_zh": "学习假"},
+                        follow_redirects=False)
+    assert done.status_code == 303
+    item = _type(finance, "study")
+    assert (item.name_en, item.name_zh) == ("Study", "学习假")

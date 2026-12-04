@@ -15,7 +15,7 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_contract import decode_selection
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.dependencies import require_staff_write
 from app.leave_exact_amount import display_days
 from app.leave_month_earning import (
@@ -43,7 +43,7 @@ def monthly_earning_router(templates):
     def source(db,comparison_id,employee_id,evaluated_on,auth,*,writing=False):
         if writing:
             from app.department_workbook_guard import bounded_workbook_operation
-            bounded_workbook_operation(_guard)(db,**auth)
+            bounded_workbook_operation(leave_write_guard)(db,**auth)
         else:
             from app.leave_policy_store import policy_read_guard
             policy_read_guard(db,**auth)

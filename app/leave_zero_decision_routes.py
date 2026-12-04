@@ -16,7 +16,7 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_staff_write
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_exact_amount import display_days
 from app.leave_policy_store import policy_read_guard
@@ -34,7 +34,7 @@ def zero_decision_router(templates):
             session_version=request.session.get('admin_session_version'), expected_epoch=request.state.restore_epoch)
 
     def options(db, employee_id, auth, *, writing):
-        (bounded_workbook_operation(_guard) if writing else policy_read_guard)(db, **auth)
+        (bounded_workbook_operation(leave_write_guard) if writing else policy_read_guard)(db, **auth)
         employee = db.get(Employee, employee_id, populate_existing=True)
         if employee is None:
             raise ValueError('Employee required.')

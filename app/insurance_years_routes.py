@@ -1,8 +1,8 @@
 # ruff: noqa: B008
 """سنوات التأمينات: one standalone table page for every employee (owner picked option 1, 30 Nov 2026).
 
-HR types whole years, the date entered and the birth date. system_admin and assistant_manager write, finance only reads,
-and only on the main laptop. Review first, then save; the service owns the locks, the month and the audit row."""
+HR types whole years, the date entered and the birth date. HR, finance and the assistant manager write here, the same
+roles that open the page (Mo, 4 Dec 2026 22:58: whoever can open a screen can save on it), and only on the main laptop. Review first, then save; the service owns the locks, the month and the audit row."""
 from app.anniversary import anniversary_in_year
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation

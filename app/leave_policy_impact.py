@@ -7,7 +7,7 @@ import json
 from sqlalchemy import select,text,func
 from app.department_preparation_workflow import _confirmed_department_projection,_manual_department_projection
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_policy_edit import read_policy_edit
 from app.leave_recalculation_preview import preview_recalculation
 from app.models import LeaveOpeningSelection,LeaveMonthClose,LeaveBalanceTransaction,EmployeeServicePeriod
@@ -49,11 +49,11 @@ def preview_earned_policy_impact(db,*,draft_id,reviewed_sha256,selection_ids,dep
     bounded accrued-day comparison, not a closed-month rewrite or balance commit.
     """
     if db.new or db.dirty or db.deleted:raise ValueError('Clean read-only transaction required.')
-    _guard(db,**identity)
+    leave_write_guard(db,**identity)
     if type(selection_ids) is not tuple or not 1<=len(selection_ids)<=300 or len(set(selection_ids))!=len(selection_ids):
         raise ValueError('Explicit bounded unique selections required.')
     db.execute(text('LOCK TABLE leave_month_close,leave_balance_transactions,employee_service_periods,leave_opening_selections,leave_manual_opening_groups,leave_historical_evidence_preparations,leave_policy_versions,leave_policy_edit_drafts IN SHARE MODE'))
-    _guard(db,**identity)  # Recheck identity after any SHARE lock wait.
+    leave_write_guard(db,**identity)  # Recheck identity after any SHARE lock wait.
     draft,_before_policy,after_policy=read_policy_edit(db,draft_id=draft_id,**identity)
     if reviewed_sha256!=draft.review_sha256:raise ValueError('Exact reviewed draft required.')
     employee_ids=db.scalars(select(LeaveOpeningSelection.employee_id).where(LeaveOpeningSelection.id.in_(selection_ids))).all()

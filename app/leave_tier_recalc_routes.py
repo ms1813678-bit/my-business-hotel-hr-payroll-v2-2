@@ -1,8 +1,9 @@
 # ruff: noqa: B008
 """مراجعة أثر تغيير الفئة على إجازات 2026 (Mo's answer 2 to question 9, 30 Nov 2026, relayed by Main; screen option 2).
 
-Preview (read only) -> frozen review batch -> HR manager decision per employee. Every route is system_admin only: this is
-the HR manager's screen. A decision never edits a record: an accepted employee is applied through the month correction."""
+Preview (read only) -> frozen review batch -> HR manager decision per employee. Every route opens to HR and finance
+(require_staff_write) and the decision service accepts both, so whoever opens the screen can decide on it (Mo, 4 Dec 2026 22:58).
+A decision never edits a record: an accepted employee is applied through the month correction."""
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from fractions import Fraction
 import re

@@ -46,7 +46,7 @@ from hashlib import sha256
 from sqlalchemy import select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_cash_math import calculate_leave_cash, cash_fits_numeric12_2
 from app.leave_exact_amount import as_fraction, canonical_amount, ledger_amount, storage_amount
 from app.leave_opening_receipt import verified_receipt_ledger_ids
@@ -90,9 +90,9 @@ def parse_cash_days(value):
 def _locks(db, identity):
     if db.get_bind().dialect.name != 'postgresql':
         raise ValueError('Leave cash-out requires migrated PostgreSQL.')
-    # Exclusive-first: the credential/restore gate (_guard) runs BEFORE any
+    # Exclusive-first: the credential/restore gate (leave_write_guard) runs BEFORE any
     # table lock below, matching the confirmed-source route pattern.
-    actor = _guard(db, **identity)
+    actor = leave_write_guard(db, **identity)
     db.execute(text('LOCK TABLE audit_logs,employees,leave_balance_transactions,leave_cash_outs,'
                     'leave_types,payroll_items,payroll_runs IN SHARE ROW EXCLUSIVE MODE'))
     db.execute(text('LOCK TABLE leave_records,leave_month_earnings IN SHARE MODE'))

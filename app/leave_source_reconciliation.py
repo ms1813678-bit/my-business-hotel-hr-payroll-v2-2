@@ -96,9 +96,9 @@ def reconcile_selected_opening(db, *, selection_ids, department_id, month_start,
     if type(release_evaluated_on) is not date or release_evaluated_on<end:
         raise ValueError('Release evaluation cannot precede complete evidence month.')
     # Projection source-reader also materializes ledger facts. Count before it.
-    from app.department_workbook_store import _guard
+    from app.write_guards import leave_write_guard
     from app.models import LeaveOpeningSelection
-    _guard(db,**identity)
+    leave_write_guard(db,**identity)
     db.execute(text('LOCK TABLE leave_balance_transactions, employee_service_periods, leave_register_entries, leave_records, leave_types IN SHARE MODE'))
     selected_ids=db.scalars(select(LeaveOpeningSelection.employee_id).where(LeaveOpeningSelection.id.in_(selection_ids))).all()
     if db.scalar(select(func.count()).select_from(LeaveBalanceTransaction).where(LeaveBalanceTransaction.employee_id.in_(selected_ids)))>MAX_LEDGER_ROWS:

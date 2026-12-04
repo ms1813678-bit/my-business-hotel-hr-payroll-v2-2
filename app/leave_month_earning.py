@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_source import read_workbook_source
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.department_workbook_tiers import resolve_workbook_tiers
 from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import canonical_amount, ledger_amount, storage_amount
@@ -50,7 +50,7 @@ def digest(value):
 def _locks(db,identity):
     if db.get_bind().dialect.name != 'postgresql':
         raise ValueError('Exact monthly posting requires migrated PostgreSQL.')
-    actor=_guard(db,**identity)
+    actor=leave_write_guard(db,**identity)
     _lock_source_tables(db)
     return actor
 

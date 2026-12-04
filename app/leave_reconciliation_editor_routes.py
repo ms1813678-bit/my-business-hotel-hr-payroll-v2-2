@@ -128,11 +128,11 @@ def reconciliation_editor_router(templates):
             if proof['identity']!=auth:raise ValueError('Current reviewed session required.')
             actor=SimpleNamespace(username=admin.username);reason=str(form['reason'])
             def transaction():
-                from app.department_workbook_store import _guard
+                from app.write_guards import leave_write_guard
                 from app.leave_reconciliation_receipt import prepare_assertion_receipt
                 with SessionLocal() as db:
                     db.execute(text("SET LOCAL lock_timeout='3s'"))
-                    _guard(db,**auth)
+                    leave_write_guard(db,**auth)
                     selection,employee,_=source(db,proof['comparison_id'],proof['employee_id'],auth)
                     selection['release_evaluated_on']=day(proof['release'])
                     row=prepare_assertion_receipt(db,operation_id=payload['operation_id'],comparison_id=proof['comparison_id'],employee_id=proof['employee_id'],
@@ -177,8 +177,8 @@ def reconciliation_editor_router(templates):
             auth=identity(request,admin)
             with SessionLocal() as db:
                 db.execute(text("SET LOCAL lock_timeout='3s'"))
-                from app.department_workbook_store import _guard
-                _guard(db,**auth)
+                from app.write_guards import leave_write_guard
+                leave_write_guard(db,**auth)
                 row=db.get(LeaveReconciliationReviewReceipt,receipt_id,populate_existing=True)
                 if row is None or receipt_hash(row)!=row.integrity_digest:raise ValueError('Intact receipt required.')
                 saved=json.loads(row.assertions_json)
@@ -217,9 +217,9 @@ def reconciliation_editor_router(templates):
                     or payload['kind']!='hr_approval' or payload['identity']!=auth):raise ValueError('Current reviewed HR session required.')
             reason=str(form['reason']);actor=SimpleNamespace(username=admin.username)
             def transaction():
-                from app.department_workbook_store import _guard
+                from app.write_guards import leave_write_guard
                 with SessionLocal() as db:
-                    db.execute(text("SET LOCAL lock_timeout='3s'"));_guard(db,**auth)
+                    db.execute(text("SET LOCAL lock_timeout='3s'"));leave_write_guard(db,**auth)
                     receipt=db.get(LeaveReconciliationReviewReceipt,payload['receipt_id'],populate_existing=True)
                     if receipt is None:raise ValueError('Receipt missing.')
                     selection,employee,_=source(db,receipt.comparison_id,payload['employee_id'],auth)

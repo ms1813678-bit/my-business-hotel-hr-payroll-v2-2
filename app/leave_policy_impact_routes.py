@@ -93,8 +93,8 @@ def policy_impact_router(templates):
             ages={m:parse_day(str(form['age_'+m.isoformat()])) for m in months}
             insurance={};expected=fixed|{'age_'+m.isoformat() for m in months}
             with SessionLocal() as db:
-                from app.department_workbook_store import _guard
-                _guard(db,**identity(request,admin))
+                from app.write_guards import leave_write_guard
+                leave_write_guard(db,**identity(request,admin))
                 for selected_id in selected:
                     reviews,_,_=read_confirmed_opening_source(db,selection_id=selected_id,**identity(request,admin))
                     employee_id=reviews[0]['employee_id']

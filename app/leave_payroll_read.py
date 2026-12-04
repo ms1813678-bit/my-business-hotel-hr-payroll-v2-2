@@ -53,9 +53,9 @@ def get_month_summary(db, *, employee_id, year, month, **selection):
     first=date(year,month,1)
     if selection.get('month_start') != first:
         raise ValueError('Selected evidence period must equal requested payroll month.')
-    from app.department_workbook_store import _guard
+    from app.write_guards import leave_write_guard
     from sqlalchemy import text
-    _guard(db,**{k:selection[k] for k in ('actor_id','session_id','session_version','expected_epoch')})
+    leave_write_guard(db,**{k:selection[k] for k in ('actor_id','session_id','session_version','expected_epoch')})
     db.execute(text('LOCK TABLE leave_month_notes IN SHARE MODE'))
     explanation=explain_selected_balance(db, **selection)
     if not explanation.rows or {r.employee_id for r in explanation.rows} != {employee_id} or {r.code for r in explanation.rows}!={'A','H','W'}:

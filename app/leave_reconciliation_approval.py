@@ -12,7 +12,7 @@ import re
 from sqlalchemy import select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_reconciliation_receipt import receipt_hash
 from app.leave_transition_draft import canonical, draft_transition, LedgerDecision, OpeningReleaseDecision
 from app.models import (LeaveReconciliationApproval, LeaveReconciliationReviewReceipt,
@@ -104,7 +104,7 @@ def review_approval(db,*,receipt_id,employee_id,**selection):
 
 @bounded_workbook_operation
 def _review(db,*,receipt_id,employee_id,**selection):
-    _guard(db,**{k:selection[k] for k in ('actor_id','session_id','session_version','expected_epoch')})
+    leave_write_guard(db,**{k:selection[k] for k in ('actor_id','session_id','session_version','expected_epoch')})
     receipt=_receipt(db,receipt_id,employee_id,selection['expected_epoch'])
     prepared,evidence=_current_draft(db,receipt,selection)
     _barrier(db,selection['month_start'])
@@ -130,7 +130,7 @@ def _approve(db,*,operation_id,receipt_id,employee_id,reviewed_receipt_digest,
             or not isinstance(reason,str) or not reason.strip() or len(reason)>1000):
         raise ValueError('Explicit HR reason and confirmation required.')
     auth={k:selection[k] for k in ('actor_id','session_id','session_version','expected_epoch')}
-    actor=_guard(db,**auth)
+    actor=leave_write_guard(db,**auth)
     # Same global order as source reader. Restore's exclusive gate serializes
     # accepted writers, table locks also protect against ordinary legacy writes.
     db.execute(text('LOCK TABLE leave_reconciliation_approvals, leave_balance_transactions, employee_service_periods, leave_register_entries, leave_records, leave_types, leave_month_close, payroll_runs IN SHARE ROW EXCLUSIVE MODE'))

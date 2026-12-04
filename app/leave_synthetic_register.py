@@ -13,7 +13,7 @@ import re
 from sqlalchemy import select,text
 from app.config import settings
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.shift_day_store import read_saved_shift_days
 from app.fingerprint_bounded_parse import parse_operational_fingerprint
 from app.leave_transition_draft import canonical
@@ -26,7 +26,7 @@ def _hash(v):return sha256(canonical(v).encode()).hexdigest()
 
 
 def _derive(db,comparison_id,employee_id,identity,expected=None):
-    _guard(db,**identity)
+    leave_write_guard(db,**identity)
     # Match strongest attendance consume locks before its source readers.
     db.execute(text('LOCK TABLE attendance_daily_records,attendance_months,leave_month_close,payroll_runs,attendance_evidence_occurrence_claims,employee_service_periods,leave_register_entries,leave_synthetic_register_consumptions IN SHARE ROW EXCLUSIVE MODE'))
     source=read_saved_shift_days(db,comparison_id=comparison_id,employee_id=employee_id,**identity)
@@ -133,7 +133,7 @@ def consume_synthetic_register(db,*,operation_id,comparison_id,employee_id,revie
     if (not isinstance(operation_id,str) or re.fullmatch('[0-9a-f]{64}',operation_id) is None
             or human_confirmed is not True or not isinstance(reason,str) or not reason.strip() or len(reason)>1000):
         raise ValueError('Explicit operation, human confirmation and reason required.')
-    actor=_guard(db,**identity)
+    actor=leave_write_guard(db,**identity)
     db.execute(text('LOCK TABLE leave_synthetic_register_consumptions IN SHARE ROW EXCLUSIVE MODE'))
     old=db.get(LeaveSyntheticRegisterConsumption,operation_id,populate_existing=True)
     expected=None

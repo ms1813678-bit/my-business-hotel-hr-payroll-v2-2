@@ -85,8 +85,8 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
     """
     if type(end_work_date) is not date:
         raise ValueError('Explicit termination date required.')
-    from app.department_workbook_store import _guard
-    _guard(db,**identity)
+    from app.write_guards import leave_write_guard
+    leave_write_guard(db,**identity)
     db.execute(text('LOCK TABLE employees, employee_service_periods, leave_register_entries IN SHARE MODE'))
     selected=db.get(LeaveOpeningSelection,selection_id,populate_existing=True)
     if selected is None:raise ValueError('Explicit confirmed selection required.')

@@ -4,7 +4,7 @@ from datetime import datetime,UTC
 from hashlib import sha256
 import re
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_transition_draft import canonical,draft_transition
 from app.models import LeaveReconciliationReviewReceipt,AuditLog
 
@@ -24,7 +24,7 @@ def prepare_assertion_receipt(db,*,operation_id,comparison_id,employee_id,review
             or human_confirmed is not True or not isinstance(reason,str) or not reason.strip() or len(reason)>1000):
         raise ValueError('Explicit reviewed assertion recording required.')
     auth={k:selection[k] for k in ('actor_id','session_id','session_version','expected_epoch')}
-    actor=_guard(db,**auth)
+    actor=leave_write_guard(db,**auth)
     prepared=draft_transition(db,reviewed_reconciliation_digest=reviewed_source_digest,ledger_decisions=ledger_decisions,opening_decisions=opening_decisions,**selection)
     if prepared.decision_digest!=reviewed_decision_digest or {r.employee_id for r in prepared.rows}!={employee_id}:raise ValueError('Reviewed assertion/source scope changed.')
     content=canonical(dict(openings=[asdict(d) for d in opening_decisions],ledger=[asdict(d) for d in ledger_decisions],

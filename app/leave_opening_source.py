@@ -7,7 +7,7 @@ from hashlib import sha256
 from sqlalchemy import select
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_manual_opening_groups import read_manual_opening_group
 from app.leave_policy_store import canonical_policy, policy_read_guard, read_policy_version
 from app.models import AuditLog, LeaveOpeningSelection
@@ -38,7 +38,7 @@ def confirm_opening_source(db, *, group_id, policy_id, expected_previous_id,
     Existing ledger is not deemed equivalent, reconciled, replaced or posted.
     Caller owns transaction. Fresh locked policy/group are re-read on retry.
     """
-    account=_guard(db,**identity)
+    account=leave_write_guard(db,**identity)
     if human_confirmed is not True or not isinstance(reason,str) or not reason.strip() or len(reason)>1000:
         raise ValueError('Explicit human confirmation and bounded reason required.')
     reviews,_policy,digest=_source(db,group_id=group_id,policy_id=policy_id,**identity)

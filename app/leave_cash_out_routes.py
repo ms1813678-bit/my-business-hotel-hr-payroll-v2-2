@@ -7,7 +7,7 @@ require_staff_write admits both, because Mo's decision 25 gives finance the same
 writes as HR on every business screen (this header said finance was refused,
 which was wrong; security review M1, 4 Dec 2026). Assistant gets 403 from
 require_staff_write and keeps read-only report access. The confirmation
-transaction runs the exclusive-first credential/restore gate (_guard) BEFORE
+transaction runs the exclusive-first credential/restore gate (leave_write_guard) BEFORE
 the service takes any table lock.
 """
 import secrets
@@ -24,7 +24,7 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.dependencies import require_staff_write
 from app.audit_display import STATUS_LABELS_AR
 from app.i18n import translate_text
@@ -111,7 +111,7 @@ def cash_out_router(templates):
             def transaction():
                 with SessionLocal() as db:
                     # Exclusive-first gate before the service takes table locks.
-                    bounded_workbook_operation(_guard)(db, **auth)
+                    bounded_workbook_operation(leave_write_guard)(db, **auth)
                     result = review_cash_out(db, employee_id=employee_id, leave_type_id=leave_type_id,
                         days=days, payroll_item_id=payroll_item_id, evaluated_on=evaluated, **auth)
                     proof = signer.dumps({'employee_id': employee_id, 'leave_type_id': leave_type_id,
@@ -149,7 +149,7 @@ def cash_out_router(templates):
             def transaction():
                 with SessionLocal() as db:
                     # Exclusive-first gate before the service takes table locks.
-                    bounded_workbook_operation(_guard)(db, **auth)
+                    bounded_workbook_operation(leave_write_guard)(db, **auth)
                     result = apply_cash_out(db, operation_id=proof['operation_id'],
                         reviewed_digest=proof['digest'], human_confirmed=True, reason=proof['reason'],
                         employee_id=employee_id, leave_type_id=proof['leave_type_id'],

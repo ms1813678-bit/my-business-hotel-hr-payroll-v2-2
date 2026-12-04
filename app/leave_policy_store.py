@@ -8,7 +8,7 @@ from hashlib import sha256
 from sqlalchemy import select
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_policy_effective import ScheduledPolicy, validate_effective_year
 from app.leave_policy_preview import LeavePolicy
 from app.models import AdminAccount, AdminSession, AuditLog, LeavePolicyVersion
@@ -69,7 +69,7 @@ def _read_verified_policy(db, *, policy_id, expected_epoch):
 @bounded_workbook_operation
 def persist_policy_version(db, *, policy, reason, effective_from_year=None, **identity):
     """Caller commits. An explicit new version does not replace previous use."""
-    account = _guard(db, **identity)
+    account = leave_write_guard(db, **identity)
     if not isinstance(reason,str) or not reason.strip() or len(reason)>1000:
         raise ValueError('Explicit bounded policy review reason required.')
     effective_from_year = validate_effective_year(effective_from_year)

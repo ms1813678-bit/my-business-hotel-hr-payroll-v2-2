@@ -3,7 +3,7 @@ from datetime import UTC,datetime
 from hashlib import sha256
 import json,re,secrets
 from sqlalchemy import select
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_policy_store import canonical_policy,read_policy_version,persist_policy_version,policy_read_guard
 from app.leave_policy_preview import LeavePolicy
 from app.leave_policy_effective import required_effective_year
@@ -47,7 +47,7 @@ def _digest(row):
 
 @bounded_workbook_operation
 def prepare_policy_edit(db,*,base_policy_id,fields,reason,effective_from_year=None,**identity):
-    account=_guard(db,**identity)
+    account=leave_write_guard(db,**identity)
     if not isinstance(reason,str) or not reason.strip() or len(reason)>1000:raise ValueError('Bounded review reason required.')
     before=read_policy_version(db,policy_id=base_policy_id,**identity)
     after=parse_policy_fields(fields)
@@ -74,7 +74,7 @@ def read_policy_edit(db,*,draft_id,**identity):
 
 @bounded_workbook_operation
 def confirm_policy_edit(db,*,draft_id,reviewed_sha256,human_confirmed,**identity):
-    _guard(db,**identity)
+    leave_write_guard(db,**identity)
     db.execute(select(LeavePolicyEditDraft.id).where(LeavePolicyEditDraft.id==draft_id).with_for_update())
     row,before,after=read_policy_edit(db,draft_id=draft_id,**identity)
     if human_confirmed is not True or reviewed_sha256!=row.review_sha256:raise ValueError('Explicit reviewed policy confirmation required.')

@@ -143,8 +143,8 @@ def manual_opening_router(templates):
             if any(re.fullmatch('[0-9a-f]{64}',value) is None for value in (group_id,)):
                 raise ValueError('Exact stored reference required.')
             with SessionLocal() as db, db.begin():
-                from app.department_workbook_store import _guard
-                _guard(db,**identity(request,admin))
+                from app.write_guards import leave_write_guard
+                leave_write_guard(db,**identity(request,admin))
                 read_manual_opening_group(db,group_id=group_id,**identity(request,admin))
                 row=persist_policy_version(db,policy=OWNER_DEFAULT_POLICY,
                     reason='Explicit initialization of owner-defined leave defaults',**identity(request,admin))
@@ -177,8 +177,8 @@ def manual_opening_router(templates):
                     from app.leave_opening_apply import apply_confirmed_opening, review_opening_apply, CANONICAL_TYPES
                     from app.models import LeaveOpeningSelection, LeaveType
                     with SessionLocal() as db, db.begin():
-                        from app.department_workbook_store import _guard
-                        _guard(db, **identity(request,admin))
+                        from app.write_guards import leave_write_guard
+                        leave_write_guard(db, **identity(request,admin))
                         selection = db.get(LeaveOpeningSelection, selection_id, populate_existing=True)
                         if selection is None or selection.group_id != group_id or selection.policy_id != policy_id:
                             raise ValueError('Exact confirmed selection required.')
@@ -199,8 +199,8 @@ def manual_opening_router(templates):
                 if any(re.fullmatch('[0-9a-f]{64}',value) is None for value in (group_id,policy_id,source_sha256)) or (previous_id and re.fullmatch('[0-9a-f]{64}',previous_id) is None):
                     raise ValueError('Exact stored source references required.')
                 with SessionLocal() as db, db.begin():
-                    from app.department_workbook_store import _guard
-                    _guard(db,**identity(request,admin))
+                    from app.write_guards import leave_write_guard
+                    leave_write_guard(db,**identity(request,admin))
                     if read_policy_version(db,policy_id=policy_id,**identity(request,admin))!=OWNER_DEFAULT_POLICY:
                         raise ValueError('Displayed policy version required.')
                     confirm_opening_source(db,group_id=group_id,policy_id=policy_id,

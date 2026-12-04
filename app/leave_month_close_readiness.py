@@ -4,7 +4,7 @@ from datetime import date
 from hashlib import sha256
 from sqlalchemy import select,text,func
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_payroll_days import read_payroll_days
 from app.leave_payroll_read import get_month_summary
 from app.leave_transition_draft import canonical
@@ -30,7 +30,7 @@ def prepare_month_close_readiness(db,*,year,month,employee_selections,**identity
     # The richer existing source-summary reader takes the exclusive credential
     # gate. Acquire it first, never upgrade two simultaneous shared read locks.
     # This unrouted preparation intentionally serializes with that reader.
-    _guard(db,**identity)
+    leave_write_guard(db,**identity)
     db.execute(text('LOCK TABLE employees,employee_service_periods,leave_register_entries,leave_month_notes,leave_month_close,payroll_runs IN SHARE MODE'))
     if (db.scalar(select(func.count()).select_from(Employee))>10000
             or db.scalar(select(func.count()).select_from(EmployeeServicePeriod))>30000):

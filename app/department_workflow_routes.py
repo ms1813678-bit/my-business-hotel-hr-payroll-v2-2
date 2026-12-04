@@ -222,7 +222,7 @@ def department_workflow_router(templates):
             return RedirectResponse('/leave/departments?error=1',status_code=303)
     @router.post('/leave/departments/receipts/{receipt_id}/import',dependencies=[Depends(csrf_protect)])
     def import_receipt(receipt_id: int,request: Request,admin: AdminAccount=Depends(require_staff_write)):
-        """Apply a saved clean returned file by code (0012). Same HR-only rule as the other department routes."""
+        """Apply a saved clean returned file by code (0012). Open to HR and finance like the rest of this screen; only the export, return and compare files stay HR only, because they carry leave balances."""
         from app.department_file_auto import auto_handle_returned_file
         try:
             with SessionLocal() as db,db.begin():

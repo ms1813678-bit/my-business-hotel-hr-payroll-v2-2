@@ -12,7 +12,7 @@ from fractions import Fraction
 from sqlalchemy import select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.leave_exact_amount import canonical_amount, ledger_amount
 from app.leave_year_attribution import plan_year_attribution
 from app.models import AdminAccount, AuditLog, CAIRO_TZ, Employee, LeaveBalanceTransaction, LeaveType, LeaveYearAttribution
@@ -29,7 +29,7 @@ def digest(value):
 def _locks(db, identity):
     if db.get_bind().dialect.name != 'postgresql':
         raise ValueError('Reviewed attribution requires migrated PostgreSQL.')
-    actor = _guard(db, **identity)
+    actor = leave_write_guard(db, **identity)
     db.execute(text('LOCK TABLE audit_logs,employees,leave_balance_transactions,leave_year_attributions IN SHARE ROW EXCLUSIVE MODE'))
     db.execute(text('LOCK TABLE leave_types IN SHARE MODE'))
     return actor

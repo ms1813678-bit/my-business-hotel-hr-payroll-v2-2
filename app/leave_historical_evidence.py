@@ -16,7 +16,7 @@ from hashlib import sha256
 from sqlalchemy import select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.models import AuditLog, Employee, LeaveHistoricalEvidencePreparation
 from app.restore_lock import read_restore_epoch
 
@@ -74,7 +74,7 @@ def prepare_historical_evidence(db, *, source_bytes, source_label, facts,
     replacement. The table lock serializes deduplication until caller commit.
     Persist checksum is defense in depth, not signing. Caller owns transaction.
     """
-    actor = _guard(db, actor_id=actor_id, session_id=session_id, session_version=session_version,
+    actor = leave_write_guard(db, actor_id=actor_id, session_id=session_id, session_version=session_version,
            expected_epoch=expected_epoch)
     if db.get_bind().dialect.name != 'postgresql':
         raise RuntimeError('Historical source preparation requires PostgreSQL.')
