@@ -20,7 +20,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import CAIRO_TZ
 from app.open_month import today_cairo
@@ -318,7 +318,9 @@ def _previous_calendar_month(start: date, end: date) -> tuple[date, date]:
 
 
 def _scoped_employees(db: Session, selection: ReportSelection, *, apply_status: bool = True) -> list[Employee]:
-    query = select(Employee).order_by(Employee.code)
+    # The department comes with the employees in one query: reading it per row
+    # cost one statement per employee in every grouped report (item 2).
+    query = select(Employee).options(selectinload(Employee.department)).order_by(Employee.code)
     if apply_status:
         if selection.employee_status == "active":
             query = query.where(Employee.status == "active")
@@ -691,8 +693,16 @@ def _period_departments(db: Session, items_by_employee: dict[int, list[PayrollIt
     the employee's latest payroll item in the period, so an old month keeps the department it had then.
     Employees with no payroll item in the period are not listed here and fall back to the current department."""
     names: dict[int, str] = {}
+    run_ids = {item.payroll_run_id for items in items_by_employee.values() for item in items}
+    if not run_ids:
+        return names
+    # One query for every run's period_end: looking the run up per item made the
+    # report cost one statement per payroll item (item 2, reports N+1).
+    period_ends = dict(
+        db.execute(select(PayrollRun.id, PayrollRun.period_end).where(PayrollRun.id.in_(run_ids))).all()
+    )
     for employee_id, items in items_by_employee.items():
-        latest = max(items, key=lambda item: (db.get(PayrollRun, item.payroll_run_id).period_end, item.id))
+        latest = max(items, key=lambda item: (period_ends.get(item.payroll_run_id, date.min), item.id))
         if latest.department_name_snapshot:
             names[employee_id] = latest.department_name_snapshot
     return names
