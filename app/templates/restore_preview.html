@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% set active_nav = "backup" %}
+{% block title %}قبل الاستعادة: هذا ما سيُفقد | M.Y. Business Hotel{% endblock %}
+{% block content %}
+<header class="topbar">
+    <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>قبل الاستعادة: هذا ما سيُفقد</h1>
+      <p class="muted">النسخ الاحتياطي والاستعادة · مسؤول الموارد البشرية فقط</p></div>
+    <nav><a href="/settings/backup">النسخ الاحتياطي والاستعادة</a></nav>
+</header>
+<main>
+  <section class="notice error">
+    <p>النسخة التي تستعيدها أقدم من آخر عمل محفوظ. سيُرجع النظام البيانات إلى تاريخ النسخة، وهذا ما سيضيع:</p>
+    <ul>
+      <li>{% if preview.closed_month %}<span>آخر شهر مقفول:</span> <bdi dir="ltr">{{ preview.closed_month }}</bdi>{% else %}<span>آخر شهر مقفول:</span> —{% endif %}</li>
+      <li>{% if preview.approved_run %}<span>آخر مسير معتمد:</span> <bdi dir="ltr">{{ preview.approved_run.month }}</bdi> — <span>عدد الموظفين:</span> <bdi dir="ltr">{{ preview.approved_run.employees }}</bdi>{% else %}<span>آخر مسير معتمد:</span> —{% endif %}</li>
+      <li>{% if preview.payment %}<span>آخر دفعة مسجلة:</span> <bdi dir="ltr">{{ preview.payment.paid_on }}</bdi> <span>بمبلغ</span> <bdi dir="ltr">{{ preview.payment.amount }}</bdi>{% else %}<span>آخر دفعة مسجلة:</span> —{% endif %}</li>
+    </ul>
+    {% if not preview.anything_lost %}<p>لا يوجد شهر مقفول أو مسير معتمد أحدث من هذه النسخة.</p>{% endif %}
+  </section>
+
+  {% if secondary_device %}
+  <section class="notice error">
+    <h2>استرجاع على جهاز فرعي</h2>
+    <p>بعد الاسترجاع سيتوقف هذا الجهاز عن المزامنة حتى يُربط من جديد بالجهاز الرئيسي. المزامنة عليه لن تعمل قبل ذلك.</p>
+  </section>
+  {% endif %}
+
+  <section class="notice">
+    <p>النسخة المختارة: <bdi dir="ltr">{{ run.archive_path or "—" }}</bdi> · <span>{{ run.created_at|fmt_dt }}</span></p>
+    <form method="post" action="/settings/backup/restore">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="backup_id" value="{{ run.id }}">
+      <div class="form-grid">
+        <label>سبب الاستعادة<input name="reason" required maxlength="1000" placeholder="مثال: استعادة بعد تلف قاعدة البيانات"></label>
+        <label>كلمة مرورك أنت<input name="current_password" type="password" required autocomplete="off"></label>
+        {% if run.archive_path and run.archive_path.endswith('.enc') %}
+        <label>كلمة سر التشفير<input type="password" name="passphrase" required autocomplete="off"></label>
+        {% endif %}
+      </div>
+      <label class="checkbox"><input type="checkbox" name="lost_acknowledged" value="1" required> أفهم أن هذه البيانات ستضيع وأطلب الاستعادة</label>
+      <button type="submit">{% if secondary_device %}أفهم، أكمل الاسترجاع{% else %}تأكيد الاستعادة{% endif %}</button>
+      <a href="/settings/backup">إلغاء</a>
+    </form>
+  </section>
+</main>
+{% endblock %}

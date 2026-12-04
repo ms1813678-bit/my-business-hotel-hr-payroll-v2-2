@@ -101,7 +101,7 @@ def test_manual_backup_without_external_drive_is_recorded_as_failed(backup_clien
         assert "external backup drive" in run.error_message
 
 
-def test_restore_requires_explicit_phrase_and_reason(backup_client):
+def test_restore_requires_the_loss_confirmation_and_reason(backup_client):
     client = backup_client
     login(client)
     token = csrf(client.get("/settings/backup"))
@@ -110,7 +110,7 @@ def test_restore_requires_explicit_phrase_and_reason(backup_client):
         data={
             "csrf_token": token,
             "backup_id": "1",
-            "confirm_text": "WRONG",
+            "lost_acknowledged": "WRONG",
             "reason": "Synthetic restore validation",
             "current_password": "Backup-Test-Password-123!",
         },
@@ -144,7 +144,7 @@ def test_restore_requires_configured_encryption(backup_client):
         data={
             "csrf_token": token,
             "backup_id": "1",
-            "confirm_text": "RESTORE",
+            "lost_acknowledged": "1",
             "reason": "Synthetic restore validation",
             "current_password": "Backup-Test-Password-123!",
         },
@@ -278,7 +278,7 @@ def test_restore_route_uses_preserved_key_record(backup_client, tmp_path, monkey
         data={
             "csrf_token": token,
             "backup_id": str(backup_id),
-            "confirm_text": "RESTORE",
+            "lost_acknowledged": "1",
             "reason": "Synthetic HTTP restore via preserved key record",
             "passphrase": "synthetic-passphrase-alice",
             "current_password": "Backup-Test-Password-123!",
@@ -336,7 +336,7 @@ def test_restore_route_names_both_causes_when_only_own_passphrase_is_typed(backu
         return client.post(
             "/settings/backup/restore",
             data={
-                "csrf_token": token, "backup_id": str(backup_id), "confirm_text": "RESTORE",
+                "csrf_token": token, "backup_id": str(backup_id), "lost_acknowledged": "1",
                 "reason": "Synthetic wrong-passphrase check", "passphrase": passphrase,
                 "current_password": "Backup-Test-Password-123!",
             },
@@ -413,7 +413,7 @@ def _post_restore(client, backup_id):
     return client.post(
         "/settings/backup/restore",
         data={
-            "csrf_token": token, "backup_id": str(backup_id), "confirm_text": "RESTORE",
+            "csrf_token": token, "backup_id": str(backup_id), "lost_acknowledged": "1",
             "reason": "Synthetic failing restore", "passphrase": "synthetic-passphrase-alice",
             "current_password": "Backup-Test-Password-123!",
         },
@@ -444,7 +444,7 @@ def test_restore_failure_note_is_not_shown_for_other_errors_or_stale(backup_clie
         "/settings/backup/restore",
         data={
             "csrf_token": csrf(backup_client.get("/settings/backup")), "backup_id": str(backup_id),
-            "confirm_text": "RESTORE", "reason": "second attempt", "passphrase": "synthetic-passphrase-typo",
+            "lost_acknowledged": "1", "reason": "second attempt", "passphrase": "synthetic-passphrase-typo",
             "current_password": "Backup-Test-Password-123!",
         },
         follow_redirects=False,

@@ -5391,10 +5391,37 @@ def create_backup_route(
     return RedirectResponse(f"/settings/backup?success=backup&run={run_id}", status_code=303)
 
 
+@app.get("/settings/backup/restore/preview", response_class=HTMLResponse)
+def restore_preview_page(
+    request: Request,
+    backup_id: int = 0,
+    admin: AdminAccount = Depends(require_system_admin),
+):
+    """The screen Mo approved (5 Dec 2026 00:43, through Main): what the restore would take back, then one explicit
+    confirmation. Nothing is restored from this page; the POST below still runs every gate."""
+    from app.leave_preview_segments import effective_device_role
+    from app.restore_preview import restore_loss_preview
+    with SessionLocal() as db:
+        run = db.get(BackupRun, backup_id) if backup_id else None
+        if run is None or run.status != "success" or not run.archive_path or not run.sha256:
+            return RedirectResponse("/settings/backup?error=archive", status_code=303)
+        preview = restore_loss_preview(db, copy_created_at=run.created_at)
+        return templates.TemplateResponse(
+            request=request,
+            name="restore_preview.html",
+            context={
+                "run": run,
+                "preview": preview,
+                "secondary_device": effective_device_role(settings) == "secondary",
+                "csrf_token": get_csrf_token(request),
+            },
+        )
+
+
 @app.post("/settings/backup/restore", dependencies=[Depends(csrf_protect)])
 def restore_backup_route(
     backup_id: int = Form(...),
-    confirm_text: str = Form(...),
+    lost_acknowledged: str = Form(""),
     reason: str = Form(...),
     passphrase: str = Form(""),
     current_password: str = Form(""),
@@ -5409,7 +5436,9 @@ def restore_backup_route(
         return RedirectResponse("/settings/backup?error=auth_locked", status_code=303)
     if reauth != "ok":
         return RedirectResponse("/settings/backup?error=auth", status_code=303)
-    if confirm_text.strip() != "RESTORE" or not reason.strip():
+    # The second confirmation is the checkbox on the preview screen, not a typed word (Mo, 5 Dec 2026 00:52, through
+    # Main). A request that skips the preview screen therefore cannot restore anything.
+    if lost_acknowledged != "1" or not reason.strip():
         return RedirectResponse("/settings/backup?error=confirm", status_code=303)
     # Every restore begins with a new pre-restore backup, and new backups are
     # always encrypted — so a restore also requires a configured passphrase.

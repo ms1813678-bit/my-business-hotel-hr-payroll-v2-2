@@ -13,7 +13,7 @@
     {% if error == "path" %}تعذر حفظ المسار. اختر مجلدًا موجودًا أو قابلًا للإنشاء على قرص خارجي مختلف عن قرص تشغيل النظام.
     {% elif error == "type" %}نوع النسخة الاحتياطية غير صالح.
     {% elif error == "backup" %}فشل إنشاء النسخة الاحتياطية. راجع سجل المحاولات وتأكد من توصيل القرص الخارجي وتوفر أدوات PostgreSQL.
-    {% elif error == "confirm" %}للاستعادة أدخل كلمة RESTORE وسبب الاستعادة.
+    {% elif error == "confirm" %}للاستعادة أكّد أنك فهمت ما سيضيع، واكتب سبب الاستعادة.
     {% elif error == "archive" %}النسخة المحددة غير موجودة أو لم يتم التحقق من سلامتها.
     {% elif error == "restore" %}تعذرت الاستعادة. حاول النظام الرجوع إلى نسخة ما قبل الاستعادة؛ راجع السجل قبل أي محاولة جديدة.
       {% if restore_failure_note %}<br>نسخة ما قبل الاستعادة محفوظة في هذا الملف، لا تحذفه: <bdi dir="ltr">{{ restore_failure_note.pre_restore_archive }}</bdi>{% endif %}
@@ -114,19 +114,7 @@
     {% if run.error_message %}<tr><td colspan="6"><span class="error">{{ run.error_message|reason_text }}</span></td></tr>{% endif %}
     {% if run.status == "success" and run.archive_path and run.sha256 %}
     <tr><td colspan="6">
-      <form method="post" action="/settings/backup/restore">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="backup_id" value="{{ run.id }}">
-        <div class="form-grid">
-          <label>سبب الاستعادة<input name="reason" required maxlength="1000" placeholder="مثال: استعادة بعد تلف قاعدة البيانات"></label>
-          <label>كلمة مرورك أنت<input name="current_password" type="password" required autocomplete="off"></label>
-          <label>اكتب RESTORE للتأكيد<input name="confirm_text" required autocomplete="off" placeholder="RESTORE"></label>
-          {% if run.archive_path.endswith('.enc') %}
-          <label>كلمة سر التشفير<input type="password" name="passphrase" required autocomplete="off"></label>
-          {% endif %}
-        </div>
-        <button type="submit">استعادة هذه النسخة</button>
-      </form>
+      <a href="/settings/backup/restore/preview?backup_id={{ run.id }}">استعادة هذه النسخة</a>
     </td></tr>
     {% endif %}
     {% else %}<tr><td colspan="6">لا توجد نسخ احتياطية مسجلة.</td></tr>{% endfor %}

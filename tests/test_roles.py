@@ -527,7 +527,7 @@ def test_only_system_admin_reaches_any_backup_entrypoint(three_clients):
         assert client.post("/settings/backup/create", data={
             "csrf_token": token, "backup_type": "manual"}, follow_redirects=False).status_code == 403
         assert client.post("/settings/backup/restore", data={
-            "csrf_token": token, "backup_id": "1", "confirm_text": "RESTORE",
+            "csrf_token": token, "backup_id": "1", "lost_acknowledged": "1",
             "reason": "x", "passphrase": "", "current_password": "x"},
             follow_redirects=False).status_code == 403
         assert client.post("/settings/backup/root", data={

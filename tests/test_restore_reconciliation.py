@@ -226,7 +226,7 @@ def test_restore_route_requires_current_password(factory, monkeypatch):
         token = _csrf(page)
         response = client.post(
             "/settings/backup/restore",
-            data={"csrf_token": token, "backup_id": "1", "confirm_text": "RESTORE",
+            data={"csrf_token": token, "backup_id": "1", "lost_acknowledged": "1",
                   "reason": "اختبار", "passphrase": "", "current_password": "wrong-password"},
             follow_redirects=False,
         )

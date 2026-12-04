@@ -1237,6 +1237,19 @@ def _finalize_restored_security(
         # signing secret is unchanged). Drop every live session record so all
         # accounts sign in again on the restored state.
 
+        # Mo, 5 Dec 2026 00:46 (through Main): a restored secondary device stops syncing and is paired with the main
+        # device again. The epoch bump above already refuses its next push and pull; this row is what says why, and it
+        # keeps the device from retrying as if nothing happened.
+        if settings.sync_enabled and settings.sync_device_role == "secondary":
+            from app.sync_repair import mark_repair_required
+            mark_repair_required(db, actor=actor, at=completed_at.isoformat())
+            db.add(AuditLog(
+                actor=actor,
+                action="sync_repair_required_after_restore",
+                entity_type="sync_device",
+                entity_id=settings.sync_device_id[:64],
+                reason="Secondary device restored: sync stopped until it is paired with the main device again.",
+            ))
         db.execute(delete(AdminSession))
         from app.recovery_login_proof import clear_proof, install_proof
         clear_proof(db, actor=actor)

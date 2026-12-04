@@ -116,6 +116,10 @@ def sync_push_router(main_device_id="main"):
             if refusal is not None:
                 db.rollback()
                 return _json({"outcome": "refused", **refusal}, 422)
+            from app.sync_repair import repair_required
+            if repair_required(db):
+                db.rollback()
+                return _json({"outcome": "refused", "reason": "repair_required"}, 409)
             main_text = read_restore_epoch(db)
             main_epoch, device_epoch = epoch_number(main_text), epoch_number(body.device_epoch)
             if main_epoch == device_epoch and (main_text or None) != (body.device_epoch or None):

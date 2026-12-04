@@ -50,6 +50,10 @@ def sync_pull_router(*, main_device_id: str):
         state = db.get(SyncDeviceState, device.device_id, with_for_update=True)
         if state is None or state.status != "active":
             return JSONResponse({"detail": "unauthorized"}, status_code=401)
+        from app.sync_repair import repair_required
+        if repair_required(db):
+            db.rollback()
+            return JSONResponse({"detail": "repair_required"}, status_code=409, headers={"Cache-Control": "no-store"})
         main_epoch = read_restore_epoch(db)
         if (device_epoch or None) != (main_epoch or None):
             db.rollback()
