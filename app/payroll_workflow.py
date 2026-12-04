@@ -1369,6 +1369,12 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
     # (Main, 4 Dec 2026).
     for it in items:
         it.lateness_manual = False
+        # One audit row per cleared decision, so reopening leaves the same record a typed figure does.
+        for kind, decision in deduction_decisions(it).items():
+            _audit(db, actor=actor, action="payroll_deduction_decision_cleared",
+                   entity_type="payroll_item", entity_id=str(it.id),
+                   old_value=json.dumps({kind: decision}, sort_keys=True, separators=(",", ":")),
+                   new_value=None, reason=reason)
         it.deduction_decisions = None
     run.status = "reopened"
     run.overtime_daily_required=True

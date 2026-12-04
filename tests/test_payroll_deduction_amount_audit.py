@@ -67,3 +67,23 @@ def test_an_unmoved_amount_writes_no_audit_row(draft):  # noqa: F811
     db.flush()
     rows = db.scalars(select(AuditLog).where(AuditLog.action == "payroll_deduction_amount_changed")).all()
     assert rows == []
+
+
+def test_reopening_writes_one_audit_row_for_each_cleared_decision(draft):  # noqa: F811
+    db, run, item, _employee = draft
+    item.other_deductions = Decimal("40.00")
+    pw.recompute_payroll_item(item, run)
+    db.flush()
+    pw.decide_deduction_line(db, item, kind="lateness", approve=False, reason="Covered", actor="hr")
+    pw.decide_deduction_line(db, item, kind="other", approve=True, reason=None, actor="hr")
+    db.flush()
+    run.status = "closed"
+    db.commit()
+    pw.reopen_payroll_run(db, run, actor="hr", reason="start over")
+    db.flush()
+    assert item.deduction_decisions is None
+    rows = db.scalars(select(AuditLog).where(AuditLog.action == "payroll_deduction_decision_cleared")).all()
+    assert len(rows) == 2
+    cleared = sorted(json.loads(row.old_value).popitem()[0] for row in rows)
+    assert cleared == ["lateness", "other"]
+    assert {row.reason for row in rows} == {"start over"}
