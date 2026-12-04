@@ -1396,7 +1396,13 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
     # does, so the reopened page and the database agree instead of contradicting each other until the
     # next approve (money review, 4 Dec 2026).
     _refresh_item_lateness(db, items, run)
+    from app.overtime_day_award import item_has_payment
+
     for it in items:
+        if item_has_payment(db, it.id):
+            # A paid item's figures are frozen: reopening clears the pins but must
+            # never move money that has already gone out.
+            continue
         _sync_leave_cash_amount(db, it)
         recompute_payroll_item(it, run)
         _record_decision_amounts(db, it, "system")
