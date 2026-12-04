@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from io import BytesIO
 
 HOTEL_EN = "M.Y. BUSINESS HOTEL"
-HOTEL_ZH = "M.Y. 商务酒店"
+HOTEL_ZH = "M.Y. Business Hotel"   # Mo, 30 Nov 2026: the hotel name stays English on every page in every language.
 
 NAVY = "#13203F"
 GOLD = "#C9A24A"

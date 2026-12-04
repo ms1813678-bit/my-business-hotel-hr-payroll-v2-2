@@ -15,7 +15,7 @@ from tests.test_advance_routes import advance_client, csrf, login, submit_advanc
 ARABIC = re.compile(r"[\u0600-\u06ff]")
 CJK = re.compile(r"[\u3400-\u9fff]")
 LATIN = re.compile(r"[A-Za-z]")
-HOTEL = ("M.Y. BUSINESS HOTEL", "M.Y. 商务酒店")
+HOTEL = ("M.Y. BUSINESS HOTEL", "M.Y. Business Hotel")
 
 
 def sample(**changes):

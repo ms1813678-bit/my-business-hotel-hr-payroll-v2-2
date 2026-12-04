@@ -70,13 +70,13 @@ def test_filled_text_is_the_print_pages_wording_sheet_by_sheet():
 def test_arabic_wording_bytes_are_the_provisional_text_unchanged():
     paragraphs = _paragraphs(_document(TEMPLATE_PATH.read_bytes()))
     assert "نموذج استلام عمل".encode() in "\n".join(paragraphs).encode()
-    assert "员工到岗确认表" in paragraphs and "米亚酒店" in paragraphs
+    assert "员工到岗确认表" in paragraphs and "M.Y. Business Hotel" in paragraphs
     assert "توقيع الموظف: " + "." * 40 in paragraphs
 
 
 def test_arabic_sheet_is_right_to_left_and_chinese_sheet_is_not():
     xml = _document(TEMPLATE_PATH.read_bytes())
-    ar, zh = xml.split("米亚酒店")[0], xml.split("米亚酒店")[1]
+    ar, zh = xml.split("员工到岗确认表")[0], xml.split("员工到岗确认表")[1]
     assert "<w:bidi/>" in ar and "<w:rtl/>" in ar
     assert "<w:bidi/>" not in zh.split("<w:sectPr>")[0].split("</w:p>", 1)[1]
 
@@ -84,7 +84,7 @@ def test_arabic_sheet_is_right_to_left_and_chinese_sheet_is_not():
 def test_exactly_one_page_break_puts_the_chinese_sheet_on_the_back():
     xml = _document(TEMPLATE_PATH.read_bytes())
     assert xml.count("<w:pageBreakBefore/>") == 1
-    assert xml.index("<w:pageBreakBefore/>") < xml.index("米亚酒店") > xml.index("M.Y. Business Hotel")
+    assert xml.index("<w:pageBreakBefore/>") < xml.index("员工到岗确认表")
 
 
 def test_each_sheet_carries_the_transparent_logo():
@@ -99,7 +99,7 @@ def test_each_sheet_carries_the_transparent_logo():
     assert "softEdge" not in xml and z.testzip() is None
     # each logo sits above its sheet's hotel name
     assert xml.index('name="HotelLogo"') < xml.index("M.Y. Business Hotel")
-    assert xml.rindex('name="HotelLogo"') < xml.index("米亚酒店")
+    assert xml.rindex('name="HotelLogo"') < xml.index("员工到岗确认表")
 
 
 def test_missing_value_still_refuses():

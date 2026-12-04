@@ -32,7 +32,7 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 MAX_TEXT = 120
 
 HOTEL_AR = "M.Y. Business Hotel"
-HOTEL_ZH = "米亚酒店"
+HOTEL_ZH = "M.Y. Business Hotel"   # Mo, 30 Nov 2026: the hotel name stays English on every page in every language.
 
 REASON_LABELS_AR = {
     ClearanceReason.RESIGNATION: "استقالة",
