@@ -18,6 +18,7 @@ from app.payroll_workflow import deduction_line_amount
 from app.report_builder import _AR_MONTHS, _L, _NumberedCanvas
 
 CREAM = "#FAF8F4"
+PAGE_BACKGROUND = "#FFFFFF"   # Mo, 4 Dec 2026 22:40: printed and exported pages are white, to save ink
 GOLD = "#B79A5B"
 GOLD_DARK = "#8A7340"
 INK = "#1C2430"
@@ -303,7 +304,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     def cream_page(canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(colors.HexColor(CREAM))
+        canvas.setFillColor(colors.HexColor(PAGE_BACKGROUND))
         canvas.rect(0, 0, page[0], page[1], stroke=0, fill=1)
         canvas.restoreState()
 

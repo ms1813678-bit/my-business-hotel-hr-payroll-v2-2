@@ -19,6 +19,7 @@ from app.localized_names import branch_name, department_name, employee_name, emp
 from app.report_builder import _L
 
 CREAM = "#FAF8F4"
+PAGE_BACKGROUND = "#FFFFFF"   # Mo, 4 Dec 2026 22:40: printed and exported pages are white, to save ink
 GOLD = "#B79A5B"
 GOLD_DARK = "#8A7340"
 INK = "#1C2430"
@@ -380,7 +381,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
 
     def frame(canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(colors.HexColor(CREAM))
+        canvas.setFillColor(colors.HexColor(PAGE_BACKGROUND))
         canvas.rect(0, 0, page[0], page[1], stroke=0, fill=1)
         canvas.setStrokeColor(colors.HexColor(GOLD))
         canvas.setLineWidth(1.4)

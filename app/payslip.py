@@ -10,6 +10,7 @@ from app.report_builder import _L, _NumberedCanvas, _fmt_number
 
 # Cream / gold palette picked by the owner (design 1 layout, design 3 colours).
 CREAM = "#FAF8F4"
+PAGE_BACKGROUND = "#FFFFFF"   # Mo, 4 Dec 2026 22:40: printed and exported pages are white, to save ink
 GOLD = "#B79A5B"
 GOLD_DARK = "#8A7340"
 INK = "#1C2430"
@@ -267,7 +268,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     footer_text = f"M.Y. Business Hotel — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"
     def _cream_page(canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(colors.HexColor(CREAM))
+        canvas.setFillColor(colors.HexColor(PAGE_BACKGROUND))
         canvas.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
         canvas.restoreState()
 
