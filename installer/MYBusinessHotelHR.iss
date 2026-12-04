@@ -50,7 +50,9 @@ Name: "{group}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Paramet
 Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\windows\stop.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hony.ico"
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows\setup.ps1"""; Description: "Configure Python, PostgreSQL, the local database, and the first administrator"; Flags: waituntilterminated
+; skipifsilent: an unattended (/VERYSILENT) install must not wait on setup.ps1's questions. The CI install
+; test writes .env first and then runs setup.ps1 itself; a normal interactive install still runs it here.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows\setup.ps1"""; Description: "Configure Python, PostgreSQL, the local database, and the first administrator"; Flags: waituntilterminated skipifsilent
 
 [UninstallRun]
 ; Stop the running program first so uninstall is not blocked by files in use. stop.ps1 changes no data.
