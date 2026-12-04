@@ -416,8 +416,10 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         if cell.value:
             cell.font = bold
     sheet.append([])
-    sheet.append([f"{HOTEL_NAME} — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"])
+    sheet.append([HOTEL_NAME])
+    sheet.append([L("استُخرج في:"), generated_at.strftime("%d/%m/%Y %H:%M")])
 
+    sheet.row_dimensions[header_row].height = 34
     sheet.column_dimensions["A"].width = 34
     for column in range(2, len(headers) + 1):
         sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14

@@ -325,13 +325,14 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     sheet.append([f"{L('الفترة:')} {period}"])
     sheet.append([])
 
-    for left, left_value, right, right_value in (
-        (L("كود الموظف"), item.employee_code_snapshot, L("الموظف"), item_employee_name(item, language)),
-        (L("القسم"), item_department(item, language), L("المسمى الوظيفي"), item_position(item, language)),
+    for label, value in (
+        (L("كود الموظف"), item.employee_code_snapshot),
+        (L("الموظف"), item_employee_name(item, language)),
+        (L("القسم"), item_department(item, language)),
+        (L("المسمى الوظيفي"), item_position(item, language)),
     ):
-        sheet.append([left, left_value, right, right_value])
+        sheet.append([label, value])
         sheet.cell(row=sheet.max_row, column=1).font = bold
-        sheet.cell(row=sheet.max_row, column=3).font = bold
     sheet.append([])
 
     def money_table(heading, pairs, total_label, total_value):
@@ -346,11 +347,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
             cell.alignment = Alignment(horizontal="center")
         for label, amount in pairs:
             sheet.append([label, float(amount)])
+            sheet.cell(row=sheet.max_row, column=1).alignment = Alignment(shrink_to_fit=True)
             sheet.cell(row=sheet.max_row, column=2).number_format = money
         sheet.append([total_label, float(total_value)])
         for cell in sheet[sheet.max_row]:
             cell.font = bold
             cell.fill = total_fill
+            cell.alignment = Alignment(shrink_to_fit=True)
         sheet.cell(row=sheet.max_row, column=2).number_format = money
         sheet.append([])
 
@@ -404,12 +407,11 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     sheet.append([])
     sheet.append([L("توقيع الموظف بالاستلام: ........................")])
     sheet.append([])
-    sheet.append([f"M.Y. Business Hotel — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"])
+    sheet.append(["M.Y. Business Hotel"])
+    sheet.append([L("استُخرج في:"), generated_at.strftime("%d/%m/%Y %H:%M")])
 
-    sheet.column_dimensions["A"].width = 42
-    sheet.column_dimensions["B"].width = 18
-    sheet.column_dimensions["C"].width = 22
-    sheet.column_dimensions["D"].width = 30
+    sheet.column_dimensions["A"].width = 44
+    sheet.column_dimensions["B"].width = 40
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()

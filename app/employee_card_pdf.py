@@ -507,7 +507,8 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
         if cell.value:
             cell.font = bold
     sheet.append([])
-    sheet.append([f"{HOTEL_NAME} — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"])
+    sheet.append([HOTEL_NAME])
+    sheet.append([L("استُخرج في:"), generated_at.strftime("%d/%m/%Y %H:%M")])
 
     sheet.column_dimensions["A"].width = 26
     sheet.column_dimensions["B"].width = 34
