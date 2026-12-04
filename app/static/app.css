@@ -1321,3 +1321,8 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
   .report-details-card, .breakdown-table, form, section { background: #fff !important; }
   body.report-print .breakdown-row td, body.report-print .breakdown-row { background: #fff !important; }
 }
+
+/* Six-month mark (Mo, 5 Dec 2026 00:50, through Main): star plus red background on the annual balance of every employee
+   under six months of service in the whole balance sheet. No legend line is added. */
+.six-month-balance { background: #fde2e2; }
+.six-month-star { color: var(--danger); font-weight: 700; }
