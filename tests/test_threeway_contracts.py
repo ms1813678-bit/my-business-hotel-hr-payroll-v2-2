@@ -36,6 +36,16 @@ def test_plugin_registration_adds_routes_and_text(monkeypatch):
     del sys.modules["fake_threeway_plugin"]
 
 
-def test_main_app_registers_with_no_plugins_yet():
+def test_main_app_registers_every_plugin_module():
+    """Every registered module loads through the seam, and any wording it declares reached the catalog."""
+    from importlib import import_module
+
+    from app import i18n
     from app.main import app
-    assert app is not None and threeway_plugins.PLUGIN_MODULES == ()
+    assert app is not None
+    for name in threeway_plugins.PLUGIN_MODULES:
+        module = import_module(name)
+        text = getattr(module, "TEXT", None) or {}
+        for arabic, english in text.get("en", {}).items():
+            assert i18n.EN[arabic] == english
+            assert arabic in i18n.ZH
