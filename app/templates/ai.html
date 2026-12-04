@@ -114,7 +114,7 @@
 
 {% if pending %}
 <section class="card" id="ai-exact-review">
-  <p class="eyebrow">{% if pending.reviewed %}٢. تأكيد مستقل{% else %}١. مراجعة التفاصيل{% endif %}</p>
+  <p class="eyebrow">{% if pending.reviewed %}2. تأكيد مستقل{% else %}1. مراجعة التفاصيل{% endif %}</p>
   <h2>خطة تحتاج موافقتك</h2>
   <p data-no-translate dir="auto">{{ pending.summary }}</p>
   {% if pending.old_values.payroll_items is defined %}

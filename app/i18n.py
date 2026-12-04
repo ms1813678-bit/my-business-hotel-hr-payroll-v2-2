@@ -2274,7 +2274,7 @@ EN.update({
     'المبلغ للعلم فقط': 'Amount for information only',
     'غير مكتمل — الأيام غير صالحة أو تتجاوز الرصيد': 'Incomplete — days are invalid or exceed the balance',
     'الأيام المقررة': 'Decided days',
-    'المبلغ للعلم (الأساسي فقط، على ٣٠)': 'Amount for information (basic salary only, divided by 30)',
+    'المبلغ للعلم (الأساسي فقط، على 30)': 'Amount for information (basic salary only, divided by 30)',
     'غير متاح — اختر بند راتب وأياما موجبة': 'Not available — choose a payroll item and positive days',
     'آخر قرار مسجل': 'Last recorded decision',
     'المبلغ للعلم': 'Amount for information',
@@ -2308,7 +2308,7 @@ ZH.update({
     'المبلغ للعلم فقط': '金额仅供参考',
     'غير مكتمل — الأيام غير صالحة أو تتجاوز الرصيد': '不完整——天数无效或超过余额',
     'الأيام المقررة': '决定天数',
-    'المبلغ للعلم (الأساسي فقط، على ٣٠)': '参考金额（仅基本工资，除以30）',
+    'المبلغ للعلم (الأساسي فقط، على 30)': '参考金额（仅基本工资，除以30）',
     'غير متاح — اختر بند راتب وأياما موجبة': '不可用——请选择工资项和正天数',
     'آخر قرار مسجل': '最近记录的决定',
     'المبلغ للعلم': '参考金额',
@@ -2349,7 +2349,7 @@ EN.update({
     'أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)': 'Under six months (hire day and last work day both counted)',
     'استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.': 'The leave entitlement is cancelled and the annual leave already taken is deducted from the clearance dues. No positive days can be recorded.',
     'الإجازة السنوية المأخوذة (تُخصم)': 'Annual leave taken (deducted)',
-    'مبلغ الخصم للعلم (الأساسي فقط على ٣٠، بدون أي علاوة)': 'Deduction amount for information (basic salary only, over 30; bonuses excluded)',
+    'مبلغ الخصم للعلم (الأساسي فقط على 30، بدون أي علاوة)': 'Deduction amount for information (basic salary only, over 30; bonuses excluded)',
     'غير متاح — اختر بند راتب وأياما مأخوذة': 'Not available: choose a payroll item and taken days',
     'يُستخدم في شاشات المستحقات ولا يُرحّل.': 'It is used in the dues screens and is not posted.',
     'ستة أشهر أو أكثر — القرار عند المخالصة': 'Six months or more: decided at settlement',
@@ -2360,7 +2360,7 @@ ZH.update({
     'أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)': '少于六个月（入职日和最后工作日都计入）',
     'استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.': '休假权益取消，已休年假从结算款项中扣减。不能记录正数天数。',
     'الإجازة السنوية المأخوذة (تُخصم)': '已休年假（扣减）',
-    'مبلغ الخصم للعلم (الأساسي فقط على ٣٠، بدون أي علاوة)': '扣除金额（仅供参考，仅基本工资除以30，不含任何津贴）',
+    'مبلغ الخصم للعلم (الأساسي فقط على 30، بدون أي علاوة)': '扣除金额（仅供参考，仅基本工资除以30，不含任何津贴）',
     'غير متاح — اختر بند راتب وأياما مأخوذة': '不可用：请选择工资项并确认已休天数',
     'يُستخدم في شاشات المستحقات ولا يُرحّل.': '仅供参考：尚未接入结算款项页面（第9项），也不会过账。',
     'ستة أشهر أو أكثر — القرار عند المخالصة': '满六个月或以上：结算时决定',
@@ -2380,23 +2380,23 @@ ZH.update({"اكتب الاسم بالعربية، ثم راجع الاسمين 
 LANGUAGES = {"ar": "العربية", "en": "English", "zh": "中文"}
 
 EN.update({
-    'سنة سريان تغيير فئة الـ٣٠ يومًا (٢٠٢٦ أو بعدها؛ اتركها فارغة لتبدأ من ٢٠٢٦)': 'Effective year of the 30-day tier change (2026 or later; leave empty to start in 2026)',
+    'سنة سريان تغيير فئة الـ30 يومًا (2026 أو بعدها؛ اتركها فارغة لتبدأ من 2026)': 'Effective year of the 30-day tier change (2026 or later; leave empty to start in 2026)',
     'تسري من سنة': 'Applies from year',
     'السنوات قبل سنة السريان تبقى كما هي ولا يُعاد حسابها.': 'Years before the effective year stay as they are and are not recalculated.',
 })
 ZH.update({
-    'سنة سريان تغيير فئة الـ٣٠ يومًا (٢٠٢٦ أو بعدها؛ اتركها فارغة لتبدأ من ٢٠٢٦)': '30天档次变更的生效年份（2026年或以后；留空则从2026年开始）',
+    'سنة سريان تغيير فئة الـ30 يومًا (2026 أو بعدها؛ اتركها فارغة لتبدأ من 2026)': '30天档次变更的生效年份（2026年或以后；留空则从2026年开始）',
     'تسري من سنة': '生效年份',
     'السنوات قبل سنة السريان تبقى كما هي ولا يُعاد حسابها.': '生效年份之前的年份保持不变，不会重新计算。',
 })
 
 EN.update({
-    'فئات الـ٣٠ يومًا مأخوذة من الجدول المحفوظ، وتسري من سنة': 'The 30-day tiers come from the saved schedule, applying from year',
+    'فئات الـ30 يومًا مأخوذة من الجدول المحفوظ، وتسري من سنة': 'The 30-day tiers come from the saved schedule, applying from year',
     'لم يتغير: الفئات فقط تأتي من الجدول، وبقية إعدادات السياسة من البند المؤكد عند الافتتاح.': 'Unchanged: only the tier switches come from the schedule; every other policy setting comes from the policy confirmed with the opening.',
     'إعدادات أخرى مختلفة في الجدول ولم تُطبَّق': 'Other settings that differ in the schedule and were not applied',
 })
 ZH.update({
-    'فئات الـ٣٠ يومًا مأخوذة من الجدول المحفوظ، وتسري من سنة': '30天档次取自已保存的计划表，自以下年份起生效',
+    'فئات الـ30 يومًا مأخوذة من الجدول المحفوظ، وتسري من سنة': '30天档次取自已保存的计划表，自以下年份起生效',
     'لم يتغير: الفئات فقط تأتي من الجدول، وبقية إعدادات السياسة من البند المؤكد عند الافتتاح.': '不变：只有档次开关取自计划表，其余政策设置沿用开账时确认的政策。',
     'إعدادات أخرى مختلفة في الجدول ولم تُطبَّق': '计划表中不同但未采用的其他设置',
 })
@@ -4249,7 +4249,7 @@ ZH.update({
 
 # Exact local AI review, owner-selected two-step confirmation.
 EN.update({
-'١. مراجعة التفاصيل':'1. Review details', '٢. تأكيد مستقل':'2. Separate confirmation',
+'1. مراجعة التفاصيل':'1. Review details', '2. تأكيد مستقل':'2. Separate confirmation',
 'المبالغ المعروضة للمراجعة':'Amounts presented for review',
 'كل المبالغ بالجنيه المصري. أي تعديل بعد المراجعة يتطلب معاينة جديدة.':'All amounts are in EGP. Any change after review requires a new preview.',
 'تأكيد نهائي':'Final confirmation',
@@ -4265,7 +4265,7 @@ EN.update({
 'قيمة الوقت الإضافي':'Overtime Pay','خصم السلف':'Advance deduction',
 })
 ZH.update({
-'١. مراجعة التفاصيل':'1. 审核明细', '٢. تأكيد مستقل':'2. 独立确认',
+'1. مراجعة التفاصيل':'1. 审核明细', '2. تأكيد مستقل':'2. 独立确认',
 'المبالغ المعروضة للمراجعة':'待审核金额',
 'كل المبالغ بالجنيه المصري. أي تعديل بعد المراجعة يتطلب معاينة جديدة.':'所有金额均为埃及镑。审核后如有任何更改,必须重新生成预览。',
 'تأكيد نهائي':'最终确认',
@@ -4294,7 +4294,7 @@ EN.update({
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': 'Day list, then day details and separate confirmation',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': 'Preparation only. This screen does not save hours, approve or pay amounts, or change existing payroll calculations.',
 'اختار الموظف': 'Choose an employee', 'عرض الأيام': 'View days',
-'يعرض أحدث ٦٢ سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': 'Shows the selected employee\'s latest 62 attendance records. A missing record does not mean zero hours.',
+'يعرض أحدث 62 سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': 'Shows the selected employee\'s latest 62 attendance records. A missing record does not mean zero hours.',
 'دقائق العمل المسجلة': 'Recorded worked minutes', 'تفاصيل اليوم': 'Day details',
 'لا توجد أيام مسجلة لهذا الموظف.': 'No recorded days for this employee.',
 'بداية الفترة المجدولة': 'Scheduled start', 'نهاية الفترة المجدولة': 'Scheduled end',
@@ -4302,7 +4302,7 @@ EN.update({
 'دقائق العمل ليست ساعات الوقت الإضافي المعتمدة. المقارنة تحتاج دليل حضور لنفس اليوم.': 'Worked minutes are not approved overtime hours. Comparison needs attendance evidence for the same day.',
 'قبل إدخال الساعات والمراجعة النهائية': 'Before entering hours and final review',
 'يلزم تحديد مصدر ومبلغ مكافأة الأداء الفعلية للشهر المختار.': 'The source and amount of the actual performance award for the selected month must be specified.',
-'يلزم تحديد طريقة اختيار قاسم الساعة للأمن، ٨ أو ١٢، دون افتراض جدول شيفتات.': 'The way to select the security hourly divisor, 8 or 12, must be specified without assuming a shift schedule.',
+'يلزم تحديد طريقة اختيار قاسم الساعة للأمن، 8 أو 12، دون افتراض جدول شيفتات.': 'The way to select the security hourly divisor, 8 or 12, must be specified without assuming a shift schedule.',
 'الساعات اليدوية الزائدة عن دليل نفس اليوم تحتاج سببًا ثم مراجعة المسؤول المخول.': 'Manual hours above the same-day evidence need a reason and then authorized review.',
 'التأكيد غير متاح حتى استكمال المدخلات': 'Confirmation unavailable until inputs are complete',
 'القيم الناقصة تظل غير معروفة. لا مبلغ تقديري أو اعتماد تلقائي.': 'Missing values stay unknown. No estimated amount or automatic approval.',
@@ -4312,7 +4312,7 @@ ZH.update({
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': '日期列表，然后查看当日详情并单独确认',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': '此页面仅用于准备。不保存工时、不批准或支付金额，也不更改现有工资计算。',
 'اختار الموظف': '选择员工', 'عرض الأيام': '查看天数',
-'يعرض أحدث ٦٢ سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': '显示所选员工最近的62条考勤记录。缺少记录并不代表零工时。',
+'يعرض أحدث 62 سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': '显示所选员工最近的62条考勤记录。缺少记录并不代表零工时。',
 'دقائق العمل المسجلة': '已记录的工作分钟数', 'تفاصيل اليوم': '当日详情',
 'لا توجد أيام مسجلة لهذا الموظف.': '该员工暂无日期记录。',
 'بداية الفترة المجدولة': '计划开始时间', 'نهاية الفترة المجدولة': '计划结束时间',
@@ -4320,7 +4320,7 @@ ZH.update({
 'دقائق العمل ليست ساعات الوقت الإضافي المعتمدة. المقارنة تحتاج دليل حضور لنفس اليوم.': '工作分钟数不是已批准的加班工时。比较需要同一天的考勤依据。',
 'قبل إدخال الساعات والمراجعة النهائية': '输入工时和最终审核之前',
 'يلزم تحديد مصدر ومبلغ مكافأة الأداء الفعلية للشهر المختار.': '必须指定所选月份实际绩效奖金的来源和金额。',
-'يلزم تحديد طريقة اختيار قاسم الساعة للأمن، ٨ أو ١٢، دون افتراض جدول شيفتات.': '必须明确保安小时费率除数8或12的选择方式，不推定排班。',
+'يلزم تحديد طريقة اختيار قاسم الساعة للأمن، 8 أو 12، دون افتراض جدول شيفتات.': '必须明确保安小时费率除数8或12的选择方式，不推定排班。',
 'الساعات اليدوية الزائدة عن دليل نفس اليوم تحتاج سببًا ثم مراجعة المسؤول المخول.': '手工输入超出当日依据的工时需要原因，然后由授权人员审核。',
 'التأكيد غير متاح حتى استكمال المدخلات': '输入完整之前无法确认',
 'القيم الناقصة تظل غير معروفة. لا مبلغ تقديري أو اعتماد تلقائي.': '缺失数值保持未知。不估算金额，也不自动批准。',
@@ -4409,10 +4409,10 @@ ZH.update({
 'حُفظت مسودات المراجعة دون اعتماد الأرصدة. الاعتماد والربط النهائي بالحساب قيد التجهيز.':'已保存审核草稿，但未批准余额。批准流程和最终计算关联仍在准备中。'})
 
 EN.update({'مجموعات المراجعة المحفوظة':'Saved review groups',
-'آخر ٢٠ مجموعة، دون اعتماد أو اختيار تلقائي للأحدث.':'Latest 20 groups, without approval or automatic latest-group selection.',
+'آخر 20 مجموعة، دون اعتماد أو اختيار تلقائي للأحدث.':'Latest 20 groups, without approval or automatic latest-group selection.',
 'وقت الحفظ':'Saved at','مرجع المجموعة':'Group reference','فتح المجموعة المحفوظة':'Open saved group'})
 ZH.update({'مجموعات المراجعة المحفوظة':'已保存的审核组',
-'آخر ٢٠ مجموعة، دون اعتماد أو اختيار تلقائي للأحدث.':'最近20组，不代表批准，也不会自动选择最新组。',
+'آخر 20 مجموعة، دون اعتماد أو اختيار تلقائي للأحدث.':'最近20组，不代表批准，也不会自动选择最新组。',
 'وقت الحفظ':'保存时间','مرجع المجموعة':'组编号','فتح المجموعة المحفوظة':'打开已保存组'})
 
 EN.update({'وقت الحفظ بالقاهرة':'Saved at, Cairo'})
@@ -4420,7 +4420,7 @@ ZH.update({'وقت الحفظ بالقاهرة':'保存时间，开罗'})
 
 EN.update({
 'تأكيد مصدر الأرصدة':'Confirm opening source','تأكيد المصدر لا يضيف رصيدًا إلى دفتر الحركات ولا يسمح بالصرف. لا تُستبدل الحركات القديمة تلقائيًا.':'Confirming a source does not credit the ledger or permit cashout. Existing transactions are not replaced automatically.',
-'الإعدادات المحددة: التأمين والعمر ٥٠ مفعّلان، الغياب يخصم من السنوي، المرضي لا يخصم من السنوي ولا يضيف الرسمي، سنة ميلادية، أساس سنوي نسبي، تنبيهات مرضي ٩٠ و١٨٠.':'Defined settings: insurance and age 50 enabled, unpaid absence reduces annual accrual, sick leave does not reduce annual accrual or credit holidays, calendar year, prorated annual basis, sick alerts at 90 and 180.',
+'الإعدادات المحددة: التأمين والعمر 50 مفعّلان، الغياب يخصم من السنوي، المرضي لا يخصم من السنوي ولا يضيف الرسمي، سنة ميلادية، أساس سنوي نسبي، تنبيهات مرضي 90 و180.':'Defined settings: insurance and age 50 enabled, unpaid absence reduces annual accrual, sick leave does not reduce annual accrual or credit holidays, calendar year, prorated annual basis, sick alerts at 90 and 180.',
 'نسخة الإعدادات':'Policy version','اختر نسخة الإعدادات':'Choose a policy version','مراجعة المصدر والإعدادات':'Review source and settings','حفظ نسخة الإعدادات المحددة ومراجعتها':'Save and review the defined settings',
 'تم تأكيد المصدر للمراجعة الحسابية فقط، دون ترحيل محاسبي إلى دفتر الحركات.':'Source confirmed for calculation review only. No ledger posting.',
 'راجع الأرصدة والإعدادات قبل التأكيد. تعديل الإعدادات لا يعيد حساب الشهور المغلقة.':'Review balances and settings before confirming. Changing settings does not recalculate closed months.',
@@ -4429,7 +4429,7 @@ EN.update({
 'حُفظت قيم الأرصدة. تأكيد المصدر خطوة منفصلة ولا يغير دفتر الحركات.':'Opening values saved. Source confirmation is separate and does not change the ledger.'})
 ZH.update({
 'تأكيد مصدر الأرصدة':'确认期初余额来源','تأكيد المصدر لا يضيف رصيدًا إلى دفتر الحركات ولا يسمح بالصرف. لا تُستبدل الحركات القديمة تلقائيًا.':'确认来源不会增加台账余额，也不允许兑现。现有记录不会自动替换。',
-'الإعدادات المحددة: التأمين والعمر ٥٠ مفعّلان، الغياب يخصم من السنوي، المرضي لا يخصم من السنوي ولا يضيف الرسمي، سنة ميلادية، أساس سنوي نسبي، تنبيهات مرضي ٩٠ و١٨٠.':'规定设置：启用保险年限及50岁规则，无薪缺勤减少年假累积，病假不减少年假累积且不增加节假日额度，自然年，按比例年度基数，病假提醒为90和180天。',
+'الإعدادات المحددة: التأمين والعمر 50 مفعّلان، الغياب يخصم من السنوي، المرضي لا يخصم من السنوي ولا يضيف الرسمي، سنة ميلادية، أساس سنوي نسبي، تنبيهات مرضي 90 و180.':'规定设置：启用保险年限及50岁规则，无薪缺勤减少年假累积，病假不减少年假累积且不增加节假日额度，自然年，按比例年度基数，病假提醒为90和180天。',
 'نسخة الإعدادات':'政策版本','اختر نسخة الإعدادات':'选择政策版本','مراجعة المصدر والإعدادات':'审核来源和设置','حفظ نسخة الإعدادات المحددة ومراجعتها':'保存并审核规定设置',
 'تم تأكيد المصدر للمراجعة الحسابية فقط، دون ترحيل محاسبي إلى دفتر الحركات.':'来源已确认，仅供计算审核，未记入台账。',
 'راجع الأرصدة والإعدادات قبل التأكيد. تعديل الإعدادات لا يعيد حساب الشهور المغلقة.':'确认前请审核余额和设置。修改设置不会重新计算已关闭月份。',
@@ -4464,8 +4464,8 @@ ZH.update({
 'مرجع التصدير هو الجزء بين department- و.xlsx في اسم الملف. تعديل البيانات المحمية أو تغير المصدر يرفض الملف بدل التسجيل.':'导出编号为文件名中 department- 与 .xlsx 之间的部分。修改受保护数据或来源变更将拒绝工作簿，而非登记。',
 'مرجع التصدير':'导出编号','ملف القسم':'部门工作簿','مراجعة ملف القسم المعاد':'审核回传部门工作簿'})
 
-EN.update({'أول ٢٠٠ يوم محفوظ للمراجعة، لا تُعد موافقة على التسجيل.':'First 200 saved days for review, not approval to register.', 'مرجع الخلية':'Cell reference'})
-ZH.update({'أول ٢٠٠ يوم محفوظ للمراجعة، لا تُعد موافقة على التسجيل.':'前200个已保存日期仅供审核，不表示批准登记。', 'مرجع الخلية':'单元格位置'})
+EN.update({'أول 200 يوم محفوظ للمراجعة، لا تُعد موافقة على التسجيل.':'First 200 saved days for review, not approval to register.', 'مرجع الخلية':'Cell reference'})
+ZH.update({'أول 200 يوم محفوظ للمراجعة، لا تُعد موافقة على التسجيل.':'前200个已保存日期仅供审核，不表示批准登记。', 'مرجع الخلية':'单元格位置'})
 
 EN.update({'مرجع الخلية الأصلي':'Original source cell','إجازة سنوية':'Annual leave','راحة أسبوعية':'Weekly rest','إجازة رسمية':'Public holiday leave','إجازة مرضية':'Sick leave','غياب بدون أجر':'Unpaid absence'})
 ZH.update({'مرجع الخلية الأصلي':'原始来源单元格','إجازة سنوية':'年假','راحة أسبوعية':'每周休息','إجازة رسمية':'节假日休假','إجازة مرضية':'病假','غياب بدون أجر':'无薪缺勤'})
@@ -4473,7 +4473,7 @@ ZH.update({'مرجع الخلية الأصلي':'原始来源单元格','إجا�
 EN.update({
 'تجهيز ومراجعة فقط. لا تسجيل حضور أو خصم رصيد أو صرف. البصمات تجمع حسب التاريخ فقط دون تحديد الدخول والخروج أو الوردية.':'Preparation and review only. No attendance registration, balance deduction or cashout. Punches are grouped by calendar date, without assigning in/out direction or a shift.',
 'مراجعة ملف القسم والبصمة':'Department and fingerprint review',
-'لا توجد موافقة تسجيل. أول ٢٠٠ يوم وأول ٥٠ ملاحظة وبصمة غير مرتبطة للعرض، والأصل محفوظ للمراجعة.':'No registration approval. Shows the first 200 days and first 50 notes and unmatched punches. Original evidence is retained for review.',
+'لا توجد موافقة تسجيل. أول 200 يوم وأول 50 ملاحظة وبصمة غير مرتبطة للعرض، والأصل محفوظ للمراجعة.':'No registration approval. Shows the first 200 days and first 50 notes and unmatched punches. Original evidence is retained for review.',
 'ملاحظات المصدر':'Source notes','بصمات غير مرتبطة':'Unmatched punches','البصمات حسب التاريخ':'Calendar-date punches',
 'لا توجد بصمة مقروءة في هذا التاريخ':'No readable punch on this calendar date','مصدر غير مقروء، لا يعني غيابًا':'Unreadable source, not proof of absence',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'Explicit leave without a punch is not itself a discrepancy','يوم القسم غير معروف':'Unknown department day',
@@ -4483,7 +4483,7 @@ EN.update({
 ZH.update({
 'تجهيز ومراجعة فقط. لا تسجيل حضور أو خصم رصيد أو صرف. البصمات تجمع حسب التاريخ فقط دون تحديد الدخول والخروج أو الوردية.':'仅供准备和审核。不登记考勤、不扣余额、不兑现。指纹按自然日期分组，不指定上下班方向或班次。',
 'مراجعة ملف القسم والبصمة':'部门与指纹审核',
-'لا توجد موافقة تسجيل. أول ٢٠٠ يوم وأول ٥٠ ملاحظة وبصمة غير مرتبطة للعرض، والأصل محفوظ للمراجعة.':'未批准登记。显示前200个日期及前50条备注和未匹配指纹，原始证据已保存供审核。',
+'لا توجد موافقة تسجيل. أول 200 يوم وأول 50 ملاحظة وبصمة غير مرتبطة للعرض، والأصل محفوظ للمراجعة.':'未批准登记。显示前200个日期及前50条备注和未匹配指纹，原始证据已保存供审核。',
 'ملاحظات المصدر':'来源备注','بصمات غير مرتبطة':'未匹配指纹','البصمات حسب التاريخ':'自然日期指纹',
 'لا توجد بصمة مقروءة في هذا التاريخ':'此自然日期没有可读指纹','مصدر غير مقروء، لا يعني غيابًا':'来源不可读，不证明缺勤',
 'إجازة مسجلة بلا بصمة، ليست اختلافًا بذاتها':'明确休假但无指纹本身不构成差异','يوم القسم غير معروف':'部门日期状态未知',
@@ -4503,8 +4503,8 @@ ZH.update({'العرض مقسم إلى صفحات من الأيام المحفو
 EN.update({'مراجعات ملفات الأقسام المحفوظة':'Saved department workbook reviews','مراجعات البصمة المحفوظة':'Saved fingerprint reviews'})
 ZH.update({'مراجعات ملفات الأقسام المحفوظة':'已保存部门工作簿审核','مراجعات البصمة المحفوظة':'已保存指纹审核'})
 
-EN.update({'نسخ سياسة الإجازات':'Leave policy versions','حفظ نسخة إعدادات فقط. لا تفعيل تلقائي، ولا تغيير للمصادر المختارة أو الأشهر المغلقة أو الأرصدة. مراجعة أثر إعادة الحساب خطوة مستقلة لم تُنفذ هنا.':'Save a settings version only. No automatic activation or changes to selected sources, closed months or balances. Recalculation impact review is a separate step, not implemented here.','اختر نسخة البداية صراحةً. لا تُختار أحدث نسخة تلقائيًا.':'Choose a base version explicitly. The latest version is never selected automatically.','نسخة البداية':'Base version','اختر نسخة البداية':'Choose a base version','عرض الإعدادات':'Show settings','ابدأ بتهيئة الإعدادات المعتمدة من شاشة الأرصدة الافتتاحية.':'First initialize the approved defaults from manual opening balances.','سبب التعديل':'Reason for change','مراجعة التغييرات قبل الحفظ':'Review changes before saving','قبل':'Before','بعد':'After','حُفظت نسخة مستقلة. لم تُفعّل ولم تُبدّل المصادر السابقة.':'A separate version was saved. It was not activated and previous sources were not replaced.','أؤكد حفظ نسخة الإعدادات المعروضة فقط، دون تفعيل أو إعادة حساب':'I confirm saving only the displayed settings version, without activation or recalculation','تأكيد حفظ نسخة مستقلة':'Confirm separate version save','يناير إلى ديسمبر':'January to December','الاستحقاق الفعلي':'Actual earned entitlement','الفئة الكاملة':'Full annual tier','استحقاق ٣٠ يومًا بعد ١٠ سنوات تأمين':'30-day tier after 10 insured years','استحقاق ٣٠ يومًا من عمر ٥٠ سنة':'30-day tier from age 50','استبعاد الغياب بدون أجر من استحقاق السنوي':'Exclude unpaid absence from annual accrual','استبعاد المرضي من استحقاق السنوي':'Exclude sick days from annual accrual','تصفير الرصيد عند المخالصة':'Zero the balance at settlement','هذا الخيار ملغى. الغياب بدون أجر والمرضي لا يخصمان من استحقاق السنوي.':'This option is retired. Unpaid absence and sick leave do not reduce annual entitlement.','أساس سنة الإجازات':'Leave year basis','أساس استحقاق نهاية السنة':'Year-end entitlement basis','إضافة الرسمي أثناء المرضي':'Credit public holidays during sick leave','حدود تنبيه المرضي':'Sick-day alert thresholds','تعذر تجهيز السياسة أو حفظها. راجع القيم والصلاحية ثم حاول صراحةً.':'Could not prepare or save the policy. Check the values and permission, then retry explicitly.'})
-ZH.update({'نسخ سياسة الإجازات':'休假政策版本','حفظ نسخة إعدادات فقط. لا تفعيل تلقائي، ولا تغيير للمصادر المختارة أو الأشهر المغلقة أو الأرصدة. مراجعة أثر إعادة الحساب خطوة مستقلة لم تُنفذ هنا.':'仅保存设置版本，不自动启用，不改变已选来源、已关闭月份或余额。重新计算影响审核为尚未实现的独立步骤。','اختر نسخة البداية صراحةً. لا تُختار أحدث نسخة تلقائيًا.':'请明确选择基础版本，不自动选择最新版本。','نسخة البداية':'基础版本','اختر نسخة البداية':'选择基础版本','عرض الإعدادات':'显示设置','ابدأ بتهيئة الإعدادات المعتمدة من شاشة الأرصدة الافتتاحية.':'请先在期初余额页面初始化已批准默认设置。','سبب التعديل':'更改原因','مراجعة التغييرات قبل الحفظ':'保存前审核更改','قبل':'更改前','بعد':'更改后','حُفظت نسخة مستقلة. لم تُفعّل ولم تُبدّل المصادر السابقة.':'已保存独立版本，未启用，也未替换之前的来源。','أؤكد حفظ نسخة الإعدادات المعروضة فقط، دون تفعيل أو إعادة حساب':'我确认仅保存显示的设置版本，不启用，也不重新计算','تأكيد حفظ نسخة مستقلة':'确认保存独立版本','يناير إلى ديسمبر':'一月至十二月','الاستحقاق الفعلي':'实际累计权益','الفئة الكاملة':'完整年假档次','استحقاق ٣٠ يومًا بعد ١٠ سنوات تأمين':'投保满十年后为三十天档次','استحقاق ٣٠ يومًا من عمر ٥٠ سنة':'年满五十岁后为三十天档次','استبعاد الغياب بدون أجر من استحقاق السنوي':'年假累计排除无薪缺勤','استبعاد المرضي من استحقاق السنوي':'年假累计排除病假','تصفير الرصيد عند المخالصة':'结算时清零余额','هذا الخيار ملغى. الغياب بدون أجر والمرضي لا يخصمان من استحقاق السنوي.':'此选项已停用。无薪缺勤和病假不扣减年假额度。','أساس سنة الإجازات':'休假年度依据','أساس استحقاق نهاية السنة':'年末权益依据','إضافة الرسمي أثناء المرضي':'病假期间累计法定假日','حدود تنبيه المرضي':'病假提醒阈值','تعذر تجهيز السياسة أو حفظها. راجع القيم والصلاحية ثم حاول صراحةً.':'无法准备或保存政策，请检查值和权限后明确重试。'})
+EN.update({'نسخ سياسة الإجازات':'Leave policy versions','حفظ نسخة إعدادات فقط. لا تفعيل تلقائي، ولا تغيير للمصادر المختارة أو الأشهر المغلقة أو الأرصدة. مراجعة أثر إعادة الحساب خطوة مستقلة لم تُنفذ هنا.':'Save a settings version only. No automatic activation or changes to selected sources, closed months or balances. Recalculation impact review is a separate step, not implemented here.','اختر نسخة البداية صراحةً. لا تُختار أحدث نسخة تلقائيًا.':'Choose a base version explicitly. The latest version is never selected automatically.','نسخة البداية':'Base version','اختر نسخة البداية':'Choose a base version','عرض الإعدادات':'Show settings','ابدأ بتهيئة الإعدادات المعتمدة من شاشة الأرصدة الافتتاحية.':'First initialize the approved defaults from manual opening balances.','سبب التعديل':'Reason for change','مراجعة التغييرات قبل الحفظ':'Review changes before saving','قبل':'Before','بعد':'After','حُفظت نسخة مستقلة. لم تُفعّل ولم تُبدّل المصادر السابقة.':'A separate version was saved. It was not activated and previous sources were not replaced.','أؤكد حفظ نسخة الإعدادات المعروضة فقط، دون تفعيل أو إعادة حساب':'I confirm saving only the displayed settings version, without activation or recalculation','تأكيد حفظ نسخة مستقلة':'Confirm separate version save','يناير إلى ديسمبر':'January to December','الاستحقاق الفعلي':'Actual earned entitlement','الفئة الكاملة':'Full annual tier','استحقاق 30 يومًا بعد 10 سنوات تأمين':'30-day tier after 10 insured years','استحقاق 30 يومًا من عمر 50 سنة':'30-day tier from age 50','استبعاد الغياب بدون أجر من استحقاق السنوي':'Exclude unpaid absence from annual accrual','استبعاد المرضي من استحقاق السنوي':'Exclude sick days from annual accrual','تصفير الرصيد عند المخالصة':'Zero the balance at settlement','هذا الخيار ملغى. الغياب بدون أجر والمرضي لا يخصمان من استحقاق السنوي.':'This option is retired. Unpaid absence and sick leave do not reduce annual entitlement.','أساس سنة الإجازات':'Leave year basis','أساس استحقاق نهاية السنة':'Year-end entitlement basis','إضافة الرسمي أثناء المرضي':'Credit public holidays during sick leave','حدود تنبيه المرضي':'Sick-day alert thresholds','تعذر تجهيز السياسة أو حفظها. راجع القيم والصلاحية ثم حاول صراحةً.':'Could not prepare or save the policy. Check the values and permission, then retry explicitly.'})
+ZH.update({'نسخ سياسة الإجازات':'休假政策版本','حفظ نسخة إعدادات فقط. لا تفعيل تلقائي، ولا تغيير للمصادر المختارة أو الأشهر المغلقة أو الأرصدة. مراجعة أثر إعادة الحساب خطوة مستقلة لم تُنفذ هنا.':'仅保存设置版本，不自动启用，不改变已选来源、已关闭月份或余额。重新计算影响审核为尚未实现的独立步骤。','اختر نسخة البداية صراحةً. لا تُختار أحدث نسخة تلقائيًا.':'请明确选择基础版本，不自动选择最新版本。','نسخة البداية':'基础版本','اختر نسخة البداية':'选择基础版本','عرض الإعدادات':'显示设置','ابدأ بتهيئة الإعدادات المعتمدة من شاشة الأرصدة الافتتاحية.':'请先在期初余额页面初始化已批准默认设置。','سبب التعديل':'更改原因','مراجعة التغييرات قبل الحفظ':'保存前审核更改','قبل':'更改前','بعد':'更改后','حُفظت نسخة مستقلة. لم تُفعّل ولم تُبدّل المصادر السابقة.':'已保存独立版本，未启用，也未替换之前的来源。','أؤكد حفظ نسخة الإعدادات المعروضة فقط، دون تفعيل أو إعادة حساب':'我确认仅保存显示的设置版本，不启用，也不重新计算','تأكيد حفظ نسخة مستقلة':'确认保存独立版本','يناير إلى ديسمبر':'一月至十二月','الاستحقاق الفعلي':'实际累计权益','الفئة الكاملة':'完整年假档次','استحقاق 30 يومًا بعد 10 سنوات تأمين':'投保满十年后为三十天档次','استحقاق 30 يومًا من عمر 50 سنة':'年满五十岁后为三十天档次','استبعاد الغياب بدون أجر من استحقاق السنوي':'年假累计排除无薪缺勤','استبعاد المرضي من استحقاق السنوي':'年假累计排除病假','تصفير الرصيد عند المخالصة':'结算时清零余额','هذا الخيار ملغى. الغياب بدون أجر والمرضي لا يخصمان من استحقاق السنوي.':'此选项已停用。无薪缺勤和病假不扣减年假额度。','أساس سنة الإجازات':'休假年度依据','أساس استحقاق نهاية السنة':'年末权益依据','إضافة الرسمي أثناء المرضي':'病假期间累计法定假日','حدود تنبيه المرضي':'病假提醒阈值','تعذر تجهيز السياسة أو حفظها. راجع القيم والصلاحية ثم حاول صراحةً.':'无法准备或保存政策，请检查值和权限后明确重试。'})
 
 EN.update({'حُفظت السياسة أو أُعيد استخدام النسخة المطابقة. لم تُفعّل ولم تُبدّل المصادر السابقة.':'The policy was saved or an identical version was reused. It was not activated and previous sources were not replaced.','تأكيد حفظ السياسة دون تفعيل':'Confirm policy save without activation'})
 ZH.update({'حُفظت السياسة أو أُعيد استخدام النسخة المطابقة. لم تُفعّل ولم تُبدّل المصادر السابقة.':'政策已保存或已复用相同版本。未启用，也未替换之前的来源。','تأكيد حفظ السياسة دون تفعيل':'确认保存政策，不启用'})
@@ -4610,8 +4610,8 @@ EN['أؤكد الأيام والمصدر والسبب المعروض']='I confir
 ZH['أؤكد الأيام والمصدر والسبب المعروض']='我确认所示日期、来源和原因'
 EN['تسجيل أيام الملف بعد المراجعة']='Register reviewed file days'
 ZH['تسجيل أيام الملف بعد المراجعة']='登记已复核日期'
-EN['١. سجل الشهر']='1. Monthly register'
-ZH['١. سجل الشهر']='1. 月度登记簿'
+EN['1. سجل الشهر']='1. Monthly register'
+ZH['1. سجل الشهر']='1. 月度登记簿'
 EN['موظفون في خدمة مسجلة خلال الشهر']='Employees with recorded service this month'
 ZH['موظفون في خدمة مسجلة خلال الشهر']='本月有在职记录的员工'
 EN['هذه مقارنات محفوظة، وليست قائمة الأقسام المكتملة. قد يظهر أكثر من ملف لنفس الموظف.']='These are saved comparisons, not a list of completed departments. An employee can appear in more than one file.'
@@ -4634,16 +4634,16 @@ EN['لا توجد مقارنة محفوظة ظاهرة لهذا الشهر. لا
 ZH['لا توجد مقارنة محفوظة ظاهرة لهذا الشهر. لا يعني ذلك اكتمال الشهر أو غياب الموظفين.']='此月份未显示已保存的比较。这不代表整月已完成或员工缺勤。'
 EN['اختر شهرًا صريحًا لعرض الملفات، دون افتراض الشهر الحالي.']='Choose a month to view files. The current month is not assumed.'
 ZH['اختر شهرًا صريحًا لعرض الملفات، دون افتراض الشهر الحالي.']='请选择月份以查看文件，不会默认当前月份。'
-EN['٢. مراجعة الأرصدة']='2. Balance review'
-ZH['٢. مراجعة الأرصدة']='2. 余额复核'
+EN['2. مراجعة الأرصدة']='2. Balance review'
+ZH['2. مراجعة الأرصدة']='2. 余额复核'
 EN['الرصيد المتاح: غير محسوم']='Available balance: unresolved'
 ZH['الرصيد المتاح: غير محسوم']='可用余额：尚未确定'
 EN['يلزم إثبات إتاحة الرصيد الافتتاحي ومطابقة الحركات السابقة. لا يُعامل الرصيد المجهول كصفر.']='Opening-balance availability and past transactions need evidence. An unknown balance is not treated as zero.'
 ZH['يلزم إثبات إتاحة الرصيد الافتتاحي ومطابقة الحركات السابقة. لا يُعامل الرصيد المجهول كصفر.']='期初余额可用性和历史交易需要证据。未知余额不会视为零。'
 EN['افتح تفسير الرصيد من ملف الموظف. السيناريو المحسوب ودفتر الحركات يعرضان منفصلين، ولا يمنحان رصيدًا متاحًا تلقائيًا.']='Open the employee balance explanation. Calculated scenarios and ledger transactions remain separate and do not automatically establish available credit.'
 ZH['افتح تفسير الرصيد من ملف الموظف. السيناريو المحسوب ودفتر الحركات يعرضان منفصلين، ولا يمنحان رصيدًا متاحًا تلقائيًا.']='请打开员工余额说明。计算方案和交易账簿分别显示，不会自动产生可用额度。'
-EN['٣. جاهزية القفل']='3. Close readiness'
-ZH['٣. جاهزية القفل']='3. 结账准备'
+EN['3. جاهزية القفل']='3. Close readiness'
+ZH['3. جاهزية القفل']='3. 结账准备'
 EN['يوجد قفل مسجل لهذا الشهر. هذه الصفحة لا تعيد فتحه.']='This month has a recorded close. This page does not reopen it.'
 ZH['يوجد قفل مسجل لهذا الشهر. هذه الصفحة لا تعيد فتحه.']='此月份已有结账记录。本页面不会重新开放。'
 EN['قفل الشهر يخص الفندق كله، وليس ملف قسم واحد.']='Month close covers the entire hotel, not one department file.'
@@ -4912,10 +4912,10 @@ EN['مرجع المصدر']='Source reference'
 ZH['مرجع المصدر']='来源标识'
 
 # Owner-approved disabled monthly close preview
-EN['٣. ملخص القفل قبل التأكيد']='3. Close summary before confirmation'
-ZH['٣. ملخص القفل قبل التأكيد']='3. 确认前的月结摘要'
-EN['٣. جاهزية قفل الشهر']='3. Month-close readiness'
-ZH['٣. جاهزية قفل الشهر']='3. 月结准备情况'
+EN['3. ملخص القفل قبل التأكيد']='3. Close summary before confirmation'
+ZH['3. ملخص القفل قبل التأكيد']='3. 确认前的月结摘要'
+EN['3. جاهزية قفل الشهر']='3. Month-close readiness'
+ZH['3. جاهزية قفل الشهر']='3. 月结准备情况'
 EN['معاينة فقط، التنفيذ معطّل']='Preview only, execution disabled'
 ZH['معاينة فقط، التنفيذ معطّل']='仅供预览，执行已禁用'
 EN['لم تُنشأ نسخة احتياطية، ولم يُقفل الشهر من هذه الصفحة.']='No backup was created and no month was closed from this page.'
@@ -5762,8 +5762,8 @@ EN.update({
     'حجم الملف يتجاوز الحد.': 'The file size exceeds the bound.',
     'تعذرت قراءة ملف السجل القديم أو حفظ إثباته. راجع الملف والسنة وحاول تاني.': 'Could not read the legacy register file or save its evidence. Check the file and year and try again.',
     'الأصل محفوظ': 'Original preserved',
-    '١ — الملف': '1 — File',
-    '٢ — مطابقة الموظفين (تطابق تام فقط، بلا تخمين)': '2 — Employee matching (exact match only, no guessing)',
+    '1 — الملف': '1 — File',
+    '2 — مطابقة الموظفين (تطابق تام فقط، بلا تخمين)': '2 — Employee matching (exact match only, no guessing)',
     'كود الملف': 'File code',
     'اسم الملف': 'File name',
     'النتيجة': 'Result',
@@ -5772,7 +5772,7 @@ EN.update({
     'الملاحظة': 'Note',
     'الورقة': 'Sheet',
     'الخلية': 'Cell',
-    '٣ — أكواد الأيام': '3 — Day codes',
+    '3 — أكواد الأيام': '3 — Day codes',
     'القيمة': 'Value',
     'القراءة': 'Reading',
     '(فارغ)': '(blank)',
@@ -5809,8 +5809,8 @@ ZH.update({
     'حجم الملف يتجاوز الحد.': '文件大小超过限制。',
     'تعذرت قراءة ملف السجل القديم أو حفظ إثباته. راجع الملف والسنة وحاول تاني.': '无法读取旧登记文件或保存其凭证。请检查文件和年份后重试。',
     'الأصل محفوظ': '原件已保存',
-    '١ — الملف': '1——文件',
-    '٢ — مطابقة الموظفين (تطابق تام فقط، بلا تخمين)': '2——员工匹配（仅完全匹配，不做猜测）',
+    '1 — الملف': '1——文件',
+    '2 — مطابقة الموظفين (تطابق تام فقط، بلا تخمين)': '2——员工匹配（仅完全匹配，不做猜测）',
     'كود الملف': '文件编号',
     'اسم الملف': '文件姓名',
     'النتيجة': '结果',
@@ -5819,7 +5819,7 @@ ZH.update({
     'الملاحظة': '备注',
     'الورقة': '工作表',
     'الخلية': '单元格',
-    '٣ — أكواد الأيام': '3——日期代码',
+    '3 — أكواد الأيام': '3——日期代码',
     'القيمة': '值',
     'القراءة': '解读',
     '(فارغ)': '（空）',
