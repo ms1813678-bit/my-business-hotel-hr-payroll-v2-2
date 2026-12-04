@@ -1,5 +1,9 @@
-param([switch]$Silent)
+﻿param([switch]$Silent)
 $ErrorActionPreference = "Stop"
+# The failure sentences below are Arabic. Windows PowerShell 5.1 reads a script with no
+# byte-order mark as ANSI, so this file is saved as UTF-8 with a BOM, and the console is
+# switched to UTF-8 so the person installing reads the Arabic rather than code-page noise.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 # A silent install (CI, unattended) must never wait at a prompt: credentials come from
 # the environment. An interactive install - what Mo runs on the hotel device - prompts
 # exactly as before.

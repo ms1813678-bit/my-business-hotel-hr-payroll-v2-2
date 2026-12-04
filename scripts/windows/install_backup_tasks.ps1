@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$DailyTime = "14:00",
     [string]$WeeklyTime = "14:30",
     [string]$QuarterlyTime = "15:00"
