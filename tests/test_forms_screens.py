@@ -241,7 +241,7 @@ def test_receipt_print_and_provisional_notice(forms_client):
     assert "مؤقت" in client.get("/forms/receipt").text
     page = post(client, "/forms/receipt/print", GOOD_RECEIPT)
     assert page.status_code == 200 and re.findall(r'data-sheet="(\w+)"', page.text) == ["ar", "zh"]
-    assert page.text.count("2026-01-05") >= 2
+    assert page.text.count("05/01/2026") >= 2
 
 
 def test_forms_store_and_change_nothing(forms_client):

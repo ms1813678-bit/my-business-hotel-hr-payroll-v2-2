@@ -33,12 +33,13 @@ class WorkStartReceiptData:
 
 
 def receipt_values(data: WorkStartReceiptData) -> dict[str, str]:
+    from app.forms_print import display_date
     values = {
-        "date": data.date.strip(),
+        "date": display_date(data.date.strip()),
         "employee_name": data.employee_name.strip(),
         "job_title": data.job_title.strip(),
         "national_id": data.national_id.strip(),
-        "start_date": data.start_date.strip(),
+        "start_date": display_date(data.start_date.strip()),
     }
     empty = [name for name, value in values.items() if not value]
     if empty:

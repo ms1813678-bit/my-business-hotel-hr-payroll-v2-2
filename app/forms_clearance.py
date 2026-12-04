@@ -68,8 +68,9 @@ def _validate(data: ClearanceFormData) -> None:
 def clearance_values(data: ClearanceFormData) -> dict[str, str]:
     """Map validated form data onto the template's placeholder values."""
     _validate(data)
+    from app.forms_print import display_date
     return {
-        "date": data.date.strip(),
+        "date": display_date(data.date.strip()),
         "employee_name": data.employee_name.strip(),
         "job_title": data.job_title.strip(),
         "national_id": data.national_id.strip(),

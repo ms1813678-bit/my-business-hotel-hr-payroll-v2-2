@@ -120,17 +120,17 @@ def test_download_is_the_filled_word_file_of_that_employee(receipt_client):
     assert response.headers["cache-control"] == "no-store"
     text = document_text(response.content)
     assert "{{" not in text
-    for value in ("Synthetic Receipt Employee", "Test Porter", "00000000000001", "2024-01-02", "2026-11-30"):
+    for value in ("Synthetic Receipt Employee", "Test Porter", "00000000000001", "02/01/2024", "30/11/2026"):
         assert value in text
     # kills the mutant that fills from the wrong employee
     assert "Other Synthetic Employee" not in text and "2023-06-06" not in text
     # kills the mutant that swaps the issue date and the start date: each date must sit in
     # its own context (its label line and the acknowledgment sentence), on both sheets
     paragraphs = document_paragraphs(response.content)
-    assert "التاريخ: 2026-11-30" in paragraphs
-    assert "日期: 2026-11-30" in paragraphs
-    assert any("باشرت العمل في الفندق بتاريخ 2024-01-02" in p for p in paragraphs)
-    assert any("已于 2024-01-02 在酒店" in p for p in paragraphs)
+    assert "التاريخ: 30/11/2026" in paragraphs
+    assert "日期: 30/11/2026" in paragraphs
+    assert any("باشرت العمل في الفندق بتاريخ 02/01/2024" in p for p in paragraphs)
+    assert any("已于 02/01/2024 在酒店" in p for p in paragraphs)
     assert "التاريخ: 2024-01-02" not in paragraphs
     assert not any("بتاريخ 2026-11-30" in p for p in paragraphs)
     # rendering is deterministic: a second download of the same record is byte-identical

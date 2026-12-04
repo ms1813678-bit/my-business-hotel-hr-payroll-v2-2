@@ -91,6 +91,14 @@ def clean_date(value, label: str) -> str:
     return text
 
 
+def display_date(iso: str) -> str:
+    """The printed form shows DD/MM/YYYY; the stored and validated value stays ISO (Mo through Main, 5 Dec 2026)."""
+    try:
+        return _date.fromisoformat(iso).strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return iso
+
+
 def clean_amount(value, label: str, allow_empty_zero: bool = False) -> str:
     text = clean_text(value, label, required=not allow_empty_zero)
     if allow_empty_zero and not text:
@@ -157,14 +165,14 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
     other = data.reason_other.strip() if data.reason is ClearanceReason.OTHER else ""
     ar = Sheet(
         "ar", "rtl", HOTEL_AR, "نموذج اخلاء طرف موظف",
-        (("التاريخ", data.date), ("اسم الموظف", data.employee_name.strip()),
+        (("التاريخ", display_date(data.date)), ("اسم الموظف", data.employee_name.strip()),
          ("المسمى الوظيفي", data.job_title.strip()), ("الرقم القومي", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_AR_PARAGRAPHS),
         reasons(REASON_LABELS_AR),
         SIGNATURES_AR)
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工離職",
-        (("日期", data.date), ("员工姓名", data.employee_name.strip()),
+        (("日期", display_date(data.date)), ("员工姓名", data.employee_name.strip()),
          ("职位", data.job_title.strip()), ("身份证/护照号", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS),
         reasons(REASON_LABELS_ZH),
@@ -178,14 +186,14 @@ def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
     v = receipt_values(data)
     ar = Sheet(
         "ar", "rtl", HOTEL_AR, "نموذج استلام عمل",
-        (("التاريخ", v["date"]), ("اسم الموظف", v["employee_name"]),
+        (("التاريخ", display_date(v["date"])), ("اسم الموظف", v["employee_name"]),
          ("المسمى الوظيفي", v["job_title"]), ("الرقم القومي", v["national_id"])),
-        (f"أقر أنا الموقع أدناه بأنني باشرت العمل في الفندق بتاريخ {v['start_date']} على الوظيفة المذكورة أعلاه.",),
+        (f"أقر أنا الموقع أدناه بأنني باشرت العمل في الفندق بتاريخ {display_date(v['start_date'])} على الوظيفة المذكورة أعلاه.",),
         (), ("توقيع الموظف", "توقيع المدير المباشر", "توقيع الموارد البشرية"))
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工到岗确认表",
-        (("日期", v["date"]), ("员工姓名", v["employee_name"]),
+        (("日期", display_date(v["date"])), ("员工姓名", v["employee_name"]),
          ("职位", v["job_title"]), ("身份证/护照号", v["national_id"])),
-        (f"本人，即下方签署人，确认已于 {v['start_date']} 在酒店就上述职位开始工作。",),
+        (f"本人，即下方签署人，确认已于 {display_date(v['start_date'])} 在酒店就上述职位开始工作。",),
         (), ("员工签字", "直属经理签字", "人力资源部签字"))
     return ar, zh

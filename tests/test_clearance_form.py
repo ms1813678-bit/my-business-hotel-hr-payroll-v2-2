@@ -53,7 +53,7 @@ def test_render_with_dummy_data_fills_every_field():
     assert "موظف تجريبي" in text
     assert "وظيفة تجريبية" in text
     assert "00000000000000" in text
-    assert "2026-01-01" in text
+    assert "01/01/2026" in text
     assert "1000" in text
 
 
