@@ -35,6 +35,14 @@ from pathlib import Path
 
 from sqlalchemy import text
 
+# Windows Python writes stdout in the console code page, which is cp1252 on the CI
+# runner, and cp1252 cannot encode Arabic: printing a heading killed the render step
+# of run 47267064681 after the page had already rendered. Our own output is UTF-8 so
+# the log shows the real text instead of raising.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
 EXPECTED_DEPARTMENTS = [
     "Administration",
     "Finance",
