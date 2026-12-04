@@ -8,6 +8,21 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 # the environment. An interactive install - what Mo runs on the hotel device - prompts
 # exactly as before.
 $Silent = $Silent -or ($env:MYHOTEL_SILENT_SETUP -eq "1")
+# Mo's laptop already has an old PostgreSQL, so the port he types may hold nothing at all
+# (a new server installed but not started) or a different server. Ask the port before
+# writing .env: "nothing is listening on 5433" is a different sentence from "wrong password".
+function Test-PortListening($TargetHost, $PortNumber) {
+    $Client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $Attempt = $Client.BeginConnect($TargetHost, $PortNumber, $null, $null)
+        if (-not $Attempt.AsyncWaitHandle.WaitOne(1500)) { return $false }
+        $Client.EndConnect($Attempt)
+        return $true
+    }
+    catch { return $false }
+    finally { $Client.Close() }
+}
+
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $ProjectRoot
 Write-Host "M.Y. Business Hotel HR - Windows setup" -ForegroundColor Cyan
@@ -16,7 +31,7 @@ Write-Host "Local-only setup; no Windows auto-start is configured."
 # The person installing this reads Arabic first, and English is kept underneath so
 # the same screen works on an English Windows. No paths, no log excerpts, no stack
 # text: a failure says what went wrong, what to do, and points back to the installer.
-function Write-SetupFailure($Case) {
+function Write-SetupFailure($Case, $Detail = $null) {
     $Sentences = @{
         python = @(
             "لا يوجد Python على هذا الجهاز. نزّل Python 3.11 أو أحدث من python.org، ثم شغّل المثبّت مرة أخرى.",
@@ -30,9 +45,14 @@ function Write-SetupFailure($Case) {
             "اسم المستخدم أو كلمة المرور لقاعدة البيانات غير صحيحة. راجع بيانات الاتصال بقاعدة البيانات، ثم شغّل المثبّت مرة أخرى.",
             "The database user name or password is not correct. Check the database connection details, then run the installer again."
         )
+        port = @(
+            "لا توجد خدمة PostgreSQL تعمل على المنفذ {0}. إن كانت خدمتك على منفذ آخر فأدخل رقمه، أو شغّل الخدمة على هذا المنفذ، ثم شغّل المثبّت مرة أخرى.",
+            "No PostgreSQL service is listening on port {0}. Enter the port your service uses, or start it on this port, then run the installer again."
+        )
     }
     $Pair = $Sentences[$Case]
     if (-not $Pair) { $Pair = $Sentences["credentials"] }
+    if ($null -ne $Detail) { $Pair = @($Pair | ForEach-Object { $_ -f $Detail }) }
     Write-Host ""
     Write-Host $Pair[0] -ForegroundColor Yellow
     Write-Host $Pair[1] -ForegroundColor Yellow
@@ -89,6 +109,17 @@ elseif (-not (Test-Path ".env")) {
     if ($DbHost -eq "::1") { $DbHost = "[::1]" }
     $DbPortInput = Read-Host "Database port (default 5432)"
     if ([string]::IsNullOrWhiteSpace($DbPortInput)) { $DbPortInput = "5432" }
+    $ParsedPort = 0
+    if (-not [int]::TryParse($DbPortInput, [ref]$ParsedPort) -or $ParsedPort -lt 1 -or $ParsedPort -gt 65535) {
+        throw "Database port must be a number between 1 and 65535."
+    }
+    $ProbeHosts = @($DbHost.Trim('[', ']'))
+    if ($ProbeHosts[0] -eq '127.0.0.1') { $ProbeHosts += @('::1', 'localhost') }
+    $PortListening = $false
+    foreach ($ProbeHost in $ProbeHosts) {
+        if (Test-PortListening -TargetHost $ProbeHost -PortNumber $ParsedPort) { $PortListening = $true; break }
+    }
+    if (-not $PortListening) { Write-SetupFailure "port" $ParsedPort }
     $DbName = Read-Host "Database name"
     $DbUser = Read-Host "Database username"
     $SecurePassword = Read-Host "Database password" -AsSecureString
@@ -102,11 +133,6 @@ elseif (-not (Test-Path ".env")) {
 
     if ([string]::IsNullOrWhiteSpace($DbName) -or [string]::IsNullOrWhiteSpace($DbUser) -or [string]::IsNullOrEmpty($DbPassword)) {
         throw "Database name, username, and password are required."
-    }
-
-    $ParsedPort = 0
-    if (-not [int]::TryParse($DbPortInput, [ref]$ParsedPort) -or $ParsedPort -lt 1 -or $ParsedPort -gt 65535) {
-        throw "Database port must be a number between 1 and 65535."
     }
 
     $EncodedUser = [Uri]::EscapeDataString($DbUser)
@@ -142,6 +168,7 @@ else {
 
 & $VenvPython -m scripts.initialize_database
 if ($LASTEXITCODE -ne 0) {
+    if ($null -ne $PortListening -and -not $PortListening) { Write-SetupFailure "port" $ParsedPort }
     $Service = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $Service -or $Service.Status -ne "Running") {
         Write-SetupFailure "postgresql"
