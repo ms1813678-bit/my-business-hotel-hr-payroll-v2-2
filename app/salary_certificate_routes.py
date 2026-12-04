@@ -60,13 +60,13 @@ def certificate_router(templates):
                 source, initial = certificate_source(db, employee_id)
                 if str(form.get('digest', '')) != source['digest']:
                     raise ValueError('تغير مصدر البيانات. افتح المراجعة من جديد قبل الإصدار.')
-                ar, zh = paragraphs(values)
+                ar, zh, en = paragraphs(values)
                 if output == 'docx':
                     response = Response(word_document(values), media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
                                         headers={'Content-Disposition': 'attachment; filename="salary-certificate.docx"'})
                 else:
                     response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
-                                                          context=dict(ar=ar, zh=zh, title='مفردات الراتب      工资证明', signatures=('المدير العام / 总经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________')))
+                                                          context=dict(ar=ar, zh=zh, en=en, title='مفردات الراتب      工资证明', signatures=('المدير العام / 总经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________')))
                 db.add(AuditLog(actor=actor.username, action='salary_certificate_issued', entity_type='employee',
                     entity_id=str(employee_id), old_value=json.dumps(source, ensure_ascii=True, sort_keys=True),
                     new_value=json.dumps(dict(values=values, output=output), ensure_ascii=True, sort_keys=True),

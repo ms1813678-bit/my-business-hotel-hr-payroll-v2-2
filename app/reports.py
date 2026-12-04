@@ -686,6 +686,14 @@ def _rtl_paragraph_class():
     return _RTL_PARAGRAPH_CLASS
 
 
+def pdf_direction(language: str):
+    """A report PDF follows its language: Arabic right-aligned, English and Chinese left-aligned (Mo through Main, 5 Dec 2026)."""
+    from reportlab.lib.enums import TA_LEFT, TA_RIGHT
+    if language == "ar":
+        return TA_RIGHT, "RIGHT"
+    return TA_LEFT, "LEFT"
+
+
 def _cell_paragraph(text: str, style):
     """PDF cell paragraph: RTL line order for Arabic text, plain otherwise."""
     from reportlab.platypus import Paragraph
@@ -707,7 +715,7 @@ def build_hr_pdf(
         raise ValueError("End date must not precede start date.")
 
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+    from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import A3, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
@@ -736,18 +744,19 @@ def build_hr_pdf(
         title=f"M.Y. Business Hotel HR Report {start_date} - {end_date}",
         author="M.Y. Business Hotel HR System",
     )
+    align, halign = pdf_direction(language)
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
         "MYReportTitle", parent=base_styles["Title"], fontName=font_name,
-        fontSize=16, leading=20, alignment=TA_RIGHT, spaceAfter=5 * mm,
+        fontSize=16, leading=20, alignment=align, spaceAfter=5 * mm,
     )
     section_style = ParagraphStyle(
         "MYReportSection", parent=base_styles["Heading2"], fontName=font_name,
-        fontSize=11, leading=14, alignment=TA_RIGHT, spaceBefore=3 * mm, spaceAfter=2 * mm,
+        fontSize=11, leading=14, alignment=align, spaceBefore=3 * mm, spaceAfter=2 * mm,
     )
     cell_style = ParagraphStyle(
         "MYReportCell", parent=base_styles["BodyText"], fontName=font_name,
-        fontSize=6, leading=7.2, alignment=TA_RIGHT, wordWrap=None,  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
+        fontSize=6, leading=7.2, alignment=align, wordWrap=None,  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     )
     header_style = ParagraphStyle(
         "MYReportHeader", parent=cell_style, fontSize=6.5, leading=8,
@@ -790,7 +799,7 @@ def build_hr_pdf(
             formatted,
             colWidths=widths,
             repeatRows=1,
-            hAlign="RIGHT",
+            hAlign=halign,
             splitByRow=1,
         )
         table.setStyle(TableStyle([

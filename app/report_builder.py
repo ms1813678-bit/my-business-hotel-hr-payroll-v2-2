@@ -1405,12 +1405,13 @@ class _NumberedCanvas:
 def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "ar") -> bytes:
     """Render the selected report as a printable PDF matching the preview."""
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+    from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import A3, A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import LongTable, SimpleDocTemplate, Spacer, TableStyle
     from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
+    from app.reports import pdf_direction
 
     from app.reports import _pdf_cell, _pdf_font_name
 
@@ -1420,6 +1421,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     def L(text):
         return _L(text, language)
 
+    align, halign = pdf_direction(language)
     if language == "zh":
         from app.reports import _pdf_cjk_font_name
         font_name = _pdf_cjk_font_name()
@@ -1434,9 +1436,9 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     else:
         cell_ = _pdf_cell
     base_styles = getSampleStyleSheet()
-    title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=TA_RIGHT, spaceAfter=3 * mm)
-    meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_RIGHT, keepWithNext=True)
-    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
+    title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=align, spaceAfter=3 * mm)
+    meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align, keepWithNext=True)
+    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=10, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
@@ -1506,7 +1508,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         table_rows.append(totals_cells)
 
     available_width = page_size[0] - document.leftMargin - document.rightMargin - 8
-    table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign="RIGHT")
+    table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign=halign)
     style = TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
         ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -1526,7 +1528,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         story.append(Spacer(1, 4 * mm))
         story.append(Paragraph(cell_(L("الملخص")), meta_style))
         summary_rows = [[Paragraph(cell_(L(label)), cell_style), Paragraph(cell_(L(str(value))), cell_style)] for label, value in result.summary]
-        summary_table = LongTable(summary_rows, colWidths=[available_width * 0.3, available_width * 0.2], hAlign="RIGHT")
+        summary_table = LongTable(summary_rows, colWidths=[available_width * 0.3, available_width * 0.2], hAlign=halign)
         summary_table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
             ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FAF3E3")),
@@ -1560,7 +1562,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
             [Paragraph(cell_(L("منضمون في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['joiners_count']} · {L('صافي')} {_fmt_number(lfl['joiners_net'])}"), cell_style)],
             [Paragraph(cell_(L("غير موجودين في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['leavers_count']} · {L('صافيهم السابق')} {_fmt_number(lfl['leavers_previous_net'])}"), cell_style)],
         ]
-        lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign="RIGHT")
+        lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign=halign)
         lfl_table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
             ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FAF3E3")),
@@ -1576,7 +1578,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
 
     story.append(Spacer(1, 10 * mm))
     signature_rows = [[Paragraph(cell_(_signature_line(label, L, language)), meta_style) for label in paper["signatures"]]]
-    signature_table = LongTable(signature_rows, colWidths=[available_width / len(paper["signatures"])] * len(paper["signatures"]), hAlign="RIGHT")
+    signature_table = LongTable(signature_rows, colWidths=[available_width / len(paper["signatures"])] * len(paper["signatures"]), hAlign=halign)
     signature_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
     story.append(signature_table)
 
@@ -1983,12 +1985,13 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     no automatic period guessing — and nothing here schedules or sends anything.
     """
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+    from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import KeepTogether, LongTable, PageBreak, SimpleDocTemplate, Spacer, TableStyle
     from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
+    from app.reports import pdf_direction
 
     from app.reports import _pdf_cell, _pdf_font_name
 
@@ -2025,11 +2028,12 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                            for part in parts if part)
     else:
         cell_ = _pdf_cell
+    align, halign = pdf_direction(language)
     base_styles = getSampleStyleSheet()
-    title_style = ParagraphStyle("MRTitle", parent=base_styles["Title"], fontName=font_name, fontSize=16, leading=20, alignment=TA_RIGHT, spaceAfter=3 * mm)
-    section_style = ParagraphStyle("MRSection", parent=base_styles["Heading2"], fontName=font_name, fontSize=13, leading=17, alignment=TA_RIGHT, spaceAfter=2 * mm)
-    meta_style = ParagraphStyle("MRMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_RIGHT)
-    cell_style = ParagraphStyle("MRCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
+    title_style = ParagraphStyle("MRTitle", parent=base_styles["Title"], fontName=font_name, fontSize=16, leading=20, alignment=align, spaceAfter=3 * mm)
+    section_style = ParagraphStyle("MRSection", parent=base_styles["Heading2"], fontName=font_name, fontSize=13, leading=17, alignment=align, spaceAfter=2 * mm)
+    meta_style = ParagraphStyle("MRMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align)
+    cell_style = ParagraphStyle("MRCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("MRHeader", parent=cell_style, fontSize=8, leading=10, alignment=TA_CENTER, textColor=colors.white)
 
     page_size = landscape(A4)
@@ -2093,7 +2097,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 else:
                     totals_cells.append(Paragraph("", cell_style))
             table_rows.append(totals_cells)
-        table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign="RIGHT")
+        table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign=halign)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2108,7 +2112,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             story.append(Spacer(1, 3 * mm))
             story.append(Paragraph(cell_(L("الملخص")), meta_style))
             summary_rows = [[Paragraph(cell_(L(label)), cell_style), Paragraph(cell_(L(str(value))), cell_style)] for label, value in result.summary]
-            summary_table = LongTable(summary_rows, colWidths=[available_width * 0.3, available_width * 0.2], hAlign="RIGHT")
+            summary_table = LongTable(summary_rows, colWidths=[available_width * 0.3, available_width * 0.2], hAlign=halign)
             summary_table.setStyle(TableStyle([
                 ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
                 ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FAF3E3")),
@@ -2125,7 +2129,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                                             Paragraph(cell_(_fmt_number(current)), cell_style),
                                             Paragraph(cell_(_fmt_number(previous)), cell_style),
                                             Paragraph(cell_(change or "—"), cell_style)])
-                comparison_table = LongTable(comparison_rows, colWidths=[available_width * 0.25] * 4, hAlign="RIGHT")
+                comparison_table = LongTable(comparison_rows, colWidths=[available_width * 0.25] * 4, hAlign=halign)
                 comparison_table.setStyle(TableStyle([
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
                     ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2144,7 +2148,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_previous_net"])), cell_style)],
                 [Paragraph(cell_(L("التغير مثل بمثل")), cell_style), Paragraph(cell_(lfl["continuing_pct"] or "—"), cell_style)],
             ]
-            lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign="RIGHT")
+            lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign=halign)
             lfl_table.setStyle(TableStyle([
                 ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
                 ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FAF3E3")),
@@ -2211,7 +2215,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 ])
             if len(table_rows) == 1:
                 table_rows.append([Paragraph(cell_(L("لا توجد إجازات في هذا الشهر.")), cell_style)] + [Paragraph("", cell_style)] * 4)
-            table = LongTable(table_rows, colWidths=[available_width * 0.28] + [available_width * 0.18] * 4, hAlign="RIGHT")
+            table = LongTable(table_rows, colWidths=[available_width * 0.28] + [available_width * 0.18] * 4, hAlign=halign)
             table.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
                 ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2258,7 +2262,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 row.append(Paragraph(cell_(str(_pct_change(Decimal(summary["current"]["employees"]), Decimal(summary["previous"]["employees"])) or "—") if summary["current_approved_runs"] else "—"), cell_style))
             table_rows.append(row)
             col_count = len(header)
-            table = LongTable(table_rows, colWidths=[available_width * 0.3] + [available_width * 0.18] * (col_count - 1), hAlign="RIGHT")
+            table = LongTable(table_rows, colWidths=[available_width * 0.3] + [available_width * 0.18] * (col_count - 1), hAlign=halign)
             table.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
                 ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2277,7 +2281,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                         Paragraph(cell_(f"{_fmt_number(row['net'])} {L('ج.م')}"), cell_style),
                         Paragraph(cell_(str(row["employees"])), cell_style),
                     ])
-                dept_table = LongTable(dept_rows, colWidths=[available_width * 0.4, available_width * 0.3, available_width * 0.2], hAlign="RIGHT")
+                dept_table = LongTable(dept_rows, colWidths=[available_width * 0.4, available_width * 0.3, available_width * 0.2], hAlign=halign)
                 dept_table.setStyle(TableStyle([
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
                     ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2348,7 +2352,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
         Paragraph(cell_(L("مراجعة: ..............................")), meta_style),
         Paragraph(cell_(L("اعتماد: ..............................")), meta_style),
     ]]
-    signature_table = LongTable(signature_rows, colWidths=[available_width / 3] * 3, hAlign="RIGHT")
+    signature_table = LongTable(signature_rows, colWidths=[available_width / 3] * 3, hAlign=halign)
     signature_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
     story.append(signature_table)
 

@@ -68,6 +68,7 @@
     </aside>
 
     <main class="content">
+      <div class="app-lang-bar" style="display:flex;justify-content:flex-end;padding:6px 0">{% include "_header_language_picker.html" %}</div>
       <div class="theme-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       {% block content %}{% endblock %}
       <footer>{% block footer %}<span class="dev-credit"><img class="dev-credit-logo" src="/static/hony-logo.svg" alt="HOnY">Developed by {{ credit_name(request) }} · 2027</span>{% endblock %}</footer>
