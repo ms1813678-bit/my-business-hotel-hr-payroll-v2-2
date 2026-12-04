@@ -450,7 +450,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                 if value and db.scalar(select(Employee.id).where(getattr(Employee, column_name) == value).limit(1)):
                     raise ValueError(f"{column_name} مستخدم بالفعل.")
             if fingerprint_clash(db, fingerprint_id) is not None:
-                raise ValueError("fingerprint_id مستخدم بالفعل.")
+                raise ValueError("fingerprint_id" + " مستخدم بالفعل.")
             employee = Employee(code=allocate_employee_code(db), full_name=full_name,
                 national_id=national_id, phone=str(plan.get("phone") or "").strip() or None,
                 address=str(plan.get("address") or "").strip() or None,
@@ -516,7 +516,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                         raise ValueError(f"{field} مستخدم بالفعل.")
                     if (field == "fingerprint_id" and new_value is not None and old_value != new_value
                             and fingerprint_clash(db, new_value, exclude_employee_id=employee.id) is not None):
-                        raise ValueError("fingerprint_id مستخدم بالفعل.")
+                        raise ValueError("fingerprint_id" + " مستخدم بالفعل.")
                     if (field == "basic_salary" and old_value != new_value and salary_change_blocked(
                             db, _parse_date(plan.get("effective_date") or today_cairo().isoformat(), "السريان"))):
                         raise ValueError(SALARY_CHANGE_CLOSED_MONTH_MESSAGE)

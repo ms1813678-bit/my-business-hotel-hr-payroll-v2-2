@@ -147,3 +147,12 @@ def test_item1_auto_code_skips_a_number_used_as_a_fingerprint_id(emp_client):
     with emp_client.test_session_factory() as db:
         codes = sorted(db.scalars(select(Employee.code)))
     assert "MY-0002" not in codes and len(codes) == 2
+
+
+def test_item3_no_clock_in_at_all_is_labelled_incomplete_not_out_before_in():
+    from app.attendance_reconciliation import reconcile_attendance_day
+    pattern = {"id": 1, "start_time": time(15, 0), "end_time": time(23, 0)}
+    r = reconcile_attendance_day(work_date=date(2026, 11, 3), shift_pattern=pattern, program_clock_in=None,
+                                 program_clock_out=datetime(2026, 11, 3, 15, 0),
+                                 fingerprint_punches=[datetime(2026, 11, 3, 15, 0)])
+    assert "incomplete_attendance_endpoints" in r["issues"] and "clock_out_not_after_clock_in" not in r["issues"]
