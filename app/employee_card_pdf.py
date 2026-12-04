@@ -396,3 +396,123 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None),
     )
     return output.getvalue()
+
+
+def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, language: str = "ar",
+                             include_payroll: bool = False) -> bytes:
+    """The same employee card as the PDF, as an Excel workbook: same blocks, same order, same figures.
+
+    The change-log block keeps the PDF's limit and its note, so an exported copy cannot look like
+    the whole history when it is only the newest entries.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    from app.report_builder import _AR_MONTHS
+
+    idx = _IDX.get(language, 0)
+
+    def T(key):
+        return TEXT[key][idx]
+
+    def L(text):
+        return _L(text, language)
+
+    figures = card_figures(db, employee, include_payroll)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = T("title")
+    sheet.sheet_view.rightToLeft = language == "ar"
+    bold = Font(bold=True)
+    band_fill = PatternFill("solid", fgColor="8A7340")
+    band_font = Font(bold=True, color="FFFFFF")
+    key_font = Font(bold=True, color="8A7340")
+
+    sheet.append([HOTEL_NAME])
+    sheet["A1"].font = Font(bold=True, size=14)
+    sheet.append([T("title")])
+    sheet["A2"].font = Font(bold=True, size=12)
+    sheet.append([])
+
+    def kv(key, value):
+        sheet.append([key, value])
+        sheet.cell(row=sheet.max_row, column=1).font = key_font
+        sheet.cell(row=sheet.max_row, column=2).alignment = Alignment(horizontal="right" if language == "ar" else "left")
+
+    status = T("active") if employee.status == "active" else T("inactive")
+    years = "—" if figures["service_years"] is None else figures["service_years"]
+    kv(T("name"), employee_name(employee, language))
+    kv(T("code"), employee.code)
+    kv(T("status"), status)
+    kv(T("department"), department_name(employee.department, language))
+    kv(T("position"), employee_position(employee, language))
+    kv(T("hire"), employee.hire_date.strftime("%d/%m/%Y") if employee.hire_date else "—")
+    kv(T("years"), years)
+    branch = db.get(Branch, employee.branch_id) if employee.branch_id else None
+    kv(T("branch"), branch_name(branch, language) if branch else "—")
+    kv(T("fingerprint"), employee.fingerprint_id or "—")
+    sheet.append([])
+
+    def band(text):
+        sheet.append([text])
+        cell = sheet.cell(row=sheet.max_row, column=1)
+        cell.font = band_font
+        cell.fill = band_fill
+        sheet.cell(row=sheet.max_row, column=2).fill = band_fill
+
+    cur = T("currency")
+    if include_payroll:
+        band(T("sec_finance"))
+        net = "—" if figures["net_pay"] is None else f"{Decimal(str(figures['net_pay'])):,.2f} {cur}"
+        month = "—"
+        if figures["net_month"] is not None:
+            month = _L(f"{_AR_MONTHS[figures['net_month'].month - 1]} {figures['net_month'].year}", language)
+        kv(T("basic"), f"{Decimal(str(employee.basic_salary)):,.2f} {cur}")
+        kv(T("daily_hours"), str(getattr(employee, "daily_hours", "") or "—"))
+        kv(T("last_net"), net)
+        kv(T("pay_month"), month)
+        sheet.append([])
+
+    band(T("sec_leave"))
+    balance = figures["leave_balance"]
+    kv(T("leave_balance"), f"{Decimal(str(balance)):g} {T('days')}")
+    kv(T("attendance"), f"{figures['att_present']} / {figures['att_total']} {T('days')}")
+    sheet.append([])
+
+    band(T("sec_log"))
+    from app.models import EmployeeChange
+    total = db.scalar(select(func.count()).select_from(EmployeeChange).where(EmployeeChange.employee_id == employee.id)) or 0
+    rows = list(db.scalars(
+        select(EmployeeChange).where(EmployeeChange.employee_id == employee.id)
+        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(_LOG_LIMIT)
+    ))
+    sheet.append([T("log_date"), T("log_field"), T("log_old"), T("log_new")])
+    for cell in sheet[sheet.max_row]:
+        cell.font = bold
+    for record in rows:
+        label = _LOG_FIELDS.get(record.field_name, (record.field_name,) * 3)[idx]
+        sheet.append([
+            record.effective_date.strftime("%d/%m/%Y"),
+            label,
+            _log_value(db, record.field_name, record.old_value),
+            _log_value(db, record.field_name, record.new_value),
+        ])
+    if not rows:
+        sheet.append([T("log_none")])
+    if total > _LOG_LIMIT:
+        sheet.append([T("log_more").format(n=_LOG_LIMIT)])
+    sheet.append([])
+    sheet.append([T("sig_employee"), "", T("sig_hr"), "", T("sig_approval")])
+    for cell in sheet[sheet.max_row]:
+        if cell.value:
+            cell.font = bold
+    sheet.append([])
+    sheet.append([f"{HOTEL_NAME} — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"])
+
+    sheet.column_dimensions["A"].width = 26
+    sheet.column_dimensions["B"].width = 34
+    sheet.column_dimensions["C"].width = 22
+    sheet.column_dimensions["D"].width = 22
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()

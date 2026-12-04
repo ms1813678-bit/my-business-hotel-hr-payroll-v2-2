@@ -119,6 +119,7 @@
       <div class="employee-quick-actions">
         <a class="btn btn-outline btn-sm" href="/reports/view?report_type=attendance&employee_id={{ e.id }}">سجل الحضور</a>
         <a class="btn btn-outline btn-sm" href="/employees/{{ e.id }}/card.pdf" target="_blank">طباعة البطاقة</a>
+        <a class="btn btn-outline btn-sm" href="/employees/{{ e.id }}/card.xlsx">Excel</a>
         {% if can_payroll and tiles.payslip_run_id %}
         <a class="btn btn-outline btn-sm" href="/payroll/runs/{{ tiles.payslip_run_id }}/items/{{ tiles.payslip_item_id }}/payslip">قسيمة الراتب</a>
         {% endif %}

@@ -3726,6 +3726,30 @@ def employee_card_pdf_route(
     )
 
 
+@app.get("/employees/{employee_id}/card.xlsx")
+def employee_card_xlsx_route(
+    employee_id: int,
+    request: Request,
+    admin: AdminAccount = Depends(require_employee_read),
+):
+    from app.employee_card_pdf import build_employee_card_xlsx
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, employee_id)
+        if employee is None:
+            raise HTTPException(status_code=404, detail="الموظف غير موجود.")
+        content = build_employee_card_xlsx(
+            db, employee, datetime.now(timezone.utc), language=request.state.language,
+            include_payroll=admin.role in (ROLE_SYSTEM_ADMIN, ROLE_FINANCE),
+        )
+        filename = f"employee-card-{employee.code}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @app.post("/payroll/runs/{run_id}/approve", dependencies=[Depends(csrf_protect)])
 def approve_payroll_run_route(
     run_id: int,

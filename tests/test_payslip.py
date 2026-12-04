@@ -221,3 +221,28 @@ def test_register_xlsx_route_serves_the_workbook(client):
     assert response.status_code == 200
     assert response.content.startswith(b"PK")
     assert "payroll-register-" in response.headers["content-disposition"]
+
+
+def test_employee_card_xlsx_carries_the_card_figures(factory):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from sqlalchemy import select
+    from app.employee_card_pdf import build_employee_card_xlsx
+
+    with factory() as db:
+        employee = db.scalar(select(Employee))
+        content = build_employee_card_xlsx(db, employee, datetime.now(timezone.utc), language="ar", include_payroll=True)
+    assert content.startswith(b"PK")
+    sheet = load_workbook(BytesIO(content)).active
+    values = [str(cell.value) for row in sheet.iter_rows() for cell in row if cell.value is not None]
+    assert "M.Y. Business Hotel" in values
+    assert "MY-0001" in values
+    assert any("6,000.00" in value for value in values)  # basic salary with its currency unit
+
+
+def test_employee_card_xlsx_route_serves_the_workbook(client):
+    login(client)
+    response = client.get("/employees/1/card.xlsx")
+    assert response.status_code == 200
+    assert response.content.startswith(b"PK")
+    assert "employee-card-" in response.headers["content-disposition"]
