@@ -172,7 +172,7 @@ def test_payroll_result_groups_by_department_and_balances():
         breakdown = dict((label, value) for label, value, _ in ahmed["breakdown"])
         assert breakdown["الأساسي بعد التناسب"] == Decimal("6000")
         assert breakdown["خصم السلفة"] == Decimal("150")
-        assert breakdown["صافي المرتب"] == Decimal("6700")
+        assert breakdown["صافي الراتب"] == Decimal("6700")
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
@@ -187,7 +187,7 @@ def test_payroll_summary_and_comparison_like_for_like():
         summary = dict(result.summary)
         assert summary["إجمالي المستحقات"] == "21,800 ج.م"
         assert summary["إجمالي الاستقطاعات"] == "750 ج.م"
-        assert summary["صافي المرتبات"] == "21,050 ج.م"
+        assert summary["صافي الرواتب"] == "21,050 ج.م"
         assert summary["عدد الموظفين"] == 3
         comparison = result.comparison
         assert comparison is not None
@@ -396,7 +396,7 @@ def test_custom_excel_export_route_uses_selection(monkeypatch, tmp_path):
         try:
             assert "التقرير" in workbook.sheetnames
             header = [cell.value for cell in workbook["التقرير"][4]]
-            assert header == ["اسم الموظف", "صافي المرتب"]
+            assert header == ["اسم الموظف", "صافي الراتب"]
         finally:
             workbook.close()
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
@@ -572,7 +572,7 @@ def test_breakdown_explains_the_net_with_allowances_leave_cash_and_carried_in():
             assert "البدل النقدي للإجازات" in labels
             assert "خصم مرحّل من الشهر السابق" in labels
             assert "أساس الاحتساب" not in labels
-            earned = sum(value for _, value, is_deduction in ahmed["breakdown"] if not is_deduction and _ != "صافي المرتب")
+            earned = sum(value for _, value, is_deduction in ahmed["breakdown"] if not is_deduction and _ != "صافي الراتب")
             spent = sum(value for _, value, is_deduction in ahmed["breakdown"] if is_deduction)
             assert earned - spent == ahmed["pay_net"]
     finally:
