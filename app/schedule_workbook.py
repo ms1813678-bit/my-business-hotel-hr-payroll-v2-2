@@ -203,6 +203,13 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
 
     manifest = wb.create_sheet(MANIFEST_SHEET)
     data = _manifest_dict(export_id, department.id, week_start, [e.id for e in employees])
+    # Digest of everything the manager must not change, computed with the parser's own function, so a return whose
+    # protected cells were edited is refused instead of trusted.
+    from app.schedule_return import WeekManifest as ReturnedManifest, immutable_digest
+    data['immutable_digest'] = immutable_digest(wb, ReturnedManifest(
+        export_id=int(data['export_id']), department_id=department.id, week_start=week_start,
+        employee_ids=tuple(e.id for e in employees),
+        first_employee_row=FIRST_EMPLOYEE_ROW, first_date_column=FIRST_DAY_COLUMN))
     _text(manifest.cell(1, 1), json.dumps({**data, 'check': _check(data)}, separators=(',', ':')))
     manifest.sheet_state = 'veryHidden'
     manifest.protection.sheet = True
