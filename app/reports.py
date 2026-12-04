@@ -51,22 +51,32 @@ def _wd(value, western: bool):
 
 def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[tuple], western: bool = True) -> None:
     sheet = workbook.create_sheet(title=title[:31])
-    sheet.append([_wd(h, western) for h in headers])
+    header_values = [_wd(h, western) for h in headers]
+    sheet.append(header_values)
+    # Widths and the body style are set per column, not per cell: a year of real
+    # data is about a million cells, and one Alignment object on each of them was
+    # the whole cost of the export (performance review, 4 Dec 2026).
+    widths = [len(str(value or "")) for value in header_values]
     for row in rows:
-        sheet.append([_wd(c, western) for c in row])
+        values = [_wd(c, western) for c in row]
+        sheet.append(values)
+        for index, value in enumerate(values):
+            length = len(str(value or ""))
+            if index < len(widths) and length > widths[index]:
+                widths[index] = length
     sheet.freeze_panes = "A2"
     sheet.auto_filter.ref = sheet.dimensions
     sheet.row_dimensions[1].height = 28
+    header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     for cell in sheet[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="24415E")
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    for column_cells in sheet.columns:
-        max_length = max((len(str(cell.value or "")) for cell in column_cells), default=10)
-        sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = min(max(max_length + 2, 12), 34)
-    for row in sheet.iter_rows(min_row=2):
-        for cell in row:
-            cell.alignment = Alignment(vertical="top", wrap_text=True)
+        cell.alignment = header_alignment
+    body_alignment = Alignment(vertical="top", wrap_text=True)
+    for index, width in enumerate(widths, start=1):
+        column = sheet.column_dimensions[get_column_letter(index)]
+        column.width = min(max(width + 2, 12), 34)
+        column.alignment = body_alignment
 
 
 def build_hr_workbook(
