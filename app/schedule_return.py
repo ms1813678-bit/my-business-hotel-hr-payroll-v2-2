@@ -6,13 +6,9 @@ fills each day with a shift start time, one leave name, or OFF, and returns the 
 half: it refuses a file that is not this week's own file, reports every bad cell without writing anything, and writes
 schedule_cells only when the whole week is clean.
 
-The tables are U1's (app/schedule_models.py, migration 0122_schedule_weeks). This module declares them again on its own
-MetaData so it can run before U1 merges and never edits U1's files; the column names are U1's contract:
-  schedule_weeks(id, department_id, week_start, status draft|returned|approved, export_id, created_at, created_by)
-  schedule_cells(id, week_id, employee_id, work_date, kind shift|off|leave, shift_start, leave_name)
-
-A cell that is left empty is not recorded (it is not OFF and not a shift): the day has no schedule entry, and the
-comparator reports it as a missing source rather than this module inventing a value.
+The tables are U1's (app/models.py ScheduleWeek and ScheduleCell, migration 0122_schedule_weeks). A cell left empty is
+not recorded: it is not OFF and not a shift, so the day has no schedule entry and the comparator reports the missing
+source instead of this module inventing a value.
 """
 from __future__ import annotations
 
@@ -24,13 +20,11 @@ from hashlib import sha256
 from io import BytesIO
 
 from openpyxl import load_workbook
-from sqlalchemy import (
-    Column, Date, DateTime, Integer, MetaData, String, Table, Time, delete, insert, select, update,
-)
+from sqlalchemy import delete, select
 
 from app.department_workbook import _inspect_container
 from app.digits import western_digits
-from app.models import AuditLog, Employee, LeaveType
+from app.models import AuditLog, Employee, LeaveType, ScheduleCell, ScheduleWeek
 from app.threeway_types import DayFacts
 
 MAX_PAYLOAD_BYTES = 10_000_000
@@ -41,28 +35,7 @@ OFF_TOKEN = "OFF"
 DEFAULT_FIRST_EMPLOYEE_ROW = 7
 DEFAULT_FIRST_DATE_COLUMN = 3
 _TIME_TEXT = re.compile(r"([0-9]{1,2}):([0-9]{2})")
-
-_META = MetaData()
-schedule_weeks = Table(
-    "schedule_weeks", _META,
-    Column("id", Integer, primary_key=True),
-    Column("department_id", Integer, nullable=False),
-    Column("week_start", Date, nullable=False),
-    Column("status", String(20), nullable=False),
-    Column("export_id", String(80), nullable=False),
-    Column("created_at", DateTime(timezone=True)),
-    Column("created_by", String(80)),
-)
-schedule_cells = Table(
-    "schedule_cells", _META,
-    Column("id", Integer, primary_key=True),
-    Column("week_id", Integer, nullable=False),
-    Column("employee_id", Integer, nullable=False),
-    Column("work_date", Date, nullable=False),
-    Column("kind", String(10), nullable=False),
-    Column("shift_start", Time),
-    Column("leave_name", String(120)),
-)
+_EXPORT_ID_TEXT = re.compile(r"[0-9]{1,9}")
 
 
 class ScheduleReturnRefused(ValueError):
@@ -71,7 +44,8 @@ class ScheduleReturnRefused(ValueError):
 
 @dataclass(frozen=True)
 class WeekManifest:
-    export_id: str
+    """The hidden manifest U2 writes into the export: the reference the return is matched by, never workbook authority."""
+    export_id: int
     department_id: int
     week_start: date
     employee_ids: tuple[int, ...]
@@ -105,7 +79,7 @@ class ReturnIssue:
 @dataclass(frozen=True)
 class ParsedWeek:
     week_id: int
-    export_id: str
+    export_id: int
     department_id: int
     week_start: date
     week_end: date
@@ -124,6 +98,15 @@ def _pairs(pairs):
     return result
 
 
+def _export_id(raw):
+    """The week's export reference. U1 stores it as an integer id; a numeric text value in the file means the same id."""
+    if type(raw) is int and 1 <= raw <= 999_999_999:
+        return raw
+    if isinstance(raw, str) and _EXPORT_ID_TEXT.fullmatch(western_digits(raw).strip()):
+        return int(western_digits(raw).strip())
+    raise ScheduleReturnRefused("manifest_export_id")
+
+
 def decode_week_manifest(text: str) -> WeekManifest:
     if not isinstance(text, str) or len(text.encode()) > 200_000:
         raise ScheduleReturnRefused("manifest_missing")
@@ -136,9 +119,7 @@ def decode_week_manifest(text: str) -> WeekManifest:
         raise ScheduleReturnRefused("manifest_invalid")
     if type(raw.get("version")) is not int or raw["version"] != 1:
         raise ScheduleReturnRefused("manifest_version")
-    export_id = raw.get("export_id")
-    if not isinstance(export_id, str) or not 1 <= len(export_id) <= 80:
-        raise ScheduleReturnRefused("manifest_export_id")
+    export_id = _export_id(raw.get("export_id"))
     department_id = raw.get("department_id")
     if type(department_id) is not int or department_id < 1:
         raise ScheduleReturnRefused("manifest_department")
@@ -160,11 +141,9 @@ def decode_week_manifest(text: str) -> WeekManifest:
     for key, default in (("first_employee_row", DEFAULT_FIRST_EMPLOYEE_ROW),
                          ("first_date_column", DEFAULT_FIRST_DATE_COLUMN)):
         value = raw.get(key, default)
-        if type(value) is not int or not 2 <= value <= 10_000:
+        if type(value) is not int or not 3 <= value <= 10_000:
             raise ScheduleReturnRefused("manifest_layout")
         layout[key] = value
-    if layout["first_date_column"] - 2 < 1:
-        raise ScheduleReturnRefused("manifest_layout")
     digest = raw.get("immutable_digest")
     if digest is not None and (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
         raise ScheduleReturnRefused("manifest_invalid")
@@ -220,7 +199,7 @@ def _cell_time(value):
     return None
 
 
-def _leave_names(db):
+def leave_names(db):
     """Known leave names: the existing leave types, by Arabic name, English name and code. Never invented here."""
     names = {}
     for code, name_ar, name_en in db.execute(select(LeaveType.code, LeaveType.name_ar, LeaveType.name_en)).all():
@@ -230,7 +209,7 @@ def _leave_names(db):
     return names
 
 
-def _cell_facts(value, leave_names):
+def _cell_facts(value, known_leaves):
     """Returns (kind, shift_start, leave_name), None for an empty cell, or raises ValueError with the issue code."""
     if value is None:
         return None
@@ -243,7 +222,7 @@ def _cell_facts(value, leave_names):
         parsed = _parse_time(text)
         if parsed is not None:
             return (KIND_SHIFT, parsed, None)
-        code = leave_names.get(text.casefold())
+        code = known_leaves.get(text.casefold())
         if code is not None:
             return (KIND_LEAVE, None, code)
         raise ValueError("invalid_time" if (":" in text or text.isdigit()) else "unknown_leave")
@@ -257,9 +236,8 @@ def _cell_facts(value, leave_names):
 
 def _resolve_week(db, manifest: WeekManifest):
     row = db.execute(
-        select(schedule_weeks.c.id, schedule_weeks.c.department_id, schedule_weeks.c.week_start,
-               schedule_weeks.c.status)
-        .where(schedule_weeks.c.export_id == manifest.export_id)
+        select(ScheduleWeek.id, ScheduleWeek.department_id, ScheduleWeek.week_start, ScheduleWeek.status)
+        .where(ScheduleWeek.export_id == manifest.export_id)
     ).mappings().first()
     if row is None:
         raise ScheduleReturnRefused("foreign_workbook")
@@ -275,10 +253,10 @@ def _resolve_week(db, manifest: WeekManifest):
 def parse_returned_week(db, payload: bytes) -> ParsedWeek:
     """Verify one returned week workbook against the week it claims, and validate every cell.
 
-    Refuses (ScheduleReturnRefused, nothing read into the session, nothing written) a file that is not this week's own
-    file: unknown export reference, another department, another week, an approved week, an unsafe container, a broken
-    manifest, or an employee grid that does not match the export. A clean file whose cells are not all valid comes back
-    with those issues and no cells to store.
+    Refuses (ScheduleReturnRefused, nothing written) a file that is not this week's own file: unknown export
+    reference, another department, another week, an approved week, an unsafe container, a broken manifest, or an
+    employee grid that does not match the export. A clean file whose cells are not all valid comes back with those
+    issues and no cells to store.
     """
     if not isinstance(payload, (bytes, bytearray)) or not payload:
         raise ScheduleReturnRefused("empty_file")
@@ -299,25 +277,21 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
         manifest = decode_week_manifest(_manifest_text(workbook, _manifest_sheet(workbook)))
         week = _resolve_week(db, manifest)
         sheet = _week_sheet(workbook)
-        if manifest.immutable_digest is not None:
-            if immutable_digest(workbook, manifest) != manifest.immutable_digest:
-                raise ScheduleReturnRefused("tampered_workbook")
+        if manifest.immutable_digest is not None and immutable_digest(workbook, manifest) != manifest.immutable_digest:
+            raise ScheduleReturnRefused("tampered_workbook")
         codes = {row[0]: row[1] for row in db.execute(
             select(Employee.id, Employee.code).where(Employee.department_id == week["department_id"])).all()}
         first_row, first_column = manifest.first_employee_row, manifest.first_date_column
-        last_column = first_column + WEEK_DAYS - 1
-        if sheet.max_column < last_column:
+        if sheet.max_column < first_column + WEEK_DAYS - 1:
             raise ScheduleReturnRefused("week_grid_missing")
-        issues = []
-        cells = []
-        leave_names = _leave_names(db)
+        issues, cells = [], []
+        known_leaves = leave_names(db)
         for index, employee_id in enumerate(manifest.employee_ids):
             row_number = first_row + index
-            code_cell = sheet.cell(row_number, first_column - 2)
             expected_code = codes.get(employee_id)
             if expected_code is None:
                 raise ScheduleReturnRefused("manifest_employees")
-            if str(code_cell.value or "").strip() != str(expected_code):
+            if str(sheet.cell(row_number, first_column - 2).value or "").strip() != str(expected_code):
                 raise ScheduleReturnRefused("tampered_workbook")
             for offset in range(WEEK_DAYS):
                 work_date = manifest.week_start + timedelta(days=offset)
@@ -328,7 +302,7 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
                                               sheet.title, cell.coordinate, str(raw)))
                     continue
                 try:
-                    facts = _cell_facts(raw, leave_names)
+                    facts = _cell_facts(raw, known_leaves)
                 except ValueError as exc:
                     issues.append(ReturnIssue(str(exc), employee_id, work_date, sheet.title, cell.coordinate,
                                               None if raw is None else str(raw)))
@@ -338,11 +312,12 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
                 kind, shift_start, leave_name = facts
                 cells.append(ReturnedCell(employee_id, work_date, kind, shift_start, leave_name,
                                           sheet.title, cell.coordinate, str(raw)))
+        week_end = manifest.week_start + timedelta(days=WEEK_DAYS - 1)
         if issues:
             return ParsedWeek(week["id"], manifest.export_id, week["department_id"], manifest.week_start,
-                              manifest.week_start + timedelta(days=WEEK_DAYS - 1), (), tuple(issues))
+                              week_end, (), tuple(issues))
         return ParsedWeek(week["id"], manifest.export_id, week["department_id"], manifest.week_start,
-                          manifest.week_start + timedelta(days=WEEK_DAYS - 1), tuple(cells), ())
+                          week_end, tuple(cells), ())
     finally:
         workbook.close()
 
@@ -351,10 +326,11 @@ def immutable_digest(workbook, manifest: WeekManifest) -> str:
     """Digest of everything the manager must not change: every cell of the week sheet outside the entry grid.
 
     The hidden manifest sheet is excluded: it is the reference itself, and it is matched against the week row instead.
+    U2 writes this digest when it builds the export; a return whose protected cells no longer match is refused.
     """
-    first_row, first_column = manifest.first_employee_row, manifest.first_date_column
-    entry_rows = range(first_row, first_row + len(manifest.employee_ids))
-    entry_columns = range(first_column, first_column + WEEK_DAYS)
+    entry_rows = range(manifest.first_employee_row,
+                       manifest.first_employee_row + len(manifest.employee_ids))
+    entry_columns = range(manifest.first_date_column, manifest.first_date_column + WEEK_DAYS)
     rows = []
     for sheet in workbook.worksheets:
         if sheet.sheet_state != "visible":
@@ -375,28 +351,20 @@ def store_returned_week(db, parsed: ParsedWeek, actor):
     """Write a clean parsed week and set the week to returned. Replaces a draft return; never an approved week."""
     if parsed.issues:
         raise ScheduleReturnRefused("issues_must_be_cleared")
-    week = db.execute(
-        select(schedule_weeks.c.id, schedule_weeks.c.status, schedule_weeks.c.export_id)
-        .where(schedule_weeks.c.id == parsed.week_id).with_for_update()
-    ).mappings().first()
-    if week is None:
+    week = db.scalars(select(ScheduleWeek).where(ScheduleWeek.id == parsed.week_id).with_for_update()).one_or_none()
+    if week is None or week.export_id != parsed.export_id:
         raise ScheduleReturnRefused("foreign_workbook")
-    if week["export_id"] != parsed.export_id:
-        raise ScheduleReturnRefused("foreign_workbook")
-    if week["status"] == STATUS_APPROVED:
+    if week.status == STATUS_APPROVED:
         raise ScheduleReturnRefused("week_already_approved")
-    db.execute(delete(schedule_cells).where(schedule_cells.c.week_id == parsed.week_id))
-    if parsed.cells:
-        db.execute(insert(schedule_cells), [
-            {"week_id": parsed.week_id, "employee_id": cell.employee_id, "work_date": cell.work_date,
-             "kind": cell.kind, "shift_start": cell.shift_start, "leave_name": cell.leave_name}
-            for cell in parsed.cells
-        ])
-    db.execute(update(schedule_weeks).where(schedule_weeks.c.id == parsed.week_id)
-               .values(status=STATUS_RETURNED))
+    previous = week.status
+    db.execute(delete(ScheduleCell).where(ScheduleCell.week_id == parsed.week_id))
+    db.add_all([ScheduleCell(week_id=parsed.week_id, employee_id=cell.employee_id, work_date=cell.work_date,
+                             kind=cell.kind, shift_start=cell.shift_start, leave_name=cell.leave_name)
+                for cell in parsed.cells])
+    week.status = STATUS_RETURNED
     db.add(AuditLog(actor=getattr(actor, "username", str(actor)), action="schedule_week_returned",
                     entity_type="schedule_week", entity_id=str(parsed.week_id),
-                    old_value=week["status"], new_value=STATUS_RETURNED))
+                    old_value=previous, new_value=STATUS_RETURNED))
     db.commit()
     return parsed.week_id
 
@@ -405,14 +373,15 @@ def store_returned_week(db, parsed: ParsedWeek, actor):
 
 def week_cells(db, period_start: date, period_end: date):
     """The stored schedule cells that speak for the period: returned and approved weeks only, never a draft."""
-    return db.execute(
-        select(schedule_cells.c.employee_id, schedule_cells.c.work_date, schedule_cells.c.kind,
-               schedule_cells.c.shift_start, schedule_cells.c.leave_name, schedule_weeks.c.id)
-        .select_from(schedule_cells.join(schedule_weeks, schedule_cells.c.week_id == schedule_weeks.c.id))
-        .where(schedule_weeks.c.status.in_((STATUS_RETURNED, STATUS_APPROVED)))
-        .where(schedule_cells.c.work_date >= period_start, schedule_cells.c.work_date <= period_end)
-        .order_by(schedule_cells.c.employee_id, schedule_cells.c.work_date)
-    ).all()
+    statement = (
+        select(ScheduleCell.employee_id, ScheduleCell.work_date, ScheduleCell.kind,
+               ScheduleCell.shift_start, ScheduleCell.leave_name, ScheduleWeek.id)
+        .join(ScheduleWeek, ScheduleCell.week_id == ScheduleWeek.id)
+        .where(ScheduleWeek.status.in_((STATUS_RETURNED, STATUS_APPROVED)))
+        .where(ScheduleCell.work_date >= period_start, ScheduleCell.work_date <= period_end)
+        .order_by(ScheduleCell.employee_id, ScheduleCell.work_date)
+    )
+    return db.execute(statement).all()
 
 
 def facts_from_cell(row) -> DayFacts:
