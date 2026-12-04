@@ -179,3 +179,13 @@ def test_audit_page_is_hr_and_finance_read_only_and_has_no_write_route():
     """Mo, 3 Dec 2026 18:41 ("2"): finance may view the audit page; backup creation stays admin-only."""
     assert roles_of(by_key["GET /settings/audit"]) == {"system_admin", "finance"}
     assert not [k for k in by_key if k.startswith("POST /settings/audit")]
+
+
+def test_assistant_prepares_leave_but_does_not_post_a_balance_or_decide():
+    """Mo 4 Dec 2026 20:57 (through Main): the assistant may create a draft leave record and review a carry consumption.
+    It may not add a balance, confirm or cancel a leave record, or confirm a carry consumption."""
+    for key in ('POST /leave/balances', 'POST /leave/records/{record_id}/confirm',
+                'POST /leave/records/{record_id}/cancel', 'POST /leave/carry-consumption/{employee_id}/confirm'):
+        assert roles_of(by_key[key]) == {'system_admin', 'finance'}, key
+    for key in ('POST /leave/records', 'POST /leave/carry-consumption/{employee_id}/review'):
+        assert 'assistant_manager' in roles_of(by_key[key]), key

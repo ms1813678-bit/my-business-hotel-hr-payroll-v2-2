@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_attendance_write
+from app.dependencies import require_attendance_write, require_staff_write
 from app.leave_carry_consumption import consumption_guard
 from app.leave_carry_consumption import _locks
 from app.department_workbook_guard import bounded_workbook_operation
@@ -115,7 +115,7 @@ def carry_consumption_router(templates):
             return await run_in_threadpool(transaction)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
-    async def confirm(request:Request,employee_id:int,admin:AdminAccount=Depends(require_attendance_write)):
+    async def confirm(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/carry-consumption/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
         try:
             form=await request.form()

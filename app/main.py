@@ -2661,7 +2661,7 @@ def record_leave_balance(
     transaction_type: str = Form(...),
     days_delta: Decimal = Form(...),
     reason: str = Form(...),
-    admin: AdminAccount = Depends(require_attendance_write),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     if transaction_type not in {"opening", "adjustment"} or not reason.strip():
         return RedirectResponse("/leave?error=balance", status_code=303)
@@ -2708,7 +2708,7 @@ def create_leave_record(
 @app.post("/leave/records/{record_id}/confirm", dependencies=[Depends(csrf_protect)])
 def confirm_leave_record(
     record_id: int,
-    admin: AdminAccount = Depends(require_attendance_write),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     try:
         with SessionLocal.begin() as db:
@@ -2735,7 +2735,7 @@ def confirm_leave_record(
 def cancel_leave_record(
     record_id: int,
     reason: str = Form(...),
-    admin: AdminAccount = Depends(require_attendance_write),
+    admin: AdminAccount = Depends(require_staff_write),
 ):
     if not reason.strip():
         return RedirectResponse("/leave?error=cancel", status_code=303)

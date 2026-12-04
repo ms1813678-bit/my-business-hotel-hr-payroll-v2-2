@@ -488,11 +488,11 @@
  ],
  "POST /leave/balances": [
   "csrf_protect",
-  "require_attendance_write"
+  "require_staff_write"
  ],
  "POST /leave/carry-consumption/{employee_id}/confirm": [
   "csrf_protect",
-  "require_attendance_write"
+  "require_staff_write"
  ],
  "POST /leave/carry-consumption/{employee_id}/review": [
   "csrf_protect",
@@ -628,11 +628,11 @@
  ],
  "POST /leave/records/{record_id}/cancel": [
   "csrf_protect",
-  "require_attendance_write"
+  "require_staff_write"
  ],
  "POST /leave/records/{record_id}/confirm": [
   "csrf_protect",
-  "require_attendance_write"
+  "require_staff_write"
  ],
  "POST /leave/termination-decision/{selection_id}": [
   "csrf_protect",
