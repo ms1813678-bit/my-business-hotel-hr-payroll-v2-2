@@ -124,7 +124,7 @@ accepted limit of a single-hotel deployment rather than a defect to "fix" by add
 
 ## Chinese for the dashboard's payroll link: 查看工资 against English "Open Payroll" (for Mo)
 
-Status: open, Mo's wording call.
+Status: closed. Mo approved `查看工资` on 4 Dec 2026 (15:54, reply to the list item 3), so the Chinese wording stays as it is and nothing changes in code.
 
 The dashboard link `فتح الرواتب ←` reads "Open Payroll →" in English and `查看工资 →` in Chinese. The
 salary word is settled - language batch 4b (2e9ff93) retired `薪资` in favour of `工资` everywhere - and
@@ -132,6 +132,8 @@ salary word is settled - language batch 4b (2e9ff93) retired `薪资` in favour 
 `查看预支` for Open Advances). What is not settled is the verb: Chinese says "view payroll" while English
 says "open payroll". Changing it would be new wording, so it waits for Mo rather than being changed
 silently. Raised by Main on 4 Dec 2026.
+
+Decision: Mo approved `查看工资 →` for the dashboard `فتح الرواتب ←` button, with English staying "Open Payroll →". The pinned pair is in `tests/test_terminology_batch2.py`. Recorded in the decisions notebook.
 
 ## Integrated Windows parser candidate: superseded by the CI installer proof (4 Dec 2026)
 
