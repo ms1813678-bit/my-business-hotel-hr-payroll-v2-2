@@ -4,6 +4,11 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.models import Department, ShiftPattern
 
+# Mo, 4 Dec 2026 19:33:44: the setting stays at the full 120 minutes, because a two-hour permission (or an hour and a
+# half) must still bind to the shift. Where two shift starts are closer than the window, app.shift_matching trims it to
+# half the gap for every reader, so Housekeeping's 08:00 and 09:00 starts shrink to 29 minutes on the facing side.
+MATCH_MINUTES = 120
+
 
 DEFAULT_SHIFTS = {
     "Administration": [("ADMIN-0900", "إدارية 09:00–17:00", "09:00", "17:00")],
@@ -23,6 +28,8 @@ DEFAULT_SHIFTS = {
         ("HK-0800-1600", "هاوس كيبنج 08:00–16:00", "08:00", "16:00"),
         ("HK-1600-0000", "هاوس كيبنج 16:00–00:00", "16:00", "00:00"),
         ("HK-0900-1700", "هاوس كيبنج 09:00–17:00", "09:00", "17:00"),
+        ("HK-0900-1800", "هاوس كيبنج 09:00–18:00", "09:00", "18:00"),
+        ("HK-1700-0100", "هاوس كيبنج 17:00–01:00", "17:00", "01:00"),
     ],
     "Maintenance": [("MAINT-0900", "صيانة 09:00–18:00", "09:00", "18:00")],
 }
@@ -62,8 +69,8 @@ def main() -> None:
                             name=name,
                             start_time=time.fromisoformat(start),
                             end_time=time.fromisoformat(end),
-                            match_before_minutes=120,
-                            match_after_minutes=120,
+                            match_before_minutes=MATCH_MINUTES,
+                            match_after_minutes=MATCH_MINUTES,
                             active=True,
                         )
                     )
@@ -74,9 +81,10 @@ def main() -> None:
                 ):
                     # Apply the approved default only to untouched seeded rows;
                     # preserve any explicit HR configuration or legacy window.
-                    existing.match_before_minutes = 120
-                    existing.match_after_minutes = 120
-    print("Default shift patterns are ready. Before/after matching margins default to the approved 120-minute maximum and are trimmed to prevent overlap.")
+                    existing.match_before_minutes = MATCH_MINUTES
+                    existing.match_after_minutes = MATCH_MINUTES
+    print("Default shift patterns are ready. Before/after matching margins are the approved 120 minutes, trimmed where "
+          "two shift starts are closer.")
 
 
 if __name__ == "__main__":

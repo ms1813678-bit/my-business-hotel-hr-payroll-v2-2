@@ -28,7 +28,7 @@ def pat(identifier, start, end, before=120, after=120):
                 end_time=time.fromisoformat(end), match_before_minutes=before, match_after_minutes=after)
 
 
-# Seeded shapes (scripts/seed_shifts.py), margins at the seeded default 120/120.
+# Seeded shapes (scripts/seed_shifts.py), kept here at the widest allowed 120/120 so the trimming is exercised.
 RECEPTION = [pat('REC-0700', '07:00', '15:00'), pat('REC-1500', '15:00', '23:00'), pat('REC-2300', '23:00', '07:00')]
 SECURITY = [pat('SEC-0800-2000', '08:00', '20:00'), pat('SEC-2000-0800', '20:00', '08:00'),
             pat('SEC-0800-1600', '08:00', '16:00'), pat('SEC-1600-0000', '16:00', '00:00'),
