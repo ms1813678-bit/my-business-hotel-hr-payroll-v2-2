@@ -141,8 +141,8 @@ def test_advances_table_paginates_and_summary_covers_everything(page_client):
     second = page_client.get("/advances", params={"page": 2})
     assert second.text.count("سبب سلفة رقم") == 1
     # the summary counts all 101 requests of 100.00 on every page
-    assert "10100.00" in first.text
-    assert "10100.00" in second.text
+    assert "10,100.00" in first.text
+    assert "10,100.00" in second.text
 
 
 def test_staff_actions_paginate(page_client):

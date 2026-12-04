@@ -541,7 +541,7 @@ def test_run_totals_rendered_on_page(guard_client):
     assert "إجمالي الصافي" in page.text
     assert "إجمالي المتبقي" in page.text
     # single synthetic employee: 6000.00 net + 100.00 bonus
-    assert "6100.00" in page.text
+    assert "6,100.00" in page.text
 
 
 def test_edit_rows_collapsed_and_conflict_row_stays_open(guard_client):

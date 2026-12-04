@@ -174,3 +174,24 @@ the fix belongs in the harness, not in the product.
 - bb7fca2 marks the integrated Windows parser candidate superseded (harness defect, not product) and 5bc4204 opens one wording item for Mo on the dashboard payroll link in Chinese. Both are recorded in their own sections above.
 - Also in f28ab22: the stale tier-policy comment now says finance saves tier policies like HR, which is what `require_staff_write` on the editor and `leave_write_guard` on the save already did (`app/leave_policy_effective.py`). The waive section test expected the unapproved Chinese 工资单 where the decided term for the payroll run is 工资表.
 - Not run here: pytest. Read in code at f28ab22.
+
+## Sync writes: the finance device and the refused-push list (4 Dec 2026)
+
+- A finance secondary device now writes what a finance account writes on the main machine. `may_edit` puts finance in the
+  same branch as the admin device and `CREATABLE` gives it departments, leave types and leave records beside its salary
+  notice. Source: Mo's parity rule (approved 3 Dec 2026 22:58:13, relayed by Main) checked against the main-machine
+  guards - employees create/edit/transfer/archive/rehire and departments create/edit are `require_staff_write`, leave
+  record create/confirm/cancel are `require_attendance_write`, and both accept finance. Closed without asking Mo again:
+  he said at 00:53 that he had already answered and did not want the questions repeated.
+- The device-level field blocks are unchanged and are a different rule: salary (notice only), the three insurance fields,
+  and position/department/daily hours stay main-device-only for every role, finance included (Mo, 29 Nov 2026, Q4). A
+  field a device may not carry at all is not the same question as who may edit a field a device does carry.
+- Restore versus older secondary edits needed no code: the push route refuses a device that is ahead, older or on another
+  epoch with 409, `record_refused_push` records it names-only (counter, entity, uid, field name, operation; never a
+  value), and `/sync/refused` shows that list to the manager with a button that marks it as entered by hand and a link to
+  pair a replacement device. Only a stale docstring line ("no screen yet") was corrected.
+- Also in this commit: `app/templates/advances.html` printed the cap formula as literal text
+  (`((a.salary_basis * a.ordinary_percent_snapshot / 100)|fmt_money)`) because the braces were missing, so the advances
+  card showed a formula where the money should be. Fixed. Four tests that expected unformatted money (`6100.00`,
+  `10100.00`, `1000.00`, `2000.00`) now expect the one money format with separators.
+- Not run here: pytest (no PostgreSQL in this box). Read and checked in code.

@@ -182,7 +182,8 @@ def test_stale_base_value_is_a_conflict_and_the_row_is_not_changed(env):
         assert c.reason == "same_field_changed" and c.status == "pending"
 
 
-def test_finance_device_is_read_only_and_the_session_is_returned_then_blocks(env):
+def test_finance_device_writes_like_hr_and_the_main_only_field_is_still_returned(env):
+    """Parity (Mo, 3 Dec 2026 22:58:13): the finance device is not read-only. Position stays main-device-only (Q4)."""
     d = Dev(env.fin)
     rows = [d.row("set", "employees", env.emp_uid, "position", "clerk", "boss")]
     r = push(env, env.fin, rows)
@@ -193,6 +194,14 @@ def test_finance_device_is_read_only_and_the_session_is_returned_then_blocks(env
         assert db.scalars(select(Employee.position).where(Employee.sync_uid == env.emp_uid)).one() == "clerk"
     blocked = push(env, env.fin, rows)
     assert blocked.status_code == 409 and blocked.json()["reason"] == "returned_pending"
+
+
+def test_finance_device_edits_an_employee_field_like_hr(env):
+    d = Dev(env.fin)
+    r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "full_name", "Old Name", "Finance Name")])
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
+    with env.factory() as db:
+        assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == env.emp_uid)).one() == "Finance Name"
 
 
 def test_assistant_cannot_edit_employees_or_departments(env):
@@ -336,8 +345,11 @@ def test_pull_after_push_gives_the_change_to_other_devices_but_not_back(env):
 
 
 def test_policy_table():
-    assert not any(may_edit("finance", e, f) for e in ("employees", "leave_records", "departments")
-                   for f in ("name", "position", "reason", "*"))
+    # Parity (Mo, 3 Dec 2026 22:58:13, relayed by Main): the finance device writes what a finance account writes on the
+    # main machine, so it matches the admin device on every synced field. Only the device-level main-only fields stay out.
+    assert may_edit("finance", "employees", "full_name") and may_edit("finance", "leave_records", "reason")
+    assert may_edit("finance", "departments", "name") and may_edit("finance", "leave_types", "name_ar")
+    assert not may_edit("finance", "employees", "basic_salary") and not may_edit("finance", "employees", "position")
     assert may_edit("assistant_manager", "leave_records", "reason") and not may_edit("assistant_manager", "employees", "position")
     assert not may_edit("assistant_manager", "leave_records", "confirmed_by")
     assert may_edit("system_admin", "employees", "full_name")
@@ -823,7 +835,7 @@ def test_only_the_assistant_device_may_create_and_only_as_incomplete_with_visibl
     code = "MY-%04d" % (_code_far_from_others() + 40)
     d, u, rows = emp_session(env, env.adm, code)                       # admin devices enter employees on main
     assert push(env, env.adm, rows).json()["reason"] == "employee_create_not_supported_yet"
-    d, u, rows = emp_session(env, env.fin, code)                       # finance is read-only
+    d, u, rows = emp_session(env, env.fin, code)                       # parity: a finance device writes like HR, but create is assistant-only
     assert push(env, env.fin, rows).json()["reason"] == "employee_create_not_supported_yet"
     assert employee(env, u) is None
     d, u, rows = emp_session(env, env.asst, code, status="active")

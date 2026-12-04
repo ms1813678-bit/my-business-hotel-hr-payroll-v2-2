@@ -59,7 +59,7 @@ def test_decision_10_carried_line_on_the_run_page_payslip_register_and_summary(p
 
     page = c.get(f"/payroll/runs/{nov_id}").text
     assert CARRIED_LABEL in page
-    assert "1000.00" in page
+    assert "1,000.00" in page
 
     slip = _pdf_text(c, f"/payroll/runs/{nov_id}/items/{item_id}/payslip.pdf")
     assert "1000" in slip.replace(",", "")

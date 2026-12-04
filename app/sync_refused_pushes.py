@@ -4,7 +4,8 @@ automatically, the administrator sees a list of what the device had to re-enter 
 The record holds device, role, time, reason, the two epoch ids, and per row: counter, entity, record uid, field NAME and
 operation. It never holds a value, old or new: the tables have no value column. Writer defaults, not Mo decisions: the four
 reasons, keeping the record uid (without it the list cannot point at a record), one record per device, reason, device epoch
-and highest counter (a retry loop adds nothing), and no screen yet (a screen needs a mockup to Mo first).
+and highest counter (a retry loop adds nothing). The screen exists: /sync/refused (app/sync_refused_routes.py) shows the list to the
+administrator, names only, and its button marks a refusal as entered by hand.
 """
 from __future__ import annotations
 

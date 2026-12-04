@@ -17,4 +17,4 @@ def test_card_cap_equals_salary_basis_times_recorded_percent(advance_client):
     html = advance_client.get("/advances").text
     import re
     card = re.search(r'<p class="adv-card-amounts">(.*?)</p>', html, re.S).group(1)
-    assert "2000.00" in card and "1250.00" not in card     # 5000 x 40%, not 5000 x 25%
+    assert "2,000.00" in card and "1,250.00" not in card     # 5000 x 40%, not 5000 x 25%

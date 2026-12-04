@@ -201,17 +201,16 @@ def test_the_hr_managers_edit_screen_writes_a_notice_only_when_the_salary_change
         assert unseen_count(db, "finance") == 1 and unseen_count(db, "system_admin") == 0
 
 
-def test_a_finance_device_cannot_edit_an_employee_field_directly(env):
-    """Mo's rule gives a finance device the salary path only, through a notice; other employee fields stay refused."""
-    # The policy refuses every employee field but the notice path, whatever the field.
-    assert may_edit("finance", "employees", "full_name") is False
-    assert may_edit("finance", "employees", "phone") is False
+def test_a_finance_device_edits_employee_fields_like_hr_and_salary_still_goes_through_a_notice(env):
+    """Parity (Mo, 3 Dec 2026 22:58:13, relayed by Main): a finance device writes like the HR device. Salary still travels
+    as one notice record, never as a direct set."""
+    assert may_edit("finance", "employees", "full_name") is True
+    assert may_edit("finance", "employees", "phone") is True
     assert may_edit("finance", "employees", "basic_salary") is False
     assert may_edit("finance", NOTICES, "new_salary") is True
     d = Dev(env.fin)
     r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "full_name", "Old Name", "New Name")])
-    assert r.status_code == 200 and r.json()["outcome"] == "returned", r.text
-    assert r.json()["reason"] == "not_editable", r.text
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
     with env.factory() as db:
         e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
-        assert e.full_name != "New Name"
+        assert e.full_name == "New Name"
