@@ -263,10 +263,12 @@ def build_hr_workbook(
             .group_by(PayrollPayment.payroll_item_id)
         ).all()
     )
+    from app.allowance_catalog import total as allowance_total
+
     _write_sheet(
         workbook,
         "Payroll",
-        ["Month", "Pay date", "Run status", "Employee code", "Employee", "Basic", "Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime", "Other bonus", "Absence deduction", "Lateness deduction", "Insurance", "Taxes", "Other deductions", "Advance", "Financial reward", "Financial sanction", "Leave cash payout", "Carried in deduction", "Carried out (unabsorbed)", "Net pay", "Paid", "Remaining"],
+        ["Month", "Pay date", "Run status", "Employee code", "Employee", "Basic", "Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime", "Other bonus", "Allowances", "Absence deduction", "Lateness deduction", "Insurance", "Taxes", "Other deductions", "Advance", "Financial reward", "Financial sanction", "Leave cash payout", "Carried in deduction", "Carried out (unabsorbed)", "Net pay", "Paid", "Remaining"],
         [
             (
                 run.period_start,
@@ -281,6 +283,7 @@ def build_hr_workbook(
                 float(item.occupancy_bonus),
                 float(item.overtime_amount),
                 float(item.other_bonus),
+                float(allowance_total(item)),
                 float(deduction_line_amount(item, "absence_deduction")),
                 float(deduction_line_amount(item, "lateness_deduction")),
                 float(deduction_line_amount(item, "insurance_share")),

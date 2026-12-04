@@ -1392,6 +1392,14 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
         # A reopened run needs a fresh notice and a fresh approval of the reprinted register.
         run.finance_ready_by = run.finance_ready_at = None
         run.register_approved_by = run.register_approved_at = None
+    # The cleared pins must not leave stale figures behind. Recompute every item exactly as approve
+    # does, so the reopened page and the database agree instead of contradicting each other until the
+    # next approve (money review, 4 Dec 2026).
+    _refresh_item_lateness(db, items, run)
+    for it in items:
+        _sync_leave_cash_amount(db, it)
+        recompute_payroll_item(it, run)
+        _record_decision_amounts(db, it, "system")
     _audit(
         db, actor=actor, action="payroll_run_reopened", entity_type="payroll_run",
         entity_id=str(run.id), old_value="closed", new_value="reopened",

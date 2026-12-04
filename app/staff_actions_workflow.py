@@ -76,6 +76,7 @@ def create_staff_action(
     actor: str,
     today: date | None = None,
     retroactive_for_override: date | None = None,
+    refund_days=None,
 ) -> StaffAction:
     if kind not in {"sanction", "reward"}:
         raise ValueError("Invalid staff action type.")
@@ -105,7 +106,7 @@ def create_staff_action(
             raise ValueError("Payroll month must be entered as the first day of the month.")
         payroll_month, retroactive_for = place_month(db, payroll_month, today)
         retroactive_for = retroactive_for_override or retroactive_for
-        duplicate = db.scalar(
+        candidates = list(db.scalars(
             select(StaffAction.id).where(
                 StaffAction.employee_id == employee_id,
                 StaffAction.kind == kind,
@@ -116,12 +117,20 @@ def create_staff_action(
                 StaffAction.payroll_month == payroll_month,
                 StaffAction.reason == reason.strip(),
                 StaffAction.status.in_(("draft", "approved")),
-            ).limit(1)
-        )
-        if duplicate is not None:
-            raise ValueError(
-                "An identical active financial action already exists for this employee and payroll month."
-            )
+            ).limit(50)
+        ))
+        # The refunded days are part of what makes two entries the same entry: refunding a different
+        # day of the same month at the same per-day money is a new entry, not a duplicate (money
+        # review, 4 Dec 2026). HR must never have to reword a reason to get a second day back.
+        wanted_days = None if refund_days is None else set(refund_days)
+        for candidate_id in candidates:
+            from app.models import RefundedAbsenceDay
+            stored_days = set(db.scalars(select(RefundedAbsenceDay.work_date).where(
+                RefundedAbsenceDay.staff_action_id == candidate_id)).all())
+            if (wanted_days or set()) == stored_days:
+                raise ValueError(
+                    "An identical active financial action already exists for this employee and payroll month."
+                )
     elif amount is not None or payroll_month is not None:
         raise ValueError("Non-financial actions must not include an amount or payroll month.")
     else:
@@ -389,6 +398,7 @@ def create_attendance_adjustment(
         is_financial=True, amount=amount, payroll_month=current, today=today, actor=actor,
         reason=f"{reason.strip()} [{days.normalize():f} / {attendance_month:%Y-%m}]",
         retroactive_for_override=attendance_month,
+        refund_days=list(day_dates) if day_dates else None,
     )
     if day_dates:
         from app.models import RefundedAbsenceDay
