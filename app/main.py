@@ -6243,3 +6243,7 @@ from app.salary_certificate_routes import certificate_router
 app.include_router(certificate_router(templates))
 from app.advance_policy_routes import advance_policy_router
 app.include_router(advance_policy_router(templates))
+
+
+from app.threeway_plugins import register_plugins
+register_plugins(app, templates)
