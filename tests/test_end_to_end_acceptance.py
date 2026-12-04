@@ -193,7 +193,7 @@ def test_complete_synthetic_hr_to_payroll_acceptance_flow(monkeypatch):
             )
             db.add(leave)
             db.flush()
-            confirm_leave(db, leave, actor)
+            confirm_leave(db, leave, actor, identity=dict(actor_id=1, session_id='e2e', session_version=1, expected_epoch=None))
             assert leave_balance(db, employee.id, annual_leave.id) == Decimal("1.00")
 
             # Both required November source imports are present and retained.

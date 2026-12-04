@@ -26,6 +26,10 @@ GENERIC_ON_PURPOSE = {
     # Stored decision evidence that cannot be parsed is a data-integrity fact, not a business refusal HR can act
     # on: the generic text is the right answer, and no new user-facing wording is introduced for it.
     "Recorded deduction decision evidence is unreadable.",
+    # Internal invariant, not a business refusal: the route always supplies the identity tuple, so this message means a
+    # caller bug, and HR has nothing to act on. Mo's 00:51-00:52 decision (through Main) is that no path may confirm a
+    # leave without that identity, which is what this raise enforces.
+    "Full current identity required.",
 }
 
 

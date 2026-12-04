@@ -43,7 +43,7 @@ def test_cancel_waits_for_concurrent_confirm_and_reverses_it():
     try:
         record = a.scalar(select(LeaveRecord).where(LeaveRecord.id == rec_id).with_for_update())
         a.scalar(select(Employee).where(Employee.id == emp_id).with_for_update())
-        confirm_leave(a, record, 'confirmer')
+        confirm_leave(a, record, 'confirmer', identity=dict(actor_id=1, session_id='race', session_version=1, expected_epoch=None))
         a.flush()                                   # use posted, confirmation NOT yet committed
 
         def cancel():

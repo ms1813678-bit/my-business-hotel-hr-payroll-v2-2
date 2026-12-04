@@ -160,13 +160,18 @@ def add_balance_entry(
     return entry
 
 
-def confirm_leave(db: Session, record: LeaveRecord, actor: str) -> None:
+def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dict) -> None:
     if record.status != "draft":
         raise ValueError("Only a draft leave record can be confirmed.")
     leave_type = db.get(LeaveType, record.leave_type_id)
     if leave_type is None or not leave_type.active:
         raise ValueError("The selected leave type is not active.")
     if leave_type.tracks_balance:
+        # Mo, 5 Dec 2026 00:51 (through Main, option 1): a leave confirmed in a new year cannot consume days the previous
+        # year's close has not accounted for, so the checkpoint must exist before the usage is written. Same transaction.
+        from app.leave_year_transition import require_transition_before_money
+        require_transition_before_money(db, employee_id=record.employee_id,
+                                        month_start=record.start_date.replace(day=1), identity=identity)
         add_balance_entry(
             db,
             employee_id=record.employee_id,

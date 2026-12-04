@@ -400,7 +400,8 @@ def _employee_value_taken(db, field: str, value: str, exclude_employee_id: int) 
         getattr(Employee, field) == value, Employee.id != exclude_employee_id).limit(1)) is not None
 
 
-def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_confirmed=False) -> ExecutionResult:
+def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_confirmed=False,
+                 identity: dict | None = None) -> ExecutionResult:
     validate_plan_values(plan)
     if type(human_coverage_confirmed) is not bool:
         raise ValueError("Human confirmation must be explicit boolean.")
@@ -605,7 +606,9 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
         if action == "confirm_leave":
             record = db.scalar(select(LeaveRecord).where(LeaveRecord.id == int(plan["record_id"])).with_for_update())
             if record is None: raise ValueError("سجل الإجازة غير موجود.")
-            confirm_leave(db, record, actor)
+            if identity is None:
+                raise ValueError("Full current identity required.")   # never confirm a leave without the carry gate
+            confirm_leave(db, record, actor, identity=identity)
             return ExecutionResult(action, {"record_id": record.id})
 
         if action == "cancel_leave":

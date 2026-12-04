@@ -1166,6 +1166,24 @@ _AI_ROUTE_ERRORS = {
 }
 
 
+def _write_identity(request, admin) -> dict:
+    """The identity tuple a money-path write needs: who, which session, which restore epoch.
+
+    Mo, 5 Dec 2026 00:51-00:52 (through Main): a leave confirmed in a new year must carry the identity the gate checks, and
+    the AI confirm action must carry the same identity as the route, so both paths are refused the same way."""
+    try:
+        session = request.session
+    except Exception:
+        session = {}
+    try:
+        session_id = session.get('admin_session_id')
+        session_version = session.get('admin_session_version')
+    except AttributeError:
+        session_id = session_version = None
+    return dict(actor_id=getattr(admin, 'id', None), session_id=session_id, session_version=session_version,
+                expected_epoch=getattr(getattr(request, 'state', None), 'restore_epoch', None))
+
+
 def _ai_route_error(code: str, language: str) -> str:
     return _AI_ROUTE_ERRORS[code].get(language) or _AI_ROUTE_ERRORS[code]["ar"]
 
@@ -1340,6 +1358,7 @@ def ai_approve(
         if not verify_review_receipt(token.strip(), admin.username, review_receipt):
             raise LocalizedValueError(_ai_route_error("review_required", request.state.language), request.state.language)
         answer = approve_command(token.strip(), admin.username, language=request.state.language,
+                                 identity=_write_identity(request, admin),
                                  human_coverage_confirmed=human_coverage_confirmed == "confirmed",
                                  zh_confirmed=zh_confirmed == "confirmed")
         # structured execution results render fully in the UI language
@@ -2709,6 +2728,7 @@ def create_leave_record(
 @app.post("/leave/records/{record_id}/confirm", dependencies=[Depends(csrf_protect)])
 def confirm_leave_record(
     record_id: int,
+    request: Request,
     admin: AdminAccount = Depends(require_staff_write),
 ):
     try:
@@ -2726,7 +2746,7 @@ def confirm_leave_record(
                 .where(Employee.id == record.employee_id)
                 .with_for_update()
             )
-            confirm_leave(db, record, admin.username)
+            confirm_leave(db, record, admin.username, identity=_write_identity(request, admin))
     except (ValueError, SQLAlchemyError):
         return RedirectResponse("/leave?error=confirm", status_code=303)
     return RedirectResponse("/leave", status_code=303)

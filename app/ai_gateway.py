@@ -568,7 +568,8 @@ def zh_confirmation_required(question: str, language: str = "ar") -> bool:
 
 
 def approve_command(token: str, actor: str, language: str = "ar", *,
-                    human_coverage_confirmed: bool = False, zh_confirmed: bool = False) -> str:
+                    human_coverage_confirmed: bool = False, zh_confirmed: bool = False,
+                    identity: dict | None = None) -> str:
     if type(human_coverage_confirmed) is not bool or type(zh_confirmed) is not bool:
         raise LocalizedValueError(_msg(language, "يلزم تأكيد صريح من مسؤول الموارد البشرية.", "Explicit human HR confirmation required.", "需要人力资源人员明确确认。"), language)
     now = datetime.now(UTC)
@@ -633,7 +634,7 @@ def approve_command(token: str, actor: str, language: str = "ar", *,
                     if plan.get("action") == "approve_attendance_month" and not human_coverage_confirmed:
                         raise LocalizedValueError(_msg(language, "يلزم تأكيدك الشخصي لمراجعة تغطية الحضور.", "Your explicit attendance coverage confirmation is required.", "需要您明确确认已审核出勤覆盖情况。"), language)
                     result = execute_plan(plan, actor, db=db,
-                        human_coverage_confirmed=human_coverage_confirmed)
+                        human_coverage_confirmed=human_coverage_confirmed, identity=identity)
                     rendered = render_execution_result(result, language)
                     approval.status = "consumed"
                     approval.approved_at = now
