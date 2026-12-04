@@ -53,3 +53,15 @@ def test_incomplete_or_conflicting_evidence_never_becomes_balance(changes):
 def test_date_scope_and_count_mismatches_are_not_silently_clipped(changes):
     with pytest.raises(ValueError):
         preview_month_balances(**(arguments() | changes))
+
+
+def test_posted_month_shows_the_ledger_instead_of_counting_the_month_twice():
+    """Item 25, the review's repro: opening 0, September earns 4 and uses 3, posted, ledger holds 1."""
+    from fractions import Fraction
+    from app.leave_month_preview import shown_balance
+    month = Fraction(4) - Fraction(3)
+    assert shown_balance(ledger_balance=Fraction(1), month_contribution=month, posted=True) == Fraction(1)
+    assert shown_balance(ledger_balance=Fraction(0), month_contribution=month, posted=False) == Fraction(1)
+    # The old arithmetic added the month on top of a ledger that already held it: 1 + 1.
+    assert shown_balance(ledger_balance=Fraction(1), month_contribution=month, posted=False) == Fraction(2)
+    assert shown_balance(ledger_balance=Decimal('2.5'), month_contribution=Decimal('0.25'), posted=True) == Fraction(5, 2)

@@ -63,7 +63,7 @@ def test_roles(db):
 
 def test_refusals(db):
     eid = day(db, 3, late=10)
-    day(db, 4, late=1)          # ignored size
+    day(db, 4, late=3)          # at the ignore limit: late 1-3 are ignored (item 26)
     day(db, 5, late=30)         # above P15 limit
     day(db, 6, late=10)
     day(db, 7, early=20)
@@ -200,6 +200,46 @@ def test_remove_waiver_and_day_without_event(db):
 def test_waive_day_refuses_when_a_permission_already_covers_the_event(db):
     """Decision 20: nothing to waive once the day's deduction is already cancelled."""
     eid = day(db, 4, late=10)
+    svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), kind="late", code="P15", reason=None)
+    with pytest.raises(svc.PermissionRefused, match="لا يوجد خصم لهذا اليوم حتى يُعفى منه."):
+        svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), reason="waive it")
+
+
+def test_ignore_limits_come_from_the_decided_bands(db):
+    """Item 26: late 1-3 and early 1-6 are ignored, read from app/lateness_rules.py, never restated."""
+    from app.lateness_rules import IGNORE_EARLY_MAX, IGNORE_LATE_MAX
+    assert svc.IGNORE_LIMIT == {"late": IGNORE_LATE_MAX, "early": IGNORE_EARLY_MAX} == {"late": 3, "early": 6}
+    eid = day(db, 4, late=3)                      # last ignored late: no permission may be assigned
+    with pytest.raises(svc.PermissionRefused):
+        svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), kind="late", code="P15", reason=None)
+    day(db, 5, late=4)                            # first late that needs one
+    svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 5), kind="late", code="P15", reason=None)
+    day(db, 6, early=6)                           # last ignored early
+    with pytest.raises(svc.PermissionRefused):
+        svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 6), kind="early", code="P120", reason=None)
+    day(db, 7, early=7)                           # first early that needs one
+    svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 7), kind="early", code="P120", reason=None)
+
+
+def test_waive_day_needs_every_deducted_event_covered(db):
+    """Item 27: a P15-covered 10-minute late must not block waiving an uncovered 40-minute early leave."""
+    eid = day(db, 4, late=10, early=40)
+    svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), kind="late", code="P15", reason=None)
+    row = svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), reason="the early leave was agreed")
+    assert row.scope == "day"
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "lateness_waiver_day")) is not None
+
+
+def test_waive_day_allows_the_uncovered_excess_of_a_partial_permission(db):
+    """A P15 on a 20-minute late leaves 5 minutes deducted, so that day can still be waived."""
+    eid = day(db, 4, late=20)
+    svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), kind="late", code="P15", reason=None)
+    svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), reason="clinic visit")
+
+
+def test_waive_day_still_refuses_when_the_only_deducted_event_is_covered(db):
+    """The ignore band needs no waiver, so a covered late alone leaves nothing to waive."""
+    eid = day(db, 4, late=10, early=5)
     svc.assign(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), kind="late", code="P15", reason=None)
     with pytest.raises(svc.PermissionRefused, match="لا يوجد خصم لهذا اليوم حتى يُعفى منه."):
         svc.waive_day(db, actor=actor(), employee_id=eid, work_date=date(2026, 11, 4), reason="waive it")

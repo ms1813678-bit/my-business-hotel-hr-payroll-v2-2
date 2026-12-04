@@ -12,7 +12,7 @@ from app.dependencies import require_staff_write
 from app.leave_day_calculations import employed_dates
 from app.leave_exact_amount import display_days
 from app.leave_exact_read import exact_ledger_balance
-from app.leave_month_preview import preview_month_balances
+from app.leave_month_preview import preview_month_balances, shown_balance
 from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
 from types import SimpleNamespace
@@ -21,7 +21,7 @@ from app.leave_tier_preview import annual_tier_preview
 from app.insurance_entry_service import load_entries
 from app.leave_preview_segments import DEVICE_HISTORY_UNAVAILABLE, effective_device_role, preview_month_segments
 from app.models import (AbsenceDayWeight, AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
-    LeaveRegisterEntry, LeaveType)
+    LeaveMonthEarning, LeaveRegisterEntry, LeaveType)
 
 
 def month_preview_router(templates):
@@ -53,6 +53,9 @@ def month_preview_router(templates):
                 kinds = {k.code: k for k in db.scalars(select(LeaveType).where(
                     LeaveType.tracks_balance.is_(True))).all()}
                 codes = ('weekly_rest', 'official_holiday', 'annual')
+                # A posted month is already in the ledger; its accrual must not be added to it a second time.
+                posted_months = set(db.scalars(select(LeaveMonthEarning.employee_id).where(
+                    LeaveMonthEarning.month_start == month_start)).all())
                 rows = []
                 employees = db.scalars(select(Employee).order_by(Employee.code).limit(500)).all()
                 for employee in employees:
@@ -117,9 +120,18 @@ def month_preview_router(templates):
                             weekly_accrued=display_days(result.weekly_accrued),
                             holiday_accrued=display_days(result.holiday_credited),
                             annual_accrued=display_days(result.annual_accrued),
-                            weekly_balance=display_days(openings.get('weekly_rest', Fraction(0)) + Fraction(result.weekly_balance)),
-                            holiday_balance=display_days(openings.get('official_holiday', Fraction(0)) + Fraction(result.holiday_balance)),
-                            annual_balance=display_days(openings.get('annual', Fraction(0)) + Fraction(result.annual_balance)),
+                            weekly_balance=display_days(shown_balance(
+                                ledger_balance=openings.get('weekly_rest', Fraction(0)),
+                                month_contribution=result.weekly_balance,
+                                posted=employee.id in posted_months)),
+                            holiday_balance=display_days(shown_balance(
+                                ledger_balance=openings.get('official_holiday', Fraction(0)),
+                                month_contribution=result.holiday_balance,
+                                posted=employee.id in posted_months)),
+                            annual_balance=display_days(shown_balance(
+                                ledger_balance=openings.get('annual', Fraction(0)),
+                                month_contribution=result.annual_balance,
+                                posted=employee.id in posted_months)),
                             tier_unresolved=bool(tier.unresolved_evidence))
                     except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError):
                         row.update(blocked=True,

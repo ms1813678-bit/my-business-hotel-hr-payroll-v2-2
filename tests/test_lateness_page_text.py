@@ -15,7 +15,7 @@ SENTENCE = 'بعد إلغاء الخصم أعد حساب مسير الراتب �
 OLD_SENTENCE = 'بعد إلغاء الخصم أعد حساب مسير الراتب المسودة. اليوم الملغى يبقى محسوبًا في عداد التسعة وفي التنبيهات.'
 EN = ('After cancelling a deduction, recalculate the draft payroll. A cancelled day counts toward nothing: '
       'not the monthly count of 9, and not the warnings.')
-ZH = '取消扣款后请重新计算草稿工资单。已取消的日子不计入任何统计，也不计入每月9次的计数和提醒。'
+ZH = '取消扣款后请重新计算草稿工资表。已取消的日子不计入任何统计，也不计入每月9次的计数和提醒。'  # 工资表 for the payroll run (2e9ff93)
 
 
 def test_the_waive_section_says_a_cancelled_day_counts_toward_nothing():

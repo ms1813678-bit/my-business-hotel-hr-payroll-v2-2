@@ -11,12 +11,15 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.lateness_rules import EARLY, LATE, P15, P120
+from app.lateness_rules import EARLY, IGNORE_EARLY_MAX, IGNORE_LATE_MAX, LATE, P15, P120, PERMISSION_LIMIT
 from app.models import AttendanceDailyRecord, AuditLog, Employee, LatenessPermission, LatenessWaiver, PayrollRun
 
 ROLE_OK = ("system_admin", "finance", "assistant_manager")
 LOCKED = ("approved", "closed")
-IGNORE_LIMIT = {LATE: 2, EARLY: 3}
+# The minute bands live in one place (app/lateness_rules.py, Mo's 4 Dec 2026 01:00 message): late 1-3 and early
+# 1-6 are ignored. Imported, never restated - a restated copy drifted to late 2 / early 3 and burned the month's
+# P15 on a 3-minute late (review item 26, 4 Dec 2026).
+IGNORE_LIMIT = {LATE: IGNORE_LATE_MAX, EARLY: IGNORE_EARLY_MAX}
 
 
 class PermissionRefused(ValueError):
@@ -169,11 +172,17 @@ def waive_day(db: Session, *, actor, employee_id: int, work_date: date, reason: 
     late, early = record_late_early_minutes(record)
     if late <= IGNORE_LIMIT[LATE] and early <= IGNORE_LIMIT[EARLY]:
         raise PermissionRefused("لا يوجد تأخير أو انصراف محتسب في هذا اليوم.")
-    # Decision 20: a permission already covering the whole event leaves nothing to waive.
+    # Decision 20: a permission already covering the whole event leaves nothing to waive. Refuse only when every
+    # event above its ignore limit is covered: a P15-covered 10-minute late must not block waiving an uncovered
+    # 40-minute early leave, because those 40 minutes are still being deducted (review item 27, 4 Dec 2026).
+    needs = {LATE: late > IGNORE_LIMIT[LATE], EARLY: early > IGNORE_LIMIT[EARLY]}
+    covered = {LATE: False, EARLY: False}
     for (_day, kind), code in load_lateness_permissions(db, employee_id, work_date, work_date).items():
-        limit = 15 if code == P15 else 120
-        if (kind == LATE and late <= limit) or (kind == EARLY and early <= limit):
-            raise PermissionRefused("لا يوجد خصم لهذا اليوم حتى يُعفى منه.")
+        limit = PERMISSION_LIMIT.get(code)
+        if kind in covered and limit is not None:
+            covered[kind] = (late if kind == LATE else early) <= limit
+    if all(covered[kind] or not needs[kind] for kind in (LATE, EARLY)):
+        raise PermissionRefused("لا يوجد خصم لهذا اليوم حتى يُعفى منه.")
     row = LatenessWaiver(employee_id=employee_id, scope="day", work_date=work_date,
                          month_start=month_bounds(work_date)[0], reason=reason, waived_by=actor.username)
     db.add(row)

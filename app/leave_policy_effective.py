@@ -6,7 +6,11 @@ old balances as they are" (the assistant's recommendation) or "2) recompute past
 
 Settled by Mo, WhatsApp 29 Nov 2026 (his own replies to the four tier questions):
 * a tier change takes effect on 1 January of its year, never mid-year (1:23:31, "توصيتك" = from 1 January only; the 1:22:48 "توصيتك" answered the advance-cap exception question, not this one);
-* only system_admin edits tiers (1:24:47, "مدير النظام");
+* only system_admin edits tiers (1:24:47, "مدير النظام") - SUPERSEDED by Mo's parity rule (approved 3 Dec 2026 22:58:13, relayed by Main):
+  whoever can open a screen can save on it. The policy editor opens under require_staff_write (system_admin and finance) and
+  its save reaches leave_write_guard (app/leave_policy_store.py persist_policy_version), which accepts system_admin and
+  finance, so finance saves tier policies exactly like HR. Mo's 29 Nov answer named who edited then; it does not narrow
+  the later parity rule;
 * when two saved versions name the same effective year, the last saved wins (1:25:36, "اخر واحد");
 * the earliest effective year was 2027 (28 Nov 18:32:42, above). SUPERSEDED by Mo, WhatsApp 30 Nov 2026 12:08:51 AM "2026 كمان", his reply to the 12:08:31 question (30-day tier from 2027 only, or on 2026 too): the earliest effective year is now 2026.
   Assumption (writer, not Mo's words): balances are entered retroactively and no closed-history recalculation exists, so nothing past is recomputed; the default year for a switch change is now 2026 (writer default).

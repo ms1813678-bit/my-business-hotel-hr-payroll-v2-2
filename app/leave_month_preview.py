@@ -9,6 +9,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 
 from app.leave_day_calculations import (
     annual_month_accrued,
@@ -33,6 +34,17 @@ class MonthBalancePreview:
     weekly_balance: Decimal
     holiday_balance: Decimal
     annual_balance: Decimal
+
+
+def shown_balance(*, ledger_balance, month_contribution, posted: bool):
+    """The balance to show for one leave type in the selected month.
+
+    The ledger balance already holds a month that is posted, so its accrual and usage are in it: adding the
+    month's projection on top counts them twice. A posted month therefore shows the ledger itself, and an
+    unposted month shows the ledger plus this month's projected movement (review item 25, 4 Dec 2026).
+    """
+    ledger = Fraction(ledger_balance)
+    return ledger if posted else ledger + Fraction(month_contribution)
 
 
 def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: int,
