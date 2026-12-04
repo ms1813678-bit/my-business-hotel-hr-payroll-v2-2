@@ -27,7 +27,8 @@ def test_end_work_clips_accrual_and_reports_annual_days_no_deduction(history_con
     assert 'six_month_boundary_incomplete_dates' not in r.issues
     annual=next(x for x in r.reconciliation.rows if x.code=='A')
     assert annual.earned_since_opening<Decimal('1.25')
-    assert annual.released_earned_since_opening==0
+    # Mo 4 Dec 2026 20:55: a 25 Feb hire releases on 1 Mar, so by this evaluation date the days are released.
+    assert annual.released_earned_since_opening==annual.earned_since_opening
     assert not r.posting_allowed and not r.automatic_deduction_allowed and not r.settlement_allowed
 
 
@@ -91,3 +92,23 @@ def test_the_screen_says_when_the_evidence_is_unavailable_not_a_date_mismatch():
     assert 'بيانات الإثبات غير متاحة، وليس السبب اختلاف التاريخ.' in template
     assert "matching final recorded service end" in routes
     assert 'unavailable=True' in routes
+
+
+def test_rehire_reset_computes_the_current_period_like_a_new_employee(history_context):
+    """Mo 4 Dec 2026 21:12 (through Main): when the hire date was reset on rehire, the current service period stands on
+    its own. No rehire-scope question, no original-hire mismatch, and the earlier period's days and cash-outs do not
+    count. The cap stays bounded by the current period."""
+    db,e,args=setup(history_context)
+    db.add(EmployeeServicePeriod(employee_id=e.id,start_date=date(2024,1,1),end_date=date(2024,12,31)))
+    db.add(LeaveRegisterEntry(employee_id=e.id,work_date=date(2024,6,3),code='A',source='synthetic',recorded_by='synthetic'))
+    db.flush()
+    r=read_termination_evidence(db,**args)
+    assert 'multiple_service_periods_rehire_scope_unresolved' not in r.issues
+    assert 'original_hire_and_first_service_start_disagree' not in r.issues
+    assert r.annual_taken_since_hire==4          # the earlier period's annual day is not this employment
+    assert r.six_month_boundary==date(2026,8,25)
+    # Without the reset (hire date not the current period start) both questions stay open.
+    e.hire_date=date(2026,2,20);db.flush()
+    again=read_termination_evidence(db,**args)
+    assert 'multiple_service_periods_rehire_scope_unresolved' in again.issues
+    assert 'original_hire_and_first_service_start_disagree' in again.issues

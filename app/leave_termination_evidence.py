@@ -106,8 +106,14 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
     result=reconcile_selected_opening(db,selection_ids=(selection_id,),department_id=department_id,
         month_start=end_work_date.replace(day=1),current_insurance_years=current_insurance_years,
         age_evaluation_dates=age_evaluation_dates,release_evaluated_on=release_evaluated_on,evidence_end=end_work_date,**identity)
+    # Mo 4 Dec 2026 21:12 (through Main): when the hire date was reset on rehire, the current service period is computed
+    # by itself like a new employee. Earlier periods are not this employment, so they add no scope question and their
+    # cash-outs do not count (cashout_status is bounded by the period that ends on the final work day).
+    rehire_reset=(hire is not None and len(periods)>1 and any(p.start_date==hire for p in periods)
+        and min(p.start_date for p in periods)<hire)
+    scoped=[p for p in periods if p.start_date>=hire] if rehire_reset else list(periods)
     if dates_complete:
-        service=employed_dates(hire,end_work_date,[(p.start_date,p.end_date) for p in periods])
+        service=employed_dates(hire,end_work_date,[(p.start_date,p.end_date) for p in scoped])
         entries=db.execute(select(LeaveRegisterEntry.work_date,LeaveRegisterEntry.code).where(
             LeaveRegisterEntry.employee_id==employee.id,LeaveRegisterEntry.work_date>=hire,
             LeaveRegisterEntry.work_date<=end_work_date)).all()
@@ -117,7 +123,7 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
         service=[];entries=[];by_date={};unknown=0
     issues=['scenario_balances_not_spendable','no_automatic_deduction_or_settlement']
     taken_history_ambiguous=False
-    if dates_complete and min(p.start_date for p in periods)!=hire:
+    if dates_complete and min(p.start_date for p in scoped)!=hire:
         issues.append('original_hire_and_first_service_start_disagree')
         taken_history_ambiguous=True
     outside=db.execute(select(LeaveRegisterEntry.work_date,LeaveRegisterEntry.code).where(
@@ -132,7 +138,7 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
         short=None;issues.append('six_month_boundary_incomplete_dates')
     else:
         short=is_under_six_months(hire,end_work_date)
-    if len(periods)!=1:issues.append('multiple_service_periods_rehire_scope_unresolved')
+    if len(scoped)!=1:issues.append('multiple_service_periods_rehire_scope_unresolved')
     taken=None if not dates_complete or unknown or taken_history_ambiguous else sum(by_date.get(day)=='A' for day in service)
     negative=tuple(r.code for r in result.rows if r.earned_scenario_balance<0 or r.released_scenario_balance<0)
     source=dict(reconciliation=result.reconciliation_digest,end_work_date=end_work_date.isoformat(),
