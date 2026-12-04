@@ -76,7 +76,7 @@ CASES = [
     ("shift_start_outside_window", ctx(), fp("09:12", "17:00"), sch_shift(), None, {"schedule": "08:00", "fingerprint": "09:12"}),
     ("schedule_department_presence_differs", ctx(), None, sch_shift(), dept("A"), {"schedule": "08:00", "department": "A"}),
     ("schedule_department_presence_differs", ctx(), None, sch_off(), dept("P"), {"schedule": "OFF", "department": "P"}),
-    ("schedule_department_leave_differs", ctx(), fp_none(), sch_leave("Annual"), dept("S"), {"schedule": "ANNUAL", "department": "S"}),
+    ("schedule_department_leave_differs", ctx(), fp_none(), sch_off(), dept("U"), {"schedule": "OFF", "department": "U"}),
     ("fingerprint_incomplete_endpoints", ctx(False), fp("08:00", None, 1), None, dept("P"), {"fingerprint": "08:00-?"}),
     ("source_missing", ctx(), fp(), None, dept("P"), {}),
 ]
@@ -89,6 +89,23 @@ def test_issue_code_reachable_with_difference(code, c, f, s, d, diff):
     hit = [i for i in v.issues if i.code == code]
     assert len(hit) == 1
     assert dict(hit[0].difference) == diff
+
+
+@pytest.mark.parametrize("code", ["A", "W", "H", "S", "Annual", "Sick leave"])
+def test_a_schedule_leave_matches_any_department_leave_type(code):
+    """Mo, 4 Dec 2026 19:26: the schedule's leave is a leave day and the department file names the type, so OFF and a
+    leave name both agree with any leave code the department file uses."""
+    assert compare_day(ctx(), fp_none(), sch_off(), dept(code)).status == "auto"
+    assert compare_day(ctx(), fp_none(), sch_leave("Annual"), dept(code)).status == "auto"
+
+
+def test_unpaid_absence_is_not_a_leave_type():
+    """U is unpaid absence, so a schedule leave against it stays a difference, in both directions of wording."""
+    v = compare_day(ctx(), fp_none(), sch_off(), dept("U"))
+    assert codes(v) == ["schedule_department_leave_differs"]
+    assert dict(v.issues[0].difference) == {"schedule": "OFF", "department": "U"}
+    v = compare_day(ctx(), fp_none(), sch_leave("Annual"), dept("U"))
+    assert codes(v) == ["schedule_department_leave_differs"]
 
 
 def test_every_issue_code_is_reachable():

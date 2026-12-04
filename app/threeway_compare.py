@@ -9,7 +9,9 @@ Rules fixed here (see docs/THREEWAY_CONTRACTS.md and the U8 report):
 - Schedule absent while context.has_schedule is True: source_missing. Department absent: silent.
 - Shift window: first punch minute within [shift_start - match_before, shift_start + match_after]. Seconds ignored.
   Same arithmetic as app/shift_matching.py (inclusive, wrapped). A missing margin is "not matched", as there.
-- OFF versus a department absence code is reported as schedule_department_leave_differs unless the codes are equal text.
+- A schedule OFF or leave name is a LEAVE day; the leave type comes from the department file (Mo, 4 Dec 2026 19:26).
+  So a schedule leave against a department leave code is not a difference, whatever the two words are. The unpaid-absence
+  code U is not a leave type: a schedule leave against U stays schedule_department_leave_differs.
 """
 from __future__ import annotations
 
@@ -19,6 +21,9 @@ from app.threeway_types import ISSUE_CODES, SOURCES, DayContext, DayFacts, Issue
 
 _WORK = "work"
 _ABSENT = "absent"
+# The department file's unpaid-absence code. Every other department code names a leave type, and the type is the
+# department file's to say, so it never differs from a schedule leave (Mo, 4 Dec 2026 19:26).
+_UNPAID_ABSENCE = "U"
 
 
 def _hhmm(t: datetime | time | None) -> str:
@@ -105,7 +110,8 @@ def compare_day(context: DayContext, fingerprint: DayFacts | None, schedule: Day
         dk, dv = dept_claim
         if sk != dk:
             add("schedule_department_presence_differs", schedule=sv, department=dv)
-        elif sk == _ABSENT and sv != dv:
+        elif sk == _ABSENT and sv != dv and _UNPAID_ABSENCE in (sv, dv):
+            # Both name a leave: the department file decides the type, so only unpaid absence is a real difference.
             add("schedule_department_leave_differs", schedule=sv, department=dv)
 
     # fingerprint endpoints
