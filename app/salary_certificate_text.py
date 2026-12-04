@@ -51,7 +51,7 @@ def paragraphs(values):
     ]
     from app.salary_words import currency_words_en
     en = [
-        f"Date: {ad(issued)}",
+        f"Date: {issued.strftime('%d/%m/%Y')}",
         f"This is to certify that {v['latin_name']} ({v['employee_name']}), national ID {v['national_id']}, "
         f"has been working at our hotel since {ad(start)} and remains employed as of the date of this certificate.",
         f"The employee's monthly salary is {amount} Egyptian Pounds ({currency_words_en(Decimal(v['salary']))}), "

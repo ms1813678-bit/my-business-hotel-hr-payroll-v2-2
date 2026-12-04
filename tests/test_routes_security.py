@@ -581,7 +581,9 @@ def test_employee_archive_and_rehire_preserve_service_history(client):
         f"/employees/{employee_id}/rehire",
         data={
             "csrf_token": token,
-            "new_hire_date": (_today_cairo() + timedelta(days=1)).isoformat(),
+            # Same-day rehire is allowed now that item 55 rejects future hire dates
+            # (Main's decision, 5 Dec 2026 01:40).
+            "new_hire_date": _today_cairo().isoformat(),
             "reason": "Rehired after separation",
         },
         follow_redirects=False,
@@ -598,11 +600,11 @@ def test_employee_archive_and_rehire_preserve_service_history(client):
         )
         assert employee.code == employee_code
         assert employee.status == "active"
-        assert employee.hire_date == _today_cairo() + timedelta(days=1)
+        assert employee.hire_date == _today_cairo()
         assert len(periods) == 2
         assert periods[0].end_date == _today_cairo()
         assert periods[0].end_reason == "End of first service"
-        assert periods[1].start_date == _today_cairo() + timedelta(days=1)
+        assert periods[1].start_date == _today_cairo()
 
 
 def test_employee_profile_edit_records_effective_dated_history_and_audit(client):

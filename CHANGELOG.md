@@ -1,3 +1,8 @@
+## Two provisional decisions of 5 December 2026, 01:40 (Main decided for Mo overnight; Mo confirms in the morning)
+
+- Same-day rehire (Main, pending Mo's confirmation): `POST /employees/{id}/rehire` accepts a start date equal to the previous service end date, so an employee archived today can be rehired today and be active again. The rule was "after the end date", which item 55's future-hire rule made impossible to satisfy on the archive day. Item 55 itself is unchanged: a hire date later than today is still refused. `tests/test_routes_security.py::test_employee_archive_and_rehire_preserve_service_history` now archives and rehires on the same day.
+- English salary-certificate lines (Main, pending Mo's confirmation): the approved English sentence ships verbatim, the date line reads `Date: 05/12/2026` in the same DD/MM/YYYY form as the printed forms, and the salary line is the faithful translation of the approved Arabic one.
+
 ## Four owner decisions of 5 December 2026, 00:38-00:40: hire dates, one fingerprint number, 12-hour times, Western digits everywhere
 
 - Hire date (Mo 00:38, "1"): a hire date after today is rejected with one clear message, and the wording is his, approved 00:40 in Arabic, English and Chinese. `app/hire_date_rule.py` holds the sentence and the check; the employee form, the rehire form and the AI create/rehire plans all call it. Tests: `tests/test_hire_date_rule.py`.

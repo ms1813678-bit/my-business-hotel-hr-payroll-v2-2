@@ -6176,8 +6176,11 @@ def rehire_employee(
         )
         if previous_period is None or previous_period.end_date is None:
             raise HTTPException(status_code=409, detail="سجل فترة الخدمة السابقة غير مكتمل؛ راجع بيانات الأرشفة أولاً.")
-        if new_hire_date <= previous_period.end_date:
-            raise HTTPException(status_code=400, detail="تاريخ إعادة التعيين يجب أن يكون بعد انتهاء فترة الخدمة السابقة.")
+        # A rehire may start on the day the previous service ended: item 55 rejects a future
+        # hire date, so a same-day archive and rehire would otherwise be impossible
+        # (Main's decision, 5 Dec 2026 01:40, pending Mo's morning confirmation).
+        if new_hire_date < previous_period.end_date:
+            raise HTTPException(status_code=400, detail="تاريخ إعادة التعيين يجب أن يكون في يوم انتهاء فترة الخدمة السابقة أو بعده.")
         try:
             check_hire_date(new_hire_date)
         except HireDateInFuture as error:
