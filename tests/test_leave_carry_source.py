@@ -146,3 +146,43 @@ def test_a_standalone_release_row_is_proven_by_its_audit_not_a_monthly_receipt(m
     for receipt in db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id)).all():
         in_receipts |= {item['id'] for item in _verify_receipt(db, receipt)['ledger']}
     assert not (released_ids & in_receipts)     # the audit is the only proof these rows have
+
+
+
+def test_a_released_grant_whose_audit_names_another_earning_year_is_refused(monthly):
+    """H5: the audit must prove the whole released row, not only its amount (Main, 4 Dec 2026).
+
+    The check compared employee, ledger id, key and amount only. A ledger row cannot be edited (the database
+    refuses a source-bound history change), so the attack is a forged audit that names the same row under another
+    earning year; that used to pass as released source. Type, leave type, earning year, release day and digest are
+    now compared as well.
+    """
+    from app.leave_month_earning import (apply_annual_release, review_annual_release,
+                                        verified_annual_release_ledger_ids)
+    from app.models import AuditLog, LeaveRegisterEntry
+    db, employee, kinds, args = monthly
+    usage = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == employee.id,
+                                                       LeaveRegisterEntry.work_date == date(2026, 2, 28)))
+    usage.code = ''
+    db.flush()
+    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
+    post(db, args(date(2026, 3, 1), date(2026, 3, 31)), 'b' * 64)
+    selection = args(date(2026, 3, 1), date(2026, 4, 1))
+    review = review_annual_release(db, **selection)
+    released = apply_annual_release(db, operation_id='f' * 64, reviewed_digest=review['reviewed_digest'],
+                                    human_confirmed=True, reason='Synthetic release', **selection)
+    released_ids = {item['id'] for item in released['ledger']}
+    assert released_ids <= verified_annual_release_ledger_ids(db, employee.id)
+
+    genuine = db.scalar(select(AuditLog).where(AuditLog.action == 'leave_annual_released',
+                                               AuditLog.entity_type == 'leave_annual_release',
+                                               AuditLog.entity_id == 'f' * 64))
+    forged = json.loads(genuine.new_value)
+    forged['ledger'][0]['earning_month'] = '2027-02-01'      # the row is in 2026
+    db.add(AuditLog(actor='forger', action='leave_annual_released', entity_type='leave_annual_release',
+                    entity_id='0' * 64, old_value='0' * 64,
+                    new_value=json.dumps(forged, sort_keys=True, separators=(',', ':'), ensure_ascii=False),
+                    reason='forged'))
+    db.flush()
+    with pytest.raises(ValueError, match='Release ledger result changed.'):
+        verified_annual_release_ledger_ids(db, employee.id)

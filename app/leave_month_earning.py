@@ -362,14 +362,17 @@ def verified_annual_release_ledger_ids(db, employee_id):
     those rows as released source, so they read their ids from here instead of the receipts.
     """
     ids = set()
+    # Scoped to this employee's own releases: another employee's audit can neither prove nor refuse these rows.
+    # A row that cannot be read is not this employee's proof, so it is skipped instead of stopping the caller.
     audits = db.scalars(select(AuditLog).where(
         AuditLog.action == 'leave_annual_released',
-        AuditLog.entity_type == 'leave_annual_release')).all()
+        AuditLog.entity_type == 'leave_annual_release',
+        AuditLog.new_value.contains(f'"employee_id":{employee_id},'))).all()
     for audit in audits:
         try:
             result = json.loads(audit.new_value or '{}')
-        except ValueError as exc:
-            raise ValueError('Release audit is not readable.') from exc
+        except ValueError:
+            continue
         if not isinstance(result, dict) or result.get('employee_id') != employee_id:
             continue
         for item in result.get('ledger') or []:
@@ -378,6 +381,18 @@ def verified_annual_release_ledger_ids(db, employee_id):
             row = db.get(LeaveBalanceTransaction, item['id'], populate_existing=True)
             if (row is None or row.employee_id != employee_id or row.source_operation_key != item['key']
                     or canonical_amount(ledger_amount(row)) != item['amount']):
+                raise ValueError('Release ledger result changed.')
+            # The rest of the row's identity, not only its amount: a release writes one adjustment row for the
+            # held annual of one leave type in one earning year, released on the day it was reviewed. An audit
+            # written before this check carries no released_on/source_digest, so those two are compared only
+            # when the audit records them; type, leave type and earning year are always checked.
+            earning_month = item.get('earning_month')
+            if (row.transaction_type != 'adjustment'
+                    or row.leave_type_id != item.get('leave_type_id')
+                    or (isinstance(earning_month, str)
+                        and row.earning_year != date.fromisoformat(earning_month).year)
+                    or ('released_on' in item and row.released_on != date.fromisoformat(item['released_on']))
+                    or ('source_digest' in item and row.source_digest != item['source_digest'])):
                 raise ValueError('Release ledger result changed.')
             ids.add(row.id)
     return ids
@@ -418,7 +433,8 @@ def apply_annual_release(db,*,operation_id,reviewed_digest,human_confirmed,reaso
                 **storage_amount(Fraction(item['amount'])),reason=reason.strip(),created_by=actor.username,source_operation_key=item['key'],
                 source_digest=reviewed_digest,earning_year=date.fromisoformat(item['month']).year,released_on=selection['evaluated_on'])
             db.add(row);db.flush()
-            result['ledger'].append({'id': row.id,'key': item['key'],'amount': item['amount'],'leave_type_id': item['leave_type_id'],'category': 'A','kind': 'earned','earning_month': item['month']})
+            result['ledger'].append({'id': row.id,'key': item['key'],'amount': item['amount'],'leave_type_id': item['leave_type_id'],'category': 'A','kind': 'earned','earning_month': item['month'],
+                'released_on': selection['evaluated_on'].isoformat(),'source_digest': reviewed_digest})
         db.add(AuditLog(actor=actor.username,action='leave_annual_released',entity_type='leave_annual_release',entity_id=operation_id,
             old_value=request_digest,new_value=canonical(result),reason=reason.strip()))
         db.flush()
