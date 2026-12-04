@@ -5,6 +5,7 @@ marker employee and all eight departments had survived: the comparison read an
 administrator count the marker step never wrote, so it compared 1 against None.
 A check that fails a good reinstall is as bad as one that passes a bad one.
 """
+import sys
 from pathlib import Path
 
 from scripts.windows_install_proof import MARKER_CODE, compare_after
@@ -54,7 +55,14 @@ def test_a_second_administrator_is_named():
     assert problems == ["administrator accounts changed: before=1 after=2"]
 
 
-def test_the_proof_script_writes_utf8_so_arabic_cannot_kill_a_step():
-    """Windows stdout is cp1252; printing an Arabic heading raised and failed step 14."""
+def test_importing_the_proof_script_never_touches_the_callers_streams():
+    """Run 47268075068/47268076936 went red after an import-time stdout reconfigure."""
+    stdout, stderr = sys.stdout, sys.stderr
+    import importlib
+    import scripts.windows_install_proof as proof
+    importlib.reload(proof)
+    assert sys.stdout is stdout and sys.stderr is stderr
     source = (Path(__file__).resolve().parents[1] / "scripts" / "windows_install_proof.py").read_text(encoding="utf-8")
-    assert 'reconfigure(encoding="utf-8"' in source
+    main_body = source[source.index("def main(argv"):]
+    assert 'reconfigure(encoding="utf-8"' in main_body
+    assert 'reconfigure(encoding="utf-8"' not in source[:source.index("def main(argv")]
