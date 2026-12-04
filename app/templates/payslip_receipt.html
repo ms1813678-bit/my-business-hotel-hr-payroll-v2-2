@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% set active_nav = "payroll" %}
-{% block title %}قسيمة المرتب | M.Y. Business Hotel{% endblock %}
+{% block title %}قسيمة الراتب | M.Y. Business Hotel{% endblock %}
 {% block content %}
   <header class="topbar">
-    <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>قسيمة المرتب</h1>
+    <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>قسيمة الراتب</h1>
       <p class="muted" data-no-translate>{{ item.employee_name_snapshot }} · {{ item.employee_code_snapshot }}</p></div>
     <nav><a href="/payroll/runs/{{ run.id }}">رجوع إلى المسير</a></nav>
   </header>
@@ -14,7 +14,7 @@
   <section class="notice error"><p>طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.</p></section>
   {% else %}
   <section class="notice">
-    <h2>هل استلم الموظف المرتب؟</h2>
+    <h2>هل استلم الموظف الراتب؟</h2>
     <p><span>المبلغ المتبقي</span>: <strong>{{ "%.2f"|format(due) }}</strong></p>
     <form method="post" action="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip/record" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

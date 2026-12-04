@@ -6869,3 +6869,33 @@ ZH.update({
 # Batch 2: the refund path states that absence days are whole days.
 EN.update({"الأيام كاملة فقط.": "Whole days only."})
 ZH.update({"الأيام كاملة فقط.": "仅限整天。"})
+
+# Batch 4: the approved Arabic forms — الراتب, قسيمة الراتب, ج.م.
+EN.update({
+    "هل استلم الموظف الراتب؟": "Did the employee receive the salary?",
+    "يُصرف مع راتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.": "Paid with the current month's salary; the final amount is what that month's payroll actually deducted.",
+    "سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع راتب الشهر الحالي.": "It is recorded in the current month with the label \"retroactive for\" the chosen month, and paid or deducted with the current month's salary.",
+    "المبلغ المقترح (ج.م)": "Suggested amount (EGP)",
+    "المبلغ المرتجع (ج.م)": "Refunded amount (EGP)",
+    "المبلغ (ج.م)": "Amount (EGP)",
+    "لن تغيّر هذه الخطوة الأرصدة أو سجل الأيام أو الراتب. الترحيل المحاسبي مسار مستقل لم يُفعّل بعد.": "This step does not change balances, day registers or pay. Actual posting is a separate workflow that is not enabled.",
+    "هذه الصفحة لا تغيّر أي رصيد قبل الاعتماد. لا تُفتح الأشهر المقفولة ولا تُعدَّل الرواتب. الأيام الأسبوعية والرسمية لا تتأثر بالفئة.": "This page changes no balance before approval. Closed months are not reopened and salaries are not changed. Weekly rest and official holiday days do not depend on the tier.",
+    "المبلغ المُراجَع (ج.م)": "Reviewed amount (EGP)",
+    "الراتب الأساسي (ج.م)": "Basic Salary (EGP)",
+    "قسيمة الراتب غير موجودة.": "Payslip not found."
+})
+ZH.update({
+    "هل استلم الموظف الراتب؟": "员工是否已领取工资？",
+    "يُصرف مع راتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.": "随当月工资发放；最终金额以该月工资单实际扣减的金额为准。",
+    "سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع راتب الشهر الحالي.": "将记入当前月份，并标注“追溯”所选月份，随当月工资发放或扣除。",
+    "المبلغ المقترح (ج.م)": "建议金额（埃镑）",
+    "المبلغ المرتجع (ج.م)": "退款金额（埃镑）",
+    "المبلغ (ج.م)": "金额（埃及镑）",
+    "لن تغيّر هذه الخطوة الأرصدة أو سجل الأيام أو الراتب. الترحيل المحاسبي مسار مستقل لم يُفعّل بعد.": "此步骤不会更改余额、日期登记或工资。实际过账是独立流程，目前尚未启用。",
+    "هذه الصفحة لا تغيّر أي رصيد قبل الاعتماد. لا تُفتح الأشهر المقفولة ولا تُعدَّل الرواتب. الأيام الأسبوعية والرسمية لا تتأثر بالفئة.": "批准前本页不会更改任何余额。不会重新开启已关账月份，也不会修改工资。每周休息日和法定假日不受档次影响。",
+    "المبلغ المُراجَع (ج.م)": "已审核金额（埃镑）",
+    "الراتب الأساسي (ج.م)": "基本工资（埃及镑）",
+    "قسيمة الراتب غير موجودة.": "工资单不存在。"
+})
+EN.update({"قسيمة الراتب | M.Y. Business Hotel": "Payslip | M.Y. Business Hotel"})
+ZH.update({"قسيمة الراتب | M.Y. Business Hotel": "工资单 | M.Y. Business Hotel"})

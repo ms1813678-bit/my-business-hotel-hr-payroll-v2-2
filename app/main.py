@@ -3391,7 +3391,7 @@ def _payslip_item(db, run_id: int, item_id: int):
     run = db.get(PayrollRun, run_id)
     item = db.get(PayrollItem, item_id)
     if run is None or item is None or item.payroll_run_id != run.id:
-        raise HTTPException(status_code=404, detail="قسيمة المرتب غير موجودة.")
+        raise HTTPException(status_code=404, detail="قسيمة الراتب غير موجودة.")
     return run, item
 
 
@@ -3464,7 +3464,7 @@ def payroll_item_payslip_record(
             item = db.scalar(select(PayrollItem).where(PayrollItem.id == item_id).with_for_update())
             run = db.get(PayrollRun, run_id)
             if item is None or run is None or item.payroll_run_id != run.id:
-                raise HTTPException(status_code=404, detail="قسيمة المرتب غير موجودة.")
+                raise HTTPException(status_code=404, detail="قسيمة الراتب غير موجودة.")
             record_receipt(db, run, item, method, admin.username, today_cairo())
     except (RegisterFlowError, ValueError, SQLAlchemyError):
         return RedirectResponse(f"{entry_url}?error=1", status_code=303)

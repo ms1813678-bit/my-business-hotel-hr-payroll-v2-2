@@ -46,7 +46,7 @@
             <option value="installment">سلفة مقسطة — بدون الحد المسجل للسلفة</option>
           </select>
         </label>
-        <label>المبلغ بالجنيه<span class="field-hint">{{ field_hint('advances','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01" required></label>
+        <label>المبلغ (ج.م)<span class="field-hint">{{ field_hint('advances','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01" required></label>
         <label>السبب<span class="field-hint">{{ field_hint('advances','reason') }}</span><input name="reason" maxlength="2000" required></label>
         {% if can_cap_exception %}
         {# Cap exception rows: Mo chose option 1 (29 Nov 2026 1:58:45 AM): always visible to the HR manager and the finance manager. #}

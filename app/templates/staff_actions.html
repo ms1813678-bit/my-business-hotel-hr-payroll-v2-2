@@ -41,23 +41,23 @@
         </select></label>
       <div id="adj-count-mode">
         <label>عدد الأيام (يقبل نصف يوم) <span class="field-hint">{{ field_hint('staff_actions','days') }}</span><input type="number" name="days" id="adj-days" min="0.5" step="0.5"></label>
-        <label>المبلغ المقترح (جنيه) <span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" id="adj-amount" min="0.01" step="0.01"></label>
+        <label>المبلغ المقترح (ج.م) <span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" id="adj-amount" min="0.01" step="0.01"></label>
         <p class="muted small">المبلغ المقترح = عدد الأيام × الراتب الأساسي ÷ عدد أيام ذلك الشهر. يمكنك تعديله قبل الحفظ.</p>
       </div>
       <div id="adj-days-mode" hidden>
         <p class="small" style="margin:12px 0 4px"><b>أيام الشهر التي وقع فيها الخطأ</b> <span class="muted">(كل يوم في سطر، والمبلغ المرتجع لكل يوم من مسير ذلك الشهر)</span> <span class="muted">الأيام كاملة فقط.</span></p>
         <table class="days-table" id="adj-days-table">
-          <thead><tr><th>التاريخ</th><th>المبلغ المرتجع (جنيه)</th><th></th></tr></thead>
+          <thead><tr><th>التاريخ</th><th>المبلغ المرتجع (ج.م)</th><th></th></tr></thead>
           <tbody id="adj-days-body">
             <tr><td><input type="date" name="day_date" class="adj-day"></td><td><output class="adj-day-amount">—</output></td><td><a href="#" class="adj-remove">حذف</a></td></tr>
           </tbody>
         </table>
         <button type="button" id="adj-add-day" class="add-row">+ إضافة يوم آخر</button>
         <div class="adj-total">عدد الأيام: <b id="adj-day-count">0</b> — الإجمالي: <b id="adj-day-total">0.00</b> ج.م
-          <span class="muted small">يُصرف مع مرتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.</span></div>
+          <span class="muted small">يُصرف مع راتب الشهر الحالي، والمبلغ النهائي هو ما خصمه مسير ذلك الشهر فعلًا.</span></div>
       </div>
       <label>السبب (مطلوب) <span class="field-hint">{{ field_hint('staff_actions','reason') }}</span><input type="text" name="reason" maxlength="500" required></label>
-      <p class="muted small">سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع مرتب الشهر الحالي.</p>
+      <p class="muted small">سيُسجَّل في الشهر الحالي بعبارة «بأثر رجعي عن» الشهر المختار، ويُصرف أو يُخصم مع راتب الشهر الحالي.</p>
       <button type="submit">تسجيل التسوية</button>
     </form>
     <script>
@@ -232,7 +232,7 @@
             <select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }}</option>{% endfor %}</select>
           </label>
           <label>عنوان الإجراء<span class="field-hint">{{ field_hint('staff_actions','title') }}</span><input name="title" maxlength="200" required></label>
-          <label class="fin-field">المبلغ بالجنيه<span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01"></label>
+          <label class="fin-field">المبلغ (ج.م)<span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01"></label>
           <label class="fin-field">شهر الرواتب<span class="field-hint">{{ field_hint('staff_actions','payroll_month') }}</span><input type="date" name="payroll_month"></label>
         </div>
         <label>السبب والتفاصيل<span class="field-hint">{{ field_hint('staff_actions','reason') }}</span><textarea name="reason" rows="3" maxlength="4000" required></textarea></label>
