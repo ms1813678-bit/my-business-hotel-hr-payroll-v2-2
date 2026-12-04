@@ -97,8 +97,11 @@ def cmd_fresh(outdir: Path) -> int:
     counts = _counts(engine)
     departments = _departments(engine)
     names = [row["name"] for row in departments]
+    with engine.connect() as conn:
+        admins = int(conn.execute(text("SELECT count(*) FROM admin_accounts")).scalar_one())
     payload = {
         "step": "fresh",
+        "admin_accounts": admins,
         "database_url_host": engine.url.host,
         "database_url_database": engine.url.database,
         "row_counts": counts,
@@ -116,7 +119,10 @@ def cmd_fresh(outdir: Path) -> int:
     if names != EXPECTED_DEPARTMENTS:
         print(f"FAIL: departments are {names}, expected {EXPECTED_DEPARTMENTS}")
         return 1
-    print("OK: new install holds no business rows and exactly the eight seeded departments.")
+    if admins != 1:
+        print(f"FAIL: setup created {admins} administrator accounts, expected exactly one.")
+        return 1
+    print("OK: new install holds no business rows, exactly the eight seeded departments and one administrator.")
     return 0
 
 
@@ -176,6 +182,7 @@ def cmd_after(outdir: Path) -> int:
     marker_codes = []
     with engine.connect() as conn:
         marker_codes = [row[0] for row in conn.execute(text("SELECT code FROM employees ORDER BY code"))]
+        admins = int(conn.execute(text("SELECT count(*) FROM admin_accounts")).scalar_one())
     payload = {
         "step": "after",
         "row_counts": counts,
@@ -183,6 +190,7 @@ def cmd_after(outdir: Path) -> int:
         "marker_present": MARKER_CODE in marker_codes,
         "employee_codes": marker_codes,
         "departments": departments,
+        "admin_accounts": admins,
         "before": before.get("row_counts"),
     }
     _write(outdir / "counts-after.json", payload)
@@ -196,6 +204,8 @@ def cmd_after(outdir: Path) -> int:
         problems.append(f"marker employee {MARKER_CODE} is missing")
     if [row["name"] for row in departments] != [row["name"] for row in before.get("departments", [])]:
         problems.append("department rows changed across the reinstall")
+    if admins != before.get("admin_accounts"):
+        problems.append(f"administrator accounts changed: before={before.get('admin_accounts')} after={admins}")
     if problems:
         for problem in problems:
             print("FAIL: " + problem)

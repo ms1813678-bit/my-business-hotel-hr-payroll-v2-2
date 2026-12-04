@@ -8,7 +8,16 @@ name: windows-installer-install
 # The installer itself no longer starts setup.ps1 during a silent install (skipifsilent), so this
 # workflow can put .env in place first and then run setup.ps1 with the administrator answers piped in.
 
+# A workflow_dispatch trigger only works once the file is on the default branch (main), which this
+# branch must not touch, so the run is triggered by a push that changes the installer, the proof
+# script or this file. workflow_dispatch is kept for later.
 on:
+  push:
+    branches: [ui-overhaul]
+    paths:
+      - '.github/workflows/windows-installer-install.yml'
+      - 'scripts/windows_install_proof.py'
+      - 'installer/MYBusinessHotelHR.iss'
   workflow_dispatch:
 
 permissions:
@@ -89,7 +98,7 @@ jobs:
           "HONY_SETUP_FILE=$($setup.FullName)" >> $env:GITHUB_ENV
           Get-FileHash $setup.FullName -Algorithm SHA256 | Format-List
 
-      - name: Install silently and run setup against the CI database
+      - name: Install silently and put .env in place
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -112,15 +121,27 @@ SESSION_SECRET="ci-test-only-session-secret-not-for-production"
             [IO.File]::WriteAllText((Join-Path $app ".env"), $envText, [Text.UTF8Encoding]::new($false))
             Write-Host "Wrote .env for the CI database."
           }
-          Push-Location $app
-          try {
-            $answers = "$env:MYHOTEL_CI_ADMIN_USER`n$env:MYHOTEL_CI_ADMIN_PASSWORD`n$env:MYHOTEL_CI_ADMIN_PASSWORD`n"
-            $answers | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app "scripts\windows\setup.ps1")
-            if ($LASTEXITCODE -ne 0) { throw "setup.ps1 exited with $LASTEXITCODE." }
-          } finally {
-            Pop-Location
+
+      - name: Run setup.ps1 (administrator answers piped, bounded wait)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = $env:HONY_INSTALL_DIR
+          $answers = Join-Path $env:RUNNER_TEMP "hony-admin-answers.txt"
+          [IO.File]::WriteAllText($answers, "$env:MYHOTEL_CI_ADMIN_USER`n$env:MYHOTEL_CI_ADMIN_PASSWORD`n$env:MYHOTEL_CI_ADMIN_PASSWORD`n", [Text.UTF8Encoding]::new($false))
+          $out = Join-Path $env:RUNNER_TEMP "hony-setup-first.log"
+          $err = Join-Path $env:RUNNER_TEMP "hony-setup-first.err"
+          $proc = Start-Process -FilePath "powershell.exe" -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$app\scripts\windows\setup.ps1`"" -WorkingDirectory $app -RedirectStandardInput $answers -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+          $finished = $proc.WaitForExit(900000)
+          Get-Content $out -Tail 60 -ErrorAction SilentlyContinue | Write-Host
+          Get-Content $err -Tail 20 -ErrorAction SilentlyContinue | Write-Host
+          if (-not $finished) {
+            Write-Host "setup.ps1 was still running after 900 s: the administrator prompt waits for a person at the console."
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'create_admin|setup\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            $proc.WaitForExit(60000) | Out-Null
+            throw "setup.ps1 did not finish on its own; the administrator answers did not reach the prompt."
           }
-          if (-not (Test-Path (Join-Path $app ".venv\Scripts\python.exe"))) { throw "setup.ps1 did not create the virtual environment." }
+          if ($proc.ExitCode -ne 0) { throw "setup.ps1 exited with $($proc.ExitCode)." }
 
       - name: Prove a fresh install is empty
         shell: pwsh
