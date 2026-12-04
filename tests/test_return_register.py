@@ -123,3 +123,20 @@ def test_mixed_source_month_refuses_before_first_month_selection(history_context
     with pytest.raises(ValueError,match='Unique saved employee month days required'):
         preview_return_register(db,comparison_id=compared.id,employee_id=ctx['employee'].id,**ctx['auth'])
     assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==0
+
+
+def test_a_posted_month_refuses_return_registration_and_routes_to_correction(history_context):
+    """M19: a month already turned into a receipt cannot take new register days; it must be corrected instead."""
+    from app.models import LeaveMonthEarning
+    ctx=setup_return_chain(history_context,returned_code='A',punches=False)
+    if unsupported_boundary(ctx):return
+    db=ctx['db'];e=ctx['employee'];auth=ctx['auth']
+    db.add(LeaveMonthEarning(id='9'*64,employee_id=e.id,selection_id=ctx['selected'].id,month_start=date(2026,5,1),
+        actor_id=auth['actor_id'],session_id=auth['session_id'],session_version=auth['session_version'],
+        source_digest='9'*64,request_digest='9'*64,source_json='{}',result_json='{}',result_digest='9'*64))
+    db.flush()
+    before=db.scalar(select(func.count()).select_from(LeaveRegisterEntry))
+    with pytest.raises(ValueError,match='already posted; reviewed correction required'):
+        preview_return_register(db,comparison_id=ctx['compared'].id,employee_id=e.id,**auth)
+    assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==before
+    assert db.scalar(select(func.count()).select_from(LeaveRegisterConsumption))==0

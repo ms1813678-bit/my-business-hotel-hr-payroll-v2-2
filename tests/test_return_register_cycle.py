@@ -276,3 +276,22 @@ def test_multi_employed_days_explicit_presence_leave_unknown_conflicts(history_c
         age_evaluation_dates={date(2026,m,1):date(2026,m,1) for m in months},release_evaluated_on=date(2026,5,31),**auth)
     assert summary.employed_days==2 and summary.present_days==1 and dict(summary.codes)[second_code]==1
     assert summary.unknown_days==0 and all(r.available_balance is None for r in summary.balance_evidence)
+
+
+def test_a_posted_month_refuses_synthetic_registration(history_context,monkeypatch):
+    """M19: the synthetic register refuses a month that already has a posted receipt, like the reviewed one."""
+    from app.config import settings
+    from app.leave_synthetic_register import preview_synthetic_register
+    from app.models import LeaveMonthEarning
+    ctx=setup_return_chain(history_context,returned_code='P')
+    db=ctx['db'];e=ctx['employee'];auth=ctx['auth']
+    monkeypatch.setattr(settings,'leave_synthetic_register_enabled',True)
+    monkeypatch.setattr(settings,'app_env','test')
+    db.add(LeaveMonthEarning(id='8'*64,employee_id=e.id,selection_id=ctx['selected'].id,month_start=date(2026,5,1),
+        actor_id=auth['actor_id'],session_id=auth['session_id'],session_version=auth['session_version'],
+        source_digest='8'*64,request_digest='8'*64,source_json='{}',result_json='{}',result_digest='8'*64))
+    db.flush()
+    count=db.scalar(select(func.count()).select_from(LeaveRegisterEntry))
+    with pytest.raises(ValueError,match='already posted; reviewed correction required'):
+        preview_synthetic_register(db,comparison_id=ctx['compared'].id,employee_id=e.id,**auth)
+    assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==count

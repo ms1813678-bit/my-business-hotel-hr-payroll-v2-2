@@ -21,7 +21,7 @@ from app.leave_register_review import RegisterEdit,prepare_register_edit
 from app.department_mismatch_review import create_mismatch_review_record
 from app.models import (LeaveRegisterConsumption,LeaveRegisterEntry,EmployeeServicePeriod,
     AttendanceEvidenceReviewReceipt,AttendanceEvidenceConsumption,AttendanceDailyRecord,
-    AuditLog,LeaveMonthClose)
+    AuditLog,LeaveMonthClose,LeaveMonthEarning)
 
 
 def _hash(v):return sha256(canonical(v).encode()).hexdigest()
@@ -62,6 +62,11 @@ def _derive(db,comparison_id,employee_id,identity):
         raise ValueError('Approved/closed payroll blocks registration.')
     if db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year==first.year,LeaveMonthClose.month==first.month)):
         raise ValueError('Closed leave month cannot be changed by return registration.')
+    # A posted month already turned this register into a receipt; adding days afterwards would leave the receipt
+    # describing a register that no longer matches it, so the month must go through reviewed correction (M19).
+    if db.scalar(select(LeaveMonthEarning.id).where(LeaveMonthEarning.employee_id==employee_id,
+            LeaveMonthEarning.month_start==first)):
+        raise ValueError('Monthly source already posted; reviewed correction required.')
     periods=db.scalars(select(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id==employee_id).execution_options(populate_existing=True)).all()
     employed=[]
     from datetime import timedelta

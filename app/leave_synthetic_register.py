@@ -19,7 +19,7 @@ from app.fingerprint_bounded_parse import parse_operational_fingerprint
 from app.leave_transition_draft import canonical
 from app.leave_register_review import RegisterEdit,prepare_register_edit
 from app.models import (LeaveSyntheticRegisterConsumption,LeaveRegisterEntry,EmployeeServicePeriod,
-    AttendanceEvidenceReviewReceipt,AttendanceEvidenceConsumption,AuditLog)
+    AttendanceEvidenceReviewReceipt,AttendanceEvidenceConsumption,AuditLog,LeaveMonthEarning)
 
 
 def _hash(v):return sha256(canonical(v).encode()).hexdigest()
@@ -44,6 +44,11 @@ def _derive(db,comparison_id,employee_id,identity,expected=None):
     last=date(first.year,first.month,monthrange(first.year,first.month)[1])
     if db.scalar(select(PayrollRun.id).where(PayrollRun.period_start<=last,PayrollRun.period_end>=first,PayrollRun.status.in_(('approved','closed')))):
         raise ValueError('Approved/closed payroll blocks registration.')
+    # A posted month already turned this register into a receipt; adding days afterwards would leave the receipt
+    # describing a register that no longer matches it, so the month must go through reviewed correction (M19).
+    if db.scalar(select(LeaveMonthEarning.id).where(LeaveMonthEarning.employee_id==employee_id,
+            LeaveMonthEarning.month_start==first)):
+        raise ValueError('Monthly source already posted; reviewed correction required.')
     periods=db.scalars(select(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id==employee_id).execution_options(populate_existing=True)).all()
     employed=[]
     from datetime import timedelta
