@@ -79,7 +79,7 @@ Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 0
 
 ## Open after the deduction-screen batch (f02c3ce, 4 Dec 2026)
 
-- The absence-refund refusal is a raw English string: `app/staff_actions_workflow.py` line 324 raises "The payroll item deducted no absence for this month." and line 326 "The days exceed the absence days that payroll deducted for this month." Neither is in the translation catalog, so an Arabic screen would show English. Code change, not docs.
+- Closed at afd6177: the two absence-refund refusals are now named constants (`NO_ABSENCE_REFUND_MESSAGE`, `EXCESS_REFUND_DAYS_MESSAGE`, `app/staff_actions_workflow.py`) and the page shows them in AR, EN and ZH through `_attendance_adjustment_error` (`app/main.py`) and the `staff_actions.html` banner: «الشهر ده مفيش خصم غياب في مرتبه، فمفيش مبلغ يترجع.» and «عدد الأيام أكبر من أيام الغياب المخصومة في مرتب الشهر ده.», with a generic line for any other cause.
 - The deduction card covers the four lines HR can change by design (lateness, absence, other, sanctions). Insurance, taxes and the advance stay out; that is recorded in BUSINESS_RULES_GUIDE 3.5 item 8 and is not an open item unless Mo asks for them.
 
 ## Proposal only: full English and Chinese user guides (not requested by Mo)
