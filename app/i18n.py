@@ -6816,3 +6816,52 @@ ZH.update({'تعذر حفظ الاختيار الآن، حاول مرة أخرى
 
 EN.update({'اعتماد الخصم':'Approve deduction','إلغاء الخصم':'Cancel deduction','اعتماد الخصومات وإلغاؤها':'Approve or cancel deductions','دقيقة تأخير':'min late','يوم غياب':'absence day','المصدر':'Source','سبب الإلغاء (مطلوب)':'Reason for cancelling (required)','الخصم المعتمد يُحتسب كما هو، والملغى يصبح صفرًا ويبقى ظاهرًا في الكشف مع سببه في سجل التدقيق.':'An approved deduction is counted as it stands; a cancelled one becomes zero and stays visible on the payslip with its reason in the audit log.'})
 ZH.update({'اعتماد الخصم':'批准扣款','إلغاء الخصم':'取消扣款','اعتماد الخصومات وإلغاؤها':'批准或取消扣款','دقيقة تأخير':'迟到分钟','يوم غياب':'缺勤天数','المصدر':'来源','سبب الإلغاء (مطلوب)':'取消原因（必填）','الخصم المعتمد يُحتسب كما هو، والملغى يصبح صفرًا ويبقى ظاهرًا في الكشف مع سببه في سجل التدقيق.':'已批准的扣款按原数计入；已取消的扣款变为零，仍显示在工资单上，原因保存在审计日志中。'})
+
+# Batch 1 of the language sweep: attendance-import reasons and route refusals
+# that reached the English and Chinese pages in Arabic.
+EN.update({
+    "رقم أو اسم الموظف غير معروف": "Employee number or name not recognised",
+    "تاريخ مفقود أو غير صالح": "Date missing or invalid",
+    "وقت بصمة غير صالح": "Invalid punch time",
+    "بصمة مكررة تم استبعادها": "Duplicate punch excluded",
+    "عدد أعمدة الصف لا يطابق عناوين الملف": "Row column count does not match the file headers",
+    "تاريخ مكرر": "Duplicate date",
+    "أعمدة الأيام لا تغطي الفترة المطلوبة": "Day columns do not cover the required period",
+    "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.": "Unsupported file format. Use CSV, XLS or XLSX.",
+    "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.": "Could not read the CSV file encoding. Save it as UTF-8, UTF-8 with BOM, or Windows-1256.",
+    "تعذر تحديد الفاصل بين أعمدة CSV.": "Could not detect the CSV column delimiter.",
+    "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.": "The CSV file is malformed or has unclosed quotes.",
+    "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.": "The required attendance column headers were not found.",
+    "لا يحتوي الملف على أحداث حضور بتاريخ صالح.": "The file has no attendance events with a valid date.",
+    "مسير الرواتب غير موجود.": "Payroll run not found.",
+    "الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.": "The register is printed after the readiness notice is sent to finance.",
+    "التقارير ثنائية اللغة غير متاحة لتقارير الرواتب والتقرير الشامل. اختر لغة واحدة.": "Bilingual reports are not available for payroll reports or the comprehensive report. Choose one language.",
+    "طلب السلفة غير موجود.": "Advance request not found.",
+    "تعذر عرض تفسير الرصيد. راجع المصدر الحالي والفترة والجلسة.": "Could not show the balance explanation. Check the current source, the period and the session.",
+    "تعذر عرض المعاينة. راجع مرجع المسودة والقسم والشهر وصلاحية الجلسة. قد تتجاوز المصادر حد المعاينة المحلية.": "Could not show the preview. Check the draft reference, department, month and session. The sources may exceed the local preview limit.",
+    "تعذر عرض معاينة أساس الأجر المحفوظ.": "Could not show the stored pay basis preview.",
+    "تم اعتماد جدول يوم {date} بنجاح.": "Attendance for {date} was approved.",
+})
+ZH.update({
+    "رقم أو اسم الموظف غير معروف": "员工编号或姓名未知",
+    "تاريخ مفقود أو غير صالح": "日期缺失或无效",
+    "وقت بصمة غير صالح": "打卡时间无效",
+    "بصمة مكررة تم استبعادها": "重复打卡已排除",
+    "عدد أعمدة الصف لا يطابق عناوين الملف": "行内列数与文件表头不一致",
+    "تاريخ مكرر": "重复日期",
+    "أعمدة الأيام لا تغطي الفترة المطلوبة": "日期列未覆盖所需期间",
+    "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.": "不支持的文件格式。请使用CSV、XLS或XLSX。",
+    "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.": "无法读取CSV文件编码。请保存为UTF-8、带BOM的UTF-8或Windows-1256。",
+    "تعذر تحديد الفاصل بين أعمدة CSV.": "无法识别CSV列分隔符。",
+    "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.": "CSV文件格式不正确或引号未闭合。",
+    "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.": "未找到所需的考勤列标题。",
+    "لا يحتوي الملف على أحداث حضور بتاريخ صالح.": "文件中没有带有效日期的考勤记录。",
+    "مسير الرواتب غير موجود.": "工资表不存在。",
+    "الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.": "发送财务就绪通知后方可打印总表。",
+    "التقارير ثنائية اللغة غير متاحة لتقارير الرواتب والتقرير الشامل. اختر لغة واحدة.": "工资报告和综合报告不支持双语。请选择一种语言。",
+    "طلب السلفة غير موجود.": "预支申请不存在。",
+    "تعذر عرض تفسير الرصيد. راجع المصدر الحالي والفترة والجلسة.": "无法显示余额说明。请检查当前来源、期间和会话。",
+    "تعذر عرض المعاينة. راجع مرجع المسودة والقسم والشهر وصلاحية الجلسة. قد تتجاوز المصادر حد المعاينة المحلية.": "无法显示预览。请检查草稿编号、部门、月份和会话。数据来源可能超出本地预览上限。",
+    "تعذر عرض معاينة أساس الأجر المحفوظ.": "无法显示已保存的工资基数预览。",
+    "تم اعتماد جدول يوم {date} بنجاح.": "{date} 的考勤表已批准。",
+})

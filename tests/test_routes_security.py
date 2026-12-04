@@ -1403,7 +1403,7 @@ def test_security_roster_upload_preview_and_explicit_day_approval(client, monkey
         },
     )
     assert approved.status_code == 200
-    assert "تم اعتماد جدول يوم 2026-11-01 بنجاح" in approved.text
+    assert "تم اعتماد جدول يوم 01/11/2026 بنجاح" in approved.text
     assert "تم اعتماد هذا اليوم بالفعل" in approved.text
     assert 'value="2026-11-02"' in approved.text
     with SessionLocal() as db:
@@ -1528,7 +1528,7 @@ def test_security_roster_upload_preview_and_daily_confirmation(client):
         },
     )
     assert confirmation.status_code == 200
-    assert "تم اعتماد جدول يوم 2026-11-01 بنجاح" in confirmation.text
+    assert "تم اعتماد جدول يوم 01/11/2026 بنجاح" in confirmation.text
 
     with SessionLocal() as db:
         assignments = db.scalars(

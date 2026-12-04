@@ -679,6 +679,8 @@ async def authentication_exception_handler(request: Request, exc: HTTPException)
         # neutral fallback so no internals leak into the page.
         detail = exc.detail if isinstance(exc.detail, str) else ""
         has_arabic_reason = any("\u0600" <= ch <= "\u06ff" for ch in detail)
+        if has_arabic_reason:
+            detail = _translate_text(detail, getattr(request.state, "language", "ar"))
         if exc.status_code == 403:
             heading = "غير مسموح بهذا الإجراء"
             fallback = "ليس لديك صلاحية تنفيذ هذا الإجراء. ارجع للرئيسية."
@@ -2120,7 +2122,8 @@ def security_roster_confirm(
                 "days": refreshed_preview["days"],
                 "issues": refreshed_preview["import_issues"],
                 "error": None,
-                "success": f"تم اعتماد جدول يوم {selected_date.isoformat()} بنجاح.",
+                "success": _translate_text("تم اعتماد جدول يوم {date} بنجاح.",
+                                       getattr(request.state, "language", "ar")).replace("{date}", selected_date.strftime("%d/%m/%Y")),
                 "filename": "ملف جدول الأمن",
                 "stage_token": stage_token,
             },
@@ -3374,7 +3377,7 @@ def payroll_item_payslip(
     with SessionLocal() as db:
         run, item = _payslip_item(db, run_id, item_id)
         if not payslip_allowed(run):
-            raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب.")
+            raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.")
         totals = payment_totals(db, item)
         pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language)
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
