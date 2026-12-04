@@ -1013,12 +1013,23 @@ def test_scheduled_backup_skips_while_a_restore_holds_the_lock():
 
     if engine.dialect.name != "postgresql":
         pytest.skip("the restore lock is a PostgreSQL advisory lock")
-    with hold_restore_lock():
+    created = []
+    try:
+        with hold_restore_lock():
+            with SessionLocal.begin() as db:
+                run = create_backup(db, "daily", "synthetic-scheduler")
+                created.append(run.id)
+                assert run.status == "failed"
+                assert "restore is in progress" in run.error_message
+                assert run.archive_path is None
+                # The pre-restore snapshot runs inside the restore's own lock by construction.
+                snapshot = create_backup(db, "pre_restore", "synthetic-restore")
+                created.append(snapshot.id)
+                assert "restore is in progress" not in (snapshot.error_message or "")
+    finally:
+        # This test commits to the shared CI database; later PG files require backup_runs empty.
         with SessionLocal.begin() as db:
-            run = create_backup(db, "daily", "synthetic-scheduler")
-            assert run.status == "failed"
-            assert "restore is in progress" in run.error_message
-            assert run.archive_path is None
-            # The pre-restore snapshot runs inside the restore's own lock by construction.
-            snapshot = create_backup(db, "pre_restore", "synthetic-restore")
-            assert "restore is in progress" not in (snapshot.error_message or "")
+            for row_id in created:
+                row = db.get(BackupRun, row_id)
+                if row is not None:
+                    db.delete(row)

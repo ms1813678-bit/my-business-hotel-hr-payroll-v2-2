@@ -142,6 +142,22 @@ def test_the_department_file_gate_stays_hr_only(role, allowed):
         engine.dispose()
 
 
+@pytest.mark.parametrize("role,allowed", [(HR, True), (FINANCE, False)])
+def test_the_department_file_handlers_own_gate_refuses_finance(role, allowed):
+    """The gate the export, return and compare handlers actually call, not only the guard under it."""
+    from app.department_workbook_store import _guard
+    engine, db, identity = _guard_session(role)
+    try:
+        if allowed:
+            assert _guard(db, **identity).role == role
+        else:
+            with pytest.raises(ValueError):
+                _guard(db, **identity)
+    finally:
+        db.close()
+        engine.dispose()
+
+
 LEAVE_PAGES = [
     "/leave", "/leave/workbench", "/leave/opening", "/leave/month-review", "/leave/month-preview",
     "/leave/late-year-preservation", "/leave/legacy-import", "/leave/policies", "/leave/policies/impact",
