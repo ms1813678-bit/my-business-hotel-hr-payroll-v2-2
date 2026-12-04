@@ -116,6 +116,46 @@
       <p class="payroll-card-extra muted"><span>الأساسي</span> {{ "%.2f"|format(item.salary_basis) }} · <span>بعد التناسب</span> {{ "%.2f"|format(item.base_salary) }} · <span>المدفوع</span> {{ "%.2f"|format(p[0]) }} · <span>المتبقي</span> {{ "%.2f"|format(p[1]) }}</p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: {{ "%.2f"|format(row.amount) }} {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
     {% if request.state.admin_role in ('system_admin', 'finance') %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
+    {% set cards = deduction_cards.get(item.id) or [] %}
+    {% if cards and (run.status in ["draft", "reopened"] or cards|selectattr("status")|list) %}
+    <details class="deduction-decisions"{% if cards|selectattr("status")|list %} open{% endif %}>
+      <summary>اعتماد الخصومات وإلغاؤها</summary>
+      <table>
+        <thead><tr><th>البند</th><th>المبلغ</th><th>المصدر</th><th>القرار</th><th></th></tr></thead>
+        <tbody>
+        {% for row in cards %}
+        <tr{% if row.status == "cancelled" %} class="deduction-cancelled"{% endif %}>
+          <td>{{ row.label }}</td>
+          <td>
+            {% if row.status == "cancelled" %}<s class="muted">{{ "%.2f"|format(row.stored) }}</s> {{ "%.2f"|format(row.amount) }}
+            {% else %}{{ "%.2f"|format(row.amount) }}{% endif %}
+          </td>
+          <td class="muted">{% if row.hint_label %}{{ row.hint_value }} {{ row.hint_label }}{% endif %}</td>
+          <td>
+            {% if row.status == "cancelled" %}<span class="badge badge-danger">ملغى</span>{% if row.reason %} <span class="muted">{{ row.reason }}</span>{% endif %}
+            {% elif row.status == "approved" %}<span class="badge badge-success">معتمد</span>
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td>
+            {% if run.status in ["draft", "reopened"] %}
+            <form method="post" action="/payroll/items/{{ item.id }}/deductions/{{ row.kind }}/approve">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit">اعتماد الخصم</button>
+            </form>
+            <form method="post" action="/payroll/items/{{ item.id }}/deductions/{{ row.kind }}/cancel">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <label>السبب (مطلوب)<input name="reason" required></label>
+              <button type="submit">إلغاء الخصم</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted">الخصم المعتمد يُحتسب كما هو، والملغى يصبح صفرًا ويبقى ظاهرًا في الكشف مع سببه في سجل التدقيق.</p>
+    </details>
+    {% endif %}
     {% if run.status in ["draft", "reopened"] %}
     <div class="payroll-edit-row"{% if not conflict_map.get(item.id) %} hidden{% endif %}>
       <form method="post" action="/payroll/items/{{ item.id }}/update" class="payroll-item-edit">

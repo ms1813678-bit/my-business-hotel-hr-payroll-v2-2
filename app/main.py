@@ -164,6 +164,7 @@ from app.payroll_workflow import (
     approve_overtime,
     payment_totals,
     review_absence_leave_conflict,
+    decide_deduction_line,
     update_payroll_item,
 )
 from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
@@ -3276,6 +3277,29 @@ def payroll_run_page(
                 )
             except (ValueError, TypeError):
                 simulation_error = True
+        from app.payroll_workflow import deduction_decisions, deduction_line_amounts
+        # One row per line HR may approve or cancel, with the amount that will be paid and the figure the engine
+        # put on the item beside it. A cancelled line stays visible at zero with its reason.
+        deduction_cards = {}
+        for item in items:
+            effective = deduction_line_amounts(item)
+            decisions = deduction_decisions(item)
+            rows = []
+            for kind, label, column, hint_label, hint_value in (
+                ("lateness", "خصم تأخير/انصراف مبكر", "lateness_deduction", "دقيقة تأخير", item.late_minutes),
+                ("absence", "خصم غياب", "absence_deduction", "يوم غياب", item.absence_days),
+                ("other", "خصومات أخرى", "other_deductions", None, None),
+                ("sanction", "خصم الجزاءات", "staff_sanction_amount", None, None),
+            ):
+                decision = decisions.get(kind) or {}
+                rows.append({
+                    "kind": kind, "label": label,
+                    "amount": effective[column], "stored": Decimal(getattr(item, column) or 0),
+                    "hint_label": hint_label, "hint_value": hint_value,
+                    "status": decision.get("status"), "reason": decision.get("reason"),
+                    "by": decision.get("by"), "at": decision.get("at"),
+                })
+            deduction_cards[item.id] = rows
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
@@ -3303,6 +3327,7 @@ def payroll_run_page(
                 "sim_field_labels": FIELD_LABELS,
                 "sim_fields": sorted(ADJUSTABLE_FIELDS, key=lambda f: FIELD_LABELS[f]),
                 "allowance_label": allowance_label,
+                "deduction_cards": deduction_cards,
             },
         )
 
@@ -3617,6 +3642,45 @@ def update_payroll_item_route(
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=item", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
+
+
+def _decide_deduction_line(item_id: int, kind: str, *, approve: bool, reason: str | None,
+                           admin: AdminAccount):
+    """Approve or cancel one deduction line. Same people and same run states as editing the item by hand."""
+    run_id = None
+    try:
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            item = db.scalar(
+                select(PayrollItem).where(PayrollItem.id == item_id).with_for_update()
+            )
+            if item is None:
+                return RedirectResponse("/payroll?error=item", status_code=303)
+            run_id = item.payroll_run_id
+            decide_deduction_line(db, item, kind=kind, approve=approve, reason=reason, actor=admin.username)
+    except (ValueError, SQLAlchemyError):
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=deduction", status_code=303)
+    return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
+
+
+@app.post("/payroll/items/{item_id}/deductions/{kind}/approve", dependencies=[Depends(csrf_protect)])
+def approve_deduction_line_route(
+    item_id: int,
+    kind: str,
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    return _decide_deduction_line(item_id, kind, approve=True, reason=None, admin=admin)
+
+
+@app.post("/payroll/items/{item_id}/deductions/{kind}/cancel", dependencies=[Depends(csrf_protect)])
+def cancel_deduction_line_route(
+    item_id: int,
+    kind: str,
+    reason: str | None = Form(None),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    return _decide_deduction_line(item_id, kind, approve=False, reason=reason, admin=admin)
 
 
 @app.post("/payroll/items/{item_id}/overtime-approve", dependencies=[Depends(csrf_protect)])
