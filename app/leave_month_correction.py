@@ -52,7 +52,12 @@ def _effective(db, employee_id, month, code, kinds):
     for row in corrections:
         for item in json.loads(row.result_json)['ledger']:
             if item['category'] == code:
-                total += Fraction(item['amount']) * (-1 if item['role'] == 'reversal' else 1)
+                # 'signed' is the exact direction; reversal rows store -old and replacement rows +new, so old receipts
+                # read the same either way, and a closed-month adjustment keeps its own direction.
+                if 'signed' in item:
+                    total += Fraction(item['signed'])
+                else:
+                    total += Fraction(item['amount']) * (-1 if item['role'] == 'reversal' else 1)
                 touched = True
     if not rows and not touched:
         return None
@@ -128,6 +133,12 @@ def review_month_correction(db, *, employee_id, month_start, corrected_earned, e
 
 
 def verify_correction_receipt(db, row):
+    plan = json.loads(row.plan_json)
+    if plan.get('kind') == 'closed_month_adjustment':
+        # Mo 4 Dec 2026 21:26: a closed month is corrected by an adjustment posted in the open month, and that receipt
+        # lives in the same table, so the shared verifier hands it to the module that wrote it.
+        from app.leave_closed_month_adjustment import verify_adjustment_receipt
+        return verify_adjustment_receipt(db, row)
     result = json.loads(row.result_json)
     if digest(json.loads(row.plan_json)) != row.source_digest or digest(result) != row.result_digest:
         raise ValueError('Month correction receipt integrity mismatch.')
