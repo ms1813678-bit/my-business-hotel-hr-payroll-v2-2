@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ t.issues_title }}{% endblock %}
+{% block content %}
+<header class="topbar"><div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>{{ t.issues_title }}</h1><p>المسؤول: {{ admin }}</p></div><a href="/">{{ t.home }}</a></header>
+<section class="notice">
+  <p>{{ t.issues_intro }}</p>
+  {% if week_start %}<p>{{ t.week }}: <bdi>{{ week_start|fmt_d }}</bdi> — <bdi>{{ week_end|fmt_d }}</bdi></p>{% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ t.row }}</th><th>{{ t.date }}</th><th>{{ t.employee }}</th><th>{{ t.cell }}</th><th>{{ t.note }}</th></tr></thead>
+    <tbody>{% for issue in issues %}<tr><td>{{ issue.row }}</td><td>{{ issue.date }}</td><td>{{ issue.employee_code }}</td><td>{{ issue.cell }}</td><td>{{ issue.note }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p><a href="/schedules?month={{ month }}">{{ t.back }}</a></p>
+</section>
+{% endblock %}

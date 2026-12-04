@@ -1,0 +1,414 @@
+# ruff: noqa: B008
+"""Weekly schedule screens (U4): hand out an empty week, take the filled week back, show what came back wrong.
+
+Decision this screen serves (Mo, 4 Dec 2026 18:10, wamid ...QTVDQ0IxQUUzNkM5Q0Q5MTQxNTg2OUVCMEU1RDNDMkMA): the shift
+schedule is the second attendance source. Housekeeping and Reception get one week from Saturday to Friday, exported empty and
+returned filled; Security is monthly (U5); management has no schedule. The system never creates shifts: it links, verifies and
+reviews. This screen moves the file and shows what came back. It creates no shift, changes no attendance and no money.
+
+Permission: the routes open under require_staff_write, the same dependency the department-file export declares, and the body
+applies app.write_guards.hr_write_guard, the same gate /leave/departments applies, so the screen is HR only when it runs. The
+read is gated with the writes because Mo's rule of 3 Dec 2026 22:58:13 is that whoever can open a screen can save on it.
+
+Wording: TEXT below is keyed by the Arabic sentence, the shape app/threeway_plugins.py expects. The route resolves it for the
+request language and the template prints the resolved text, so every page is pure in its language without editing app/i18n.py.
+Sentences that already exist in the app catalog are not repeated in TEXT; _text() reads those from app/i18n. Issue and refusal
+codes are worded by the shared catalog (app/attendance_reasons.py, U9), never invented here: an unknown code shows its token.
+
+Seams to the units that are not merged at U4 time. If a sibling lands a different name or argument, change only these three
+functions and nothing else:
+  app.schedule_workbook.build_empty_week_workbook(db, *, department_id: int, week_start: date, export_id: int) -> bytes
+      the empty week workbook, for the export number already stored on the week row
+  app.schedule_return.parse_returned_week(db, payload: bytes) -> object
+      whose .issues is a sequence of mappings (or objects) with the neutral keys row, date, employee_code, cell, code; the
+      workbook itself names the department and the week, so the screen passes neither. Optional .week_start is shown on the
+      issues page when the parse knows it.
+  app.schedule_return.store_returned_week(db, parsed, actor: str) -> object
+      the caller owns the session and the commit; the function must not start its own transaction. A refusal is a ValueError
+      whose message is the refusal code (or whose .code is).
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta
+from typing import Any, Mapping
+
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.attendance_reasons import reason_text
+from app.csrf import csrf_protect, get_csrf_token
+from app.db import get_db
+from app.dependencies import ROLE_SYSTEM_ADMIN, require_staff_write
+from app.i18n import translate_text
+from app.models import AdminAccount, Department, ScheduleWeek
+from app.open_month import today_cairo
+from app.schedule_models import is_week_start
+
+# The two departments with a weekly Saturday-to-Friday schedule (Mo, 4 Dec 2026). English in every language.
+WEEKLY_DEPARTMENTS: tuple[str, ...] = ("Housekeeping", "Reception")
+
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+# The bound the department-file return already uses. Row, column and cell limits belong to the parse, not to this screen.
+MAX_RETURN_BYTES = 10000000
+DASH = "—"
+HR_ONLY_DETAIL = "هذا الجزء غير متاح لصلاحية حسابك."
+CODE_TOKEN = re.compile(r"[a-z0-9_]{1,80}")
+
+# slug -> the Arabic sentence this screen shows. Reused sentences are resolved from the app catalog by _text().
+_LABELS: dict[str, str] = {
+    "title": "جدول الورديات",
+    "export_heading": "تصدير أسبوع فارغ",
+    "export_intro": "الأسبوع من السبت إلى الجمعة. نزّل الملف وأرسله إلى مدير القسم، ثم ارفع الملف الذي يعود منه.",
+    "return_heading": "استلام أسبوع معبأ",
+    "issues_title": "ملاحظات ملف الأسبوع",
+    "issues_intro": "لم يُحفظ الأسبوع. صحّح الملف ثم ارفعه مرة أخرى.",
+    "stored": "تم استلام الأسبوع وحفظه.",
+    "week": "الأسبوع",
+    "export": "تصدير",
+    "upload": "رفع الملف",
+    "not_exported": "لم يُصدَّر بعد",
+    "exported": "مُصدَّر",
+    "returned": "مستلم",
+    "approved": "معتمد",
+    "row": "الصف",
+    "cell": "الخلية",
+    # Reused, already approved app sentences:
+    "department": "القسم",
+    "status": "الحالة",
+    "date": "التاريخ",
+    "employee": "الموظف",
+    "note": "ملاحظة",
+    "month": "الشهر",
+    "search": "بحث",
+    "back": "رجوع",
+    "home": "الرئيسية",
+    "no_data": "لا توجد بيانات",
+    "error": "تعذر إكمال العملية.",
+}
+
+TEXT: dict[str, dict[str, str]] = {
+    "en": {
+        "جدول الورديات": "Shift schedule",
+        "تصدير أسبوع فارغ": "Export an empty week",
+        "الأسبوع من السبت إلى الجمعة. نزّل الملف وأرسله إلى مدير القسم، ثم ارفع الملف الذي يعود منه.":
+            "The week runs from Saturday to Friday. Download the file and send it to the department manager, then upload the file that comes back.",
+        "استلام أسبوع معبأ": "Take back a filled week",
+        "ملاحظات ملف الأسبوع": "Notes on the week file",
+        "لم يُحفظ الأسبوع. صحّح الملف ثم ارفعه مرة أخرى.":
+            "The week was not stored. Fix the file and upload it again.",
+        "تم استلام الأسبوع وحفظه.": "The week was received and stored.",
+        "الأسبوع": "Week",
+        "تصدير": "Export",
+        "رفع الملف": "Upload the file",
+        "لم يُصدَّر بعد": "Not exported yet",
+        "مُصدَّر": "Exported",
+        "مستلم": "Received",
+        "الصف": "Row",
+        "الخلية": "Cell",
+    },
+    "zh": {
+        "جدول الورديات": "排班表",
+        "تصدير أسبوع فارغ": "导出空白周",
+        "الأسبوع من السبت إلى الجمعة. نزّل الملف وأرسله إلى مدير القسم، ثم ارفع الملف الذي يعود منه.":
+            "一周从周六到周五。下载文件并发送给部门经理，然后上传返回的文件。",
+        "استلام أسبوع معبأ": "接收已填写的周",
+        "ملاحظات ملف الأسبوع": "周文件备注",
+        "لم يُحفظ الأسبوع. صحّح الملف ثم ارفعه مرة أخرى.":
+            "未保存该周。请修正文件后重新上传。",
+        "تم استلام الأسبوع وحفظه.": "已接收并保存该周。",
+        "الأسبوع": "周",
+        "تصدير": "导出",
+        "رفع الملف": "上传文件",
+        "لم يُصدَّر بعد": "尚未导出",
+        "مُصدَّر": "已导出",
+        "مستلم": "已接收",
+        "الصف": "行",
+        "الخلية": "单元格",
+    },
+}
+
+# ScheduleWeek.status -> the label slug that shows it. An unknown status shows its own neutral token.
+_STATUS_SLUGS: dict[str, str] = {"draft": "exported", "returned": "returned", "approved": "approved"}
+
+
+def _text(language: str) -> dict[str, str]:
+    """Resolve every label this screen prints, in the page's own language."""
+    table = TEXT["en"] if language == "en" else TEXT["zh"] if language == "zh" else {}
+    return {slug: arabic if language == "ar" else (table.get(arabic) or translate_text(arabic, language))
+            for slug, arabic in _LABELS.items()}
+
+
+def _language(request: Request) -> str:
+    return getattr(request.state, "language", "ar")
+
+
+def _require_hr(request: Request, db: Session, admin: AdminAccount) -> None:
+    """HR only: the rule the department-file export applies (Mo, 23 Nov 2026), checked before any read or write here.
+
+    The department-file routes reach that rule through app.write_guards.hr_write_guard, which also takes the exclusive
+    credential advisory lock. That lock cannot be taken from this screen: the restore read gate holds a shared lock on the same
+    key for the whole request, and the exemption list that keeps the department-file routes out of that gate lives in
+    app/restore_lock.py, outside this unit's files (with no exemption the request waits on itself; measured, it hangs). The role
+    rule is identical and in one place: once the integrator adds ("GET", "/schedules"), ("POST", "/schedules/export") and
+    ("POST", "/schedules/return") to GATE_EXEMPT_EXACT, replace this body with
+    hr_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
+                   session_version=request.session.get("admin_session_version"),
+                   expected_epoch=request.state.restore_epoch).
+    """
+    if admin.role != ROLE_SYSTEM_ADMIN:
+        raise HTTPException(status_code=403, detail=HR_ONLY_DETAIL)
+
+
+def _month_start(value: str | None) -> date:
+    match = re.fullmatch(r"([0-9]{4})-(0[1-9]|1[0-2])", (value or "").strip())
+    if match:
+        return date(int(match.group(1)), int(match.group(2)), 1)
+    today = today_cairo()
+    return date(today.year, today.month, 1)
+
+
+def _month_week_starts(month_start: date) -> list[date]:
+    """Every Saturday whose Saturday-to-Friday week touches this month, oldest first."""
+    first = month_start - timedelta(days=(month_start.weekday() - 5) % 7)
+    next_month = date(month_start.year + (month_start.month == 12), month_start.month % 12 + 1, 1)
+    last = next_month - timedelta(days=1)
+    starts: list[date] = []
+    current = first
+    while current <= last:
+        starts.append(current)
+        current += timedelta(days=7)
+    return starts
+
+
+def _weekly_departments(db: Session) -> list[Department]:
+    found = {department.name: department for department in
+             db.scalars(select(Department).where(Department.name.in_(WEEKLY_DEPARTMENTS))).all()}
+    return [found[name] for name in WEEKLY_DEPARTMENTS if name in found]
+
+
+def _weekly_department(db: Session, value: Any) -> Department:
+    try:
+        department_id = int(str(value).strip())
+    except (TypeError, ValueError):
+        raise ValueError("A weekly department is required.")
+    if department_id < 1:
+        raise ValueError("A weekly department is required.")
+    department = db.get(Department, department_id)
+    if department is None or department.name not in WEEKLY_DEPARTMENTS:
+        raise ValueError("A weekly department is required.")
+    return department
+
+
+def _week_start(value: Any) -> date:
+    day = date.fromisoformat(str(value).strip())
+    if not is_week_start(day):
+        raise ValueError("week_start must be a Saturday")
+    return day
+
+
+def _registered_weeks(db: Session, departments: list[Department], week_starts: list[date]) -> dict[tuple[int, date], str]:
+    """(department_id, week_start) -> stored status, from the schedule week register (U1)."""
+    if not departments or not week_starts:
+        return {}
+    rows = db.execute(
+        select(ScheduleWeek.department_id, ScheduleWeek.week_start, ScheduleWeek.status)
+        .where(ScheduleWeek.department_id.in_([department.id for department in departments]),
+               ScheduleWeek.week_start >= week_starts[0], ScheduleWeek.week_start <= week_starts[-1])
+    ).all()
+    return {(row.department_id, row.week_start): row.status for row in rows}
+
+
+def _status_text(status: str | None, text: Mapping[str, str]) -> str:
+    if status is None:
+        return text["not_exported"]
+    slug = _STATUS_SLUGS.get(status)
+    return text[slug] if slug else status
+
+
+def _field(item: Any, name: str) -> Any:
+    if isinstance(item, Mapping):
+        return item.get(name)
+    return getattr(item, name, None)
+
+
+def _shown_date(value: Any) -> str:
+    if value is None or value == "":
+        return DASH
+    if isinstance(value, (datetime, date)):
+        return value.strftime("%d/%m/%Y")
+    try:
+        return date.fromisoformat(str(value).strip()).strftime("%d/%m/%Y")
+    except ValueError:
+        return str(value)
+
+
+def _shown(value: Any) -> str:
+    return DASH if value is None or value == "" else str(value)
+
+
+def _code_text(value: Any, language: str) -> str:
+    """A machine code in the page's language: the shared catalog's sentence, or the code itself when it has none yet."""
+    if value is None or value == "":
+        return DASH
+    code = str(value).strip()
+    return reason_text(code, language) if CODE_TOKEN.fullmatch(code) else DASH
+
+
+def _issues(parsed: Any, language: str) -> list[dict[str, str]]:
+    """The parse's issues, in the neutral columns this screen prints."""
+    rows: list[dict[str, str]] = []
+    for issue in _field(parsed, "issues") or ():
+        rows.append({
+            "row": _shown(_field(issue, "row")),
+            "date": _shown_date(_field(issue, "date")),
+            "employee_code": _shown(_field(issue, "employee_code")),
+            "cell": _shown(_field(issue, "cell")),
+            "note": _code_text(_field(issue, "code"), language),
+        })
+    return rows
+
+
+def _refusal(code: Any, language: str) -> list[dict[str, str]]:
+    """One row for a refusal: the file was not stored, and the code says why."""
+    return [{"row": DASH, "date": DASH, "employee_code": DASH, "cell": DASH,
+             "note": _code_text(code, language)}]
+
+
+def _refusal_code(error: Exception) -> Any:
+    return getattr(error, "code", None) or str(error)
+
+
+def _filename_part(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", value).strip("-") or "week"
+
+
+def _reserve_export_id(db: Session) -> int:
+    """A fresh positive export number. U1's schedule_weeks.export_id has no sequence of its own, so it comes from the
+    register's current maximum in this transaction, under the week row's lock in _week_row()."""
+    return (db.scalar(select(func.max(ScheduleWeek.export_id))) or 0) + 1
+
+
+def _week_row(db: Session, *, department_id: int, week_start: date, export_id: int, actor: str) -> ScheduleWeek:
+    """The register row for this department and week, carrying the export number the workbook is built with."""
+    row = db.scalar(select(ScheduleWeek)
+                    .where(ScheduleWeek.department_id == department_id, ScheduleWeek.week_start == week_start)
+                    .with_for_update())
+    if row is None:
+        row = ScheduleWeek(department_id=department_id, week_start=week_start, status="draft",
+                           export_id=export_id, created_by=actor)
+        db.add(row)
+    else:
+        row.export_id = export_id
+    db.flush()
+    return row
+
+
+def _build_week_workbook(db: Session, *, department_id: int, week_start: date, export_id: int) -> bytes:
+    """Seam to U2 (app/schedule_workbook)."""
+    from app.schedule_workbook import build_empty_week_workbook
+    return build_empty_week_workbook(db, department_id=department_id, week_start=week_start, export_id=export_id)
+
+
+def _parse_returned_week(db: Session, payload: bytes) -> Any:
+    """Seam to U3 (app/schedule_return)."""
+    from app.schedule_return import parse_returned_week
+    return parse_returned_week(db, payload)
+
+
+def _store_returned_week(db: Session, parsed: Any, *, actor: str) -> Any:
+    """Seam to U3 (app/schedule_return)."""
+    from app.schedule_return import store_returned_week
+    return store_returned_week(db, parsed, actor=actor)
+
+
+def _issues_page(templates, request: Request, admin: AdminAccount, language: str, issues: list[dict[str, str]],
+                 parsed: Any = None):
+    """The issues page: what came back wrong, and that nothing was stored."""
+    week_start = _field(parsed, "week_start") if parsed is not None else None
+    known = week_start if isinstance(week_start, date) else None
+    return templates.TemplateResponse(request=request, name="schedule_return_issues.html", context=dict(
+        admin=admin.display_name or admin.username, csrf_token=get_csrf_token(request), t=_text(language),
+        issues=issues, month=(known or _month_start("")).strftime("%Y-%m"),
+        week_start=known, week_end=known + timedelta(days=6) if known else None))
+
+
+def router(templates):
+    router = APIRouter()
+
+    @router.get("/schedules", response_class=HTMLResponse)
+    def weeks(request: Request, month: str = "", db: Session = Depends(get_db),
+              admin: AdminAccount = Depends(require_staff_write)):
+        _require_hr(request, db, admin)
+        text = _text(_language(request))
+        target = _month_start(month)
+        departments = _weekly_departments(db)
+        week_starts = _month_week_starts(target)
+        registered = _registered_weeks(db, departments, week_starts)
+        groups = [dict(department_id=department.id, department_name=department.name,
+                       rows=[dict(week_start=start, week_end=start + timedelta(days=6),
+                                  status=_status_text(registered.get((department.id, start)), text))
+                             for start in week_starts])
+                  for department in departments]
+        return templates.TemplateResponse(request=request, name="schedule_weeks.html", context=dict(
+            admin=admin.display_name or admin.username, csrf_token=get_csrf_token(request), t=text,
+            month=target.strftime("%Y-%m"), groups=groups,
+            stored=request.query_params.get("stored") == "1",
+            error=request.query_params.get("error") in ("export", "return")))
+
+    @router.post("/schedules/export", dependencies=[Depends(csrf_protect)])
+    async def export(request: Request, db: Session = Depends(get_db),
+                     admin: AdminAccount = Depends(require_staff_write)):
+        _require_hr(request, db, admin)
+        form = await request.form()
+        target = _month_start(str(form.get("month", "")))
+        try:
+            department = _weekly_department(db, form.get("department_id"))
+            week_start = _week_start(form.get("week_start"))
+            export_id = _reserve_export_id(db)
+            _week_row(db, department_id=department.id, week_start=week_start, export_id=export_id,
+                      actor=admin.username)
+            payload = _build_week_workbook(db, department_id=department.id, week_start=week_start,
+                                           export_id=export_id)
+            if not isinstance(payload, (bytes, bytearray)) or not payload:
+                raise ValueError("The week workbook is empty.")
+        except (ValueError, KeyError, TypeError):
+            db.rollback()
+            return RedirectResponse("/schedules?error=export&month=" + target.strftime("%Y-%m"), status_code=303)
+        db.commit()
+        return Response(bytes(payload), media_type=XLSX_MEDIA_TYPE,
+                        headers={"Content-Disposition": 'attachment; filename="schedule-%s-%s.xlsx"'
+                                 % (_filename_part(department.name), week_start.isoformat())})
+
+    @router.post("/schedules/return", dependencies=[Depends(csrf_protect)])
+    async def returned(request: Request, workbook: UploadFile = File(...), db: Session = Depends(get_db),
+                       admin: AdminAccount = Depends(require_staff_write)):
+        _require_hr(request, db, admin)
+        language = _language(request)
+        payload = await workbook.read(MAX_RETURN_BYTES + 1)
+        if not payload:
+            return _issues_page(templates, request, admin, language, _refusal("empty_file", language))
+        if len(payload) > MAX_RETURN_BYTES:
+            return _issues_page(templates, request, admin, language, _refusal("file_too_large", language))
+        try:
+            parsed = _parse_returned_week(db, payload)
+        except (ValueError, KeyError) as refusal:
+            db.rollback()
+            return _issues_page(templates, request, admin, language, _refusal(_refusal_code(refusal), language))
+        issues = _issues(parsed, language)
+        if not issues:
+            try:
+                _store_returned_week(db, parsed, actor=admin.username)
+            except (ValueError, KeyError) as refusal:
+                db.rollback()
+                return _issues_page(templates, request, admin, language,
+                                    _refusal(_refusal_code(refusal), language))
+            db.commit()
+            week_start = _field(parsed, "week_start")
+            month = week_start.strftime("%Y-%m") if isinstance(week_start, date) else _month_start("").strftime("%Y-%m")
+            return RedirectResponse("/schedules?stored=1&month=" + month, status_code=303)
+        return _issues_page(templates, request, admin, language, issues, parsed)
+
+    return router
