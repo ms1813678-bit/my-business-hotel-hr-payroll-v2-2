@@ -158,7 +158,10 @@ jobs:
             $py = Join-Path $app ".venv\Scripts\python.exe"
             if (-not (Test-Path $py)) { throw "setup.ps1 exited with $code and did not create the virtual environment." }
             $pyLines = @(
-              'import builtins, getpass, runpy, sys',
+              'import builtins, getpass, os, runpy, sys',
+              # sys.path[0] is this temp file's folder, not the app, so put the app first
+              # or "scripts" cannot be imported (install job, run 47241160214).
+              'sys.path.insert(0, os.getcwd())',
               ('builtins.input = lambda prompt="": "' + $env:MYHOTEL_CI_ADMIN_USER + '"'),
               ('getpass.getpass = lambda prompt="": "' + $env:MYHOTEL_CI_ADMIN_PASSWORD + '"'),
               'sys.argv = ["create_admin", "--skip-if-exists"]',
