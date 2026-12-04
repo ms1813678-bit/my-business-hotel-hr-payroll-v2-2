@@ -1,3 +1,11 @@
+## The whole total reads one rule, and the record keeps its amount (Main, 4 Dec 2026)
+
+- One helper, `payroll_workflow.deduction_line_amounts`, returns the effective amount of each deduction line: a cancelled line reads zero there and keeps its stored figure on the item. The payslip, the register, the report export, the report builder totals, the pre-payroll review, the run screen's financials, the assistant's payroll report and the engine's own net all read it, so gross minus the printed lines equals the net. The payslip keeps a cancelled line visible at zero, marked `ملغى`.
+- Each decision stores the amount it was made on. When a later recompute or a typed edit moves that figure, `_record_decision_amounts` writes `cancelled amount changed from X to Y` (or the approved wording) and updates the stored amount. It runs after a decision, after a typed edit, after overtime approval, in the draft-entry refresh, in the allowance review, in the daily overtime award and wherever the figures are re-run. Approve no longer recomputes at all.
+- Reopening writes one audit row per cleared decision (`payroll_deduction_decision_cleared`).
+- `verified_annual_release_ledger_ids` (H5) now also compares the row's transaction type, leave type, earning year, release day and source digest, and scopes its audit query to the employee. **Known limit:** an audit written before this build carries no `released_on` or `source_digest`, so those two comparisons are skipped for it; the other three always apply.
+- Tests: `tests/test_payroll_deduction_totals.py`, `tests/test_payroll_deduction_amount_audit.py`, `tests/test_payroll_deduction_routes.py`, `tests/test_leave_carry_source.py`.
+
 ## Payroll: approve or cancel a deduction line (Mo, 4 Dec 2026, mockup 1) - the record and the money
 
 - The four deduction lines HR can already change - late/early, absence, other deductions and staff sanctions - now carry a recorded decision: approved or cancelled, with the reason, the user and the time, on the item and in the audit log (`payroll_deduction_approved` / `payroll_deduction_cancelled`).
