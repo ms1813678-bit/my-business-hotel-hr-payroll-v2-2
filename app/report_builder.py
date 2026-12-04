@@ -2360,3 +2360,314 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
     document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
+
+
+def build_monthly_xlsx(db: Session, month_start: date, options: set[int], language: str = "ar",
+                       aggregate_leave: bool = False) -> bytes:
+    """The approved monthly report as an Excel workbook: one sheet per chosen section.
+
+    Sections follow build_monthly_pdf: the same selections, the same approved-only
+    scoping, the same notes, the same columns and totals, and the same comparison
+    blocks when option 10 is chosen. The six-month sections carry their series as a
+    table plus a bar chart instead of the printed chart image.
+    """
+    from openpyxl import Workbook
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    unknown = set(options) - MONTHLY_ALL_OPTIONS
+    if unknown or not options:
+        raise ValueError("خيارات التقرير الشهري غير صالحة.")
+    month_start, month_end = monthly_date_bounds(month_start, options)
+
+    def L(text):
+        return _L(text, language)
+
+    rtl = language == "ar"
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    bold = Font(bold=True)
+    head_fill = PatternFill("solid", fgColor="24415E")
+    head_font = Font(bold=True, color="FFFFFF")
+    total_fill = PatternFill("solid", fgColor="FDF6E4")
+    compare = 10 in options
+    grouped = 11 in options
+    used_titles: set[str] = set()
+
+    def new_sheet(name):
+        title = (name or "Report")[:31]
+        base, n = title, 2
+        while title in used_titles:
+            suffix = f" ({n})"
+            title = base[:31 - len(suffix)] + suffix
+            n += 1
+        used_titles.add(title)
+        sheet = workbook.create_sheet(title)
+        sheet.sheet_view.rightToLeft = rtl
+        return sheet
+
+    def note(sheet, text):
+        if text:
+            for line in text.splitlines():
+                sheet.append([L(line)])
+                sheet.cell(row=sheet.max_row, column=1).font = Font(italic=True, size=9)
+
+    def write_result(name, result, approved_note=False, extra_note=None):
+        sheet = new_sheet(name)
+        sheet.append([L(result.title)])
+        sheet["A1"].font = Font(bold=True, size=13)
+        sheet.append([f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · "
+                      f"{_employee_count_label(result.employee_count, L, language)}"])
+        if approved_note:
+            sheet.append([L("يعرض المعتمد فقط")])
+        note(sheet, extra_note)
+        sheet.append([])
+        headers = [L(label) for _, label, _ in result.columns]
+        sheet.append(headers)
+        header_row = sheet.max_row
+        for cell in sheet[sheet.max_row]:
+            cell.font = head_font
+            cell.fill = head_fill
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        groups = result.groups if grouped else _flatten_groups(result.groups)
+        for group in groups:
+            sheet.append([group["department"]] + [""] * (len(headers) - 1))
+            for cell in sheet[sheet.max_row]:
+                cell.font = bold
+                cell.fill = PatternFill("solid", fgColor="FAF3E3")
+            for row in group["rows"]:
+                sheet.append([
+                    float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, ""))
+                    for key, _, _ in result.columns
+                ])
+        if result.totals:
+            totals_row = []
+            for key, _, numeric in result.columns:
+                if numeric and key in result.totals:
+                    value = result.totals[key]
+                    totals_row.append(float(value) if isinstance(value, Decimal) else value)
+                elif not any(totals_row):
+                    totals_row.append(L("الإجمالي"))
+                else:
+                    totals_row.append("")
+            sheet.append(totals_row)
+            for cell in sheet[sheet.max_row]:
+                cell.font = bold
+                cell.fill = total_fill
+        if result.summary:
+            sheet.append([])
+            sheet.append([L("الملخص"), ""])
+            sheet.cell(row=sheet.max_row, column=1).font = bold
+            for label, value in result.summary:
+                sheet.append([L(label), L(str(value))])
+        if compare:
+            if result.comparison and result.comparison.get("items"):
+                sheet.append([])
+                sheet.append([f"{L('مقارنة بالشهر السابق')} ({result.comparison['period_label']})"])
+                sheet.cell(row=sheet.max_row, column=1).font = bold
+                sheet.append([L("البند"), L("الشهر الحالي"), L("الشهر السابق"), L("التغير")])
+                for cell in sheet[sheet.max_row]:
+                    cell.font = head_font
+                    cell.fill = head_fill
+                for label, current, previous, change in result.comparison["items"]:
+                    sheet.append([L(label),
+                                  float(current) if isinstance(current, Decimal) else current,
+                                  float(previous) if isinstance(previous, Decimal) else previous,
+                                  change or "—"])
+                lfl = result.comparison.get("like_for_like")
+                if lfl and lfl.get("enabled"):
+                    sheet.append([])
+                    sheet.append([L("مقارنة مثل بمثل (المستمرون في الفترتين)")])
+                    sheet.cell(row=sheet.max_row, column=1).font = bold
+                    sheet.append([L("عدد المستمرين"), lfl["continuing_count"]])
+                    sheet.append([L("صافي المستمرين — حالية"), float(lfl["continuing_current_net"])])
+                    sheet.append([L("صافي المستمرين — سابقة"), float(lfl["continuing_previous_net"])])
+                    sheet.append([L("التغير مثل بمثل"), lfl["continuing_pct"] or "—"])
+            else:
+                sheet.append([])
+                sheet.append([L("مقارنة الشهر السابق غير متاحة لهذا القسم أو لا توجد بيانات سابقة قابلة للمقارنة.")])
+        if result.warnings:
+            sheet.append([])
+            for warning in result.warnings:
+                sheet.append([f"{L('تنبيه:')} {_warning_text_ar(warning, language)}"])
+        for column in range(1, len(headers) + 1):
+            letter = sheet.cell(row=header_row, column=column).column_letter
+            sheet.column_dimensions[letter].width = 18 if column > 1 else 30
+        return sheet
+
+    for option in sorted(options):
+        if option in (10, 11):
+            continue
+        if option in (8, 9):
+            report_type = MONTHLY_OPTION_TYPE[option]
+            sheet = new_sheet(L(MONTHLY_OPTION_LABELS[option]))
+            sheet.append([L(MONTHLY_OPTION_LABELS[option])])
+            sheet["A1"].font = Font(bold=True, size=13)
+            sheet.append([f"{L('الفترة:')} {month_start.strftime('%d/%m/%Y')} {L('إلى')} {month_end.strftime('%d/%m/%Y')}"])
+            if report_type in (REPORT_TYPE_PAYROLL, REPORT_TYPE_ATTENDANCE):
+                sheet.append([L("يعرض المعتمد فقط")])
+            if compare:
+                sheet.append([L("هذا القسم يعرض اتجاه ستة أشهر؛ لا توجد مقارنة منفصلة بالشهر السابق.")])
+            sheet.append([])
+            series = _monthly_six_month_series(db, month_start, report_type)
+            absence_series = _monthly_six_month_series(db, month_start, "absence") if report_type == REPORT_TYPE_ATTENDANCE else None
+            headers = [L("الشهر"), L("الحضور") if report_type == REPORT_TYPE_ATTENDANCE else L(MONTHLY_OPTION_LABELS[option])]
+            if absence_series is not None:
+                headers.append(L("الغياب"))
+            sheet.append(headers)
+            for cell in sheet[sheet.max_row]:
+                cell.font = head_font
+                cell.fill = head_fill
+            first_data_row = sheet.max_row + 1
+            for index, (label, value) in enumerate(series):
+                row = [label, value if value is not None else ""]
+                if absence_series is not None:
+                    row.append(absence_series[index][1] if absence_series[index][1] is not None else "")
+                sheet.append(row)
+            last_data_row = sheet.max_row
+            chart = BarChart()
+            chart.title = L(MONTHLY_OPTION_LABELS[option])
+            chart.add_data(Reference(sheet, min_col=2, min_row=first_data_row - 1, max_row=last_data_row), titles_from_data=True)
+            chart.set_categories(Reference(sheet, min_col=1, min_row=first_data_row, max_row=last_data_row))
+            if absence_series is not None:
+                chart.add_data(Reference(sheet, min_col=3, min_row=first_data_row - 1, max_row=last_data_row), titles_from_data=True)
+            sheet.add_chart(chart, sheet.cell(row=first_data_row, column=len(headers) + 2).coordinate)
+            if report_type == REPORT_TYPE_ATTENDANCE:
+                sheet.append([])
+                sheet.append([L("الحضور: أيام بسجلات حضور معتمدة · الغياب: أيام غياب محتسبة في مسيرات رواتب معتمدة.")])
+                sheet.append([L("عدد الحضور هو عدد سجلات الموظف/اليوم المعتمدة ذات مدة عمل موجبة، وليس إثبات اكتمال سجل الشهر.")])
+                if any(value is None for _, value in absence_series):
+                    sheet.append([L("شهر بلا مسيرة رواتب معتمدة لا يظهر له عمود غياب (فجوة وليست صفرًا).")])
+            else:
+                if all(value is None for _, value in series):
+                    sheet.append([L("لا توجد بيانات معتمدة في هذه الفترة بعد.")])
+                elif any(value is None for _, value in series):
+                    sheet.append([L("شهر بلا مسيرة رواتب معتمدة لا يظهر له عمود (فجوة وليست صفرًا).")])
+            sheet.column_dimensions["A"].width = 28
+            continue
+        if option == 7 and aggregate_leave:
+            sheet = new_sheet(L(MONTHLY_OPTION_LABELS[7]))
+            sheet.append([L(MONTHLY_OPTION_LABELS[7])])
+            sheet["A1"].font = Font(bold=True, size=13)
+            sheet.append([L("كل حالات الإجازات حسب النوع والحالة — بدون بيانات الموظفين")])
+            sheet.append([L("أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة")])
+            sheet.append([])
+            sheet.append([L("نوع الإجازة"), L("الحالة"), L("عدد الإجازات"), L("إجمالي الأيام"), L("أيام الخصم المسجلة")])
+            for cell in sheet[sheet.max_row]:
+                cell.font = head_font
+                cell.fill = head_fill
+            rows = _monthly_leave_aggregate(db, month_start, month_end, all_statuses=True, language=language)
+            for row in rows:
+                sheet.append([row["leave_type"], L(LEAVE_STATUS_LABELS[row["status"]]), row["count"],
+                              float(row["days"]), float(row["charged"])])
+            if not rows:
+                sheet.append([L("لا توجد إجازات في هذا الشهر.")])
+            sheet.append([])
+            sheet.append([L("المسودة والملغاة معروضتان منفصلتين؛ أيام الخصم المسجلة ليست خصمًا منفذًا من الرصيد.")])
+            if compare:
+                sheet.append([L("مقارنة الشهر السابق غير متاحة لهذا القسم أو لا توجد بيانات سابقة قابلة للمقارنة.")])
+            sheet.column_dimensions["A"].width = 28
+            continue
+        if option == 1:
+            sheet = new_sheet(L(MONTHLY_OPTION_LABELS[1]))
+            summary = _payroll_month_summary(db, month_start, month_end)
+            sheet.append([L(MONTHLY_OPTION_LABELS[1])])
+            sheet["A1"].font = Font(bold=True, size=13)
+            sheet.append([L("يعرض المعتمد فقط")])
+            sheet.append([L("ملخص إجمالي للشهر — بدون تفاصيل الموظفين")])
+            sheet.append([])
+            if not summary["current_approved_runs"]:
+                sheet.append([L("لا توجد مسيرة رواتب معتمدة أو مغلقة لهذا الشهر؛ القيم غير متاحة وليست صفرًا.")])
+            elif not summary["current_items"]:
+                sheet.append([L("توجد مسيرة معتمدة أو مغلقة بلا بنود موظفين لهذا الشهر.")])
+            show_compare = compare and summary["previous"]["employees"] > 0
+            header = [L("البند"), L("الشهر الحالي")] + ([L("الشهر السابق"), L("التغير")] if show_compare else [])
+            sheet.append(header)
+            for cell in sheet[sheet.max_row]:
+                cell.font = head_font
+                cell.fill = head_fill
+            for label, key in (
+                ("إجمالي الأساسي", "base"),
+                ("البدلات والحوافز", "allowances"),
+                ("الخصومات والجزاءات", "deductions"),
+                ("السلف المخصومة", "advances"),
+                ("صافي الرواتب", "net"),
+            ):
+                row = [L(label), f"{_fmt_number(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"]
+                if show_compare:
+                    row.append(f"{_fmt_number(summary['previous'][key])} {L('ج.م')}")
+                    row.append(str(_pct_change(summary['current'][key], summary['previous'][key]) or "—") if summary["current_approved_runs"] else "—")
+                sheet.append(row)
+            row = [L("عدد الموظفين"), str(summary["current"]["employees"]) if summary["current_approved_runs"] else "—"]
+            if show_compare:
+                row.append(str(summary["previous"]["employees"]))
+                row.append(str(_pct_change(Decimal(summary["current"]["employees"]), Decimal(summary["previous"]["employees"])) or "—") if summary["current_approved_runs"] else "—")
+            sheet.append(row)
+            if grouped and summary["by_department"]:
+                sheet.append([])
+                sheet.append([L("التوزيع حسب القسم — صافي الرواتب")])
+                sheet.cell(row=sheet.max_row, column=1).font = bold
+                sheet.append([L("القسم"), L("صافي الرواتب"), L("عدد الموظفين")])
+                for cell in sheet[sheet.max_row]:
+                    cell.font = head_font
+                    cell.fill = head_fill
+                for dept_row in summary["by_department"]:
+                    sheet.append([dept_row["department"], f"{_fmt_number(dept_row['net'])} {L('ج.م')}", dept_row["employees"]])
+            if show_compare:
+                sheet.append([f"{L('الفترة السابقة:')} {summary['period_label']}"])
+            elif compare:
+                sheet.append([L("لا توجد مسيرات في الفترة السابقة للمقارنة.")])
+            sheet.column_dimensions["A"].width = 28
+            sheet.column_dimensions["B"].width = 20
+            continue
+        selection = ReportSelection(
+            report_type=MONTHLY_OPTION_TYPE[option],
+            start_date=month_start,
+            end_date=month_end,
+            period_choice="custom",
+            employee_status="all",
+            compare_like_for_like=compare,
+            approved_only=MONTHLY_OPTION_TYPE[option] in (REPORT_TYPE_PAYROLL, REPORT_TYPE_ATTENDANCE),
+        )
+        selection.monthly_calendar_comparison = True
+        if option in _MONTHLY_SECTION_FIELDS:
+            selection.fields = set(_MONTHLY_SECTION_FIELDS[option])
+        else:
+            selection.fields = {"emp_name", "emp_code", "emp_department"}
+        approved_note = MONTHLY_OPTION_TYPE[option] in (REPORT_TYPE_PAYROLL, REPORT_TYPE_ATTENDANCE)
+        extra_note = None
+        if MONTHLY_OPTION_TYPE[option] == REPORT_TYPE_LEAVE:
+            selection.monthly_leave_clipping = True
+            selection.monthly_leave_language = language
+            selection.employee_status = "all"
+            for leave_status in ("confirmed", "draft", "cancelled"):
+                selection.monthly_leave_status = leave_status
+                result = build_report(db, selection)
+                result.title += " · " + LEAVE_STATUS_LABELS[leave_status]
+                result.status_label = "كل من له إجازة خلال الفترة مع حالته الحالية"
+                write_result(L(MONTHLY_OPTION_LABELS[option]) + " · " + L(LEAVE_STATUS_LABELS[leave_status]), result,
+                             extra_note="أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة\n"
+                                        "المسودة والملغاة معروضتان منفصلتين؛ أيام الخصم المسجلة ليست خصمًا منفذًا من الرصيد.")
+        else:
+            result = build_report(db, selection)
+            if selection.report_type == REPORT_TYPE_PAYROLL and not any(group["rows"] for group in result.groups):
+                result.comparison = None
+                extra_note = "لا توجد بنود رواتب معتمدة أو مغلقة لهذا الشهر؛ لا تُفترض قيم صفرية للمقارنة."
+            if selection.approved_only:
+                result.summary = [(label, value) for label, value in result.summary if label != "أيام غير محسومة"]
+                extra_note = "\n".join(filter(None, (extra_note, "هذا القسم يعرض المعتمد فقط ولا يقيس السجلات غير المحسومة.")))
+            result.columns.insert(
+                next((i for i, (key, _, _) in enumerate(result.columns)
+                      if not key.startswith("emp_")), len(result.columns)),
+                ("employment_status", "حالة الموظف الحالية", False),
+            )
+            status_by_id = {employee.id: employee.status for employee in _scoped_employees(db, selection)}
+            for group in result.groups:
+                for row in group["rows"]:
+                    row["employment_status"] = {"active": "نشط", "archived": "غادر"}.get(
+                        status_by_id.get(row["employee_id"]), "حالة موظف غير معروفة")
+            write_result(L(MONTHLY_OPTION_LABELS[option]), result, approved_note=approved_note, extra_note=extra_note)
+
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()

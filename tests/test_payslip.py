@@ -246,3 +246,30 @@ def test_employee_card_xlsx_route_serves_the_workbook(client):
     assert response.status_code == 200
     assert response.content.startswith(b"PK")
     assert "employee-card-" in response.headers["content-disposition"]
+
+
+def test_monthly_xlsx_builds_one_sheet_per_section(factory):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.report_builder import build_monthly_xlsx
+
+    with factory() as db:
+        content = build_monthly_xlsx(db, date(2026, 11, 1), {1, 2, 3, 5, 7, 10, 11}, language="ar")
+    assert content.startswith(b"PK")
+    workbook = load_workbook(BytesIO(content))
+    # One sheet per chosen content section (10 and 11 are modifiers, 7 is three status sheets).
+    assert len(workbook.sheetnames) >= 6
+    assert "ملخص الرواتب" in workbook.sheetnames
+
+
+def test_monthly_xlsx_route_serves_the_workbook(client):
+    login(client)
+    response = client.get("/reports/monthly.xlsx?month=2026-11&opt=1&opt=2")
+    assert response.status_code == 200
+    assert response.content.startswith(b"PK")
+    assert "MY_HR_Monthly_2026-11" in response.headers["content-disposition"]
+
+
+def test_monthly_xlsx_route_refuses_modifier_only_request(client):
+    login(client)
+    assert client.get("/reports/monthly.xlsx?month=2026-11&opt=10").status_code == 403

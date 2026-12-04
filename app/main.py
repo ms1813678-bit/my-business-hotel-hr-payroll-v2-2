@@ -4434,6 +4434,52 @@ def _monthly_allowed_types(admin: AdminAccount) -> set[str] | None:
     return _REPORT_TYPES_BY_ROLE.get(admin.role)
 
 
+@app.get("/reports/monthly.xlsx")
+def reports_monthly_xlsx(
+    request: Request,
+    month: str = "",
+    opt: list[int] = Query(default=[]),
+    admin: AdminAccount = Depends(get_current_admin),
+):
+    """The same approved monthly report as an Excel workbook, one sheet per chosen section."""
+    from app.report_builder import build_monthly_xlsx
+
+    try:
+        month_start = date.fromisoformat((month or "").strip() + "-01")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="اختر شهرًا صالحًا للتقرير الشهري.")
+    requested = set(opt)
+    if not requested or requested - MONTHLY_ALL_OPTIONS:
+        raise HTTPException(status_code=400, detail="خيارات التقرير الشهري غير صالحة.")
+    allowed_options = monthly_options_for_types(_monthly_allowed_types(admin))
+    rejected = requested - allowed_options
+    if rejected:
+        names = list_sep(request.state.language).join(sorted(_translate_text(MONTHLY_OPTION_LABELS[o], request.state.language) for o in rejected if o in MONTHLY_OPTION_LABELS))
+        raise HTTPException(status_code=403, detail=f"{_translate_text('خيارات غير متاحة لصلاحية حسابك:', request.state.language)} {names}")
+    if not requested - {10, 11}:
+        raise HTTPException(status_code=403, detail="هذا الجزء غير متاح لصلاحية حسابك.")
+    try:
+        month_start, month_end = monthly_date_bounds(month_start, requested)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        with SessionLocal() as db:
+            content = build_monthly_xlsx(db, month_start, requested, language=request.state.language,
+                                        aggregate_leave=(admin.role == ROLE_ASSISTANT))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="تعذر إنشاء التقرير بسبب خطأ في قاعدة البيانات.")
+    _save_report_copy(content, "xlsx", month_start, month_end, kind="monthly")
+    filename = f"MY_HR_Monthly_{month_start.strftime('%Y-%m')}.xlsx"
+    from urllib.parse import quote
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
 @app.get("/reports/monthly.pdf")
 def reports_monthly_pdf(
     request: Request,
