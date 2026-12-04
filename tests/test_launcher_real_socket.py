@@ -89,7 +89,7 @@ def test_the_launcher_asks_exactly_the_health_path():
     b"hello from another program",
     b"token expired",
     b"broken",
-    b'{"status":"ok"}',
+    b'{"status":"ok","extra":1}',
     b'{"status":"OK","database":"connected"}',
     b'{"status":"degraded","database":"unavailable"}',
     b"ok",
@@ -137,26 +137,7 @@ def test_second_launch_sees_the_first_one_running(app_like):
 
 
 def test_health_body_matches_what_the_app_returns():
-    """Pin the launcher's expected body to the real /health of the app (database up case)."""
+    """Pin the launcher's expected body to the real /health of the app."""
     from app import main
 
-    class _Conn:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def execute(self, *a, **k):
-            return None
-
-    class _Engine:
-        def connect(self):
-            return _Conn()
-
-    original = main.engine
-    main.engine = _Engine()
-    try:
-        assert main.health() == lc.HEALTH_BODY
-    finally:
-        main.engine = original
+    assert main.health() == lc.HEALTH_BODY

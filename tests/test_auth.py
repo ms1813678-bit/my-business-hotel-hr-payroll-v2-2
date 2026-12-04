@@ -41,7 +41,9 @@ def test_authenticate_rejects_inactive_admin(monkeypatch):
     monkeypatch.setattr("app.auth.verify_password", verify)
 
     assert authenticate(db, "test-admin", TEST_PASSWORD) is None
-    verify.assert_not_called()
+    # The same work is done for an inactive or missing account as for a wrong password, so the reply
+    # time cannot say whether the account exists (security review L1, 4 Dec 2026).
+    verify.assert_called_once()
 
 
 def test_authenticate_rejects_unknown_admin():

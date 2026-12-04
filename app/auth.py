@@ -5,6 +5,12 @@ from sqlalchemy.orm import Session
 from app.models import AdminAccount
 from app.security import hash_password, verify_password
 
+# Verified when no account matches, so a missing account and a wrong password cost the same work
+# and the reply time cannot say whether the name exists (security review L1, 4 Dec 2026).
+_NO_SUCH_ACCOUNT_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=4$5PNuCqFpInox4IfABzCE7A$qTEqFVThbSdFZtTPi7nJ7rUiLTjGqF5C3SoqNUB3ViY"
+)
+
 
 def authenticate(db: Session, username: str, password: str) -> AdminAccount | None:
     """Return an active administrator only when the supplied credentials match."""
@@ -21,6 +27,7 @@ def authenticate(db: Session, username: str, password: str) -> AdminAccount | No
         .one_or_none()
     )
     if admin is None or not admin.active:
+        verify_password(password, _NO_SUCH_ACCOUNT_HASH)
         return None
 
     # Stored hashes are database data and may be malformed; never let them

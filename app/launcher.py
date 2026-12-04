@@ -56,7 +56,7 @@ def port_in_use(host: str = HOST, port: int = PORT) -> bool:
         return s.connect_ex((host, port)) == 0
 
 
-HEALTH_BODY = {"status": "ok", "database": "connected"}  # what app.main /health returns when all is well
+HEALTH_BODY = {"status": "ok"}  # what app.main /health returns when the program answers
 
 
 def our_app_answers(url: str = URL, timeout: float = 2.0) -> bool:

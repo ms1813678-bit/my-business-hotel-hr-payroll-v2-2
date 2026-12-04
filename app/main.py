@@ -722,12 +722,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.get("/health")
 def health():
-    try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
-        return {"status": "ok", "database": "connected"}
-    except SQLAlchemyError:
-        raise HTTPException(status_code=503, detail={"status": "degraded", "database": "unavailable"})
+    """Liveness only: the process is up and answering. It says nothing about the database
+    (security review L3, 4 Dec 2026), so a page that answers cannot be read as "the database works"."""
+    return {"status": "ok"}
 
 
 @app.get("/login", response_class=HTMLResponse)

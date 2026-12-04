@@ -16,7 +16,7 @@ Read next to docs/SYNC_DESIGN.md. Written against base 89058d5 plus the device-l
 ## Not built
 - Device handling after a restore: `rebaseline` is built (docs/SYNC_DESIGN.md, "Rebaseline after a restore"). Not built: rolling the device's own data back after discarded edits (needs a copy of main's backup, new device id). Main-side record of refused pushes is a separate patch and its list screen needs a mockup.
 - Screens that still need Mo's mockup: conflict list, incomplete-employee alert and completion, returned-session clear, refused-push list, restore-refusal notice, received_at display, a sync-now button.
-- LAN access setting and transport security (pinned-key TLS). Until then the device talks plain http, so use it on a trusted network with fake data only.
+- LAN access setting and pinned-key TLS provisioning. The LAN listener itself serves the sync routes over TLS only (`python -m app.sync_lan_server`, `SYNC_TLS_DIR`), so a device never speaks plain http to it; what is missing is the setting screen and the pinned-key provisioning, so use it on a trusted network with fake data only.
 - A timer. Sync is a command.
 - The 3-device trial on real PCs (needs Mo on site; procedure drafted in three-device-trial-procedure.md, outside the repo).
 
