@@ -65,7 +65,7 @@ APPLIED = [
     ('فتح الإجراءات ←', 'en', 'Open Actions →'),
     ('فتح الإجراءات ←', 'zh', '查看操作 →'),
     ('فتح الرواتب ←', 'en', 'Open Payroll →'),
-    ('فتح الرواتب ←', 'zh', '查看薪资 →'),
+    ('فتح الرواتب ←', 'zh', '查看工资 →'),  # language batch 4b (2e9ff93): the salary word is 工资 everywhere, 薪资 is gone
     ('فتح السلف ←', 'en', 'Open Advances →'),
     ('فتح السلف ←', 'zh', '查看预支 →'),
     ('فتح الموظفين ←', 'en', 'Open Employees →'),
