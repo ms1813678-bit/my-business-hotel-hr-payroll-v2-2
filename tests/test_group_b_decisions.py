@@ -360,3 +360,18 @@ def test_explicit_amount_is_rejected_when_dates_are_given(db):
         create_attendance_adjustment(db, employee_id=1, attendance_month=date(2026, 11, 1), adjustment="missed",
             days=None, amount=Decimal("1.00"), reason="synthetic", actor="hr", today=date(2027, 1, 3),
             day_dates=[date(2026, 11, 3)])
+
+
+def test_stored_refund_refuses_a_cancelled_absence_line(db):
+    """A cancelled absence line took no money out of the pay, so there is nothing to refund (Main, 4 Dec 2026)."""
+    import json
+    from app.models import PayrollItem
+    from app.staff_actions_workflow import stored_absence_refund
+    _paid_month(db, status="closed")
+    item = db.scalars(select(PayrollItem)).one()
+    item.deduction_decisions = json.dumps({"absence": {"status": "cancelled", "reason": "Absence was covered",
+        "by": "hr", "at": "2026-12-05T09:00:00", "amount": str(item.absence_deduction)}})
+    db.flush()
+    assert item.absence_deduction == Decimal("600.00")          # the figure stays on the item for the record
+    with pytest.raises(ValueError, match="deducted no absence for this month"):
+        stored_absence_refund(db, 1, date(2026, 11, 1), [date(2026, 11, 3)])

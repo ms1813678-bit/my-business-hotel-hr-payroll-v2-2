@@ -315,8 +315,11 @@ def stored_absence_refund(db: Session, employee_id: int, attendance_month: date,
     heavy = set(db.scalars(select(AbsenceDayWeight.work_date).where(
         AbsenceDayWeight.employee_id == employee_id, AbsenceDayWeight.work_date.in_(dates))).all())
     weighted_days = Decimal(sum(2 if d in heavy else 1 for d in dates))
+    from app.payroll_workflow import deduction_line_amount
     stored_days = Decimal(item.absence_days or 0)
-    stored_deduction = Decimal(item.absence_deduction or 0)
+    # The line's effective money, so a cancelled absence line reads zero: that month took no absence money, and the
+    # refusal below is the honest answer instead of refunding a deduction the employee never paid (Main, 4 Dec 2026).
+    stored_deduction = deduction_line_amount(item, "absence_deduction")
     if stored_days <= 0 or stored_deduction <= 0:
         raise ValueError("The payroll item deducted no absence for this month.")
     if weighted_days > stored_days:
