@@ -11,6 +11,7 @@ from app.leave_manual_opening_routes import manual_opening_router
 from app.overtime_review_routes import overtime_preparation_router
 from app.leave_workbench_routes import leave_workbench_router
 import asyncio
+import itertools
 from calendar import monthrange
 import functools
 import hashlib
@@ -356,6 +357,21 @@ def _reason_text_filter(context, value):
 
 templates.env.filters["reason_text"] = _reason_text_filter
 templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
+
+# 62b: the two credits alternate on each page rendered, instead of being tied to URL prefixes.
+_CREDIT_NAMES = ("Abu Younes", "Abu Dalida")
+_credit_counter = itertools.count()
+
+
+def _credit_name(request):
+    name = getattr(request.state, "credit_name", None)
+    if name is None:
+        name = _CREDIT_NAMES[next(_credit_counter) % 2]
+        request.state.credit_name = name
+    return name
+
+
+templates.env.globals["credit_name"] = _credit_name
 
 from app.report_builder import list_sep
 from app.report_builder import _fmt_number as _report_fmt_number

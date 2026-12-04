@@ -69,3 +69,37 @@ def currency_words(amount):
     else:
         zh += '整'
     return ar, zh
+
+
+_EN_ONES = ('Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve',
+            'Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen')
+_EN_TENS = ('', '', 'Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety')
+
+
+def _en_small(n):
+    if n < 20:
+        return _EN_ONES[n]
+    if n < 100:
+        return _EN_TENS[n // 10] + (' ' + _EN_ONES[n % 10] if n % 10 else '')
+    return _EN_ONES[n // 100] + ' Hundred' + (' ' + _en_small(n % 100) if n % 100 else '')
+
+
+def _en(n):
+    if n < 1000:
+        return _en_small(n)
+    for unit, name in ((10**9, 'Billion'), (10**6, 'Million'), (1000, 'Thousand')):
+        if n >= unit:
+            count, rest = divmod(n, unit)
+            return _en_small(count) + ' ' + name + (' ' + _en(rest) if rest else '')
+
+
+def currency_words_en(amount):
+    """The amount in English words, for the payslip line 'Only <words>' (Mo through Main, 5 Dec 2026)."""
+    amount = Decimal(amount)
+    if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
+        raise ValueError('Exact nonnegative currency amount required.')
+    pounds, cents = divmod(int(amount * 100), 100)
+    words = _en(pounds) + ' Egyptian Pounds'
+    if cents:
+        words += ' and ' + _en(cents) + ' Piastres'
+    return words

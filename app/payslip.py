@@ -19,6 +19,13 @@ NAVY = "#2F4163"
 HOTEL_NAME = "M.Y. Business Hotel"
 
 
+def _count_unit(language, count, unit, dual):
+    """A count with its unit. Arabic prints the dual for two without the digit (Mo through Main, 5 Dec 2026)."""
+    if language == "ar" and count == 2:
+        return f"({dual})"
+    return f"({_fmt_number(count)} {unit})"
+
+
 def _zero(value) -> bool:
     return value is None or float(value) == 0.0
 
@@ -42,7 +49,7 @@ def deduction_lines(item, L, language: str = "ar") -> list:
             day_word = "day"
         mark = cancelled_mark if "absence_deduction" in cancelled else ""
         lines.append((
-            f"{L('خصم الغياب')} ({_fmt_number(item.absence_days)} {day_word}){mark}",
+            f"{L('خصم الغياب')} {_count_unit(language, item.absence_days, day_word, 'يومان')}{mark}",
             effective["absence_deduction"],
         ))
     for label, column in [
@@ -163,7 +170,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         if language == "en" and item.overtime_hours == 1 and hours_word == "hours":
             # English inflects; Arabic and Chinese forms already fit count 1.
             hours_word = "hour"
-        earnings.append((f"{L('قيمة الوقت الإضافي')} ({_fmt_number(item.overtime_hours)} {hours_word})", item.overtime_amount))
+        earnings.append((f"{L('قيمة الوقت الإضافي')} {_count_unit(language, item.overtime_hours, hours_word, 'ساعتان')}", item.overtime_amount))
     from app.allowance_catalog import total as allowance_total
     if allowance_total(item):
         earnings.append((L("البدلات"), allowance_total(item)))
@@ -251,13 +258,17 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(Spacer(1, 4 * mm))
     story.append(net_table)
 
-    if language in ("ar", "zh"):
-        from app.salary_words import currency_words
-        words_ar, words_zh = currency_words(Decimal(str(item.net_pay)).quantize(Decimal("0.01")))
-        words = words_ar if language == "ar" else words_zh
-        words_text = f"فقط {words}" if language == "ar" else words
-        story.append(Spacer(1, 1.5 * mm))
-        story.append(Paragraph(cell_(words_text), meta_style))
+    from app.salary_words import currency_words, currency_words_en
+    net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
+    words_ar, words_zh = currency_words(net)
+    if language == "ar":
+        words_text = f"فقط {words_ar}"
+    elif language == "zh":
+        words_text = words_zh
+    else:
+        words_text = "Only " + currency_words_en(net)
+    story.append(Spacer(1, 1.5 * mm))
+    story.append(Paragraph(cell_(words_text), meta_style))
 
     if item.note:
         story.append(Spacer(1, 2 * mm))

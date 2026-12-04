@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="{{ request.state.language or 'ar' }}" dir="{{ 'rtl' if (request.state.language or 'ar') == 'ar' else 'ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,7 +21,7 @@
           <img class="brand-logo" src="/static/logo-badge.png" alt="M.Y. BUSINESS HOTEL">
           <div>
             <strong>M.Y. BUSINESS HOTEL</strong>
-            <span class="brand-zh">米亚酒店</span>
+            <span class="brand-zh">M.Y. Business Hotel</span>
             <img class="sidebar-product-logo" src="/static/hony-logo-light.svg" alt="HOnY">
           </div>
         </div>
@@ -68,9 +68,10 @@
     </aside>
 
     <main class="content">
+      <div class="app-lang-bar" style="display:flex;justify-content:flex-end;padding:6px 0">{% include "_language_picker.html" %}</div>
       <div class="theme-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       {% block content %}{% endblock %}
-      <footer>{% block footer %}<span class="dev-credit"><img class="dev-credit-logo" src="/static/hony-logo.svg" alt="HOnY">{% if request.url.path == '/' or request.url.path.startswith(('/ai', '/employees', '/leave', '/advances', '/reports')) %}Developed by Abu Younes · 2027{% else %}Developed by Abu Dalida · 2027{% endif %}</span>{% endblock %}</footer>
+      <footer>{% block footer %}<span class="dev-credit"><img class="dev-credit-logo" src="/static/hony-logo.svg" alt="HOnY">Developed by {{ credit_name(request) }} · 2027</span>{% endblock %}</footer>
     </main>
   </div>
   <script src="/static/vendor/flatpickr.min.js" defer></script>
