@@ -128,7 +128,7 @@ def test_lockout_sends_exactly_one_alert_with_policy_numbers(pg_alerts):
     assert len(sent) == 1
     body = sent[0][1]["text"]
     assert re.fullmatch(
-        r'Security alert - .+: sign-in locked for 60 minutes after 3 failed attempts for user "tg-admin" at '
+        r'Security alert - .+: sign-in locked for 60 minutes after 3 consecutive failed attempts for user "tg-admin" at '
         r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}\. If this was not you, watch the system and change the password\.",
         body,
     ), body
@@ -136,7 +136,7 @@ def test_lockout_sends_exactly_one_alert_with_policy_numbers(pg_alerts):
 
 
 @pytest.mark.parametrize("language,pattern", [
-    ("ar", (r"تنبيه أمني - .+: تم إيقاف الدخول مؤقتًا لمدة 60 دقيقة بعد 3 محاولات فاشلة لاسم المستخدم «tg-admin» في "
+    ("ar", (r"تنبيه أمني - .+: تم إيقاف الدخول مؤقتًا لمدة 60 دقيقة بعد 3 محاولات فاشلة متتالية لاسم المستخدم «tg-admin» في "
            r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}\. إذا لم تكن أنت، راقب النظام وغيّر كلمة المرور\.")),
     ("zh", (r"安全提醒 - .+:用户“tg-admin”于 \d{4}-\d{2}-\d{2} \d{2}:\d{2} 连续 3 次登录失败,已锁定 60 分钟。"
            r"如果不是本人操作,请关注系统并更改密码。")),

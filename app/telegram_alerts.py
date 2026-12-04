@@ -43,8 +43,8 @@ _MESSAGES = {
         "zh": "登录提醒 - {app}:用户“{username}”于 {at} 成功登录。如果不是本人操作,请立即更改密码。",
     },
     "login_lockout": {
-        "ar": "تنبيه أمني - {app}: تم إيقاف الدخول مؤقتًا لمدة {minutes} دقيقة بعد {attempts} لاسم المستخدم «{username}» في {at}. إذا لم تكن أنت، راقب النظام وغيّر كلمة المرور.",
-        "en": "Security alert - {app}: sign-in locked for {minutes} minutes after {attempts} failed attempts for user \"{username}\" at {at}. If this was not you, watch the system and change the password.",
+        "ar": "تنبيه أمني - {app}: تم إيقاف الدخول مؤقتًا لمدة {minutes} دقيقة بعد {attempts} متتالية لاسم المستخدم «{username}» في {at}. إذا لم تكن أنت، راقب النظام وغيّر كلمة المرور.",
+        "en": "Security alert - {app}: sign-in locked for {minutes} minutes after {attempts} consecutive failed attempts for user \"{username}\" at {at}. If this was not you, watch the system and change the password.",
         "zh": "安全提醒 - {app}:用户“{username}”于 {at} 连续 {attempts} 次登录失败,已锁定 {minutes} 分钟。如果不是本人操作,请关注系统并更改密码。",
     },
     "backup_stale": {

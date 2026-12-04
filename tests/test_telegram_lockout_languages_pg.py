@@ -36,7 +36,7 @@ def test_lockout_alert_arabic(pg_alerts):  # noqa: F811
 
 def test_lockout_alert_english(pg_alerts):  # noqa: F811
     text = _lock(*pg_alerts, "en")
-    assert "locked for 60 minutes after 3 failed attempts" in text and '"tg-admin"' in text
+    assert "locked for 60 minutes after 3 consecutive failed attempts" in text and '"tg-admin"' in text
     assert not ARABIC.search(text) and not CJK.search(text)
 
 

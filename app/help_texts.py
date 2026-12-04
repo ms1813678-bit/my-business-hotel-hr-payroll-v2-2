@@ -11,8 +11,8 @@ from __future__ import annotations
 PAGE_HELP: dict[str, dict] = {
     "login": {
         "intro": (
-            "أدخل اسم المستخدم وكلمة المرور ثم اضغط دخول. بعد ثلاث محاولات فاشلة لنفس اسم المستخدم يُقفل الدخول لهذا الاسم ساعة واحدة.",
-            "Enter your username and password, then press Sign in. After three failed attempts for the same username, sign-in is locked for that username for one hour.",
+            "أدخل اسم المستخدم وكلمة المرور ثم اضغط دخول. بعد ثلاث محاولات فاشلة متتالية لنفس اسم المستخدم يُقفل الدخول لهذا الاسم ساعة واحدة.",
+            "Enter your username and password, then press Sign in. After three consecutive failed attempts for the same username, sign-in is locked for that username for one hour.",
             "输入用户名和密码，然后点击登录。同一用户名连续输错三次后，该用户名将被锁定一小时。",
         ),
         "fields": {
@@ -193,22 +193,26 @@ PAGE_HELP: dict[str, dict] = {
                 "At least 12 characters. Keep it somewhere safe: if it is forgotten, encrypted backups can never be opened.",
                 "至少12个字符。请妥善保管：一旦忘记，加密备份将永远无法打开。",
             ),
+        },
+        "disabled": {
+            "restore": (
+                "زر الاستعادة يعمل بعد اختيار نسخة ناجحة تم التحقق منها، وتأكيد أنك فهمت ما سيضيع، وكتابة السبب.",
+                "The restore button works after you choose a verified successful backup, confirm that you understand what will be lost, and write the reason.",
+                "选择已验证成功的备份、确认你已了解将丢失的内容并填写原因后，恢复按钮才可使用。",
+            ),
+        },
+    },
+    "restore_preview": {
+        "intro": (
+            "راجع ما سيضيع قبل الاستعادة، ثم أكّد أنك فهمت واكتب السبب.",
+            "Review what will be lost before restoring, then confirm that you understand and write the reason.",
+            "恢复前请查看将丢失的内容，然后确认你已了解并填写原因。",
+        ),
+        "fields": {
             "reason": (
                 "اكتب سبب الاستعادة.",
                 "Write the reason for the restore.",
                 "请填写恢复原因。",
-            ),
-            "confirm_text": (
-                "اكتب RESTORE للتأكيد.",
-                "Type RESTORE to confirm.",
-                "输入 RESTORE 以确认。",
-            ),
-        },
-        "disabled": {
-            "restore": (
-                "زر الاستعادة يعمل بعد اختيار نسخة ناجحة تم التحقق منها وكتابة السبب وكلمة RESTORE.",
-                "The restore button works after you choose a verified successful backup and enter the reason and the word RESTORE.",
-                "选择已验证成功的备份并填写原因和 RESTORE 后，恢复按钮才可使用。",
             ),
         },
     },
