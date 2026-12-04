@@ -132,3 +132,34 @@ salary word is settled - language batch 4b (2e9ff93) retired `薪资` in favour 
 `查看预支` for Open Advances). What is not settled is the verb: Chinese says "view payroll" while English
 says "open payroll". Changing it would be new wording, so it waits for Mo rather than being changed
 silently. Raised by Main on 4 Dec 2026.
+
+## Integrated Windows parser candidate: superseded by the CI installer proof (4 Dec 2026)
+
+Status: superseded. Not a product defect.
+
+`verification/windows_integrated_candidate/` (the `cl.exe`-compiled launcher, the pinned 3.14.10 runtime and the
+parse-equivalence harness) no longer proves anything, so the candidate is marked superseded by the CI installer
+proof. The product pin itself is unchanged and correct: `PRODUCT-SHA256.json` is the value computed against
+`3f80a77`, the commit that changed `app/attendance_import.py` for AM/PM on a text time cell. What has no evidence
+behind it is the proof, not the pin.
+
+Why: the harness's loader-flag instrumentation path fails with a child DLL-init failure. The launcher's child
+(staged `python.exe`) exits `0xC0000142` (`STATUS_DLL_INIT_FAILED`, decimal `3221225506`) while the harness is
+waiting on the duplex pipe (`stage=duplex_wait error=121`), the debug loop ends `debug_exit=c0000022`
+(`STATUS_ACCESS_DENIED`) with 6 modules loaded and 0 unloaded and `py314` last. Every one of the eight fixture
+cases is refused the same way.
+
+It is a harness defect, not a product defect: the same fixture run through the same staged runtime without the
+instrumentation exits cleanly with the expected output (`qual_plain ... exit=00000000 out_bytes=1165 decode=ok`).
+
+It reproduces on every run. `windows-integrated-candidate.yml` has 28 runs and `windows-integrated-candidate-ifeo-off.yml`
+has 21, all failures, back to the workflow's introduction on 24 November 2026 (669794f, the commit that added the
+workflow and `ACQUISITION-LOCK.json` together). The identical signature appears on `a3c9668`, `a03f317`, `ee0ba41`
+and `a8c33d6`, all of which predate the current work. The candidate never produced a green result, on any commit,
+so no record here should read as if it once worked.
+
+Why we are not chasing it: the installer proof on a temporary Windows machine now covers what the candidate was
+meant to cover, and it is green (windows-installer-compile run 47278984062). Re-running the candidate would need
+MSVC plus the IFEO/loader-flag instrumentation with admin rights, and the failure is inside that instrumentation,
+so another machine would run the same harness. Reopen this only if a parse-equivalence measurement is needed again;
+the fix belongs in the harness, not in the product.
