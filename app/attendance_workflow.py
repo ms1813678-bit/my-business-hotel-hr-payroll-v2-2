@@ -84,7 +84,11 @@ def persist_attendance_import(db, *, file_bytes: bytes, filename: str, parsed: d
             select(AttendanceMonth).where(
                 AttendanceMonth.program_import_batch_id.is_not(None),
                 AttendanceMonth.period_start <= period_start,
-                AttendanceMonth.period_end >= period_end,
+                AttendanceMonth.period_end >= period_start,
+                # A night shift that starts on the last day ends on the 1st of the next month: that out punch belongs to the
+                # month (an overnight shift stays with the work date it started, docs/ATTENDANCE_SHIFT_DESIGN.md), so the
+                # fingerprint range may run one day past the program month.
+                AttendanceMonth.period_end >= period_end - timedelta(days=1),
             ).with_for_update()
         ).all()
         if len(matching_program_months) > 1:
@@ -431,7 +435,8 @@ def prepare_and_persist_monthly_reconciliation(
         raise ValueError("attendance_import_batch_has_unresolved_issues")
     if (
         program_batch.period_start != period_start or program_batch.period_end != period_end
-        or fingerprint_batch.period_start != period_start or fingerprint_batch.period_end != period_end
+        or fingerprint_batch.period_start != period_start
+        or fingerprint_batch.period_end not in (period_end, period_end + timedelta(days=1))
     ):
         raise ValueError("attendance_import_period_mismatch")
 
@@ -938,6 +943,42 @@ def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token:
     return {"approved": approved, "skipped": skipped}
 
 
+def _follow_approved_shift(db, record, clock_in: datetime, actor: str) -> None:
+    """HR's approved times win over a shift inferred from a lone fingerprint punch.
+
+    A non-security day was given the shift its first punch looked like. If HR approves times that fit another configured
+    shift, lateness and early leaving are measured against that shift, not the inferred one (otherwise payroll deducts
+    minutes HR just approved). Security days follow the approved roster and are never changed here.
+    """
+    from app.attendance_reconciliation import infer_non_security_shift, shift_window
+    if record.security_shift_assignment_id is not None:
+        return
+    current = db.get(ShiftPattern, record.shift_pattern_id) if record.shift_pattern_id else None
+    department_id = current.department_id if current is not None else db.scalar(
+        select(Employee.department_id).where(Employee.id == record.employee_id))
+    if department_id is None:
+        return
+    patterns = [{
+        "id": p.id, "name": p.name, "start_time": p.start_time, "end_time": p.end_time,
+        "match_before_minutes": p.match_before_minutes, "match_after_minutes": p.match_after_minutes,
+    } for p in db.scalars(select(ShiftPattern).where(
+        ShiftPattern.active.is_(True), ShiftPattern.department_id == department_id)).all()]
+    result = infer_non_security_shift(clock_in, patterns)
+    if result["status"] != "ready_for_review" or result["shift"].get("id") == record.shift_pattern_id:
+        return
+    start, end = shift_window(record.work_date, result["shift"])
+    old = (record.shift_pattern_id, record.scheduled_start_at, record.scheduled_end_at)
+    record.shift_pattern_id = result["shift"]["id"]
+    record.scheduled_start_at, record.scheduled_end_at = start, end
+    db.add(AuditLog(
+        actor=actor, action="attendance_day_shift_followed_approval",
+        entity_type="attendance_daily_record", entity_id=str(record.id),
+        old_value=f"shift={old[0]}; start={old[1]}; end={old[2]}",
+        new_value=f"shift={record.shift_pattern_id}; start={start}; end={end}",
+        reason="HR-approved times fit a different configured shift than the one inferred from the fingerprint",
+    ))
+
+
 def approve_attendance_day(
     db,
     *,
@@ -975,6 +1016,7 @@ def approve_attendance_day(
     )
     record.approved_clock_in = clock_in
     record.approved_clock_out = clock_out
+    _follow_approved_shift(db, record, clock_in, actor)
     record.approved_by = actor
     record.approved_at = datetime.now(timezone.utc)
     record.status = "approved"

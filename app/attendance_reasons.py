@@ -1,0 +1,436 @@
+"""Readable reasons for the machine codes the attendance, fingerprint and security roster screens can show.
+
+Each code is (Arabic, English, Chinese). The Arabic is the primary text. A code with no entry here is a gap:
+tests/test_attendance_reasons.py scans the raise sites and fails when a new code is added without one.
+Wording proposed by Instinct on 4 Dec 2026 and sent to Mo through Main for approval; Mo can change any sentence with one word.
+"""
+from __future__ import annotations
+
+_LANGS = {"ar": 0, "en": 1, "zh": 2}
+
+REASONS: dict[str, tuple[str, str, str]] = {
+    # ---- backup run messages stored as English text ----
+    "No external backup drive has been configured.": (
+        "لم يُحدد قرص نسخ احتياطي خارجي. حدد القرص من إعدادات النسخ الاحتياطي ثم أعد المحاولة.",
+        "No external backup drive has been set. Choose the drive in the backup settings and try again.",
+        "尚未设置外部备份磁盘。请在备份设置中选择磁盘后重试。"),
+    "A backup restore is in progress; this backup was skipped.": (
+        "استعادة نسخة احتياطية جارية الآن، فتم تخطي هذه النسخة.",
+        "A backup restore is in progress, so this backup was skipped.",
+        "正在恢复备份，因此跳过了本次备份。"),
+    "Backup encryption is not set up; set the backup passphrase first.": (
+        "تشفير النسخ الاحتياطي غير مفعّل. حدد عبارة مرور النسخ الاحتياطي أولًا.",
+        "Backup encryption is not set up. Set the backup passphrase first.",
+        "尚未设置备份加密。请先设置备份口令。"),
+    # ---- identities ----
+    "ambiguous_employees": (
+        "أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان.",
+        "Employee codes or fingerprint numbers repeat, so punches cannot be matched safely.",
+        "员工编号或指纹号重复，无法安全匹配打卡记录。"),
+    "ambiguous_security_employee_identity": (
+        "اسم أو كود أو رقم بصمة أحد موظفي الأمن يطابق موظفًا آخر. صحّح بيانات الموظفين ثم أعد المحاولة.",
+        "A security employee's name, code or fingerprint number matches another employee. Fix the employee records and try again.",
+        "某位安保员工的姓名、编号或指纹号与其他员工相同。请先修正员工资料，然后重试。"),
+    "employee_alias_collision": (
+        "كود أو رقم بصمة لأكثر من موظف. صحّح بيانات الموظفين ثم أعد المحاولة.",
+        "A code or fingerprint number belongs to more than one employee. Fix the employee records and try again.",
+        "同一个编号或指纹号属于多位员工。请先修正员工资料，然后重试。"),
+    "employee_aliases_contain_normalization_collisions": (
+        "كود أو رقم بصمة لأكثر من موظف بعد توحيد الأرقام والحروف. صحّح بيانات الموظفين ثم أعد المحاولة.",
+        "A code or fingerprint number belongs to more than one employee once digits and letters are normalised. Fix the employee records and try again.",
+        "统一数字和字母写法后，同一个编号或指纹号属于多位员工。请先修正员工资料，然后重试。"),
+    "employee_aliases_required": (
+        "لا توجد أكواد أو أرقام بصمة للموظفين لمطابقة الملف.",
+        "There are no employee codes or fingerprint numbers to match the file against.",
+        "没有可用于匹配文件的员工编号或指纹号。"),
+    "no_employee_identifiers_configured": (
+        "لا توجد أكواد أو أرقام بصمة للموظفين لمطابقة الملف.",
+        "There are no employee codes or fingerprint numbers to match the file against.",
+        "没有可用于匹配文件的员工编号或指纹号。"),
+    "no_employees": (
+        "لا يوجد موظفون مسجلون لمطابقة أكواد البصمة.",
+        "No employees are registered to match fingerprint codes against.",
+        "没有已登记的员工可用于匹配指纹编号。"),
+    "no_employees_in_attendance_service_period": (
+        "لا يوجد موظفون على رأس العمل في فترة الحضور هذه.",
+        "No employees were in service during this attendance period.",
+        "本考勤期间没有在职员工。"),
+    "attendance_employee_not_found": (
+        "الموظف غير موجود.", "The employee was not found.", "未找到该员工。"),
+    # ---- file and format ----
+    "attendance_file_limits": (
+        "الملف أكبر من الحد المسموح (20000 صف أو 128 عمودًا أو 300000 خلية، أو 5 ميجابايت لملف CSV). قسّم الملف إلى ملفات أصغر.",
+        "The file is larger than allowed (20000 rows, 128 columns or 300000 cells, or 5 MB for a CSV file). Split it into smaller files.",
+        "文件超出允许大小（20000 行、128 列或 300000 个单元格，CSV 文件为 5 MB）。请拆分成较小的文件。"),
+    "attendance_workbook_archive_limit": (
+        "الملف أكبر من الحد المسموح أو مضغوط بشكل غير معتاد. قسّم الملف إلى ملفات أصغر.",
+        "The file is larger than allowed or unusually compressed. Split it into smaller files.",
+        "文件超出允许大小或压缩异常。请拆分成较小的文件。"),
+    "fingerprint_evidence_scan_limit": (
+        "الملف أكبر من الحد المسموح للمراجعة. قسّم الملف إلى ملفات أصغر.",
+        "The file is larger than the review limit. Split it into smaller files.",
+        "文件超出审核上限。请拆分成较小的文件。"),
+    "attendance_headers_not_found": (
+        "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.",
+        "The required attendance column headings were not found.",
+        "未找到所需的考勤列标题。"),
+    "attendance_import_has_no_valid_dated_events": (
+        "لا يحتوي الملف على أحداث حضور بتاريخ صالح.",
+        "The file has no attendance events with a valid date.",
+        "文件中没有日期有效的考勤记录。"),
+    "attendance_date_month_first": (
+        "يوجد تاريخ مكتوب بصيغة شهر/يوم (مثل 04/13/2026). التواريخ في الملف يجب أن تكون يوم/شهر/سنة. صحّح الملف وارفعه من جديد.",
+        "A date is written month/day (for example 04/13/2026). Dates in the file must be day/month/year. Correct the file and upload it again.",
+        "文件中有按月/日写的日期（例如 04/13/2026）。文件中的日期必须是 日/月/年。请更正文件后重新上传。"),
+    "date_without_year": (
+        "يوجد تاريخ بدون سنة في الملف. اكتب السنة في كل تاريخ وارفع الملف من جديد.",
+        "A date in the file has no year. Write the year in every date and upload the file again.",
+        "文件中有日期缺少年份。请在每个日期中写明年份，然后重新上传。"),
+    "empty_attendance_file": ("الملف فارغ.", "The file is empty.", "文件为空。"),
+    "empty_excel_file": ("الملف فارغ.", "The file is empty.", "文件为空。"),
+    "empty_file": ("الملف فارغ.", "The file is empty.", "文件为空。"),
+    "file_too_large": (
+        "حجم الملف يجب ألا يتجاوز 5 ميجابايت.", "The file must not be larger than 5 MB.", "文件不能超过 5 MB。"),
+    "unsupported_attendance_file_extension": (
+        "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.",
+        "This file type is not supported. Use CSV, XLS or XLSX.",
+        "不支持该文件格式。请使用 CSV、XLS 或 XLSX。"),
+    "unsupported_extension": (
+        "صيغة الملف غير مدعومة. استخدم XLS أو XLSX.",
+        "This file type is not supported. Use XLS or XLSX.",
+        "不支持该文件格式。请使用 XLS 或 XLSX。"),
+    "csv_encoding_not_supported": (
+        "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.",
+        "The CSV file encoding could not be read. Save it as UTF-8, UTF-8 with BOM or Windows-1256.",
+        "无法读取 CSV 文件的编码。请另存为 UTF-8、带 BOM 的 UTF-8 或 Windows-1256。"),
+    "csv_delimiter_not_detected": (
+        "تعذر تحديد الفاصل بين أعمدة CSV.", "The separator between CSV columns could not be detected.",
+        "无法识别 CSV 列之间的分隔符。"),
+    "invalid_csv_file": (
+        "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.",
+        "The CSV file is damaged or has unclosed quotation marks.",
+        "CSV 文件已损坏或引号未闭合。"),
+    "invalid_or_unsupported_excel_workbook": (
+        "الملف تالف أو ليس ملف Excel حقيقيًا. افتحه في Excel، احفظه من جديد بصيغة XLSX، ثم ارفعه.",
+        "The file is damaged or is not a real Excel file. Open it in Excel, save it again as XLSX, then upload it.",
+        "文件已损坏或不是真正的 Excel 文件。请用 Excel 打开，另存为 XLSX 后再上传。"),
+    "invalid_fingerprint_workbook_decode": (
+        "الملف تالف أو ليس ملف Excel حقيقيًا. افتحه في Excel، احفظه من جديد بصيغة XLSX، ثم ارفعه.",
+        "The file is damaged or is not a real Excel file. Open it in Excel, save it again as XLSX, then upload it.",
+        "文件已损坏或不是真正的 Excel 文件。请用 Excel 打开，另存为 XLSX 后再上传。"),
+    "invalid_fingerprint_cell_coordinate": (
+        "تعذر قراءة خلية في ملف البصمة. راجع الملف الأصلي.",
+        "A cell in the fingerprint file could not be read. Check the original file.",
+        "无法读取指纹文件中的某个单元格。请检查原始文件。"),
+    "unreadable_file": (
+        "تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.",
+        "The file could not be read as a fingerprint report. Check the original file.",
+        "无法将该文件读取为指纹报告。请检查原始文件。"),
+    "legacy_xls_support_not_installed": (
+        "قراءة ملفات XLS القديمة غير متاحة على هذا الجهاز. احفظ الملف بصيغة XLSX ثم ارفعه.",
+        "Old XLS files cannot be read on this computer. Save the file as XLSX and upload it.",
+        "此电脑无法读取旧版 XLS 文件。请另存为 XLSX 后再上传。"),
+    "unsupported_attendance_source_type": (
+        "نوع الملف غير معروف. اختر تقرير البرنامج أو ملف البصمة.",
+        "The file type is not known. Choose the program report or the fingerprint file.",
+        "文件类型未知。请选择程序报告或指纹文件。"),
+    "invalid_report_export": (
+        "تعذر تجهيز الملف المطلوب.", "The requested file could not be prepared.", "无法生成所需文件。"),
+    # ---- import batches and months ----
+    "attendance_source_file_already_imported": (
+        "هذا الملف مستورد من قبل.", "This file was already imported.", "该文件已导入过。"),
+    "attendance_month_source_already_imported": (
+        "تم استيراد ملف من هذا النوع لهذا الشهر بالفعل. لا يمكن استبداله بعد أن اكتملت مراجعته.",
+        "A file of this type was already imported for this month. It cannot be replaced once its review is complete.",
+        "本月已导入过该类型的文件。审核完成后无法替换。"),
+    "attendance_month_already_under_review": (
+        "شهر الحضور قيد المراجعة بالفعل ولا يقبل ملفات جديدة.",
+        "The attendance month is already under review and does not accept new files.",
+        "该考勤月份已在审核中，不再接受新文件。"),
+    "attendance_month_not_in_imported_state": (
+        "شهر الحضور ليس في مرحلة الاستيراد.", "The attendance month is not at the import stage.",
+        "该考勤月份不在导入阶段。"),
+    "attendance_import_period_mismatch": (
+        "فترة الملفين لا تطابق الشهر المختار. ملف البصمة قد يمتد ليوم واحد بعد نهاية الشهر لوردية ليلية، وغير ذلك يجب أن يغطي أيام الشهر نفسه.",
+        "The period of the two files does not match the chosen month. The fingerprint file may run one day past the month end for a night shift, otherwise it must cover the same days as the month.",
+        "两个文件的期间与所选月份不一致。指纹文件可因夜班延长至月末后一天，其余情况必须与该月日期一致。"),
+    "attendance_import_period_is_invalid": (
+        "فترة الملف غير صالحة.", "The period of the file is not valid.", "文件的期间无效。"),
+    "attendance_period_is_invalid": (
+        "فترة الحضور غير صالحة.", "The attendance period is not valid.", "考勤期间无效。"),
+    "attendance_period_already_has_reconciliation_records": (
+        "توجد سجلات حضور لهذه الفترة بالفعل.", "Attendance records already exist for this period.",
+        "该期间已存在考勤记录。"),
+    "attendance_import_batch_has_unresolved_issues": (
+        "ملف الاستيراد فيه مشكلات لم تُحل بعد. احلّها أولًا.",
+        "The imported file still has unresolved issues. Resolve them first.",
+        "导入的文件仍有未解决的问题。请先处理。"),
+    "attendance_import_batch_not_open_for_issue_resolution": (
+        "لا يمكن حل مشكلات هذا الاستيراد الآن.", "The issues of this import cannot be resolved now.",
+        "现在无法处理该次导入的问题。"),
+    "attendance_import_issue_already_resolved": (
+        "هذه المشكلة محلولة بالفعل.", "This issue is already resolved.", "该问题已处理。"),
+    "attendance_import_issue_not_found": (
+        "المشكلة غير موجودة.", "The issue was not found.", "未找到该问题。"),
+    "attendance_import_issue_not_identity_resolvable": (
+        "هذه المشكلة ليست مشكلة هوية موظف، فلا تُحل باختيار موظف.",
+        "This issue is not an employee identity problem, so choosing an employee does not resolve it.",
+        "该问题不是员工身份问题，选择员工无法解决。"),
+    "attendance_import_persistence_conflict": (
+        "تعذر حفظ الاستيراد لأن بياناته تتعارض مع بيانات محفوظة. أعد المحاولة، وإن تكرر راجع الملف.",
+        "The import could not be saved because its data conflicts with saved data. Try again, and if it repeats check the file.",
+        "无法保存导入，因为其数据与已保存的数据冲突。请重试，若再次出现请检查文件。"),
+    "attendance_issue_resolving_admin_required": (
+        "يلزم مسؤول معتمد لحل المشكلة.", "An authorised admin is required to resolve the issue.",
+        "解决该问题需要有权限的管理员。"),
+    "attendance_unknown_employee_source_punches_not_found": (
+        "لم توجد بصمات لهذا الاسم أو الكود في الملف.",
+        "No punches were found for this name or code in the file.",
+        "文件中未找到该姓名或编号的打卡记录。"),
+    "fingerprint_import_period_matches_multiple_program_months": (
+        "فترة ملف البصمة تقع في أكثر من شهر مستورد. ارفع ملف بصمة لشهر واحد.",
+        "The fingerprint file period falls in more than one imported month. Upload a fingerprint file for one month.",
+        "指纹文件的期间跨越多个已导入的月份。请上传单个月份的指纹文件。"),
+    "program_report_batch_not_found": (
+        "ملف تقرير البرنامج غير موجود.", "The program report file was not found.", "未找到程序报告文件。"),
+    "fingerprint_batch_not_found": (
+        "ملف البصمة غير موجود.", "The fingerprint file was not found.", "未找到指纹文件。"),
+    "no_attendance_proposals_generated": (
+        "لم يُنشأ أي سجل مقترح من هذين الملفين.", "No suggested records were created from these two files.",
+        "这两个文件未生成任何建议记录。"),
+    "invalid_attendance_proposal_status": (
+        "حالة السجل المقترح غير صالحة.", "The status of the suggested record is not valid.", "建议记录的状态无效。"),
+    "attendance_proposal_work_date_required": (
+        "تاريخ العمل مطلوب للسجل المقترح.", "A work date is required for the suggested record.",
+        "建议记录需要工作日期。"),
+    "attendance_bulk_month_required": (
+        "اختر شهر الحضور أولًا.", "Choose the attendance month first.", "请先选择考勤月份。"),
+    "attendance_bulk_month_not_under_review": (
+        "شهر الحضور ليس قيد المراجعة.", "The attendance month is not under review.", "该考勤月份不在审核中。"),
+    "authenticated_active_admin_required": (
+        "سجّل الدخول بحساب مسؤول نشط.", "Sign in with an active admin account.", "请使用有效的管理员账号登录。"),
+    "shift_pattern_requires_start_and_end_times": (
+        "نمط الوردية يحتاج وقت بداية ووقت نهاية.", "A shift pattern needs a start time and an end time.",
+        "班次模板需要开始时间和结束时间。"),
+    # ---- security roster ----
+    "security_department_not_configured": (
+        "قسم الأمن غير مُعدّ في النظام.", "The security department is not set up.", "系统中未设置安保部门。"),
+    "security_department_must_have_at_least_two_active_employees": (
+        "قسم الأمن يحتاج موظفين اثنين نشطين على الأقل.", "The security department needs at least two active employees.",
+        "安保部门至少需要两名在职员工。"),
+    "security_employee_identifiers_are_ambiguous_for_excel_mapping": (
+        "اسم أو كود أو رقم بصمة أحد موظفي الأمن يطابق موظفًا آخر في الجدول. صحّح بيانات الموظفين ثم أعد المحاولة.",
+        "A security employee's name, code or fingerprint number matches another employee in the roster. Fix the employee records and try again.",
+        "某位安保员工的姓名、编号或指纹号与排班表中的其他员工相同。请先修正员工资料，然后重试。"),
+    "security_employee_identifiers_must_resolve_to_at_least_two_employees": (
+        "أسماء أو أكواد موظفي الأمن لا تطابق موظفين اثنين على الأقل.",
+        "The security employee names or codes do not match at least two employees.",
+        "安保员工的姓名或编号未能匹配至少两名员工。"),
+    "aliases_must_resolve_to_at_least_two_unique_security_employees": (
+        "أسماء أو أكواد موظفي الأمن لا تطابق موظفين اثنين على الأقل.",
+        "The security employee names or codes do not match at least two employees.",
+        "安保员工的姓名或编号未能匹配至少两名员工。"),
+    "security_roster_requires_at_least_two_guards": (
+        "جدول الأمن يحتاج حارسين يعملان على الأقل في كل يوم.",
+        "The security roster needs at least two guards working every day.",
+        "安保排班表每天至少需要两名保安上班。"),
+    "security_roster_header_not_found": (
+        "لم يتم العثور على عناوين جدول الأمن (التاريخ وأسماء الموظفين).",
+        "The security roster headings (date and employee names) were not found.",
+        "未找到安保排班表的标题（日期和员工姓名）。"),
+    "excel_columns_must_match_all_active_security_employees": (
+        "أعمدة الملف يجب أن تطابق كل موظفي الأمن النشطين.",
+        "The file columns must match every active security employee.",
+        "文件的列必须与所有在职安保员工一一对应。"),
+    "excel_employee_id_not_in_active_security_team": (
+        "يوجد في الملف موظف ليس ضمن فريق الأمن النشط.",
+        "The file has an employee who is not in the active security team.",
+        "文件中有员工不在当前在职的安保团队中。"),
+    "duplicate_security_employee_columns": (
+        "يوجد موظف أمن مكرر في أعمدة الملف.", "A security employee appears twice in the file columns.",
+        "文件的列中有安保员工重复出现。"),
+    "daily_roster_employee_mapping_is_incomplete": (
+        "لم تُطابق كل أعمدة الجدول بموظفي الأمن.",
+        "Not every roster column was matched to a security employee.",
+        "排班表的列未能全部匹配到安保员工。"),
+    "roster_employee_set_changed_since_preview": (
+        "تغيّر موظفو الأمن بعد المعاينة. ارفع الملف وعاينه من جديد.",
+        "The security employees changed after the preview. Upload and preview the file again.",
+        "预览之后安保员工发生了变化。请重新上传并预览文件。"),
+    "unknown_or_mismatched_security_employee_column": (
+        "يوجد عمود في الملف لا يطابق أي موظف أمن نشط.",
+        "A column in the file does not match any active security employee.",
+        "文件中有一列未匹配任何在职安保员工。"),
+    "security_roster_date_already_has_assignments_review_before_replacing": (
+        "هذا اليوم له جدول أمن محفوظ بالفعل. راجعه قبل استبداله.",
+        "This day already has a saved security roster. Review it before replacing it.",
+        "该日期已有保存的安保排班。替换前请先查看。"),
+    "security_roster_day_not_ready_for_approval": (
+        "يوم جدول الأمن غير جاهز للاعتماد.", "This security roster day is not ready for approval.",
+        "该安保排班日尚不能批准。"),
+    "security_roster_day_requires_manual_correction": (
+        "يوم جدول الأمن يحتاج تصحيحًا يدويًا قبل الاعتماد.",
+        "This security roster day needs a manual correction before approval.",
+        "该安保排班日批准前需要手动更正。"),
+    "security_roster_import_issues_block_day_approval": (
+        "في ملف جدول الأمن مشكلات تمنع اعتماد هذا اليوم.",
+        "The security roster file has issues that block approving this day.",
+        "安保排班文件中有问题，无法批准该日。"),
+    "security_roster_approval_conflict_or_persistence_failure": (
+        "تعذر حفظ اعتماد جدول الأمن لأنه يتعارض مع بيانات محفوظة. أعد المعاينة وحاول مرة أخرى.",
+        "The security roster approval could not be saved because it conflicts with saved data. Preview again and retry.",
+        "无法保存安保排班的批准，因为它与已保存的数据冲突。请重新预览后重试。"),
+    "security_roster_coverage_gap_or_overlap": (
+        "ورديات الأمن لا تغطي 24 ساعة دون فجوات أو تداخل.",
+        "The security shifts do not cover 24 hours without gaps or overlaps.",
+        "安保班次未能无缺口、无重叠地覆盖 24 小时。"),
+    "security_roster_invalid_interval": (
+        "فترة وردية أمن غير صالحة.", "A security shift interval is not valid.", "安保班次的时间段无效。"),
+    "security_roster_shift_count_invalid": (
+        "عدد ورديات الأمن غير صالح لعدد الحراس.", "The number of security shifts is not valid for the number of guards.",
+        "安保班次数量与保安人数不符。"),
+    "security_roster_shift_duration_invalid": (
+        "مدة وردية الأمن غير صالحة.", "A security shift length is not valid.", "安保班次的时长无效。"),
+    "security_roster_shift_pattern_missing": (
+        "لا يوجد نمط وردية مطابق في جدول الأمن.", "No matching shift pattern exists for the security roster.",
+        "安保排班表中没有匹配的班次模板。"),
+    "security_roster_shift_pattern_wrong_department": (
+        "نمط الوردية ليس من قسم الأمن.", "The shift pattern does not belong to the security department.",
+        "该班次模板不属于安保部门。"),
+    "security_roster_duplicate_employee": (
+        "موظف أمن مكرر في اليوم نفسه.", "A security employee appears twice on the same day.",
+        "同一天有安保员工重复出现。"),
+    "security_roster_employee_not_active": (
+        "موظف الأمن غير نشط.", "The security employee is not active.", "该安保员工未在职。"),
+    # ---- issue lines shown beside a row or a day (existing approved Arabic labels where one exists) ----
+    "unknown_employee": ("رقم أو اسم الموظف غير معروف", "Employee number or name not recognised", "员工编号或姓名未知"),
+    "invalid_or_missing_date": ("تاريخ مفقود أو غير صالح", "Date missing or invalid", "日期缺失或无效"),
+    "invalid_time_value": ("وقت بصمة غير صالح", "Invalid punch time", "打卡时间无效"),
+    "duplicate_punch": ("بصمة مكررة تم استبعادها", "Duplicate punch excluded", "重复打卡已排除"),
+    "invalid_row_column_count": ("عدد أعمدة الصف لا يطابق عناوين الملف", "The number of columns in the row does not match the file headings", "该行的列数与文件标题不一致"),
+    "duplicate_date": ("تاريخ مكرر", "Duplicate date", "重复日期"),
+    "missing_day_columns": ("أعمدة الأيام لا تغطي الفترة المطلوبة", "The day columns do not cover the required period", "日期列未覆盖所需期间"),
+    "missing_or_invalid_shift_value": (
+        "وقت بداية الوردية مفقود أو غير صالح. اكتب وقتًا مثل 08:00 أو OFF.",
+        "The shift start time is missing or not valid. Write a time such as 08:00 or OFF.",
+        "班次开始时间缺失或无效。请填写如 08:00 的时间，或 OFF。"),
+    "unknown_security_employee_header": (
+        "عنوان عمود في الملف لا يطابق أي موظف أمن.", "A column heading in the file does not match any security employee.",
+        "文件中有列标题未匹配任何安保员工。"),
+    "duplicate_employee_header": (
+        "اسم موظف مكرر في عناوين الأعمدة.", "An employee name is repeated in the column headings.",
+        "列标题中有员工姓名重复。"),
+    "no_valid_roster_rows": (
+        "لا توجد صفوف صالحة في جدول الأمن.", "The security roster has no valid rows.", "安保排班表中没有有效的行。"),
+    "security_shifts_must_cover_24_hours_without_gaps_or_overlaps": (
+        "ورديات الأمن لا تغطي 24 ساعة دون فجوات أو تداخل.",
+        "The security shifts do not cover 24 hours without gaps or overlaps.",
+        "安保班次未能无缺口、无重叠地覆盖 24 小时。"),
+    "daily_security_working_count_must_cover_full_day": (
+        "عدد حراس الأمن العاملين في هذا اليوم لا يكفي لتغطية اليوم كاملًا.",
+        "Not enough security guards are working this day to cover the full day.",
+        "当天上班的保安人数不足以覆盖全天。"),
+    "invalid_shift_start_for_employee": (
+        "وقت بداية الوردية غير صالح لأحد الموظفين.", "The shift start time is not valid for one employee.",
+        "某位员工的班次开始时间无效。"),
+    "shift_pattern_resolution_missing": (
+        "لا يوجد نمط وردية مطابق لهذا الوقت.", "No shift pattern matches this time.", "没有与该时间匹配的班次模板。"),
+    "shift_pattern_resolution_ambiguous": (
+        "أكثر من نمط وردية يطابق هذا الوقت.", "More than one shift pattern matches this time.",
+        "有多个班次模板与该时间匹配。"),
+    "security_roster_shift_pattern_missing_or_ambiguous": (
+        "نمط الوردية مفقود أو مكرر في جدول الأمن.", "The shift pattern is missing or repeated in the security roster.",
+        "安保排班表中的班次模板缺失或重复。"),
+    "security_roster_assignment_missing": (
+        "لا يوجد تعيين لهذا الموظف في جدول الأمن.", "This employee has no assignment in the security roster.",
+        "该员工在安保排班表中没有安排。"),
+    "security_roster_assignment_identity_mismatch": (
+        "تعيين جدول الأمن لا يطابق الموظف.", "The security roster assignment does not match the employee.",
+        "安保排班安排与该员工不符。"),
+    "no_active_shift_patterns": (
+        "لا توجد أنماط ورديات مفعّلة.", "There are no active shift patterns.", "没有已启用的班次模板。"),
+    "matching_margins_not_configured": (
+        "هامش مطابقة الوردية غير مُعدّ.", "The shift matching margin is not set up.", "未设置班次匹配的时间余量。"),
+    "outside_non_overlapping_matching_window": (
+        "وقت البصمة الأولى خارج نافذة أي وردية.", "The first punch is outside every shift window.",
+        "第一次打卡不在任何班次的时间窗口内。"),
+    "multiple_shifts_within_matching_window": (
+        "وقت البصمة الأولى يطابق أكثر من وردية.", "The first punch matches more than one shift.",
+        "第一次打卡与多个班次匹配。"),
+    "duplicate_or_indistinguishable_shift_start_times": (
+        "ورديتان لهما وقت البداية نفسه، فلا يمكن التمييز بينهما.",
+        "Two shifts have the same start time, so they cannot be told apart.",
+        "有两个班次的开始时间相同，无法区分。"),
+    "first_punch_may_belong_to_previous_overnight_shift": (
+        "أول بصمة قد تكون انصراف وردية ليلية من اليوم السابق.",
+        "The first punch may be the end of the previous day's night shift.",
+        "第一次打卡可能是前一天夜班的下班打卡。"),
+    "excel_import_issues_blocking": (
+        "في الملف مشكلات تمنع المتابعة. صحّحها وارفع الملف من جديد.",
+        "The file has issues that block going on. Correct them and upload the file again.",
+        "文件中有阻碍继续的问题。请更正后重新上传。"),
+}
+
+# Codes that carry a suffix (code:detail). Only the code part is read; the detail is never shown.
+_PREFIX_CODES = ("unknown_or_mismatched_security_employee_column", "security_roster_coverage_gap_or_overlap",
+                 "security_roster_invalid_interval", "invalid_shift_start_for_employee",
+                 "shift_pattern_resolution_missing", "shift_pattern_resolution_ambiguous")
+
+AMBIGUOUS_WITH_NAMES = (
+    "رقم البصمة أو الكود نفسه مسجّل لأكثر من موظف: {names}. صحّح بيانات أحدهما ثم أعد رفع الملف.",
+    "The same fingerprint number or code is saved for more than one employee: {names}. Correct one of them and upload the file again.",
+    "同一个指纹号或编号登记在多位员工名下：{names}。请更正其中一位的资料，然后重新上传文件。",
+)
+
+
+def attendance_reason(exc, language: str) -> str | None:
+    """Readable reason for an attendance error, or None when the code has no entry."""
+    text = str(exc)
+    index = _LANGS.get(language, 0)
+    names = getattr(exc, "employees", None)
+    if names and text in {"employee_identifiers_are_ambiguous_for_attendance_import", "ambiguous_employees"}:
+        shown = "، ".join(f"{name} ({code})" for name, code in names) if language == "ar" else \
+            ", ".join(f"{name} ({code})" for name, code in names)
+        return AMBIGUOUS_WITH_NAMES[index].format(names=shown)
+    if text == "employee_identifiers_are_ambiguous_for_attendance_import":
+        return REASONS["ambiguous_employees"][index]
+    if text.startswith("Department files missing for the month: "):
+        listed = tuple(n for n in text.split(": ", 1)[1].split(", ") if n)
+        return known_reason_for_missing(listed, language)
+    code = text.split(":", 1)[0] if text.split(":", 1)[0] in _PREFIX_CODES else text
+    entry = REASONS.get(code)
+    if entry is not None:
+        return entry[index]
+    from app.ai_error_display import known_reason
+    return known_reason(exc, language) if isinstance(exc, BaseException) else None
+
+
+def known_reason_for_missing(departments, language: str) -> str:
+    base = {"ar": "ملفات الأقسام غير مستوردة لهذا الشهر: ", "zh": "本月部门文件尚未导入："}.get(
+        language, "Department files not imported for this month: ")
+    return base + ", ".join(departments)  # department names stay English in every language
+
+
+def reason_text(value, language: str) -> str:
+    """Readable text for a stored issue code or error string; anything unknown is returned unchanged."""
+    if not isinstance(value, str):
+        return value
+    shown = attendance_reason(ValueError(value), language)
+    return value if shown is None else shown
+
+
+def reason_for(exc, request) -> str:
+    """The reason a user reads for an error: a mapped sentence in the request language, else the raw text (never hidden)."""
+    language = getattr(getattr(request, "state", None), "language", "ar")
+    return attendance_reason(exc, language) or str(exc)
+
+
+_KNOWN_TEXTS = None
+
+
+def is_reason_text(value) -> bool:
+    """True when value is one of this module's own sentences, in any language (so an English or Chinese page keeps its reason)."""
+    global _KNOWN_TEXTS
+    if _KNOWN_TEXTS is None:
+        _KNOWN_TEXTS = {text for entry in REASONS.values() for text in entry}
+    return isinstance(value, str) and value in _KNOWN_TEXTS

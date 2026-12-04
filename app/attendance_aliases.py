@@ -9,7 +9,11 @@ from app.attendance_import import normalize
 
 
 class StrongAliasClash(ValueError):
-    pass
+    """Two employees share a code or fingerprint number. employee_ids names them so the screen can say who."""
+
+    def __init__(self, message='ambiguous_employees', employee_ids=()):
+        super().__init__(message)
+        self.employee_ids = tuple(employee_ids)
 
 
 def build_aliases(employees):
@@ -22,7 +26,7 @@ def build_aliases(employees):
                 continue
             key = normalize(value)
             if owners.get(key) not in (None, employee_id):
-                raise StrongAliasClash('ambiguous_employees')
+                raise StrongAliasClash('ambiguous_employees', (owners[key], employee_id))
             owners[key] = employee_id
             aliases[str(value)] = employee_id
     by_name = {}

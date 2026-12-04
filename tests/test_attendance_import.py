@@ -315,7 +315,7 @@ def test_corrupt_xlsx_is_refused_with_a_controlled_error_not_a_zip_crash():
     from app.attendance_import import parse_attendance_workbook
     with pytest.raises(ValueError) as raised:
         parse_attendance_workbook(b"PK\x03\x04broken", "broken.xlsx", "program_report", ALIASES)
-    assert "unsupported_attendance_file_extension" in str(raised.value)
+    assert "invalid_or_unsupported_excel_workbook" in str(raised.value)
 
 
 def _rebuild_zip(raw, member, replacement):
@@ -347,7 +347,7 @@ def test_lazily_parsed_corrupt_parts_are_refused_with_the_supported_file_message
     corrupt = _rebuild_zip(raw, member, replacement)
     with pytest.raises(ValueError) as raised:
         parse_attendance_workbook(corrupt, "corrupt.xlsx", "program_report", ALIASES)
-    assert "unsupported_attendance_file_extension" in str(raised.value)
+    assert "invalid_or_unsupported_excel_workbook" in str(raised.value)
 
 
 def test_a_text_time_cell_honours_am_and_pm():

@@ -24,7 +24,9 @@ EVENT_TYPE_HEADERS = {"state", "status", "event type", "type", "الحالة", "
 TIME_TOKEN = re.compile(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?!\d)")
 # A text cell such as "02:30 PM" carries a meridian the 24-hour token match drops (LL-H11). Excel writes
 # "PM", "p.m." and "p.m" depending on the file, so all three are read.
-MERIDIAN_TOKEN = re.compile(r"(?<![a-z])(a\.?m\.?|p\.?m\.?)(?![a-z])", re.IGNORECASE)
+# Arabic writes the marker as م (مساءً, evening) or ص (صباحًا, morning); a lone letter or the full word, never part of another word.
+MERIDIAN_TOKEN = re.compile(
+    r"(?<![a-zء-ي])(a\.?m\.?|p\.?m\.?|م|ص|مساء[ًا]?|صباح[ًا]?)(?![a-zء-ي])", re.IGNORECASE)
 
 
 def normalize(value) -> str:
@@ -95,7 +97,7 @@ def _with_meridian(parsed: list[time], raw: str) -> list[time]:
         return parsed
     marker = markers[0].replace(".", "").casefold()
     hour = parsed[0].hour % 12
-    if marker == "pm":
+    if marker in ("pm", "م") or marker.startswith("مساء"):
         hour += 12
     return [parsed[0].replace(hour=hour)]
 
@@ -213,9 +215,7 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
             if bounded:
                 raise
             # A corrupt .xlsx used to escape as an uncaught zip or XML error and became a 500.
-            # Reuses the existing approved 'unsupported file' message; a dedicated corrupt-file
-            # message is wording and belongs to the wording batch.
-            raise ValueError('unsupported_attendance_file_extension') from exc
+            raise ValueError('invalid_or_unsupported_excel_workbook') from exc
         try:
             result = []
             cells = 0
@@ -244,7 +244,7 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
             # workbook.xml only fails while iterating. Cover the whole open-and-iterate block.
             if bounded:
                 raise
-            raise ValueError('unsupported_attendance_file_extension') from exc
+            raise ValueError('invalid_or_unsupported_excel_workbook') from exc
         finally:
             workbook.close()
     if suffix == ".csv":
@@ -288,7 +288,15 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
             import xlrd
         except ImportError as exc:
             raise ValueError("legacy_xls_support_not_installed") from exc
-        workbook = xlrd.open_workbook(file_contents=file_bytes, on_demand=True)
+        from struct import error as struct_error
+        from xlrd.compdoc import CompDocError
+        try:
+            workbook = xlrd.open_workbook(file_contents=file_bytes, on_demand=True)
+        except (xlrd.XLRDError, CompDocError, struct_error, IndexError) as exc:
+            # A damaged .xls, or an HTML page saved with an .xls name, is not a workbook. It used to escape as a 500.
+            if bounded:
+                raise
+            raise ValueError('invalid_or_unsupported_excel_workbook') from exc
         try:
             if bounded and (workbook.nsheets > 32 or any(
                     sheet.nrows > RAW_MAX_ROWS or sheet.ncols > RAW_MAX_COLUMNS

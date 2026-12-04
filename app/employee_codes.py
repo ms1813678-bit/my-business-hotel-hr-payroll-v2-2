@@ -6,6 +6,16 @@ from app.models import EmployeeCodeCounter
 
 
 def allocate_employee_code(db: Session) -> str:
+    """Next MY code that no employee already uses as a fingerprint ID (such a clash would block every attendance import)."""
+    from app.employee_identifier_guard import fingerprint_clash
+    for _ in range(1000):
+        code = _reserve_next_code(db)
+        if fingerprint_clash(db, code) is None:
+            return code
+    raise RuntimeError("Could not find an employee code that is free of fingerprint ID clashes.")
+
+
+def _reserve_next_code(db: Session) -> str:
     """Reserve the next MY code.
 
     Production uses PostgreSQL's non-transactional sequence, so a rollback never

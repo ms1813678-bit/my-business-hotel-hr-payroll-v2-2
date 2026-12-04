@@ -30,6 +30,9 @@ def _cell_date(value):
     return None
 
 
+_WESTERN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
 def _cell_shift(value):
     if isinstance(value, datetime):
         return value.time().replace(second=0, microsecond=0)
@@ -39,7 +42,8 @@ def _cell_shift(value):
         minutes = round(value * 24 * 60) % (24 * 60)
         return time(minutes // 60, minutes % 60)
     if isinstance(value, str):
-        raw = value.strip()
+        # Arabic-Indian and Persian digits are read like Western ones, as the attendance files already do.
+        raw = value.strip().translate(_WESTERN_DIGITS)
         if raw.casefold() == "off":
             return "OFF"
         try:

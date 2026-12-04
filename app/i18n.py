@@ -6903,3 +6903,26 @@ ZH.update({"قسيمة الراتب | M.Y. Business Hotel": "工资条 | M.Y. Bu
 # The export page warns before a full-year workbook.
 EN.update({"الفترة المختارة تغطي سنة كاملة تقريبًا، والتصدير يستغرق وقتًا أطول بكثير. صدّر سنة كاملة فقط إذا كنت تحتاجها فعلًا.": "The selected range covers almost a full year, and the export takes much longer. Export a full year only if you really need it."})
 ZH.update({"الفترة المختارة تغطي سنة كاملة تقريبًا، والتصدير يستغرق وقتًا أطول بكثير. صدّر سنة كاملة فقط إذا كنت تحتاجها فعلًا.": "所选范围接近整年，导出会慢得多。请仅在确实需要时导出整年。"})
+
+
+# Third-review batch (item 12): split department-file and payroll-create reasons.
+EN.update({
+'تعذر تجهيز ملف القسم للتنزيل. تحقق من المصادر المختارة وتواريخ التقييم وسنوات التأمين ثم أعد المحاولة.': 'Could not prepare the department workbook for download. Check the selected sources, evaluation dates and insurance years, then try again.',
+'تعذر مراجعة ملف القسم المعاد. تحقق من مرجع التصدير ومن أن الملف هو نفسه الذي نزّلته دون تعديل ثم أعد المحاولة.': 'Could not review the returned department workbook. Check the export reference and that the file is the one you downloaded, unchanged, then try again.',
+'تعذرت مقارنة الملفين. تحقق من مرجع التصدير ومن ملف القسم وملف البصمة ثم أعد المحاولة.': 'Could not compare the two files. Check the export reference, the department workbook and the fingerprint file, then try again.',
+'تعذر اعتماد الأيام من ملف القسم. أعد فتح المراجعة وحاول مرة أخرى.': 'Could not approve the days from the department workbook. Reopen the review and try again.',
+'تعذر حفظ قرار اليوم. تحقق من الرمز والسبب ثم أعد المحاولة.': 'Could not save the decision for the day. Check the code and the reason, then try again.',
+'لا يمكن إنشاء مسير الرواتب قبل اعتماد الحضور للشهر نفسه.': 'The payroll run cannot be created until attendance for the same month is approved.',
+'يوجد مسير رواتب لهذا الشهر بالفعل، ولا يجوز تكرار مسير الشهر.': 'A payroll run already exists for this month, and the month cannot have duplicate runs.',
+'يوجد مسير رواتب لشهر سابق لم يُغلق بعد. أغلقه قبل إنشاء مسير شهر لاحق.': "A payroll run for an earlier month is still open. Close it before creating a later month's run.",
+})
+ZH.update({
+'تعذر تجهيز ملف القسم للتنزيل. تحقق من المصادر المختارة وتواريخ التقييم وسنوات التأمين ثم أعد المحاولة.': '无法准备可下载的部门工作簿。请检查所选来源、评估日期和保险年限后重试。',
+'تعذر مراجعة ملف القسم المعاد. تحقق من مرجع التصدير ومن أن الملف هو نفسه الذي نزّلته دون تعديل ثم أعد المحاولة.': '无法审核返回的部门工作簿。请检查导出编号，并确认文件就是您下载的未修改文件，然后重试。',
+'تعذرت مقارنة الملفين. تحقق من مرجع التصدير ومن ملف القسم وملف البصمة ثم أعد المحاولة.': '无法比较这两个文件。请检查导出编号、部门工作簿和指纹文件后重试。',
+'تعذر اعتماد الأيام من ملف القسم. أعد فتح المراجعة وحاول مرة أخرى.': '无法根据部门工作簿批准这些日期。请重新打开审核后重试。',
+'تعذر حفظ قرار اليوم. تحقق من الرمز والسبب ثم أعد المحاولة.': '无法保存当天的决定。请检查代码和原因后重试。',
+'لا يمكن إنشاء مسير الرواتب قبل اعتماد الحضور للشهر نفسه.': '当月考勤批准之前，不能创建工资批次。',
+'يوجد مسير رواتب لهذا الشهر بالفعل، ولا يجوز تكرار مسير الشهر.': '本月已有工资批次，同一个月不能重复创建。',
+'يوجد مسير رواتب لشهر سابق لم يُغلق بعد. أغلقه قبل إنشاء مسير شهر لاحق.': '有更早月份的工资批次尚未关闭。请先关闭它，再创建之后月份的批次。',
+})

@@ -97,6 +97,11 @@ def reconcile_attendance_day(
     if selected_out is not None and selected_in is not None and selected_out <= selected_in:
         if scheduled_end.date() > scheduled_start.date() and selected_out.date() == work_date:
             selected_out = selected_out + timedelta(days=1)
+        elif program_clock_in is None:
+            # The program file has no clock-in; the "in" is only a fingerprint punch that sits at or after the out.
+            # Saying the out is not after the in would blame a clock-in nobody recorded: the endpoints are incomplete.
+            issues.append("incomplete_attendance_endpoints")
+            selected_in = None
         else:
             issues.append("clock_out_not_after_clock_in")
 

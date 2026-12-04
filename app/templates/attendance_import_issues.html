@@ -26,7 +26,7 @@
 
     {% for issue in issues %}
     <section class="notice">
-      <h2><span>المشكلة رقم</span> {{ issue.id }} <span>—</span> {{ issue.reason }}</h2>
+      <h2><span>المشكلة رقم</span> {{ issue.id }} <span>—</span> {{ issue.reason|reason_text }}</h2>
       <p><span>الورقة:</span> {{ issue.source_sheet or "غير محددة" }} <span>—</span> <span>الصف:</span> {{ issue.source_row or "غير محدد" }}</p>
       <p>القيمة الأصلية: {{ issue.raw_value or "غير متاحة" }}</p>
       {% if issue.resolved_at %}

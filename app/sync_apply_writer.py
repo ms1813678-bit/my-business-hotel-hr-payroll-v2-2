@@ -464,7 +464,7 @@ def validate_touched(db, rows, *, device_id):
                 _bad("employee_nationality_invalid")
             if obj.nationality == "foreign" and not obj.passport_number:
                 _bad("employee_passport_required")
-            if not (Decimal(0) < obj.daily_hours <= Decimal(24)) or obj.basic_salary < 0:
+            if not (Decimal(0) < obj.daily_hours <= Decimal(24)) or obj.daily_hours.quantize(Decimal('0.01')) <= 0 or obj.basic_salary < 0:
                 _bad("employee_hours_or_salary_invalid")
             if obj.probation_start_date and obj.probation_end_date and obj.probation_end_date < obj.probation_start_date:
                 _bad("employee_probation_dates_invalid")

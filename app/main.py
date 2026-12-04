@@ -1,5 +1,7 @@
 import os
 from app.pay_basis_routes import pay_basis_router
+from app.attendance_reasons import attendance_reason, is_reason_text, reason_for, reason_text
+from app.employee_identifier_guard import fingerprint_clash
 from app.attendance_aliases import StrongAliasClash, build_aliases
 from app.leave_balance_explanation_routes import balance_explanation_router
 from app.leave_policy_routes import policy_editor_router
@@ -16,7 +18,7 @@ import hmac
 import math
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
@@ -27,6 +29,7 @@ import time as time_module
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+import jinja2
 from fastapi.templating import Jinja2Templates
 from app.print_layout import print_logo_url
 from sqlalchemy import case, delete, func, or_, select, update
@@ -342,6 +345,15 @@ from app.restore_lock import RestoreReadGateMiddleware
 app.add_middleware(RestoreReadGateMiddleware)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
+
+
+@jinja2.pass_context
+def _reason_text_filter(context, value):
+    request = context.get("request")
+    return reason_text(value, getattr(getattr(request, "state", None), "language", "ar"))
+
+
+templates.env.filters["reason_text"] = _reason_text_filter
 templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
 
 from app.report_builder import list_sep
@@ -665,6 +677,22 @@ def _wants_html(request: Request) -> bool:
     return "text/html" in accept and "application/json" not in accept
 
 
+def _same_site_back_path(request: Request) -> str | None:
+    """The page the user came from, only when it is on this site (never an outside link)."""
+    from urllib.parse import urlsplit
+    referer = request.headers.get("referer", "")
+    if not referer:
+        return None
+    parts = urlsplit(referer)
+    host = request.headers.get("host", "")
+    if parts.netloc and parts.netloc != host:
+        return None
+    path = parts.path or "/"
+    if not path.startswith("/") or path.startswith("//"):
+        return None
+    return path + (f"?{parts.query}" if parts.query else "")
+
+
 def _friendly_error_page(request: Request, status_code: int, heading: str, body: str) -> HTMLResponse:
     """Standalone trilingual error page. Strings are Arabic source, translated here."""
     import html as _html
@@ -673,6 +701,11 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
     heading = _html.escape(translate_text(heading, language))
     body = _html.escape(translate_text(body, language))
     home = _html.escape(translate_text("العودة للرئيسية", language))
+    back_path = _same_site_back_path(request) if status_code in {400, 409, 422} else None
+    back_link = (
+        "<a href=\"" + _html.escape(back_path, quote=True) + "\">" + _html.escape(translate_text("رجوع", language)) + "</a> "
+        if back_path else ""
+    )
     html = (
         "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head>"
         "<meta charset=\"utf-8\">"
@@ -689,7 +722,8 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "padding:10px 20px;border-radius:8px;text-decoration:none;}</style></head><body>"
         f"<div class=\"card\"><p class=\"code\">{status_code}</p>"
         f"<h1>{heading}</h1><p>{body}</p>"
-        "<a href=\"/\">" + home + "</a></div></body></html>"
+        + back_link
+        + "<a href=\"/\">" + home + "</a></div></body></html>"
     )
     return HTMLResponse(status_code=status_code, content=html)
 
@@ -704,15 +738,21 @@ async def authentication_exception_handler(request: Request, exc: HTTPException)
     wants_html = _wants_html(request)
     if exc.status_code == 401 and request.method in {"GET", "HEAD"} and wants_html:
         return RedirectResponse("/login", status_code=303)
-    if wants_html and exc.status_code in {403, 404}:
+    if wants_html and exc.status_code in {400, 403, 404, 409}:
         # App-authored Arabic details are user-facing reasons; keep them.
         # Anything else (framework "Not Found", programmer strings) gets a
         # neutral fallback so no internals leak into the page.
         detail = exc.detail if isinstance(exc.detail, str) else ""
         has_arabic_reason = any("\u0600" <= ch <= "\u06ff" for ch in detail)
-        if has_arabic_reason:
+        if is_reason_text(detail) and not has_arabic_reason:
+            has_arabic_reason = True        # already localized by reason_for(); do not translate again
+        elif has_arabic_reason:
             detail = _translate_text(detail, getattr(request.state, "language", "ar"))
-        if exc.status_code == 403:
+        if exc.status_code in {400, 409}:
+            # A refused form or action: the app-authored reason with a way back. The wording is the existing 422 page's.
+            heading = "البيانات غير مكتملة أو غير صحيحة"
+            fallback = "ارجع وجرّب مرة أخرى."
+        elif exc.status_code == 403:
             heading = "غير مسموح بهذا الإجراء"
             fallback = "ليس لديك صلاحية تنفيذ هذا الإجراء. ارجع للرئيسية."
         else:
@@ -730,6 +770,38 @@ async def authentication_exception_handler(request: Request, exc: HTTPException)
 
 
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import IntegrityError as _IntegrityError, OperationalError as _OperationalError
+
+
+@app.exception_handler(_OperationalError)
+async def database_unavailable_handler(request: Request, exc: _OperationalError):
+    """A database that cannot be reached is said in words; other operational faults keep the generic error."""
+    from app.database_down import database_down_response
+    message = str(getattr(exc, "orig", exc)).lower()
+    if any(part in message for part in ("connection refused", "could not connect", "connection failed", "server closed the connection", "terminating connection", "the database system is")):
+        return database_down_response(request)
+    raise exc
+
+
+_UNIQUE_FIELD_BY_CONSTRAINT = (
+    ("national_id", "national_id"), ("fingerprint_id", "fingerprint_id"), ("passport_number", "passport_number"),
+)
+
+
+@app.exception_handler(_IntegrityError)
+async def duplicate_value_handler(request: Request, exc: _IntegrityError):
+    """A unique value saved twice at the same moment (two submissions racing) is a duplicate, not a server fault."""
+    original = getattr(exc, "orig", None)
+    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+    text = str(original or exc).lower()
+    if sqlstate != "23505" and "unique" not in text:
+        raise exc
+    detail = "القيمة المدخلة مستخدمة من قبل."
+    for needle, field in _UNIQUE_FIELD_BY_CONSTRAINT:
+        if needle in text:
+            detail = f"القيمة المدخلة في {_DUPLICATE_FIELD_AR[field]} مستخدمة لموظف آخر."
+            break
+    return await authentication_exception_handler(request, HTTPException(status_code=409, detail=detail))
 
 
 @app.exception_handler(RequestValidationError)
@@ -1469,7 +1541,10 @@ def _attendance_employee_aliases(db):
         # a shared employee code or fingerprint number still does.
         aliases, _name_clashes = build_aliases((e.id, e.code, e.fingerprint_id, e.full_name) for e in employees)
     except StrongAliasClash as exc:
-        raise ValueError("employee_identifiers_are_ambiguous_for_attendance_import") from exc
+        error = ValueError("employee_identifiers_are_ambiguous_for_attendance_import")
+        by_id = {e.id: e for e in employees}
+        error.employees = [(by_id[i].full_name, by_id[i].code) for i in exc.employee_ids if i in by_id]
+        raise error from exc
     if not aliases:
         raise ValueError("no_employee_identifiers_configured")
     return aliases
@@ -1587,7 +1662,7 @@ def attendance_import_upload(
             "attendance_date_month_first": "يوجد تاريخ مكتوب بصيغة شهر/يوم (مثل 04/13/2026). التواريخ في الملف يجب أن تكون يوم/شهر/سنة. صحّح الملف وارفعه من جديد، ولم يُحفظ شيء.",
             "attendance_import_has_no_valid_dated_events": "لا يحتوي الملف على أحداث حضور بتاريخ صالح.",
         }
-        context["error"] = messages.get(str(exc), str(exc))
+        context["error"] = attendance_reason(exc, getattr(request.state, "language", "ar")) or messages.get(str(exc), str(exc))
         return templates.TemplateResponse(
             request=request, name="attendance_import.html", context=context, status_code=400
         )
@@ -1667,7 +1742,7 @@ def attendance_import_issue_resolve(
             context={
                 "admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),
                 "batch": batch, "issues": issues, "employees": employees,
-                "error": str(exc),
+                "error": reason_for(exc, request),
             },
             status_code=400,
         )
@@ -1717,7 +1792,7 @@ def attendance_reconcile_upload(
             )
         context["summary"] = summary
     except (ValueError, KeyError) as exc:
-        context["error"] = str(exc)
+        context["error"] = reason_for(exc, request)
         return templates.TemplateResponse(
             request=request, name="attendance_reconcile.html",
             context=context, status_code=400,
@@ -1875,7 +1950,7 @@ def attendance_manual_entry(
                 actor=admin.username,
             )
     except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=known_reason(exc, request.state.language) or str(exc)) from exc
+        raise HTTPException(status_code=400, detail=attendance_reason(exc, request.state.language) or known_reason(exc, request.state.language) or str(exc)) from exc
     return RedirectResponse("/attendance/review", status_code=303)
 
 
@@ -1900,7 +1975,7 @@ def attendance_approve(
                 clock_out=approved_out, actor=admin.username, reason=reason,
             )
     except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=known_reason(exc, request.state.language) or str(exc)) from exc
+        raise HTTPException(status_code=400, detail=attendance_reason(exc, request.state.language) or known_reason(exc, request.state.language) or str(exc)) from exc
     return RedirectResponse("/attendance/review", status_code=303)
 
 
@@ -1933,7 +2008,7 @@ def attendance_approve_all_matching(
     except ValueError as exc:
         if str(exc) in ("attendance_bulk_month_required", "attendance_bulk_month_not_under_review"):
             return RedirectResponse("/attendance/review?bulk_stale=1", status_code=303)
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=reason_for(exc, request)) from exc
     return RedirectResponse(
         f"/attendance/review?bulk_approved={result['approved']}&bulk_skipped={len(result['skipped'])}",
         status_code=303,
@@ -2050,7 +2125,7 @@ def attendance_month_approve(
                 reason=reason, coverage_confirmed=coverage_confirmed,
             )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=reason_for(exc, request)) from exc
     return RedirectResponse("/attendance/months", status_code=303)
 
 
@@ -2089,7 +2164,7 @@ def security_roster_preview(
                 "csrf_token": get_csrf_token(request),
                 "days": [],
                 "issues": [],
-                "error": str(exc),
+                "error": reason_for(exc, request),
                 "filename": file.filename,
             },
             status_code=400,
@@ -2171,7 +2246,7 @@ def security_roster_confirm(
                 "csrf_token": get_csrf_token(request),
                 "days": [],
                 "issues": [],
-                "error": str(exc),
+                "error": reason_for(exc, request),
                 "filename": "ملف جدول الأمن",
             },
             status_code=400,
@@ -3188,7 +3263,13 @@ def create_payroll_run_route(
         with SessionLocal.begin() as db:
             run = create_payroll_run(db, year=year, month=month, actor=admin.username)
             run_id = run.id
-    except (ValueError, SQLAlchemyError):
+    except ValueError as exc:
+        text = str(exc)
+        reason = ("create_exists" if "already exists" in text
+                  else "create_unapproved" if "fully approved" in text
+                  else "create_earlier_open" if "earlier payroll run" in text else "create")
+        return RedirectResponse(f"/payroll?error={reason}", status_code=303)
+    except SQLAlchemyError:
         return RedirectResponse("/payroll?error=create", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
@@ -5509,7 +5590,7 @@ def create_employee(
     submission_key: str = Form(""),
     admin: AdminAccount = Depends(require_staff_write),
 ):
-    if basic_salary < 0 or daily_hours <= 0 or daily_hours > 24:
+    if basic_salary < 0 or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
         return HTMLResponse("بيانات الراتب أو ساعات العمل غير صحيحة.", status_code=400)
     if probation_start_date and probation_end_date and probation_end_date < probation_start_date:
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
@@ -5564,6 +5645,8 @@ def create_employee(
                 select(Employee.id).where(getattr(Employee, field_name) == value).limit(1)
             ) is not None:
                 raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR[field_name]} مستخدمة لموظف آخر.")
+        if fingerprint_clash(db, fingerprint_id) is not None:
+            raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR['fingerprint_id']} مستخدمة لموظف آخر.")
         photo_path = _store_employee_photo(photo)
         employee = Employee(
             code=allocate_employee_code(db), full_name=full_name, full_name_latin=full_name_latin.strip(),
@@ -5623,7 +5706,7 @@ def edit_employee(
     position = position.strip()
     if not reason or not full_name or not position:
         raise HTTPException(status_code=400, detail="الاسم والمسمى وسبب التعديل حقول مطلوبة.")
-    if basic_salary < 0 or daily_hours <= 0 or daily_hours > 24:
+    if basic_salary < 0 or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
         raise HTTPException(status_code=400, detail="بيانات الراتب أو ساعات العمل غير صحيحة.")
     if probation_start_date and probation_end_date and probation_end_date < probation_start_date:
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
@@ -5717,6 +5800,8 @@ def edit_employee(
             )
             if duplicate is not None:
                 raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR[field_name]} مستخدمة لموظف آخر.")
+        if normalized["fingerprint_id"] != employee.fingerprint_id and fingerprint_clash(db, normalized["fingerprint_id"], exclude_employee_id=employee.id) is not None:
+            raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR['fingerprint_id']} مستخدمة لموظف آخر.")
 
         changes = []
         for field_name, new_value in normalized.items():

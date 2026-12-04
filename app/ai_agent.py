@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy import select
 
+from app.employee_identifier_guard import fingerprint_clash
 from app.advance_workflow import approve_advance, create_advance, mark_advance_paid, reject_advance
 from app.ai_assistant import local_model_status
 from app.ai_plan_validation import validate_plan_values
@@ -433,7 +434,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             hire_date = _parse_date(plan.get("hire_date") or today_cairo().isoformat(), "التعيين")
             basic_salary = _decimal(plan.get("basic_salary"), "الراتب")
             daily_hours = _decimal(plan.get("daily_hours") or 8, "ساعات العمل")
-            if not full_name or not position or basic_salary < 0 or not (0 < daily_hours <= 24):
+            if not full_name or not position or basic_salary < 0 or not (0 < daily_hours <= 24) or daily_hours.quantize(Decimal('0.01')) <= 0:
                 raise ValueError("بيانات الموظف الأساسية غير صحيحة.")
             department = db.get(Department, department_id)
             if department is None or not department.active:
@@ -448,6 +449,8 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             for column_name, value in (("national_id", national_id), ("fingerprint_id", fingerprint_id)):
                 if value and db.scalar(select(Employee.id).where(getattr(Employee, column_name) == value).limit(1)):
                     raise ValueError(f"{column_name} مستخدم بالفعل.")
+            if fingerprint_clash(db, fingerprint_id) is not None:
+                raise ValueError("fingerprint_id مستخدم بالفعل.")
             employee = Employee(code=allocate_employee_code(db), full_name=full_name,
                 national_id=national_id, phone=str(plan.get("phone") or "").strip() or None,
                 address=str(plan.get("address") or "").strip() or None,
@@ -495,7 +498,7 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                     if field in {"basic_salary", "daily_hours"}:
                         new_value = _decimal(new_value, field)
                     if field in {"basic_salary", "daily_hours"} and (
-                        new_value < 0 or (field == "daily_hours" and not (0 < new_value <= 24))
+                        new_value < 0 or (field == "daily_hours" and (not (0 < new_value <= 24) or new_value.quantize(Decimal("0.01")) <= 0))
                     ):
                         raise ValueError("بيانات الراتب أو ساعات العمل غير صحيحة.")
                     if field == "national_id":
@@ -511,6 +514,9 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                     if (field in {"national_id", "fingerprint_id"} and new_value is not None and old_value != new_value
                             and _employee_value_taken(db, field, new_value, employee.id)):
                         raise ValueError(f"{field} مستخدم بالفعل.")
+                    if (field == "fingerprint_id" and new_value is not None and old_value != new_value
+                            and fingerprint_clash(db, new_value, exclude_employee_id=employee.id) is not None):
+                        raise ValueError("fingerprint_id مستخدم بالفعل.")
                     if (field == "basic_salary" and old_value != new_value and salary_change_blocked(
                             db, _parse_date(plan.get("effective_date") or today_cairo().isoformat(), "السريان"))):
                         raise ValueError(SALARY_CHANGE_CLOSED_MONTH_MESSAGE)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from contextlib import contextmanager
 
+import psycopg
 from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
@@ -197,6 +198,9 @@ GATE_EXEMPT_PREFIXES = ("/static", "/language")
 def restore_gate_exempt(method: str, path: str) -> bool:
     if (method, path) in GATE_EXEMPT_EXACT:
         return True
+    # /health is liveness only (its own docstring): it must answer when the database is down, so it never opens the gate.
+    if method in ("GET", "HEAD") and path == "/health":
+        return True
     # Approval preview revalidates the exact source under its own bounded
     # exclusive transaction gate; middleware must not hold a shared gate.
     if method == "GET" and re.fullmatch(r'/leave/month-review/reconciliation-approval/[0-9a-f]{64}',path):
@@ -247,6 +251,18 @@ async def _poll_disconnect(receive, buffered: list, interval: float) -> bool:
     return False
 
 
+async def _send_database_down(scope, send) -> None:
+    from starlette.requests import Request
+
+    from app.database_down import database_down_response
+
+    request = Request(scope)
+    cookies = request.cookies.get("my_hr_language", "ar")
+    request.state.language = cookies if cookies in {"ar", "en", "zh"} else "ar"
+    response = database_down_response(request)
+    await response(scope, lambda: None, send)
+
+
 async def _send_gate_unavailable(send) -> None:
     body = "استرجاع نسخة احتياطية جارٍ، أعد المحاولة بعد قليل.".encode("utf-8")
     await send({"type": "http.response.start", "status": 503, "headers": [
@@ -294,7 +310,12 @@ class RestoreReadGateMiddleware:
         connection = None
         try:
             # Opened inside the try: a failed connect must still release the gate slot (fail closed, error propagates).
-            connection = open_direct_connection(autocommit=False)
+            try:
+                connection = open_direct_connection(autocommit=False)
+            except psycopg.OperationalError:
+                # The database service is not running: say so in a readable page instead of a bare 500.
+                await _send_database_down(scope, send)
+                return
             # Phase 2: cancellable try-lock loop on the shared gate.
             while True:
                 def _try_lock():

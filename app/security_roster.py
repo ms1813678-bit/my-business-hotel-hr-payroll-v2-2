@@ -22,11 +22,15 @@ _EIGHT_HOUR_WINDOWS = {
 }
 
 
+_WESTERN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
 def _as_time(value):
     if isinstance(value, time):
         return value.replace(second=0, microsecond=0)
     if isinstance(value, str):
-        return time.fromisoformat(value.strip())
+        # Arabic-Indian and Persian digits are read like Western ones, as the attendance files already do.
+        return time.fromisoformat(value.strip().translate(_WESTERN_DIGITS))
     raise ValueError("Shift start must be a time or an HH:MM[:SS] string.")
 
 

@@ -111,7 +111,7 @@
       <td><code>{{ run.archive_path or "—" }}</code></td>
       <td>{% if run.verified_at %}{{ run.verified_at|fmt_dt }}{% else %}—{% endif %}</td>
     </tr>
-    {% if run.error_message %}<tr><td colspan="6"><span class="error">{{ run.error_message }}</span></td></tr>{% endif %}
+    {% if run.error_message %}<tr><td colspan="6"><span class="error">{{ run.error_message|reason_text }}</span></td></tr>{% endif %}
     {% if run.status == "success" and run.archive_path and run.sha256 %}
     <tr><td colspan="6">
       <form method="post" action="/settings/backup/restore">

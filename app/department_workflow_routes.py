@@ -184,7 +184,7 @@ def department_workflow_router(templates):
             return Response(result.payload,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 headers={'Content-Disposition':'attachment; filename="department-'+result.export_id+'.xlsx"'})
         except (ValueError,KeyError,TypeError,SQLAlchemyError):
-            return RedirectResponse('/leave/departments?error=1',status_code=303)
+            return RedirectResponse('/leave/departments?error=export',status_code=303)
 
     @router.post('/leave/departments/return',dependencies=[Depends(csrf_protect)])
     async def returned(request: Request,export_id: str=Form(...),workbook: UploadFile=File(...),
@@ -200,7 +200,7 @@ def department_workflow_router(templates):
                 receipt_id=receipt.id
             return RedirectResponse('/leave/departments?receipt='+str(receipt_id),status_code=303)
         except (ValueError,SQLAlchemyError):
-            return RedirectResponse('/leave/departments?error=1',status_code=303)
+            return RedirectResponse('/leave/departments?error=return',status_code=303)
 
     @router.post('/leave/departments/compare',dependencies=[Depends(csrf_protect)])
     async def compare(request: Request,export_id: str=Form(...),department_workbook: UploadFile=File(...),
@@ -219,7 +219,7 @@ def department_workflow_router(templates):
                 review_id=row.id
             return RedirectResponse('/leave/departments?comparison='+review_id,status_code=303)
         except (ValueError,SQLAlchemyError):
-            return RedirectResponse('/leave/departments?error=1',status_code=303)
+            return RedirectResponse('/leave/departments?error=compare',status_code=303)
     @router.post('/leave/departments/receipts/{receipt_id}/import',dependencies=[Depends(csrf_protect)])
     def import_receipt(receipt_id: int,request: Request,admin: AdminAccount=Depends(require_staff_write)):
         """Apply a saved clean returned file by code (0012). Open to HR and finance like the rest of this screen; only the export, return and compare files stay HR only, because they carry leave balances."""

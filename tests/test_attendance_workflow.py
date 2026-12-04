@@ -1396,3 +1396,86 @@ def test_short_reason_is_refused_on_the_server(db_session):
         approve_attendance_month(
             db_session, month_id=1, actor="hr-admin", reason="ab", coverage_confirmed=True,
         )
+
+
+def test_item2_night_guard_out_punch_on_the_first_of_next_month_joins_the_program_month(db_session):
+    program_payload = parsed_payload()
+    program_payload.update(source_type="program_report", period_start=date(2026, 11, 1), period_end=date(2026, 11, 30))
+    program = persist_attendance_import(db_session, file_bytes=b"program-month", filename="p.xlsx",
+                                        parsed=program_payload, actor="hr-admin")
+    payload = parsed_payload()
+    payload.update(period_start=date(2026, 11, 2), period_end=date(2026, 12, 1))
+    fingerprint = persist_attendance_import(db_session, file_bytes=b"fp-spill", filename="f.xlsx",
+                                            parsed=payload, actor="hr-admin")
+    month = db_session.scalar(select(AttendanceMonth))
+    assert month.fingerprint_import_batch_id == fingerprint.id and month.program_import_batch_id == program.id
+    assert fingerprint.period_start == date(2026, 11, 1) and month.period_end == date(2026, 11, 30)
+
+
+def test_item3_hr_approved_range_wins_over_shift_inferred_from_a_lone_punch(db_session):
+    from app.models import ShiftPattern
+    dept = db_session.scalar(select(Department))
+    day = ShiftPattern(department_id=dept.id, code="D", name="Day", start_time=time(7, 0), end_time=time(15, 0),
+                       match_before_minutes=60, match_after_minutes=60, active=True)
+    eve = ShiftPattern(department_id=dept.id, code="E", name="Evening", start_time=time(15, 0), end_time=time(23, 0),
+                       match_before_minutes=60, match_after_minutes=60, active=True)
+    db_session.add_all([day, eve]); db_session.flush()
+    record = persist_daily_attendance_proposal(db_session, employee_id=1, proposal={
+        "work_date": date(2026, 11, 3), "program_clock_in": None, "program_clock_out": datetime(2026, 11, 3, 15, 0),
+        "first_clock_in": datetime(2026, 11, 3, 15, 0), "last_clock_out": None, "worked_minutes": None,
+        "status": "needs_review", "issues": ["incomplete_attendance_endpoints"],
+        "shift_pattern_id": eve.id, "scheduled_start_at": datetime(2026, 11, 3, 15, 0),
+        "scheduled_end_at": datetime(2026, 11, 3, 23, 0)}, actor="hr-admin")
+    approved = approve_attendance_day(db_session, record_id=record.id, clock_in=datetime(2026, 11, 3, 7, 0),
+                                      clock_out=datetime(2026, 11, 3, 15, 0), actor="hr-admin",
+                                      reason="HR confirmed the day shift")
+    assert approved.shift_pattern_id == day.id
+    assert approved.scheduled_start_at == datetime(2026, 11, 3, 7, 0)
+    assert approved.scheduled_end_at == datetime(2026, 11, 3, 15, 0)
+    assert db_session.scalar(select(AuditLog).where(AuditLog.action == "attendance_day_shift_followed_approval"))
+
+
+def test_item2_last_day_night_shift_runs_through_reconcile_with_the_out_punch_on_the_first(db_session):
+    from app.models import ShiftPattern, SecurityShiftAssignment, EmployeeServicePeriod
+    sec = Department(name="Security", active=True)
+    db_session.add(sec); db_session.flush()
+    guards = []
+    for i in (1, 2):
+        e = Employee(code=f"G-{i}", full_name=f"Guard {i}", department_id=sec.id, position="Security",
+                     hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
+        db_session.add(e); db_session.flush()
+        db_session.add(EmployeeServicePeriod(employee_id=e.id, start_date=date(2024, 1, 1), start_reason="s"))
+        guards.append(e)
+    night = ShiftPattern(department_id=sec.id, code="N", name="Night", start_time=time(20, 0), end_time=time(8, 0),
+                         match_before_minutes=60, match_after_minutes=60, active=True)
+    day = ShiftPattern(department_id=sec.id, code="D", name="Day", start_time=time(8, 0), end_time=time(20, 0),
+                       match_before_minutes=60, match_after_minutes=60, active=True)
+    db_session.add_all([night, day]); db_session.flush()
+    d = date(2026, 11, 30)
+    db_session.add_all([
+        SecurityShiftAssignment(employee_id=guards[0].id, work_date=d, shift_pattern_id=night.id),
+        SecurityShiftAssignment(employee_id=guards[1].id, work_date=d, shift_pattern_id=day.id),
+        AuditLog(actor="hr-admin", action="security_roster_day_approved", entity_type="security_roster",
+                 entity_id=d.isoformat(), reason="roster")])
+    db_session.flush()
+    plan = [(guards[0], datetime(2026, 11, 30, 20, 0), datetime(2026, 12, 1, 8, 0)),
+            (guards[1], datetime(2026, 11, 30, 8, 0), datetime(2026, 11, 30, 20, 0))]
+    def events(kind):
+        out = []
+        for row, (g, a, b) in enumerate(plan, start=2):
+            for idx, at in enumerate((a, b)):
+                out.append({"employee_id": g.id, "raw_employee_code": g.code, "raw_employee_name": g.full_name,
+                            "punch_at": at, "raw_timestamp": at.strftime("%H:%M"), "event_type": "IN" if kind == "p" and idx == 0 else "OUT" if kind == "p" else "PUNCH",
+                            "source_sheet": "S", "source_row": row, "event_index": idx})
+        return out
+    program = persist_attendance_import(db_session, file_bytes=b"prog", filename="p.xlsx", actor="hr-admin", parsed={
+        "source_type": "program_report", "period_start": d, "period_end": d, "events": events("p"), "issues": []})
+    fp = persist_attendance_import(db_session, file_bytes=b"fp", filename="f.xlsx", actor="hr-admin", parsed={
+        "source_type": "fingerprint", "period_start": d, "period_end": date(2026, 12, 1), "events": events("f"), "issues": []})
+    summary = prepare_and_persist_monthly_reconciliation(
+        db_session, program_batch_id=program.id, fingerprint_batch_id=fp.id,
+        period_start=d, period_end=d, actor="hr-admin")
+    assert summary["total"] == 2 and summary["period_end"] == d
+    night_record = db_session.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.employee_id == guards[0].id))
+    assert night_record.work_date == d and night_record.last_clock_out == datetime(2026, 12, 1, 8, 0)
+    assert night_record.status == "ready_for_review"

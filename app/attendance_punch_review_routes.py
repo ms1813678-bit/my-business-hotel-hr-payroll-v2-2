@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
+from app.attendance_reasons import attendance_reason
 from app.attendance_aliases import StrongAliasClash, build_aliases
 from app.attendance_import import parse_attendance_workbook
 from app.attendance_punch_review import build_punch_review
@@ -94,6 +95,6 @@ def punch_review_router(templates):
             with SessionLocal() as db:           # read-only: no commit, rolled back on close
                 view = build_review_view(raw, file.filename or '', db)
         except ValueError as exc:
-            return render(request, admin, 400, ERRORS.get(str(exc), ERRORS['unreadable_file']))
+            return render(request, admin, 400, attendance_reason(exc, getattr(request.state, 'language', 'ar')) or ERRORS.get(str(exc), ERRORS['unreadable_file']))
         return render(request, admin, view=view)
     return router
