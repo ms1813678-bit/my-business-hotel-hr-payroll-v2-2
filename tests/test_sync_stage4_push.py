@@ -198,7 +198,7 @@ def test_finance_device_writes_like_hr_and_the_main_only_field_is_still_returned
 
 def test_finance_device_edits_an_employee_field_like_hr(env):
     d = Dev(env.fin)
-    r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "full_name", "Old Name", "Finance Name")])
+    r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "Finance Name")])
     assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
     with env.factory() as db:
         assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == env.emp_uid)).one() == "Finance Name"
@@ -989,10 +989,13 @@ def test_q4_returned_session_for_a_main_only_field_carries_the_message(env):
     r = push(env, env.adm, [d.row("set", "employees", env.emp_uid, "position", "clerk", "boss")])
     assert r.json()["outcome"] == "returned" and r.json()["reason"] == "not_editable", r.text
     assert r.json()["message"] == "الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط"
+    # Finance writes like HR (Mo, 3 Dec 2026 22:58:13): the same main-only field is returned with the same message.
+    # No other field is returned as not_editable for admin or finance any more, so the message-less branch has no
+    # reachable case here; an ordinary field such as full_name is applied.
     f = Dev(env.fin)
-    r2 = push(env, env.fin, [f.row("set", "employees", env.emp_uid, "full_name", "Ann", "Zed")])
+    r2 = push(env, env.fin, [f.row("set", "employees", env.emp_uid, "position", "clerk", "boss")])
     assert r2.json()["outcome"] == "returned" and r2.json()["reason"] == "not_editable", r2.text
-    assert "message" not in r2.json()
+    assert r2.json()["message"] == "الوظيفة والقسم وساعات العمل اليومية تعدل من الجهاز الرئيسي فقط"
 
 
 def test_employee_hours_or_salary_invalid_end_to_end(env):

@@ -209,7 +209,7 @@ def test_a_finance_device_edits_employee_fields_like_hr_and_salary_still_goes_th
     assert may_edit("finance", "employees", "basic_salary") is False
     assert may_edit("finance", NOTICES, "new_salary") is True
     d = Dev(env.fin)
-    r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "full_name", "Old Name", "New Name")])
+    r = push(env, env.fin, [d.row("set", "employees", env.emp_uid, "full_name", "Ann", "New Name")])
     assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
     with env.factory() as db:
         e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()

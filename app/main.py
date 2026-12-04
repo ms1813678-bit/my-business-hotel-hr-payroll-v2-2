@@ -42,7 +42,7 @@ from app.bilingual_reports import PREVIEW as BILINGUAL_PREVIEW, build_bilingual,
 from app.digits import western_digits
 from app.name_rules import arabic_name_ok, english_text_ok, latin_name_ok
 from app.translate_suggest import fill_latin
-from app.db import SessionLocal, get_db
+from app.db import SessionLocal, engine, get_db  # noqa: F401  engine stays importable here: tests patch app.main.engine
 from app.dependencies import (
     ROLE_ASSISTANT,
     ROLE_FINANCE,

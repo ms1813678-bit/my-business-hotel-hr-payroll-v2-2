@@ -101,7 +101,7 @@ def test_a_session_main_returns_is_not_marked_sent(wired):
     state = st(env.fin, )
     state.role = "finance"
     with env.factory() as db:
-        record_change(db, device_id=env.fin, entity="employees", uid=env.emp_uid, field="full_name", old="Ann", new="Ann S")
+        record_change(db, device_id=env.fin, entity="employees", uid=env.emp_uid, field="position", old="clerk", new="boss")
         body = build_push_body(db, state)
         db.rollback()
     res = send_push(real, state, body)

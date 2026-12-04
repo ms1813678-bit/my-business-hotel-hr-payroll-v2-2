@@ -186,6 +186,22 @@ def test_reopening_clears_a_typed_figure_and_the_rules_own_the_item_again(draft)
     assert item.lateness_deduction == _expected(20)
 
 
+def test_refresh_after_a_reopen_still_corrects_an_item_that_goes_stale(draft):
+    """The empty result above is not the only thing proved: once the rules change, refresh reports and fixes the item."""
+    db, run, item, employee = draft
+    run.status = "closed"
+    db.commit()
+    pw.reopen_payroll_run(db, run, actor="hr", reason="rules changed after close")
+    db.flush()
+    assert item.lateness_deduction == _expected(20)
+    _add_p15(db, employee)                                # a P15 assigned after the reopen makes the stored figure stale
+    changed = pw.refresh_payroll_figures(db, run)
+    db.flush()
+    assert changed == ["E1"]
+    assert item.lateness_deduction == _expected(5)
+    assert pw.refresh_payroll_figures(db, run) == []      # and the corrected figure is stable
+
+
 def test_typing_the_figure_already_on_screen_does_not_pin(draft):
     """The pin engages only on a different figure, so retyping the same number leaves the rules in charge."""
     db, run, item, employee = draft

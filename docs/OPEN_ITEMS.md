@@ -174,6 +174,7 @@ the fix belongs in the harness, not in the product.
 - bb7fca2 marks the integrated Windows parser candidate superseded (harness defect, not product) and 5bc4204 opens one wording item for Mo on the dashboard payroll link in Chinese. Both are recorded in their own sections above.
 - Also in f28ab22: the stale tier-policy comment now says finance saves tier policies like HR, which is what `require_staff_write` on the editor and `leave_write_guard` on the save already did (`app/leave_policy_effective.py`). The waive section test expected the unapproved Chinese 工资单 where the decided term for the payroll run is 工资表.
 - Not run here: pytest. Read in code at f28ab22.
+- Month preview limits (review of ab2cbcd): the route wiring that builds `posted_months` keyed by employee from `LeaveMonthEarning` has no test. For a posted month in the past, the figure shown is the current ledger, which includes every later month's posting. It is not a month-end snapshot and must not be read as one.
 
 ## Sync writes: the finance device and the refused-push list (4 Dec 2026)
 

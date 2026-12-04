@@ -385,5 +385,9 @@ def test_a_replacement_source_is_confirmed_but_cannot_be_applied_once_the_openin
     # The successor is now the current source; the superseded one is refused as replaced, not silently readable.
     with pytest.raises(ValueError, match='Source replaced'):
         read_confirmed_opening_source(db, selection_id=selection.id, **auth)
-    assert read_confirmed_opening_source(db, selection_id=successor.id, **auth)[0][0]['employee_id'] == fact.employee_id
+    carried = {r['code']: r['days'] for r in read_confirmed_opening_source(db, selection_id=successor.id, **auth)[0]}
+    assert carried == {'A': '9', 'W': '2', 'H': '0'}      # the successor carries the replacement figures, not the applied ones
+    assert all(r['employee_id'] == fact.employee_id for r in read_confirmed_opening_source(db, selection_id=successor.id, **auth)[0])
+    # The applied opening is untouched by confirming a successor: the ledger still holds the first figure exactly.
+    assert leave_balance(db, fact.employee_id, _types['A']) == Decimal(EXACT)
     assert db.scalar(select(func.count()).select_from(LeaveOpeningSelection)) == 2
