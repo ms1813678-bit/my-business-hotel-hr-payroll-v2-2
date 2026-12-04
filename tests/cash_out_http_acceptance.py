@@ -3,7 +3,7 @@
 Seeds one custom tracked type through the real audit-chain opening writer
 (add_balance_entry) and one explicit payroll item, commits, then drives the
 real routes. No auth/guard monkeypatch replaces the real guard: the interleave
-test only *holds* the real _guard's return, exactly like the month-earning
+test only *holds* the real leave_write_guard's return, exactly like the month-earning
 acceptance. Synthetic data only.
 """
 import os
@@ -104,7 +104,7 @@ def test_real_http_cash_out_review_confirm_retry_roles_and_interleave(monkeypatc
         import app.leave_cash_out_routes as routes
         acquired, finish = Event(), Event()
         once = Lock()
-        real_guard = routes._guard
+        real_guard = routes.leave_write_guard
 
         def held_guard(*args, **kwargs):
             result = real_guard(*args, **kwargs)
@@ -119,7 +119,7 @@ def test_real_http_cash_out_review_confirm_retry_roles_and_interleave(monkeypatc
                 return parallel.post(url + '/confirm', data=confirm)
 
         with monkeypatch.context() as overlap:
-            overlap.setattr(routes, '_guard', held_guard)
+            overlap.setattr(routes, 'leave_write_guard', held_guard)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(concurrent_confirm, 0)
                 try:

@@ -74,7 +74,7 @@ def test_real_http_exact_month_post_review_identity_csrf_and_locales(history_con
         import app.leave_month_earning_routes as routes
         acquired,finish=Event(),Event()
         once=Lock()
-        real_guard=routes._guard
+        real_guard=routes.leave_write_guard
         def held_guard(*args,**kwargs):
             result=real_guard(*args,**kwargs)
             if once.acquire(blocking=False):
@@ -82,7 +82,7 @@ def test_real_http_exact_month_post_review_identity_csrf_and_locales(history_con
                 assert finish.wait(15), 'first transaction overlap release timeout'
             return result
         with monkeypatch.context() as overlap:
-            overlap.setattr(routes,'_guard',held_guard)
+            overlap.setattr(routes,'leave_write_guard',held_guard)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first=pool.submit(concurrent_confirm,0)
                 try:

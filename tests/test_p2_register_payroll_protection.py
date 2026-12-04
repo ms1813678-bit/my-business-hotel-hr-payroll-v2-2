@@ -214,7 +214,7 @@ def test_forced_interleave_real_approve_scope_vs_real_return_register_is_gate_se
     def gate_guard(db, **identity):
         acquire_credential_write_lock(db)
         return SimpleNamespace(id=1)
-    monkeypatch.setattr(rr, '_guard', gate_guard)
+    monkeypatch.setattr(rr, 'leave_write_guard', gate_guard)
     out = {}
     c = app_engine.connect(); ct = c.begin()
     c.execute(text('LOCK TABLE payroll_payments IN ACCESS EXCLUSIVE MODE'))

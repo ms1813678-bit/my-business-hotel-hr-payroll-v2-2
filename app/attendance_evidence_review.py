@@ -14,7 +14,7 @@ from datetime import date,datetime,UTC
 from hashlib import sha256
 from sqlalchemy import select,text,inspect
 from app.department_workbook_guard import bounded_workbook_operation
-from app.department_workbook_store import _guard
+from app.write_guards import leave_write_guard
 from app.shift_day_store import read_saved_shift_days
 from app.shift_evidence_source import preview_configured_shift_evidence
 from app.models import AttendanceEvidenceReviewReceipt,AttendanceDailyRecord,AttendanceMonth,LeaveMonthClose,AuditLog,AttendanceEvidenceConsumption,PayrollRun,AttendanceEvidenceOccurrenceClaim,EmployeeServicePeriod
@@ -32,7 +32,7 @@ def _identity(db,identity):
         or not isinstance(identity['session_id'],str) or not 1<=len(identity['session_id'])<=64
         or (identity['expected_epoch'] is not None and not isinstance(identity['expected_epoch'],str))):
         raise ValueError('Exact current actor/session/epoch required.')
-    return _guard(db,**identity)
+    return leave_write_guard(db,**identity)
 
 
 def _derive(db,proposal,identity,expected_record_id=None,expected_receipt_id=None):

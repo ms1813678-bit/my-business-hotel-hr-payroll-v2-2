@@ -13,7 +13,8 @@ from app.department_fingerprint_review import preview_department_fingerprint_rev
 from app.department_workbook_guard import bounded_workbook_operation
 from app.department_workbook_projection import projection_integrity
 from app.department_workbook_source import read_workbook_source
-from app.department_workbook_store import _guard, persist_export, prepare_return
+from app.department_workbook_store import persist_export, prepare_return
+from app.write_guards import leave_write_guard
 from app.department_workbook_tiers import resolve_workbook_tiers
 from app.leave_manual_opening import (
     build_manual_opening_preview_workbook,
@@ -47,7 +48,10 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
         raise ValueError('Explicit unique bounded persisted group selection required.')
     if type(month_start) is not date or month_start.day!=1:
         raise ValueError('Explicit first-of-month target required.')
-    _guard(db, **identity)  # Exclusive gate before group/source reads or writes.
+    # HR and finance: the export and return files keep the HR-only gate at their own
+    # entry points; this projection is also read by the leave register, policy impact,
+    # balance explanation, reconciliation and termination screens (Mo, 4 Dec 2026 22:58).
+    leave_write_guard(db, **identity)  # Exclusive gate before group/source reads or writes.
     reviews=[]
     for group_id in sorted(group_ids):
         reviews.extend(read_manual_opening_group(db, group_id=group_id, **identity))
@@ -140,7 +144,10 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
         raise ValueError('Explicit unique confirmed selections required.')
     if type(month_start) is not date or month_start.day!=1:
         raise ValueError('Explicit first-of-month target required.')
-    _guard(db, **identity)
+    # HR and finance: the department export and return keep the HR-only gate at their
+    # own entry points; this projection is also read by the leave register, policy
+    # impact and reconciliation screens, which finance opens (Mo, 4 Dec 2026 22:58).
+    leave_write_guard(db, **identity)
     groups=[]; policy=None; policy_id=None; confirmed=[]
     for selection_id in selection_ids:
         _reviews, selected_policy, _digest=read_confirmed_opening_source(db,

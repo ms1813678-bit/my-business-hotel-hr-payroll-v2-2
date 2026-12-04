@@ -7,8 +7,10 @@ workbook gate was reused as the generic leave write gate. The department Excel
 export, return and compare stay HR only (Mo, 23 Nov 2026) and are hidden from
 finance instead of failing after the form is filled.
 """
+import ast
 import re
 from datetime import date, datetime
+from pathlib import Path
 from decimal import Decimal
 
 import pytest
@@ -180,3 +182,135 @@ def test_department_files_are_hidden_from_finance_and_shown_to_hr(three_clients)
     for action in ("/leave/departments/return", "/leave/departments/compare"):
         assert action in hr_page.text, action
         assert action not in finance_page.text, action
+
+
+# The failure this file exists for: a leave screen opens for a role and its save then
+# hits the HR-only department gate inside the handler, which the route bundle cannot
+# show. These helpers read app/ source and follow the calls from a handler to the gate.
+
+_GATE_NAMES = {"_guard": "hr-dept", "hr_write_guard": "hr",
+               "leave_write_guard": "leave", "credential_write_guard": "credential"}
+_HR_GATES = {"hr", "hr-dept"}
+APP_DIR = Path(__file__).resolve().parents[1] / "app"
+HR_ONLY_GATE_FILES = {"department_workbook_store.py", "department_contract.py",
+                      "department_fingerprint_workflow.py", "department_workflow_routes.py"}
+
+
+def _app_definitions():
+    """Every function in app/: (module, qualname) -> (gates it calls, names it calls)."""
+    defs, imports = {}, {}
+    for path in sorted(APP_DIR.glob("*.py")):
+        module = "app." + path.stem
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imports[module] = {
+            (alias.asname or alias.name): (node.module, alias.name)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("app")
+            for alias in node.names
+        }
+
+        def visit(node, prefix):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    qualname = prefix + child.name
+                    gates, calls = set(), set()
+                    for sub in ast.walk(child):
+                        if isinstance(sub, ast.Name) and sub.id in _GATE_NAMES:
+                            gates.add(_GATE_NAMES[sub.id])
+                        elif isinstance(sub, ast.Attribute) and sub.attr in _GATE_NAMES:
+                            gates.add(_GATE_NAMES[sub.attr])
+                        elif isinstance(sub, ast.Call):
+                            func = sub.func
+                            if isinstance(func, ast.Name):
+                                calls.add(func.id)
+                            elif isinstance(func, ast.Attribute):
+                                calls.add(func.attr)
+                    defs[(module, qualname)] = (gates, calls)
+                    visit(child, qualname + ".")
+                else:
+                    visit(child, prefix)
+
+        visit(tree, "")
+    return defs, imports
+
+
+def _hr_gate_chain(module, qualname):
+    """The call chain from a handler to an HR-only gate, or None when it never reaches one."""
+    defs, imports = _app_definitions()
+
+    def resolve(mod, name):
+        found = set()
+        if (mod, name) in defs:
+            found.add((mod, name))
+        if name in imports.get(mod, {}):
+            source_module, source_name = imports[mod][name]
+            if (source_module, source_name or name) in defs:
+                found.add((source_module, source_name or name))
+        found |= {(m, q) for (m, q) in defs
+                  if m == mod and (q == name or q.endswith("." + name))}
+        return found
+
+    def walk(mod, qual, seen, path):
+        if (mod, qual) in seen:
+            return None
+        seen.add((mod, qual))
+        gates, calls = defs.get((mod, qual), (set(), set()))
+        if gates & _HR_GATES:
+            return path
+        for callee in calls:
+            for target in resolve(mod, callee):
+                found = walk(target[0], target[1], seen, path + [target])
+                if found:
+                    return found
+        return None
+
+    return walk(module, qualname, set(), [(module, qualname)])
+
+
+def test_only_the_department_files_call_the_hr_only_gate():
+    """Mo's 23 Nov rule: the HR-only gate belongs to the department export, return and compare."""
+    defs, _ = _app_definitions()
+    callers = {module.split(".")[-1] + ".py" for (module, _q), (gates, _c) in defs.items()
+               if gates & _HR_GATES}
+    assert callers == HR_ONLY_GATE_FILES, sorted(callers ^ HR_ONLY_GATE_FILES)
+
+
+@pytest.mark.parametrize("page", LEAVE_PAGES)
+def test_no_form_finance_sees_posts_to_a_route_that_refuses_finance(page, three_clients):
+    """What a finance manager actually sees: no visible form whose save hits the HR-only gate."""
+    _admin, finance, _assistant = three_clients
+    posts = [(path, roles, route) for path, methods, roles, route in _leave_routes() if "POST" in methods]
+    patterns = [(_path_pattern(path), path, roles, route) for path, roles, route in posts]
+    response = finance.get(page, follow_redirects=False)
+    if response.status_code != 200:
+        return  # finance cannot open the page: nothing is offered to it
+    for tag in re.findall(r"<form\b[^>]*>", response.text):
+        if not re.search(r'method="post"', tag, re.IGNORECASE):
+            continue
+        found = re.search(r'action="([^"]*)"', tag)
+        target = (found.group(1) if found and found.group(1) else page).split("?")[0]
+        if not target.startswith("/leave"):
+            continue  # the sign-out form and other page chrome are not a leave save
+        match = next(((path, roles, route) for pattern, path, roles, route in patterns
+                      if pattern.match(target)), None)
+        assert match is not None, (page, target, "no route behind this form")
+        _path, roles, route = match
+        assert FINANCE in (roles or ()), (page, target, "finance is refused by the route")
+        chain = _hr_gate_chain(route.endpoint.__module__, route.endpoint.__qualname__)
+        assert chain is None, (page, target, [f"{m}:{q}" for m, q in chain])
+
+
+def test_finance_sees_the_leave_save_forms_it_can_use(three_clients):
+    """The walk above must not pass by finding nothing: finance sees these saves."""
+    _admin, finance, _assistant = three_clients
+    seen = []
+    for page in ("/leave", "/leave/opening", "/leave/legacy-import"):
+        response = finance.get(page, follow_redirects=False)
+        assert response.status_code == 200, page
+        for tag in re.findall(r"<form\b[^>]*>", response.text):
+            if not re.search(r'method="post"', tag, re.IGNORECASE):
+                continue
+            found = re.search(r'action="(/leave[^"]*)"', tag)
+            if found:
+                seen.append(found.group(1))
+    assert "/leave/records" in seen and "/leave/opening/review" in seen, seen
