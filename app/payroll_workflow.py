@@ -414,7 +414,6 @@ DEDUCTION_LINE_COLUMNS = (
     ("sanction", "staff_sanction_amount"),
     ("carried", "carried_in_deduction"),
 )
-_KIND_BY_DEDUCTION_COLUMN = {column: kind for kind, column in DEDUCTION_LINES.items()}
 
 
 def cancelled_deduction_columns(item: PayrollItem) -> set:
@@ -447,6 +446,36 @@ def cancelled_deduction_total(item: PayrollItem) -> Decimal:
     """Money the cancelled lines remove from the total: their own amount, never a recomputation."""
     stored = {column: Decimal(getattr(item, column) or 0) for _, column in DEDUCTION_LINE_COLUMNS}
     return sum((stored[column] for column in cancelled_deduction_columns(item)), Decimal("0.00"))
+
+
+def _record_decision_amounts(db: Session, item: PayrollItem, actor: str) -> None:
+    """Keep each recorded decision's amount true to the live line, and audit a move instead of hiding it.
+
+    A figure can move after the decision - a lateness rule re-run, an absence day added - and the record of what
+    HR cancelled (or approved) has to keep saying which amount that was. So the stored amount follows the live
+    column, and a move writes its own audit row: "cancelled amount changed from X to Y". A cancelled line still
+    reads zero in every total, whatever the amount now is.
+    """
+    decisions = deduction_decisions(item)
+    if not decisions:
+        return
+    before = json.dumps(decisions, sort_keys=True, separators=(",", ":"))
+    moved = []
+    for kind, decision in decisions.items():
+        live = Decimal(getattr(item, DEDUCTION_LINES[kind]) or 0)
+        stored = Decimal(str(decision.get("amount", live)))
+        if stored == live:
+            continue
+        decision["amount"] = str(live)
+        moved.append((decision["status"], stored, live))
+    if not moved:
+        return
+    item.deduction_decisions = json.dumps(decisions, sort_keys=True, separators=(",", ":"))
+    for status, stored, live in moved:
+        _audit(db, actor=actor, action="payroll_deduction_amount_changed",
+               entity_type="payroll_item", entity_id=str(item.id), old_value=before,
+               new_value=item.deduction_decisions,
+               reason=f"{status} amount changed from {stored} to {live}")
 
 
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
@@ -1095,6 +1124,7 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None) -> list[st
         _sync_leave_cash_amount(db, item)
         before = _item_figures(item)
         recompute_payroll_item(item, run)
+        _record_decision_amounts(db, item, "system")
         if _item_figures(item) != before:
             changed.append(item.employee_code_snapshot)
         later = _later_item(db, item, run)
@@ -1303,13 +1333,15 @@ def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve:
     saved = deduction_decisions(item)
     old = json.dumps(saved, sort_keys=True, separators=(",", ":")) if saved else None
     saved[kind] = {"status": "approved" if approve else "cancelled",
-                   "reason": clean_reason or None, "by": actor, "at": utcnow().isoformat()}
+                   "reason": clean_reason or None, "by": actor, "at": utcnow().isoformat(),
+                   "amount": str(Decimal(getattr(item, DEDUCTION_LINES[kind]) or 0))}
     item.deduction_decisions = json.dumps(saved, sort_keys=True, separators=(",", ":"))
     _audit(db, actor=actor,
            action="payroll_deduction_approved" if approve else "payroll_deduction_cancelled",
            entity_type="payroll_item", entity_id=str(item.id), old_value=old,
            new_value=item.deduction_decisions, reason=clean_reason or None)
     recompute_payroll_item(item, run)
+    _record_decision_amounts(db, item, actor)
     db.flush()
 
 

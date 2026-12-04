@@ -154,12 +154,22 @@ class SickLeaveYearSource(unittest.TestCase):
 
 def _load_recompute():
     """STATIC-LOAD: compile the real recompute_payroll_item text from payroll_workflow.py
-    (module itself needs pydantic), with the real payroll_math helpers."""
+    (module itself needs pydantic), with the real payroll_math helpers.
+
+    The net is computed from payroll_workflow.deduction_line_amounts, so the real decision helpers are compiled
+    from the same source as well: a stub here would stop the pin from testing what the app actually runs."""
+    import json
     from app.payroll_math import absence_deduction, money, overtime_hourly_rate
     tree = ast.parse(_read('app/payroll_workflow.py'))
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'recompute_payroll_item')
-    ns = dict(PayrollItem=object, PayrollRun=object, Decimal=Decimal, absence_deduction=absence_deduction, money=money, overtime_hourly_rate=overtime_hourly_rate)
-    exec(compile(ast.Module([node], []), 'payroll_workflow.recompute_payroll_item', 'exec'), ns)
+    wanted = ('DEDUCTION_LINES', 'DEDUCTION_LINE_COLUMNS', 'deduction_decisions', 'cancelled_deduction_columns',
+              'deduction_line_amounts', 'deduction_line_amount', 'recompute_payroll_item')
+    nodes = [n for n in tree.body
+             if getattr(n, 'name', None) in wanted
+             or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in wanted for t in n.targets))]
+    assert {getattr(n, 'name', None) or n.targets[0].id for n in nodes} == set(wanted), 'helper set changed'
+    ns = dict(PayrollItem=object, PayrollRun=object, Decimal=Decimal, absence_deduction=absence_deduction,
+              money=money, overtime_hourly_rate=overtime_hourly_rate, json=json)
+    exec(compile(ast.Module(nodes, []), 'payroll_workflow.recompute_payroll_item', 'exec'), ns)
     return ns['recompute_payroll_item']
 
 
