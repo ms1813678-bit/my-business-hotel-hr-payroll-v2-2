@@ -382,5 +382,8 @@ def test_a_replacement_source_is_confirmed_but_cannot_be_applied_once_the_openin
     assert successor.id != selection.id
     with pytest.raises(ValueError, match='Existing opening receipt'):
         review_opening_apply(db, selection_id=successor.id, type_map=_types, **auth)
-    assert read_confirmed_opening_source(db, selection_id=selection.id, **auth)[0][0]['days'] == EXACT
+    # The successor is now the current source; the superseded one is refused as replaced, not silently readable.
+    with pytest.raises(ValueError, match='Source replaced'):
+        read_confirmed_opening_source(db, selection_id=selection.id, **auth)
+    assert read_confirmed_opening_source(db, selection_id=successor.id, **auth)[0][0]['employee_id'] == fact.employee_id
     assert db.scalar(select(func.count()).select_from(LeaveOpeningSelection)) == 2

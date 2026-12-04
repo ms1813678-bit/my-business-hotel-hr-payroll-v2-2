@@ -66,4 +66,4 @@ def test_both_screens_show_the_recalculate_notice_in_every_language(advance_clie
         source = open(f"app/templates/{name}", encoding="utf-8").read()
         assert NOTICE_AR in source
         assert "recalculate the draft payroll" in translate_html(f'<html lang="ar" dir="rtl"><body>{NOTICE_AR}</body></html>', "en")
-        assert "重新计算草稿工资单" in translate_html(f'<html lang="ar" dir="rtl"><body>{NOTICE_AR}</body></html>', "zh")
+        assert "重新计算草稿工资表" in translate_html(f'<html lang="ar" dir="rtl"><body>{NOTICE_AR}</body></html>', "zh")

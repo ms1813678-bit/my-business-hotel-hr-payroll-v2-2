@@ -178,10 +178,12 @@ def test_reopening_clears_a_typed_figure_and_the_rules_own_the_item_again(draft)
     db.flush()
     assert run.status == "reopened"
     assert item.lateness_manual is False
+    # The reopen itself recomputes lateness (payroll_workflow reopen_payroll_run), so the rules already own the item.
+    assert item.lateness_deduction == _expected(20)
     changed = pw.refresh_payroll_figures(db, run)
     db.flush()
-    assert changed == ["E1"]
-    assert item.lateness_deduction == _expected(20)     # the rules own the item again
+    assert changed == []                                 # nothing left for a later refresh to change
+    assert item.lateness_deduction == _expected(20)
 
 
 def test_typing_the_figure_already_on_screen_does_not_pin(draft):

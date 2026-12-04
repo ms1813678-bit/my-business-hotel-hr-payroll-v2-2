@@ -36,6 +36,8 @@ class _Db:
         return SimpleNamespace(id=1)
     def scalars(self, _q):
         return SimpleNamespace(all=lambda: self.rows)
+    def get(self, *_args, **_kwargs):
+        return None   # no opening group on record, so no opening basis date (H9)
 
 
 def test_only_verified_receipts_count(monkeypatch):

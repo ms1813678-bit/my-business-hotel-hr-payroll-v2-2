@@ -83,7 +83,7 @@ def test_actual_pdf_paragraphs_choose_stored_locale_leave_type(fixture_db, monke
  rows=_monthly_leave_aggregate(fixture_db,date(2026,10,1),date(2026,10,31),all_statuses=True,language=lang)
  assert {row['leave_type'] for row in rows}=={label}
 
-@pytest.mark.parametrize('lang,label',[('en','Leave type translation missing'),('zh','缺少休假类型翻译')])
+@pytest.mark.parametrize('lang,label',[('en','Leave type translation missing'),('zh','缺少请假类型翻译')])
 def test_missing_type_translation_has_locale_marker_not_arabic(fixture_db,lang,label):
  typ=fixture_db.scalars(select(LeaveType)).one()
  setattr(typ,'name_'+lang,'')
@@ -122,7 +122,7 @@ def test_two_missing_types_remain_distinguishable(fixture_db):
  db.add(LeaveRecord(employee_id=employee.id,leave_type_id=second.id,start_date=date(2026,10,10),end_date=date(2026,10,10),calendar_days=1,charged_days=Decimal('1'),reason='Synthetic',status='draft',created_by='test'));db.flush()
  rows=_monthly_leave_aggregate(db,date(2026,10,1),date(2026,10,31),all_statuses=True,language='zh')
  labels={row['leave_type'] for row in rows}
- assert labels=={'缺少休假类型翻译 ['+str(typ.id)+']' for typ in (first,second)}
+ assert labels=={'缺少请假类型翻译 ['+str(typ.id)+']' for typ in (first,second)}
 
 
 def test_start_month_detail_all_statuses_all_workers_exact_total(fixture_db):

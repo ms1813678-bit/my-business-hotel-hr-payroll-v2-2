@@ -27,7 +27,7 @@ EN_BADGE = 'Under six months (hire day and last work day both counted)'
 EN_TEXT = ('The leave entitlement is cancelled and the annual leave already taken '
            'is deducted from the clearance dues. No positive days can be recorded.')
 ZH_BADGE = '少于六个月（入职日和最后工作日都计入）'
-ZH_TEXT = '休假权益取消，已休年假从结算款项中扣除。不能记录正数天数。'
+ZH_TEXT = '休假权益取消，已休年假从结算款项中扣减。不能记录正数天数。'
 
 
 def test_short_service_branch_renders_pure_ar_en_zh(prior_year, monkeypatch):

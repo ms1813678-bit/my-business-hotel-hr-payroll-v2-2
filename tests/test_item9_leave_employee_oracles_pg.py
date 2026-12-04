@@ -26,7 +26,7 @@ CASES = [
     ('anniversary-day-20-splits-dec', date(2025, 12, 20), date(1990, 1, 1), None, date(2026, 12, 1),
      [[15, 1, 19], [21, 20, 31]], F(19, 31) * F(15, 12) + F(12, 31) * F(21, 12)),
     ('ten-years-service-on-day-1-is-tier30', date(2016, 12, 1), date(1990, 1, 1), None, date(2026, 12, 1),
-     [[30, 1, 31]], F(30, 12)),   # one segment, but recorded: the earlier whole-month rule would not give 30 here
+     None, F(30, 12)),   # tier 30 for the whole month: one segment equal to the month tier is the whole-month rule, no marker
     ('ten-years-service-on-day-10-splits-dec', date(2016, 12, 10), date(1990, 1, 1), None, date(2026, 12, 1),
      [[21, 1, 9], [30, 10, 31]], F(9, 31) * F(21, 12) + F(22, 31) * F(30, 12)),
     ('age-50-on-15-dec-splits', date(2020, 1, 1), date(1976, 12, 15), AGE, date(2026, 12, 1),

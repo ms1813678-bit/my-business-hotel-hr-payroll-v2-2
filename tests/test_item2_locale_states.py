@@ -24,7 +24,7 @@ def test_actual_translator_daily_states(language,state):
     out=translate_html(html,language)
     assert not re.search('[\u0600-\u06ff]',out),re.findall('[\u0600-\u06ff][^<]*',out)
     warning={'en':'Correct days whose source changed before updating the monthly total.','zh':'更新月度合计前，必须更正来源已变更的天数。'}[language]
-    closed_warning={'en':'The current daily decisions could not be verified against their sources. This payroll run is read-only here; daily corrections and monthly updates are not available on this page.','zh':'无法根据来源核验当前每日决定。此工资单在此处仅供查看；本页不能更正每日记录或更新月度合计。'}[language]
+    closed_warning={'en':'The current daily decisions could not be verified against their sources. This payroll run is read-only here; daily corrections and monthly updates are not available on this page.','zh':'无法根据来源核验当前每日决定。此工资表在此处仅供查看；本页不能更正每日记录或更新月度合计。'}[language]
     assert (warning in out)==(monthly is None and not state.startswith('closed'))
     assert (closed_warning in out)==(state=='closed_missing')
     assert {'en':'Hours','zh':'时数'}[language] in out
@@ -75,7 +75,7 @@ def test_actual_route_monthly_proof_controls_warning(daily_client,closed,missing
     assert (page.context['monthly'] is None)==missing_proof
     for language,warning in [('en','Correct days whose source changed before updating the monthly total.'),('zh','更新月度合计前，必须更正来源已变更的天数。')]:
         out=translate_html(page.text,language)
-        closed_warning={'en':'The current daily decisions could not be verified against their sources. This payroll run is read-only here; daily corrections and monthly updates are not available on this page.','zh':'无法根据来源核验当前每日决定。此工资单在此处仅供查看；本页不能更正每日记录或更新月度合计。'}[language]
+        closed_warning={'en':'The current daily decisions could not be verified against their sources. This payroll run is read-only here; daily corrections and monthly updates are not available on this page.','zh':'无法根据来源核验当前每日决定。此工资表在此处仅供查看；本页不能更正每日记录或更新月度合计。'}[language]
         assert (warning in out)==(missing_proof and not closed)
         assert (closed_warning in out)==(missing_proof and closed)
         assert ('/overtime-days/monthly"' in out)==(not missing_proof and not closed)
