@@ -366,7 +366,13 @@ def test_attendance_adjustment_refund_takes_the_wrong_days_as_rows(staff_action_
     # The route accepts the rows (no 422 for a missing count). This fixture has no approved payroll
     # item for that month, so the workflow refuses it — that refusal is the proof the rows arrived.
     assert posted.status_code == 303
-    assert "error=adjust" in posted.headers["location"]
+    # A refund has no half days and its own banner lines, never the count-based one (Main, 4 Dec 2026).
+    assert "error=refund" in posted.headers["location"]
+    for token, text in (("refund", "تعذر تسجيل الاسترداد"),
+                        ("refund_no_absence", "مفيش مبلغ يترجع"),
+                        ("refund_exceeds", "أكبر من أيام الغياب")):
+        page = client.get(f"/staff-actions?error={token}").text
+        assert text in page and "أنصاف أيام" not in page.split("attendance-adjustment")[0]
 
 
 def test_attendance_adjustment_form_shows_a_row_per_day_and_keeps_the_count_for_a_deduction(staff_action_client):
