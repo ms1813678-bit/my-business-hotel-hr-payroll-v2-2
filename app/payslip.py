@@ -120,7 +120,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         Spacer(1, 1.5 * mm),
         HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm),
         Paragraph(cell_(L("قسيمة راتب")), title_style),
-        Paragraph(cell_(f"{L('الفترة:')} {period} · {L('تاريخ الصرف:')} {run.pay_date.strftime('%d/%m/%Y')}"), meta_style),
+        # Mo, 4 Dec 2026 22:41 (approved preview): the header carries the period and no pay-date line.
+        Paragraph(cell_(f"{L('الفترة:')} {period}"), meta_style),
         Spacer(1, 3 * mm),
     ]
 
@@ -180,6 +181,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ded_rows += money_rows(deductions)
     else:
         ded_rows.append([Paragraph(cell_(L("لا توجد خصومات")), cell_style), Paragraph(cell_(_fmt_number(0)), cell_style)])
+    # Mo, 4 Dec 2026 22:41 (approved preview): the deductions table is the same height as the earnings table, with one
+    # empty row. The empty rows are blank cells, never a zero that could read as an amount.
+    empty_row = [Paragraph(cell_(""), cell_style), Paragraph(cell_(""), cell_style)]
+    while len(ded_rows) < len(earn_rows) + 1:
+        ded_rows.append(list(empty_row))
     ded_rows.append([Paragraph(cell_(L("إجمالي الخصومات")), cell_style), Paragraph(cell_(_fmt_number(total_deductions)), cell_style)])
 
     gap = 5 * mm
