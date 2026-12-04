@@ -92,6 +92,12 @@ Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 0
 - eb572d1 adds the full-year export warning; USER_GUIDE §8 item 14 quotes it.
 - d884cd6 gives the three setup failures (no Python, PostgreSQL service down, wrong credentials) one short sentence each in Arabic and English. They belong to the installer, which USER_GUIDE does not cover; noted here so the installer guide, when written, uses the same sentences.
 
+## Leave write parity (9b65289, 4 Dec 2026)
+
+Mo's rule (approved 4 Dec 2026 22:58, relayed by Main; checked against the WhatsApp rows): whoever can open a leave screen can save on it, so the finance manager writes leave exactly like the HR manager. `app/write_guards.py` now separates `hr_write_guard` (HR only) from `leave_write_guard` (HR and finance); the department workbook gate keeps its HR-only rule because the export, return and compare files carry leave balances, and `/leave/departments` hides those forms from finance. `tests/test_leave_role_parity.py` pins it.
+USER_GUIDE: the three «مدير الموارد البشرية فقط» lines for leave screens now name both roles, and a note records the department-file exception. BRG chapter 5 has the rule with its source.
+Not an open item; recorded here because it changes who can save where.
+
 ## Proposal only: full English and Chinese user guides (not requested by Mo)
 
 `USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: Main is holding it until Mo asks about docs.
