@@ -476,6 +476,15 @@ def test_a_pass_without_a_reason_is_refused_over_http(client):
         assert store.open_item_count(session, START, END) == 1
 
 
+def test_a_month_without_items_shows_the_empty_state(client):
+    _login(client)
+    page = client.get("/attendance/threeway-review?year=2026&month=12")
+
+    assert page.status_code == 200
+    assert "لا توجد أيام مفتوحة في هذا الشهر." in page.text
+    assert "آخر تشغيل" not in page.text
+
+
 def test_the_screen_is_pure_english_for_an_english_reader(client):
     _login(client)
     client.cookies.set("my_hr_language", "en")
