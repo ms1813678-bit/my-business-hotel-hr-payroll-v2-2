@@ -84,7 +84,9 @@ def legacy_import_router(templates):
                 quality_issues=evidence.issues[:200], matched=review_bundle.identities,
                 days=days, days_total=len(review_bundle.days),
                 truncated=len(review_bundle.days) > 200)
-        except (ValueError, TypeError, SQLAlchemyError):
+        # Preserving the original bytes can fail on the host (read-only tree, permissions, full disk); that is a
+        # refused upload the user can act on, not a server error.
+        except (ValueError, TypeError, SQLAlchemyError, OSError):
             return render(request, admin.username, 400,
                 error='تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.', year=year)
     return router

@@ -4,7 +4,7 @@
 <header class="topbar"><div><h1>تصفير رصيد الراحة والعطلة</h1><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
 {{ page_intro('leave_zero_decision') }}
 <section class="notice"><p>قرار صريح من الموارد البشرية لموظف واحد: تصفير المتبقي الموجب من الراحة الأسبوعية أو العطلة الرسمية لسنة مكتملة بدل ترحيله.</p><p>التصفير لا يدفع نقدًا. الصرف النقدي اليدوي لأي نوع يبقى منفصلًا. الرصيد السالب لا يُمحى ولا يصفّر.</p></section>
-{% macro type_name(kind) %}{% set names={'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{{ names[kind.code][request.state.language] }}{% endmacro %}
+{% macro type_name(kind) %}{% set names={'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{% set entry=names.get(kind.code) %}{{ entry[request.state.language] if entry else (kind.name_zh if request.state.language == 'zh' and kind.name_zh else kind.name_en if request.state.language == 'en' and kind.name_en else kind.name_ar) }}{% endmacro %}
 {% if review or saved %}{% set plan=review.plan if review else saved %}
 <section class="notice" id="{{ 'zero-saved' if saved else 'zero-review' }}"><h2>{{ 'تم حفظ قرار التصفير' if saved else 'راجع قبل التأكيد' }}</h2>
 <dl class="form-grid"><div><dt>الأيام المصفرة</dt><dd><bdi>{{ plan.zeroed_amount }}</bdi> · <bdi>{{ days(plan.zeroed_amount) }}</bdi></dd></div><div><dt>التغير في دفتر الرصيد</dt><dd><bdi>{{ plan.ledger_delta }}</bdi></dd></div><div><dt>المبلغ النقدي</dt><dd><bdi>{{ plan.cash_amount }}</bdi></dd></div></dl>

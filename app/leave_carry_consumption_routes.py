@@ -33,7 +33,9 @@ def carry_consumption_router(templates):
         consumption_guard(db,writing=False,**auth)
         employee = db.get(Employee,employee_id,populate_existing=True)
         if employee is None: raise ValueError('Employee required.')
-        kinds = {k.id:k for k in db.scalars(select(LeaveType).where(LeaveType.tracks_balance.is_(True))).all()}
+        # Every type a stored grant or ledger row can point at, so a type that stopped tracking a balance cannot
+        # break the page with a missing key.
+        kinds = {k.id:k for k in db.scalars(select(LeaveType)).all()}
         grants = []
         for kind,model in [('carry',LeaveCarryAllocation),('annual',LeaveAnnualSettlement)]:
             rows=db.scalars(select(model).where(model.employee_id==employee_id).order_by(model.source_year.desc(),model.id).limit(501)).all()

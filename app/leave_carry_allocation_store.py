@@ -15,6 +15,10 @@ from app.leave_month_earning import _locks, canonical, digest
 from app.leave_exact_amount import canonical_amount
 from app.models import AuditLog, LeaveCarryAllocation
 
+# The stored leave type codes are annual, official_holiday and weekly_rest; the grant contract speaks in the department
+# vocabulary A, H and W. Mapping the display words instead silently skipped the grant validation for W and H.
+GRANT_CODES = {'annual': 'A', 'official_holiday': 'H', 'weekly_rest': 'W'}
+
 
 def _derive(db, *, available_from, available_through, reason, source_selection):
     from app.leave_recorded_year_view import review_later_year_source
@@ -37,9 +41,8 @@ def _derive(db, *, available_from, available_through, reason, source_selection):
         # chronological order, explicit reason). Custom balance-tracking
         # types keep the inline checks above only.
         from app.leave_carry_grant import CarryGrant
-        grant_codes = {'annual': 'A', 'holiday': 'H', 'weekly': 'W'}
-        if kind in grant_codes:
-            CarryGrant(employee_id=source_selection['employee_id'], code=grant_codes[kind],
+        if kind in GRANT_CODES:
+            CarryGrant(employee_id=source_selection['employee_id'], code=GRANT_CODES[kind],
                        days=amount, granted_on=source_selection['reviewed_on'],
                        available_from=available_from, available_through=available_through,
                        reason=reason.strip())

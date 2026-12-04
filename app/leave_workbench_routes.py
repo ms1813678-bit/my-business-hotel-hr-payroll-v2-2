@@ -33,6 +33,9 @@ def leave_workbench_router(templates):
             employee = None
             rows, balances = [], []
             annual_selections = []
+            # Termination evidence hangs off the employee's newest confirmed source selection, which need not be a
+            # December one, so the link stays reachable for an employee with no December earning at all.
+            latest_selection = None
             valid_period = (period_start is not None and period_end is not None
                             and period_start <= period_end
                             and (period_end - period_start).days <= 365)
@@ -46,6 +49,11 @@ def leave_workbench_router(templates):
                             .where(LeaveOpeningSelection.employee_id == employee.id,
                                 extract('month', LeaveMonthEarning.month_start) == 12)
                             .order_by(LeaveMonthEarning.month_start.desc()).limit(10)).all()
+                    if admin.role in {'system_admin', 'finance'}:
+                        latest_selection = db.scalar(select(LeaveOpeningSelection.id)
+                            .where(LeaveOpeningSelection.employee_id == employee.id)
+                            .order_by(LeaveOpeningSelection.created_at.desc(), LeaveOpeningSelection.id.desc())
+                            .limit(1))
                     if admin.role in {'system_admin', 'finance'}:
                         for kind in db.scalars(select(LeaveType).where(LeaveType.tracks_balance.is_(True)
                                 ).order_by(LeaveType.id)).all():
@@ -62,7 +70,7 @@ def leave_workbench_router(templates):
             return templates.TemplateResponse(request=request, name='leave_workbench.html', context={
                 'admin': admin.display_name or admin.username, 'role': admin.role,
                 'employees': employees, 'employee': employee, 'rows': rows,
-                'balances': balances, 'annual_selections': annual_selections, 'period_start': period_start, 'period_end': period_end,
+                'balances': balances, 'annual_selections': annual_selections, 'latest_selection': latest_selection, 'period_start': period_start, 'period_end': period_end,
                 'valid_period': valid_period, 'csrf_token': get_csrf_token(request)})
 
     def identity(request, admin):

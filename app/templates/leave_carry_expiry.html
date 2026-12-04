@@ -4,7 +4,7 @@
 <header class="topbar"><div><h1>استبعاد الترحيل المنتهي</h1><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
 {{ page_intro('leave_carry_expiry') }}
 <section class="notice"><p>استبعاد صريح بعد نهاية مدة المنحة فقط، دون تصفير تلقائي أو صرف نقدي.</p><p>تحتاج المراجعة إلى كل شهور العمل خلال مدة المنحة وتخصيص كل يوم استعمال مسجل، لمنع خصمه مرتين.</p></section>
-{% macro type_name(kind) %}{% set names={'annual':{'ar':'سنوي','en':'Annual leave','zh':'年假'},'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{{ names[kind.code][request.state.language] }}{% endmacro %}
+{% macro type_name(kind) %}{% set names={'annual':{'ar':'سنوي','en':'Annual leave','zh':'年假'},'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{% set entry=names.get(kind.code) %}{{ entry[request.state.language] if entry else (kind.name_zh if request.state.language == 'zh' and kind.name_zh else kind.name_en if request.state.language == 'en' and kind.name_en else kind.name_ar) }}{% endmacro %}
 {% if review or saved %}{% set plan=(review or saved).plan %}
 <section class="notice" id="{{ 'expiry-saved' if saved else 'expiry-review' }}"><h2>{{ 'تم حفظ استبعاد الترحيل' if saved else 'راجع قبل التأكيد' }}</h2>
 <dl class="form-grid"><div><dt>سقف المنحة الأصلي</dt><dd><bdi>{{ plan.grant.ceiling }}</bdi></dd></div><div><dt>الاستعمال المثبت من المنحة</dt><dd><bdi>{{ plan.consumed }}</bdi></dd></div><div><dt>الأيام المستبعدة</dt><dd><bdi>{{ plan.excluded }}</bdi></dd></div><div><dt>التغير في دفتر الرصيد</dt><dd><bdi>{{ plan.proposed_ledger_delta }}</bdi></dd></div></dl>
