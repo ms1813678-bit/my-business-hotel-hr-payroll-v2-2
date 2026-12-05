@@ -6263,18 +6263,23 @@ for _k, _v in _EXPERIENCE_EN.items():
 for _k, _v in _EXPERIENCE_ZH.items():
     ZH.setdefault(_k, _v)
 
-# Leave request form (5 Dec 2026). Labels of the printed form; EN and ZH are proposals pending Mo's approval.
+# Printed request forms (5 Dec 2026). Leave form labels approved by Main 18:20 (Mo approved the mockup 18:15);
+# permission title and employee signature added so every label on the three forms has a Chinese line.
 _LEAVE_FORM_EN = {
     "استمارة طلب إجازة": "Leave Request Form",
     "تاريخ العودة": "Return Date",
     "الرصيد قبل الطلب": "Balance Before Request",
     "الرصيد بعد الطلب": "Balance After Request",
+    "استمارة إذن تأخير وانصراف": "Late Arrival and Early Leave Permission Form",
+    "توقيع الموظف": "Employee Signature",
 }
 _LEAVE_FORM_ZH = {
     "استمارة طلب إجازة": "请假申请表",
     "تاريخ العودة": "复工日期",
     "الرصيد قبل الطلب": "申请前余额",
     "الرصيد بعد الطلب": "申请后余额",
+    "استمارة إذن تأخير وانصراف": "迟到和早退许可申请表",
+    "توقيع الموظف": "员工签名",
 }
 for _k, _v in _LEAVE_FORM_EN.items():
     EN.setdefault(_k, _v)
