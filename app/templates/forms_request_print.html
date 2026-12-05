@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-no-translate>
+<head><meta charset="utf-8"><title>{{ form.title_ar }}</title>
+<style>
+@page { size: A4; margin: 12mm; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, Arial, sans-serif; margin: 0; color: #000; }
+.toolbar { padding: 8px 12mm; background: #f2f2f2; border-bottom: 1px solid #bbb; }
+.sheet { width: 184mm; margin: 0 auto; padding: 0 1mm 0 0; }
+.band { display: flex; align-items: center; gap: 5mm; background: #1F3864; color: #fff; padding: 3mm 5mm; }
+.band img { height: 13mm; }
+.band .hotel { font-size: 15pt; font-weight: 700; }
+.band .form { margin-inline-start: auto; text-align: center; line-height: 1.3; }
+.band .form b { display: block; font-size: 14pt; }
+.band .form i { font-style: normal; font-size: 10pt; opacity: .9; }
+.section { border: 1px solid #1F3864; border-radius: 2px; padding: 5mm 4mm 1mm; margin: 5mm 0 0; position: relative; break-inside: avoid; }
+.num { position: absolute; top: -3.5mm; inset-inline-start: 4mm; background: #1F3864; color: #fff; width: 7mm; height: 7mm; border-radius: 50%; font-size: 9.5pt; line-height: 7mm; text-align: center; }
+.row { display: flex; gap: 8mm; margin: 0 0 4mm; }
+.f { flex: 1; display: flex; align-items: flex-end; gap: 3mm; min-width: 0; }
+.l { display: flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
+.l b { font-size: 10.5pt; font-weight: 600; }
+.l i { font-style: normal; font-size: 7.5pt; color: #444; min-height: 1em; }
+.w { flex: 1; border-bottom: 1px solid #000; min-height: 7mm; font-size: 10.5pt; padding: 0 1mm; }
+.choice { margin: 0 0 4mm; }
+.choice .l { margin-bottom: 2mm; }
+.boxes { display: flex; flex-wrap: wrap; gap: 3mm 4mm; }
+.cb { display: flex; align-items: center; gap: 2mm; width: 31%; }
+.box { width: 5mm; height: 5mm; border: 1.2px solid #000; flex: none; text-align: center; font-size: 10pt; line-height: 4.2mm; }
+.sign { display: flex; gap: 12mm; margin: 8mm 0 3mm; }
+@media print { .toolbar { display: none; } }
+</style></head>
+<body>
+<div class="toolbar"><button onclick="window.print()">طباعة</button> <a href="{{ back }}">رجوع</a></div>
+<section class="sheet" data-no-translate>
+<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ form.hotel }}</span><div class="form"><b>{{ form.title_ar }}</b>{% if form.title_zh %}<i dir="ltr" lang="zh">{{ form.title_zh }}</i>{% endif %}</div></div>
+{% for section in form.sections %}<div class="section"><span class="num">{{ loop.index }}</span>
+{% for row in section %}{% if row[0].is_choice %}{% set item = row[0] %}<div class="choice"><div class="l"><b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i></div><div class="boxes">{% for ar, zh, ticked in item.options %}<div class="cb"><span class="box">{% if ticked %}&#10003;{% endif %}</span><div class="l"><b>{{ ar }}</b><i lang="zh">{{ zh }}</i></div></div>{% endfor %}</div></div>
+{% else %}<div class="row">{% for item in row %}<div class="f"><div class="l"><b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i></div><div class="w">{% if item.value %}<bdi>{{ item.value }}</bdi>{% endif %}</div></div>{% endfor %}</div>
+{% endif %}{% endfor %}</div>
+{% endfor %}
+<div class="section"><span class="num">{{ form.sections|length + 1 }}</span><div class="sign">{% for ar, zh in form.signatures %}<div class="f"><div class="l"><b>{{ ar }}</b><i lang="zh">{{ zh }}</i></div><div class="w"></div></div>{% endfor %}</div></div>
+</section>
+</body></html>

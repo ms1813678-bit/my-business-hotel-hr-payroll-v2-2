@@ -6263,6 +6263,24 @@ for _k, _v in _EXPERIENCE_EN.items():
 for _k, _v in _EXPERIENCE_ZH.items():
     ZH.setdefault(_k, _v)
 
+# Leave request form (5 Dec 2026). Labels of the printed form; EN and ZH are proposals pending Mo's approval.
+_LEAVE_FORM_EN = {
+    "استمارة طلب إجازة": "Leave Request Form",
+    "تاريخ العودة": "Return Date",
+    "الرصيد قبل الطلب": "Balance Before Request",
+    "الرصيد بعد الطلب": "Balance After Request",
+}
+_LEAVE_FORM_ZH = {
+    "استمارة طلب إجازة": "请假申请表",
+    "تاريخ العودة": "复工日期",
+    "الرصيد قبل الطلب": "申请前余额",
+    "الرصيد بعد الطلب": "申请后余额",
+}
+for _k, _v in _LEAVE_FORM_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _LEAVE_FORM_ZH.items():
+    ZH.setdefault(_k, _v)
+
 # Item 9: clearance dues wiring (connected screen).
 _CLEARANCE_DUES_EN = {
     "هذا الدين مسدد بالفعل.": "This debt is already paid.",
