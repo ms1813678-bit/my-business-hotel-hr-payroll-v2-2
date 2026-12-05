@@ -5,7 +5,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from app.localized_names import item_department, item_employee_name, item_position
-from app.report_builder import _L, _NumberedCanvas, _fmt_number
+from app.report_builder import _L, _fmt_number
 
 
 # Cream / gold palette picked by the owner (design 1 layout, design 3 colours).
@@ -30,29 +30,34 @@ def _zero(value) -> bool:
     return value is None or float(value) == 0.0
 
 
-def deduction_lines(item, L, language: str = "ar") -> list:
-    """The payslip's deduction lines as (label, amount), cancelled lines included at zero and marked.
+def deduction_entries(item, L, language: str = "ar", zh=None) -> list:
+    """The payslip's deduction lines as dicts carrying the printed label, the Chinese label and the amount.
 
     A cancelled line stays visible, with its reason in the audit log, so the listed lines always add up to the
     net: gross minus these amounts is what the employee is paid. Same helper as the engine
-    (payroll_workflow.deduction_line_amounts), so no total can disagree with it.
+    (payroll_workflow.deduction_line_amounts), so no total can disagree with it. ``zh`` is the Chinese translator
+    for the bilingual payslip; without it the Chinese label is None.
     """
     from app.payroll_workflow import cancelled_deduction_columns, deduction_line_amounts
     effective = deduction_line_amounts(item)
     cancelled = cancelled_deduction_columns(item)
-    cancelled_mark = f" ({L('ملغى')})"
-    lines = []
+    entries = []
+
+    def add(key, amount, ar_extra="", zh_extra="", column=None):
+        mark = f" ({L('ملغى')})" if column in cancelled else ""
+        zh_mark = f" ({zh('ملغى')})" if zh and column in cancelled else ""
+        entries.append({"label": f"{L(key)}{ar_extra}{mark}",
+                        "zh": (f"{zh(key)}{zh_extra}{zh_mark}" if zh else None), "amount": amount})
+
     if not _zero(item.absence_deduction) or "absence_deduction" in cancelled:
         day_word = L("يوم")
         if language == "en" and item.absence_days == 1 and day_word == "days":
             # English inflects; Arabic and Chinese forms already fit count 1.
             day_word = "day"
-        mark = cancelled_mark if "absence_deduction" in cancelled else ""
-        lines.append((
-            f"{L('خصم الغياب')} {_count_unit(language, item.absence_days, day_word, 'يومان')}{mark}",
-            effective["absence_deduction"],
-        ))
-    for label, column in [
+        ar_extra = " " + _count_unit(language, item.absence_days, day_word, "يومان")
+        zh_extra = " " + _count_unit("zh", item.absence_days, zh("يوم"), "يومان") if zh else ""
+        add("خصم الغياب", effective["absence_deduction"], ar_extra, zh_extra, "absence_deduction")
+    for key, column in [
         ("خصم تأخير/انصراف مبكر", "lateness_deduction"),
         ("حصة التأمين", "insurance_share"),
         ("الضرائب", "taxes"),
@@ -62,9 +67,13 @@ def deduction_lines(item, L, language: str = "ar") -> list:
         ("مرحّل من الشهر السابق", "carried_in_deduction"),
     ]:
         if not _zero(getattr(item, column)) or column in cancelled:
-            mark = cancelled_mark if column in cancelled else ""
-            lines.append((f"{L(label)}{mark}", effective[column]))
-    return lines
+            add(key, effective[column], column=column)
+    return entries
+
+
+def deduction_lines(item, L, language: str = "ar") -> list:
+    """The payslip's deduction lines as (label, amount), cancelled lines included at zero and marked."""
+    return [(entry["label"], entry["amount"]) for entry in deduction_entries(item, L, language)]
 
 
 def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar") -> bytes:
@@ -98,12 +107,48 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     else:
         font_name = _pdf_font_name()
         cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
+    # The Arabic+Chinese payslip prints the Chinese line under each Arabic label (Mo's approved preview, 4 Dec 2026).
+    bilingual = language == "ar"
+    if bilingual:
+        from app.reports import _pdf_cell_cjk, _pdf_cjk_font_name
+        zh_font = _pdf_cjk_font_name()
+        zh_cell = lambda value: _pdf_cell_cjk(value, font_name, western=False)
 
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle("PSTitle", parent=base_styles["Title"], fontName=font_name, fontSize=16, leading=20, alignment=TA_CENTER, spaceAfter=2 * mm)
     meta_style = ParagraphStyle("PSMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_CENTER)
     cell_style = ParagraphStyle("PSCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=9.5, leading=12.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("PSHeader", parent=cell_style, fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.white)
+    if bilingual:
+        zh_cell_style = ParagraphStyle("PSZhCell", parent=cell_style, fontName=zh_font, fontSize=8, leading=10.5)
+        zh_head_style = ParagraphStyle("PSZhHead", parent=header_style, fontName=zh_font, fontSize=8.5, leading=10.5)
+        zh_title_style = ParagraphStyle("PSZhTitle", parent=title_style, fontName=zh_font, fontSize=12, leading=15)
+        zh_meta_style = ParagraphStyle("PSZhMeta", parent=meta_style, fontName=zh_font, fontSize=9, leading=12)
+        zh_net_style = ParagraphStyle("PSZhNet", parent=header_style, fontName=zh_font, fontSize=9.5, leading=12,
+                                      alignment=TA_RIGHT)
+
+    def zh_of(text):
+        """The Chinese line for a label, or None when the payslip is not the bilingual one."""
+        return _L(text, "zh") if bilingual else None
+
+    def label(ar_text, zh_text=None):
+        """A printed label: one line, or the Arabic line with its Chinese line under it."""
+        main = Paragraph(cell_(L(ar_text)), cell_style)
+        if not bilingual:
+            return main
+        zh = zh_text if zh_text is not None else _L(ar_text, "zh")
+        if not zh or zh == ar_text:
+            return main
+        return [main, Paragraph(zh_cell(zh), zh_cell_style)]
+
+    def head_label(ar_text):
+        main = Paragraph(cell_(L(ar_text)), header_style)
+        if not bilingual:
+            return main
+        zh = _L(ar_text, "zh")
+        if not zh or zh == ar_text:
+            return main
+        return [main, Paragraph(zh_cell(zh), zh_head_style)]
 
     output = BytesIO()
     document = SimpleDocTemplate(
@@ -127,17 +172,21 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         Spacer(1, 1.5 * mm),
         HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm),
         Paragraph(cell_(L("قسيمة راتب")), title_style),
+        *([Paragraph(zh_cell("工资条"), zh_title_style)] if bilingual else []),
         # Mo, 4 Dec 2026 22:41 (approved preview): the header carries the period and no pay-date line.
         Paragraph(cell_(f"{L('الفترة:')} {period}"), meta_style),
         Spacer(1, 3 * mm),
     ]
 
+    def value_cell(value):
+        return Paragraph(cell_(str(value)), cell_style)
+
     info_rows = [
-        [L("كود الموظف"), item.employee_code_snapshot, L("الموظف"), item_employee_name(item, language)],
-        [L("القسم"), item_department(item, language), L("المسمى الوظيفي"), item_position(item, language)],
+        [label("كود الموظف"), value_cell(item.employee_code_snapshot), label("الموظف"), value_cell(item_employee_name(item, language))],
+        [label("القسم"), value_cell(item_department(item, language)), label("المسمى الوظيفي"), value_cell(item_position(item, language))],
     ]
     info_table = LongTable(
-        [[Paragraph(cell_(str(value)), cell_style) for value in row] for row in info_rows],
+        info_rows,
         colWidths=[available_width * 0.18, available_width * 0.32, available_width * 0.18, available_width * 0.32],
         hAlign="RIGHT",
     )
@@ -152,10 +201,16 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(info_table)
 
     def money_rows(pairs):
-        return [[Paragraph(cell_(label), cell_style), Paragraph(cell_(_fmt_number(amount)), cell_style)] for label, amount in pairs]
+        rows = []
+        for text, zh_text, amount in pairs:
+            cells = [Paragraph(cell_(text), cell_style)]
+            if bilingual and zh_text and zh_text != text:
+                cells = [[cells[0], Paragraph(zh_cell(zh_text), zh_cell_style)]]
+            rows.append([cells[0], Paragraph(cell_(_fmt_number(amount)), cell_style)])
+        return rows
 
-    earnings = [(L("الأساسي"), item.base_salary)]
-    for label, amount in [
+    earnings = [(L("الأساسي"), zh_of("الأساسي"), item.base_salary)]
+    for key, amount in [
         ("مكافأة حضور", item.attendance_bonus),
         ("مكافأة أداء", item.performance_bonus),
         ("مكافأة إشغال", item.occupancy_bonus),
@@ -164,42 +219,47 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ("بدل رصيد الإجازات", item.leave_cash_amount),
     ]:
         if not _zero(amount):
-            earnings.append((L(label), amount))
+            earnings.append((L(key), zh_of(key), amount))
     if not _zero(item.overtime_amount):
         hours_word = L("ساعة")
         if language == "en" and item.overtime_hours == 1 and hours_word == "hours":
             # English inflects; Arabic and Chinese forms already fit count 1.
             hours_word = "hour"
-        earnings.append((f"{L('قيمة الوقت الإضافي')} {_count_unit(language, item.overtime_hours, hours_word, 'ساعتان')}", item.overtime_amount))
+        overtime_label = f"{L('قيمة الوقت الإضافي')} {_count_unit(language, item.overtime_hours, hours_word, 'ساعتان')}"
+        overtime_zh = None
+        if bilingual:
+            overtime_zh = f"{_L('قيمة الوقت الإضافي', 'zh')} {_count_unit('zh', item.overtime_hours, _L('ساعة', 'zh'), 'ساعتان')}"
+        earnings.append((overtime_label, overtime_zh, item.overtime_amount))
     from app.allowance_catalog import total as allowance_total
     if allowance_total(item):
-        earnings.append((L("البدلات"), allowance_total(item)))
-    gross = sum((Decimal(str(amount)) for _, amount in earnings), Decimal(0))
+        earnings.append((L("البدلات"), zh_of("البدلات"), allowance_total(item)))
+    gross = sum((Decimal(str(amount)) for _, _, amount in earnings), Decimal(0))
 
-    earn_rows = [[Paragraph(cell_(L("البند")), header_style), Paragraph(cell_(L("المبلغ")), header_style)]]
+    earn_rows = [[head_label("البند"), head_label("المبلغ")]]
     earn_rows += money_rows(earnings)
-    earn_rows.append([Paragraph(cell_(L("إجمالي المستحقات")), cell_style), Paragraph(cell_(_fmt_number(gross)), cell_style)])
+    earn_rows.append([label("إجمالي المستحقات"), Paragraph(cell_(_fmt_number(gross)), cell_style)])
 
-    deductions = deduction_lines(item, L, language)
-    total_deductions = sum((Decimal(str(amount)) for _, amount in deductions), Decimal(0))
+    deduction_rows = deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
+    deductions = [(entry["label"], entry["zh"], entry["amount"]) for entry in deduction_rows]
+    total_deductions = sum((Decimal(str(entry["amount"])) for entry in deduction_rows), Decimal(0))
 
-    ded_rows = [[Paragraph(cell_(L("البند")), header_style), Paragraph(cell_(L("المبلغ")), header_style)]]
+    ded_rows = [[head_label("البند"), head_label("المبلغ")]]
     if deductions:
         ded_rows += money_rows(deductions)
     else:
-        ded_rows.append([Paragraph(cell_(L("لا توجد خصومات")), cell_style), Paragraph(cell_(_fmt_number(0)), cell_style)])
+        ded_rows.append([label("لا توجد خصومات"), Paragraph(cell_(_fmt_number(0)), cell_style)])
     # Mo, 4 Dec 2026 22:41 (approved preview): the deductions table is the same height as the earnings table, with one
     # empty row. The empty rows are blank cells, never a zero that could read as an amount.
     empty_row = [Paragraph(cell_(""), cell_style), Paragraph(cell_(""), cell_style)]
     while len(ded_rows) < len(earn_rows) + 1:
         ded_rows.append(list(empty_row))
-    ded_rows.append([Paragraph(cell_(L("إجمالي الخصومات")), cell_style), Paragraph(cell_(_fmt_number(total_deductions)), cell_style)])
+    ded_rows.append([label("إجمالي الخصومات"), Paragraph(cell_(_fmt_number(total_deductions)), cell_style)])
 
     gap = 5 * mm
     panel_width = (available_width - gap) / 2
 
     def panel(heading, rows, head_color):
-        title_row = [[Paragraph(cell_(heading), header_style), ""]]
+        title_row = [[head_label(heading), ""]]
         table = LongTable(title_row + rows, colWidths=[panel_width * 0.62, panel_width * 0.38])
         table.setStyle(TableStyle([
             ("SPAN", (0, 0), (-1, 0)),
@@ -214,8 +274,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ]))
         return table
 
-    earn_panel = panel(L("المستحقات"), earn_rows[1:], GOLD_DARK)
-    ded_panel = panel(L("الخصومات"), ded_rows[1:], NAVY)
+    earn_panel = panel("المستحقات", earn_rows[1:], GOLD_DARK)
+    ded_panel = panel("الخصومات", ded_rows[1:], NAVY)
     # Left-to-right outer table: earnings land on the right, as in an Arabic page.
     outer = LongTable([[ded_panel, "", earn_panel]], colWidths=[panel_width, gap, panel_width], hAlign="RIGHT")
     outer.setStyle(TableStyle([
@@ -228,8 +288,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     net_label_style = ParagraphStyle("PSNetLabel", parent=header_style, alignment=TA_RIGHT, fontSize=12, leading=15)
     net_value_style = ParagraphStyle("PSNetValue", parent=header_style, fontName=_pdf_font_name(), alignment=TA_LEFT, fontSize=17, leading=21)
+    net_label_cell = Paragraph(cell_(L("صافي المستحق")), net_label_style)
+    if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
+        net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
     net_table = LongTable(
-        [[Paragraph(_fmt_number(item.net_pay), net_value_style), Paragraph(cell_(L("صافي المستحق")), net_label_style)]],
+        [[Paragraph(_fmt_number(item.net_pay), net_value_style), net_label_cell]],
         colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT",
     )
     net_table.setStyle(TableStyle([
@@ -258,6 +321,21 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(Spacer(1, 4 * mm))
     story.append(net_table)
 
+    # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
+    paid_total, remaining_total, _payment_status = payment_totals
+    paid_rows = [[label("المدفوع"), Paragraph(cell_(_fmt_number(paid_total)), cell_style)],
+                 [label("المتبقي"), Paragraph(cell_(_fmt_number(remaining_total)), cell_style)]]
+    paid_table = LongTable(paid_rows, colWidths=[available_width * 0.3, available_width * 0.2], hAlign="RIGHT")
+    paid_table.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
+        ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor(LINE)),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F3EDE0")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story.append(Spacer(1, 2 * mm))
+    story.append(paid_table)
+
     from app.salary_words import currency_words, currency_words_en
     net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
     words_ar, words_zh = currency_words(net)
@@ -269,35 +347,50 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         words_text = "Only " + currency_words_en(net)
     story.append(Spacer(1, 1.5 * mm))
     story.append(Paragraph(cell_(words_text), meta_style))
+    if bilingual:
+        # The same amount in Chinese, under the Arabic line (Mo's approved preview).
+        story.append(Paragraph(zh_cell(words_zh), zh_meta_style))
 
     if item.note:
         story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(cell_(f"{L('ملاحظات:')} {item.note}"), cell_style))
 
-    story.append(Spacer(1, 12 * mm))
-    signature_table = LongTable(
-        [[Paragraph(cell_(L("توقيع الموظف بالاستلام: ........................")), meta_style)]],
-        colWidths=[available_width * 0.5], hAlign="RIGHT",
-    )
-    signature_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
-    story.append(signature_table)
+    story.append(Spacer(1, 10 * mm))
+    if bilingual:
+        signature_line = "توقيع الموظف بالاستلام / 员工签收签名 : " + "." * 16
+        date_line = "التاريخ / 日期 : " + "." * 16
+    elif language == "zh":
+        signature_line = "员工签收签名 : " + "." * 16
+        date_line = "日期 : " + "." * 16
+    else:
+        signature_line = "Employee signature on receipt: " + "." * 16
+        date_line = "Date: " + "." * 16
+    lines_cell = zh_cell if bilingual else cell_
+    lines_style = zh_meta_style if bilingual else meta_style  # the mixed line needs the CJK font under the Arabic runs
+    for line in (signature_line, date_line):
+        line_table = LongTable(
+            [[Paragraph(lines_cell(line), lines_style)]],
+            colWidths=[available_width * 0.6], hAlign="RIGHT",
+        )
+        line_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
+        story.append(line_table)
+        story.append(Spacer(1, 2 * mm))
 
-    footer_text = f"M.Y. Business Hotel — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"
     def _cream_page(canvas, doc):
         canvas.saveState()
         canvas.setFillColor(colors.HexColor(PAGE_BACKGROUND))
         canvas.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
         canvas.restoreState()
 
-    document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page)
     return output.getvalue()
 
 
 def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = "ar") -> bytes:
     """The same payslip as the PDF, as an Excel workbook: same blocks, same order, same labels.
 
-    ``payment_totals`` is accepted for symmetry with :func:`build_payslip_pdf`; the
-    payslip itself does not print the payment state, so it is not repeated here.
+    ``payment_totals`` is the (paid, remaining, status) triple; paid and remaining print under the net row, as on
+    the printed payslip.
     """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -391,6 +484,10 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     if Decimal(str(item.carried_out_amount or 0)):
         sheet.append([L("مرحَّل إلى الشهر التالي"), float(item.carried_out_amount)])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
+    paid_total, remaining_total, _payment_status = payment_totals
+    for paid_label, paid_value in ((L("المدفوع"), paid_total), (L("المتبقي"), remaining_total)):
+        sheet.append([paid_label, float(paid_value)])
+        sheet.cell(row=sheet.max_row, column=2).number_format = money
 
     from app.salary_words import currency_words, currency_words_en
     net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
@@ -405,10 +502,17 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     if item.note:
         sheet.append([f"{L('ملاحظات:')} {item.note}"])
     sheet.append([])
-    sheet.append([L("توقيع الموظف بالاستلام: ........................")])
-    sheet.append([])
-    sheet.append(["M.Y. Business Hotel"])
-    sheet.append([L("استُخرج في:"), generated_at.strftime("%d/%m/%Y %H:%M")])
+    if language == "ar":
+        signature_line = "توقيع الموظف بالاستلام / 员工签收签名 : " + "." * 16
+        date_line = "التاريخ / 日期 : " + "." * 16
+    elif language == "zh":
+        signature_line = "员工签收签名 : " + "." * 16
+        date_line = "日期 : " + "." * 16
+    else:
+        signature_line = "Employee signature on receipt: " + "." * 16
+        date_line = "Date: " + "." * 16
+    sheet.append([signature_line])
+    sheet.append([date_line])
 
     sheet.column_dimensions["A"].width = 44
     sheet.column_dimensions["B"].width = 40
