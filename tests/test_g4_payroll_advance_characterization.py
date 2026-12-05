@@ -70,10 +70,15 @@ def test_reward_and_other_bonus_do_not_enter_overtime_basis():
     assert it.overtime_amount == D("125.00")      # basic only: no bonus of any kind (the 600 performance bonus is not in it either)
 
 
-def test_security_12h_divisor_changes_rate_only():
+def test_daily_hours_no_longer_sets_the_divisor():
+    """Mo, 5 Dec 2026 through Main: one divisor for everyone, 8 (9 for the departments HR names).
+
+    Replaces the old pin (test_security_12h_divisor_changes_rate_only), which asserted that a 12-hour
+    employee divided the overtime rate by 12 and got 83.33 for five hours.
+    """
     it = item(daily_hours=D("12"))
     recompute_payroll_item(it, NOV)
-    assert it.overtime_amount == D("83.33")       # 6000/360*5 = 83.333..
+    assert it.overtime_amount == D("125.00")      # 6000/(30*8)*5, the same rate an 8-hour employee gets
 
 
 def test_overtime_ledger_amount_is_not_overwritten():

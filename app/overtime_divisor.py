@@ -39,12 +39,66 @@ def nine_hour_department_ids(db):
     return [row.id for row in rows if looks_like_maintenance(row.name, row.name_en)]
 
 
+_CACHE = 'overtime_divisor_cache'
+
+
+def _cache(db):
+    """The per-session memo, or None when the caller has not primed one.
+
+    Only the payroll close primes it (prime_cache), because that is the only place that asks for the
+    divisor once per employee. Every other caller reads the setting fresh, so a change made in the
+    same session is never answered from a stale copy.
+    """
+    info = getattr(db, 'info', None)
+    if not isinstance(info, dict):
+        return None
+    return info.get(_CACHE)
+
+
+def forget_cache(db):
+    """Drop the memo, so the next read asks the database again."""
+    info = getattr(db, 'info', None)
+    if isinstance(info, dict):
+        info.pop(_CACHE, None)
+
+
+def prime_cache(db, department_by_employee):
+    """Fill the per-session memo from rows the caller already loaded.
+
+    The payroll close already holds every employee it is about to price, so it hands the department ids
+    over here and the divisor costs two reads for the whole month instead of two per employee."""
+    info = getattr(db, 'info', None)
+    if not isinstance(info, dict):
+        return
+    cache = info.setdefault(_CACHE, {'nine': None, 'dept': {}})
+    for employee_id, department_id in department_by_employee.items():
+        if department_id is not None:
+            cache['dept'][employee_id] = department_id
+    if cache['nine'] is None:
+        cache['nine'] = set(nine_hour_department_ids(db))
+
+
+_MISSING = object()
+
+
 def rate_divisor(db, employee_id):
     """The divisor the screen shows and the month uses for this employee."""
-    department_id = db.scalar(select(Employee.department_id).where(Employee.id == employee_id))
+    cache = _cache(db)
+    department_id = _MISSING
+    if cache is not None:
+        department_id = cache['dept'].get(employee_id, _MISSING)
+    if department_id is _MISSING:
+        department_id = db.scalar(select(Employee.department_id).where(Employee.id == employee_id))
+        if cache is not None and department_id is not None:
+            cache['dept'][employee_id] = department_id
     if department_id is None:
         raise ValueError('The employee of this payroll item is missing, so the overtime divisor is unknown.')
-    return MAINTENANCE_DIVISOR if department_id in nine_hour_department_ids(db) else DIVISOR
+    nine = cache['nine'] if cache is not None else None
+    if nine is None:
+        nine = set(nine_hour_department_ids(db))
+        if cache is not None:
+            cache['nine'] = nine
+    return MAINTENANCE_DIVISOR if department_id in nine else DIVISOR
 
 
 def save_departments(db, *, department_ids, reason, actor):
@@ -59,6 +113,7 @@ def save_departments(db, *, department_ids, reason, actor):
     row = OvertimeDivisorSetting(department_ids=','.join(str(value) for value in ids),
                                  saved_by=actor, reason=reason.strip())
     db.add(row)
+    forget_cache(db)
     db.add(AuditLog(actor=actor, action='overtime_divisor_departments_saved',
                     entity_type='overtime_divisor_setting', entity_id='1',
                     old_value=','.join(str(value) for value in before),

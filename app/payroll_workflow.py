@@ -532,7 +532,7 @@ def overtime_divisor_hours(item: PayrollItem) -> Decimal:
     arithmetic uses cannot differ. A detached object (a simulation copy) keeps the rule's default of 8."""
     from sqlalchemy.orm import object_session
     from app.overtime_divisor import DIVISOR, rate_divisor
-    session = object_session(item)
+    session = object_session(item) if hasattr(item, "_sa_instance_state") else None
     if session is None:
         return Decimal(DIVISOR)
     return Decimal(rate_divisor(session, item.employee_id))
@@ -717,6 +717,13 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         employee.id: employee
         for employee in db.scalars(select(Employee).where(Employee.id.in_(run_employee_ids)))
     }
+    # The overtime divisor reads a saved department setting; handing the departments over once keeps the
+    # statement count flat instead of asking again for every employee the run prices.
+    from app.overtime_divisor import prime_cache as _prime_divisor_cache
+
+    _prime_divisor_cache(
+        db, {employee.id: employee.department_id for employee in employees_by_id.values()}
+    )
     changes_by_employee: dict[int, list[EmployeeChange]] = {}
     attendance_by_employee: dict[int, list[AttendanceDailyRecord]] = {}
     if run_employee_ids:
@@ -837,6 +844,9 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
     # when this payroll is closed if it was absent from the payroll item.
     # Installments are not marked applied while a payroll run is still draft.
     # Finalization owns the idempotent application boundary.
+    from app.overtime_divisor import forget_cache as _forget_divisor_cache
+
+    _forget_divisor_cache(db)
     for action in staff_actions:
         if action.employee_id in included_employee_ids:
             action.payroll_run_id = run.id
