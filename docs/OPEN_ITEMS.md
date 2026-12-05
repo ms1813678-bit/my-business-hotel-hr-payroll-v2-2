@@ -261,7 +261,7 @@ New in ea581ae: `close_payroll_run` calls `move_left_out_entries_to_next_month`,
 ## Update on 3e8ac05 (5 Dec 2026): what changed in the open items
 
 Read in code, not run; CI has not finished on this head.
-- Closed in code: the payroll gate no longer refuses on open review items; it warns and asks for an acknowledgement (`create_payroll_run(threeway_acknowledged=...)`, `/payroll` confirm form). It does not write an audit row for the acknowledgement; I found none in the diff. The gate still passes a month where the review was never run.
+- Closed in code: the payroll gate no longer refuses on open review items; it warns and asks for an acknowledgement (`create_payroll_run(threeway_acknowledged=...)`, `/payroll` confirm form). OPEN DEFECT: no audit row is written for the acknowledgement; none in the diff, reported to the implementer. The gate still passes a month where the review was never run.
 - Closed in code: no week status "approved" exists any more (`STATUS_APPROVED` and the `week_already_approved` refusal moved to the archive branch, not deleted). Item 3 of the schedule entry above is gone with it.
 - Closed in code: question 52. A bad DATABASE_URL now stops with a readable three-language line and the sync module header says sync needs PostgreSQL (`app/config.py`, `app/sync_auto.py`).
 - Still open: the program report is still required on `/attendance/reconcile` (`program_batch_id`, main.py 1831); questions 49, 50 and 54 (no install id on backups, delete markers still refused, a rejected row still refuses the whole session); the unapproved threeway wording; and the experience certificate text, which Mo has not sent.
