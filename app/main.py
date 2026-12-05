@@ -633,12 +633,20 @@ NAME_ENGLISH_ONLY = "اسم القسم والمسمى الوظيفي بالإن�
 NAME_LATIN_FAILED = "تعذّر كتابة الاسم اللاتيني تلقائيًا. اكتبه بنفسك بحروف إنجليزية."
 NAMES_3_LANG_REQUIRED = "أدخل الاسم بالعربية والإنجليزية والصينية قبل الحفظ."
 
+# Every screen that shows a salary, an amount or a balance keeps out of caches. The page routes set the header
+# themselves; this covers the ones that never did, so a money figure cannot come back from a shared cache.
+MONEY_PAGE_PATHS = ("/payroll", "/advances", "/employee-debts", "/employees", "/staff-actions", "/audit-log",
+                    "/reports", "/ai")
+
+
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "same-origin")
+    if request.url.path == "/" or request.url.path.startswith(MONEY_PAGE_PATHS):
+        response.headers.setdefault("Cache-Control", "no-store")
     return response
 
 
