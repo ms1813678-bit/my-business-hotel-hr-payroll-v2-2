@@ -24,7 +24,21 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .sign p { margin: 0 0 8mm; font-size: 11.5pt; }
 .sign .dots { display: inline-block; width: 70mm; border-bottom: 1px dotted #000; }
 .warn { padding: 2px 8px; background: #fff4d6; border: 1px solid #e0b34a; border-radius: 4px; }
-.sheet.single .block { border: 1px solid #000; padding: 8mm 6mm; min-height: 218mm; margin-top: 14mm; }
+.sheet.single .block { display: flex; flex-direction: column; justify-content: space-between; min-height: 255mm; margin-top: 0; }
+.sheet.single .block .band { flex: 0 0 auto; }
+.sheet:not(.single) .block .fields p, .sheet:not(.single) .block .sign p { margin: 0 0 2mm; font-size: 9pt; }
+.sheet:not(.single) .block .section { padding: 3.5mm 3mm 0.5mm; margin: 0 0 2.5mm; }
+.sheet:not(.single) .block .band + .section { margin-top: 3mm; }
+.sheet:not(.single) .block .band { padding: 2mm 4mm; }
+.sheet:not(.single) .block .band img { height: 10mm; }
+.sheet:not(.single) .block .band .hotel, .sheet:not(.single) .block .band .form { font-size: 10.5pt; }
+.band { display: flex; align-items: center; gap: 5mm; background: #1F3864; color: #fff; padding: 3mm 5mm; }
+.band img { height: 13mm; }
+.band .hotel { font-size: 15pt; font-weight: 700; }
+.band .form { margin-inline-start: auto; font-size: 12pt; }
+.block h2.formtitle { color: #1F3864; margin: 4mm 0 5mm; }
+.section { border: 1px solid #1F3864; border-radius: 2px; padding: 5mm 4mm 1mm; margin: 0 0 4mm; position: relative; }
+.section .num { position: absolute; top: -3.5mm; inset-inline-start: 4mm; background: #1F3864; color: #fff; width: 7mm; height: 7mm; border-radius: 50%; font-size: 9.5pt; line-height: 7mm; text-align: center; }
 .sheet.single .block .fields p { margin: 0 0 8mm; }
 .sheet.single .block .sign p { margin: 0 0 12mm; }
 .sheet.single .block .sign { margin-top: 8mm; }
@@ -32,12 +46,16 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 </style></head>
 <body>
 <div class="toolbar"><button onclick="window.print()">طباعة (وجهان)</button> <a href="{{ back }}">رجوع</a> <span>العربية على الوجه والصينية على الظهر.</span>{% if warning %} <span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
-{% for sheet in sheets %}
+{% for sheet in sheets %}{% set banded = sheet.blocks and sheet.blocks[0].groups %}
 <section class="sheet{% if sheet.blocks and sheet.blocks|length == 1 %} single{% endif %}" data-no-translate lang="{{ sheet.lang }}" dir="{{ sheet.direction }}" data-sheet="{{ sheet.lang }}">
-{% if print_logo_url() %}<img class="sheet-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<h1>{{ sheet.hotel }}</h1>
-{% if sheet.blocks %}{% for block in sheet.blocks %}<div class="block" lang="{{ block.lang }}" dir="{{ block.direction }}"><h2>{{ block.title }}</h2>
+{% if not banded %}{% if print_logo_url() %}<img class="sheet-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<h1>{{ sheet.hotel }}</h1>{% endif %}
+{% if sheet.blocks %}{% for block in sheet.blocks %}<div class="block" lang="{{ block.lang }}" dir="{{ block.direction }}">
+{% if block.groups %}<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><span class="form">{{ block.title }}</span></div>
+{% for group in block.groups %}<div class="section"><span class="num">{{ loop.index }}</span><div class="fields">{% for label, value in group %}<p><span class="lbl">{{ label }}:</span> <span class="write">{% if value %}<bdi>{{ value }}</bdi>{% endif %}</span></p>{% endfor %}</div></div>{% endfor %}
+<div class="section"><span class="num">{{ block.groups|length + 1 }}</span><div class="sign">{% for label in block.signatures %}<p><span class="lbl">{{ label }}:</span> <span class="write"></span></p>{% endfor %}</div></div>
+{% else %}<h2>{{ block.title }}</h2>
 <div class="fields">{% for label, value in block.fields %}<p><span class="lbl">{{ label }}:</span> <span class="write">{% if value %}<bdi>{{ value }}</bdi>{% endif %}</span></p>{% endfor %}</div>
-<div class="sign">{% for label in block.signatures %}<p><span class="lbl">{{ label }}:</span> <span class="write"></span></p>{% endfor %}</div></div>{% endfor %}
+<div class="sign">{% for label in block.signatures %}<p><span class="lbl">{{ label }}:</span> <span class="write"></span></p>{% endfor %}</div>{% endif %}</div>{% endfor %}
 {% else %}<h2>{{ sheet.title }}</h2>
 <div class="fields">{% for label, value in sheet.fields %}<p>{{ label }}: <bdi>{{ value }}</bdi></p>{% endfor %}</div>
 {% if sheet.reasons %}<div class="reasons"><p>{% for label, mark, extra in sheet.reasons %}{{ label }} (<span class="mark">{{ mark }}</span>){% if extra %}: <bdi>{{ extra }}</bdi>{% endif %} {% endfor %}</p></div>{% endif %}

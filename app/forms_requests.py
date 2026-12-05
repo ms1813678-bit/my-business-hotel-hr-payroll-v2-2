@@ -16,6 +16,13 @@ PERMISSION_TITLE = "استمارة إذن تأخير وانصراف"
 
 OVERTIME_FIELDS = ("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم", "الوقت الإضافي (بالساعات)", "السبب", "ملاحظات")
 PERMISSION_FIELDS = ("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم", "من", "إلى", "السبب")
+# Mockup 3 (chosen Dec 2 00:46: formal, navy band, numbered sections) is a layout, not new wording:
+# the numbered sections only group the approved labels, in their approved order, and the signatures
+# form the last section. The section numbers are digits, so no label is added.
+OVERTIME_GROUPS = (("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم"),
+                   ("الوقت الإضافي (بالساعات)", "السبب", "ملاحظات"))
+PERMISSION_GROUPS = (("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم"),
+                     ("من", "إلى", "السبب"))
 # The label keeps the approved string; the trailing dots are dropped because the sheet draws one
 # clean writing line after it (no dots plus line on the same row).
 SIGNATURES = ("توقيع الموظف: ........................", "مدير الموارد البشرية")
@@ -39,30 +46,32 @@ def _label(text: str, language: str) -> str:
     return translate_text(text, language)
 
 
-def _block(language: str, title: str, labels, values: dict) -> dict:
+def _block(language: str, title: str, labels, values: dict, groups=()) -> dict:
+    pair = lambda label: (_label(label, language), values.get(label, ""))
     return dict(lang=language, direction="rtl" if language == "ar" else "ltr",
                 title=_label(title, language),
-                fields=tuple((_label(label, language), values.get(label, "")) for label in labels),
+                fields=tuple(pair(label) for label in labels),
+                groups=tuple(tuple(pair(label) for label in group) for group in groups),
                 signatures=tuple(_signature_label(s, language) for s in SIGNATURES))
 
 
-def request_sheet(language: str, title: str, labels, values: dict) -> Sheet:
+def request_sheet(language: str, title: str, labels, values: dict, groups=()) -> Sheet:
     """One sheet: Arabic + Chinese together for the Arabic and Chinese UIs, English alone for the English UI."""
     if language == "en":
-        blocks = (_block("en", title, labels, values),)
+        blocks = (_block("en", title, labels, values, groups),)
     else:
-        blocks = (_block("ar", title, labels, values), _block("zh", title, labels, values))
+        blocks = (_block("ar", title, labels, values, groups), _block("zh", title, labels, values, groups))
     first = blocks[0]
     return Sheet("ar" if language != "en" else "en", first["direction"], HOTEL_AR,
                  first["title"], first["fields"], (), (), first["signatures"], blocks=blocks)
 
 
 def overtime_sheet(language: str, values: dict | None = None) -> Sheet:
-    return request_sheet(language, OVERTIME_TITLE, OVERTIME_FIELDS, values or {})
+    return request_sheet(language, OVERTIME_TITLE, OVERTIME_FIELDS, values or {}, OVERTIME_GROUPS)
 
 
 def permission_sheet(language: str, values: dict | None = None) -> Sheet:
-    return request_sheet(language, PERMISSION_TITLE, PERMISSION_FIELDS, values or {})
+    return request_sheet(language, PERMISSION_TITLE, PERMISSION_FIELDS, values or {}, PERMISSION_GROUPS)
 
 
 def prefill(employee, today: str) -> dict:
