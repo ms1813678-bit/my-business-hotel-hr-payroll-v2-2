@@ -12,6 +12,7 @@ from io import BytesIO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
 from app.models import PayrollItem, PayrollRun
 from app.payroll_workflow import deduction_line_amount
@@ -425,5 +426,6 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14
     sheet.freeze_panes = sheet.cell(row=header_row + 1, column=2)
     output = BytesIO()
+    neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)
     workbook.save(output)
     return output.getvalue()
