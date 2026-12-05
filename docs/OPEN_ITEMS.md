@@ -228,3 +228,27 @@ Status: closed in code, not run. This entry follows the entry above it, which st
 Read in `app/payslip.py` on 4e3481f (commits f9b48dc, da9acec, 8bb45ef): the PDF and the Excel export print one bilingual signature line «توقيع الموظف بالاستلام / 员工签收签名» and one bilingual receipt-date line «التاريخ / 日期» (Chinese-only and English-only variants exist for those languages); the extraction footer is gone from both; paid and remaining print under the net row in both; the Chinese amount-in-words line is added under the Arabic one. Still not seen: the pytest and CI results, and a rendered page checked by eye.
 
 Mo's 22:41 note (his own copy shows the receipt date, not the print date) is met by the receipt-date line; no print date remains on the payslip.
+
+## Weekly schedule screens and the three-source review, read on 4e3481f (5 Dec 2026)
+
+Status: built, not run (no pytest, no PostgreSQL). Read in code: `app/schedule_routes.py`, `schedule_return.py`, `schedule_workbook.py`, alembic 0122, `threeway_compare.py`, `threeway_review_store.py`, `threeway_review_routes.py`, `threeway_adapter_schedule.py`, `threeway_text.py`, `payroll_workflow.create_payroll_run`. USER_GUIDE section 4ب describes what is built.
+
+Gaps found in code (reported, not changed):
+1. **The program report is still required.** `POST /attendance/reconcile` still takes `program_batch_id` and `attendance_workflow` still checks it (main.py 1831; attendance_workflow 424-449), while the payroll gate comment says the program report is gone (Mo, 4 Dec). USER_GUIDE section 4 still describes the program report as the primary source because that is what the code does. This conflicts with "fingerprint is primary"; U12 (removal) is not in the head.
+2. **The payroll gate only counts listed, unresolved days.** `create_payroll_run` needs the month approved, a fingerprint batch linked and `open_item_count == 0`. A month where the review was never run lists nothing, so the count is 0 and the gate passes. It does not require a review run, and does not require a returned week.
+3. **No way to approve a week.** `status='approved'` is read (an approved week is refused on return) but nothing sets it.
+4. **`store_returned_week` commits itself** (`db.commit()` at the end) although `schedule_routes.py` says the callee must not start its own transaction; the route commits again. Harmless today, but a failure after the inner commit cannot be rolled back by the route.
+5. **`/schedules` skips the exclusive credential lock** the department-file routes take. Its own comment says to switch to `hr_write_guard` once the three routes are added to `GATE_EXEMPT_EXACT`; `app/restore_lock.py` has no such entry, so the swap was not done. The role rule (system_admin) is checked.
+6. **Wording not approved by Mo:** every sentence in `app/threeway_text.py` (header says "NEW WORDING awaiting Mo's approval") and the TEXT in `schedule_routes.py` / `threeway_review_routes.py`. They are in the tree and in the guide. Mo's call.
+
+## Questions 49, 50, 52 and 54 (Mo answered 5 Dec 00:44 to 00:51), checked on 4e3481f
+
+Status: decided, not built on the head. Main told Mo at 01:09:39 they were returned to the builder.
+- 49 install id on backups (Mo «1» 00:44:44 after the question at 00:43:02): not in code. No install id in `app/backup_workflow.py`.
+- 50 propagate deletes (Mo «1» 00:46:04): not built. `sync_apply_writer.py` refuses delete markers as `delete_not_supported_yet`.
+- 52 SQLite: the question was withdrawn by Main. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. Main's 01:09:39 line adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
+- 54 skip the rejected row (Mo «1» 00:50:50): not built. `sync_apply.py` still refuses a session as a whole on a broken chain, and the push route returns 409 or 422 for a refused row.
+
+## Open items re-checked on 4e3481f (5 Dec 2026)
+
+Re-read against the head: the parked rounded amount, the stage-source-manifest refresh, the receipt form temporary line (`forms_receipt.html` line 6 still prints it), the two unused-variable leftovers (`leave_opening_apply.py` 232, `leave_synthetic_register.py` 34), the 0c2cfda wording, and the two provisional decisions are all still open. None was resolved in the ten new commits. Nothing was removed from this file.
