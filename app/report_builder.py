@@ -1445,8 +1445,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=align, spaceAfter=3 * mm)
     meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align, keepWithNext=True)
-    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=9.5, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
-    header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=10, alignment=TA_CENTER, textColor=colors.white)
+    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=8.2, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
+    header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=9, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
     page_size = landscape(A4) if column_count <= 7 else landscape(A3)
@@ -1456,8 +1456,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         pagesize=page_size,
         rightMargin=10 * mm,
         leftMargin=10 * mm,
-        topMargin=10 * mm,
-        bottomMargin=10 * mm,
+        topMargin=8 * mm,
+        bottomMargin=8 * mm,
         title=f"{L(result.title)} {L(result.period_label)}",
         author="M.Y. Business Hotel HR System",
     )
@@ -1466,7 +1466,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     story = pdf_logo() + [
         Paragraph(cell_(f"{L(result.title)} — {L(result.period_label)}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
-        Spacer(1, 3 * mm),
+        Spacer(1, 2 * mm),
     ]
 
     breakdown_spans = []
@@ -1497,7 +1497,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
                 component_table.setStyle(TableStyle([
                     ("GRID", (0,0), (-1,-1), .2, colors.HexColor("#AAB4BE")),
                     ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
-                    ("TOPPADDING", (0,0), (-1,-1), 3), ("BOTTOMPADDING", (0,0), (-1,-1), 3),
+                    ("TOPPADDING", (0,0), (-1,-1), 0.5), ("BOTTOMPADDING", (0,0), (-1,-1), 0.5),
                 ]))
                 breakdown_spans.append(len(table_rows))
                 table_rows.append([component_table] + [""] * (column_count - 1))
@@ -1522,8 +1522,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 2),
         ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("TOPPADDING", (0, 0), (-1, -1), 0.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0.5),
     ])
     for index in breakdown_spans:
         style.add("SPAN", (0,index), (-1,index))
@@ -1532,17 +1532,19 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     story.append(table)
 
     if result.summary:
-        story.append(Spacer(1, 4 * mm))
+        story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(cell_(L("الملخص")), meta_style))
         summary_rows = [[Paragraph(cell_(L(label)), cell_style), Paragraph(cell_(L(str(value))), cell_style)] for label, value in result.summary]
         summary_table = LongTable(summary_rows, colWidths=[available_width * 0.3, available_width * 0.2], hAlign=halign)
         summary_table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
             ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FAF3E3")),
+            ("TOPPADDING", (0, 0), (-1, -1), 1),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
         ]))
         story.append(summary_table)
 
-    story.append(Spacer(1, 4 * mm))
+    story.append(Spacer(1, 2 * mm))
     story.append(Paragraph(cell_(L("مقارنة بالفترة السابقة")), meta_style))
     if paper["comparison_items"]:
         story.append(Paragraph(cell_(paper["comparison_period"]), meta_style))
@@ -1553,13 +1555,13 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
                             Paragraph(cell_(pct or "—"), cell_style)]
                            for label, current, previous, pct in paper["comparison_items"]]
         comparison_table = LongTable(comparison_rows, colWidths=[available_width*.28, available_width*.24, available_width*.24, available_width*.24], repeatRows=1)
-        comparison_table.setStyle(TableStyle([("GRID", (0,0), (-1,-1), .25, colors.HexColor("#AAB4BE")), ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#24415E"))]))
+        comparison_table.setStyle(TableStyle([("GRID", (0,0), (-1,-1), .25, colors.HexColor("#AAB4BE")), ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#24415E")), ("TOPPADDING", (0,0), (-1,-1), 1), ("BOTTOMPADDING", (0,0), (-1,-1), 1)]))
         story.append(comparison_table)
     else:
         story.append(Paragraph(cell_(L("لا توجد بيانات كافية للمقارنة في الفترة السابقة.")), meta_style))
     if paper["like_for_like"]:
         lfl = paper["like_for_like"]
-        story.append(Spacer(1, 4 * mm))
+        story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(cell_(f"{L('مقارنة مثل بمثل مع الفترة السابقة')} ({paper['comparison_period']})"), meta_style))
         lfl_rows = [
             [Paragraph(cell_(L("المستمرون في الفترتين")), cell_style), Paragraph(cell_(str(lfl["continuing_count"])), cell_style)],
@@ -1573,13 +1575,15 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         lfl_table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
             ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FAF3E3")),
+            ("TOPPADDING", (0, 0), (-1, -1), 1),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
         ]))
         story.append(lfl_table)
         if lfl["still_active_leavers"]:
             story.append(Paragraph(cell_(f"{L('تنبيه:')} {lfl['still_active_leavers']} {L('ممن لا يظهرون في الفترة الحالية ما زالوا نشطين؛ قد يعني ذلك عدم إصدار مسير الفترة بعد وليس مغادرتهم.')}"), meta_style))
 
     if result.warnings:
-        story.append(Spacer(1, 3 * mm))
+        story.append(Spacer(1, 2 * mm))
         for warning in result.warnings:
             story.append(Paragraph(cell_(f"{L('تنبيه:')} {_warning_text_ar(warning, language)}"), meta_style))
 
