@@ -7,7 +7,8 @@ Decisions (my-business-hotel-forms-and-scope-additions, Dec 2 2026):
   the balance before and after at request time (00:47-00:48, 16:35).
 Layout rule (Mo, 5 Dec 2026, relayed by Main 15:42): ONE sheet per form with ONE set of fields, never a per-language copy.
 Every field carries its Arabic label with the Chinese label under it in smaller type and one writing line; a choice is a row
-of tick boxes with the Arabic and Chinese name beside each box. The same sheet prints in every UI language.
+of tick boxes with the Arabic and Chinese name beside each box. The Arabic and Chinese UIs print that sheet; the English UI
+prints the same sheet in English only (Mo, 5 Dec 2026 18:36, "the English UI prints the form in English").
 Every label is an approved string from app/i18n.py; the forms carry no wording of their own.
 Header rule: transparent logo (added by the print template) + "M.Y. Business Hotel" on every page.
 """
@@ -40,8 +41,9 @@ SIGNATURES = ("توقيع الموظف", "مدير الموارد البشرية
 class Item:
     ar: str
     zh: str
+    en: str
     value: str = ""
-    options: tuple = ()          # a choice: ((arabic, chinese, ticked), ...)
+    options: tuple = ()          # a choice: ((arabic, chinese, english, ticked), ...)
 
     @property
     def is_choice(self) -> bool:
@@ -52,9 +54,10 @@ class Item:
 class RequestForm:
     title_ar: str
     title_zh: str
+    title_en: str
     hotel: str
     sections: tuple              # sections of rows of Items
-    signatures: tuple            # ((arabic, chinese), ...)
+    signatures: tuple            # ((arabic, chinese, english), ...)
 
 
 def _zh(text: str) -> str:
@@ -63,16 +66,21 @@ def _zh(text: str) -> str:
     return "" if found == text else found
 
 
+def _en(text: str) -> str:
+    """The approved English for an Arabic label; the Arabic itself only when no English is approved (pinned by a test)."""
+    return translate_text(text, "en")
+
+
 def request_form(title: str, sections, values: dict | None = None, choices: dict | None = None) -> RequestForm:
-    """One sheet, one field set. values: label -> text; choices: label -> ((arabic, chinese, ticked), ...)."""
+    """One sheet, one field set. values: label -> text; choices: label -> ((arabic, chinese, english, ticked), ...)."""
     values, choices = values or {}, choices or {}
 
     def item(label):
-        return Item(label, _zh(label), values.get(label, ""), tuple(choices.get(label, ())))
+        return Item(label, _zh(label), _en(label), values.get(label, ""), tuple(choices.get(label, ())))
 
-    return RequestForm(title, _zh(title), HOTEL_AR,
+    return RequestForm(title, _zh(title), _en(title), HOTEL_AR,
                        tuple(tuple(tuple(item(label) for label in row) for row in section) for section in sections),
-                       tuple((label, _zh(label)) for label in SIGNATURES))
+                       tuple((label, _zh(label), _en(label)) for label in SIGNATURES))
 
 
 def overtime_form(values: dict | None = None) -> RequestForm:
@@ -85,7 +93,9 @@ def permission_form(values: dict | None = None) -> RequestForm:
 
 def leave_form(values: dict | None = None, leave_types=(), selected: str | None = None) -> RequestForm:
     """leave_types: active LeaveType rows in display order; selected: the Arabic name of the ticked one (filled form)."""
-    options = tuple((t.name_ar, (t.name_zh or "").strip() or _zh(t.name_ar), t.name_ar == selected) for t in leave_types)
+    options = tuple((t.name_ar, (t.name_zh or "").strip() or _zh(t.name_ar),
+                     (getattr(t, "name_en", "") or "").strip() or _en(t.name_ar), t.name_ar == selected)
+                    for t in leave_types)
     return request_form(LEAVE_TITLE, LEAVE_SECTIONS, values, {LEAVE_TYPE_LABEL: options})
 
 

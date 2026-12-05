@@ -72,6 +72,33 @@ class Sheet:
     blocks: tuple | None = None
 
 
+@dataclass(frozen=True)
+class SingleSheet:
+    """One sheet carrying both languages, every statement once (Mo, 28 Nov 2026, through Main 5 Dec 2026 18:34).
+
+    Each row is one field: the Arabic label with the Chinese label beneath it and one writing line. The paragraphs keep
+    the approved text and order, each Arabic paragraph followed by its Chinese counterpart. Nothing is repeated per
+    language and each party signs once.
+    """
+    title_ar: str
+    title_zh: str
+    hotel: str
+    rows: tuple          # ((arabic label, chinese label, arabic value, chinese value), ...)
+    reasons: tuple       # ((arabic label, chinese label, marked, extra text), ...)
+    paragraphs: tuple    # ((arabic paragraph, chinese paragraph), ...)
+    signatures: tuple    # ((arabic label, chinese label), ...)
+
+
+def paired_sheet(ar: Sheet, zh: Sheet) -> SingleSheet:
+    """The one sheet built from the two approved language sheets, so no wording, order or value changes."""
+    return SingleSheet(
+        ar.title, zh.title, ar.hotel,
+        tuple((a[0], z[0], a[1], z[1]) for a, z in zip(ar.fields, zh.fields)),
+        tuple((a[0], z[0], a[1], a[2]) for a, z in zip(ar.reasons, zh.reasons)),
+        tuple((a, z) for a, z in zip(ar.paragraphs, zh.paragraphs)),
+        tuple((a, z) for a, z in zip(ar.signatures, zh.signatures)))
+
+
 def clean_text(value, label: str, required: bool = True) -> str:
     text = (value or "").strip()
     if _CONTROL.search(text):
@@ -235,3 +262,15 @@ def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
         (f"本人，即下方签署人，确认已于 {display_date(v['start_date'])} 在酒店就上述职位开始工作。",),
         (), ("员工签字", "直属经理签字", "人力资源部签字"))
     return ar, zh
+
+
+def clearance_single_sheet(data: ClearanceFormData) -> SingleSheet:
+    return paired_sheet(*clearance_sheets(data))
+
+
+def blank_clearance_single_sheet() -> SingleSheet:
+    return paired_sheet(*blank_clearance_sheets())
+
+
+def receipt_single_sheet(data: WorkStartReceiptData) -> SingleSheet:
+    return paired_sheet(*receipt_sheets(data))
