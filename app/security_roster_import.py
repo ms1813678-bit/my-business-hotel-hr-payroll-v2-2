@@ -32,6 +32,16 @@ def _cell_date(value):
 
 _WESTERN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
+# The day column carries no header and the day name is never used for a calculation: every row is dated from its date
+# cell. The weekday name is printed in the language of the exporting UI (app/security_month_workbook.WEEKDAYS), so all
+# three vocabularies are recognized here and a day-name header can never be taken for an employee column.
+_WEEKDAY_HEADERS = frozenset(_norm(name) for name in ("day", "اليوم", "星期", "星期几"))
+_WEEKDAY_NAMES = frozenset(_norm(name) for name in (
+    "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد",
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日",
+))
+
 
 def _cell_shift(value):
     if isinstance(value, datetime):
@@ -91,6 +101,12 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
                     idx for idx, value in enumerate(normalized)
                     if value in {"date", "day", "التاريخ", "اليوم", "日期"}
                 ]
+                if len(date_candidates) > 1:
+                    # A day-name header ("Day", "اليوم", "星期") beside the date header is not a second date column:
+                    # the date header wins and the day name stays unused.
+                    preferred = [idx for idx in date_candidates if normalized[idx] not in _WEEKDAY_HEADERS]
+                    if len(preferred) == 1:
+                        date_candidates = preferred
                 if len(date_candidates) != 1:
                     continue
                 date_column = date_candidates[0]
@@ -99,6 +115,7 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
                     idx for idx, value in enumerate(row)
                     if idx != date_column and value is not None and str(value).strip()
                     and idx not in recognized_columns
+                    and normalized[idx] not in _WEEKDAY_NAMES and normalized[idx] not in _WEEKDAY_HEADERS
                 ]
                 if unknown_columns:
                     return {

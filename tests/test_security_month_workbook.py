@@ -103,11 +103,33 @@ def test_the_filled_file_reads_back_through_the_existing_security_roster_reader(
     assert len(parsed['records']) == 31 and parsed['records'][0]['work_date'] == date(2026, 12, 1)
 
 
-@pytest.mark.parametrize("language,sheet,date_header,month_word,popup_title", [
-    ("ar", "جدول الأمن", "التاريخ", "الشهر", "قيمة غير صحيحة"),
-    ("en", "Security Roster", "Date", "Month", "Invalid value"),
-    ("zh", "安保排班", "日期", "月份", "值无效")])
-def test_full_cycle_export_in_each_language_then_upload(ctx, language, sheet, date_header, month_word, popup_title):
+def test_the_reader_dates_every_row_from_the_date_cell_not_the_day_name(ctx):
+    """The weekday column is printed in the exporting UI's language and is never used for a calculation: the reader dates
+    each row from its date cell, and a day-name header in that column is not taken for an employee."""
+    db, guards = ctx
+    for language in ("ar", "en", "zh"):
+        book = load_workbook(BytesIO(build_empty_month_workbook(db, date(2026, 12, 1), language=language)))
+        ws = book[book.sheetnames[0]]
+        ws.cell(5, 1).value = {"ar": "اليوم", "en": "Day", "zh": "星期"}[language]
+        for r in range(6, 37):
+            ws.cell(r, 3).value = time(8, 0)
+            ws.cell(r, 4).value = time(20, 0)
+            ws.cell(r, 5).value = time(16, 0)
+        ws.cell(6, 1).value = "not-a-day-name"  # a wrong day name changes nothing: the date cell decides
+        out = BytesIO()
+        book.save(out)
+        aliases = {g.full_name: g.id for g in guards if g.status == 'active'}
+        parsed = parse_security_roster_xlsx(out.getvalue(), aliases)
+        assert parsed['status'] == 'parsed_for_review' and not parsed['issues'], language
+        assert len(parsed['records']) == 31 and parsed['records'][0]['work_date'] == date(2026, 12, 1)
+
+
+@pytest.mark.parametrize("language,sheet,date_header,month_word,popup_title,first_weekdays", [
+    ("ar", "جدول الأمن", "التاريخ", "الشهر", "قيمة غير صحيحة", ("الثلاثاء", "الأربعاء", "الخميس")),
+    ("en", "Security Roster", "Date", "Month", "Invalid value", ("Tuesday", "Wednesday", "Thursday")),
+    ("zh", "安保排班", "日期", "月份", "值无效", ("星期二", "星期三", "星期四"))])
+def test_full_cycle_export_in_each_language_then_upload(ctx, language, sheet, date_header, month_word, popup_title,
+                                                        first_weekdays):
     """Export in a UI language, fill, and read it back through the existing security roster reader. All printed text is
     in that language, the manifest still reads, and the columns and values are read correctly."""
     db, guards = ctx
@@ -116,10 +138,14 @@ def test_full_cycle_export_in_each_language_then_upload(ctx, language, sheet, da
     assert book.sheetnames[0] == sheet
     ws = book[sheet]
     assert ws.cell(5, 2).value == date_header and ws.cell(2, 1).value.startswith(month_word)
+    # The day column prints the weekday in the sheet's own language; December 2026 starts on a Tuesday.
+    assert tuple(ws.cell(r, 1).value for r in (6, 7, 8)) == first_weekdays
+    assert ws.cell(37, 1).value is None
     assert ws.data_validations.dataValidation[0].errorTitle == popup_title
     assert "4242" in ws.cell(4, 1).value and "08:00" in ws.cell(3, 1).value and "OFF" in ws.cell(3, 1).value
     arabic = lambda t: any("\u0600" <= c <= "\u06FF" for c in str(t))
     printed = [ws.cell(r, 1).value for r in (2, 3, 4)] + [ws.cell(5, 2).value, ws.data_validations.dataValidation[0].error]
+    printed += [ws.cell(r, 1).value for r in range(6, 37)]
     assert all(arabic(t) for t in printed) == (language == "ar") and (language == "ar" or not any(arabic(t) for t in printed))
     assert read_month_manifest(payload).export_id == 4242
     for r in range(6, 37):
