@@ -383,9 +383,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     dots = "." * 16
     if bilingual:
         signature_text = "توقيع الموظف بالاستلام / 员工签收签名 :"
-        # The bidi pass places the last logical run at the right edge, so the date label is written with the Chinese
-        # run first to print the Arabic on the right exactly like the signature line (verified in the render).
-        date_text = "日期 / التاريخ :"
+        date_text = "التاريخ / 日期 :"
     elif language == "zh":
         signature_text = "员工签收签名 :"
         date_text = "日期 :"
@@ -394,29 +392,43 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         date_text = "Date:"
     lines_cell = zh_cell if bilingual else cell_
     lines_style = zh_meta_style if bilingual else meta_style  # the mixed line needs the CJK font under the Arabic runs
-    # The direction follows the document language (Main, 5 Dec 2026). Arabic: one compressed block on the right, the
-    # label at the right edge with the dots right beside it, never thrown to the far page edge. English and Chinese:
-    # the line starts at the left with the dots immediately after the text. The dots always use the Latin font, so they
-    # print in the Chinese document too.
-    line_style = ParagraphStyle("PSLine", parent=lines_style, alignment=TA_RIGHT if rtl else TA_LEFT)
-    dots_style = ParagraphStyle("PSDots", parent=meta_style, fontName=_pdf_font_name(), fontSize=9, leading=12,
-                                alignment=TA_RIGHT)
-    for text_part in (signature_text, date_text):
-        if rtl:
-            # One compressed block on the right: the label at the right edge and the dots right beside it. The two
-            # lines are built the same way, so the date line reads exactly like the signature line.
-            cells = [Paragraph(dots, dots_style), Paragraph(lines_cell(text_part), line_style)]
-            widths = [available_width * 0.12, available_width * 0.5]
-        else:
-            # The line starts at the left with the dots immediately after the text. The dots use the Latin font
-            # through the cell helper, so they print in the Chinese document too.
-            cells = [Paragraph(lines_cell(text_part + " " + dots), line_style)]
-            widths = [available_width * 0.62]
-        line_table = LongTable([cells], colWidths=widths, hAlign="RIGHT" if rtl else "LEFT")
-        line_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
-                                        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-        story.append(line_table)
-        story.append(Spacer(1, 2 * mm))
+    # The direction follows the document language (Main, 5 Dec 2026). English and Chinese: the line starts at the left
+    # with the dots immediately after the text, one paragraph, and the dots use the Latin font so they print in the
+    # Chinese document too. Arabic: the bidi pass reorders a mixed Arabic/Chinese run unpredictably, so the line is
+    # built as fixed cells in the order the approved preview prints (dots, colon, Chinese, slash, Arabic at the right).
+    if not rtl:
+        line_style = ParagraphStyle("PSLine", parent=lines_style, alignment=TA_LEFT)
+        for text_part in (signature_text, date_text):
+            line_table = LongTable([[Paragraph(lines_cell(text_part + " " + dots), line_style)]],
+                                   colWidths=[available_width * 0.62], hAlign="LEFT")
+            line_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                                            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+            story.append(line_table)
+            story.append(Spacer(1, 2 * mm))
+    else:
+        from app.reports import _pdf_cell
+
+        dots_style = ParagraphStyle("PSDots", parent=meta_style, fontName=_pdf_font_name(), fontSize=9, leading=12,
+                                    alignment=TA_LEFT)
+        colon_style = ParagraphStyle("PSColon", parent=meta_style, fontName=_pdf_font_name(), fontSize=9, leading=12,
+                                     alignment=TA_CENTER)
+        zh_line_style = ParagraphStyle("PSZhLine", parent=zh_meta_style, alignment=TA_RIGHT)
+        ar_line_style = ParagraphStyle("PSArLine", parent=meta_style, fontName=font_name, fontSize=9, leading=12,
+                                       alignment=TA_RIGHT)
+        for ar_part, zh_part in (("توقيع الموظف بالاستلام", "员工签收签名"), ("التاريخ", "日期")):
+            cells = [
+                Paragraph(dots, dots_style),
+                Paragraph(":", colon_style),
+                Paragraph(zh_part, zh_line_style),
+                Paragraph("/", colon_style),
+                Paragraph(_pdf_cell(ar_part), ar_line_style),
+            ]
+            widths = [24 * mm, 4 * mm, 30 * mm, 5 * mm, 46 * mm]
+            line_table = LongTable([cells], colWidths=widths, hAlign="RIGHT")
+            line_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                                            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+            story.append(line_table)
+            story.append(Spacer(1, 2 * mm))
 
     def _cream_page(canvas, doc):
         canvas.saveState()

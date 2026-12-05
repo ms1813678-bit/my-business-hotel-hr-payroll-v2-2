@@ -164,6 +164,11 @@ GATE_EXEMPT_EXACT = {
     ("POST", "/settings/accounts/recovery-codes"),
     ("POST", "/login/recover"),
     ("POST", "/settings/backup/restore"),
+    # The schedules screen takes the exclusive credential advisory lock through hr_write_guard, the same rule the
+    # department-file routes apply, so the restore gate must not hold a shared lock across it (deadlock otherwise).
+    ("GET", "/schedules"),
+    ("POST", "/schedules/export"),
+    ("POST", "/schedules/return"),
 }
 GATE_EXEMPT_POST_PATTERNS = (
     re.compile(r'/leave/zero-decision/[1-9][0-9]*/(?:review|confirm|reverse)'),

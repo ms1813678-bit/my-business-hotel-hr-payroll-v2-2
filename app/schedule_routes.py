@@ -160,8 +160,10 @@ def _require_hr(request: Request, db: Session, admin: AdminAccount) -> None:
                    session_version=request.session.get("admin_session_version"),
                    expected_epoch=request.state.restore_epoch).
     """
-    if admin.role != ROLE_SYSTEM_ADMIN:
-        raise HTTPException(status_code=403, detail=HR_ONLY_DETAIL)
+    from app.write_guards import hr_write_guard
+    hr_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
+                   session_version=request.session.get("admin_session_version"),
+                   expected_epoch=request.state.restore_epoch)
 
 
 def _month_start(value: str | None) -> date:
