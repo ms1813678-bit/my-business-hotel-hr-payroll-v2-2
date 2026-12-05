@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from app.leave_exact_amount import exact_text, ledger_amount
+from app.leave_exact_amount import display_exact_text, ledger_amount
 from app.payroll_workflow import deduction_line_amount
 from app.models import CAIRO_TZ
 from app.xlsx_safety import neutralize_formula_cells
@@ -49,8 +49,21 @@ def _wd(value, western: bool):
     return western_digits(value) if western else value
 
 
-def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[tuple], western: bool = True) -> None:
+_TITLE_BLOCK_ROWS = 3  # title, period, blank: the header row of a titled sheet is row 4
+
+
+def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[tuple], western: bool = True,
+                 title_text: str | None = None, period_text: str | None = None) -> None:
     sheet = workbook.create_sheet(title=title[:31])
+    header_row = 1
+    if title_text is not None:
+        # Titled sheets carry the approved header block: title, period, blank, then the header row
+        # (Mo approved the layout via Main, 5 Dec 2026).
+        sheet.append([title_text])
+        sheet["A1"].font = Font(bold=True, size=14)
+        sheet.append([period_text or ""])
+        sheet.append([])
+        header_row = _TITLE_BLOCK_ROWS + 1
     header_values = [_wd(h, western) for h in headers]
     sheet.append(header_values)
     # Widths and the body style are set per column, not per cell: a year of real
@@ -64,18 +77,25 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
             length = len(str(value or ""))
             if index < len(widths) and length > widths[index]:
                 widths[index] = length
-    sheet.freeze_panes = "A2"
-    sheet.auto_filter.ref = sheet.dimensions
-    sheet.row_dimensions[1].height = 28
+    sheet.freeze_panes = f"A{header_row + 1}"
+    sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{sheet.max_row}"
+    from app.print_layout import wrapped_lines
+    # A wrapped header needs the height of its lines: a fixed 28 cut the second line of
+    # long Arabic headers such as "ملاحظات المراجعة" (render check, 5 Dec 2026).
+    header_lines = max(
+        wrapped_lines(value, max(4.0, min(max(widths[index] + 2, 12), 46) - 1))
+        for index, value in enumerate(header_values)
+    )
+    sheet.row_dimensions[header_row].height = max(28, header_lines * 14 + 6)
     header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    for cell in sheet[1]:
+    for cell in sheet[header_row]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="24415E")
         cell.alignment = header_alignment
     body_alignment = Alignment(vertical="top", wrap_text=True)
     for index, width in enumerate(widths, start=1):
         column = sheet.column_dimensions[get_column_letter(index)]
-        column.width = min(max(width + 2, 12), 34)
+        column.width = min(max(width + 2, 12), 46)  # a long full name was cut at 34
         column.alignment = body_alignment
 
 
@@ -92,14 +112,32 @@ def build_hr_workbook(
     workbook = Workbook()
     workbook.remove(workbook.active)
 
+    from app.i18n import translate_text
+
+    def word(arabic: str) -> str:
+        """An approved Arabic label in the chosen language (the catalog holds English and Chinese)."""
+        return arabic if language == "ar" else translate_text(arabic, language)
+
+    def sheet_label(name: str) -> str:
+        """The sheet label the tree already used (legacy map): no translation changes without Mo."""
+        return name if language == "en" else _legacy_L(name, language)
+
+    comprehensive = word("شامل")
+    period_text = (f"{word('الفترة:')} {start_date.strftime('%d/%m/%Y')} "
+                   f"{word('إلى')} {end_date.strftime('%d/%m/%Y')}")
+
+    def sheet(name: str, headers: list[str], rows: list[tuple], western: bool = True) -> None:
+        """One titled sheet: sheet label + شامل on row 1, the period on row 2, the header on row 4."""
+        _write_sheet(workbook, name, headers, rows, western,
+                     title_text=f"{sheet_label(name)} · {comprehensive}", period_text=period_text)
+
     employee_query = select(Employee).order_by(Employee.code)
     if employee_id is not None:
         employee_query = employee_query.where(Employee.id == employee_id)
     employees = db.scalars(employee_query).all()
     if employee_id is not None and not employees:
         raise ValueError("Selected employee was not found.")
-    _write_sheet(
-        workbook,
+    sheet(
         "Employees",
         ["Employee code", "Full name", "Department", "Position", "Hire date", "Status", "Basic salary", "Daily hours", "Phone"],
         [
@@ -125,8 +163,7 @@ def build_hr_workbook(
         .order_by(AttendanceDailyRecord.work_date, AttendanceDailyRecord.employee_id)
     ).all()
     employee_map = {employee.id: employee for employee in employees}
-    _write_sheet(
-        workbook,
+    sheet(
         "Attendance",
         ["Work date", "Employee code", "Employee", "Status", "Scheduled in", "Scheduled out", "Approved in", "Approved out", "Worked minutes", "Review notes"],
         [
@@ -156,8 +193,7 @@ def build_hr_workbook(
         item.id: item.name_ar
         for item in db.scalars(select(LeaveType)).all()
     }
-    _write_sheet(
-        workbook,
+    sheet(
         "Leave",
         ["Employee code", "Employee", "Leave type", "Start", "End", "Calendar days", "Charged days", "Status", "Reason"],
         [
@@ -182,8 +218,7 @@ def build_hr_workbook(
         .where(LeaveBalanceTransaction.employee_id == employee_id if employee_id is not None else True)
         .order_by(LeaveBalanceTransaction.created_at, LeaveBalanceTransaction.id)
     ).all()
-    _write_sheet(
-        workbook,
+    sheet(
         "Leave balances",
         ["Date", "Employee code", "Employee", "Leave type ID", "Transaction", "Days delta", "Reason", "Recorded by"],
         [
@@ -192,8 +227,8 @@ def build_hr_workbook(
                 employee_map[item.employee_id].code if item.employee_id in employee_map else "",
                 employee_map[item.employee_id].full_name if item.employee_id in employee_map else "",
                 item.leave_type_id,
-                item.transaction_type,
-                exact_text(ledger_amount(item)),
+                _legacy_transaction_type(item.transaction_type, language),
+                display_exact_text(ledger_amount(item)),
                 item.reason,
                 item.created_by,
             )
@@ -207,8 +242,7 @@ def build_hr_workbook(
         .where(StaffAction.employee_id == employee_id if employee_id is not None else True)
         .order_by(StaffAction.created_at, StaffAction.id)
     ).all()
-    _write_sheet(
-        workbook,
+    sheet(
         "Sanctions rewards",
         ["Date", "Employee code", "Employee", "Type", "Category", "Title", "Financial", "Amount", "Payroll month", "Status", "Reason"],
         [
@@ -235,8 +269,7 @@ def build_hr_workbook(
         .where(AdvanceRequest.employee_id == employee_id if employee_id is not None else True)
         .order_by(AdvanceRequest.request_date, AdvanceRequest.employee_id)
     ).all()
-    _write_sheet(
-        workbook,
+    sheet(
         "Advances",
         ["Request date", "Employee code", "Employee", "Payroll month", "Amount", "Salary basis", "Status", "Paid at", "Deducted at", "Reason"],
         [
@@ -275,8 +308,7 @@ def build_hr_workbook(
     )
     from app.allowance_catalog import total as allowance_total
 
-    _write_sheet(
-        workbook,
+    sheet(
         "Payroll",
         ["Month", "Pay date", "Run status", "Employee code", "Employee", "Basic", "Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime", "Other bonus", "Allowances", "Absence deduction", "Lateness deduction", "Insurance", "Taxes", "Other deductions", "Advance", "Financial reward", "Financial sanction", "Leave cash payout", "Carried in deduction", "Carried out (unabsorbed)", "Net pay", "Paid", "Remaining"],
         [
@@ -323,8 +355,7 @@ def build_hr_workbook(
         .group_by(Department.id, Department.name)
         .order_by(Department.name)
     ).all()
-    _write_sheet(
-        workbook,
+    sheet(
         "Departments",
         ["Department", "Employee count", "Current monthly basic payroll"],
         [(name, count, float(total)) for name, count, total in department_rows],
@@ -334,19 +365,23 @@ def build_hr_workbook(
         if language != "en":
             sheet.title = _legacy_L(sheet.title, language)[:31]
             sheet.sheet_view.rightToLeft = language == "ar"
-            for header_cell in sheet[1]:
+            for header_cell in sheet[_TITLE_BLOCK_ROWS + 1]:
                 if isinstance(header_cell.value, str):
                     header_cell.value = _legacy_L(header_cell.value, language)
-        for data_row in sheet.iter_rows(min_row=2):
+        # The period line is one line: the column's body style wraps, and a wrapped line
+        # was clipped to "الفترة:" in print (render check, 5 Dec 2026).
+        sheet.cell(row=2, column=1).alignment = Alignment(
+            horizontal="right" if language == "ar" else "left", vertical="center")
+        for data_row in sheet.iter_rows(min_row=_TITLE_BLOCK_ROWS + 2):
             for data_cell in data_row:
                 if isinstance(data_cell.value, str):
                     data_cell.value = _legacy_enum(data_cell.value, language)
 
-    # Data sheets keep header row 1 (the PDF companion and imports read them): the transparent
-    # logo floats beside each table and the print area is the table only, so no extra page.
+    # Every sheet carries the title block, so the transparent logo sits in A1 beside the sheet
+    # label and rows 1:4 repeat on each printed page (Mo approved via Main, 5 Dec 2026).
     from app.print_layout import place_xlsx_logo
     for sheet in workbook.worksheets:
-        place_xlsx_logo(sheet, title_row_logo=False)
+        place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:4")
 
     neutralize_formula_cells(workbook)  # after every value rewrite above: typed text never runs as a formula
     output = BytesIO()
@@ -459,7 +494,7 @@ _LEGACY_LABELS = {
     "Employees": ("الموظفون", "员工"),
     "Attendance": ("الحضور", "考勤"),
     "Leave": ("الإجازات", "请假"),
-    "Leave balances": ("أرصدة الإجازات", "请假余额"),
+    "Leave balances": ("أرصدة الإجازات", "休假余额"),
     "Sanctions rewards": ("الجزاءات والمكافآت", "奖惩"),
     "Advances": ("السلف", "预支款"),
     "Payroll": ("الرواتب", "工资"),
@@ -569,10 +604,29 @@ _LEGACY_ENUMS = {
 }
 _LEGACY_ENUM_INDEX = {"ar": 0, "en": 1, "zh": 2}
 
+# Leave ledger movement codes, in the three report languages. "opening" and "adjustment" reuse the
+# catalog's approved wording (i18n: "رصيد افتتاحي" / "Opening balance" / "期初余额", "تسوية" /
+# "Adjustment" / "调整"). The two leave rows are new wording chosen under Mo's delegation
+# (through Main, 5 Dec 2026) and belong in the list of new wordings sent to him for approval.
+_LEGACY_TRANSACTION_TYPES = {
+    "opening": ("رصيد افتتاحي", "Opening balance", "期初余额"),
+    "adjustment": ("تسوية", "Adjustment", "调整"),
+    "leave_use": ("خصم إجازة", "Leave used", "休假扣减"),
+    "leave_reversal": ("إرجاع إجازة", "Leave reversal", "休假冲回"),
+}
+
 
 def _legacy_enum(value: str, language: str) -> str:
     """Translate a stored status/type code for display; anything else passes through."""
     translations = _LEGACY_ENUMS.get(value)
+    if translations is None:
+        return value
+    return translations[_LEGACY_ENUM_INDEX.get(language, 1)]
+
+
+def _legacy_transaction_type(value: str, language: str) -> str:
+    """Translate a leave ledger movement code for display; an unknown code passes through."""
+    translations = _LEGACY_TRANSACTION_TYPES.get(value)
     if translations is None:
         return value
     return translations[_LEGACY_ENUM_INDEX.get(language, 1)]
@@ -784,7 +838,7 @@ def build_hr_pdf(
         Spacer(1, 4 * mm),
     ]
     for sheet_index, sheet in enumerate(workbook.worksheets):
-        rows = list(sheet.iter_rows(values_only=True))
+        rows = list(sheet.iter_rows(values_only=True))[_TITLE_BLOCK_ROWS:]  # the PDF has its own title
         if not rows:
             continue
         story.append(_cell_paragraph(cell(sheet.title), section_style))

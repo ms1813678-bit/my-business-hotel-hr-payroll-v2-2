@@ -89,6 +89,33 @@ XLSX_TITLE_LOGO_HEIGHT_PX = 56
 XLSX_TITLE_INDENT = 8
 
 
+def display_width(text) -> float:
+    """Rough Excel column-width units for a cell string: Latin 1.0, Arabic 0.62, CJK 1.7."""
+    total = 0.0
+    for char in str(text):
+        code = ord(char)
+        if 0x0600 <= code <= 0x06FF or 0x0750 <= code <= 0x077F or 0xFB50 <= code <= 0xFEFF:
+            total += 0.62
+        elif code >= 0x2E80:
+            total += 1.7
+        else:
+            total += 1.0
+    return total
+
+
+def wrapped_lines(text, usable: float) -> int:
+    """How many wrapped lines a cell needs at this width, breaking on spaces like Excel does."""
+    lines, current = 1, 0.0
+    for word in str(text).split():
+        width = display_width(word)
+        if current and current + 1 + width > usable:
+            lines += 1
+            current = width
+        else:
+            current += (1 if current else 0) + width
+    return lines
+
+
 def _fit_to_one_page_wide(sheet, repeat_rows: str, one_page: bool = False, orientation: str = "landscape") -> None:
     """One page wide, with the title rows on every page.
 

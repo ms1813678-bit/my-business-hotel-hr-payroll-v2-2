@@ -443,7 +443,7 @@ def test_complete_synthetic_hr_to_payroll_acceptance_flow(monkeypatch):
                 "Payroll",
                 "Departments",
             }.issubset(set(workbook.sheetnames))
-            payroll_headers = [cell.value for cell in workbook["Payroll"][1]]
+            payroll_headers = [cell.value for cell in workbook["Payroll"][4]]  # header row under the title block
             assert "Paid" in payroll_headers
             assert "Remaining" in payroll_headers
 

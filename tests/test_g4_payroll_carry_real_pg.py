@@ -129,8 +129,8 @@ def test_excel_register_foots_gross_minus_deductions_to_net_minus_carry(pgapp):
     with c.factory() as db:
         wb = load_workbook(BytesIO(build_hr_workbook(db, date(2026, 10, 1), date(2026, 12, 31))), data_only=True)
     sheet = wb["Payroll"]
-    h = [x.value for x in sheet[1]]
-    rows = [dict(zip(h, [x.value for x in r])) for r in sheet.iter_rows(min_row=2)]
+    h = [x.value for x in sheet[4]]  # title block sits above the header
+    rows = [dict(zip(h, [x.value for x in r])) for r in sheet.iter_rows(min_row=5)]
     assert len(rows) == 3
     gain = ["Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime",
             "Other bonus", "Financial reward", "Leave cash payout"]

@@ -12,6 +12,7 @@ from io import BytesIO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.print_layout import display_width
 from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
 from app.models import PayrollItem, PayrollRun
@@ -342,6 +343,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet = workbook.active
     sheet.title = T("title")
     sheet.sheet_view.rightToLeft = language == "ar"
+    value_align = "right" if language == "ar" else "left"
     money = "#,##0.00"
     bold = Font(bold=True)
     head_fill = PatternFill("solid", fgColor="24415E")
@@ -370,6 +372,9 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     ):
         sheet.append([label, value])
         sheet.cell(row=sheet.max_row, column=1).font = bold
+        # The value spans B:D so a long total is never cut (Main, 5 Dec 2026).
+        sheet.merge_cells(start_row=sheet.max_row, start_column=2, end_row=sheet.max_row, end_column=4)
+        sheet.cell(row=sheet.max_row, column=2).alignment = Alignment(horizontal=value_align)
     sheet.append([])
 
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
@@ -419,9 +424,17 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([])
     sheet.append([HOTEL_NAME])
     sheet.append([L("استُخرج في:"), generated_at.strftime("%d/%m/%Y %H:%M")])
+    sheet.merge_cells(start_row=sheet.max_row, start_column=2, end_row=sheet.max_row, end_column=4)
+    sheet.cell(row=sheet.max_row, column=2).alignment = Alignment(horizontal=value_align)
 
     sheet.row_dimensions[header_row].height = 34
-    sheet.column_dimensions["A"].width = 34
+    # The employee column fits the longest "name · code · department" cell in this language
+    # instead of a fixed width that cut names (Main, 5 Dec 2026).
+    employee_width = max(
+        display_width(T("employee")),
+        *(display_width(row_values(item)[0]) for item in items),
+    )
+    sheet.column_dimensions["A"].width = min(round(employee_width) + 2, 76)
     for column in range(2, len(headers) + 1):
         sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14
     sheet.freeze_panes = sheet.cell(row=header_row + 1, column=2)

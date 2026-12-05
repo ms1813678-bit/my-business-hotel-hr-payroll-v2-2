@@ -106,7 +106,7 @@ def test_ordinary_text_numbers_and_dates_are_unchanged(db):
     blob = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31), language="en")
     workbook = load_workbook(BytesIO(blob))
     sheet = workbook["Employees"]
-    rows = {row[0].value: row for row in sheet.iter_rows(min_row=2)}
+    rows = {row[0].value: row for row in sheet.iter_rows(min_row=5)}  # header on row 4
     ahmed = rows["MY-0008"]
     assert ahmed[1].value == "Ahmed Ali" and ahmed[1].data_type == "s"
     assert rows["MY-0010"][1].value == "Sara 1=2"

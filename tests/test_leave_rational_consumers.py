@@ -274,15 +274,19 @@ def test_excel_export_keeps_exact_text_and_never_a_float(consumer_store):
     s.db.flush()
     data = build_hr_workbook(s.db, date(2000, 1, 1), date(2100, 1, 1), employee_id=s.employee.id, language='en')
     sheet = load_workbook(BytesIO(data))['Leave balances']
-    headers = [cell.value for cell in sheet[1]]
+    headers = [cell.value for cell in sheet[4]]  # title block sits above the header
     code_i, type_i, delta_i = (headers.index(n) for n in ('Employee code', 'Leave type ID', 'Days delta'))
-    got = [(r[type_i], r[delta_i]) for r in sheet.iter_rows(min_row=2, values_only=True)
+    got = [(r[type_i], r[delta_i]) for r in sheet.iter_rows(min_row=5, values_only=True)
            if r[code_i] == s.employee.code]
+    def shown(value):  # the sheet drops padding zeros only; the value itself is never rounded
+        text = format(value, 'f')
+        return text.rstrip('0').rstrip('.') if '.' in text else text
+
     assert sorted(got) == sorted([
         (s.rational_kind.id, '1/7'), (s.rational_kind.id, '-1/3'),
-        (s.manual_kind.id, format(HIGH_SCALE_MANUAL, 'f')),
-        (s.mixed_kind.id, '1/7'), (s.mixed_kind.id, format(MIXED_FINITE, 'f')),
-        (s.plain_kind.id, '2.50'),
+        (s.manual_kind.id, shown(HIGH_SCALE_MANUAL)),
+        (s.mixed_kind.id, '1/7'), (s.mixed_kind.id, shown(MIXED_FINITE)),
+        (s.plain_kind.id, '2.5'),
     ])
     assert all(isinstance(value, str) for _, value in got)     # never float/int
     assert not any('0.14285' in value or '0.33333' in value for _, value in got)

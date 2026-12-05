@@ -91,6 +91,21 @@ def exact_text(value):
     return format(decimal, 'f') if decimal is not None else f'{value.numerator}/{value.denominator}'
 
 
+def display_exact_text(value):
+    """The exact day value without padding zeros, for print.
+
+    The ledger keeps its stored scale as evidence (``exact_text``); a printed sheet shows
+    "2.5" where the stored Decimal carries ten trailing zeros (Main, 5 Dec 2026). The value
+    is never rounded: only zeros to the right of the decimal point are dropped.
+    """
+    text = exact_text(value)
+    if "/" in text:
+        return text
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def display_days(value):
     """Two decimals, ties to even. Display boundary only, pure integer rounding."""
     fraction = as_fraction(value)
