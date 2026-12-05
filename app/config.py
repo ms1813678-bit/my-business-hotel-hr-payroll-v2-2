@@ -1,4 +1,5 @@
 import re
+import sys
 
 from pydantic import model_validator
 from sqlalchemy.engine import make_url
@@ -98,4 +99,32 @@ class Settings(BaseSettings):
         return self
 
 
-settings = Settings()
+def _load_settings():
+    """Load the settings, and refuse to start with a plain message instead of a traceback.
+
+    Mo, 5 Dec 2026 (through Main, question 52 narrowed): a wrong DATABASE_URL, including any attempt to run on
+    SQLite, must fail loudly and readably. The program runs on PostgreSQL on this computer only; SQLite is for the
+    tests, and sync needs PostgreSQL. This is the one place that turns the validation failure into a readable line.
+    """
+    from pydantic import ValidationError
+
+    try:
+        return Settings()
+    except ValidationError as exc:
+        reasons = []
+        for error in exc.errors():
+            field = ".".join(str(part) for part in error.get("loc", ()))
+            message = str(error.get("msg", "")).removeprefix("Value error, ")
+            reasons.append(f"- {field}: {message}" if field else f"- {message}")
+        print(
+            "لا يمكن تشغيل البرنامج: إعدادات التشغيل غير صحيحة.\n"
+            "The program cannot start: its settings are not valid.\n"
+            "البرنامج يعمل على PostgreSQL على هذا الجهاز فقط؛ SQLite للاختبارات فقط، والمزامنة تحتاج PostgreSQL.\n"
+            "The program runs on PostgreSQL on this computer only; SQLite is for the tests, and sync needs PostgreSQL.\n"
+            + "\n".join(reasons),
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from None
+
+
+settings = _load_settings()

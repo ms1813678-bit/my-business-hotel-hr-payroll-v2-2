@@ -1,6 +1,9 @@
 """Step 2 of device sync (group B2, source: lead's relay): the sync-now button and an automatic sync every 30 minutes,
 08:00 to 18:00 Cairo time, only on a secondary device, only while main answers. Outside those hours: the button only.
 
+Sync needs PostgreSQL: the program runs on PostgreSQL on this computer only, SQLite is for the tests, and device
+sync (locks, ordering, retries) is only proven on PostgreSQL.
+
 One function does the work for the CLI, the button and the timer (sync_device_cli.sync_cycle). Writer defaults, Mo not asked:
 - Slots are the :00 and :30 marks from 08:00 to 18:00 inclusive, Cairo clock, every day of the week. The timer looks at the clock every
   minute; a slot runs once, and one missed while the computer slept still runs if it is under 30 minutes old.
