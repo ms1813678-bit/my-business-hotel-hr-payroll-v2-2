@@ -24,10 +24,10 @@ def test_impact_carries_bound_recalculation_preview(history_context):
     expected = preview_recalculation(before, after, source_digest=recalculation.source_digest)
     assert recalculation == expected
     assert len(recalculation.preview_digest) == 64
-    # The sick-day policy change moves annual earned only; delta agrees with rows.
-    annual = next(c for c in recalculation.changes if c.code == 'A')
-    assert annual.delta == next(r for r in result.rows if r.code == 'A').earned_delta
-    assert annual.delta < 0
+    # Mo's annual-counter decision (5 Dec 2026): sickness does not move annual earned, so a sick-day policy
+    # change leaves code A alone. The preview still binds every change it does carry to the rows.
+    assert recalculation.changes == ()  # a sick-day policy change moves no counter under that decision
+    assert len(recalculation.source_digest) == 64
 
 
 def test_recalculation_tracks_source_and_stays_out_of_digest(history_context):

@@ -107,7 +107,9 @@ def test_five_month_chain_across_the_year_boundary_with_policy_changes(pgapp):
     with c.factory() as db:
         snaps = {r.id: (r.ordinary_percent_snapshot, r.exceptional_percent_snapshot)
                  for r in db.scalars(select(AdvanceRequest))}
-        assert snaps[a] == (D(25), D(50)) and snaps[b] == (D(30), D(60))
+        # 0123_advance_exception_100 (Mo, 5 Dec 2026): the exception ceiling default is 100% of the cap basis,
+        # so a request made before any saved policy records 25/100 instead of the old 25/50.
+        assert snaps[a] == (D(25), D(100)) and snaps[b] == (D(30), D(60))
         assert snaps[c_id] == (D(30), D(60)) and snaps[d] == (D(25), D(50))
         assert {r.status for r in db.scalars(select(AdvanceRequest))} == {"deducted"}
         applied = [i.applied_payroll_run_id for i in db.scalars(select(AdvanceInstallment))]

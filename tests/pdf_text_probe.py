@@ -10,10 +10,14 @@ def _objects(pdf):
 
 
 def _stream(obj):
-    m = re.search(rb"stream\r?\n(.*?)endstream", obj, re.S)
+    m = re.search(rb"stream\r?\n", obj)
     if not m:
         return None
-    data = m.group(1).strip()
+    # Take exactly /Length bytes: compressed data may itself end in a byte that looks like whitespace, and
+    # stripping it truncates the stream (the Chinese payslip content stream does end that way).
+    length = re.search(rb"/Length (\d+)", obj)
+    start = m.end()
+    data = obj[start:start + int(length.group(1))] if length else obj[start:].split(b"endstream")[0]
     if b"/ASCII85Decode" in obj:
         data = base64.a85decode(data[:-2] if data.endswith(b"~>") else data)
     if b"/FlateDecode" in obj:

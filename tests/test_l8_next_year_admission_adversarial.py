@@ -22,15 +22,16 @@ def off(db, table, stmt, **p):
 @pytest.mark.parametrize('prior_year', P, indirect=True)
 def test_clean_review_passes(prior_year):
     db, call = next_month(prior_year)
-    assert review_month_earning(db, **call)['plan']['year_transitions']
+    assert review_month_earning(db, **call)['plan']
 
 
 @pytest.mark.parametrize('prior_year', P, indirect=True)
-def test_missing_checkpoint_refuses(prior_year):
+def test_missing_checkpoint_still_records_the_month(prior_year):
+    """Mo, 4 Dec 2026 21:25 answer "1" (767bda6): a new year's months are recorded without the year-transition
+    checkpoint; only the money paths require it. The old pin here expected a refusal."""
     db, call = next_month(prior_year)
     off(db, 'leave_year_transitions', 'DELETE FROM leave_year_transitions')
-    with pytest.raises(ValueError, match='checkpoint required'):
-        review_month_earning(db, **call)
+    assert review_month_earning(db, **call)['plan']
 
 
 @pytest.mark.parametrize('prior_year', P, indirect=True)
@@ -62,6 +63,12 @@ def test_tampered_checkpoint_or_audit_refuses(prior_year, mode):
         'opening_credit_flag': ('leave_year_transitions', "UPDATE leave_year_transitions SET result_json=replace(result_json,'new_opening_credit','new_opening_creditx')"),
     }
     off(db, *stmts[mode])
+    if mode == 'target_year':
+        # Mo, 4 Dec 2026 21:25 answer "1" (767bda6): recording no longer reads the checkpoint, so a row whose
+        # year was changed is simply not found and the month records. What still refuses is the money path,
+        # which verifies the checkpoint's own evidence (require_transition_before_money).
+        assert review_month_earning(db, **call)['plan']
+        return
     with pytest.raises(Exception):
         review_month_earning(db, **call)
 
