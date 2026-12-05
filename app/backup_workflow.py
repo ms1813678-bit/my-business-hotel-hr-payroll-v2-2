@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import errno
 import json
 import logging
 import os
@@ -101,8 +102,36 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
         stream.write(json.dumps(payload, ensure_ascii=False, indent=2))
         stream.flush()
         os.fsync(stream.fileno())
-    os.replace(temp_path, path)
+    _move_across_volumes(temp_path, path)
     _fsync_directory(path.parent)
+
+
+
+def _move_across_volumes(source: Path, target: Path) -> None:
+    """Move a file or directory even when the two paths sit on different volumes.
+
+    os.replace and Path.rename are a single directory-entry change, so Windows refuses them across drives with
+    WinError 17 ("cannot move the file to a different disk drive"). On a hotel device the archive or the temp
+    directory can be on C: while the install lives on D:, and the same refusal would land in the rollback path.
+    Copy first, verify the copy, then drop the source, so a failed move leaves the source exactly as it was.
+    """
+    try:
+        os.replace(source, target)
+        return
+    except OSError as exc:
+        if getattr(exc, 'winerror', None) != 17 and exc.errno != errno.EXDEV:
+            raise
+    if source.is_dir():
+        shutil.copytree(source, target, dirs_exist_ok=True)
+        for item in sorted(source.rglob('*'), reverse=True):
+            if item.is_file() and not (target / item.relative_to(source)).is_file():
+                raise RuntimeError(f'Copy to the target volume is incomplete: {item}')
+        shutil.rmtree(source)
+    else:
+        shutil.copy2(source, target)
+        if source.stat().st_size != target.stat().st_size:
+            raise RuntimeError(f'Copy to the target volume is incomplete: {source}')
+        source.unlink()
 
 
 def _read_record_file(record_path: Path, *, attempts: int = 5) -> dict | None:
@@ -667,7 +696,7 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
             # Power-loss safety: the archive bytes reach disk before the name is published,
             # and the directory entry is flushed after, before any success record exists.
             _fsync_file(temporary_archive)
-            os.replace(temporary_archive, archive_path)
+            _move_across_volumes(temporary_archive, archive_path)
             _fsync_directory(archive_dir)
         # Verify the exact persisted archive before recording a successful run.
         verify_backup_archive(archive_path, archive_hash, data_key)
@@ -761,8 +790,8 @@ def _replace_photo_directory(photos_path: Path) -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
     if PHOTO_DIRECTORY.exists():
-        PHOTO_DIRECTORY.rename(PHOTO_PREVIOUS_DIRECTORY)
-    PHOTO_STAGING_DIRECTORY.rename(PHOTO_DIRECTORY)
+        _move_across_volumes(PHOTO_DIRECTORY, PHOTO_PREVIOUS_DIRECTORY)
+    _move_across_volumes(PHOTO_STAGING_DIRECTORY, PHOTO_DIRECTORY)
     if PHOTO_PREVIOUS_DIRECTORY.exists():
         shutil.rmtree(PHOTO_PREVIOUS_DIRECTORY)
 
