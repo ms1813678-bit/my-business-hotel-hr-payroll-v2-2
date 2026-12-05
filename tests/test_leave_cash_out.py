@@ -207,8 +207,9 @@ def test_a_confirmed_then_cancelled_record_does_not_block_the_cash_out(monthly):
                          end_date=date(2026, 2, 28), calendar_days=1, charged_days=Decimal(1),
                          reason='Synthetic confirmed then cancelled', status='draft', created_by='synthetic')
     db.add(record); db.flush()
+    identity = args(date(2026, 3, 1), date(2026, 4, 1))
     confirm_leave(db, record, actor='synthetic',
-                  identity={k: args[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')})
+                  identity={k: identity[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')})
     cancel_leave(db, record, actor='synthetic', reason='Synthetic cancel')
     db.flush()
     assert leave_balance(db, e.id, kinds['A']) == Fraction(3, 7)   # the pair cancels out exactly

@@ -92,6 +92,36 @@ def cash_paid_for_source_year(db, *, employee_id, leave_type_id, source_year, ex
     return total
 
 
+def annual_cash_cap(db, *, employee_id, leave_type_id, ledger_ids, source_year=None):
+    """The half cap that binds a manual annual cash-out, on the year the debited days were earned.
+
+    Mo 1 Dec 2026 19:28 (through Main): manual cash-out and the annual settlement both draw on the same
+    year's half, so the manual path is capped the same way. The year comes from an explicit source_year or
+    from the annual earning rows the cash-out debits. No attribution means the released balance stays the
+    only cap, because a carried balance from another year was never part of this year's half.
+    """
+    from app.models import LeaveBalanceTransaction
+    years = set()
+    if source_year is not None:
+        years.add(source_year)
+    for ledger_id in ledger_ids or ():
+        ledger = db.get(LeaveBalanceTransaction, ledger_id, populate_existing=True)
+        key = (ledger.source_operation_key or '') if ledger else ''
+        if key.startswith('month_earning:'):
+            try:
+                years.add(int(key.split(':')[2][:4]))
+            except (IndexError, ValueError):
+                pass
+    if not years:
+        return None
+    total = Fraction()
+    for year in sorted(years):
+        half = year_earned_annual_days(db, employee_id=employee_id, source_year=year) / 2
+        paid = cash_paid_for_source_year(db, employee_id=employee_id, leave_type_id=leave_type_id, source_year=year)
+        total += max(half - paid, Fraction())
+    return total
+
+
 @bounded_workbook_operation
 def review_annual_settlement(db, *, source_selection, full_annual_entitlement, other_half_action):
     """Earned-year basis only (settlement_basis=earned_year_v1; Mo 30 Nov 2026 1:01:09 AM and 1:03:26 AM, every employee).
