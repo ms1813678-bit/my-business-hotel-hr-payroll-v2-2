@@ -13,7 +13,7 @@ They are marked PROVISIONAL below and in docs/FORMS_SCREENS.md.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date as _date
 
 from app.forms_clearance import (
@@ -87,6 +87,9 @@ class SingleSheet:
     reasons: tuple       # ((arabic label, chinese label, marked, extra text), ...)
     paragraphs: tuple    # ((arabic paragraph, chinese paragraph), ...)
     signatures: tuple    # ((arabic label, chinese label), ...)
+    # The long declaration text, when the owner reads it better as one Arabic block followed by one Chinese block
+    # (Mo, through Main 5 Dec 2026 18:46). Each item is ("ar"|"zh", (paragraph, ...)); empty keeps the interleaved pairs.
+    body_blocks: tuple = ()
 
 
 def paired_sheet(ar: Sheet, zh: Sheet) -> SingleSheet:
@@ -264,13 +267,25 @@ def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
     return ar, zh
 
 
+def _declaration_blocks(ar: Sheet, zh: Sheet) -> tuple:
+    """The declaration text as one Arabic block then one Chinese block, the same paragraphs in the same order, with the
+    separator drawn by the page between the two (Mo, through Main 5 Dec 2026 18:46). A sheet with a single sentence
+    keeps the interleaved pair, so the receipt is unchanged."""
+    if len(ar.paragraphs) < 2 and len(zh.paragraphs) < 2:
+        return ()
+    return (("ar", tuple(ar.paragraphs)), ("zh", tuple(zh.paragraphs)))
+
+
 def clearance_single_sheet(data: ClearanceFormData) -> SingleSheet:
-    return paired_sheet(*clearance_sheets(data))
+    ar, zh = clearance_sheets(data)
+    return replace(paired_sheet(ar, zh), body_blocks=_declaration_blocks(ar, zh))
 
 
 def blank_clearance_single_sheet() -> SingleSheet:
-    return paired_sheet(*blank_clearance_sheets())
+    ar, zh = blank_clearance_sheets()
+    return replace(paired_sheet(ar, zh), body_blocks=_declaration_blocks(ar, zh))
 
 
 def receipt_single_sheet(data: WorkStartReceiptData) -> SingleSheet:
-    return paired_sheet(*receipt_sheets(data))
+    ar, zh = receipt_sheets(data)
+    return replace(paired_sheet(ar, zh), body_blocks=_declaration_blocks(ar, zh))

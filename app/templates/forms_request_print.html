@@ -17,11 +17,12 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .section { border: 1px solid #1F3864; border-radius: 2px; padding: 5mm 4mm 1mm; margin: 5mm 0 0; position: relative; break-inside: avoid; }
 .num { position: absolute; top: -3.5mm; inset-inline-start: 4mm; background: #1F3864; color: #fff; width: 7mm; height: 7mm; border-radius: 50%; font-size: 9.5pt; line-height: 7mm; text-align: center; }
 .row { display: flex; gap: 8mm; margin: 0 0 4mm; }
-.f { flex: 1; display: flex; align-items: flex-end; gap: 3mm; min-width: 0; }
+.f { flex: 1; display: flex; align-items: flex-end; gap: 3mm; min-width: 0; overflow-wrap: anywhere; }
 .l { display: flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
 .l b { font-size: 10.5pt; font-weight: 600; }
 .l i { font-style: normal; font-size: 7.5pt; color: #444; min-height: 1em; }
-.w { flex: 1; border-bottom: 1px solid #000; min-height: 7mm; font-size: 10.5pt; padding: 0 1mm; }
+.w { flex: 1; border-bottom: 1px solid #000; min-height: 7mm; font-size: 10.5pt; padding: 0 1mm;
+     overflow-wrap: anywhere; word-break: break-word; }
 .choice { margin: 0 0 4mm; }
 .choice .l { margin-bottom: 2mm; }
 .boxes { display: flex; flex-wrap: wrap; gap: 3mm 4mm; }
