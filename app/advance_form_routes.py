@@ -3,7 +3,7 @@
 
 HR manager and finance manager (the roles that already open the advances screen). A GET with one audit row and no other
 write: printing never creates, approves, pays or changes an advance, a balance or a payroll value.
-The sheet is the one AR+ZH sheet in every UI language, English UI included (Mo via Main, 5 Dec 2026 15:57); the UI language only
+The sheet is the one AR+ZH sheet in every UI language, English UI included (Main instruction, 5 Dec 2026 15:57; not a Mo message); the UI language only
 chooses the names (Arabic UI the Arabic name, EN and ZH UIs the Latin-letter name).
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
