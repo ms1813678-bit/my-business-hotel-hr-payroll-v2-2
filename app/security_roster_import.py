@@ -89,7 +89,7 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
                 ]
                 date_candidates = [
                     idx for idx, value in enumerate(normalized)
-                    if value in {"date", "day", "التاريخ", "اليوم"}
+                    if value in {"date", "day", "التاريخ", "اليوم", "日期"}
                 ]
                 if len(date_candidates) != 1:
                     continue

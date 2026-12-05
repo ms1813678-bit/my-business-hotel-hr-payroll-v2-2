@@ -29,12 +29,37 @@ from sqlalchemy import select
 
 from app.department_workbook import CREAM, NAVY, _text
 from app.models import Department, Employee
-from app.schedule_workbook import LOGO, MANIFEST_SHEET, OFF, WEEKDAYS_AR, _check, _ltr, _natural, _reference_text
+from app.schedule_workbook import LOGO, MANIFEST_SHEET, OFF, WEEKDAYS_AR, _check, _ltr, _natural
 
 SECURITY_SHEET = 'جدول الأمن'
 HEADER_ROW = 5
+LANGUAGES = ('ar', 'en', 'zh')
+# Every printed word on the sheet is in the language of the UI that exported it (Mo, 22 Nov 2026 04:16, "each UI clean in its
+# own language"). Numbers, the weekday names, 08:00 and OFF stay as they are. The tab name, "Month" and "Date" reuse the
+# approved i18n strings; the instruction, the wrong-value popup and the export-reference label were approved by Main on
+# 5 Dec 2026 18:20 (under Mo's general wording delegation) and are listed for Mo.
+SHEET_TEXT = {
+    'ar': dict(sheet='جدول الأمن', month='الشهر', date='التاريخ', reference='مرجع التصدير',
+               instruction='أدخل في كل خانة وقت بداية الوردية (مثل {time}) أو {off}\nالخانة الفارغة غير مسجلة.',
+               error_title='قيمة غير صحيحة', error='أدخل وقتاً مثل 08:00 أو OFF فقط.', colon=': '),
+    'en': dict(sheet='Security Roster', month='Month', date='Date', reference='Export reference',
+               instruction='Enter the shift start time in each cell (e.g. {time}) or {off}. An empty cell is not recorded.',
+               error_title='Invalid value', error='Enter a time like 08:00 or OFF only.', colon=': '),
+    'zh': dict(sheet='安保排班', month='月份', date='日期', reference='导出编号',
+               instruction='在每个格子里填写班次开始时间（例如 {time}）或 {off}。空格视为未登记。',
+               error_title='值无效', error='只能填写类似 08:00 的时间或 OFF。', colon='：'),
+}
+
+
+def _language(language) -> str:
+    return language if language in LANGUAGES else 'ar'
+
+
+def _reference(language, export_id) -> str:
+    text = SHEET_TEXT[language]
+    shown = _ltr(export_id) if language == 'ar' else str(export_id)
+    return f"{text['reference']}{text['colon']}{shown}"
 FIRST_GUARD_COLUMN = 3  # column A holds the weekday, B the date (the date header is the only one the reader matches)
-DATE_HEADER = 'التاريخ'
 
 
 @dataclass(frozen=True)
@@ -52,9 +77,12 @@ def _security_department(db) -> Department:
     return department
 
 
-def build_empty_month_workbook(db, month_start: date, *, export_id: int | None = None, logo_path=LOGO) -> bytes:
+def build_empty_month_workbook(db, month_start: date, *, export_id: int | None = None, logo_path=LOGO,
+                               language: str = 'ar') -> bytes:
     if type(month_start) is not date or month_start.day != 1:
         raise ValueError('The month must start on day 1.')
+    language = _language(language)
+    text = SHEET_TEXT[language]
     department = _security_department(db)
     guards = sorted(db.scalars(select(Employee).where(Employee.department_id == department.id,
                                                       Employee.status == 'active')).all(),
@@ -76,18 +104,20 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
 
     wb = Workbook()
     ws = wb.active
-    ws.title = SECURITY_SHEET
-    ws.sheet_view.rightToLeft = True
+    ws.title = text['sheet']
+    ws.sheet_view.rightToLeft = language == 'ar'
     ws.sheet_view.showGridLines = False
     for row in (1, 2, 3, 4):
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=last_col)
     _text(ws.cell(1, 1), 'M.Y. BUSINESS HOTEL | ' + department.name)
     ws.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
     ws.row_dimensions[1].height = 58
-    _text(ws.cell(2, 1), f'الشهر: {_ltr(f"{month_start:%Y-%m}")}')
-    _text(ws.cell(3, 1), f'أدخل في كل خانة وقت بداية الوردية (مثل {_ltr("08:00")}) أو {_ltr(OFF)}\nالخانة الفارغة غير مسجلة.')
+    shown_month = _ltr(f"{month_start:%Y-%m}") if language == 'ar' else f"{month_start:%Y-%m}"
+    _text(ws.cell(2, 1), f"{text['month']}{text['colon']}{shown_month}")
+    ltr = _ltr if language == 'ar' else str
+    _text(ws.cell(3, 1), text['instruction'].format(time=ltr('08:00'), off=ltr(OFF)))
     ws.row_dimensions[3].height = 36
-    _text(ws.cell(4, 1), _reference_text(export_id))
+    _text(ws.cell(4, 1), _reference(language, export_id))
     ws.row_dimensions[4].height = 24
     ws.freeze_panes = ws.cell(first_row, FIRST_GUARD_COLUMN)
     ws.sheet_properties.pageSetUpPr.fitToPage = True
@@ -111,7 +141,7 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     ws.column_dimensions['A'].width = 13
     ws.column_dimensions['B'].width = 15
     # The weekday column carries no header text: the reader treats any other header cell as an unknown guard.
-    _text(ws.cell(HEADER_ROW, 2), DATE_HEADER)
+    _text(ws.cell(HEADER_ROW, 2), text['date'])
     for n, guard in enumerate(guards):
         col = FIRST_GUARD_COLUMN + n
         _text(ws.cell(HEADER_ROW, col), names[n])
@@ -120,8 +150,8 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     first_cell = ws.cell(first_row, FIRST_GUARD_COLUMN).coordinate
     validation = DataValidation(type='custom', allow_blank=True, formula1=(
         f'OR(UPPER({first_cell})="{OFF}",AND(ISNUMBER({first_cell}),{first_cell}>=0,{first_cell}<1))'))
-    validation.errorTitle = 'قيمة غير صحيحة'
-    validation.error = 'أدخل وقتاً مثل 08:00 أو OFF فقط.'
+    validation.errorTitle = text['error_title']
+    validation.error = text['error']
     validation.showErrorMessage = True
     validation.errorStyle = 'stop'
     ws.add_data_validation(validation)
@@ -138,7 +168,7 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     validation.add(f'{first_cell}:{ws.cell(last_row, last_col).coordinate}')
     for row in ws:
         for cell in row:
-            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True, readingOrder=2)
+            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True, readingOrder=2 if language == 'ar' else 1)
             if cell.row != 1:
                 cell.font = Font(name='Arial', size=10, color=NAVY)
             if cell.row == HEADER_ROW:
@@ -166,14 +196,16 @@ def read_month_manifest(payload: bytes) -> MonthManifest:
     """The hidden manifest of a returned month file; ValueError when missing, altered or not tied to the visible reference."""
     wb = load_workbook(BytesIO(payload), data_only=False, keep_links=False)
     try:
-        if MANIFEST_SHEET not in wb.sheetnames or SECURITY_SHEET not in wb.sheetnames:
+        # The tab name and the reference text are in the exporting UI's language: accept any of the three.
+        sheet_name = next((name for name in wb.sheetnames if name in {t['sheet'] for t in SHEET_TEXT.values()}), None)
+        if MANIFEST_SHEET not in wb.sheetnames or sheet_name is None:
             raise ValueError('Not a security month export.')
         try:
             values = json.loads(wb[MANIFEST_SHEET].cell(1, 1).value)
             check = values.pop('check')
             if _check(values) != check or values.get('kind') != 'security_month':
                 raise ValueError('Manifest was changed.')
-            if wb[SECURITY_SHEET].cell(4, 1).value != _reference_text(values['export_id']):
+            if wb[sheet_name].cell(4, 1).value not in {_reference(code, values['export_id']) for code in LANGUAGES}:
                 raise ValueError('Export reference does not match the file.')
             return MonthManifest(int(values['export_id']), int(values['department_id']),
                                  date.fromisoformat(values['month_start']), tuple(int(x) for x in values['employee_ids']))

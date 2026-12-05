@@ -101,3 +101,34 @@ def test_the_filled_file_reads_back_through_the_existing_security_roster_reader(
     parsed = parse_security_roster_xlsx(out.getvalue(), aliases)
     assert parsed['status'] == 'parsed_for_review' and not parsed['issues']
     assert len(parsed['records']) == 31 and parsed['records'][0]['work_date'] == date(2026, 12, 1)
+
+
+@pytest.mark.parametrize("language,sheet,date_header,month_word,popup_title", [
+    ("ar", "جدول الأمن", "التاريخ", "الشهر", "قيمة غير صحيحة"),
+    ("en", "Security Roster", "Date", "Month", "Invalid value"),
+    ("zh", "安保排班", "日期", "月份", "值无效")])
+def test_full_cycle_export_in_each_language_then_upload(ctx, language, sheet, date_header, month_word, popup_title):
+    """Export in a UI language, fill, and read it back through the existing security roster reader. All printed text is
+    in that language, the manifest still reads, and the columns and values are read correctly."""
+    db, guards = ctx
+    payload = build_empty_month_workbook(db, date(2026, 12, 1), export_id=4242, language=language)
+    book = load_workbook(BytesIO(payload))
+    assert book.sheetnames[0] == sheet
+    ws = book[sheet]
+    assert ws.cell(5, 2).value == date_header and ws.cell(2, 1).value.startswith(month_word)
+    assert ws.data_validations.dataValidation[0].errorTitle == popup_title
+    assert "4242" in ws.cell(4, 1).value and "08:00" in ws.cell(3, 1).value and "OFF" in ws.cell(3, 1).value
+    arabic = lambda t: any("\u0600" <= c <= "\u06FF" for c in str(t))
+    printed = [ws.cell(r, 1).value for r in (2, 3, 4)] + [ws.cell(5, 2).value, ws.data_validations.dataValidation[0].error]
+    assert all(arabic(t) for t in printed) == (language == "ar") and (language == "ar" or not any(arabic(t) for t in printed))
+    assert read_month_manifest(payload).export_id == 4242
+    for r in range(6, 37):
+        ws.cell(r, 3).value = time(8, 0)
+        ws.cell(r, 4).value = 'OFF' if r % 2 else time(20, 0)
+        ws.cell(r, 5).value = time(16, 0)
+    out = BytesIO()
+    book.save(out)
+    aliases = {g.full_name: g.id for g in guards if g.status == 'active'}
+    parsed = parse_security_roster_xlsx(out.getvalue(), aliases)
+    assert parsed['status'] == 'parsed_for_review' and not parsed['issues']
+    assert len(parsed['records']) == 31 and parsed['records'][0]['work_date'] == date(2026, 12, 1)

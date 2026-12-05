@@ -6281,6 +6281,8 @@ _LEAVE_FORM_ZH = {
     "استمارة إذن تأخير وانصراف": "迟到和早退许可申请表",
     "توقيع الموظف": "员工签名",
 }
+_LEAVE_FORM_EN.update({"تصدير جدول الأمن الشهري": "Security month sheet exported", "جدول أمن شهري": "Security month sheet"})
+_LEAVE_FORM_ZH.update({"تصدير جدول الأمن الشهري": "导出安保月度排班表", "جدول أمن شهري": "安保月度排班表"})
 for _k, _v in _LEAVE_FORM_EN.items():
     EN.setdefault(_k, _v)
 for _k, _v in _LEAVE_FORM_ZH.items():
