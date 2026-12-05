@@ -1,10 +1,11 @@
-## Docs for ui-overhaul 3e8ac05 to 76d95ca (5 December 2026)
+## Docs for ui-overhaul 3e8ac05 to bae17a9 (5 December 2026)
 
-Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 76d95ca.
+Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on bae17a9.
 
+- bae17a9: experience certificate screen and print: `/forms/experience-certificate` (review) and `/forms/experience-certificate/issue` (confirm and print), HR and finance write access, six-month gate, periods summed, leaver dated to the last working day, signature and stamp box, one audit row per issue. Screen strings in English and Chinese are proposals pending Mo. Read in the diff; not run.
 - 534aff6: the acknowledgement warning on `/payroll` and its English line use the approved standard-Arabic wording; Mo approved the nineteen strings, 5 Dec 2026 11:53:27, "موافق عليهم كلهم".
 - af4feb7 (replaces 4d79823): the three `/schedules` routes open to HR, finance and the assistant through `require_schedule_access` and `schedule_write_guard`; the assistant gets no other screen. The screens show no salary or leave balance. 6e19b23 moves the role-parity test to match.
-- 192695b and 76d95ca: the experience certificate paragraph in Arabic, English and Chinese (`app/experience_certificate_text.py`), hotel name M.Y. Business Hotel in all three. No screen prints it yet.
+- 192695b and 76d95ca: the experience certificate paragraph in Arabic, English and Chinese (`app/experience_certificate_text.py`), hotel name M.Y. Business Hotel in all three. The screen came with bae17a9.
 - 9291963: Excel reports carry the logo in A1 beside the title, landscape, one page wide, title rows repeated on each page; the monthly workbook sheets carry the logo too.
 - 941d9ab: request forms prefill today's date in Cairo time, not the server date; the day-review divisor help entry was removed; leave-draft tests moved to the current year.
 - 2ee2079: test-only pins aligned (sick days move no annual counter; 100% exception default; PDF stream probe).
