@@ -429,6 +429,9 @@ def apply_op(db, op, as_decided=False):
 # Names only in a refusal. Writer default (not a Mo decision): where a screen only strips text, a device must already
 # send it stripped.
 
+FORMULA_OPENERS = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
 def _text_ok(value, empty_ok=False):
     return isinstance(value, str) and value == value.strip() and (empty_ok or value != "")
 
@@ -440,6 +443,21 @@ def _bad(reason):
 def validate_touched(db, rows, *, device_id):
     created = {(r["entity"], r["uid"]) for r in rows if r["op"] == "create"}
     touched = sorted({(r["entity"], r["uid"]) for r in rows})
+    fields = {}
+    for r in rows:
+        fields.setdefault((r["entity"], r["uid"]), set()).add(r.get("field"))
+
+    def entry_rule(entity, uid, field, value, reason):
+        """Text a device writes into a name or title never opens with a formula character (= + - @, tab, CR, LF).
+
+        The screens' entry rules (name_rules, Mo 1 Dec 2026) already refuse these openers because they allow only
+        letters; this is that same refusal, limited to the opening character, so a device cannot reach an export
+        with a live formula. An untouched legacy value is not re-checked, as on the screens.
+        """
+        if ((entity, uid) in created or field in fields.get((entity, uid), ())) and isinstance(value, str) \
+                and value[:1] in FORMULA_OPENERS:
+            _bad(reason)
+
     for entity, uid in touched:
         obj = _find(db, entity, uid)
         if obj is None:
@@ -447,6 +465,7 @@ def validate_touched(db, rows, *, device_id):
         if entity == "departments":
             if not _text_ok(obj.name):
                 _bad("department_name_invalid")
+            entry_rule(entity, uid, "name", obj.name, "department_name_invalid")
         elif entity == "leave_types":
             if not (_text_ok(obj.code) and _text_ok(obj.name_ar) and _text_ok(obj.name_en)):
                 _bad("leave_type_text_invalid")
@@ -458,6 +477,11 @@ def validate_touched(db, rows, *, device_id):
         elif entity == "employees":
             if not (_text_ok(obj.full_name) and _text_ok(obj.position)):
                 _bad("employee_text_invalid")
+            entry_rule(entity, uid, "full_name", obj.full_name, "employee_text_invalid")
+            if obj.position != PLACEHOLDER_POSITION:   # main's own placeholder for a device-created employee
+                entry_rule(entity, uid, "position", obj.position, "employee_text_invalid")
+            if obj.full_name_latin:
+                entry_rule(entity, uid, "full_name_latin", obj.full_name_latin, "employee_text_invalid")
             if obj.status not in ("active", "archived", INCOMPLETE):
                 _bad("employee_status_invalid")
             if obj.nationality not in ("egyptian", "foreign"):
