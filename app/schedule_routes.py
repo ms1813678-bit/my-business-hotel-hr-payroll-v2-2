@@ -35,7 +35,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Any, Mapping
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session
 from app.attendance_reasons import reason_text
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import ROLE_SYSTEM_ADMIN, require_system_admin
+from app.dependencies import require_system_admin
 from app.i18n import translate_text
 from app.models import AdminAccount, Department, ScheduleWeek
 from app.open_month import today_cairo

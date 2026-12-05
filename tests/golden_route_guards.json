@@ -62,6 +62,9 @@
  "GET /employees/{employee_id}/card.pdf": [
   "require_employee_read"
  ],
+ "GET /employees/{employee_id}/card.xlsx": [
+  "require_employee_read"
+ ],
  "GET /employees/{employee_id}/photo": [
   "require_employee_read"
  ],
@@ -204,7 +207,13 @@
  "GET /payroll/runs/{run_id}/items/{item_id}/payslip.pdf": [
   "require_payroll_access"
  ],
+ "GET /payroll/runs/{run_id}/items/{item_id}/payslip.xlsx": [
+  "require_payroll_access"
+ ],
  "GET /payroll/runs/{run_id}/register.pdf": [
+  "require_payroll_access"
+ ],
+ "GET /payroll/runs/{run_id}/register.xlsx": [
   "require_payroll_access"
  ],
  "GET /print/confirm/{token}": [
@@ -223,6 +232,9 @@
   "get_current_admin"
  ],
  "GET /reports/monthly.pdf": [
+  "get_current_admin"
+ ],
+ "GET /reports/monthly.xlsx": [
   "get_current_admin"
  ],
  "GET /reports/view": [
@@ -250,6 +262,9 @@
   "require_staff_write"
  ],
  "GET /settings/backup": [
+  "require_system_admin"
+ ],
+ "GET /settings/backup/restore/preview": [
   "require_system_admin"
  ],
  "GET /settings/password": [

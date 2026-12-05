@@ -104,6 +104,10 @@ def test_exemption_table_has_no_unknown_entries():
         ("POST", "/settings/accounts/recovery-codes"),
         ("POST", "/login/recover"),
         ("POST", "/settings/backup/restore"),
+        # The schedules screen takes hr_write_guard's exclusive credential lock (Main, 5 Dec 2026).
+        ("GET", "/schedules"),
+        ("POST", "/schedules/export"),
+        ("POST", "/schedules/return"),
     }
     assert GATE_EXEMPT_EXACT == expected_exact
     # GET /settings/password is NOT exempt: it renders the Telegram binding
