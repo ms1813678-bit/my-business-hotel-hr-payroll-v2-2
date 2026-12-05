@@ -1,7 +1,14 @@
-## Docs for ui-overhaul 3e8ac05 to 506a40b (5 December 2026)
+## Docs for ui-overhaul 3e8ac05 to 76d95ca (5 December 2026)
 
-Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 506a40b.
+Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 76d95ca.
 
+- 534aff6: the acknowledgement warning on `/payroll` and its English line use the approved standard-Arabic wording; Mo approved the nineteen strings, 5 Dec 2026 11:53:27, "موافق عليهم كلهم".
+- af4feb7 (replaces 4d79823): the three `/schedules` routes open to HR, finance and the assistant through `require_schedule_access` and `schedule_write_guard`; the assistant gets no other screen. The screens show no salary or leave balance. 6e19b23 moves the role-parity test to match.
+- 192695b and 76d95ca: the experience certificate paragraph in Arabic, English and Chinese (`app/experience_certificate_text.py`), hotel name M.Y. Business Hotel in all three. No screen prints it yet.
+- 9291963: Excel reports carry the logo in A1 beside the title, landscape, one page wide, title rows repeated on each page; the monthly workbook sheets carry the logo too.
+- 941d9ab: request forms prefill today's date in Cairo time, not the server date; the day-review divisor help entry was removed; leave-draft tests moved to the current year.
+- 2ee2079: test-only pins aligned (sick days move no annual counter; 100% exception default; PDF stream probe).
+Read in the diffs; not run.
 - f4d167c: creating a payroll run after the three-source acknowledgement writes a `payroll_threeway_acknowledged` audit row in the same transaction (none when no item was open). Wording pending Mo's approval.
 - b396475: the overtime divisor type check in `app/pay_basis_preview.py` now accepts 8 and 9 only (12 removed). A recorded overtime day award keeps the divisor it was made with; only a new award is compared with the department rule (`app/overtime_day_award.py`).
 - 924f471: salary, advance, balance, audit and report screens send `Cache-Control: no-store` through the security middleware (`MONEY_PAGE_PATHS`), unless a route sets its own value.
