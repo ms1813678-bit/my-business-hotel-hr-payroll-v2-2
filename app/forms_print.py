@@ -164,7 +164,7 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
 
     other = data.reason_other.strip() if data.reason is ClearanceReason.OTHER else ""
     ar = Sheet(
-        "ar", "rtl", HOTEL_AR, "نموذج اخلاء طرف موظف",
+        "ar", "rtl", HOTEL_AR, "نموذج إخلاء طرف موظف",
         (("التاريخ", display_date(data.date)), ("اسم الموظف", data.employee_name.strip()),
          ("المسمى الوظيفي", data.job_title.strip()), ("الرقم القومي / رقم الجواز", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_AR_PARAGRAPHS),
