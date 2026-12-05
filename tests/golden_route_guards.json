@@ -256,7 +256,7 @@
     "require_payroll_access"
   ],
   "GET /schedules": [
-    "require_staff_write"
+    "require_schedule_access"
   ],
   "GET /security-roster": [
     "require_attendance_read"
@@ -808,11 +808,11 @@
   ],
   "POST /schedules/export": [
     "csrf_protect",
-    "require_staff_write"
+    "require_schedule_access"
   ],
   "POST /schedules/return": [
     "csrf_protect",
-    "require_staff_write"
+    "require_schedule_access"
   ],
   "POST /security-roster/confirm": [
     "csrf_protect",

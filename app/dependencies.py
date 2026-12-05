@@ -167,6 +167,9 @@ require_payroll_access = require_staff_write
 require_attendance_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 require_leave_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 require_attendance_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
+# Mo 4 Dec 2026 18:10/18:20 (through Main, 5 Dec): the weekly schedule screens open to HR, finance and the assistant.
+# A bundle of its own so require_staff_write does not open the assistant anywhere else.
+require_schedule_access = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 require_employee_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE)
 
 # A descriptive alias kept for existing route declarations.

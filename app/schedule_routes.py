@@ -6,11 +6,11 @@ schedule is the second attendance source. Housekeeping and Reception get one wee
 returned filled; Security is monthly (U5); management has no schedule. The system never creates shifts: it links, verifies and
 reviews. This screen moves the file and shows what came back. It creates no shift, changes no attendance and no money.
 
-Permission: the routes open under require_staff_write, so HR, finance and the assistant reach the screen (Mo, 3 Dec
-2026: finance has the same write powers as HR, except accounts, passwords and backup). Mo, 4 Dec 2026 18:10 and
-18:20: the week goes out empty and comes back filled, and the assistant enters the returned schedule in its place, so
-this screen is not HR alone. The body
-applies app.write_guards.hr_write_guard, the same gate /leave/departments applies, so the screen is HR only when it runs. The
+Permission: the routes open under require_schedule_access (system_admin, finance, assistant_manager), a bundle of its own
+so require_staff_write does not open the assistant elsewhere. Decision: Mo, 4 Dec 2026 18:10 and 18:20 (through Main, 5 Dec):
+the week goes out empty and comes back filled, and the assistant enters the returned schedule, so the screen is not HR alone.
+Accounts, passwords and backup stay with the system administrator. The screen shows no salary and no leave balance. The body
+applies app.write_guards.schedule_write_guard with the same three roles, so the screen follows the roles when it runs. The
 read is gated with the writes because Mo's rule of 3 Dec 2026 22:58:13 is that whoever can open a screen can save on it.
 
 Wording: TEXT below is keyed by the Arabic sentence, the shape app/threeway_plugins.py expects. The route resolves it for the
@@ -44,7 +44,7 @@ from sqlalchemy.orm import Session
 from app.attendance_reasons import reason_text
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import require_staff_write
+from app.dependencies import require_schedule_access
 from app.i18n import translate_text
 from app.models import AdminAccount, Department, ScheduleWeek
 from app.open_month import today_cairo
@@ -149,7 +149,7 @@ def _language(request: Request) -> str:
 
 
 def _require_hr(request: Request, db: Session, admin: AdminAccount) -> None:
-    """HR and finance: the staff-write rule (Mo, 3 Dec 2026), checked before any read or write here.
+    """HR, finance and the assistant (require_schedule_access roles), checked before any read or write here.
 
     The department-file routes reach that rule through app.write_guards.hr_write_guard, which also takes the exclusive
     credential advisory lock. That lock cannot be taken from this screen: the restore read gate holds a shared lock on the same
@@ -161,8 +161,8 @@ def _require_hr(request: Request, db: Session, admin: AdminAccount) -> None:
                    session_version=request.session.get("admin_session_version"),
                    expected_epoch=request.state.restore_epoch).
     """
-    from app.write_guards import leave_write_guard
-    leave_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
+    from app.write_guards import schedule_write_guard
+    schedule_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
                    session_version=request.session.get("admin_session_version"),
                    expected_epoch=request.state.restore_epoch)
 
@@ -345,7 +345,7 @@ def router(templates):
 
     @router.get("/schedules", response_class=HTMLResponse)
     def weeks(request: Request, month: str = "", db: Session = Depends(get_db),
-              admin: AdminAccount = Depends(require_staff_write)):
+              admin: AdminAccount = Depends(require_schedule_access)):
         _require_hr(request, db, admin)
         text = _text(_language(request))
         target = _month_start(month)
@@ -365,7 +365,7 @@ def router(templates):
 
     @router.post("/schedules/export", dependencies=[Depends(csrf_protect)])
     async def export(request: Request, db: Session = Depends(get_db),
-                     admin: AdminAccount = Depends(require_staff_write)):
+                     admin: AdminAccount = Depends(require_schedule_access)):
         _require_hr(request, db, admin)
         form = await request.form()
         target = _month_start(str(form.get("month", "")))
@@ -392,7 +392,7 @@ def router(templates):
 
     @router.post("/schedules/return", dependencies=[Depends(csrf_protect)])
     async def returned(request: Request, workbook: UploadFile = File(...), db: Session = Depends(get_db),
-                       admin: AdminAccount = Depends(require_staff_write)):
+                       admin: AdminAccount = Depends(require_schedule_access)):
         _require_hr(request, db, admin)
         language = _language(request)
         payload = await workbook.read(MAX_RETURN_BYTES + 1)

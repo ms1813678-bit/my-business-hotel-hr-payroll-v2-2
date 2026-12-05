@@ -162,21 +162,19 @@ def test_finance_opens_the_screen_like_hr(schedule_client):
     assert client.get("/schedules", follow_redirects=False).status_code == 200
 
 
-def test_the_assistant_is_refused(schedule_client):
+def test_the_assistant_opens_the_screen_and_exports(schedule_client, monkeypatch):
+    """Mo, 4 Dec 2026 18:10/18:20 (through Main, 5 Dec): the assistant enters the returned schedule."""
     client = schedule_client
-    for role in ("assistant_manager",):
-        username = add_account(client, "sch-%s-%s" % (role[:3], uuid.uuid4().hex[:6]), role)
-        login(client, username)
-        assert client.get("/schedules", follow_redirects=False).status_code == 403, role
-        token = csrf(client.get("/attendance/absence-weights"))
-        refused = client.post("/schedules/export",
-                              data={"department_id": str(client.schedule_departments["Housekeeping"]),
-                                    "week_start": SATURDAY, "csrf_token": token}, follow_redirects=False)
-        assert refused.status_code == 403, role
-        assert not refused.content.startswith(b"PK")
-        assert client.post("/schedules/return", data={"csrf_token": token},
-                           files={"workbook": ("week.xlsx", b"PK", XLSX)},
-                           follow_redirects=False).status_code == 403, role
+    username = add_account(client, "sch-ass-%s" % uuid.uuid4().hex[:6], "assistant_manager")
+    login(client, username)
+    monkeypatch.setattr(schedule_routes, "_build_week_workbook", lambda db, **kw: b"PK-synthetic-week")
+    token = csrf(client.get("/schedules"))
+    exported = client.post("/schedules/export",
+                           data={"department_id": str(client.schedule_departments["Housekeeping"]),
+                                 "week_start": SATURDAY, "csrf_token": token}, follow_redirects=False)
+    assert exported.status_code == 200 and exported.content.startswith(b"PK")
+    # The bundle is its own: the assistant gets nothing else that require_staff_write guards.
+    assert client.get("/settings/accounts", follow_redirects=False).status_code in (302, 303, 403)
 
 
 def test_anonymous_cannot_open_or_post(schedule_client):

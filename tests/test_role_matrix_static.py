@@ -49,7 +49,8 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("4c66fc51d5e7c4ce7d119a91")  # Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave
+    assert h.startswith("8063385b5610fc69c179bc39")  # Mo 4 Dec 18:10/18:20 (through Main, 5 Dec): require_schedule_access added for the 3 /schedules routes;
+    # was 4c66fc51d5e7c4ce7d119a91 before. Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave
     # policy, so require_leave_policy_read (HR+Finance) and require_leave_policy_write (HR) were added.
     # was b464deb5863e9cca25019b9d after 4682cba wrote the leave write rule as a comment above require_staff_write,
     # 0dbdd93f75b943a99973 after item 25 finance write parity, and e0df96d372ebc7c3efb5 before that.
