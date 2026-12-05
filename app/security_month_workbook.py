@@ -29,13 +29,14 @@ from sqlalchemy import select
 
 from app.department_workbook import CREAM, NAVY, _text
 from app.models import Department, Employee
-from app.schedule_workbook import LOGO, MANIFEST_SHEET, OFF, WEEKDAYS_AR, _check, _ltr, _natural
+from app.schedule_workbook import LOGO, MANIFEST_SHEET, OFF, _check, _ltr, _natural
 
 SECURITY_SHEET = 'جدول الأمن'
 HEADER_ROW = 5
 LANGUAGES = ('ar', 'en', 'zh')
 # Every printed word on the sheet is in the language of the UI that exported it (Mo, 22 Nov 2026 04:16, "each UI clean in its
-# own language"). Numbers, the weekday names, 08:00 and OFF stay as they are. The tab name, "Month" and "Date" reuse the
+# own language"). Numbers, 08:00 and OFF stay as they are; the weekday column is printed in the sheet's language too
+# (Main, 5 Dec 2026 18:24: the sheet must be clean in its own language), and the reader never uses the day name. The tab name, "Month" and "Date" reuse the
 # approved i18n strings; the instruction, the wrong-value popup and the export-reference label were approved by Main on
 # 5 Dec 2026 18:20 (under Mo's general wording delegation) and are listed for Mo.
 SHEET_TEXT = {
@@ -48,6 +49,14 @@ SHEET_TEXT = {
     'zh': dict(sheet='安保排班', month='月份', date='日期', reference='导出编号',
                instruction='在每个格子里填写班次开始时间（例如 {time}）或 {off}。空格视为未登记。',
                error_title='值无效', error='只能填写类似 08:00 的时间或 OFF。', colon='：'),
+}
+
+
+# Weekday column, Monday first: the sheet prints it in its own language and the reader accepts all three vocabularies.
+WEEKDAYS = {
+    'ar': ('الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'),
+    'en': ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'),
+    'zh': ('星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'),
 }
 
 
@@ -158,7 +167,7 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     thin = Side(style='thin', color='D6DAE0')
     for i, day in enumerate(dates):
         row = first_row + i
-        _text(ws.cell(row, 1), WEEKDAYS_AR[day.weekday()])
+        _text(ws.cell(row, 1), WEEKDAYS[language][day.weekday()])
         _text(ws.cell(row, 2), f'{day:%Y-%m-%d}')
         ws.row_dimensions[row].height = 22
         for n in range(len(guards)):
