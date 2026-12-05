@@ -61,9 +61,9 @@ PAGE_HELP: dict[str, dict] = {
                 "请简要填写申请原因。",
             ),
             "cap_exception": (
-                "لمدير الموارد البشرية ومدير المالية فقط وللسلفة العادية فقط. أقصى حد مع الاستثناء 50% من الراتب الأساسي.",
-                "For the HR manager and the finance manager only, and for a regular advance only. The maximum with the exception is 50% of basic salary.",
-                "仅限人力资源经理和财务经理，且仅适用于普通预支。使用例外后的最高限额为基本工资的50%。",
+                "لمدير الموارد البشرية ومدير المالية فقط وللسلفة العادية فقط. أقصى حد مع الاستثناء 100% من الراتب الأساسي.",
+                "For the HR manager and the finance manager only, and for a regular advance only. The maximum with the exception is 100% of basic salary.",
+                "仅限人力资源经理和财务经理，且仅适用于普通预支。使用例外后的最高限额为基本工资的100%。",
             ),
             "cap_exception_reason": (
                 "إجباري عند الاستثناء. يُسجَّل في سجل المراجعة.",

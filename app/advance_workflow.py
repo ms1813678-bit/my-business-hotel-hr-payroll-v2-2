@@ -20,7 +20,9 @@ WINDOW_EXCEPTION_ROLES = ("system_admin", "finance")
 # Mo (29 Nov 2026 1:22:48 AM, "توصيتك", reply to the question whether the exception has an upper limit): the exception HAS an upper limit.
 # The number is Mo's decision: Mo, 29 Nov 2026 1:57:32 AM, text "جوبتك 50%" (exact spelling), a native reply to the assistant's 1:27:49 AM mockup message that said the 50% was provisional (Mo wrote only the 50%; "of basic, twice the 25% cap" is the assistant's reading, as the cap is on basic per Mo 12:41:54 AM). The month's total of regular advances, exception included, may not
 # exceed 50% of the same basis the 25% cap uses (twice the cap).
-CAP_EXCEPTION_MAX_RATE = Decimal("0.50")
+# Mo's decision, 5 Dec 2026 through Main: the exception ceiling is 100% of the cap basis (it was 50%).
+# This replaces the 29 Nov figure above; the exception still needs a reason and one of the two roles above.
+CAP_EXCEPTION_MAX_RATE = Decimal("1.00")
 # Screen choice (Mo, 29 Nov 2026 1:58:45 AM, text "1", a native reply to the assistant's 1:27:49 AM mockup image, answering the 1:27:51 AM question
 # "1 = تظهر دايمًا لمدير الموارد ومدير المالية، زي الصورة (توصيتي، الأبسط) / 2 = تظهر بس لما المبلغ يعدّي 25%"; relayed by Main, the reply link
 # matches the same message as his 50% reply): the exception tick-box is ALWAYS visible to the HR manager and the finance manager, as in the mockup
@@ -125,7 +127,7 @@ def create_advance(
     window_exception: bool = False,
     window_exception_reason: str | None = None,
 ) -> AdvanceRequest:
-    """cap_exception (upper limit 50% of the cap basis: Mo's decision, see CAP_EXCEPTION_MAX_RATE; WRITER DEFAULTS, questions open for Mo: covers this one advance, no second approver).
+    """cap_exception (upper limit 100% of the cap basis: Mo's decision, see CAP_EXCEPTION_MAX_RATE; WRITER DEFAULTS, questions open for Mo: covers this one advance, no second approver).
     It needs a written reason and an actor_role of system_admin or finance; the part above the cap is stored for reports.
     window_exception (item 4, letter j): skips ONLY the day 15-22 window; the current-month and not-in-future checks below still apply.
     It needs a written reason and an actor_role in WINDOW_EXCEPTION_ROLES; both advance types may use it (the window rule blocks both).

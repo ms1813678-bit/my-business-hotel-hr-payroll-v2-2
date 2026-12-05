@@ -160,14 +160,15 @@ def test_paid_guard_in_a_moved_month_honours_the_exception(advance_client):
         assert first == date(2026, 12, 1) and r.payroll_month == date(2026, 12, 1) and r.status == "paid"
 
 
-def test_exception_has_an_upper_limit_writer_default_50_percent_of_basis(advance_client):
+def test_exception_has_an_upper_limit_100_percent_of_basis(advance_client):
+    """Mo, 5 Dec 2026 through Main: the ceiling is 100% of the cap basis (it was 50% on 29 Nov)."""
     c = advance_client; emp = _emp(c)
     with c.test_session_factory() as db:
-        with pytest.raises(aw.CapExceptionError, match="cannot take the month's advances above 2500.00"):
-            _create(db, emp, "2500.01", cap_exception=True, cap_exception_reason="Medical emergency", actor_role="finance")
+        with pytest.raises(aw.CapExceptionError, match="cannot take the month's advances above 5000.00"):
+            _create(db, emp, "5000.01", cap_exception=True, cap_exception_reason="Medical emergency", actor_role="finance")
         db.rollback()
-        r = _create(db, emp, "2500.00", cap_exception=True, cap_exception_reason="Medical emergency", actor_role="finance")
-        assert r.cap_exception_over == D("1250.00")
+        r = _create(db, emp, "5000.00", cap_exception=True, cap_exception_reason="Medical emergency", actor_role="finance")
+        assert r.cap_exception_over == D("3750.00")
         db.flush()
         with pytest.raises(aw.CapExceptionError):
             _create(db, emp, "0.01", cap_exception=True, cap_exception_reason="Second", actor_role="finance")
@@ -184,12 +185,12 @@ def _paid_late(db, r):
 
 
 def test_moved_month_rechecks_the_exception_limit(advance_client):
-    """Reviewer 3 gap: in the moved deduction month the other regular advances plus this one may not pass 2500.00."""
+    """Reviewer 3 gap: in the moved deduction month the other regular advances plus this one may not pass 5000.00."""
     c = advance_client; emp = _emp(c)
     with c.test_session_factory() as db:
         r = _create(db, emp, "2000", cap_exception=True, cap_exception_reason="Medical emergency", actor_role="finance")
         aw.approve_advance(db, r, "u"); db.flush()
-        _reserve(db, emp, date(2026, 12, 1), "600")  # 600 + 2000 > 2500
+        _reserve(db, emp, date(2026, 12, 1), "3100")  # 3100 + 2000 > 5000
         with pytest.raises(ValueError, match="deduction month"):
             _paid_late(db, r)
         assert r.status == "approved" and r.payroll_month == date(2026, 11, 1)
@@ -200,9 +201,9 @@ def test_moved_month_recomputes_the_part_over_the_cap(advance_client):
     with c.test_session_factory() as db:
         r = _create(db, emp, "2000", cap_exception=True, cap_exception_reason="Medical emergency", actor_role="finance")
         aw.approve_advance(db, r, "u"); db.flush()
-        _reserve(db, emp, date(2026, 12, 1), "300")  # 300 + 2000 - 1250 = 1050 over, limit not passed
+        _reserve(db, emp, date(2026, 12, 1), "100")  # 100 + 2000 - 1250 = 850 over, limit 5000 not passed
         _paid_late(db, r)
-        assert r.cap_exception and r.cap_exception_over == D("1050.00")
+        assert r.cap_exception and r.cap_exception_over == D("850.00")
         db.flush()
         assert db.scalar(select(AuditLog).where(AuditLog.action == "advance_cap_exception_over_changed")) is not None
 
@@ -223,7 +224,7 @@ def test_approve_rechecks_the_limit_for_a_flagged_request(advance_client):
     c = advance_client; emp = _emp(c)
     with c.test_session_factory() as db:
         r = _create(db, emp, "2000", cap_exception=True, cap_exception_reason="Medical emergency", actor_role="finance")
-        _reserve(db, emp, r.payroll_month, "600")  # another advance reserved after the request was made
+        _reserve(db, emp, r.payroll_month, "3100")  # another advance reserved after the request was made: 3100 + 2000 > 5000
         with pytest.raises(ValueError, match="limit would be exceeded"):
             aw.approve_advance(db, r, "u")
 

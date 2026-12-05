@@ -71,7 +71,7 @@ def test_pg_route_exception_roundtrip(pgapp, monkeypatch):
 
 
 def test_pg_recheck_in_the_deduction_month_enforces_limit_and_keeps_the_check_valid(pgapp):
-    """Reviewer 3 gap on PostgreSQL: basis 6000 -> cap 1500, limit 3000. Others reserved in the deduction month count."""
+    """Reviewer 3 gap on PostgreSQL: basis 6000 -> cap 1500, limit 6000 (100% of basis). Others reserved in the deduction month count."""
     from app.models import AdvanceRequest, Employee
     import app.advance_workflow as aw
     c = pgapp
@@ -79,10 +79,10 @@ def test_pg_recheck_in_the_deduction_month_enforces_limit_and_keeps_the_check_va
     with c.factory() as db:
         emp = db.scalar(select(Employee)).id
         r = _row(emp, **{**OK, "amount": D("2000"), "cap_exception_over": D("500"), "status": "approved"})
-        other = _row(emp, payroll_month=dec, amount=D("1200"), status="approved", created_by="t2")
+        other = _row(emp, payroll_month=dec, amount=D("4100"), status="approved", created_by="t2")
         db.add_all([r, other]); db.flush()
         with pytest.raises(ValueError, match="too much"):
-            aw._recheck_cap_exception(db, r, dec, "u", "too much")  # 1200 + 2000 = 3200 > 3000
+            aw._recheck_cap_exception(db, r, dec, "u", "too much")  # 4100 + 2000 = 6100 > 6000
         other.amount = D("700"); db.flush()  # 700 + 2000 - 1500 = 1200 over
         aw._recheck_cap_exception(db, r, dec, "u", "too much"); db.flush()
         assert (r.cap_exception, r.cap_exception_over) == (True, D("1200.00"))

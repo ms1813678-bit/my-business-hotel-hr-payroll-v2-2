@@ -36,12 +36,12 @@ def test_future_only_snapshot_survives_approval_and_payment_after_reset(pgapp):
     assert 'saved=1' in change(c).headers['location']
     with c.factory.begin() as db:
         old=db.get(AdvanceRequest,old_id)
-        assert (old.ordinary_percent_snapshot,old.exceptional_percent_snapshot)==(D(25),D(50))
+        assert (old.ordinary_percent_snapshot,old.exceptional_percent_snapshot)==(D(25),D(100))
         old.status='rejected'; db.flush()
         new=create(db,employee_id,'1700');new_id=new.id
         assert (new.ordinary_percent_snapshot,new.exceptional_percent_snapshot)==(D(30),D(60))
         policy_id=current_policy(db)[2]
-    assert 'saved=1' in change(c,'25','50',expected=str(policy_id),reason='Synthetic reset').headers['location']
+    assert 'saved=1' in change(c,'25','100',expected=str(policy_id),reason='Synthetic reset').headers['location']
     with c.factory.begin() as db:
         new=db.get(AdvanceRequest,new_id)
         approve_advance(db,new,'pg-admin');db.flush();db.refresh(new)
@@ -79,7 +79,7 @@ def test_audit_append_only_and_reason_visible(pgapp):
     assert 'Synthetic changed policy' in html and 'pg-admin' in html
     with c.factory() as db:
         audit=db.scalar(select(AuditLog).where(AuditLog.action=='advance_policy_changed'))
-        assert audit.old_value=='25.00/50.00' and audit.new_value=='30.00/60.00'
+        assert audit.old_value=='25.00/100.00' and audit.new_value=='30.00/60.00'
     with pytest.raises(DBAPIError):
         with c.factory.begin() as db:db.execute(text('DELETE FROM advance_policy_changes'))
     with pytest.raises(DBAPIError):
@@ -89,7 +89,7 @@ def test_audit_append_only_and_reason_visible(pgapp):
 def test_setting_csrf_and_live_preview_markup(pgapp):
     c=pgapp;_login(c)
     html=c.get('/settings/advance-policy').text
-    assert '1500.00' in html and '3000.00' in html and 'reset-policy' in html
+    assert '1500.00' in html and '6000.00' in html and 'reset-policy' in html
     r=c.post('/settings/advance-policy',data=dict(csrf_token='bad',ordinary='30',exceptional='60',reason='Synthetic',expected_id=''))
     assert r.status_code==403
 
@@ -105,4 +105,4 @@ def test_old_pending_request_keeps_old_rates_through_approval_and_payment(pgapp)
         approve_advance(db,old,'pg-admin');db.flush();db.refresh(old)
         assert old.status=='approved'
         mark_advance_paid(db,old,'pg-admin',paid_on=date(2026,11,17),today=date(2026,11,17))
-        assert (old.status,old.ordinary_percent_snapshot,old.exceptional_percent_snapshot)==('paid',D(25),D(50))
+        assert (old.status,old.ordinary_percent_snapshot,old.exceptional_percent_snapshot)==('paid',D(25),D(100))

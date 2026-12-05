@@ -917,8 +917,8 @@ class AdvanceRequest(Base):
     deducted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payroll_run_id: Mapped[int | None] = mapped_column(ForeignKey("payroll_runs.id", ondelete="RESTRICT"))
     ordinary_percent_snapshot: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=25, server_default='25')
-    exceptional_percent_snapshot: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=50, server_default='50')
-    # Cap exception (upper limit 50% of the cap basis is Mo's decision, 29 Nov 2026 1:57:32 AM; WRITER DEFAULTS, still open for Mo: covers this one advance only, no second approver, the part above
+    exceptional_percent_snapshot: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=100, server_default='100')
+    # Cap exception (upper limit 100% of the cap basis is Mo's decision, 5 Dec 2026 through Main, raised from 50%; WRITER DEFAULTS, still open for Mo: covers this one advance only, no second approver, the part above
     # the cap is kept for reports. The reason is mandatory and only the HR manager and finance manager may set it.
     cap_exception: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     cap_exception_reason: Mapped[str | None] = mapped_column(Text)

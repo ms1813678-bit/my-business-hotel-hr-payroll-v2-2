@@ -13,13 +13,13 @@
 <p id="policy-help">أكبر من صفر وحتى 100، بمنزلتين عشريتين كحد أقصى. الحد الاستثنائي لا يقل عن العادي. النسب من الراتب الأساسي فقط، والسلفة المقسطة خارج الحد.</p>
 <aside class="notice" aria-live="polite"><p><span>معاينة على أساسي 6000</span>: <span>العادية</span> <strong id="ordinary-preview">{{ '%.2f'|format(ordinary * 60) }}</strong> · <span>الاستثنائية</span> <strong id="exceptional-preview">{{ '%.2f'|format(exceptional * 60) }}</strong></p></aside>
 <label>سبب التغيير (إلزامي)<textarea name="reason" maxlength="500" required></textarea></label>
-<button type="submit">حفظ النسب</button><button type="button" id="reset-policy">استرجاع الافتراضي 25/50</button>
-<p>زر الاسترجاع يملأ 25/50 فقط. اكتب السبب ثم احفظ لتطبيق التغيير.</p>
+<button type="submit">حفظ النسب</button><button type="button" id="reset-policy">استرجاع الافتراضي 25/100</button>
+<p>زر الاسترجاع يملأ 25/100 فقط. اكتب السبب ثم احفظ لتطبيق التغيير.</p>
 <p>السلف الموجودة تحتفظ بالنسب المسجلة وقت طلبها، حتى عند اعتمادها أو تأكيد صرفها لاحقا.</p>
 </form></section>
 <section class="notice"><h2>سجل تغييرات نسب السلف</h2><p>آخر 100 تغيير، الأحدث أولا. افتح السطر لقراءة السبب.</p>
-{% for row in history %}<details><summary>{{ row.changed_at|fmt_dt }} · <span data-no-translate>{{ row.changed_by }}</span> · {{ row.previous_ordinary }}/{{ row.previous_exceptional }} ← {{ row.ordinary_percent }}/{{ row.exceptional_percent }}</summary><p data-no-translate>{{ row.reason }}</p></details>{% else %}<p>لا توجد تغييرات مسجلة. الافتراضي 25/50.</p>{% endfor %}
+{% for row in history %}<details><summary>{{ row.changed_at|fmt_dt }} · <span data-no-translate>{{ row.changed_by }}</span> · {{ row.previous_ordinary }}/{{ row.previous_exceptional }} ← {{ row.ordinary_percent }}/{{ row.exceptional_percent }}</summary><p data-no-translate>{{ row.reason }}</p></details>{% else %}<p>لا توجد تغييرات مسجلة. الافتراضي 25/100.</p>{% endfor %}
 </section></div>
 <style>.policy-columns{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}.policy-columns label{display:block;margin-bottom:16px}.policy-columns input,.policy-columns textarea{width:100%}.policy-columns details{padding:14px 0;border-bottom:1px solid #ddd}@media(max-width:850px){.policy-columns{grid-template-columns:1fr}}</style>
-<script>(function(){const ordinary=document.getElementById('ordinary'),exceptional=document.getElementById('exceptional');function show(){[[ordinary,'ordinary-preview'],[exceptional,'exceptional-preview']].forEach(function(pair){document.getElementById(pair[1]).textContent=pair[0].validity.valid?(Number(pair[0].value)*60).toFixed(2):'…';});}ordinary.addEventListener('input',show);exceptional.addEventListener('input',show);document.getElementById('reset-policy').addEventListener('click',function(){ordinary.value='25';exceptional.value='50';show();});})();</script>
+<script>(function(){const ordinary=document.getElementById('ordinary'),exceptional=document.getElementById('exceptional');function show(){[[ordinary,'ordinary-preview'],[exceptional,'exceptional-preview']].forEach(function(pair){document.getElementById(pair[1]).textContent=pair[0].validity.valid?(Number(pair[0].value)*60).toFixed(2):'…';});}ordinary.addEventListener('input',show);exceptional.addEventListener('input',show);document.getElementById('reset-policy').addEventListener('click',function(){ordinary.value='25';exceptional.value='100';show();});})();</script>
 {% endblock %}
