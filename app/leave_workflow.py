@@ -1,4 +1,11 @@
-"""Business rules for administrator-managed leave records and balance history."""
+"""Business rules for administrator-managed leave records and balance history.
+
+Rule 2 (Mo, 5 Dec 2026 01:14:23 and 01:20:26, through Main): a leave draft cannot start before the later of the hire
+date and the start of the current leave year. The leave year stays the calendar year for everyone (1 January), and the
+policy editor states that plainly instead of converting a hire-anniversary choice silently. The floor reuses the
+existing "dates" refusal code and its approved message; no new sentence is introduced. Historical leave that predates
+the current leave year belongs to the opening balances and the legacy import, not to this draft screen.
+"""
 import json
 from decimal import Decimal
 from datetime import date
@@ -8,6 +15,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.leave_balance_rules import preview_manual_balance, validate_manual_balance_change
+from app.open_month import today_cairo
 from app.models import (
     AuditLog,
     Employee,
@@ -24,6 +32,11 @@ class LeaveDraftError(ValueError):
     def __init__(self, code: str):
         self.code = code
         super().__init__(code)
+
+
+def leave_draft_floor(hire_date: date, *, today: date | None = None) -> date:
+    """The earliest start date a leave draft may take: the later of the hire date and the current leave year's start."""
+    return max(hire_date, date((today if today is not None else today_cairo()).year, 1, 1))
 
 
 def create_leave_draft(
@@ -51,6 +64,8 @@ def create_leave_draft(
     leave_type = db.get(LeaveType, leave_type_id)
     if employee is None or employee.status != "active" or leave_type is None or not leave_type.active:
         raise LeaveDraftError("employee")
+    if employee is not None and start_date < leave_draft_floor(employee.hire_date):
+        raise LeaveDraftError("dates")
     overlap = db.scalar(select(LeaveRecord.id).where(
         LeaveRecord.employee_id == employee_id,
         LeaveRecord.status != "cancelled",

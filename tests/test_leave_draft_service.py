@@ -36,10 +36,26 @@ def test_record_creates_draft_audit_no_ledger(draft_db):
     assert db.scalar(select(func.count()).select_from(LeaveRecord))==0
     assert db.scalar(select(func.count()).select_from(AuditLog))==0
 
-@pytest.mark.parametrize('start',[date(2020,2,1),date(2026,12,10)])
+# Rule 2 moved the old pre-hire/previous-year pin (date(2020,2,1)) to test_leave_draft_floor below: a draft may no
+# longer start before the later of the hire date and the current leave year's 1 January.
+@pytest.mark.parametrize('start',[date(2026,1,1),date(2026,12,10)])
 def test_recording_has_no_request_notice_gate(draft_db,start):
     db,e,t=draft_db
     assert command(db,e,t[0],start_date=start,end_date=start,charged_days=Decimal('1')).status=='draft'
+
+@pytest.mark.parametrize('start',[date(2025,12,31),date(2019,12,31)])
+def test_leave_draft_floor_refuses_before_hire_or_current_leave_year(draft_db,start):
+    db,e,t=draft_db
+    with pytest.raises(LeaveDraftError) as err:command(db,e,t[0],start_date=start,end_date=start,charged_days=Decimal('1'))
+    assert err.value.code=='dates'
+    assert not db.new and not db.dirty
+
+
+def test_leave_draft_floor_is_later_of_hire_date_and_current_leave_year():
+    from app.leave_workflow import leave_draft_floor
+    assert leave_draft_floor(date(2020,1,1),today=date(2026,12,5))==date(2026,1,1)
+    assert leave_draft_floor(date(2026,6,1),today=date(2026,12,5))==date(2026,6,1)
+
 
 @pytest.mark.parametrize('which',[1,2])
 def test_sick_casual_existing_exceptions(draft_db,which):
@@ -67,7 +83,7 @@ def test_ai_and_route_share_historical_recording_rules_and_keep_audits(draft_db)
     from app.ai_agent import execute_plan
     db,e,t=draft_db
     for n,source in enumerate(('service','ai')):
-        past=date(2020,2,1+n)
+        past=date(2026,2,1+n)
         if source=='service':record=command(db,e,t[0],start_date=past,end_date=past,charged_days=Decimal('1'))
         else:
             result=execute_plan(dict(action='create_leave',employee_id=e.id,leave_type_id=t[0].id,start_date=past.isoformat(),end_date=past.isoformat(),charged_days='1',reason='Synthetic historical entry'),actor='ai-admin',db=db)
