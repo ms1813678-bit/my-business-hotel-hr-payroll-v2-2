@@ -821,6 +821,10 @@
     "csrf_protect",
     "require_schedule_access"
   ],
+  "POST /schedules/security-export": [
+    "csrf_protect",
+    "require_schedule_access"
+  ],
   "POST /security-roster/confirm": [
     "csrf_protect",
     "require_attendance_write"

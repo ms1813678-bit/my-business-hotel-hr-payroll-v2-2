@@ -110,6 +110,7 @@ def test_exemption_table_has_no_unknown_entries():
         # The schedules screen takes schedule_write_guard's exclusive credential lock (Main, 5 Dec 2026).
         ("GET", "/schedules"),
         ("POST", "/schedules/export"),
+        ("POST", "/schedules/security-export"),
         ("POST", "/schedules/return"),
     }
     assert GATE_EXEMPT_EXACT == expected_exact

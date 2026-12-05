@@ -26,6 +26,10 @@
     </table></div>
   </article>
   {% endfor %}
+  <article class="tile notice">
+    <h3>Security</h3>
+    <form method="post" action="/schedules/security-export"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="month" value="{{ month }}"><bdi>{{ month }}</bdi> <button type="submit">{{ t.export }}</button></form>
+  </article>
   {% if not groups %}<p>{{ t.no_data }}</p>{% endif %}
 </section>
 <section class="notice">

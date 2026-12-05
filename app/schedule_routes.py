@@ -390,6 +390,23 @@ def router(templates):
                         headers={"Content-Disposition": 'attachment; filename="schedule-%s-%s.xlsx"'
                                  % (_filename_part(department.name), week_start.isoformat())})
 
+    @router.post("/schedules/security-export", dependencies=[Depends(csrf_protect)])
+    async def security_export(request: Request, db: Session = Depends(get_db),
+                              admin: AdminAccount = Depends(require_schedule_access)):
+        """The monthly Security sheet, empty, day 1 to the end of the month (Mo, 4 Dec 2026 18:20). Stores nothing."""
+        _require_hr(request, db, admin)
+        form = await request.form()
+        target = _month_start(str(form.get("month", "")))
+        try:
+            from app.security_month_workbook import build_empty_month_workbook
+            payload = build_empty_month_workbook(db, target)
+        except (ValueError, KeyError, TypeError):
+            db.rollback()
+            return RedirectResponse("/schedules?error=export&month=" + target.strftime("%Y-%m"), status_code=303)
+        return Response(payload, media_type=XLSX_MEDIA_TYPE,
+                        headers={"Content-Disposition": 'attachment; filename="schedule-Security-%s.xlsx"'
+                                 % target.strftime("%Y-%m")})
+
     @router.post("/schedules/return", dependencies=[Depends(csrf_protect)])
     async def returned(request: Request, workbook: UploadFile = File(...), db: Session = Depends(get_db),
                        admin: AdminAccount = Depends(require_schedule_access)):
