@@ -20,17 +20,13 @@ from app.db import SessionLocal
 from app.dependencies import require_staff_write
 from app.models import AdminAccount, AuditLog, Employee, EmployeeServicePeriod
 from app.open_month import today_cairo
-from app.salary_certificate_text import HOTEL_NAME, language_of
+from app.salary_certificate_text import HOTEL_NAME
 
-TITLES = {'ar': 'شهادة خبرة      工作证明', 'zh': '工作证明', 'en': 'Experience Certificate'}
+TITLE = 'شهادة خبرة      工作证明'
 LOGO_URL = '/static/hotel-logo-transparent.png'
 # The HR manager signs and the stamp box sits beside it (Mo, 2 Dec 2026). Labels are the approved ones: the HR manager
 # title is app/i18n.py's sig_hr, the signature and stamp labels are the salary certificate's.
-SIGNATURES = {
-    'ar': ('مدير الموارد البشرية / 人力资源经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________'),
-    'zh': ('人力资源经理', '签字：________________', '酒店盖章：________________'),
-    'en': ('HR Manager', 'Signature: ________________', 'Hotel stamp: ________________'),
-}
+SIGNATURES = ('مدير الموارد البشرية / 人力资源经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________')
 
 
 class _Period:
@@ -56,20 +52,13 @@ def service_record(db, employee_id: int, as_of: date | None = None) -> dict:
                 days=verdict['days'], start_date=start, end_date=verdict['date'], leaver=leaver)
 
 
-def sheets(record: dict, language: str):
+def sheets(record: dict):
+    """The printed certificate is Arabic and Chinese in every UI language (Mo, 5 Dec 2026)."""
     employee = record['employee']
     title = (employee.position_en or employee.position or '').strip()
     args = dict(job_title=title, start_date=record['start_date'], end_date=record['end_date'])
-    latin = (employee.full_name_latin or employee.full_name).strip()
-    chosen = language_of(language)
-    ar = text.paragraph('ar', name=employee.full_name, **args)
-    zh = text.paragraph('zh', name=employee.full_name, **args)
-    en = text.paragraph('en', name=latin, **args)
-    if chosen == 'en':
-        return [('en', [en])]
-    if chosen == 'zh':
-        return [('zh', [zh])]
-    return [('ar', [ar]), ('zh', [zh])]
+    return [('ar', [text.paragraph('ar', name=employee.full_name, **args)]),
+            ('zh', [text.paragraph('zh', name=employee.full_name, **args)])]
 
 
 def certificate_router(templates):
@@ -105,10 +94,9 @@ def certificate_router(templates):
                 record = service_record(db, employee_id)
                 if not record['eligible']:
                     raise ValueError('لا تصدر شهادة الخبرة قبل ست شهور خدمة.')
-                language = language_of(getattr(request.state, 'language', None))
                 response = templates.TemplateResponse(request=request, name='experience_certificate_print.html',
-                                                      context=dict(sections=sheets(record, language), title=TITLES[language],
-                                                                   signatures=SIGNATURES[language], hotel_name=HOTEL_NAME,
+                                                      context=dict(sections=sheets(record), title=TITLE,
+                                                                   signatures=SIGNATURES, hotel_name=HOTEL_NAME,
                                                                    logo_url=LOGO_URL))
                 db.add(AuditLog(actor=admin.username, action='experience_certificate_issued', entity_type='employee',
                                 entity_id=str(employee_id), old_value=None,
