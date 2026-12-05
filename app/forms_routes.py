@@ -10,7 +10,7 @@ The print page has the Arabic sheet on the front and the Chinese sheet on the ba
 """
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
@@ -47,23 +47,22 @@ def forms_router(templates):
     def keep(form, fields):
         return {name: str(form.get(name, ""))[:200] for name in fields}
 
-    def one_sheet_page(request, sheet, back, warning=None):
-        """A form that is one page in every language (request forms)."""
-        response = templates.TemplateResponse(request=request, name="forms_print.html",
-                                              context=dict(sheets=(sheet,), back=back, warning=warning))
-        response.headers["Cache-Control"] = "no-store"
-        return response
-
     def request_form_page(request, db, employee_id, builder):
         """Blank when no employee is chosen, prefilled from the employee file when one is. Nothing is stored."""
-        language = getattr(request.state, "language", None) or "ar"
         values = {}
         employee = db.get(Employee, employee_id) if employee_id is not None else None
         if employee is not None:
             from datetime import datetime
             from app.models import CAIRO_TZ
             values = forms_requests.prefill(employee, datetime.now(CAIRO_TZ).date().isoformat())
-        return one_sheet_page(request, builder(language, values), back="/forms")
+        return request_form_response(request, builder(values))
+
+    def request_form_response(request, form):
+        """One sheet, one field set, Arabic with Chinese beneath, the same in every UI language (Mo, 5 Dec 2026)."""
+        response = templates.TemplateResponse(request=request, name="forms_request_print.html",
+                                              context=dict(form=form, back="/forms"))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     def sheets_page(request, ar, zh, back, warning=None, one_page=False):
         response = templates.TemplateResponse(request=request, name="forms_print.html",
@@ -193,12 +192,35 @@ def forms_router(templates):
     @router.get("/forms/overtime")
     def overtime_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
                       admin: AdminAccount = Depends(require_staff_write)):
-        return request_form_page(request, db, employee_id, forms_requests.overtime_sheet)
+        return request_form_page(request, db, employee_id, forms_requests.overtime_form)
 
     @router.get("/forms/permission")
     def permission_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
                         admin: AdminAccount = Depends(require_staff_write)):
-        return request_form_page(request, db, employee_id, forms_requests.permission_sheet)
+        return request_form_page(request, db, employee_id, forms_requests.permission_form)
+
+    @router.get("/forms/leave")
+    def leave_form(request: Request, employee_id: int | None = None, leave_id: int | None = None,
+                   db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
+        """Blank, prefilled from the employee, or filled from a draft leave record (balance before and after)."""
+        from datetime import datetime
+        from sqlalchemy import select
+        from app.leave_ledger_read import ledger_balance
+        from app.models import CAIRO_TZ, LeaveRecord, LeaveType
+        types = db.scalars(select(LeaveType).where(LeaveType.active.is_(True)).order_by(LeaveType.id)).all()
+        today = datetime.now(CAIRO_TZ).date().isoformat()
+        if leave_id is None:
+            employee = db.get(Employee, employee_id) if employee_id is not None else None
+            values = forms_requests.prefill(employee, today) if employee is not None else {}
+            return request_form_response(request, forms_requests.leave_form(values, types))
+        record = db.get(LeaveRecord, leave_id)
+        if record is None or record.status != "draft":
+            raise HTTPException(404, "سجل الإجازة غير موجود أو ليس مسودة.")
+        employee = db.get(Employee, record.employee_id)
+        leave_type = db.get(LeaveType, record.leave_type_id)
+        before = ledger_balance(db, employee.id, leave_type.id) if leave_type.tracks_balance else None
+        values = forms_requests.leave_values(employee, record, leave_type, before, today)
+        return request_form_response(request, forms_requests.leave_form(values, types, selected=leave_type.name_ar))
 
     @router.get("/forms/receipt")
     def receipt_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):

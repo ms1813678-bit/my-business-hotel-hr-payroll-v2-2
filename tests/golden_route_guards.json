@@ -83,6 +83,9 @@
   "GET /forms/experience-certificate": [
     "require_staff_write"
   ],
+  "GET /forms/leave": [
+    "require_staff_write"
+  ],
   "GET /forms/overtime": [
     "require_staff_write"
   ],

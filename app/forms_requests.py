@@ -1,77 +1,125 @@
-"""Paper request forms: overtime and lateness/early-leave permission.
+"""Paper request forms: overtime, lateness/early-leave permission and leave request.
 
 Decisions (my-business-hotel-forms-and-scope-additions, Dec 2 2026):
 - Overtime request: paper only, not stored; no approve/reject boxes, signatures and dates only (01:06-01:10, 16:34-16:35).
 - Permission request: title "استمارة إذن تأخير وانصراف" (14:19), mockup 3, prints filled or blank (00:46, 00:48).
+- Leave request: the permission form's style, blank or filled; return date = day after the last leave day; a draft prints
+  the balance before and after at request time (00:47-00:48, 16:35).
+Layout rule (Mo, 5 Dec 2026, relayed by Main 15:42): ONE sheet per form with ONE set of fields, never a per-language copy.
+Every field carries its Arabic label with the Chinese label under it in smaller type and one writing line; a choice is a row
+of tick boxes with the Arabic and Chinese name beside each box. The same sheet prints in every UI language.
 Every label is an approved string from app/i18n.py; the forms carry no wording of their own.
-Language rule: the Arabic and Chinese UIs print Arabic + Chinese on one sheet, the English UI English only.
 Header rule: transparent logo (added by the print template) + "M.Y. Business Hotel" on every page.
 """
-from app.forms_print import HOTEL_AR, Sheet, display_date
+from dataclasses import dataclass
+from datetime import timedelta
+
+from app.forms_print import HOTEL_AR, display_date
 from app.i18n import translate_text
 
 HOTEL_NAME = "M.Y. Business Hotel"
 OVERTIME_TITLE = "الوقت الإضافي"
 PERMISSION_TITLE = "استمارة إذن تأخير وانصراف"
-
-OVERTIME_FIELDS = ("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم", "الوقت الإضافي (بالساعات)", "السبب", "ملاحظات")
-PERMISSION_FIELDS = ("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم", "من", "إلى", "السبب")
-# Mockup 3 (chosen Dec 2 00:46: formal, navy band, numbered sections) is a layout, not new wording:
-# the numbered sections only group the approved labels, in their approved order, and the signatures
-# form the last section. The section numbers are digits, so no label is added.
-OVERTIME_GROUPS = (("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم"),
-                   ("الوقت الإضافي (بالساعات)", "السبب", "ملاحظات"))
-PERMISSION_GROUPS = (("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم"),
-                     ("من", "إلى", "السبب"))
-# The label keeps the approved string; the trailing dots are dropped because the sheet draws one
-# clean writing line after it (no dots plus line on the same row).
-SIGNATURES = ("توقيع الموظف: ........................", "مدير الموارد البشرية")
-
-
-def _signature_label(text: str, language: str) -> str:
-    label = _label(text, language)
-    return label.rstrip(". ").rstrip(":").rstrip("：").strip()
-
-
-# The Arabic title is Mo's approved one; the English and Chinese pages use the approved
-# translation-table phrase for the same thing instead of an untranslated Arabic string.
+LEAVE_TITLE = "استمارة طلب إجازة"
+# The Arabic title is Mo's approved one; the Chinese line uses the approved translation-table phrase for the same thing.
 PERMISSION_TITLE_TRANSLATED = "أذونات التأخير والانصراف"
 
-
-def _label(text: str, language: str) -> str:
-    if language == "ar":
-        return text
-    if text == PERMISSION_TITLE:
-        return translate_text(PERMISSION_TITLE_TRANSLATED, language)
-    return translate_text(text, language)
-
-
-def _block(language: str, title: str, labels, values: dict, groups=()) -> dict:
-    pair = lambda label: (_label(label, language), values.get(label, ""))
-    return dict(lang=language, direction="rtl" if language == "ar" else "ltr",
-                title=_label(title, language),
-                fields=tuple(pair(label) for label in labels),
-                groups=tuple(tuple(pair(label) for label in group) for group in groups),
-                signatures=tuple(_signature_label(s, language) for s in SIGNATURES))
+# Mockup 3 (chosen Dec 2 00:46: formal, navy band, numbered sections) is a layout, not new wording: the numbered
+# sections only group the approved labels in their approved order and the signatures form the last section. Labels on
+# one inner tuple share a line (two per line at most).
+EMPLOYEE_ROWS = (("التاريخ", "اسم الموظف"), ("المسمى الوظيفي", "القسم"))
+OVERTIME_SECTIONS = (EMPLOYEE_ROWS, (("الوقت الإضافي (بالساعات)",), ("السبب",), ("ملاحظات",)))
+PERMISSION_SECTIONS = (EMPLOYEE_ROWS, (("من", "إلى"), ("السبب",)))
+LEAVE_TYPE_LABEL = "نوع الإجازة"
+LEAVE_SECTIONS = (EMPLOYEE_ROWS,
+                  ((LEAVE_TYPE_LABEL,), ("من تاريخ", "إلى تاريخ"), ("عدد الأيام", "تاريخ العودة")),
+                  (("الرصيد قبل الطلب", "الرصيد بعد الطلب"), ("السبب",)))
+# The label keeps the approved string; the sheet draws one clean writing line after it.
+SIGNATURES = ("توقيع الموظف", "مدير الموارد البشرية")
 
 
-def request_sheet(language: str, title: str, labels, values: dict, groups=()) -> Sheet:
-    """One sheet: Arabic + Chinese together for the Arabic and Chinese UIs, English alone for the English UI."""
-    if language == "en":
-        blocks = (_block("en", title, labels, values, groups),)
-    else:
-        blocks = (_block("ar", title, labels, values, groups), _block("zh", title, labels, values, groups))
-    first = blocks[0]
-    return Sheet("ar" if language != "en" else "en", first["direction"], HOTEL_AR,
-                 first["title"], first["fields"], (), (), first["signatures"], blocks=blocks)
+@dataclass(frozen=True)
+class Item:
+    ar: str
+    zh: str
+    value: str = ""
+    options: tuple = ()          # a choice: ((arabic, chinese, ticked), ...)
+
+    @property
+    def is_choice(self) -> bool:
+        return bool(self.options)
 
 
-def overtime_sheet(language: str, values: dict | None = None) -> Sheet:
-    return request_sheet(language, OVERTIME_TITLE, OVERTIME_FIELDS, values or {}, OVERTIME_GROUPS)
+@dataclass(frozen=True)
+class RequestForm:
+    title_ar: str
+    title_zh: str
+    hotel: str
+    sections: tuple              # sections of rows of Items
+    signatures: tuple            # ((arabic, chinese), ...)
 
 
-def permission_sheet(language: str, values: dict | None = None) -> Sheet:
-    return request_sheet(language, PERMISSION_TITLE, PERMISSION_FIELDS, values or {}, PERMISSION_GROUPS)
+def _zh(text: str) -> str:
+    """The approved Chinese for an Arabic label; empty when none is approved (the sheet then shows Arabic only)."""
+    found = translate_text(text, "zh")
+    return "" if found == text else found
+
+
+def _title_zh(title: str) -> str:
+    return _zh(PERMISSION_TITLE_TRANSLATED) if title == PERMISSION_TITLE else _zh(title)
+
+
+def request_form(title: str, sections, values: dict | None = None, choices: dict | None = None) -> RequestForm:
+    """One sheet, one field set. values: label -> text; choices: label -> ((arabic, chinese, ticked), ...)."""
+    values, choices = values or {}, choices or {}
+
+    def item(label):
+        return Item(label, _zh(label), values.get(label, ""), tuple(choices.get(label, ())))
+
+    return RequestForm(title, _title_zh(title), HOTEL_AR,
+                       tuple(tuple(tuple(item(label) for label in row) for row in section) for section in sections),
+                       tuple((label, _zh(label)) for label in SIGNATURES))
+
+
+def overtime_form(values: dict | None = None) -> RequestForm:
+    return request_form(OVERTIME_TITLE, OVERTIME_SECTIONS, values)
+
+
+def permission_form(values: dict | None = None) -> RequestForm:
+    return request_form(PERMISSION_TITLE, PERMISSION_SECTIONS, values)
+
+
+def leave_form(values: dict | None = None, leave_types=(), selected: str | None = None) -> RequestForm:
+    """leave_types: active LeaveType rows in display order; selected: the Arabic name of the ticked one (filled form)."""
+    options = tuple((t.name_ar, (t.name_zh or "").strip() or _zh(t.name_ar), t.name_ar == selected) for t in leave_types)
+    return request_form(LEAVE_TITLE, LEAVE_SECTIONS, values, {LEAVE_TYPE_LABEL: options})
+
+
+def _days(value) -> str:
+    """Exact ledger days shown with at most two decimals (the ledger's own display rule), no trailing zeros."""
+    from app.leave_exact_amount import display_days
+    text = display_days(value)
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def leave_values(employee, record, leave_type, balance_before, today: str) -> dict:
+    """The filled leave form from a draft leave record. Nothing is stored.
+
+    The return date is the day after the last leave day (no rest day skipped). The balance before is the ledger
+    balance now and after is before minus the charged days; both stay blank for unpaid or untracked leave.
+    """
+    values = prefill(employee, today)
+    values.update({
+        "من تاريخ": display_date(record.start_date.isoformat()),
+        "إلى تاريخ": display_date(record.end_date.isoformat()),
+        "عدد الأيام": str(record.calendar_days),
+        "تاريخ العودة": display_date((record.end_date + timedelta(days=1)).isoformat()),
+        "السبب": record.reason or ""})
+    if leave_type.is_paid and leave_type.tracks_balance and balance_before is not None:
+        from app.leave_exact_amount import exact_negate, exact_sum
+        values["الرصيد قبل الطلب"] = _days(balance_before)
+        values["الرصيد بعد الطلب"] = _days(exact_sum([balance_before, exact_negate(record.charged_days)]))
+    return values
 
 
 def prefill(employee, today: str) -> dict:

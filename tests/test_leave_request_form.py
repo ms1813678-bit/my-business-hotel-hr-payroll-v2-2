@@ -1,0 +1,114 @@
+"""Request forms (leave, permission, overtime): one sheet and one field set, Arabic with Chinese beneath, tick boxes for
+choices, the same sheet in every UI language. Leave: return date, balance before/after, roles. Synthetic data."""
+import re
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from app import forms_requests
+from app.models import Department, Employee, LeaveBalanceTransaction, LeaveRecord, LeaveType
+from tests.test_forms_screens import forms_client, login  # noqa: F401
+
+
+@pytest.fixture()
+def leave_data(forms_client):  # noqa: F811
+    with forms_client.factory() as db:
+        dept = db.query(Department).first() or Department(name="Housekeeping")
+        db.add(dept)
+        db.flush()
+        emp = Employee(code="L1", full_name="Test Leave", department_id=dept.id, position="Receptionist",
+                       hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
+        annual = LeaveType(code="annual_t", name_ar="سنوية", name_en="Annual", is_paid=True, tracks_balance=True)
+        unpaid = LeaveType(code="unpaid_t", name_ar="بدون أجر", name_en="Unpaid", is_paid=False, tracks_balance=False)
+        custom = LeaveType(code="custom_t", name_ar="إجازة خاصة", name_en="Special", is_paid=True, tracks_balance=False)
+        db.add_all([emp, annual, unpaid, custom])
+        db.flush()
+        db.add(LeaveBalanceTransaction(employee_id=emp.id, leave_type_id=annual.id, transaction_type="opening",
+                                       days_delta=Decimal("21"), reason="opening", created_by="t"))
+        paid = LeaveRecord(employee_id=emp.id, leave_type_id=annual.id, start_date=date(2026, 12, 10),
+                           end_date=date(2026, 12, 12), calendar_days=3, charged_days=Decimal("3"), reason="سفر", status="draft",
+                           created_by="t")
+        free = LeaveRecord(employee_id=emp.id, leave_type_id=unpaid.id, start_date=date(2026, 12, 30),
+                           end_date=date(2026, 12, 31), calendar_days=2, charged_days=Decimal("2"), reason="ظرف", status="draft",
+                           created_by="t")
+        done = LeaveRecord(employee_id=emp.id, leave_type_id=annual.id, start_date=date(2026, 1, 4),
+                           end_date=date(2026, 1, 4), calendar_days=1, charged_days=Decimal("1"), reason="x", status="confirmed",
+                           created_by="t")
+        db.add_all([paid, free, done])
+        db.commit()
+        return forms_client, dict(emp=emp.id, paid=paid.id, free=free.id, done=done.id)
+
+
+def _count(body, word):
+    return len(re.findall(re.escape(word), body))
+
+
+def test_blank_leave_sheet_is_one_field_set_with_boxes_and_chinese_under_each_label(leave_data):
+    client, _ = leave_data
+    login(client)
+    body = client.get("/forms/leave").text
+    assert body.count('class="sheet"') == 1 and _count(body, "استمارة طلب إجازة") == 2   # <title> and the band, once each
+    for ar, zh in (("تاريخ العودة", "复工日期"), ("الرصيد قبل الطلب", "申请前余额"), ("نوع الإجازة", "请假类型"),
+                   ("مدير الموارد البشرية", "人力资源经理")):
+        assert _count(body, ar) == 1 and _count(body, zh) == 1          # every label once, never duplicated per language
+    assert _count(body, 'class="box"') == 3 and "سنوية" in body and "年假" in body
+    assert "M.Y. Business Hotel" in body and "Leave Request Form" not in body
+
+
+def test_filled_draft_prints_return_day_after_balances_and_a_ticked_box(leave_data):
+    client, ids = leave_data
+    login(client)
+    body = client.get("/forms/leave?leave_id=%s" % ids["paid"]).text
+    assert "13/12/2026" in body and "10/12/2026" in body and "12/12/2026" in body
+    assert _count(body, "&#10003;") == 1 and "Test Leave" in body and "Receptionist" in body
+
+
+def test_unpaid_leave_leaves_the_balances_blank_and_crosses_month_end(leave_data):
+    client, ids = leave_data
+    login(client)
+    body = client.get("/forms/leave?leave_id=%s" % ids["free"]).text
+    assert "01/01/2027" in body and _count(body, "&#10003;") == 1
+    assert "<bdi>21</bdi>" not in body and "<bdi>19</bdi>" not in body
+
+
+def test_a_type_without_an_approved_chinese_name_shows_arabic_only(leave_data):
+    client, _ = leave_data
+    login(client)
+    body = client.get("/forms/leave").text
+    assert "إجازة خاصة" in body and _count(body, 'class="box"') == 3
+
+
+def test_values_helper_balances(leave_data):
+    client, ids = leave_data
+    with client.factory() as db:
+        rec, emp = db.get(LeaveRecord, ids["paid"]), db.get(Employee, ids["emp"])
+        values = forms_requests.leave_values(emp, rec, db.get(LeaveType, rec.leave_type_id), Decimal("21.0"), "2026-12-05")
+        assert values["الرصيد قبل الطلب"] == "21" and values["الرصيد بعد الطلب"] == "18"
+        free = db.get(LeaveRecord, ids["free"])
+        values = forms_requests.leave_values(emp, free, db.get(LeaveType, free.leave_type_id), Decimal("21"), "2026-12-05")
+        assert "الرصيد قبل الطلب" not in values
+
+
+def test_only_a_draft_fills_the_form_and_the_form_is_in_the_index(leave_data):
+    client, ids = leave_data
+    login(client)
+    assert client.get("/forms/leave?leave_id=%s" % ids["done"]).status_code == 404
+    assert client.get("/forms/leave?leave_id=99999").status_code == 404
+    assert 'href="/forms/leave"' in client.get("/forms").text
+
+
+@pytest.mark.parametrize("url,title,zh", [("/forms/leave", "استمارة طلب إجازة", "请假申请表"),
+                                          ("/forms/permission", "استمارة إذن تأخير وانصراف", "迟到早退许可单"),
+                                          ("/forms/overtime", "الوقت الإضافي", "加班")])
+def test_every_request_form_is_one_sheet_the_same_in_every_ui_language(leave_data, url, title, zh):
+    client, _ = leave_data
+    login(client)
+    pages = {}
+    for lang in ("ar", "zh", "en"):
+        client.cookies.set("my_hr_language", lang)
+        pages[lang] = re.sub(r"<html[^>]*>", "<html>", client.get(url).text, count=1)   # the shell sets lang/dir only
+    assert pages["ar"] == pages["zh"] == pages["en"]
+    body = pages["ar"]
+    assert body.count('class="sheet"') == 1 and title in body and body.count('class="num"') >= 3
+    assert "M.Y. Business Hotel" in body and "Signature" not in body
