@@ -389,7 +389,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if blank:
         words_text, words_zh = "", ""
     else:
-        net = gross - total_deductions
+        # Net never prints below zero: a shortfall is carried to the next month on its own line, and
+        # currency_words refuses a negative amount, so the words follow the printed figure.
+        net = max(gross - total_deductions, Decimal("0"))
         words_ar, words_zh = currency_words(net)
         if language == "ar":
             words_text = f"فقط {words_ar}"

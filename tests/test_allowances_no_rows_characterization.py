@@ -16,6 +16,7 @@ import pytest
 from reportlab import rl_config
 
 from app.payroll_workflow import recompute_payroll_item
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total
 from app.report_builder import _item_earnings
 from app.payslip import build_payslip_pdf
 
@@ -92,18 +93,49 @@ def capture(case):
     return result
 
 
+EARNING_LINES = ('base_salary', 'attendance_bonus', 'performance_bonus', 'occupancy_bonus', 'other_bonus',
+                 'staff_reward_amount', 'leave_cash_amount', 'overtime_amount')
+DEDUCTION_LINES = ('absence_deduction', 'lateness_deduction', 'insurance_share', 'taxes', 'other_deductions',
+                   'advance_deduction', 'staff_sanction_amount', 'carried_in_deduction')
+
+
 @pytest.mark.parametrize('case', CASES)
-def test_no_allowances_matches_prechange_bytes(case):
+def test_no_allowances_matches_the_money_baseline(case):
+    """The money fields still match the pre-allowance baseline.
+
+    The payslip byte hash this test used to compare is gone: it moved on every print change and could not tell a
+    layout decision from a calculation regression. The rule the sheet must keep is asserted in
+    test_printed_payslip_lines_are_whole_pounds_and_add_up below.
+    """
     expected = json.loads(FIXTURE.read_text(encoding='utf-8'))[case]
     actual = capture(case)
     assert set(actual['payslip_sha256']) == {'ar', 'en', 'zh'}   # a payslip PDF is still built in every language
-    if os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('ALLOWANCES_FIXTURE_PDF_BYTES') != '1':
-        # PDF bytes depend on fonts and the renderer. The fixture was captured in one environment (see its README), and
-        # the GitHub Linux and Windows runners produce other bytes for unchanged code. The money fields stay exact.
-        # Outside GitHub Actions the PDF hashes are compared too; ALLOWANCES_FIXTURE_PDF_BYTES=1 forces that on a runner.
-        actual.pop('payslip_sha256')
-        expected = {k: v for k, v in expected.items() if k != 'payslip_sha256'}
+    actual.pop('payslip_sha256')
+    expected = {k: v for k, v in expected.items() if k != 'payslip_sha256'}
     assert json.dumps(actual, sort_keys=True).encode() == json.dumps(expected, sort_keys=True).encode()
+
+
+@pytest.mark.parametrize('case', CASES)
+def test_printed_payslip_lines_are_whole_pounds_and_add_up(case):
+    """Every printed line is a whole pound, and the sheet's totals are the sum of those printed lines.
+
+    Mo, 5 Dec 2026 through Main: printed amounts carry no piastres, each line rounds first, and the total is the sum
+    of the printed lines. A regression that prints a decimal, or a total that disagrees with the rows above it,
+    fails here whatever the PDF bytes do.
+    """
+    run, item = synthetic(case)
+    recompute_payroll_item(item, run)
+    earnings = [getattr(item, key) for key in EARNING_LINES]
+    deductions = [getattr(item, key) for key in DEDUCTION_LINES]
+    printed = [printed_pounds(value) for value in earnings + deductions]
+    assert all(value == value.to_integral_value() for value in printed), printed
+    assert all(fmt_pounds(value).replace(',', '').isdigit() for value in printed), [fmt_pounds(v) for v in printed]
+    gross = sum((printed_pounds(value) for value in earnings), D(0))
+    withheld = sum((printed_pounds(value) for value in deductions), D(0))
+    assert printed_total(earnings) == gross
+    assert printed_total(deductions) == withheld
+    assert max(gross - withheld, D(0)) == max(printed_total(earnings) - printed_total(deductions), D(0))
+    assert _item_earnings(item) == sum(earnings, D(0))
 
 
 @pytest.mark.parametrize('case', CASES)

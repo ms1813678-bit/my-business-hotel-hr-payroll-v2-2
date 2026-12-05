@@ -29,14 +29,20 @@ def test_no_weight_gives_the_same_preview_as_before():
     assert base == same
 
 
-def test_weight_two_day_takes_one_more_day_from_weekly_and_annual_accrual():
+def test_weight_two_day_takes_one_more_day_from_the_weekly_counter_only():
+    """The weighted absence day moves the weekly counter and leaves the annual accrual full.
+
+    Mo, 4 Dec 2026 through Main, his own words: "الغياب ايا كان مسماه ايه بيتشال من العداد في الاسبوع، انما بيخش
+    في السنوي عادي" (21:49 voice) and "المرضي مش بيتخصم من عداد السنوي ولكنه يخصم من عداد الاسبوعي" (22:04).
+    This pin used to assert 15 * 29 / (12 * 31); the full month is the decision, not a bug.
+    """
     args = arguments()                       # U on one day; W 2, H 1, A 1, S 1; tier 15; 31 employed days
     heavy = frozenset({date(2026, 1, 5)})
     result = preview_month_balances(**args, heavy_dates=heavy, unpaid_dates={date(2026, 1, 5)})
     with localcontext() as context:
         context.prec = 50
-        assert result.weekly_accrued == Decimal(28) / 7                  # was 29 / 7
-        assert result.annual_accrued == Decimal(15) * 29 / (12 * 31)     # was 15 * 30 / (12 * 31)
+        assert result.weekly_accrued == Decimal(28) / 7                  # one more day off the weekly counter
+        assert result.annual_accrued == Decimal(15) * 31 / (12 * 31)     # annual stays the whole month
 
 
 def test_weight_on_a_day_outside_the_employed_days_changes_nothing():
