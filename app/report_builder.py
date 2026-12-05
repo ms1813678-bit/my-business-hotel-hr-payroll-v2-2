@@ -802,6 +802,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         ("إجمالي المستحقات", f"{fmt_pounds(printed_total([(row.get('pay_basic') or 0) + (row.get('pay_allowances') or 0) for row in rows]))} ج.م"),
         ("إجمالي الاستقطاعات", f"{fmt_pounds(printed_total([row.get('pay_deductions') or 0 for row in rows]))} ج.م"),
         ("صافي الرواتب", f"{fmt_pounds(printed_total([row.get('pay_net') or 0 for row in rows]))} ج.م"),
+        (FIELD_LABELS["pay_advances"], f"{fmt_pounds(printed_total([row.get('pay_advances') or 0 for row in rows]))} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
