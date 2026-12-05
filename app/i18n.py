@@ -6733,6 +6733,19 @@ _REGISTER_FLOW = {
     "طباعة كشف الرواتب": ("Print payroll register", "打印工资总表"),
     "أُرسل الكشف إلى المالية بتاريخ": ("Register sent to finance on", "总表已发送至财务，日期"),
     "الكشف جاهز للطباعة والتوقيع.": ("The register is ready to print and sign.", "总表可打印并签字。"),
+    # Experience certificate signature block (Mo, 2 Dec 2026: signed by the HR manager with a stamp box). The
+    # English and Chinese wording is the approved pair from the salary certificate, reused verbatim.
+    "التوقيع: ________________": ("Signature: ________________", "签字：________________"),
+    "ختم الفندق: ________________": ("Hotel stamp: ________________", "酒店盖章：________________"),
+    # Payroll page: the three-source review acknowledgement (Mo, 5 Dec 2026: warn and acknowledge, never block).
+    "إقرار إنشاء المسير": ("Confirm creating the payroll run", "确认创建工资单"),
+    "إنشاء المسير مع الإقرار": ("Create the run with the acknowledgement", "确认后创建工资单"),
+    "الشهر المطلوب:": ("Month requested:", "请求的月份："),
+    "فيه بنود مراجعة مصادر لسه مفتوحة للشهر ده. ينفع تنشئ المسير، بس لازم تقر إن المراجعة الثلاثية مش مكتملة.": (
+        "Some three-source review items are still open for this month. You can create the run, but you must "
+        "acknowledge that the three-source review is incomplete.",
+        "本月仍有三来源核对项目未完成。可以创建工资单，但必须确认三来源核对尚未完成。",
+    ),
     "تم الاعتماد / تم الصرف": ("Approved / Disbursed", "已批准 / 已发放"),
     "إرسال إلى المالية للطباعة": ("Send to finance for printing", "发送给财务打印"),
     "لم ترسل الموارد البشرية الكشف إلى المالية بعد.": ("HR has not sent the register to finance yet.", "人力资源尚未将总表发送给财务。"),
