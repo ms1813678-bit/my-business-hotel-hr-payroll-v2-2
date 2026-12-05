@@ -34,6 +34,14 @@ class LeaveDraftError(ValueError):
         super().__init__(code)
 
 
+def leave_draft_year(today: date | None = None) -> int:
+    """The only year a leave draft may fall in: the current one.
+
+    Mo, 5 Dec 2026 through Main: 2026 is the trial year on real data and 2027 is the start of live operation, so no
+    balance draft opens for a year that has not started yet."""
+    return (today if today is not None else today_cairo()).year
+
+
 def leave_draft_floor(hire_date: date, *, today: date | None = None) -> date:
     """The earliest start date a leave draft may take: the later of the hire date and the current leave year's start."""
     return max(hire_date, date((today if today is not None else today_cairo()).year, 1, 1))
@@ -66,6 +74,9 @@ def create_leave_draft(
         raise LeaveDraftError("employee")
     if employee is not None and start_date < leave_draft_floor(employee.hire_date):
         raise LeaveDraftError("dates")
+    draft_year = leave_draft_year()
+    if start_date.year != draft_year or end_date.year != draft_year:
+        raise LeaveDraftError("year")
     overlap = db.scalar(select(LeaveRecord.id).where(
         LeaveRecord.employee_id == employee_id,
         LeaveRecord.status != "cancelled",

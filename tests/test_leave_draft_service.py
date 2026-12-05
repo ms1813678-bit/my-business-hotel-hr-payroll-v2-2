@@ -51,6 +51,28 @@ def test_leave_draft_floor_refuses_before_hire_or_current_leave_year(draft_db,st
     assert not db.new and not db.dirty
 
 
+def test_a_leave_draft_in_a_later_year_is_refused(draft_db):
+    """Mo, 5 Dec 2026: 2026 is the trial year and 2027 starts live operation, so no draft opens for a later year."""
+    db,e,t=draft_db
+    with pytest.raises(LeaveDraftError) as err:
+        command(db,e,t[0],start_date=date(2027,1,5),end_date=date(2027,1,6),charged_days=Decimal('2'))
+    assert err.value.code=='year'
+    assert not db.new and not db.dirty
+
+
+def test_a_leave_draft_may_not_spill_into_the_next_year(draft_db):
+    db,e,t=draft_db
+    with pytest.raises(LeaveDraftError) as err:
+        command(db,e,t[0],start_date=date(2026,12,31),end_date=date(2027,1,1),charged_days=Decimal('2'))
+    assert err.value.code=='year'
+    assert not db.new and not db.dirty
+
+
+def test_leave_draft_year_is_the_current_one():
+    from app.leave_workflow import leave_draft_year
+    assert leave_draft_year(today=date(2026,12,5))==2026
+
+
 def test_leave_draft_floor_is_later_of_hire_date_and_current_leave_year():
     from app.leave_workflow import leave_draft_floor
     assert leave_draft_floor(date(2020,1,1),today=date(2026,12,5))==date(2026,1,1)

@@ -6746,7 +6746,13 @@ _REGISTER_FLOW = {
         "acknowledge that the three-source review is incomplete.",
         "本月仍有三来源核对项目未完成。可以创建工资单，但必须确认三来源核对尚未完成。",
     ),
-    "تم الاعتماد / تم الصرف": ("Approved / Disbursed", "已批准 / 已发放"),
+
+    # Leave draft: the current-year rule (Mo, 5 Dec 2026: 2026 is the trial year, 2027 starts live operation).
+    "مسودة الإجازة تُسجَّل داخل السنة الحالية فقط، ولا يمكن تسجيل تاريخ في سنة سابقة أو سنة لم تبدأ بعد.": (
+        "A leave draft can only be recorded inside the current year; a date in an earlier or a not yet "
+        "started year is refused.",
+        "请假草稿只能记录在当前年度内；早于当前年度或尚未开始的年度日期一律拒绝。",
+    ),    "تم الاعتماد / تم الصرف": ("Approved / Disbursed", "已批准 / 已发放"),
     "إرسال إلى المالية للطباعة": ("Send to finance for printing", "发送给财务打印"),
     "لم ترسل الموارد البشرية الكشف إلى المالية بعد.": ("HR has not sent the register to finance yet.", "人力资源尚未将总表发送给财务。"),
     "تعذر إرسال الكشف إلى المالية. يجب أن يكون المسير معتمدًا ولم يُعتمد كشفه بعد، وأن يكون الإرسال من مدير الموارد البشرية.": (

@@ -2629,6 +2629,9 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
             context={
                 "sick_counter": sick_counter,
                 "sick_year": sick_year.year,
+                "draft_year": sick_year.year,
+                "draft_year_start": date(sick_year.year, 1, 1).isoformat(),
+                "draft_year_end": date(sick_year.year, 12, 31).isoformat(),
                 "sick_missing_total": sum(v['missing_certificate'] for v in sick_counter.values()),
                 "employees": employees,
                 "all_employees": all_employees,

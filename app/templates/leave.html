@@ -14,6 +14,7 @@
     {% elif error == "confirm" %}تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات. الرصيد السالب مسموح ولا يمنع الاعتماد.
     {% elif error == "cancel" %}تعذر إلغاء الإجازة. أدخل سببًا واضحًا وتأكد أن السجل غير ملغى بالفعل.
     {% elif error == "dates" %}راجع تاريخ البداية والنهاية والسبب.
+    {% elif error == "year" %}مسودة الإجازة تُسجَّل داخل السنة الحالية فقط، ولا يمكن تسجيل تاريخ في سنة سابقة أو سنة لم تبدأ بعد.
     {% elif error == "days" %}عدد الأيام المحتسبة لا يمكن أن يزيد على عدد الأيام التقويمية في الفترة.
     {% elif error == "employee" %}اختر موظفًا حاليًا ونوع إجازة نشطًا.
     {% elif error == "overlap" %}هناك إجازة أخرى لهذا الموظف تتداخل مع هذه الفترة، ولا يمكن تسجيل فترتين متعارضتين.
@@ -37,8 +38,8 @@
         <label>نوع الإجازة
           <span class="field-hint">{{ field_hint('leave','leave_type_id') }}</span><select name="leave_type_id" required>{% for t in leave_types %}<option value="{{ t.id }}">{{ leave_type_name(t, request.state.language) }}</option>{% endfor %}</select>
         </label>
-        <label>من تاريخ<span class="field-hint">{{ field_hint('leave','start_date') }}</span><input type="date" name="start_date" required></label>
-        <label>إلى تاريخ<span class="field-hint">{{ field_hint('leave','end_date') }}</span><input type="date" name="end_date" required></label>
+        <label>من تاريخ<span class="field-hint">{{ field_hint('leave','start_date') }}</span><input type="date" name="start_date" min="{{ draft_year_start }}" max="{{ draft_year_end }}" required></label>
+        <label>إلى تاريخ<span class="field-hint">{{ field_hint('leave','end_date') }}</span><input type="date" name="end_date" min="{{ draft_year_start }}" max="{{ draft_year_end }}" required></label>
         <label>أيام الخصم من الرصيد<span class="field-hint">{{ field_hint('leave','charged_days') }}</span><input type="number" name="charged_days" min="0" step="any" required></label>
         <label>السبب<input name="reason" maxlength="2000" required></label>
       </div>
