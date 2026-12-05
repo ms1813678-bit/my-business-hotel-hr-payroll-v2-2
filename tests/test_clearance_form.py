@@ -31,6 +31,8 @@ EXPECTED_PLACEHOLDERS = {
     "advance_deduction",
     "basic_salary",
     "amount_received",
+    "employee_name_latin",
+    "job_title_zh",
 }
 
 

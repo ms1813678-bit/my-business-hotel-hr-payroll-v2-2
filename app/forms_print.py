@@ -130,6 +130,8 @@ def parse_clearance(form) -> ClearanceFormData:
         advance_deduction=clean_amount(form.get("advance_deduction"), "السلفة المخصومة", allow_empty_zero=True),
         basic_salary=clean_amount(form.get("basic_salary"), "الراتب الأساسي"),
         amount_received=clean_amount(form.get("amount_received"), "المبلغ المستلم"),
+        employee_name_latin=clean_text(form.get("employee_name_latin"), "الاسم بالإنجليزية", required=False),
+        job_title_zh=clean_text(form.get("job_title_zh"), "المسمى بالصينية", required=False),
     )
     try:
         _validate(data)
@@ -171,9 +173,9 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
         reasons(REASON_LABELS_AR),
         SIGNATURES_AR)
     zh = Sheet(
-        "zh", "ltr", HOTEL_ZH, "员工离职",
-        (("日期", display_date(data.date)), ("员工姓名", data.employee_name.strip()),
-         ("职位", data.job_title.strip()), ("身份证/护照号", data.national_id.strip())),
+        "zh", "ltr", HOTEL_ZH, "员工离职清算表",
+        (("日期", display_date(data.date)), ("员工姓名", (data.employee_name_latin.strip() or data.employee_name.strip())),
+         ("职位", (data.job_title_zh.strip() or data.job_title.strip())), ("身份证/护照号", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS),
         reasons(REASON_LABELS_ZH),
         SIGNATURES_ZH)

@@ -47,6 +47,10 @@ class ClearanceFormData:
     advance_deduction: str = "0"
     basic_salary: str = ""
     amount_received: str = ""
+    # The Chinese sheet prints the employee's name and title in Latin/Chinese, never the Arabic
+    # (Mo's rule: every page is one language; the payslip does the same through the latin snapshot).
+    employee_name_latin: str = ""
+    job_title_zh: str = ""
 
 
 def _validate(data: ClearanceFormData) -> None:
@@ -73,6 +77,8 @@ def clearance_values(data: ClearanceFormData) -> dict[str, str]:
         "date": display_date(data.date.strip()),
         "employee_name": data.employee_name.strip(),
         "job_title": data.job_title.strip(),
+        "employee_name_latin": data.employee_name_latin.strip() or data.employee_name.strip(),
+        "job_title_zh": data.job_title_zh.strip() or data.job_title.strip(),
         "national_id": data.national_id.strip(),
         "reason_resignation": _REASON_MARK if data.reason is ClearanceReason.RESIGNATION else "",
         "reason_contract_end": _REASON_MARK if data.reason is ClearanceReason.CONTRACT_END else "",

@@ -27,7 +27,8 @@ NO_EMPLOYEE_WARNING = ("تنبيه: لم يُحدَّد موظف، فلا يمك
                        "الورقة تُطبع بما كُتب في الحقول.")
 
 CLEARANCE_FIELDS = ("date", "employee_name", "job_title", "national_id", "reason", "reason_other",
-                    "advance_deduction", "basic_salary", "amount_received")
+                    "advance_deduction", "basic_salary", "amount_received",
+                    "employee_name_latin", "job_title_zh")
 RECEIPT_FIELDS = ("date", "employee_name", "job_title", "national_id", "start_date")
 
 
@@ -89,7 +90,9 @@ def forms_router(templates):
             result = clearance_prefill.prefill(db, employee.id, leave_fresh=fresh)
             if not values.get("employee_name"):
                 values.update(employee_name=employee.full_name, job_title=employee.position or "",
-                              national_id=employee.national_id or "")
+                              national_id=employee.national_id or "",
+                              employee_name_latin=employee.full_name_latin or "",
+                              job_title_zh=employee.position_zh or "")
             if result.status == "complete" and not values.get("basic_salary"):
                 values.update(date=result.last_work_day.isoformat(), basic_salary=str(result.basic_salary),
                               advance_deduction=str(result.advance_unrecovered))
