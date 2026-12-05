@@ -46,7 +46,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_schedule_access
 from app.i18n import translate_text
-from app.models import AdminAccount, Department, ScheduleWeek
+from app.models import AdminAccount, AuditLog, Department, ScheduleWeek
 from app.open_month import today_cairo
 from app.schedule_models import is_week_start
 
@@ -151,20 +151,22 @@ def _language(request: Request) -> str:
 def _require_hr(request: Request, db: Session, admin: AdminAccount) -> None:
     """HR, finance and the assistant (require_schedule_access roles), checked before any read or write here.
 
-    The department-file routes reach that rule through app.write_guards.hr_write_guard, which also takes the exclusive
-    credential advisory lock. That lock cannot be taken from this screen: the restore read gate holds a shared lock on the same
-    key for the whole request, and the exemption list that keeps the department-file routes out of that gate lives in
-    app/restore_lock.py, outside this unit's files (with no exemption the request waits on itself; measured, it hangs). The role
-    rule is identical and in one place: once the integrator adds ("GET", "/schedules"), ("POST", "/schedules/export") and
-    ("POST", "/schedules/return") to GATE_EXEMPT_EXACT, replace this body with
-    hr_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
-                   session_version=request.session.get("admin_session_version"),
-                   expected_epoch=request.state.restore_epoch).
+    schedule_write_guard takes the exclusive credential advisory lock. The restore read gate holds a shared lock on the same
+    key for the whole request, so every route that calls this guard must be listed in GATE_EXEMPT_EXACT in
+    app/restore_lock.py (and in the pin in tests/test_restore_read_gate.py), or the request waits on itself.
     """
     from app.write_guards import schedule_write_guard
     schedule_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
                    session_version=request.session.get("admin_session_version"),
                    expected_epoch=request.state.restore_epoch)
+
+
+def _strict_month(value: str | None) -> date:
+    """The first day of a month written YYYY-MM. Anything else (empty, 2026-13, ../x) is refused, never replaced by today."""
+    match = re.fullmatch(r"([0-9]{4})-(0[1-9]|1[0-2])", (value or "").strip())
+    if not match:
+        raise ValueError("The month must be written YYYY-MM.")
+    return date(int(match.group(1)), int(match.group(2)), 1)
 
 
 def _month_start(value: str | None) -> date:
@@ -396,13 +398,20 @@ def router(templates):
         """The monthly Security sheet, empty, day 1 to the end of the month (Mo, 4 Dec 2026 18:20). Stores nothing."""
         _require_hr(request, db, admin)
         form = await request.form()
-        target = _month_start(str(form.get("month", "")))
+        try:
+            target = _strict_month(str(form.get("month", "")))
+        except ValueError:
+            db.rollback()
+            return RedirectResponse("/schedules?error=export", status_code=303)
         try:
             from app.security_month_workbook import build_empty_month_workbook
             payload = build_empty_month_workbook(db, target)
         except (ValueError, KeyError, TypeError):
             db.rollback()
             return RedirectResponse("/schedules?error=export&month=" + target.strftime("%Y-%m"), status_code=303)
+        db.add(AuditLog(actor=admin.username, action="schedule_security_month_exported", entity_type="schedule_security_month",
+                        entity_id=target.strftime("%Y-%m"), new_value="empty month sheet exported"))
+        db.commit()
         return Response(payload, media_type=XLSX_MEDIA_TYPE,
                         headers={"Content-Disposition": 'attachment; filename="schedule-Security-%s.xlsx"'
                                  % target.strftime("%Y-%m")})
