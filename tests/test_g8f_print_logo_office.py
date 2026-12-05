@@ -93,12 +93,12 @@ def test_custom_workbook_default_puts_the_logo_inside_the_table_and_rows_do_not_
     sheet = wb.worksheets[0]
     assert len(sheet._images) == 1
     anchor = sheet._images[0].anchor._from
-    assert (anchor.row, anchor.col) == (0, sheet.max_column - 1)  # last table column, title row
+    assert (anchor.row, anchor.col) == (0, 0)  # A1, beside the title (Main, 5 Dec 2026; was the last column)
     ext = sheet._images[0].anchor.ext
-    assert ext.height == 48 * 9525 and abs(ext.width / ext.height - 386 / 362) < 0.02
-    assert sheet.row_dimensions[1].height >= 38  # tall enough for the 36 pt logo
+    assert ext.height == 56 * 9525 and abs(ext.width / ext.height - 386 / 362) < 0.02
+    assert sheet.row_dimensions[1].height >= 46  # tall enough for the 42 pt logo
     assert sheet["A1"].font.bold and [c.value for c in sheet[4]][0]  # title in row 1, header in row 4
-    assert not sheet.print_area  # default print area is the used range, which holds the logo
+    assert sheet.print_area and sheet.print_title_rows == "$1:$4"  # one page wide, title rows repeat
 
 
 def test_custom_workbook_outside_mode_prints_the_table_only(monkeypatch):

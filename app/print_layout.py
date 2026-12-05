@@ -66,28 +66,50 @@ def xlsx_logo(height_px: int = 48):
 
 
 # Where the logo goes in an Excel report sheet.
-#   "in_table": inside the table's print area, in the last column of title row 1 (row 1 is made
-#               taller; no cell moves, the header stays on row 4), so it prints on page 1.
+#   "in_table": inside the table's print area, in cell A1 beside the title (the title cell is indented
+#               to leave room, on the same side as the title: right in a right-to-left sheet, left
+#               otherwise). Row 1 is made taller; no cell moves, the header stays on row 4.
 #   "outside":  print area is the table only; the logo floats beside it on screen, not on paper.
 XLSX_LOGO_MODE = "in_table"
+XLSX_TITLE_ROW_HEIGHT_PT = 46
+XLSX_TITLE_LOGO_HEIGHT_PX = 56
+XLSX_TITLE_INDENT = 8
 
 
-def place_xlsx_logo(sheet, *, title_row_logo: bool) -> bool:
+def _fit_to_one_page_wide(sheet, repeat_rows: str) -> None:
+    """Landscape, one page wide, as many pages tall as needed, with the title rows on every page."""
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.print_title_rows = repeat_rows
+
+
+def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4") -> bool:
     """Add the transparent logo to a finished sheet without moving any cell. True when added.
 
     Data sheets (title_row_logo False) always use the "outside" placement: their row 1 is the
-    header and other code reads it.
+    header and other code reads it. ``title_rows`` are the rows repeated on every printed page.
     """
-    logo = xlsx_logo()
-    if logo is None:
-        return False
+    from openpyxl.styles import Alignment
     from openpyxl.utils import get_column_letter
 
     last_col, last_row = sheet.max_column, sheet.max_row
-    if title_row_logo and XLSX_LOGO_MODE == "in_table" and last_col >= 2:
-        sheet.add_image(logo, f"{get_column_letter(last_col)}1")
-        sheet.row_dimensions[1].height = max(sheet.row_dimensions[1].height or 0, 38)
+    in_table = title_row_logo and XLSX_LOGO_MODE == "in_table" and last_col >= 2
+    logo = xlsx_logo(XLSX_TITLE_LOGO_HEIGHT_PX if in_table else 48)
+    if logo is None:
+        return False
+    rtl = bool(sheet.sheet_view.rightToLeft)
+    if in_table:
+        sheet.add_image(logo, "A1")
+        sheet.row_dimensions[1].height = max(sheet.row_dimensions[1].height or 0, XLSX_TITLE_ROW_HEIGHT_PT)
+        title = sheet["A1"]
+        title.alignment = Alignment(horizontal="right" if rtl else "left", vertical="center",
+                                    indent=XLSX_TITLE_INDENT)
+        sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
+        _fit_to_one_page_wide(sheet, title_rows)
     else:
         sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
         sheet.add_image(logo, f"{get_column_letter(last_col + 2)}1")
+        _fit_to_one_page_wide(sheet, "1:1")
     return True

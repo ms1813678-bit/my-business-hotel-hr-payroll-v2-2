@@ -64,8 +64,9 @@ def main() -> int:
     counts = custom_xlsx_counts()
     for key, value in counts.items():
         print(f"{key}: {value}")
+    # fit to width can only cut pages, so "no more pages than without the logo"
     ok = all(
-        counts[f"xlsx_{n}_{v}"] == counts[f"xlsx_{n}_no_logo"] for n in ("2col", "5col") for v in ("V1_in_table", "V2_outside"))
+        counts[f"xlsx_{n}_{v}"] <= counts[f"xlsx_{n}_no_logo"] for n in ("2col", "5col") for v in ("V1_in_table", "V2_outside"))
     print("OK: the logo adds no printed page" if ok else "FAIL: a page count changed")
     return 0 if ok else 1
 

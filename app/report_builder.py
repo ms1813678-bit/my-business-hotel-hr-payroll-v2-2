@@ -2679,6 +2679,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                         status_by_id.get(row["employee_id"]), "حالة موظف غير معروفة")
             write_result(L(MONTHLY_OPTION_LABELS[option]), result, approved_note=approved_note, extra_note=extra_note)
 
+    from app.print_layout import place_xlsx_logo
+    for sheet in workbook.worksheets:
+        place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1")
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
