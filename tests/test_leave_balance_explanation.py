@@ -16,12 +16,13 @@ def test_held_released_usage_ledger_never_double_counted(history_context):
     held=explain_selected_balance(db,release_evaluated_on=date(2026,3,31),**args)
     released=explain_selected_balance(db,release_evaluated_on=date(2026,4,1),**args)
     a=next(r for r in held.rows if r.code=='A');b=next(r for r in released.rows if r.code=='A')
-    assert a.held_earned==a.earned and a.released_earned==0
+    # Mo 4 Dec 2026 20:55: a 25 February hire releases on 1 March, so both evaluation dates see the year released.
+    # What the explanation must never do is count the released days twice against the ledger.
+    assert a.held_earned==0 and a.released_earned==a.earned
     assert b.held_earned==0 and b.released_earned==b.earned
     assert a.registered_usage==b.registered_usage==1
     assert a.legacy_ledger_separate==b.legacy_ledger_separate==Decimal('-2.5')
-    assert b.released_scenario==b.earned_scenario
-    assert a.released_scenario==Decimal('7.2500000000000001')
+    assert a.released_scenario==b.released_scenario==b.earned_scenario
     assert b.current_balance is None and b.available_balance is None
     assert not held.posting_allowed and not b.netting_allowed
     assert [db.scalar(select(func.count()).select_from(m)) for m in (LeaveBalanceTransaction,AuditLog)]==before

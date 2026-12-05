@@ -181,8 +181,11 @@ def test_a_corrected_month_moves_the_earned_year_and_its_cap(prior_year):
     assert plan['earned_year_days'] == '57/4' and plan['cash_days'] == '57/8'
 
 
-def _december_hire(history_context, monkeypatch):
-    """An employee hired 1 Dec 2025: December's annual is held, and a full register runs to the end of January 2026.
+def _december_hire(history_context, monkeypatch, hire=date(2025, 12, 1)):
+    """A December 2025 hire with a full register to the end of January 2026.
+
+    A hire on the 1st releases on the hire date itself (Mo 4 Dec 2026 20:55), so a test that needs a held December
+    month hires on the 15th: its release date is 1 January and December stays held until a post reaches that date.
 
     The year-transition checkpoint gate is covered by its own suite; here only the year of an earned entry matters.
     """
@@ -200,7 +203,7 @@ def _december_hire(history_context, monkeypatch):
     from app.models import Employee, EmployeeServicePeriod, LeaveRegisterEntry, LeaveType
     db, _actor, auth, fact = history_context
     employee = db.get(Employee, fact.employee_id)
-    employee.hire_date = date(2025, 12, 1)
+    employee.hire_date = hire
     db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=employee.hire_date))
     policy = persist_policy_version(db, policy=LeavePolicy(False, False, True, False, 'calendar', 'prorated', False, (90, 180)),
                                     reason='Synthetic explicit', **auth)
@@ -238,7 +241,7 @@ def _december_hire(history_context, monkeypatch):
 def test_a_released_held_month_counts_in_the_year_it_was_earned(history_context, monkeypatch):
     """M15: a held month released inside a later receipt belongs to the year it was earned, not to the receipt's year."""
     from app.leave_annual_settlement_source import year_earned_annual_days
-    db, employee, kinds, selected, auth, call, post = _december_hire(history_context, monkeypatch)
+    db, employee, kinds, selected, auth, call, post = _december_hire(history_context, monkeypatch, hire=date(2025, 12, 15))
     december = post(date(2025, 12, 1), date(2025, 12, 31), 'a' * 64)     # partial hire month: annual held
     assert december['held_annual'] != '0/1'
     assert year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == 0
@@ -257,7 +260,7 @@ def test_a_standalone_release_counts_in_the_earned_year_and_its_cap(history_cont
     from app.leave_annual_settlement_source import review_annual_settlement, year_earned_annual_days
     from app.leave_exact_amount import canonical_amount
     from app.leave_month_earning import apply_annual_release, review_annual_release
-    db, employee, kinds, selected, auth, call, post = _december_hire(history_context, monkeypatch)
+    db, employee, kinds, selected, auth, call, post = _december_hire(history_context, monkeypatch, hire=date(2025, 12, 15))
     december = post(date(2025, 12, 1), date(2025, 12, 31), 'a' * 64)
     assert december['held_annual'] != '0/1' and year_earned_annual_days(db, employee_id=employee.id, source_year=2025) == 0
     release = call(date(2025, 12, 1), date(2026, 2, 1))        # the same month, now past the release date
