@@ -54,6 +54,8 @@ ACTION_LABELS = {
     "direct_print": "طباعة مباشرة لمستند",
     "sync_device_rebaseline_asked": "طلب جهاز المزامنة إعادة تأسيس بعد استرجاع",
     "login_lockout": "قفل الدخول بعد محاولات غير صحيحة",
+    "experience_certificate_issued": "إصدار شهادة خبرة",
+    "salary_certificate_issued": "إصدار شهادة راتب",
     "advance_approved": "اعتماد سلفة",
     "advance_paid": "صرف سلفة",
     "advance_rejected": "رفض سلفة",
