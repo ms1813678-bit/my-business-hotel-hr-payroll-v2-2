@@ -5,6 +5,12 @@ name: PostgreSQL acceptance tests (env-gated)
 # scripts/run_pg_acceptance.sh creates one database per group. Synthetic data only.
 # Not a hotel install, not production activation, not acceptance by itself.
 
+# One live run per branch: a new push cancels the previous run on the same branch instead of queueing
+# another one behind it (Main, 5 Dec 2026).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:

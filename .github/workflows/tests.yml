@@ -12,6 +12,13 @@ on:
 permissions:
   contents: read
 
+# One live run per branch: a new push cancels the previous run on the same branch instead of
+# queueing another one behind it (Main, 5 Dec 2026). Windows jobs sit on long timers, so a
+# branch with several queued runs would report results on stale commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Run pytest (Python 3.11)
