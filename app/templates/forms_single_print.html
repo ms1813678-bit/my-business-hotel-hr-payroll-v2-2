@@ -34,6 +34,10 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 .box { width: 4.4mm; height: 4.4mm; border: 1.2px solid #000; flex: none; text-align: center; font-size: 9pt; line-height: 3.8mm; }
 .reason .l { flex-direction: row; align-items: baseline; gap: 2mm; white-space: normal; overflow-wrap: anywhere;
              word-break: break-word; min-width: 0; }
+/* The reason label keeps its own width and one line; only the typed reason text wraps (Main, 5 Dec 2026 19:04). */
+.reason .l b { white-space: nowrap; flex: none; }
+.reason .l i { white-space: nowrap; flex: none; }
+.reason .l bdi { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .reason .l i { font-size: 8.5pt; }
 .sign { display: flex; gap: 8mm; margin: 4mm 0 2mm; flex-wrap: wrap; }
 .sign .f { flex: 1 1 40%; }
@@ -42,7 +46,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 <body>
 <div class="toolbar"><button onclick="window.print()">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
 <section class="sheet" data-no-translate>
-<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
+<div class="band">{% if band_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
 {% set n = namespace(i=0) %}
 <div class="section"><span class="num">{{ n.i + 1 }}</span>{% set n.i = n.i + 1 %}
 {% for pair in sheet.rows|batch(2) %}<div class="row">{% for ar_label, zh_label, ar_value, zh_value in pair %}<div class="f"><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i></div><div class="w">{% if ar_value %}<bdi>{{ ar_value }}</bdi>{% endif %}{% if zh_value and zh_value != ar_value %}<div class="zh" lang="zh" dir="ltr">{{ zh_value }}</div>{% endif %}</div></div>{% endfor %}</div>{% endfor %}
