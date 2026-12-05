@@ -3,7 +3,8 @@
 
 HR manager and finance manager (the roles that already open the advances screen). A GET with one audit row and no other
 write: printing never creates, approves, pays or changes an advance, a balance or a payroll value.
-The sheet language follows the UI language: Arabic and Chinese give the AR+ZH sheet, English the English sheet.
+The sheet is the one AR+ZH sheet in every UI language, English UI included (Mo via Main, 5 Dec 2026 15:57); the UI language only
+chooses the names (Arabic UI the Arabic name, EN and ZH UIs the Latin-letter name).
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -14,6 +15,11 @@ from app.db import get_db
 from app.dependencies import require_payroll_access
 from app.form_layout import render_form
 from app.models import AdminAccount, AuditLog
+
+
+def sheet_language(language: str) -> str:
+    """English UI prints the same AR+ZH sheet as the other UIs; "zh" gives it with the Latin-letter names the EN UI shows."""
+    return "zh" if language == "en" else language
 
 
 def advance_form_router():
@@ -27,8 +33,8 @@ def advance_form_router():
     def blank_advance_form(request: Request, db: Session = Depends(get_db),
                            admin: AdminAccount = Depends(require_payroll_access)):
         language = getattr(request.state, "language", "ar")
-        doc = forms_advance.build_advance_form(None, language)
-        content = render_form(doc, language)  # render first: no "printed" audit row for a sheet that failed to render
+        doc = forms_advance.build_advance_form(None, sheet_language(language))
+        content = render_form(doc, sheet_language(language))  # render first: no "printed" audit row for a sheet that failed to render
         db.add(AuditLog(actor=admin.username, action="advance_form_printed", entity_type="advance_form",
                         entity_id="blank", new_value=f"language={language}", reason="Blank advance request form printed"))
         db.commit()
@@ -38,11 +44,11 @@ def advance_form_router():
     def advance_form(request_id: int, request: Request, db: Session = Depends(get_db),
                      admin: AdminAccount = Depends(require_payroll_access)):
         language = getattr(request.state, "language", "ar")
-        data = forms_advance.load_advance_form_data(db, request_id, language)
+        data = forms_advance.load_advance_form_data(db, request_id, sheet_language(language))
         if data is None:
             raise HTTPException(status_code=404, detail="طلب السلفة غير موجود.")
-        doc = forms_advance.build_advance_form(data, language)
-        content = render_form(doc, language)  # render first: no "printed" audit row for a sheet that failed to render
+        doc = forms_advance.build_advance_form(data, sheet_language(language))
+        content = render_form(doc, sheet_language(language))  # render first: no "printed" audit row for a sheet that failed to render
         db.add(AuditLog(actor=admin.username, action="advance_form_printed", entity_type="advance_request",
                         entity_id=str(request_id), new_value=f"language={language}",
                         reason="Advance request form printed"))

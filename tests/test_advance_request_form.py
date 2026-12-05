@@ -211,6 +211,20 @@ def test_routes_blank_and_filled_with_audit_and_no_other_change(advance_client):
         assert db.scalar(select(AdminAccount.id)) is not None
 
 
+def test_english_ui_prints_the_same_ar_zh_sheet(advance_client, monkeypatch):
+    from app import advance_form_routes
+    assert [advance_form_routes.sheet_language(x) for x in ("ar", "zh", "en")] == ["ar", "zh", "zh"]
+    seen = []
+    real = advance_form_routes.render_form
+    monkeypatch.setattr(advance_form_routes, "render_form", lambda doc, lang: seen.append(sheet_kind(lang)) or real(doc, lang))
+    client = advance_client
+    login(client)
+    for language in ("ar", "zh", "en"):
+        client.cookies.set("my_hr_language", language)
+        assert client.get("/advances/form.pdf").status_code == 200
+    assert seen == ["ar_zh", "ar_zh", "ar_zh"]
+
+
 def test_unknown_request_is_404_without_audit_and_login_is_required(advance_client):
     client = advance_client
     anonymous = client.get("/advances/form.pdf", follow_redirects=False)
