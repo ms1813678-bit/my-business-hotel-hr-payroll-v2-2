@@ -5,7 +5,7 @@ from app.db import Base
 from app.models import Department,Employee,LeaveType,LeaveRecord,AuditLog,LeaveBalanceTransaction,AdminAccount
 from app.ai_agent import execute_plan
 import app.main as main
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import threading,json,time,os
 
@@ -29,7 +29,11 @@ def test_real_pg_cooperative_create_and_gateway_table_order():
      Base.metadata.create_all(e)
      with factory() as db:
       d=Department(name='Synthetic');db.add(d);db.flush();emp=Employee(code='SYN',full_name='Synthetic',department_id=d.id,position='T',hire_date=date(2020,1,1),status='active',basic_salary=100,daily_hours=8);t=LeaveType(code='annual',name_ar='سنوية',name_en='Annual');db.add_all([emp,t]);db.commit();eid,tid=emp.id,t.id
-     args=dict(employee_id=eid,leave_type_id=tid,start_date=date(2027,12,10),end_date=date(2027,12,11),charged_days=Decimal('2'),reason='Synthetic')
+     # A draft may only start in the current leave year (Mo, 5 Dec 2026: current year only), so the synthetic
+     # dates stay inside this year instead of a fixed future year.
+     _today=date.today();_start=_today+timedelta(days=10);_last=date(_today.year,12,31)
+     if _start+timedelta(days=1)>_last:_start=_last-timedelta(days=1)
+     args=dict(employee_id=eid,leave_type_id=tid,start_date=_start,end_date=_start+timedelta(days=1),charged_days=Decimal('2'),reason='Synthetic')
      def invoke(kind):
       if kind=='route':
        response=main.create_leave_record(**args,admin=AdminAccount(username='test'));return response.headers['location']

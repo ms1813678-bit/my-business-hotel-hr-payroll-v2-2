@@ -60,8 +60,9 @@ def forms_router(templates):
         values = {}
         employee = db.get(Employee, employee_id) if employee_id is not None else None
         if employee is not None:
-            from datetime import date
-            values = forms_requests.prefill(employee, date.today().isoformat())
+            from datetime import datetime
+            from app.models import CAIRO_TZ
+            values = forms_requests.prefill(employee, datetime.now(CAIRO_TZ).date().isoformat())
         return one_sheet_page(request, builder(language, values), back="/forms")
 
     def sheets_page(request, ar, zh, back, warning=None, one_page=False):

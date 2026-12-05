@@ -13,7 +13,7 @@ from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.salary_certificate import certificate_source
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
-                                         paragraphs, sheets, validate, word_document)
+                                         sheets, validate, word_document)
 
 
 def certificate_router(templates):

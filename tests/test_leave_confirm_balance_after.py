@@ -15,7 +15,13 @@ WARN = {"ar": "سيصبح الرصيد سالبًا", "en": "the balance will be
 
 
 def _draft(client, type_id, days):
-    start = date.today() + timedelta(days=30)
+    # A draft may only start in the current leave year (Mo, 5 Dec 2026: current year only), so the synthetic
+    # start stays inside it instead of falling into January when the test runs in December.
+    today = date.today()
+    start = today + timedelta(days=10)
+    last = date(today.year, 12, 31)
+    if start + timedelta(days=int(days) - 1) > last:
+        start = last - timedelta(days=int(days) - 1)
     token = csrf(client.get("/leave"))
     assert client.post("/leave/records", data={"csrf_token": token, "employee_id": client.test_employee_id,
         "leave_type_id": type_id, "start_date": start.isoformat(), "end_date": (start + timedelta(days=int(days) - 1)).isoformat(),

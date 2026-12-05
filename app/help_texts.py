@@ -523,11 +523,6 @@ PAGE_HELP.update({
                 "The overtime hours for this day, entered by hand.",
                 "该日的加班小时数，需手动输入。",
             ),
-            "rate_divisor": (
-                "أساس ساعات اليوم لحساب السعر: 8 أو 9 أو 12. سعر الساعة = الراتب الأساسي ÷ (30 × هذا الرقم)، دون أي مكافأة. ليس جدول ورديات.",
-                "The day-hours basis for the rate: 8, 9 or 12. Hourly rate = basic salary ÷ (30 × this number), without any reward. It is not a shift schedule.",
-                "计算费率的每日小时基数：8、9 或 12。小时费率 = 基本工资 ÷（30 × 该数字），不含任何奖金。它不是班次表。",
-            ),
             "reason": (
                 "مطلوب عند تجاوز الساعات المطلوبة لزيادة الحضور المعروضة.",
                 "Required when the hours go above the attendance excess shown.",

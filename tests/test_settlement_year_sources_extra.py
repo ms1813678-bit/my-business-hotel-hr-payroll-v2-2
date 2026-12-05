@@ -163,7 +163,8 @@ def _load_recompute():
     from app.payroll_math import absence_deduction, money, overtime_hourly_rate
     tree = ast.parse(_read('app/payroll_workflow.py'))
     wanted = ('DEDUCTION_LINES', 'DEDUCTION_LINE_COLUMNS', 'deduction_decisions', 'cancelled_deduction_columns',
-              'deduction_line_amounts', 'deduction_line_amount', 'recompute_payroll_item')
+              'deduction_line_amounts', 'deduction_line_amount', 'overtime_divisor_hours',
+              'recompute_payroll_item')
     nodes = [n for n in tree.body
              if getattr(n, 'name', None) in wanted
              or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in wanted for t in n.targets))]
