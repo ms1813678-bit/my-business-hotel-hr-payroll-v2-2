@@ -21,7 +21,12 @@ SIGNATURES = {
 
 
 def language_of(language):
-    return language if language in TITLES else 'ar'
+    """The sheet a UI language prints: Arabic and Chinese UIs share the one Arabic + Chinese sheet, English UI the English one.
+
+    Mo, 2 Dec 2026 01:05 (wamid ...QTUzRUFDQ0EyREI0...): salary certificate Arabic + Chinese in the Arabic and Chinese
+    UIs, English in the English UI. The Latin name appears only in the English text (Mo, 5 Dec 15:12, "موافق علي اقتراحك").
+    """
+    return 'en' if language == 'en' else 'ar'
 
 
 def validate(values):
@@ -99,9 +104,8 @@ def blank_sheets(language='ar'):
 def sheets(values, language='ar'):
     """The sections printed on one certificate.
 
-    Arabic UI: Arabic + Chinese on one sheet, like Mo's own sample (30 Nov 2026 14:56-15:31).
-    Chinese UI: Chinese only. English UI: English only. Same rule as the payslip
-    (my-business-hotel-forms-and-scope-additions, 1 Dec 2026 01:13).
+    Arabic and Chinese UI: Arabic + Chinese on one sheet, like Mo's own sample (30 Nov 2026 14:56-15:31), never repeated.
+    English UI: English only (Mo, 2 Dec 2026 01:05).
     """
     ar, zh, en = paragraphs(values)
     chosen = language_of(language)
