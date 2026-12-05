@@ -51,10 +51,11 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .sheet.compact .sign .dots { width: 55mm; }
 .sheet.compact [lang="zh"] { line-break: strict; word-break: normal; }
 .sheet.compact { width: 100%; min-height: 0; padding: 0; }
-.cl-head { text-align: center; margin: 0 0 2mm; }
-.cl-logo { display: block; margin: 0 auto 1mm; height: 13mm; }
-.cl-name { font-size: 14pt; font-weight: 700; margin: 0 0 1.5mm; }
-.cl-addr { border-top: 1px solid #ad8a18; border-bottom: 1px solid #ad8a18; background: #f6f1e2; padding: 1.2mm 0; }
+.cl-head { text-align: center; margin: 0 0 2.5mm; }
+.cl-brand { display: flex; align-items: center; justify-content: center; gap: 4mm; margin: 0 0 1.5mm; }
+.cl-logo { height: 13mm; }
+.cl-name { font-size: 14pt; font-weight: 700; }
+.cl-title { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #ad8a18; border-bottom: 1px solid #ad8a18; background: #f6f1e2; padding: 1.2mm 2mm; font-size: 12pt; font-weight: 700; }
 .cl-addr-line { display: inline-block; min-width: 90mm; border-bottom: 1px dotted #555; height: 3.5mm; }
 .cl-cols { display: flex; gap: 6mm; align-items: flex-start; }
 .cl-col { flex: 1 1 0; min-width: 0; }
@@ -80,13 +81,11 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 {% if one_page %}<style>@page { size: A4; margin: 10mm; }</style>
 <section class="sheet compact" data-no-translate data-sheet="{{ sheets[0].lang }}" lang="{{ sheets[0].lang }}" dir="{{ sheets[0].direction }}">
 <header class="cl-head">
-{% if print_logo_url() %}<img class="cl-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}
-<div class="cl-name">{{ sheets[0].hotel }}</div>
-<div class="cl-addr"><span class="cl-addr-line"></span></div>
+<div class="cl-brand">{% if print_logo_url() %}<img class="cl-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<div class="cl-name">{{ sheets[0].hotel }}</div></div>
+<div class="cl-title"><span dir="rtl">{{ sheets[0].title }}</span><span dir="ltr">{{ sheets[1].title }}</span></div>
 </header>
 <div class="cl-cols">
 {% for s in sheets %}<div class="cl-col" data-no-translate data-sheet="{{ s.lang }}" lang="{{ s.lang }}" dir="{{ s.direction }}">
-<h2>{{ s.title }}</h2>
 <div class="fields">{% for label, value in s.fields %}<p><span class="lbl">{{ label }}</span><bdi>{{ value }}</bdi></p>{% endfor %}</div>
 {% if s.reasons %}<div class="reasons"><p>{% for label, mark, extra in s.reasons %}<span class="reason">{{ label }}<span class="mark">{{ mark }}</span></span>{% if extra %}<bdi>{{ extra }}</bdi>{% endif %} {% endfor %}</p></div>{% endif %}
 <div class="body">{% for paragraph in s.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}</div>

@@ -222,7 +222,8 @@ def test_print_page_is_arabic_front_chinese_back_in_every_ui_language(forms_clie
     # The Chinese column is pure; the single signature row under both columns carries both labels and is
     # outside the column, so the check stops at the end of the columns.
     assert all("data-no-translate" in tag for tag in tags) and not ARABIC.search(zh_part.split('class="cl-sign"')[0])
-    assert "نموذج إخلاء طرف موظف" in ar_part and "员工离职" in zh_part
+    # The form title sits in the header band, once per language, above both columns.
+    assert "نموذج إخلاء طرف موظف" in page.text and "员工离职" in page.text
     assert "4900.50" in ar_part and "4900.50" in zh_part
     assert "@page" in page.text and "A4" in page.text
     # One page now: a single sheet, no forced page break between the two languages
