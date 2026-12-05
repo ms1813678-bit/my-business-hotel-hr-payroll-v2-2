@@ -291,11 +291,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # Every body row is the same height in both panels, so the padding rows read as rows and the two
     # panels line up row for row (Main, 5 Dec 2026: unequal heights, thin empty lines).
     body_row_height = 9.5 * mm if bilingual else 8 * mm
+    tall_row_height = 13 * mm if bilingual else 10 * mm
 
     def panel(heading, rows, head_color):
         title_row = [[head_label(heading), ""]]
         table = LongTable(title_row + rows, colWidths=[panel_width * 0.62, panel_width * 0.38],
-                          rowHeights=[11 * mm if bilingual else 8 * mm] + [body_row_height] * len(rows))
+                          rowHeights=[11 * mm if bilingual else 8 * mm] + [body_row_height] * max(0, len(rows) - 2)
+                          + [tall_row_height, tall_row_height])
         table.setStyle(TableStyle([
             ("SPAN", (0, 0), (-1, 0)),
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(head_color)),
