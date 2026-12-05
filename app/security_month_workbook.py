@@ -222,3 +222,18 @@ def read_month_manifest(payload: bytes) -> MonthManifest:
             raise ValueError('Manifest is damaged.') from error
     finally:
         wb.close()
+
+
+def check_exported_month(payload: bytes, work_dates) -> tuple[date | None, tuple[date, ...]]:
+    """The month a file exported from this screen was made for, and the dates in it that fall outside that month.
+
+    A file with no valid export reference (one made by hand, or one whose manifest was changed) returns (None, ()): it is
+    not rejected, it only cannot be checked. Nothing here decides what to do with the answer.
+    """
+    try:
+        month_start = read_month_manifest(payload).month_start
+    except ValueError:
+        return None, ()
+    outside = tuple(sorted({day for day in work_dates
+                            if (day.year, day.month) != (month_start.year, month_start.month)}))
+    return month_start, outside

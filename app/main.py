@@ -2209,6 +2209,15 @@ def security_roster_preview(
             aliases = _security_roster_aliases(db)
             parsed = parse_security_roster_xlsx(raw, aliases)
             prepared = prepare_security_roster(db, parsed)
+        from app.security_month_workbook import check_exported_month
+        # Every date the file carries, including rows whose shift cells are empty or wrong: the month is checked on the
+        # dates, not on whether the row could be read.
+        seen_dates = [record["work_date"] for record in parsed["records"]]
+        seen_dates += [date.fromisoformat(issue["date"]) for issue in parsed["issues"] if issue.get("date")]
+        exported_month, outside = check_exported_month(raw, seen_dates)
+        if outside:
+            raise ValueError("security_roster_month_mismatch:" + exported_month.strftime("%Y-%m") + ":"
+                             + outside[0].strftime("%d/%m/%Y"))
         stage_token = _stage_security_roster(raw, request)
         return templates.TemplateResponse(
             request=request,
@@ -2219,6 +2228,8 @@ def security_roster_preview(
                 "days": prepared["days"],
                 "issues": prepared["import_issues"],
                 "error": None,
+                "warning": (None if exported_month else
+                            reason_text("security_roster_no_export_reference", getattr(request.state, "language", "ar"))),
                 "filename": file.filename,
                 "stage_token": stage_token,
             },

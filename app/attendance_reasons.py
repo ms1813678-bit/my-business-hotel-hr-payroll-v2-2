@@ -234,6 +234,14 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "جدول الأمن يحتاج حارسين يعملان على الأقل في كل يوم.",
         "The security roster needs at least two guards working every day.",
         "安保排班表每天至少需要两名保安上班。"),
+    "security_roster_month_mismatch": (
+        "الملف مُصدَّر لشهر {month} وفيه صف بتاريخ {date} خارجه. ارفع ملف الشهر الصحيح.",
+        "The file was exported for {month} but has a row dated {date} outside it. Upload the file for the right month.",
+        "该文件的导出月份是 {month}，但其中有一行日期 {date} 不在该月内。请上传正确月份的文件。"),
+    "security_roster_no_export_reference": (
+        "تنبيه: الملف ليس مُصدَّراً من النظام (لا يوجد مرجع تصدير)، فلم يُتحقق من الشهر.",
+        "Note: this file was not exported from the system (no export reference), so its month was not checked.",
+        "提示：该文件不是从系统导出的（没有导出编号），因此未核对月份。"),
     "security_roster_header_not_found": (
         "لم يتم العثور على عناوين جدول الأمن (التاريخ وأسماء الموظفين).",
         "The security roster headings (date and employee names) were not found.",
@@ -394,6 +402,9 @@ def attendance_reason(exc, language: str) -> str | None:
         return AMBIGUOUS_WITH_NAMES[index].format(names=shown)
     if text == "employee_identifiers_are_ambiguous_for_attendance_import":
         return REASONS["ambiguous_employees"][index]
+    if text.startswith("security_roster_month_mismatch:"):
+        parts = text.split(":")
+        return REASONS["security_roster_month_mismatch"][index].format(month=parts[1], date=parts[2])
     if text.startswith("Department files missing for the month: "):
         listed = tuple(n for n in text.split(": ", 1)[1].split(", ") if n)
         return known_reason_for_missing(listed, language)

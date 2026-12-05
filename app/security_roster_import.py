@@ -110,12 +110,17 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
                 if len(date_candidates) != 1:
                     continue
                 date_column = date_candidates[0]
+                # Only the day column - the one next to the date column - may carry a weekday name as its header. Anywhere
+                # else such a header is an employee column like any other and is reported, never dropped: a guard whose
+                # name is "Sunday" keeps his column.
+                day_column = {idx for idx in (date_column - 1, date_column + 1) if idx >= 0}
                 recognized_columns = {idx for idx, _alias in employee_positions}
                 unknown_columns = [
                     idx for idx, value in enumerate(row)
                     if idx != date_column and value is not None and str(value).strip()
                     and idx not in recognized_columns
-                    and normalized[idx] not in _WEEKDAY_NAMES and normalized[idx] not in _WEEKDAY_HEADERS
+                    and not (idx in day_column
+                             and (normalized[idx] in _WEEKDAY_NAMES or normalized[idx] in _WEEKDAY_HEADERS))
                 ]
                 if unknown_columns:
                     return {

@@ -9,7 +9,8 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.models import Department, Employee
 from app.schedule_workbook import MANIFEST_SHEET
-from app.security_month_workbook import (SECURITY_SHEET, build_empty_month_workbook, read_month_manifest)
+from app.security_month_workbook import (SECURITY_SHEET, build_empty_month_workbook, check_exported_month,
+                                         read_month_manifest)
 from app.security_roster_import import parse_security_roster_xlsx
 
 
@@ -101,6 +102,22 @@ def test_the_filled_file_reads_back_through_the_existing_security_roster_reader(
     parsed = parse_security_roster_xlsx(out.getvalue(), aliases)
     assert parsed['status'] == 'parsed_for_review' and not parsed['issues']
     assert len(parsed['records']) == 31 and parsed['records'][0]['work_date'] == date(2026, 12, 1)
+
+
+def test_the_exported_month_is_read_from_the_file_and_its_dates_must_stay_inside_it(ctx):
+    """A file exported from the system carries its month; a row dated outside that month is reported. A hand-made file
+    has no reference and is not rejected, it only cannot be checked."""
+    db, _ = ctx
+    payload = build_empty_month_workbook(db, date(2026, 12, 1), export_id=555)
+    december = [date(2026, 12, day) for day in (1, 15, 31)]
+    assert check_exported_month(payload, december) == (date(2026, 12, 1), ())
+    assert check_exported_month(payload, december + [date(2027, 1, 5)]) == (date(2026, 12, 1), (date(2027, 1, 5),))
+    assert check_exported_month(payload, december + [date(2026, 11, 30)]) == (date(2026, 12, 1), (date(2026, 11, 30),))
+    hand_made = BytesIO()
+    book = load_workbook(BytesIO(payload))
+    del book[MANIFEST_SHEET]
+    book.save(hand_made)
+    assert check_exported_month(hand_made.getvalue(), december + [date(2027, 1, 5)]) == (None, ())
 
 
 def test_the_reader_dates_every_row_from_the_date_cell_not_the_day_name(ctx):
