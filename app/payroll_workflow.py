@@ -1325,6 +1325,11 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
             advance.status = "deducted"
             advance.deducted_at = now
             advance.payroll_run_id = run.id
+    # An entry approved after payroll approval is not in the approved snapshot, and the month is about to lock.
+    # It moves to the next month with its original month as a label, exactly as an entry whose employee has no item
+    # in the run does, so an approved entry is never refused or lost (Mo, 27 Nov 2026 23:41:38; Muse's review of
+    # 5 Dec 2026 found the approval-to-close window was the one gap left).
+    move_left_out_entries_to_next_month(db, run, actor)
     for action in db.scalars(
         select(StaffAction).where(
             StaffAction.employee_id.in_(employee_ids or {-1}),

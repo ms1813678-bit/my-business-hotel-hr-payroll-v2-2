@@ -109,6 +109,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
     # The Arabic+Chinese payslip prints the Chinese line under each Arabic label (Mo's approved preview, 4 Dec 2026).
     bilingual = language == "ar"
+    # The document's direction follows its language (Main, 5 Dec 2026): the Arabic payslip is RTL, the English and
+    # the Chinese ones are LTR. No blanket flip for every language.
+    rtl = language == "ar"
     if bilingual:
         from app.reports import _pdf_cell_cjk, _pdf_cjk_font_name
         zh_font = _pdf_cjk_font_name()
@@ -119,7 +122,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     meta_style = ParagraphStyle("PSMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=TA_CENTER)
     cell_style = ParagraphStyle("PSCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=9.5, leading=12.5, alignment=TA_RIGHT, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("PSHeader", parent=cell_style, fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.white)
-    amount_style = ParagraphStyle("PSAmount", parent=cell_style, alignment=TA_LEFT)
+    amount_style = ParagraphStyle("PSAmount", parent=cell_style, alignment=TA_LEFT if rtl else TA_RIGHT)
     if bilingual:
         zh_cell_style = ParagraphStyle("PSZhCell", parent=cell_style, fontName=zh_font, fontSize=8, leading=10.5)
         zh_head_style = ParagraphStyle("PSZhHead", parent=header_style, fontName=zh_font, fontSize=8.5, leading=10.5)
@@ -182,19 +185,28 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     def value_cell(value):
         return Paragraph(cell_(str(value)), cell_style)
 
-    info_rows = [
-        [label("كود الموظف"), value_cell(item.employee_code_snapshot), label("الموظف"), value_cell(item_employee_name(item, language))],
-        [label("القسم"), value_cell(item_department(item, language)), label("المسمى الوظيفي"), value_cell(item_position(item, language))],
+    info_pairs = [
+        (label("كود الموظف"), value_cell(item.employee_code_snapshot), label("الموظف"), value_cell(item_employee_name(item, language))),
+        (label("القسم"), value_cell(item_department(item, language)), label("المسمى الوظيفي"), value_cell(item_position(item, language))),
     ]
+    if rtl:
+        # The label sits at the right edge and its value to its left, as in the approved preview (Main, 5 Dec 2026).
+        info_rows = [[value2, label2, value1, label1] for (label1, value1, label2, value2) in info_pairs]
+        info_widths = [0.32, 0.18, 0.32, 0.18]
+        shaded = [(1, 0), (1, -1), (3, 0), (3, -1)]
+    else:
+        info_rows = [[label1, value1, label2, value2] for (label1, value1, label2, value2) in info_pairs]
+        info_widths = [0.18, 0.32, 0.18, 0.32]
+        shaded = [(0, 0), (0, -1), (2, 0), (2, -1)]
     info_table = LongTable(
         info_rows,
-        colWidths=[available_width * 0.18, available_width * 0.32, available_width * 0.18, available_width * 0.32],
-        hAlign="RIGHT",
+        colWidths=[available_width * width for width in info_widths],
+        hAlign="RIGHT" if rtl else "LEFT",
     )
     info_table.setStyle(TableStyle([
         ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor(LINE)),
-        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F3EDE0")),
-        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#F3EDE0")),
+        ("BACKGROUND", shaded[0], shaded[1], colors.HexColor("#F3EDE0")),
+        ("BACKGROUND", shaded[2], shaded[3], colors.HexColor("#F3EDE0")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 3),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
@@ -202,14 +214,20 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(info_table)
 
     def money_rows(pairs):
-        """Rows with the amount on the left and the item on its right, the order the approved preview prints."""
+        """Rows in the document's direction: Arabic prints the amount to the left of the item, English and Chinese
+        print the item to the left of the amount (Main, 5 Dec 2026)."""
         rows = []
         for text, zh_text, amount in pairs:
-            cells = [Paragraph(cell_(text), cell_style)]
+            item_cell = Paragraph(cell_(text), cell_style)
             if bilingual and zh_text and zh_text != text:
-                cells = [[cells[0], Paragraph(zh_cell(zh_text), zh_cell_style)]]
-            rows.append([Paragraph(cell_(_fmt_number(amount)), amount_style), cells[0]])
+                item_cell = [item_cell, Paragraph(zh_cell(zh_text), zh_cell_style)]
+            amount_cell = Paragraph(cell_(_fmt_number(amount)), amount_style)
+            rows.append([amount_cell, item_cell] if rtl else [item_cell, amount_cell])
         return rows
+
+    def _row(amount_cell, item_cell):
+        """An amount cell and its item cell in the document's direction."""
+        return [amount_cell, item_cell] if rtl else [item_cell, amount_cell]
 
     earnings = [(L("الأساسي"), zh_of("الأساسي"), item.base_salary)]
     for key, amount in [
@@ -237,25 +255,25 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         earnings.append((L("البدلات"), zh_of("البدلات"), allowance_total(item)))
     gross = sum((Decimal(str(amount)) for _, _, amount in earnings), Decimal(0))
 
-    earn_rows = [[head_label("المبلغ"), head_label("البند")]]
+    earn_rows = [[head_label("المبلغ"), head_label("البند")] if rtl else [head_label("البند"), head_label("المبلغ")]]
     earn_rows += money_rows(earnings)
-    earn_rows.append([Paragraph(cell_(_fmt_number(gross)), amount_style), label("إجمالي المستحقات")])
+    earn_rows.append(_row(Paragraph(cell_(_fmt_number(gross)), amount_style), label("إجمالي المستحقات")))
 
     deduction_rows = deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
     deductions = [(entry["label"], entry["zh"], entry["amount"]) for entry in deduction_rows]
     total_deductions = sum((Decimal(str(entry["amount"])) for entry in deduction_rows), Decimal(0))
 
-    ded_rows = [[head_label("المبلغ"), head_label("البند")]]
+    ded_rows = [[head_label("المبلغ"), head_label("البند")] if rtl else [head_label("البند"), head_label("المبلغ")]]
     if deductions:
         ded_rows += money_rows(deductions)
     else:
-        ded_rows.append([Paragraph(cell_(_fmt_number(0)), amount_style), label("لا توجد خصومات")])
+        ded_rows.append(_row(Paragraph(cell_(_fmt_number(0)), amount_style), label("لا توجد خصومات")))
     # Mo, 4 Dec 2026 22:41 (approved preview): the deductions table is the same height as the earnings table, with one
     # empty row. The empty rows are blank cells, never a zero that could read as an amount.
     empty_row = [Paragraph(cell_(""), cell_style), Paragraph(cell_(""), cell_style)]
     while len(ded_rows) < len(earn_rows) + 1:
         ded_rows.append(list(empty_row))
-    ded_rows.append([Paragraph(cell_(_fmt_number(total_deductions)), amount_style), label("إجمالي الخصومات")])
+    ded_rows.append(_row(Paragraph(cell_(_fmt_number(total_deductions)), amount_style), label("إجمالي الخصومات")))
 
     gap = 5 * mm
     panel_width = (available_width - gap) / 2
@@ -279,7 +297,10 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     earn_panel = panel("المستحقات", earn_rows[1:], GOLD_DARK)
     ded_panel = panel("الخصومات", ded_rows[1:], NAVY)
     # Left-to-right outer table: earnings land on the right, as in an Arabic page.
-    outer = LongTable([[ded_panel, "", earn_panel]], colWidths=[panel_width, gap, panel_width], hAlign="RIGHT")
+    outer = LongTable(
+        [[ded_panel, "", earn_panel]] if rtl else [[earn_panel, "", ded_panel]],
+        colWidths=[panel_width, gap, panel_width], hAlign="RIGHT" if rtl else "LEFT",
+    )
     outer.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
@@ -288,14 +309,14 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(Spacer(1, 4 * mm))
     story.append(outer)
 
-    net_label_style = ParagraphStyle("PSNetLabel", parent=header_style, alignment=TA_RIGHT, fontSize=12, leading=15)
-    net_value_style = ParagraphStyle("PSNetValue", parent=header_style, fontName=_pdf_font_name(), alignment=TA_LEFT, fontSize=17, leading=21)
+    net_label_style = ParagraphStyle("PSNetLabel", parent=header_style, alignment=TA_RIGHT if rtl else TA_LEFT, fontSize=12, leading=15)
+    net_value_style = ParagraphStyle("PSNetValue", parent=header_style, fontName=_pdf_font_name(), alignment=TA_LEFT if rtl else TA_RIGHT, fontSize=17, leading=21)
     net_label_cell = Paragraph(cell_(L("صافي المستحق")), net_label_style)
     if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
         net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
     net_table = LongTable(
-        [[Paragraph(_fmt_number(item.net_pay), net_value_style), net_label_cell]],
-        colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT",
+        [_row(Paragraph(_fmt_number(item.net_pay), net_value_style), net_label_cell)],
+        colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
     )
     net_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(GOLD)),
@@ -306,9 +327,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # Decision 10: what this month could not deduct is shown as its own line, outside the net pay above.
     if Decimal(str(item.carried_out_amount or 0)):
         carried_line = LongTable(
-            [[Paragraph(_fmt_number(item.carried_out_amount), net_value_style),
-              Paragraph(cell_(L("مرحَّل إلى الشهر التالي")), net_label_style)]],
-            colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT",
+            [_row(Paragraph(_fmt_number(item.carried_out_amount), net_value_style),
+                  Paragraph(cell_(L("مرحَّل إلى الشهر التالي")), net_label_style))],
+            colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
         )
         carried_line.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F3EDE0")),
@@ -325,9 +346,10 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
     paid_total, remaining_total, _payment_status = payment_totals
-    paid_rows = [[Paragraph(cell_(_fmt_number(paid_total)), amount_style), label("المدفوع")],
-                 [Paragraph(cell_(_fmt_number(remaining_total)), amount_style), label("المتبقي")]]
-    paid_table = LongTable(paid_rows, colWidths=[available_width * 0.3, available_width * 0.2], hAlign="RIGHT")
+    paid_rows = [_row(Paragraph(cell_(_fmt_number(paid_total)), amount_style), label("المدفوع")),
+                 _row(Paragraph(cell_(_fmt_number(remaining_total)), amount_style), label("المتبقي"))]
+    paid_table = LongTable(paid_rows, colWidths=[available_width * 0.3, available_width * 0.2],
+                           hAlign="RIGHT" if rtl else "LEFT")
     paid_table.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
         ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor(LINE)),
@@ -370,13 +392,25 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         date_text = "Date:"
     lines_cell = zh_cell if bilingual else cell_
     lines_style = zh_meta_style if bilingual else meta_style  # the mixed line needs the CJK font under the Arabic runs
-    dots_style = ParagraphStyle("PSDots", parent=meta_style, alignment=TA_LEFT)
-    # The label sits on the right and the dots run to the far left, as in the approved preview: one row, two cells.
+    # The direction follows the document language (Main, 5 Dec 2026). Arabic: one compressed block on the right, the
+    # label at the right edge with the dots right beside it, never thrown to the far page edge. English and Chinese:
+    # the line starts at the left with the dots immediately after the text. The dots always use the Latin font, so they
+    # print in the Chinese document too.
+    line_style = ParagraphStyle("PSLine", parent=lines_style, alignment=TA_RIGHT if rtl else TA_LEFT)
+    dots_style = ParagraphStyle("PSDots", parent=meta_style, fontName=_pdf_font_name(), fontSize=9, leading=12,
+                                alignment=TA_RIGHT)
     for text_part in (signature_text, date_text):
-        line_table = LongTable(
-            [[Paragraph(dots, dots_style), Paragraph(lines_cell(text_part), lines_style)]],
-            colWidths=[available_width * 0.28, available_width * 0.62], hAlign="RIGHT",
-        )
+        if rtl:
+            # One compressed block on the right: the label at the right edge and the dots right beside it. The two
+            # lines are built the same way, so the date line reads exactly like the signature line.
+            cells = [Paragraph(dots, dots_style), Paragraph(lines_cell(text_part), line_style)]
+            widths = [available_width * 0.12, available_width * 0.5]
+        else:
+            # The line starts at the left with the dots immediately after the text. The dots use the Latin font
+            # through the cell helper, so they print in the Chinese document too.
+            cells = [Paragraph(lines_cell(text_part + " " + dots), line_style)]
+            widths = [available_width * 0.62]
+        line_table = LongTable([cells], colWidths=widths, hAlign="RIGHT" if rtl else "LEFT")
         line_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
                                         ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
         story.append(line_table)

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.db import Base
 from app.models import (EmployeeServicePeriod, AttendanceMonth, AuditLog, Department, Employee, PayrollItem,
+                        StaffAction,
                         PayrollPayment, PayrollRun)
 import app.payroll_workflow as pw
 import app.staff_actions_workflow as sa
@@ -353,3 +354,38 @@ def test_cairo_calendar_decides_the_month_end_not_utc(db, monkeypatch):
     _FakeNow.instant_utc = real_datetime(2026, 12, 31, 21, 30)
     with pytest.raises(pw.PayrollMonthNotEndedError):
         _approve(db, run2, "hr")
+
+
+def test_entry_approved_between_approval_and_close_moves_to_next_month(db):
+    """Muse's review (5 Dec 2026): an approved financial entry that lands after payroll approval must not be lost.
+
+    The run is already approved, so the entry cannot join the approved snapshot; at close it moves to the next
+    month with its original month as a label, the same rule an entry with no item in the run follows
+    (Mo, 27 Nov 2026 23:41:38: never refused or lost)."""
+    run, _ = make_run(db)
+    _approve(db, run, "hr")
+    action = StaffAction(employee_id=1, kind="reward", category="financial_reward", title="synthetic",
+                         is_financial=True, amount=D("100"), payroll_month=date(2026, 11, 1), reason="synthetic",
+                         status="approved", created_by="hr")
+    db.add(action); db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
+    assert action.payroll_month == date(2026, 12, 1)
+    assert action.retroactive_for_month == date(2026, 11, 1)
+    assert action.payroll_run_id is None and action.payroll_applied_at is None
+    assert "reward_month_moved" in audit_actions(db)
+
+
+def test_entry_linked_to_the_run_is_still_stamped_at_close(db):
+    """The move must not touch an entry that is already inside the approved snapshot."""
+    run, _ = make_run(db)
+    action = StaffAction(employee_id=1, kind="reward", category="financial_reward", title="synthetic",
+                         is_financial=True, amount=D("100"), payroll_month=date(2026, 11, 1), reason="synthetic",
+                         status="approved", created_by="hr")
+    db.add(action); db.flush()
+    _approve(db, run, "hr")
+    assert action.payroll_run_id == run.id
+    pw.close_payroll_run(db, run, "fin")
+    assert action.payroll_month == date(2026, 11, 1)
+    assert action.payroll_applied_at is not None
+    assert "reward_month_moved" not in audit_actions(db)

@@ -50,11 +50,21 @@ def test_zh_payslip_embeds_the_chinese_font(monthly):
     assert any(re.search(rb"DejaVu|Arial|Tahoma|Liberation", n) for n in _fonts(pdf))
 
 
-def test_ar_payslip_does_not_pull_in_the_chinese_font(monthly):
+def test_ar_payslip_embeds_the_chinese_font_for_its_bilingual_labels(monthly):
+    """Mo's approved payslip preview (4 Dec 2026) prints the Chinese line under every Arabic label, so the Arabic
+    payslip must embed the Chinese font. The earlier pin asserted the opposite, from before that preview."""
     db, e, kinds, args = monthly
     run, item = payroll(db, e, status="draft")
     recompute_payroll_item(item, run); db.flush()
     pdf = build_payslip_pdf(run, item, payment_totals(db, item), datetime.now(timezone.utc), language="ar")
+    assert b"DroidSansFallback" in pdf
+
+
+def test_en_payslip_does_not_pull_in_the_chinese_font(monthly):
+    db, e, kinds, args = monthly
+    run, item = payroll(db, e, status="draft")
+    recompute_payroll_item(item, run); db.flush()
+    pdf = build_payslip_pdf(run, item, payment_totals(db, item), datetime.now(timezone.utc), language="en")
     assert b"DroidSansFallback" not in pdf
 
 
