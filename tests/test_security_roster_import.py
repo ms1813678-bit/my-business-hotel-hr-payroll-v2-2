@@ -20,6 +20,35 @@ def _workbook_bytes(rows):
 ALIASES = {"Fayez": 11, "Yasser": 12, "Walid": 13}
 
 
+def test_a_weekday_named_header_is_excused_only_in_the_day_column():
+    """The day column may be headed with a weekday name; anywhere else such a header is an employee column like any
+    other and is reported, never dropped."""
+    excused = _workbook_bytes([
+        ["اليوم", "التاريخ", "Fayez", "Yasser", "Walid"],
+        [date(2026, 11, 1), date(2026, 11, 1), "OFF", time(20, 0), time(8, 0)],
+    ])
+    assert parse_security_roster_xlsx(excused, ALIASES)["status"] == "parsed_for_review"
+    reported = _workbook_bytes([
+        ["", "Date", "Fayez", "Yasser", "Walid", "Sunday"],
+        ["", date(2026, 11, 1), "OFF", time(20, 0), time(8, 0), time(8, 0)],
+    ])
+    result = parse_security_roster_xlsx(reported, ALIASES)
+    assert result["status"] == "needs_review"
+    assert [(issue["reason"], issue["employee_header"]) for issue in result["issues"]] == [
+        ("unknown_security_employee_header", "Sunday")]
+
+
+def test_a_guard_named_like_a_weekday_keeps_his_column():
+    aliases = {**ALIASES, "Sunday": 14}
+    data = _workbook_bytes([
+        ["Date", "Fayez", "Yasser", "Walid", "Sunday"],
+        [date(2026, 11, 1), "OFF", time(20, 0), time(8, 0), time(16, 0)],
+    ])
+    result = parse_security_roster_xlsx(data, aliases)
+    assert result["status"] == "parsed_for_review"
+    assert result["records"][0]["roster"][14] == time(16, 0)
+
+
 def test_parse_roster_distinguishes_off_from_midnight():
     data = _workbook_bytes([
         ["Date", "Fayez", "Yasser", "Walid"],

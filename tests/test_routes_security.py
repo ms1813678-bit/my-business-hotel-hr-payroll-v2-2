@@ -1433,6 +1433,70 @@ def test_security_roster_upload_preview_and_explicit_day_approval(client, monkey
 
 
 
+def test_a_file_exported_for_another_month_is_refused_and_a_hand_made_one_only_warns(client, monkeypatch, tmp_path):
+    """The upload reads the month of a system-exported sheet and refuses rows outside it with a clear message; a file
+    with no export reference passes with a warning instead of being refused."""
+    from datetime import time
+    from io import BytesIO
+
+    from openpyxl import Workbook, load_workbook
+
+    from app.main import SessionLocal
+    from app.models import ShiftPattern
+    from app.security_month_workbook import build_empty_month_workbook
+
+    monkeypatch.setattr("app.main.SECURITY_ROSTER_STAGING_DIR", tmp_path / "staging")
+    assert login(client).status_code == 303
+    with SessionLocal.begin() as db:
+        department = Department(name="Security", active=True)
+        db.add(department)
+        db.flush()
+        for index, name in enumerate(("Fayez", "Yasser", "Walid"), start=1):
+            db.add(Employee(code=f"SEC-{index}", full_name=name, fingerprint_id=f"FP-{index}",
+                            department_id=department.id, position="Security", hire_date=date(2024, 1, 1),
+                            basic_salary=Decimal("5000"), daily_hours=Decimal("8"), status="active"))
+        for code, start, end in (("NIGHT", time(0, 0), time(8, 0)), ("MORNING", time(8, 0), time(16, 0)),
+                                 ("EVENING", time(16, 0), time(0, 0))):
+            db.add(ShiftPattern(department_id=department.id, code=code, name=code, start_time=start,
+                                end_time=end, active=True, match_before_minutes=60, match_after_minutes=60))
+    with SessionLocal() as db:
+        exported = build_empty_month_workbook(db, date(2026, 12, 1), export_id=9191)
+
+    token = csrf_from(client.get("/security-roster"))
+
+    def post(payload):
+        return client.post(
+            "/security-roster/preview", data={"csrf_token": token},
+            files={"file": ("security.xlsx", payload,
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+
+    # The exported sheet as it came back: no warning, no refusal.
+    same_month = post(exported)
+    assert same_month.status_code == 200
+    assert "لم يُتحقق من الشهر" not in same_month.text
+
+    # One row moved outside the exported month: refused with the month and that date.
+    book = load_workbook(BytesIO(exported))
+    sheet = book[book.sheetnames[0]]
+    sheet.cell(6, 2).value = "2027-01-05"
+    moved = BytesIO()
+    book.save(moved)
+    refused = post(moved.getvalue())
+    assert refused.status_code == 400
+    assert "2026-12" in refused.text and "05/01/2027" in refused.text
+
+    # A file made by hand carries no reference: it passes and says the month was not checked.
+    workbook = Workbook()
+    manual = workbook.active
+    manual.append(["Date", "Fayez", "Yasser", "Walid"])
+    manual.append([date(2027, 1, 5), "00:00", "08:00", "16:00"])
+    buffer = BytesIO()
+    workbook.save(buffer)
+    warned = post(buffer.getvalue())
+    assert warned.status_code == 200
+    assert "لم يُتحقق من الشهر" in warned.text
+
+
 def test_security_roster_upload_preview_and_daily_confirmation(client):
     from datetime import time
     from io import BytesIO
