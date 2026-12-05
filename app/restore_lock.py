@@ -172,6 +172,7 @@ GATE_EXEMPT_EXACT = {
     # department-file routes apply, so the restore gate must not hold a shared lock across it (deadlock otherwise).
     ("GET", "/schedules"),
     ("POST", "/schedules/export"),
+    ("POST", "/schedules/security-export"),
     ("POST", "/schedules/return"),
 }
 GATE_EXEMPT_POST_PATTERNS = (
