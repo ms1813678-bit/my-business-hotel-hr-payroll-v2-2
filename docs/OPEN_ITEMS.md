@@ -257,3 +257,12 @@ Re-read against the head: the parked rounded amount, the stage-source-manifest r
 
 Read in code on 4238a3b (commits 3529e37, 4238a3b), not run. Items 4 and 5 of the "Weekly schedule screens" entry above are closed: `store_returned_week` now flushes and the route commits once (`schedule_return.py` 387-392), and `_require_hr` in `schedule_routes.py` now calls `hr_write_guard` with the exclusive credential lock, with the three routes added to `GATE_EXEMPT_EXACT` in `restore_lock.py`. Items 1, 2, 3 and 6 of that entry are unchanged: the program report is still required, the gate still passes a month that was never reviewed, no route approves a week, and the wording is not approved.
 New in ea581ae: `close_payroll_run` calls `move_left_out_entries_to_next_month`, so an approved financial entry that landed between payroll approval and close moves to the next month with its original month as a label and an audit row. USER_GUIDE section 6أ item 3 says so.
+
+## Update on 3e8ac05 (5 Dec 2026): what changed in the open items
+
+Read in code, not run; CI has not finished on this head.
+- Closed in code: the payroll gate no longer refuses on open review items; it warns and asks for an acknowledgement (`create_payroll_run(threeway_acknowledged=...)`, `/payroll` confirm form). It does not write an audit row for the acknowledgement; I found none in the diff. The gate still passes a month where the review was never run.
+- Closed in code: no week status "approved" exists any more (`STATUS_APPROVED` and the `week_already_approved` refusal moved to the archive branch, not deleted). Item 3 of the schedule entry above is gone with it.
+- Closed in code: question 52. A bad DATABASE_URL now stops with a readable three-language line and the sync module header says sync needs PostgreSQL (`app/config.py`, `app/sync_auto.py`).
+- Still open: the program report is still required on `/attendance/reconcile` (`program_batch_id`, main.py 1831); questions 49, 50 and 54 (no install id on backups, delete markers still refused, a rejected row still refuses the whole session); the unapproved threeway wording; and the experience certificate text, which Mo has not sent.
+- New and unasked: the three-source review warning has no test of who may acknowledge beyond the payroll route's own role gate.
