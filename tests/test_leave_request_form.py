@@ -1,5 +1,5 @@
-"""Request forms (leave, permission, overtime): one sheet and one field set, Arabic with Chinese beneath, tick boxes for
-choices, the same sheet in every UI language. Leave: return date, balance before/after, roles. Synthetic data."""
+"""Request forms (leave, permission, overtime): one sheet and one field set, Arabic with Chinese beneath in those two UIs
+and English only in the English UI, tick boxes for choices. Leave: return date, balance before/after, roles. Synthetic data."""
 import re
 from datetime import date
 from decimal import Decimal
@@ -9,6 +9,8 @@ import pytest
 from app import forms_requests
 from app.models import Department, Employee, LeaveBalanceTransaction, LeaveRecord, LeaveType
 from tests.test_forms_screens import forms_client, login  # noqa: F401
+
+ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
 @pytest.fixture()
@@ -98,20 +100,28 @@ def test_only_a_draft_fills_the_form_and_the_form_is_in_the_index(leave_data):
     assert 'href="/forms/leave"' in client.get("/forms").text
 
 
-@pytest.mark.parametrize("url,title,zh", [("/forms/leave", "استمارة طلب إجازة", "请假申请表"),
-                                          ("/forms/permission", "استمارة إذن تأخير وانصراف", "迟到早退许可单"),
-                                          ("/forms/overtime", "الوقت الإضافي", "加班")])
-def test_every_request_form_is_one_sheet_the_same_in_every_ui_language(leave_data, url, title, zh):
+@pytest.mark.parametrize("url,title,title_en", [("/forms/leave", "استمارة طلب إجازة", "Leave Request Form"),
+                                                ("/forms/permission", "استمارة إذن تأخير وانصراف",
+                                                 "Late Arrival and Early Leave Permission Form"),
+                                                ("/forms/overtime", "الوقت الإضافي", "Overtime")])
+def test_every_request_form_is_one_sheet_arabic_and_chinese_here_and_english_there(leave_data, url, title, title_en):
+    """One sheet in every UI: Arabic with Chinese beneath in the Arabic and Chinese UIs, English only in the English UI
+    (Mo, 5 Dec 2026 18:36)."""
     client, _ = leave_data
     login(client)
     pages = {}
     for lang in ("ar", "zh", "en"):
         client.cookies.set("my_hr_language", lang)
         pages[lang] = re.sub(r"<html[^>]*>", "<html>", client.get(url).text, count=1)   # the shell sets lang/dir only
-    assert pages["ar"] == pages["zh"] == pages["en"]
-    body = pages["ar"]
-    assert body.count('class="sheet"') == 1 and title in body and body.count('class="num"') >= 3
-    assert "M.Y. Business Hotel" in body and "Signature" not in body
+    # The paper itself is the same in the Arabic and Chinese UIs; only the toolbar words follow the UI language.
+    paper = {lang: text.split('<section class="sheet', 1)[1] for lang, text in pages.items()}
+    assert paper["ar"] == paper["zh"]
+    body = paper["ar"]
+    assert body.count('class="num"') >= 3 and title in body and "M.Y. Business Hotel" in body
+    assert "Signature" not in body
+    english = paper["en"]
+    assert title_en in english and title not in english
+    assert not ARABIC.search(english) and not re.search(r"[\u4e00-\u9fff]", english)
 
 
 def test_every_label_title_and_signature_has_a_chinese_line():
@@ -123,7 +133,11 @@ def test_every_label_title_and_signature_has_a_chinese_line():
             for row in section:
                 for item in row:
                     assert item.zh, item.ar
-                    for ar, zh, _ticked in item.options:
+                    for ar, zh, en, _ticked in item.options:
                         assert zh, ar
-        assert [zh for _ar, zh in form.signatures] == ["员工签名", "人力资源经理"]
+                        assert en and not ARABIC.search(en), ar
+                    assert item.en and not ARABIC.search(item.en), item.ar
+            assert form.title_en and not ARABIC.search(form.title_en)
+        assert [(zh, en) for _ar, zh, en in form.signatures] == [("员工签名", "Employee Signature"),
+                                                                ("人力资源经理", "HR Manager")]
     assert forms_requests.permission_form().title_zh == "迟到和早退许可申请表"

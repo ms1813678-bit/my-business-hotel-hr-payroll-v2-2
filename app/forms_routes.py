@@ -36,6 +36,12 @@ RECEIPT_FIELDS = ("date", "employee_name", "job_title", "national_id", "start_da
 def forms_router(templates):
     router = APIRouter()
 
+    def _page_labels(request):
+        """The toolbar words in the request language, from the approved strings (no wording of the print page's own)."""
+        from app.i18n import translate_text
+        language = getattr(request.state, "language", "ar")
+        return {"print_label": translate_text("طباعة", language), "back_label": translate_text("رجوع", language)}
+
     def page(request, admin, name, **values):
         context = dict(admin=admin, csrf_token=get_csrf_token(request), values={}, error=None,
                        reasons=[(r.value, forms_print.REASON_LABELS_AR[r]) for r in forms_clearance.ClearanceReason])
@@ -58,9 +64,20 @@ def forms_router(templates):
         return request_form_response(request, builder(values))
 
     def request_form_response(request, form):
-        """One sheet, one field set, Arabic with Chinese beneath, the same in every UI language (Mo, 5 Dec 2026)."""
+        """One sheet, one field set: Arabic with Chinese beneath in those two UIs, English only in the English UI
+        (Mo, 5 Dec 2026, through Main 18:36)."""
+        language = getattr(request.state, "language", "ar")
         response = templates.TemplateResponse(request=request, name="forms_request_print.html",
-                                              context=dict(form=form, back="/forms"))
+                                              context=dict(form=form, back="/forms", english=language == "en",
+                                                           **_page_labels(request)))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def single_sheet_page(request, sheet, back, warning=None):
+        """One sheet with both languages, every statement once (Mo, 28 Nov 2026; Main 5 Dec 2026 18:34)."""
+        labels = _page_labels(request)
+        response = templates.TemplateResponse(request=request, name="forms_single_print.html",
+                                              context=dict(sheet=sheet, back=back, warning=warning, **labels))
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -187,7 +204,7 @@ def forms_router(templates):
 
     @router.get("/forms/clearance/blank")
     def clearance_blank(request: Request, admin: AdminAccount = Depends(require_staff_write)):
-        return sheets_page(request, *forms_print.blank_clearance_sheets(), back="/forms", one_page=True)
+        return single_sheet_page(request, forms_print.blank_clearance_single_sheet(), back="/forms")
 
     @router.get("/forms/overtime")
     def overtime_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
@@ -236,7 +253,7 @@ def forms_router(templates):
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
-        return sheets_page(request, *forms_print.clearance_sheets(data), back="/forms/clearance", warning=warning, one_page=True)
+        return single_sheet_page(request, forms_print.clearance_single_sheet(data), back="/forms/clearance", warning=warning)
 
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
     async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
@@ -261,6 +278,6 @@ def forms_router(templates):
             data = forms_print.parse_receipt(form)
         except forms_print.FormInputError as exc:
             return page(request, admin, "forms_receipt.html", values=keep(form, RECEIPT_FIELDS), error=str(exc))
-        return sheets_page(request, *forms_print.receipt_sheets(data), back="/forms/receipt")
+        return single_sheet_page(request, forms_print.receipt_single_sheet(data), back="/forms/receipt")
 
     return router

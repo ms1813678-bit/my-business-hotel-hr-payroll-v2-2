@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-no-translate>
-<head><meta charset="utf-8"><title>{{ form.title_ar }}</title>
+<html lang="{{ 'en' if english else 'ar' }}" dir="{{ 'ltr' if english else 'rtl' }}" data-no-translate>
+<head><meta charset="utf-8"><title>{{ form.title_en if english else form.title_ar }}</title>
 <style>
 @page { size: A4; margin: 12mm; }
 * { box-sizing: border-box; }
@@ -30,14 +30,14 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
-<div class="toolbar"><button onclick="window.print()">طباعة</button> <a href="{{ back }}">رجوع</a></div>
+<div class="toolbar"><button onclick="window.print()">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a></div>
 <section class="sheet" data-no-translate>
-<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ form.hotel }}</span><div class="form"><b>{{ form.title_ar }}</b>{% if form.title_zh %}<i dir="ltr" lang="zh">{{ form.title_zh }}</i>{% endif %}</div></div>
+<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ form.hotel }}</span><div class="form">{% if english %}<b>{{ form.title_en }}</b>{% else %}<b>{{ form.title_ar }}</b>{% if form.title_zh %}<i lang="zh" dir="ltr">{{ form.title_zh }}</i>{% endif %}{% endif %}</div></div>
 {% for section in form.sections %}<div class="section"><span class="num">{{ loop.index }}</span>
-{% for row in section %}{% if row[0].is_choice %}{% set item = row[0] %}<div class="choice"><div class="l"><b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i></div><div class="boxes">{% for ar, zh, ticked in item.options %}<div class="cb"><span class="box">{% if ticked %}&#10003;{% endif %}</span><div class="l"><b>{{ ar }}</b><i lang="zh">{{ zh }}</i></div></div>{% endfor %}</div></div>
-{% else %}<div class="row">{% for item in row %}<div class="f"><div class="l"><b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i></div><div class="w">{% if item.value %}<bdi>{{ item.value }}</bdi>{% endif %}</div></div>{% endfor %}</div>
+{% for row in section %}{% if row[0].is_choice %}{% set item = row[0] %}<div class="choice"><div class="l">{% if english %}<b>{{ item.en }}</b>{% else %}<b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i>{% endif %}</div><div class="boxes">{% for ar, zh, en, ticked in item.options %}<div class="cb"><span class="box">{% if ticked %}&#10003;{% endif %}</span><div class="l">{% if english %}<b>{{ en }}</b>{% else %}<b>{{ ar }}</b><i lang="zh">{{ zh }}</i>{% endif %}</div></div>{% endfor %}</div></div>
+{% else %}<div class="row">{% for item in row %}<div class="f"><div class="l">{% if english %}<b>{{ item.en }}</b>{% else %}<b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i>{% endif %}</div><div class="w">{% if item.value %}<bdi>{{ item.value }}</bdi>{% endif %}</div></div>{% endfor %}</div>
 {% endif %}{% endfor %}</div>
 {% endfor %}
-<div class="section"><span class="num">{{ form.sections|length + 1 }}</span><div class="sign">{% for ar, zh in form.signatures %}<div class="f"><div class="l"><b>{{ ar }}</b><i lang="zh">{{ zh }}</i></div><div class="w"></div></div>{% endfor %}</div></div>
+<div class="section"><span class="num">{{ form.sections|length + 1 }}</span><div class="sign">{% for ar, zh, en in form.signatures %}<div class="f"><div class="l">{% if english %}<b>{{ en }}</b>{% else %}<b>{{ ar }}</b><i lang="zh">{{ zh }}</i>{% endif %}</div><div class="w"></div></div>{% endfor %}</div></div>
 </section>
 </body></html>

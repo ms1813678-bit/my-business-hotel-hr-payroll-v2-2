@@ -3,8 +3,9 @@
 
 HR manager and finance manager (the roles that already open the advances screen). A GET with one audit row and no other
 write: printing never creates, approves, pays or changes an advance, a balance or a payroll value.
-The sheet is the one AR+ZH sheet in every UI language, English UI included (Main instruction, 5 Dec 2026 15:57; not a Mo message); the UI language only
-chooses the names (Arabic UI the Arabic name, EN and ZH UIs the Latin-letter name).
+The sheet is the one AR+ZH sheet in the Arabic and Chinese UIs and the same sheet in English in the English UI (Mo,
+5 Dec 2026 18:36, through Main); the UI language also chooses the names (Arabic UI the Arabic name, EN and ZH UIs the
+Latin-letter name).
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -18,8 +19,8 @@ from app.models import AdminAccount, AuditLog
 
 
 def sheet_language(language: str) -> str:
-    """English UI prints the same AR+ZH sheet as the other UIs; "zh" gives it with the Latin-letter names the EN UI shows."""
-    return "zh" if language == "en" else language
+    """Arabic and Chinese UIs print the AR+ZH sheet, the English UI the English sheet (Mo, 5 Dec 2026 18:36)."""
+    return language if language in ("ar", "en", "zh") else "ar"
 
 
 def advance_form_router():

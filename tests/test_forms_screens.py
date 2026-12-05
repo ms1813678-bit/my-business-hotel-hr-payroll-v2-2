@@ -94,27 +94,31 @@ def test_fixed_wording_matches_the_clearance_template():
         assert paragraph[:30] in text
 
 
-def test_sheets_are_arabic_front_chinese_back_with_values_filled():
+def test_one_sheet_carries_both_languages_with_the_values_filled():
+    """Mo, 28 Nov 2026: one sheet with both languages, every statement once, one signature per party."""
     data = forms_print.parse_clearance(GOOD)
-    ar, zh = forms_print.clearance_sheets(data)
-    assert (ar.lang, ar.direction) == ("ar", "rtl") and (zh.lang, zh.direction) == ("zh", "ltr")
-    joined_ar = " ".join(ar.paragraphs)
-    joined_zh = " ".join(zh.paragraphs)
+    sheet = forms_print.clearance_single_sheet(data)
+    assert (sheet.title_ar, sheet.title_zh) == ("نموذج إخلاء طرف موظف", "员工离职清算表")
+    joined_ar = " ".join(ar for ar, _zh in sheet.paragraphs)
+    joined_zh = " ".join(zh for _ar, zh in sheet.paragraphs)
     for value in ("100", "5000", "4900.50"):
         assert value in joined_ar and value in joined_zh
     assert "{" not in joined_ar + joined_zh
-    assert ("X" in [mark for _, mark, _ in ar.reasons]) and [m for _, m, _ in ar.reasons].count("X") == 1
-    assert [m for _, m, _ in zh.reasons] == [m for _, m, _ in ar.reasons]
-    assert not ARABIC.search(" ".join(v for _, v in zh.fields) + zh.title + joined_zh)
+    assert [mark for _ar, _zh, mark, _extra in sheet.reasons].count("X") == 1
+    assert [ar for ar, _zh, _value_ar, _value_zh in sheet.rows] == [
+        "التاريخ", "اسم الموظف", "المسمى الوظيفي", "الرقم القومي / رقم الجواز"]
+    assert len(sheet.paragraphs) == 5 and all(ar and zh for ar, zh in sheet.paragraphs)
+    assert not ARABIC.search(sheet.title_zh + " ".join(zh for _ar, zh in sheet.paragraphs)
+                             + " ".join(zh for _ar, zh, _m, _e in sheet.reasons))
 
 
 def test_other_reason_text_is_shown_only_when_other_is_chosen():
     data = forms_print.parse_clearance({**GOOD, "reason": "other", "reason_other": "Synthetic reason"})
-    ar, _ = forms_print.clearance_sheets(data)
-    assert [extra for _, _, extra in ar.reasons] == ["", "", "", "Synthetic reason"]
+    sheet = forms_print.clearance_single_sheet(data)
+    assert [extra for _ar, _zh, _mark, extra in sheet.reasons] == ["", "", "", "Synthetic reason"]
     data = forms_print.parse_clearance({**GOOD, "reason_other": "ignored text"})
-    ar, _ = forms_print.clearance_sheets(data)
-    assert [extra for _, _, extra in ar.reasons] == ["", "", "", ""]
+    sheet = forms_print.clearance_single_sheet(data)
+    assert [extra for _ar, _zh, _mark, extra in sheet.reasons] == ["", "", "", ""]
 
 
 @pytest.mark.parametrize("change", [
@@ -203,32 +207,31 @@ def test_error_keeps_typed_values_and_prints_nothing(forms_client):
 
 
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])
-def test_print_page_is_arabic_front_chinese_back_in_every_ui_language(forms_client, language):
+def test_print_page_is_one_sheet_with_both_languages_in_every_ui_language(forms_client, language):
+    """Mo, 28 Nov 2026: one sheet with both languages, each statement once, one signature per party."""
     client = forms_client
     login(client)
     client.cookies.set("my_hr_language", language)
     page = post(client, "/forms/clearance/print", {**GOOD, "employee_name": "<script>alert(1)</script>"})
     assert page.status_code == 200
     assert "<script>alert(1)</script>" not in page.text and "&lt;script&gt;alert(1)&lt;/script&gt;" in page.text
-    # The clearance prints as ONE sheet with the Arabic and Chinese columns side by side (Mo's approved
-    # layout, 28 Nov 2026; through Main 5 Dec). This replaces the pins of two <section> sheets and then of
-    # stacked blocks.
-    sheets = re.findall(r'<div class="cl-col"[^>]*data-sheet="(\w+)"', page.text)
-    assert sheets == ["ar", "zh"]
-    assert len(re.findall(r'<section class="sheet[^"]*"[^>]*>', page.text)) == 1
-    ar_part, zh_part = page.text.split('data-sheet="zh"')
-    tags = re.findall(r'<div class="cl-col"[^>]*data-sheet="\w+"[^>]*>', page.text)
-    assert 'dir="rtl"' in tags[0] and 'lang="ar"' in tags[0] and 'dir="ltr"' in tags[1] and 'lang="zh"' in tags[1]
-    # The Chinese column is pure; the single signature row under both columns carries both labels and is
-    # outside the column, so the check stops at the end of the columns.
-    assert all("data-no-translate" in tag for tag in tags) and not ARABIC.search(zh_part.split('class="cl-sign"')[0])
-    # The form title sits in the header band, once per language, above both columns.
-    assert "نموذج إخلاء طرف موظف" in page.text and "员工离职" in page.text
-    assert "4900.50" in ar_part and "4900.50" in zh_part
+    assert page.text.count('<section class="sheet') == 1 and "data-sheet=" not in page.text
+    body = page.text.split('<section class="sheet', 1)[1]
+    # Both titles once, both languages on the same sheet, and every field label once.
+    assert body.count("نموذج إخلاء طرف موظف") == 1 and body.count("员工离职清算表") == 1
+    for label in ("التاريخ", "اسم الموظف", "المسمى الوظيفي", "الرقم القومي / رقم الجواز"):
+        assert body.count(">" + label + "<") == 1, label
+    for label in ("日期", "员工姓名", "职位", "身份证/护照号"):
+        assert body.count(">" + label + "<") == 1, label
+    # The five approved paragraphs, Arabic then its Chinese counterpart, and every amount once in each language.
+    for paragraph in CLEARANCE_AR_PARAGRAPHS:
+        assert re.sub(r"\{\w+\}", "", paragraph)[:40] in body
+    assert body.count("4900.50") == 2 and body.count("5000") >= 1
+    # One line per party: the name line and the three signatures, each with both labels, never twice.
+    assert body.count("توقيع الموظف") == 1 and body.count("员工签字") == 1
+    assert body.count("توقيع المدير المباشر لاعتماد تسليم جميع العهد") == 1
+    assert body.count("توقيع الموارد البشرية") == 1
     assert "@page" in page.text and "A4" in page.text
-    # One page now: a single sheet, no forced page break between the two languages
-    # (was: two <section class="sheet"> with break-after: page).
-    assert page.text.count('<section class="sheet') == 1
 
 
 def test_docx_download_is_a_filled_word_file(forms_client):
@@ -249,8 +252,9 @@ def test_receipt_print_and_provisional_notice(forms_client):
     login(client)
     assert "مؤقت" in client.get("/forms/receipt").text
     page = post(client, "/forms/receipt/print", GOOD_RECEIPT)
-    assert page.status_code == 200 and re.findall(r'data-sheet="(\w+)"', page.text) == ["ar", "zh"]
-    assert page.text.count("05/01/2026") >= 2
+    assert page.status_code == 200 and page.text.count('<section class="sheet') == 1
+    assert "نموذج استلام عمل" in page.text and "员工到岗确认表" in page.text
+    assert page.text.count("05/01/2026") == 2 and page.text.count("توقيع الموظف") == 1
 
 
 def test_forms_store_and_change_nothing(forms_client):
@@ -645,7 +649,8 @@ def test_blank_employee_print_still_prints_and_warns_the_check_could_not_run(for
     login(client)
     page = post(client, "/forms/clearance/print", GOOD)  # GOOD carries no employee_id
     assert page.status_code == 200
-    assert 'data-sheet="ar"' in page.text and 'data-sheet="zh"' in page.text
+    assert page.text.count('<section class="sheet') == 1
+    assert "نموذج إخلاء طرف موظف" in page.text and "员工离职清算表" in page.text
     assert "لم يُحدَّد موظف" in page.text
     warning_at = page.text.index('class="warn"')
     assert warning_at < page.text.index('<section class="sheet')  # toolbar only, never on the paper
