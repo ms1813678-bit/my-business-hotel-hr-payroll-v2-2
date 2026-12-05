@@ -30,7 +30,7 @@ LINKS = {
     "/leave/legacy-import": ("استيراد سجل إجازات قديم", "Legacy leave register import", "旧休假登记导入"),
     "/leave/adjustment/{{ employee.id }}": ("تعديل رصيد إجازات يدوي", "Manual leave balance adjustment", "手动调整休假余额"),
     "/leave/carry-grant/{{ selection }}": ("منح رصيد مرحّل", "Grant carried balance", "授予结转余额"),
-    "/leave/termination-evidence/{{ selection }}": ("أدلة إجازات إنهاء الخدمة", "Termination leave evidence", "离职休假凭据"),
+    "/leave/termination-evidence/{{ latest_selection }}": ("أدلة إجازات إنهاء الخدمة", "Termination leave evidence", "离职休假凭据"),
 }
 
 ROUTES = (
@@ -82,8 +82,9 @@ def test_links_sit_inside_the_system_admin_blocks():
     employee = _block(text, "{% if employee and role in ['system_admin','finance'] %}")
     assert "/leave/adjustment/{{ employee.id }}" in employee
     annual = _block(text, "{% for selection,month in annual_selections %}")
-    for href in ("/leave/carry-grant/{{ selection }}", "/leave/termination-evidence/{{ selection }}"):
-        assert href in annual, href
+    assert "/leave/carry-grant/{{ selection }}" in annual
+    # The termination evidence link is outside the loop: it follows the latest completed source, not each selection.
+    assert "/leave/termination-evidence/{{ latest_selection }}" in employee
 
 
 def test_link_targets_are_registered_and_pinned_in_the_golden_matrix():

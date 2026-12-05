@@ -45,11 +45,12 @@ def test_the_three_page_fills_are_white():
     assert employee_card_pdf.PAGE_BACKGROUND == "#FFFFFF"
 
 
-def test_the_payslip_page_is_white_not_cream(factory):
+def test_the_payslip_page_is_white_not_cream(factory, tmp_path):
     run, item = load_run_item(factory)
     pdf = build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"), datetime.now(timezone.utc))
     colours = _fill_colours(pdf)
-    open('/tmp/payslip_white.pdf', 'wb').write(pdf)
+    # A per-test temporary path: the suite must not write to a fixed Unix location.
+    (tmp_path / "payslip_white.pdf").write_bytes(pdf)
     assert WHITE in colours
     assert CREAM not in colours
 

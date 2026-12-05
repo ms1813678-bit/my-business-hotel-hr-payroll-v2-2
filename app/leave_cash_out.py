@@ -306,17 +306,10 @@ def _derive(db, *, employee_id, leave_type_id, days, payroll_item_id, evaluated_
         raise ValueError('Negative or zero balance is debt/no balance, never eligible cash.')
     if exact_days > source['balance']:
         raise ValueError('Requested days exceed the verified released balance.')
-    if leave_type.code == 'annual':
-        # Mo 1 Dec 2026 19:28 (through Main): a manual cash-out draws on the same year's half cap as the annual
-        # settlement, so the two together can never pay more than half of what the year earned.
-        from app.leave_annual_settlement_source import annual_cash_cap
-        cap = annual_cash_cap(db, employee_id=employee_id, leave_type_id=leave_type_id,
-                              ledger_ids=source['ledger_ids'], source_year=source_year)
-        if cap is not None and exact_days > cap:
-            raise ValueError('Requested days exceed the half-of-earned annual cash cap.')
     # Mo 4 Dec 2026 20:52 (through Main): a manual cash-out is allowed at any time, so an unresolved expired carry window
     # no longer refuses it. The released balance is still the verified ledger remainder, so the days cashed cannot exceed
-    # what the ledger actually holds.
+    # what the ledger actually holds. The half-of-earned cap belongs to the year-end settlement (Mo 1 Dec 19:28), not
+    # to a manual cash-out, which a mid-year employee can take against days he has already earned.
     basis = _basis(db, employee=employee, payroll_item_id=payroll_item_id)
     calculation = calculate_leave_cash(days=exact_days, basic_salary=Decimal(basis['basic_salary']))
     # Representability is refused at review, before any write exists.

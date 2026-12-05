@@ -31,7 +31,7 @@ def test_0097_down_up_and_populated_refusal():
         eng = create_engine(url)
         with eng.connect() as c:
             assert has_col(c) == 1
-            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0121_payroll_deduction_decisions'
+            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0122_schedule_weeks'
         d = alembic(env, 'downgrade', '0096_leave_policy_year_2026'); assert d.returncode == 0, d.stdout + d.stderr
         with eng.connect() as c:
             assert has_col(c) == 0
