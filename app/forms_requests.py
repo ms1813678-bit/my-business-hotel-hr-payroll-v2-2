@@ -128,13 +128,13 @@ def _days(value) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def leave_values(employee, record, leave_type, balance_before, today: str) -> dict:
+def leave_values(employee, record, leave_type, balance_before, today: str, language: str = "ar") -> dict:
     """The filled leave form from a draft leave record. Nothing is stored.
 
     The return date is the day after the last leave day (no rest day skipped). The balance before is the ledger
     balance now and after is before minus the charged days; both stay blank for unpaid or untracked leave.
     """
-    values = prefill(employee, today)
+    values = prefill(employee, today, language)
     values.update({
         "من تاريخ": display_date(record.start_date.isoformat()),
         "إلى تاريخ": display_date(record.end_date.isoformat()),
@@ -148,7 +148,14 @@ def leave_values(employee, record, leave_type, balance_before, today: str) -> di
     return values
 
 
-def prefill(employee, today: str) -> dict:
-    """The employee block a filled form starts from; nothing is stored."""
-    return {"التاريخ": display_date(today), "اسم الموظف": employee.full_name,
-            "المسمى الوظيفي": employee.position or "", "القسم": ""}
+def prefill(employee, today: str, language: str = "ar") -> dict:
+    """The employee block a filled form starts from; nothing is stored.
+
+    The name, job title and department follow the sheet's language: the Arabic sheet shows the Arabic name, the English
+    and Chinese sheets the Latin name with the Arabic as the fallback (Main, 5 Dec 2026 18:50, from review of a0c3e1f).
+    The department was printing empty on every filled form; it now comes from the employee's own department.
+    """
+    from app.localized_names import department_name, employee_name, employee_position
+    return {"التاريخ": display_date(today), "اسم الموظف": employee_name(employee, language),
+            "المسمى الوظيفي": employee_position(employee, language),
+            "القسم": department_name(getattr(employee, "department", None), language)}

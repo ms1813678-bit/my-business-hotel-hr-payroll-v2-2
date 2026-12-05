@@ -72,8 +72,17 @@ class AdvanceFormData:
     last_month: date | None = None
 
 
-def _d(value: date | None) -> str:
-    return value.strftime("%d/%m/%Y") if value else ""
+_EN_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _d(value: date | None, english: bool = False) -> str:
+    """A printed date: dd/mm/yyyy, or 05 Dec 2026 on the English sheet so 05/12 cannot be read as 12 May
+    (Main, 5 Dec 2026 18:45, on Mo's word that the date format is not part of the approved design)."""
+    if not value:
+        return ""
+    if english:
+        return f"{value.day:02d} {_EN_MONTHS[value.month - 1]} {value.year}"
+    return value.strftime("%d/%m/%Y")
 
 
 def _m(value: date | None) -> str:
@@ -95,6 +104,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
     """The sheet for one request, or the empty sheet when data is None."""
     filled = data is not None
     kind_ar = language in ("ar", "zh")
+    english = language == "en"
 
     def words():
         if not filled:
@@ -113,8 +123,8 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
          Field(Label("الرقم الوظيفي", "工号", "Employee ID"), v(data and data.employee_code))),
         (Field(Label("القسم", "部门", "Department"), v(data and data.department)),
          Field(Label("المسمى الوظيفي", "职位", "Job title"), v(data and data.position))),
-        (Field(Label("تاريخ الطلب", "申请日期", "Request date"), v(data and _d(data.request_date))),
-         Field(Label("تاريخ التعيين", "入职日期", "Hire date"), v(data and _d(data.hire_date)))),
+        (Field(Label("تاريخ الطلب", "申请日期", "Request date"), v(data and _d(data.request_date, english))),
+         Field(Label("تاريخ التعيين", "入职日期", "Hire date"), v(data and _d(data.hire_date, english)))),
     ))
     amount = GridSection(Label("المبلغ المطلوب", "申请金额", "Requested Amount"), (
         (Field(Label("المبلغ المطلوب (ج.م)", "申请金额(埃镑)", "Amount requested (EGP)"), v(data and _money(data.amount))),
@@ -144,7 +154,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         number_line=Label("رقم الطلب:", "", "Request no.:"),
         number=str(data.request_id) if filled else BLANK_LINE,
         date_label=Label("التاريخ:", "", "Date:"),
-        date=_d(data.request_date) if filled else "___ / ___ / ______",
+        date=_d(data.request_date, english) if filled else "___ / ___ / ______",
         sections=(employee, amount, reason, plan, approvals),
     )
 

@@ -163,3 +163,27 @@ def test_english_sheet_says_to_and_writes_a_date_with_its_month_name(leave_data)
     client.cookies.set("my_hr_language", "ar")
     body = client.get(f"/forms/permission?employee_id={ids['emp']}").text
     assert slash_date in body and english_date not in body
+
+def test_the_employee_block_follows_the_sheet_language_and_fills_the_department(leave_data):
+    """Review of a0c3e1f (Main, 5 Dec 2026 18:50): the English sheet was printing the Arabic name, and the department
+    printed empty on every filled form."""
+    client, ids = leave_data
+    login(client)
+    from app import forms_requests
+    from app.models import Department, Employee
+    with client.factory() as db:
+        dept = db.query(Department).first()
+        both = db.query(Employee).filter(Employee.id == ids["emp"]).one()
+        both_name, both_latin_name, dept_name = both.full_name, (both.full_name_latin or both.full_name), dept.name
+        no_latin = Employee(code="L2", full_name="موظف بلا لاتيني", department_id=dept.id, position="Receptionist",
+                            hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("5000"),
+                            daily_hours=Decimal("8"))
+        db.add(no_latin)
+        db.commit()
+        latin = forms_requests.prefill(both, "2026-12-05", "en")
+        arabic = forms_requests.prefill(both, "2026-12-05", "ar")
+        fallback = forms_requests.prefill(no_latin, "2026-12-05", "en")
+    assert latin["اسم الموظف"] == both_latin_name
+    assert arabic["اسم الموظف"] == both_name
+    assert fallback["اسم الموظف"] == "موظف بلا لاتيني"          # no Latin name: the Arabic name, never blank
+    assert latin["القسم"] == dept_name and arabic["القسم"] == dept_name   # the department is no longer empty

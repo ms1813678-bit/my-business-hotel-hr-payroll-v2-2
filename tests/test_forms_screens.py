@@ -108,6 +108,17 @@ def test_one_sheet_carries_both_languages_with_the_values_filled():
     assert [ar for ar, _zh, _value_ar, _value_zh in sheet.rows] == [
         "التاريخ", "اسم الموظف", "المسمى الوظيفي", "الرقم القومي / رقم الجواز"]
     assert len(sheet.paragraphs) == 5 and all(ar and zh for ar, zh in sheet.paragraphs)
+    # The declaration prints as one Arabic block then one Chinese block, same paragraphs and order (Mo, through Main
+    # 5 Dec 2026 18:46); the receipt's single sentence stays interleaved.
+    assert [lang for lang, _texts in sheet.body_blocks] == ["ar", "zh"]
+    assert sheet.body_blocks[0][1] == tuple(ar for ar, _zh in sheet.paragraphs)
+    assert sheet.body_blocks[1][1] == tuple(zh for _ar, zh in sheet.paragraphs)
+    blank_blocks = forms_print.blank_clearance_single_sheet().body_blocks
+    assert [lang for lang, _texts in blank_blocks] == ["ar", "zh"]      # the blank sheet blocks the same way
+    assert [len(texts) for _lang, texts in blank_blocks] == [5, 5]
+    assert forms_print.receipt_single_sheet(forms_print.parse_receipt(
+        dict(date="2026-01-01", employee_name="Synthetic Employee", job_title="Test Job",
+             national_id="00000000000000", start_date="2026-01-05"))).body_blocks == ()
     assert not ARABIC.search(sheet.title_zh + " ".join(zh for _ar, zh in sheet.paragraphs)
                              + " ".join(zh for _ar, zh, _m, _e in sheet.reasons))
 
@@ -223,7 +234,7 @@ def test_print_page_is_one_sheet_with_both_languages_in_every_ui_language(forms_
         assert body.count(">" + label + "<") == 1, label
     for label in ("日期", "员工姓名", "职位", "身份证/护照号"):
         assert body.count(">" + label + "<") == 1, label
-    # The five approved paragraphs, Arabic then its Chinese counterpart, and every amount once in each language.
+    # The five approved paragraphs: one Arabic block, then its Chinese block, and every amount once in each language.
     for paragraph in CLEARANCE_AR_PARAGRAPHS:
         assert re.sub(r"\{\w+\}", "", paragraph)[:40] in body
     assert body.count("4900.50") == 2 and body.count("5000") >= 1

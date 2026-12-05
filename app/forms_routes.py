@@ -60,7 +60,8 @@ def forms_router(templates):
         if employee is not None:
             from datetime import datetime
             from app.models import CAIRO_TZ
-            values = forms_requests.prefill(employee, datetime.now(CAIRO_TZ).date().isoformat())
+            values = forms_requests.prefill(employee, datetime.now(CAIRO_TZ).date().isoformat(),
+                                            getattr(request.state, "language", "ar"))
         return request_form_response(request, builder(values))
 
     def request_form_response(request, form):
@@ -78,13 +79,6 @@ def forms_router(templates):
         labels = _page_labels(request)
         response = templates.TemplateResponse(request=request, name="forms_single_print.html",
                                               context=dict(sheet=sheet, back=back, warning=warning, **labels))
-        response.headers["Cache-Control"] = "no-store"
-        return response
-
-    def sheets_page(request, ar, zh, back, warning=None, one_page=False):
-        response = templates.TemplateResponse(request=request, name="forms_print.html",
-                                              context=dict(sheets=(ar, zh), back=back, warning=warning,
-                                                           one_page=one_page))
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -228,7 +222,8 @@ def forms_router(templates):
         today = datetime.now(CAIRO_TZ).date().isoformat()
         if leave_id is None:
             employee = db.get(Employee, employee_id) if employee_id is not None else None
-            values = forms_requests.prefill(employee, today) if employee is not None else {}
+            language = getattr(request.state, "language", "ar")
+            values = forms_requests.prefill(employee, today, language) if employee is not None else {}
             return request_form_response(request, forms_requests.leave_form(values, types))
         record = db.get(LeaveRecord, leave_id)
         if record is None or record.status != "draft":
@@ -236,7 +231,8 @@ def forms_router(templates):
         employee = db.get(Employee, record.employee_id)
         leave_type = db.get(LeaveType, record.leave_type_id)
         before = ledger_balance(db, employee.id, leave_type.id) if leave_type.tracks_balance else None
-        values = forms_requests.leave_values(employee, record, leave_type, before, today)
+        values = forms_requests.leave_values(employee, record, leave_type, before, today,
+                                             getattr(request.state, "language", "ar"))
         return request_form_response(request, forms_requests.leave_form(values, types, selected=leave_type.name_ar))
 
     @router.get("/forms/receipt")

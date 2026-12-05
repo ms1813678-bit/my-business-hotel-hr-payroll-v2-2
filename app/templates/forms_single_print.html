@@ -14,21 +14,26 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 .band .form { margin-inline-start: auto; text-align: center; line-height: 1.35; }
 .band .form b { display: block; font-size: 14pt; }
 .band .form i { font-style: normal; font-size: 10.5pt; opacity: .92; }
-.section { border: 1px solid #1F3864; border-radius: 2px; padding: 4mm 4mm 1mm; margin: 4mm 0 0; position: relative; break-inside: avoid; }
+.section { border: 1px solid #1F3864; border-radius: 2px; padding: 3.4mm 4mm 0.8mm; margin: 3mm 0 0; position: relative; break-inside: avoid; }
 .num { position: absolute; top: -3.4mm; inset-inline-start: 4mm; background: #1F3864; color: #fff; width: 7mm; height: 7mm; border-radius: 50%; font-size: 9.5pt; line-height: 7mm; text-align: center; }
-.row { display: flex; gap: 6mm; margin: 0 0 3mm; }
+.row { display: flex; gap: 6mm; margin: 0 0 2.6mm; }
 .f { flex: 1; display: flex; align-items: flex-end; gap: 3mm; min-width: 0; }
 .l { display: flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
 .l b { font-size: 10.5pt; font-weight: 600; }
 .l i { font-style: normal; font-size: 8pt; color: #444; min-height: 1em; }
-.w { flex: 1; border-bottom: 1px solid #000; min-height: 7mm; font-size: 10.5pt; padding: 0 1mm; }
+.w { flex: 1; border-bottom: 1px solid #000; min-height: 7mm; font-size: 10.5pt; padding: 0 1mm;
+     overflow-wrap: anywhere; word-break: break-word; }
 .w .zh { font-size: 9pt; color: #333; }
 .para { margin: 0 0 2.6mm; }
-.para .ar { margin: 0; font-size: 10pt; line-height: 1.42; text-align: justify; }
+.para .ar { margin: 0; font-size: 10pt; line-height: 1.42; text-align: justify; overflow-wrap: anywhere; }
 .para .zh { margin: 0.6mm 0 0; font-size: 9pt; line-height: 1.35; color: #333; text-align: justify; }
+.body-block p { margin: 0 0 2mm; font-size: 10pt; line-height: 1.38; text-align: justify; overflow-wrap: anywhere; }
+.body-block[lang="zh"] p { font-size: 9.5pt; line-height: 1.4; }
+.body-sep { border: 0; border-top: 1px solid #7f7f7f; margin: 3.5mm 0 3mm; }
 .reason { display: flex; align-items: center; gap: 2mm; margin: 0 0 1.6mm; }
 .box { width: 4.4mm; height: 4.4mm; border: 1.2px solid #000; flex: none; text-align: center; font-size: 9pt; line-height: 3.8mm; }
-.reason .l { flex-direction: row; align-items: baseline; gap: 2mm; white-space: normal; }
+.reason .l { flex-direction: row; align-items: baseline; gap: 2mm; white-space: normal; overflow-wrap: anywhere;
+             word-break: break-word; min-width: 0; }
 .reason .l i { font-size: 8.5pt; }
 .sign { display: flex; gap: 8mm; margin: 4mm 0 2mm; flex-wrap: wrap; }
 .sign .f { flex: 1 1 40%; }
@@ -46,7 +51,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 {% for ar_label, zh_label, mark, extra in sheet.reasons %}<div class="reason"><span class="box">{% if mark %}&#10003;{% endif %}</span><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i>{% if extra %}<bdi>{{ extra }}</bdi>{% endif %}</div></div>{% endfor %}
 </div>{% endif %}
 <div class="section"><span class="num">{{ n.i + 1 }}</span>{% set n.i = n.i + 1 %}
-{% for ar_text, zh_text in sheet.paragraphs %}<div class="para"><p class="ar">{{ ar_text }}</p><p class="zh" lang="zh" dir="ltr">{{ zh_text }}</p></div>{% endfor %}
+{% if sheet.body_blocks %}{% for lang, texts in sheet.body_blocks %}{% if not loop.first %}<hr class="body-sep">{% endif %}<div class="body-block" lang="{{ lang }}" dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}">{% for text in texts %}<p>{{ text }}</p>{% endfor %}</div>{% endfor %}{% else %}{% for ar_text, zh_text in sheet.paragraphs %}<div class="para"><p class="ar">{{ ar_text }}</p><p class="zh" lang="zh" dir="ltr">{{ zh_text }}</p></div>{% endfor %}{% endif %}
 </div>
 <div class="section"><span class="num">{{ n.i + 1 }}</span>
 <div class="sign">{% for ar_label, zh_label in sheet.signatures %}<div class="f"><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i></div><div class="w"></div></div>{% endfor %}</div>
