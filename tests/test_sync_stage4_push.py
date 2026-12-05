@@ -451,6 +451,11 @@ def _emp_edit(env, field, new, old=None):
     # longer reachable through a device push (the session is returned with not_editable first).
     ("full_name", "Ann", "   ", "employee_text_invalid"),
     ("full_name", "Ann", " Ann", "employee_text_invalid"),
+    # formula openers (reviewer-3, 578a32d): a device cannot write text that an export would turn into a formula
+    ("full_name", "Ann", "=HYPERLINK(1)", "employee_text_invalid"),
+    ("full_name", "Ann", "+1", "employee_text_invalid"),
+    ("full_name", "Ann", "-2", "employee_text_invalid"),
+    ("full_name", "Ann", "@SUM(1)", "employee_text_invalid"),
     ("nationality", "egyptian", "martian", "employee_nationality_invalid"),
     ("nationality", "egyptian", "foreign", "employee_passport_required"),
     ("hire_date", date(2024, 1, 1), date(1800, 1, 1), "employee_hire_date_invalid"),
