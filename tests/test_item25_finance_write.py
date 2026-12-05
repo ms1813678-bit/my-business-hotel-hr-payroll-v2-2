@@ -51,7 +51,8 @@ def test_every_converted_gate_is_staff_write_and_keep_list_stays_admin_only():
                     bucket.append(url)
     assert converted, "no converted gates found"
     assert all(not ADMIN_ONLY_URLS.search(u) for u in converted)
-    assert keep and all(ADMIN_ONLY_URLS.search(u) for u in keep)
+    # The three-source review stays HR only: the department file carries leave balances (Mo, 23 Nov 2026).
+    assert keep and all(ADMIN_ONLY_URLS.search(u) or u.startswith("/attendance/threeway-review") for u in keep)
     # account management routes really are in the keep list
     assert any(u.startswith("/settings/accounts") for u in keep)
 

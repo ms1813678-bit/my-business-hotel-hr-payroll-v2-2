@@ -154,9 +154,17 @@ def test_hr_opens_the_screen_with_both_weekly_departments(schedule_client):
     assert "لم يُصدَّر بعد" in page.text
 
 
-def test_finance_and_the_assistant_are_refused(schedule_client):
+def test_finance_opens_the_screen_like_hr(schedule_client):
+    """Mo, 3 Dec 2026: finance has the same write powers as HR (except accounts, passwords, backup)."""
     client = schedule_client
-    for role in ("finance", "assistant_manager"):
+    username = add_account(client, "sch-fin-%s" % uuid.uuid4().hex[:6], "finance")
+    login(client, username)
+    assert client.get("/schedules", follow_redirects=False).status_code == 200
+
+
+def test_the_assistant_is_refused(schedule_client):
+    client = schedule_client
+    for role in ("assistant_manager",):
         username = add_account(client, "sch-%s-%s" % (role[:3], uuid.uuid4().hex[:6]), role)
         login(client, username)
         assert client.get("/schedules", follow_redirects=False).status_code == 403, role

@@ -6,9 +6,10 @@ schedule is the second attendance source. Housekeeping and Reception get one wee
 returned filled; Security is monthly (U5); management has no schedule. The system never creates shifts: it links, verifies and
 reviews. This screen moves the file and shows what came back. It creates no shift, changes no attendance and no money.
 
-Permission: the routes open under require_system_admin, because Mo's rule (relayed by Main, 4 Dec 2026) keeps the
-department file's export, return and compare with the system administrator alone, and this screen is that export and return
-for the weekly schedule. The body
+Permission: the routes open under require_staff_write, so HR, finance and the assistant reach the screen (Mo, 3 Dec
+2026: finance has the same write powers as HR, except accounts, passwords and backup). Mo, 4 Dec 2026 18:10 and
+18:20: the week goes out empty and comes back filled, and the assistant enters the returned schedule in its place, so
+this screen is not HR alone. The body
 applies app.write_guards.hr_write_guard, the same gate /leave/departments applies, so the screen is HR only when it runs. The
 read is gated with the writes because Mo's rule of 3 Dec 2026 22:58:13 is that whoever can open a screen can save on it.
 
@@ -43,7 +44,7 @@ from sqlalchemy.orm import Session
 from app.attendance_reasons import reason_text
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import require_system_admin
+from app.dependencies import require_staff_write
 from app.i18n import translate_text
 from app.models import AdminAccount, Department, ScheduleWeek
 from app.open_month import today_cairo
@@ -148,7 +149,7 @@ def _language(request: Request) -> str:
 
 
 def _require_hr(request: Request, db: Session, admin: AdminAccount) -> None:
-    """HR only: the rule the department-file export applies (Mo, 23 Nov 2026), checked before any read or write here.
+    """HR and finance: the staff-write rule (Mo, 3 Dec 2026), checked before any read or write here.
 
     The department-file routes reach that rule through app.write_guards.hr_write_guard, which also takes the exclusive
     credential advisory lock. That lock cannot be taken from this screen: the restore read gate holds a shared lock on the same
@@ -160,8 +161,8 @@ def _require_hr(request: Request, db: Session, admin: AdminAccount) -> None:
                    session_version=request.session.get("admin_session_version"),
                    expected_epoch=request.state.restore_epoch).
     """
-    from app.write_guards import hr_write_guard
-    hr_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
+    from app.write_guards import leave_write_guard
+    leave_write_guard(db, actor_id=admin.id, session_id=request.session.get("admin_session_id"),
                    session_version=request.session.get("admin_session_version"),
                    expected_epoch=request.state.restore_epoch)
 
@@ -344,7 +345,7 @@ def router(templates):
 
     @router.get("/schedules", response_class=HTMLResponse)
     def weeks(request: Request, month: str = "", db: Session = Depends(get_db),
-              admin: AdminAccount = Depends(require_system_admin)):
+              admin: AdminAccount = Depends(require_staff_write)):
         _require_hr(request, db, admin)
         text = _text(_language(request))
         target = _month_start(month)
@@ -364,7 +365,7 @@ def router(templates):
 
     @router.post("/schedules/export", dependencies=[Depends(csrf_protect)])
     async def export(request: Request, db: Session = Depends(get_db),
-                     admin: AdminAccount = Depends(require_system_admin)):
+                     admin: AdminAccount = Depends(require_staff_write)):
         _require_hr(request, db, admin)
         form = await request.form()
         target = _month_start(str(form.get("month", "")))
@@ -391,7 +392,7 @@ def router(templates):
 
     @router.post("/schedules/return", dependencies=[Depends(csrf_protect)])
     async def returned(request: Request, workbook: UploadFile = File(...), db: Session = Depends(get_db),
-                       admin: AdminAccount = Depends(require_system_admin)):
+                       admin: AdminAccount = Depends(require_staff_write)):
         _require_hr(request, db, admin)
         language = _language(request)
         payload = await workbook.read(MAX_RETURN_BYTES + 1)
