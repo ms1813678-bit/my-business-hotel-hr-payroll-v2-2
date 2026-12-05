@@ -211,9 +211,9 @@ _GATE_NAMES = {"_guard": "hr-dept", "hr_write_guard": "hr",
 _HR_GATES = {"hr", "hr-dept"}
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
 HR_ONLY_GATE_FILES = {"department_workbook_store.py", "department_contract.py",
-                      "department_fingerprint_workflow.py", "department_workflow_routes.py",
-                      # The schedules screen takes the same HR gate through hr_write_guard (Main, 5 Dec 2026).
-                      "schedule_routes.py"}
+                      "department_fingerprint_workflow.py", "department_workflow_routes.py"}
+# schedule_routes.py left this list on 5 Dec 2026: the schedules screen now uses its own
+# HR, finance and assistant gate (schedule_write_guard), per Mo's 4 Dec 18:10/18:20 words through Main.
 
 
 def _app_definitions():
