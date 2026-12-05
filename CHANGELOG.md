@@ -2,9 +2,9 @@
 
 Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 3e8ac05.
 
-- Overtime rate divisor: one rule, 8 hours for everyone and 9 for the departments the payroll user names on the advance-policy page (`app/overtime_divisor.py`, migration 0124). Until a list is saved, departments whose name holds "صيانة" or "Maintenance" count; a saved list wins even when empty. The daily review screen shows the number and no longer asks for 8, 9 or 12. Mo, 5 Dec 2026.
-- Advance cap exception ceiling: 100% of the cap basis, was 50% (`CAP_EXCEPTION_MAX_RATE`, migration 0123). Stored requests keep their own rate. Mo, 5 Dec 2026.
-- Payroll creation: open three-source review items no longer refuse the run. The page asks for an acknowledgement and creates the run on the confirmed post. An unapproved attendance month or a missing fingerprint batch still refuses it. Mo, 5 Dec 2026.
+- Overtime rate divisor: one rule, 8 hours for everyone and 9 for the departments the payroll user names on the advance-policy page (`app/overtime_divisor.py`, migration 0124). Until a list is saved, departments whose name holds "صيانة" or "Maintenance" count; a saved list wins even when empty. The daily review screen shows the number and no longer asks for 8, 9 or 12. Source: see message log.
+- Advance cap exception ceiling: 100% of the cap basis, was 50% (`CAP_EXCEPTION_MAX_RATE`, migration 0123). Stored requests keep their own rate. Source: see message log.
+- Payroll creation: open three-source review items no longer refuse the run. The page asks for an acknowledgement and creates the run on the confirmed post. An unapproved attendance month or a missing fingerprint batch still refuses it. Source: see message log.
 - Printed money is whole pounds, rounded line by line, with totals equal to the sum of the printed lines: payslip PDF and Excel, payroll report PDF and Excel (`app/print_amounts.py`). The report summary has its own advances line. The report PDF has tighter spacing so a three-employee month fits one page.
 - Leave draft: the current year only (refusal code "year"). Annual cash: the half-year cap applies to the year-end settlement, less cash already paid for the same year; a manual cash-out keeps the released-balance cap.
 - Schedule return: the `approved` week status was never set by anything and was moved off the app line to the archive branch, not deleted. Re-returning a week replaces its earlier return.
