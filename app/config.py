@@ -119,8 +119,10 @@ def _load_settings():
         print(
             "لا يمكن تشغيل البرنامج: إعدادات التشغيل غير صحيحة.\n"
             "The program cannot start: its settings are not valid.\n"
+            "程序无法启动：运行设置无效。\n"
             "البرنامج يعمل على PostgreSQL على هذا الجهاز فقط؛ SQLite للاختبارات فقط، والمزامنة تحتاج PostgreSQL.\n"
             "The program runs on PostgreSQL on this computer only; SQLite is for the tests, and sync needs PostgreSQL.\n"
+            "程序仅在本机的 PostgreSQL 上运行；SQLite 仅供测试，设备同步需要 PostgreSQL。\n"
             + "\n".join(reasons),
             file=sys.stderr,
         )

@@ -40,3 +40,19 @@ def test_database_url_accepts_loopback_postgres_hosts(host):
     assert build(
         database_url=f"postgresql+psycopg://test_user:test_password@{host}:5432/test_db"
     ).database_url.startswith("postgresql+psycopg://")
+
+
+def test_a_bad_database_url_refuses_in_three_languages_without_a_traceback(monkeypatch, capsys):
+    """Mo's rule: every text a user can see exists in Arabic, English and Chinese. This one is printed at start-up."""
+    from app import config
+
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///synthetic.db")
+    monkeypatch.setenv("SESSION_SECRET", "local-test-only-session-secret-0123456789abcdef")
+    with pytest.raises(SystemExit) as exit_info:
+        config._load_settings()
+    assert exit_info.value.code == 2
+    printed = capsys.readouterr().err
+    assert "لا يمكن تشغيل البرنامج" in printed
+    assert "The program cannot start" in printed
+    assert "程序无法启动" in printed
+    assert "PostgreSQL" in printed and "SQLite" in printed
