@@ -210,16 +210,21 @@ def test_print_page_is_arabic_front_chinese_back_in_every_ui_language(forms_clie
     page = post(client, "/forms/clearance/print", {**GOOD, "employee_name": "<script>alert(1)</script>"})
     assert page.status_code == 200
     assert "<script>alert(1)</script>" not in page.text and "&lt;script&gt;alert(1)&lt;/script&gt;" in page.text
-    sheets = re.findall(r'<section class="sheet"[^>]*data-sheet="(\w+)"', page.text)
+    # The clearance prints as ONE sheet carrying both language blocks (Mo chose one page, 2 Dec 2026;
+    # through Main 5 Dec: "المخالصة صفحة واحدة"). This replaces the old pin of two <section> sheets.
+    sheets = re.findall(r'<div class="block"[^>]*data-sheet="(\w+)"', page.text)
     assert sheets == ["ar", "zh"]
+    assert len(re.findall(r'<section class="sheet[^"]*"[^>]*>', page.text)) == 1
     ar_part, zh_part = page.text.split('data-sheet="zh"')
-    tags = re.findall(r'<section class="sheet"[^>]*>', page.text)
+    tags = re.findall(r'<div class="block"[^>]*data-sheet="\w+"[^>]*>', page.text)
     assert 'dir="rtl"' in tags[0] and 'lang="ar"' in tags[0] and 'dir="ltr"' in tags[1] and 'lang="zh"' in tags[1]
     assert all("data-no-translate" in tag for tag in tags) and not ARABIC.search(zh_part.split("</section>")[0])
     assert "نموذج إخلاء طرف موظف" in ar_part and "员工离职" in zh_part
     assert "4900.50" in ar_part and "4900.50" in zh_part
-    assert "@page" in page.text and "break-after: page" in page.text and "A4" in page.text
-    assert page.text.count('class="sheet"') == 2
+    assert "@page" in page.text and "A4" in page.text
+    # One page now: a single sheet, no forced page break between the two languages
+    # (was: two <section class="sheet"> with break-after: page).
+    assert page.text.count('<section class="sheet') == 1
 
 
 def test_docx_download_is_a_filled_word_file(forms_client):
@@ -639,7 +644,7 @@ def test_blank_employee_print_still_prints_and_warns_the_check_could_not_run(for
     assert 'data-sheet="ar"' in page.text and 'data-sheet="zh"' in page.text
     assert "لم يُحدَّد موظف" in page.text
     warning_at = page.text.index('class="warn"')
-    assert warning_at < page.text.index('<section class="sheet"')  # toolbar only, never on the paper
+    assert warning_at < page.text.index('<section class="sheet')  # toolbar only, never on the paper
     docx = post(client, "/forms/clearance/docx", GOOD)
     assert docx.status_code == 200
     assert docx.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument")

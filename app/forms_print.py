@@ -186,6 +186,9 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
 
 
 BLANK_LINE = "." * 46
+# A blank that sits inside a sentence stays short so it cannot wrap onto a line of its own
+# (Mo through Main, 5 Dec 2026: the long runs read as broken lines).
+INLINE_BLANK = "." * 18
 
 
 def blank_clearance_sheets() -> tuple[Sheet, Sheet]:
@@ -195,7 +198,7 @@ def blank_clearance_sheets() -> tuple[Sheet, Sheet]:
     fields"). The wording is the approved text with every value replaced by a writing line, and the
     reason boxes left unmarked.
     """
-    amounts = {"advance": BLANK_LINE, "basic": BLANK_LINE, "received": BLANK_LINE}
+    amounts = {"advance": INLINE_BLANK, "basic": INLINE_BLANK, "received": INLINE_BLANK}
 
     def fill(paragraph: str) -> str:
         for key, value in amounts.items():

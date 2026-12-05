@@ -24,7 +24,9 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .sign p { margin: 0 0 8mm; font-size: 11.5pt; }
 .sign .dots { display: inline-block; width: 70mm; border-bottom: 1px dotted #000; }
 .warn { padding: 2px 8px; background: #fff4d6; border: 1px solid #e0b34a; border-radius: 4px; }
-.sheet.single .block { display: flex; flex-direction: column; justify-content: space-between; min-height: 255mm; margin-top: 0; }
+.sheet.single .block { display: flex; flex-direction: column; gap: 6mm; min-height: 255mm; margin-top: 0; }
+.sheet.single .block .section { flex: 1 1 0; display: flex; flex-direction: column; }
+.sheet.single .block .section .fields, .sheet.single .block .section .sign { display: flex; flex-direction: column; justify-content: space-evenly; flex: 1 1 auto; }
 .sheet.single .block .band { flex: 0 0 auto; }
 .sheet:not(.single) .block .fields p, .sheet:not(.single) .block .sign p { margin: 0 0 2mm; font-size: 9pt; }
 .sheet:not(.single) .block .section { padding: 3.5mm 3mm 0.5mm; margin: 0 0 2.5mm; }
@@ -42,11 +44,25 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .sheet.single .block .fields p { margin: 0 0 8mm; }
 .sheet.single .block .sign p { margin: 0 0 12mm; }
 .sheet.single .block .sign { margin-top: 8mm; }
+.sheet.compact .block + .block { border-top: 1px solid #000; margin-top: 3mm; padding-top: 3mm; }
+.sheet.compact h2 { font-size: 12pt; margin: 0 0 3mm; }
+.sheet.compact .fields p, .sheet.compact .body p, .sheet.compact .sign p, .sheet.compact .reasons p { font-size: 8.5pt; line-height: 1.35; margin: 0 0 1.8mm; }
+.sheet.compact .body p { text-align: justify; }
+.sheet.compact .sign .dots { width: 55mm; }
+.sheet.compact [lang="zh"] { line-break: strict; word-break: normal; }
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
 <div class="toolbar"><button onclick="window.print()">طباعة (وجهان)</button> <a href="{{ back }}">رجوع</a> <span>العربية على الوجه والصينية على الظهر.</span>{% if warning %} <span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
-{% for sheet in sheets %}{% set banded = sheet.blocks and sheet.blocks[0].groups %}
+{% if one_page %}<section class="sheet compact" data-no-translate lang="{{ sheets[0].lang }}" dir="{{ sheets[0].direction }}" data-sheet="{{ sheets[0].lang }}">
+{% if print_logo_url() %}<img class="sheet-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<h1>{{ sheets[0].hotel }}</h1>
+{% for s in sheets %}<div class="block" data-no-translate data-sheet="{{ s.lang }}" lang="{{ s.lang }}" dir="{{ s.direction }}"><h2>{{ s.title }}</h2>
+<div class="fields">{% for label, value in s.fields %}<p>{{ label }}: <bdi>{{ value }}</bdi></p>{% endfor %}</div>
+{% if s.reasons %}<div class="reasons"><p>{% for label, mark, extra in s.reasons %}{{ label }} (<span class="mark">{{ mark }}</span>){% if extra %}: <bdi>{{ extra }}</bdi>{% endif %} {% endfor %}</p></div>{% endif %}
+<div class="body">{% for paragraph in s.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}</div>
+<div class="sign">{% for label in s.signatures %}<p>{{ label }}: <span class="dots"></span></p>{% endfor %}</div></div>{% endfor %}
+</section>
+{% else %}{% for sheet in sheets %}{% set banded = sheet.blocks and sheet.blocks[0].groups %}
 <section class="sheet{% if sheet.blocks and sheet.blocks|length == 1 %} single{% endif %}" data-no-translate lang="{{ sheet.lang }}" dir="{{ sheet.direction }}" data-sheet="{{ sheet.lang }}">
 {% if not banded %}{% if print_logo_url() %}<img class="sheet-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<h1>{{ sheet.hotel }}</h1>{% endif %}
 {% if sheet.blocks %}{% for block in sheet.blocks %}<div class="block" lang="{{ block.lang }}" dir="{{ block.direction }}">
@@ -62,5 +78,5 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 <div class="body">{% for paragraph in sheet.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}</div>
 <div class="sign">{% for label in sheet.signatures %}<p>{{ label }}: <span class="dots"></span></p>{% endfor %}</div>{% endif %}
 </section>
-{% endfor %}
+{% endfor %}{% endif %}
 </body></html>

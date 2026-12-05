@@ -64,9 +64,10 @@ def forms_router(templates):
             values = forms_requests.prefill(employee, date.today().isoformat())
         return one_sheet_page(request, builder(language, values), back="/forms")
 
-    def sheets_page(request, ar, zh, back, warning=None):
+    def sheets_page(request, ar, zh, back, warning=None, one_page=False):
         response = templates.TemplateResponse(request=request, name="forms_print.html",
-                                              context=dict(sheets=(ar, zh), back=back, warning=warning))
+                                              context=dict(sheets=(ar, zh), back=back, warning=warning,
+                                                           one_page=one_page))
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -186,7 +187,7 @@ def forms_router(templates):
 
     @router.get("/forms/clearance/blank")
     def clearance_blank(request: Request, admin: AdminAccount = Depends(require_staff_write)):
-        return sheets_page(request, *forms_print.blank_clearance_sheets(), back="/forms")
+        return sheets_page(request, *forms_print.blank_clearance_sheets(), back="/forms", one_page=True)
 
     @router.get("/forms/overtime")
     def overtime_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
@@ -212,7 +213,7 @@ def forms_router(templates):
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
-        return sheets_page(request, *forms_print.clearance_sheets(data), back="/forms/clearance", warning=warning)
+        return sheets_page(request, *forms_print.clearance_sheets(data), back="/forms/clearance", warning=warning, one_page=True)
 
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
     async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
