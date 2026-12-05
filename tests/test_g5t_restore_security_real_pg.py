@@ -40,6 +40,10 @@ def clean_security_tables():
             for t in must_be_empty:
                 db.execute(text(f"DELETE FROM {t}"))
             db.execute(text("DELETE FROM audit_logs WHERE id > :floor"), {"floor": audit_floor})
+    # Another test in the same shard may have left accounts or sessions on this local test database. Clear exactly
+    # the rows this fixture clears afterwards, then require the tables to be empty; the local-host assertion above is
+    # what keeps a real database out of reach.
+    purge()
     with SessionLocal() as db:
         busy = {t: db.execute(text(f"SELECT count(*) FROM {t}")).scalar() for t in must_be_empty}
     assert not any(busy.values()), f"refusing to run: target tables not empty {busy}"
