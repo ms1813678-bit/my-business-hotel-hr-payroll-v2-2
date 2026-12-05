@@ -206,3 +206,18 @@ Status: open, Mo's wording call.
 
 0c2cfda adds new user-facing sentences in Arabic, English and Chinese: the damaged-Excel-file message, the readable reason for every attendance and import reason code (`app/attendance_reasons.py`, 436 lines), the database-stopped page, the three payroll-create errors, the five department-file errors and the "back" link on the 400/403/404/409 pages. The earlier guide said a dedicated damaged-file message was new wording that waits for Mo. I searched Mo's WhatsApp for 4 Dec 2026 and found no approval of any of these sentences. They are in the tree and documented in USER_GUIDE section 4; the wording itself is for Mo to read. Also, the commit message says "CI to confirm; not acceptance", and the proven tree is ebed88a, so 0c2cfda is not proven.
 
+## Two provisional decisions of 5 Dec 2026 that wait for Mo (decided by Main overnight)
+
+Status: open, Mo confirms in the morning. Not final.
+
+1. Same-day rehire: the rehire route accepts a start date on or after the previous service end date (`app/main.py`, 45f1129, option a), and item 55 (no hire date after today) is unchanged. Main chose it because Mo had delegated ("do it in my place").
+2. English salary certificate: the Date line (`Date: DD/MM/YYYY`) and the salary line are the builder's wording, approved by Main for Mo. The English sentence about service is Mo's own (1:37:26 AM, "yes").
+
+Read in `app/main.py` and the CHANGELOG entry; not run.
+
+## Payslip: items left from 3593a9a, checked on ac63c74 (5 Dec 2026)
+
+Status: open on the head I checked.
+
+Mo's approved payslip preview (4 Dec 22:36 to 22:41) asked for two bilingual signature and receipt-date lines in one place, and the amount in words in Chinese as well as Arabic. On ac63c74 `app/payslip.py` prints one signature line in the page language (`L("توقيع الموظف بالاستلام...")`), no receipt-date line, and one amount-in-words line in the page language (Arabic "فقط ...", Chinese `words_zh`, English "Only ..."). So the bilingual signature and receipt-date lines are not there. The footer still prints the extraction date and time (`استُخرج في`). I found no variant without it. Raised for Main; Mo asked for his own copy to show the receipt date, not the print date.
+
