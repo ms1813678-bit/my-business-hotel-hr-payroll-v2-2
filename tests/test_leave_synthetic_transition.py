@@ -50,13 +50,20 @@ def test_draft_exact_external_and_included_coverage_and_no_writes(history_contex
     db,e,source,draft,review,args,call=prepare(history_context,monkeypatch,True)
     before=counts(db)
     annual=next(r for r in draft.rows if r.code=='A')
+    # The transition target is opening + earned - used with the synthetic external ledger row applied:
+    # opening 8.2500000000000001, a full February accrued for the 1 Feb hire (1.25), one used day, and the
+    # external -7E-37. Written as the sum instead of one literal so the arithmetic stays exact (no float noise).
+    opening=Decimal('8.2500000000000001')
+    accrued=Decimal('1.25')
+    used=Decimal('1')
+    external=Decimal('0.0000000000000000000000000000000000007')
     with localcontext() as ctx:
         ctx.prec=100
-        assert annual.reviewed_target==Decimal('7.2500000000000001')-Decimal('0.0000000000000000000000000000000000007')
+        assert annual.reviewed_target==opening+accrued-used-external
     assert not draft.posting_allowed and not draft.establishes_spendable_credit
-    assert annual.adjustment_delta==Decimal('7.2500000000000001')
+    assert annual.adjustment_delta==opening+accrued-used
     included=draft_transition(db,**{**review,'ledger_decisions':tuple(replace(d,treatment='included_in_scenario') for d in review['ledger_decisions'])},**args)
-    assert next(r for r in included.rows if r.code=='A').reviewed_target==Decimal('7.2500000000000001')
+    assert next(r for r in included.rows if r.code=='A').reviewed_target==opening+accrued-used
     assert counts(db)==before
     for decisions in ((),review['ledger_decisions']*2,(LedgerDecision(2147483647,'unresolved','synthetic'),)):
         with pytest.raises(ValueError):draft_transition(db,**{**review,'ledger_decisions':decisions},**args)

@@ -46,6 +46,18 @@ def _clearance(parts):
     parts["word/media/image1.png"] = (info, png)
     info, doc = parts["word/document.xml"]
     xml = doc.decode("utf-8")
+    if MARK not in xml:
+        # The template was rebuilt from Word at some point and lost the drawing; put the
+        # logo paragraph back at the top of the body, above the hotel name line.
+        xml = xml.replace("<w:body>", "<w:body>" + _paragraph(w, h), 1)
+        rel_info, rels = parts["word/_rels/document.xml.rels"]
+        rel_xml = rels.decode("utf-8")
+        if REL_ID not in rel_xml:
+            rel_xml = rel_xml.replace(
+                "</Relationships>",
+                f'<Relationship Id="{REL_ID}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>',
+            )
+            parts["word/_rels/document.xml.rels"] = (rel_info, rel_xml.encode("utf-8"))
     xml = xml.replace('<wp:extent cx="1485900" cy="830580"/>', f'<wp:extent cx="{cx}" cy="{cy}"/>')
     xml = xml.replace('<a:ext cx="1485900" cy="830580"/>', f'<a:ext cx="{cx}" cy="{cy}"/>')
     xml = xml.replace('<a:effectLst><a:softEdge rad="112500"/></a:effectLst>', "")

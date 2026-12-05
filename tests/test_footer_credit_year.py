@@ -1,20 +1,22 @@
 """Mo, 1 Dec 2026 19:41 (relayed): only the year of the footer credit changes to 2027; both names stay on their paths."""
 import re
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import _CREDIT_NAMES, app
 
-TEMPLATES = Path(__file__).resolve().parents[1] / "app" / "templates"
-
-
-def test_base_template_credit_lines_end_in_2027_and_keep_both_names():
-    text = (TEMPLATES / "base.html").read_text(encoding="utf-8")
-    assert "Developed by Abu Younes · 2027" in text and "Developed by Abu Dalida · 2027" in text
-    assert not re.search(r"Developed by [A-Za-z ]+ · 2026", text)
+CREDIT = re.compile(r"Developed by ([A-Za-z ]+) · 2027")
 
 
-def test_login_page_credit_year_is_2027():
-    page = TestClient(app).get("/login").text
-    assert "Developed by Abu Younes · 2027" in page and "· 2026" not in page
+def test_rendered_footer_carries_a_credit_name_with_2027_and_never_2026():
+    """Asserted on the rendered page: the credit alternates per render (62b), so the year is what is checked here."""
+    client = TestClient(app)
+    for _ in range(3):
+        page = client.get("/login").text
+        assert "· 2026" not in page
+        match = CREDIT.search(page)
+        assert match and match.group(1).strip() in _CREDIT_NAMES, page[-400:]
+
+
+def test_both_credit_names_stay_in_the_footer():
+    assert set(_CREDIT_NAMES) == {"Abu Younes", "Abu Dalida"}
