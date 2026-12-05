@@ -387,7 +387,9 @@ def store_returned_week(db, parsed: ParsedWeek, actor):
     db.add(AuditLog(actor=getattr(actor, "username", str(actor)), action="schedule_week_returned",
                     entity_type="schedule_week", entity_id=str(parsed.week_id),
                     old_value=previous, new_value=STATUS_RETURNED))
-    db.commit()
+    # The caller owns the transaction: the route commits once after this returns, so a refusal later in the route
+    # can still roll the whole return back (no half-written week).
+    db.flush()
     return parsed.week_id
 
 
