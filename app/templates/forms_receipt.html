@@ -3,7 +3,7 @@
 {% block content %}
 <header class="topbar"><div><h1>نموذج استلام عمل</h1><p><a href="/forms">النماذج</a></p></div></header>
 {{ page_intro('forms_receipt') }}
-<section class="notice"><p>اكتب القيم ثم اطبع. العربية على الوجه والصينية على الظهر. لا يُحفظ شيء.</p><p><span class="badge badge-warning">نص هذا النموذج مؤقت إلى أن تصل عينة المالك</span></p></section>
+<section class="notice"><p>اكتب القيم ثم اطبع. ورقة واحدة بالعربي والصيني. لا يُحفظ شيء.</p><p><span class="badge badge-warning">نص هذا النموذج مؤقت إلى أن تصل عينة المالك</span></p></section>
 {% if error %}<section class="notice"><p><span class="badge badge-warning" role="alert">{{ error }}</span></p></section>{% endif %}
 <section class="notice">
 <form method="post" action="/forms/receipt/print" id="receipt-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">

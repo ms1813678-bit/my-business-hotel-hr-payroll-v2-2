@@ -9,9 +9,10 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .sheet { width: 184mm; margin: 0 auto; padding: 0 1mm 0 0; }
 .band { display: flex; align-items: center; gap: 5mm; background: #1F3864; color: #fff; padding: 3mm 5mm; }
 .band img { height: 13mm; }
-.band .hotel { font-size: 15pt; font-weight: 700; }
+.band .hotel { font-size: 15pt; font-weight: 700; white-space: nowrap; }
 .band .form { margin-inline-start: auto; text-align: center; line-height: 1.3; }
-.band .form b { display: block; font-size: 14pt; }
+.band .form b { display: block; font-size: 14pt; white-space: nowrap; }
+.band .form.long b { font-size: 11pt; }
 .band .form i { font-style: normal; font-size: 10pt; opacity: .9; }
 .section { border: 1px solid #1F3864; border-radius: 2px; padding: 5mm 4mm 1mm; margin: 5mm 0 0; position: relative; break-inside: avoid; }
 .num { position: absolute; top: -3.5mm; inset-inline-start: 4mm; background: #1F3864; color: #fff; width: 7mm; height: 7mm; border-radius: 50%; font-size: 9.5pt; line-height: 7mm; text-align: center; }
@@ -32,10 +33,10 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 <body>
 <div class="toolbar"><button onclick="window.print()">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a></div>
 <section class="sheet" data-no-translate>
-<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ form.hotel }}</span><div class="form">{% if english %}<b>{{ form.title_en }}</b>{% else %}<b>{{ form.title_ar }}</b>{% if form.title_zh %}<i lang="zh" dir="ltr">{{ form.title_zh }}</i>{% endif %}{% endif %}</div></div>
+<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ form.hotel }}</span><div class="form{% if english and form.title_en|length > 24 %} long{% endif %}">{% if english %}<b>{{ form.title_en }}</b>{% else %}<b>{{ form.title_ar }}</b>{% if form.title_zh %}<i lang="zh" dir="ltr">{{ form.title_zh }}</i>{% endif %}{% endif %}</div></div>
 {% for section in form.sections %}<div class="section"><span class="num">{{ loop.index }}</span>
 {% for row in section %}{% if row[0].is_choice %}{% set item = row[0] %}<div class="choice"><div class="l">{% if english %}<b>{{ item.en }}</b>{% else %}<b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i>{% endif %}</div><div class="boxes">{% for ar, zh, en, ticked in item.options %}<div class="cb"><span class="box">{% if ticked %}&#10003;{% endif %}</span><div class="l">{% if english %}<b>{{ en }}</b>{% else %}<b>{{ ar }}</b><i lang="zh">{{ zh }}</i>{% endif %}</div></div>{% endfor %}</div></div>
-{% else %}<div class="row">{% for item in row %}<div class="f"><div class="l">{% if english %}<b>{{ item.en }}</b>{% else %}<b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i>{% endif %}</div><div class="w">{% if item.value %}<bdi>{{ item.value }}</bdi>{% endif %}</div></div>{% endfor %}</div>
+{% else %}<div class="row">{% for item in row %}<div class="f"><div class="l">{% if english %}<b>{{ item.en }}</b>{% else %}<b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i>{% endif %}</div><div class="w">{% if english and item.value_en %}<bdi>{{ item.value_en }}</bdi>{% elif item.value %}<bdi>{{ item.value }}</bdi>{% endif %}</div></div>{% endfor %}</div>
 {% endif %}{% endfor %}</div>
 {% endfor %}
 <div class="section"><span class="num">{{ form.sections|length + 1 }}</span><div class="sign">{% for ar, zh, en in form.signatures %}<div class="f"><div class="l">{% if english %}<b>{{ en }}</b>{% else %}<b>{{ ar }}</b><i lang="zh">{{ zh }}</i>{% endif %}</div><div class="w"></div></div>{% endfor %}</div></div>
