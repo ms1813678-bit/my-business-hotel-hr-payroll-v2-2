@@ -16,7 +16,14 @@ PERMISSION_TITLE = "استمارة إذن تأخير وانصراف"
 
 OVERTIME_FIELDS = ("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم", "الوقت الإضافي (بالساعات)", "السبب", "ملاحظات")
 PERMISSION_FIELDS = ("التاريخ", "اسم الموظف", "المسمى الوظيفي", "القسم", "من", "إلى", "السبب")
+# The label keeps the approved string; the trailing dots are dropped because the sheet draws one
+# clean writing line after it (no dots plus line on the same row).
 SIGNATURES = ("توقيع الموظف: ........................", "مدير الموارد البشرية")
+
+
+def _signature_label(text: str, language: str) -> str:
+    label = _label(text, language)
+    return label.rstrip(". ").rstrip(":").rstrip("：").strip()
 
 
 # The Arabic title is Mo's approved one; the English and Chinese pages use the approved
@@ -36,7 +43,7 @@ def _block(language: str, title: str, labels, values: dict) -> dict:
     return dict(lang=language, direction="rtl" if language == "ar" else "ltr",
                 title=_label(title, language),
                 fields=tuple((_label(label, language), values.get(label, "")) for label in labels),
-                signatures=tuple(_label(s, language) for s in SIGNATURES))
+                signatures=tuple(_signature_label(s, language) for s in SIGNATURES))
 
 
 def request_sheet(language: str, title: str, labels, values: dict) -> Sheet:

@@ -5,19 +5,27 @@
 @page { size: A4; margin: 14mm; }
 body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, Arial, sans-serif; margin: 0; color: #000; }
 .toolbar { padding: 8px 14mm; background: #f2f2f2; border-bottom: 1px solid #bbb; }
-.sheet { position: relative; box-sizing: border-box; width: 182mm; min-height: 265mm; margin: 0 auto; padding: 8mm 4mm; page-break-after: always; break-after: page; }
+.sheet { position: relative; box-sizing: border-box; width: 182mm; min-height: 265mm; margin: 0 auto; padding: 6mm 4mm; page-break-after: always; break-after: page; }
 .sheet:last-of-type { page-break-after: auto; break-after: auto; }
 .sheet h1 { text-align: center; font-size: 20pt; margin: 0 0 2mm; }
 .sheet h2 { text-align: center; font-size: 14pt; margin: 0 0 6mm; font-weight: 600; }
-.block + .block { border-top: 1px solid #000; padding-top: 4mm; margin-top: 4mm; }
-.block .sign { margin-top: 6mm; }
+.block + .block { border-top: 1px solid #000; padding-top: 3mm; margin-top: 3mm; }
+.block .fields p { display: flex; align-items: baseline; gap: 3mm; margin: 0 0 3mm; font-size: 11pt; }
+.block .fields .lbl { white-space: nowrap; }
+.block .fields .write { flex: 1; border-bottom: 1px solid #000; min-height: 5mm; }
+.block .sign { margin-top: 3mm; }
+.block .sign p { display: flex; align-items: baseline; gap: 3mm; margin: 0 0 4mm; font-size: 11pt; }
+.block .sign .write { flex: 0 0 70mm; border-bottom: 1px solid #000; min-height: 6mm; }
 .fields p, .reasons p, .body p { margin: 0 0 3mm; line-height: 1.7; font-size: 11.5pt; }
 .reasons span.mark { display: inline-block; min-width: 6mm; border-bottom: 1px solid #000; text-align: center; }
-.sheet-logo { position: absolute; top: 7mm; inset-inline-end: 4mm; height: 16mm; }
+.sheet-logo { position: absolute; top: 7mm; inset-inline-start: 4mm; height: 16mm; }
 .sign { margin-top: 12mm; }
 .sign p { margin: 0 0 8mm; font-size: 11.5pt; }
 .sign .dots { display: inline-block; width: 70mm; border-bottom: 1px dotted #000; }
 .warn { padding: 2px 8px; background: #fff4d6; border: 1px solid #e0b34a; border-radius: 4px; }
+.sheet:only-of-type .block .fields p { margin: 0 0 8mm; }
+.sheet:only-of-type .block .sign p { margin: 0 0 12mm; }
+.sheet:only-of-type .block .sign { margin-top: 8mm; }
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
@@ -26,8 +34,8 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 <section class="sheet" data-no-translate lang="{{ sheet.lang }}" dir="{{ sheet.direction }}" data-sheet="{{ sheet.lang }}">
 {% if print_logo_url() %}<img class="sheet-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<h1>{{ sheet.hotel }}</h1>
 {% if sheet.blocks %}{% for block in sheet.blocks %}<div class="block" lang="{{ block.lang }}" dir="{{ block.direction }}"><h2>{{ block.title }}</h2>
-<div class="fields">{% for label, value in block.fields %}<p>{{ label }}: <bdi>{{ value }}</bdi></p>{% endfor %}</div>
-<div class="sign">{% for label in block.signatures %}<p>{{ label }}: <span class="dots"></span></p>{% endfor %}</div></div>{% endfor %}
+<div class="fields">{% for label, value in block.fields %}<p><span class="lbl">{{ label }}:</span> <span class="write">{% if value %}<bdi>{{ value }}</bdi>{% endif %}</span></p>{% endfor %}</div>
+<div class="sign">{% for label in block.signatures %}<p><span class="lbl">{{ label }}:</span> <span class="write"></span></p>{% endfor %}</div></div>{% endfor %}
 {% else %}<h2>{{ sheet.title }}</h2>
 <div class="fields">{% for label, value in sheet.fields %}<p>{{ label }}: <bdi>{{ value }}</bdi></p>{% endfor %}</div>
 {% if sheet.reasons %}<div class="reasons"><p>{% for label, mark, extra in sheet.reasons %}{{ label }} (<span class="mark">{{ mark }}</span>){% if extra %}: <bdi>{{ extra }}</bdi>{% endif %} {% endfor %}</p></div>{% endif %}
