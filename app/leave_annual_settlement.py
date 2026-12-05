@@ -24,7 +24,8 @@ class AnnualSettlementSplit:
 
 def annual_settlement_split(*, full_annual_entitlement=None, remaining, hire_date,
                             source_year, other_half_action,
-                            annual_release_proven, earned_year_days=None):
+                            annual_release_proven, earned_year_days=None,
+                            cash_already_paid=Fraction()):
     earned_basis = full_annual_entitlement is None
     if earned_basis:
         if not isinstance(earned_year_days, Fraction) or earned_year_days < 0:
@@ -37,6 +38,11 @@ def annual_settlement_split(*, full_annual_entitlement=None, remaining, hire_dat
             or type(annual_release_proven) is not bool):
         raise ValueError('Explicit supported full entitlement, source year and hire/release evidence required.')
     amount = as_fraction(remaining)
+    # Mo 1 Dec 2026 19:28 (through Main): the cap is on the total cash for the source year, not per document, so
+    # cash already paid against the same year comes off the half before this document's cash is taken.
+    paid = as_fraction(cash_already_paid)
+    if paid < 0:
+        raise ValueError('Cash already paid for the source year must be nonnegative.')
     late = hire_date.year == source_year and hire_date.month in (11, 12)
     if amount <= 0:
         if other_half_action != 'carry':
@@ -53,7 +59,8 @@ def annual_settlement_split(*, full_annual_entitlement=None, remaining, hire_dat
         raise ValueError('Unreleased annual remainder is not cash eligible.')
     if other_half_action not in ('carry', 'zero'):
         raise ValueError('Explicit HR carry or zero selection required.')
-    cash = min(amount, earned_year_days / 2 if earned_basis else Fraction(full_annual_entitlement, 2))
+    half = earned_year_days / 2 if earned_basis else Fraction(full_annual_entitlement, 2)
+    cash = min(amount, max(half - paid, Fraction()))
     excess = amount - cash
     return AnnualSettlementSplit(cash, excess if other_half_action == 'carry' else Fraction(),
                                  excess if other_half_action == 'zero' else Fraction(),

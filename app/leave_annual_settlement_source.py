@@ -57,6 +57,41 @@ def year_earned_annual_days(db, *, employee_id, source_year):
     return total
 
 
+def cash_paid_for_source_year(db, *, employee_id, leave_type_id, source_year, exclude_cash_out_id=None):
+    """Cash days already paid against one source year, exact.
+
+    Mo 1 Dec 2026 19:28 (through Main): the half cap is on the total cash for the source year, so a manual
+    cash-out of the same year's days comes off the settlement's half. A receipt with an explicit source_year
+    belongs to it. A manual receipt without one is attributed by the annual earning rows it debited, which is
+    the year those days were earned, not the day the cash was paid.
+    """
+    import json
+    from sqlalchemy import select
+    from app.models import LeaveBalanceTransaction, LeaveCashOut
+    total = Fraction()
+    rows = db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
+                                                LeaveCashOut.leave_type_id == leave_type_id)).all()
+    for row in rows:
+        if exclude_cash_out_id is not None and row.id == exclude_cash_out_id:
+            continue
+        source = json.loads(row.source_json or '{}')
+        year = source.get('source_year')
+        if year is None:
+            ledger_ids = source.get('ledger_ids') or [row.ledger_id]
+            for ledger_id in ledger_ids:
+                ledger = db.get(LeaveBalanceTransaction, ledger_id, populate_existing=True)
+                key = (ledger.source_operation_key or '') if ledger else ''
+                if key.startswith('month_earning:'):
+                    try:
+                        year = int(key.split(':')[2][:4])
+                    except (IndexError, ValueError):
+                        year = None
+                    break
+        if year == source_year:
+            total += as_fraction(row.days_canonical)
+    return total
+
+
 @bounded_workbook_operation
 def review_annual_settlement(db, *, source_selection, full_annual_entitlement, other_half_action):
     """Earned-year basis only (settlement_basis=earned_year_v1; Mo 30 Nov 2026 1:01:09 AM and 1:03:26 AM, every employee).
@@ -93,9 +128,11 @@ def review_annual_settlement(db, *, source_selection, full_annual_entitlement, o
     total = exact_sum((source['amount'], source['held_annual']))
     released = source['held_annual'] == 0
     earned_days = year_earned_annual_days(db, employee_id=employee.id, source_year=source_selection['source_year']) if earned_basis else None
+    paid = cash_paid_for_source_year(db, employee_id=employee.id, leave_type_id=source_selection['leave_type_id'],
+        source_year=source_selection['source_year'])
     split = annual_settlement_split(full_annual_entitlement=full_annual_entitlement, earned_year_days=earned_days,
         remaining=total, hire_date=employee.hire_date, source_year=source_selection['source_year'],
-        other_half_action=other_half_action, annual_release_proven=released)
+        other_half_action=other_half_action, annual_release_proven=released, cash_already_paid=paid)
     # The owner's latest examples explicitly retain the full entitlement / 2
     # basis, cap it by positive unused days, then carry the unused amount left.
     payload = dict(employee_id=employee.id, leave_type_id=source_selection['leave_type_id'],
@@ -106,6 +143,7 @@ def review_annual_settlement(db, *, source_selection, full_annual_entitlement, o
         cash_days=canonical_amount(split.cash_days), carried_days=canonical_amount(split.carried_days),
         cleared_days=canonical_amount(split.cleared_days), held_days=canonical_amount(split.held_days),
         late_year_preservation=split.late_year_preservation, ledger_delta='0/1',
+        cash_already_paid=canonical_amount(paid),
         cash_payment_committed=False, operational_spending_allowed=False)
     if earned_basis:
         payload.update(settlement_basis='earned_year_v1', earned_year_days=canonical_amount(earned_days))

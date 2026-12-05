@@ -65,9 +65,15 @@ def _verify_plan_rule(db, annual, row):
     earned_days = year_earned_annual_days(db, employee_id=row.employee_id, source_year=row.source_year)
     if canonical_amount(earned_days) != annual.get('earned_year_days'):
         raise ValueError('Annual recorded plan violates the settlement rule.')
+    from app.leave_annual_settlement_source import cash_paid_for_source_year
+    paid = cash_paid_for_source_year(db, employee_id=row.employee_id, leave_type_id=row.leave_type_id,
+        source_year=row.source_year, exclude_cash_out_id=getattr(row, 'cash_out_id', None))
+    if canonical_amount(paid) != annual.get('cash_already_paid', '0/1'):
+        raise ValueError('Annual recorded plan violates the settlement rule.')
     split = annual_settlement_split(full_annual_entitlement=None, earned_year_days=earned_days,
         remaining=Fraction(annual['remaining']), hire_date=employee.hire_date, source_year=row.source_year,
-        other_half_action='carry', annual_release_proven=Fraction(annual['held_remaining']) == 0)
+        other_half_action='carry', annual_release_proven=Fraction(annual['held_remaining']) == 0,
+        cash_already_paid=paid)
     expected = dict(cash_days=canonical_amount(split.cash_days), carried_days=canonical_amount(split.carried_days),
         cleared_days=canonical_amount(split.cleared_days), held_days=canonical_amount(split.held_days))
     if (any(annual[k] != v for k, v in expected.items()) or annual['other_half_action'] != 'carry'
