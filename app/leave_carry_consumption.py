@@ -4,7 +4,7 @@ No second debit, FIFO, attendance edit, cash, automatic expiry or new role.
 Caller owns the transaction. A monthly aggregate usage row remains the only
 ledger debit, while work-date allocations prove which grant it consumed.
 """
-from datetime import date,datetime
+from datetime import date,datetime  # noqa: F401 - tests/test_leave_carry_consumption.py freezes this module clock
 from fractions import Fraction
 import json
 import re
