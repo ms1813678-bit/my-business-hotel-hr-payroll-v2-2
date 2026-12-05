@@ -657,3 +657,17 @@ def test_blank_employee_print_still_prints_and_warns_the_check_could_not_run(for
     docx = post(client, "/forms/clearance/docx", GOOD)
     assert docx.status_code == 200
     assert docx.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument")
+
+def test_the_forms_pages_say_one_sheet_in_the_three_languages(forms_client):
+    """Approved sentence (Mo, 5 Dec 2026, through Main 18:41): one sheet in both languages, not Arabic on the front and
+    Chinese on the back."""
+    client = forms_client
+    login(client)
+    sentences = {"ar": "ورقة واحدة بالعربي والصيني.", "en": "One sheet in Arabic and Chinese.",
+                 "zh": "一页纸，阿拉伯文和中文。"}
+    for language, sentence in sentences.items():
+        client.cookies.set("my_hr_language", language)
+        for path in ("/forms", "/forms/clearance", "/forms/receipt"):
+            body = client.get(path).text
+            assert sentence.lower() in body.lower(), (language, path)   # the index carries it after its lead-in
+            assert "على الوجه والصينية على الظهر" not in body and "on the back" not in body, (language, path)

@@ -103,7 +103,7 @@ def test_only_a_draft_fills_the_form_and_the_form_is_in_the_index(leave_data):
 @pytest.mark.parametrize("url,title,title_en", [("/forms/leave", "استمارة طلب إجازة", "Leave Request Form"),
                                                 ("/forms/permission", "استمارة إذن تأخير وانصراف",
                                                  "Late Arrival and Early Leave Permission Form"),
-                                                ("/forms/overtime", "الوقت الإضافي", "Overtime")])
+                                                ("/forms/overtime", "الوقت الإضافي", "Overtime Request Form")])
 def test_every_request_form_is_one_sheet_arabic_and_chinese_here_and_english_there(leave_data, url, title, title_en):
     """One sheet in every UI: Arabic with Chinese beneath in the Arabic and Chinese UIs, English only in the English UI
     (Mo, 5 Dec 2026 18:36)."""
@@ -141,3 +141,25 @@ def test_every_label_title_and_signature_has_a_chinese_line():
         assert [(zh, en) for _ar, zh, en in form.signatures] == [("员工签名", "Employee Signature"),
                                                                 ("人力资源经理", "HR Manager")]
     assert forms_requests.permission_form().title_zh == "迟到和早退许可申请表"
+
+def test_english_sheet_says_to_and_writes_a_date_with_its_month_name(leave_data):
+    """English sheet only (Mo, 5 Dec 2026, through Main 18:41): the field label is "To", not the catalog's "to" that would
+    print lowercase, and a date reads 05 Dec 2026 so 05/12 cannot be taken for 12 May. The Arabic sheet keeps dd/mm/yyyy."""
+    client, ids = leave_data
+    login(client)
+    from datetime import datetime
+    from app.models import CAIRO_TZ
+    today = datetime.now(CAIRO_TZ).date()
+    month = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[today.month - 1]
+    english_date = f"{today.day:02d} {month} {today.year}"
+    slash_date = f"{today.day:02d}/{today.month:02d}/{today.year}"
+
+    client.cookies.set("my_hr_language", "en")
+    body = client.get(f"/forms/permission?employee_id={ids['emp']}").text
+    assert ">To<" in body and ">to<" not in body          # a field label, capitalised, without touching the shared catalog
+    assert english_date in body and slash_date not in body
+    assert "Overtime Request Form" in client.get("/forms/overtime").text
+
+    client.cookies.set("my_hr_language", "ar")
+    body = client.get(f"/forms/permission?employee_id={ids['emp']}").text
+    assert slash_date in body and english_date not in body

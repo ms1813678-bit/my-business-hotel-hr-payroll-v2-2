@@ -36,6 +36,25 @@ LEAVE_SECTIONS = (EMPLOYEE_ROWS,
 # The label keeps the approved string; the sheet draws one clean writing line after it.
 SIGNATURES = ("توقيع الموظف", "مدير الموارد البشرية")
 
+# English sheet only (Mo, 5 Dec 2026, through Main 18:41): the catalog's "إلى" reads "to" and would print as a field
+# label, and the overtime title needs the same "Request Form" ending as the other three. Both stay in this module so the
+# shared catalog is not touched.
+ENGLISH_LABELS = {"إلى": "To"}
+ENGLISH_TITLES = {"الوقت الإضافي": "Overtime Request Form"}
+# Fields that carry a date: the English sheet prints them as 05 Dec 2026 so 05/12 cannot be read as 12 May.
+DATE_LABELS = frozenset({"التاريخ", "من تاريخ", "إلى تاريخ", "تاريخ العودة"})
+_ENGLISH_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def english_date(value: str) -> str:
+    """The printed English date for a dd/mm/yyyy value; anything else is left as it is."""
+    from datetime import date as _d
+    try:
+        day, month, year = (int(part) for part in value.split("/"))
+        return f"{day:02d} {_ENGLISH_MONTHS[month - 1]} {year}"
+    except (AttributeError, ValueError, IndexError):
+        return value
+
 
 @dataclass(frozen=True)
 class Item:
@@ -44,6 +63,7 @@ class Item:
     en: str
     value: str = ""
     options: tuple = ()          # a choice: ((arabic, chinese, english, ticked), ...)
+    value_en: str = ""           # the English sheet's own value (the date format), when it differs
 
     @property
     def is_choice(self) -> bool:
@@ -68,7 +88,7 @@ def _zh(text: str) -> str:
 
 def _en(text: str) -> str:
     """The approved English for an Arabic label; the Arabic itself only when no English is approved (pinned by a test)."""
-    return translate_text(text, "en")
+    return ENGLISH_LABELS.get(text) or translate_text(text, "en")
 
 
 def request_form(title: str, sections, values: dict | None = None, choices: dict | None = None) -> RequestForm:
@@ -76,9 +96,11 @@ def request_form(title: str, sections, values: dict | None = None, choices: dict
     values, choices = values or {}, choices or {}
 
     def item(label):
-        return Item(label, _zh(label), _en(label), values.get(label, ""), tuple(choices.get(label, ())))
+        value = values.get(label, "")
+        value_en = english_date(value) if label in DATE_LABELS and value else ""
+        return Item(label, _zh(label), _en(label), value, tuple(choices.get(label, ())), value_en)
 
-    return RequestForm(title, _zh(title), _en(title), HOTEL_AR,
+    return RequestForm(title, _zh(title), ENGLISH_TITLES.get(title) or _en(title), HOTEL_AR,
                        tuple(tuple(tuple(item(label) for label in row) for row in section) for section in sections),
                        tuple((label, _zh(label), _en(label)) for label in SIGNATURES))
 
