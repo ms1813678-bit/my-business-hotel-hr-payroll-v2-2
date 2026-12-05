@@ -186,7 +186,7 @@ def test_payroll_summary_and_comparison_like_for_like():
             result = build_report(db, _november_selection())
         summary = dict(result.summary)
         assert summary["إجمالي المستحقات"] == "21,800 ج.م"
-        assert summary["إجمالي الاستقطاعات"] == "750 ج.م"
+        assert summary["إجمالي الاستقطاعات"] == "600 ج.م"  # advances are their own column (Mo, 5 Dec 2026)
         assert summary["صافي الرواتب"] == "21,050 ج.م"
         assert summary["عدد الموظفين"] == 3
         comparison = result.comparison

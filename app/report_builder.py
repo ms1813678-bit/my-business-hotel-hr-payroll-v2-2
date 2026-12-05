@@ -18,6 +18,8 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -97,6 +99,8 @@ NUMERIC_FIELDS = {
     "att_late",
     "att_overtime",
 }
+# Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 5 Dec 2026).
+MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net"}
 DEFAULT_FIELDS = {
     "emp_name",
     "emp_code",
@@ -784,6 +788,8 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["att_late"] = _sum_items(employee_items, "late_minutes")
         row["att_overtime"] = _sum_items(employee_items, "overtime_hours")
         row["breakdown"] = _payroll_breakdown(employee_items)
+        for key in MONEY_FIELDS & set(row):
+            row[key] = printed_pounds(row[key])
         rows.append(row)
 
     totals = {}
@@ -793,14 +799,14 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
 
     totals_all = _payroll_totals(db, list(employee_map), start, end, approved_only=selection.approved_only)
     summary = [
-        ("إجمالي المستحقات", f"{_fmt_number(totals_all['earnings'])} ج.م"),
-        ("إجمالي الاستقطاعات", f"{_fmt_number(totals_all['deductions'])} ج.م"),
-        ("صافي الرواتب", f"{_fmt_number(totals_all['net'])} ج.م"),
+        ("إجمالي المستحقات", f"{fmt_pounds(printed_total([(row.get('pay_basic') or 0) + (row.get('pay_allowances') or 0) for row in rows]))} ج.م"),
+        ("إجمالي الاستقطاعات", f"{fmt_pounds(printed_total([row.get('pay_deductions') or 0 for row in rows]))} ج.م"),
+        ("صافي الرواتب", f"{fmt_pounds(printed_total([row.get('pay_net') or 0 for row in rows]))} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
     if totals_all.get("carried_out"):
-        summary.append(("مرحَّل إلى الشهر التالي", f"{_fmt_number(totals_all['carried_out'])} ج.م"))
+        summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(totals_all['carried_out'])} ج.م"))
 
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
@@ -1469,7 +1475,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         table_rows.append(dept_row)
         for row in group["rows"]:
             table_rows.append([
-                Paragraph(cell_(_fmt_number(row.get(key)) if numeric else L(row.get(key, ""))), cell_style)
+                Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_number(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
                 for key, _, numeric in result.columns
             ])
             if row.get("breakdown"):
@@ -1499,7 +1505,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         first = True
         for key, _, numeric in result.columns:
             if numeric and key in result.totals:
-                totals_cells.append(Paragraph(cell_(_fmt_number(result.totals[key])), cell_style))
+                totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
             elif first:
                 totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
                 first = False
@@ -2082,7 +2088,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             table_rows.append(dept_row)
             for row in group["rows"]:
                 table_rows.append([
-                    Paragraph(cell_(_fmt_number(row.get(key)) if numeric else L(row.get(key, ""))), cell_style)
+                    Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_number(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
                     for key, _, numeric in result.columns
                 ])
         if result.totals:
@@ -2090,7 +2096,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             first = True
             for key, _, numeric in result.columns:
                 if numeric and key in result.totals:
-                    totals_cells.append(Paragraph(cell_(_fmt_number(result.totals[key])), cell_style))
+                    totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
                 elif first:
                     totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
                     first = False
