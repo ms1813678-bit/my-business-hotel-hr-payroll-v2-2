@@ -14,7 +14,8 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app import clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance, forms_print
+from app import (clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance, forms_print,
+                 forms_requests)
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_staff_write
@@ -45,6 +46,23 @@ def forms_router(templates):
 
     def keep(form, fields):
         return {name: str(form.get(name, ""))[:200] for name in fields}
+
+    def one_sheet_page(request, sheet, back, warning=None):
+        """A form that is one page in every language (request forms)."""
+        response = templates.TemplateResponse(request=request, name="forms_print.html",
+                                              context=dict(sheets=(sheet,), back=back, warning=warning))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def request_form_page(request, db, employee_id, builder):
+        """Blank when no employee is chosen, prefilled from the employee file when one is. Nothing is stored."""
+        language = getattr(request.state, "language", None) or "ar"
+        values = {}
+        employee = db.get(Employee, employee_id) if employee_id is not None else None
+        if employee is not None:
+            from datetime import date
+            values = forms_requests.prefill(employee, date.today().isoformat())
+        return one_sheet_page(request, builder(language, values), back="/forms")
 
     def sheets_page(request, ar, zh, back, warning=None):
         response = templates.TemplateResponse(request=request, name="forms_print.html",
@@ -165,6 +183,16 @@ def forms_router(templates):
             db.rollback()
             return clearance_view(request, admin, db, employee_id, error=str(exc))
         return RedirectResponse(f"/forms/clearance?employee_id={employee_id}", status_code=303)
+
+    @router.get("/forms/overtime")
+    def overtime_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
+                      admin: AdminAccount = Depends(require_staff_write)):
+        return request_form_page(request, db, employee_id, forms_requests.overtime_sheet)
+
+    @router.get("/forms/permission")
+    def permission_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
+                        admin: AdminAccount = Depends(require_staff_write)):
+        return request_form_page(request, db, employee_id, forms_requests.permission_sheet)
 
     @router.get("/forms/receipt")
     def receipt_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):

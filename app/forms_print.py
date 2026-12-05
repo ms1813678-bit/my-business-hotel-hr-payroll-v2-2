@@ -67,6 +67,9 @@ class Sheet:
     paragraphs: tuple
     reasons: tuple         # ((label, marked, extra text), ...) or ()
     signatures: tuple
+    # Optional: several language blocks on ONE page, each with its own title and fields.
+    # None keeps the one-language-per-sheet layout the clearance and receipt forms use.
+    blocks: tuple | None = None
 
 
 def clean_text(value, label: str, required: bool = True) -> str:
