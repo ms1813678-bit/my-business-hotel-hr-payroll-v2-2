@@ -29,7 +29,7 @@ from app.threeway_types import DayFacts
 
 MAX_PAYLOAD_BYTES = 10_000_000
 WEEK_DAYS = 7
-STATUS_DRAFT, STATUS_RETURNED, STATUS_APPROVED = "draft", "returned", "approved"
+STATUS_DRAFT, STATUS_RETURNED = "draft", "returned"
 KIND_SHIFT, KIND_OFF, KIND_LEAVE = "shift", "off", "leave"
 OFF_TOKEN = "OFF"
 DEFAULT_FIRST_EMPLOYEE_ROW = 7
@@ -261,8 +261,6 @@ def _resolve_week(db, manifest: WeekManifest):
         raise ScheduleReturnRefused("wrong_department")
     if row["week_start"] != manifest.week_start:
         raise ScheduleReturnRefused("wrong_week")
-    if row["status"] == STATUS_APPROVED:
-        raise ScheduleReturnRefused("week_already_approved")
     return row
 
 
@@ -270,8 +268,8 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
     """Verify one returned week workbook against the week it claims, and validate every cell.
 
     Refuses (ScheduleReturnRefused, nothing written) a file that is not this week's own file: unknown export
-    reference, another department, another week, an approved week, an unsafe container, a broken manifest, or an
-    employee grid that does not match the export. A clean file whose cells are not all valid comes back with those
+    reference, another department, another week, an unsafe container, a broken manifest, or an employee grid that
+    does not match the export. A clean file whose cells are not all valid comes back with those
     issues and no cells to store.
     """
     if not isinstance(payload, (bytes, bytearray)) or not payload:
@@ -370,14 +368,12 @@ def immutable_digest(workbook, manifest: WeekManifest) -> str:
 # --- store -------------------------------------------------------------------------------------------------------
 
 def store_returned_week(db, parsed: ParsedWeek, actor):
-    """Write a clean parsed week and set the week to returned. Replaces a draft return; never an approved week."""
+    """Write a clean parsed week and set the week to returned. Replaces an earlier return of the same week."""
     if parsed.issues:
         raise ScheduleReturnRefused("issues_must_be_cleared")
     week = db.scalars(select(ScheduleWeek).where(ScheduleWeek.id == parsed.week_id).with_for_update()).one_or_none()
     if week is None or week.export_id != parsed.export_id:
         raise ScheduleReturnRefused("foreign_workbook")
-    if week.status == STATUS_APPROVED:
-        raise ScheduleReturnRefused("week_already_approved")
     previous = week.status
     db.execute(delete(ScheduleCell).where(ScheduleCell.week_id == parsed.week_id))
     db.add_all([ScheduleCell(week_id=parsed.week_id, employee_id=cell.employee_id, work_date=cell.work_date,
@@ -396,12 +392,12 @@ def store_returned_week(db, parsed: ParsedWeek, actor):
 # --- facts -------------------------------------------------------------------------------------------------------
 
 def week_cells(db, period_start: date, period_end: date):
-    """The stored schedule cells that speak for the period: returned and approved weeks only, never a draft."""
+    """The stored schedule cells that speak for the period: returned weeks only, never a draft."""
     statement = (
         select(ScheduleCell.employee_id, ScheduleCell.work_date, ScheduleCell.kind,
                ScheduleCell.shift_start, ScheduleCell.leave_name, ScheduleWeek.id)
         .join(ScheduleWeek, ScheduleCell.week_id == ScheduleWeek.id)
-        .where(ScheduleWeek.status.in_((STATUS_RETURNED, STATUS_APPROVED)))
+        .where(ScheduleWeek.status == STATUS_RETURNED)
         .where(ScheduleCell.work_date >= period_start, ScheduleCell.work_date <= period_end)
         .order_by(ScheduleCell.employee_id, ScheduleCell.work_date)
     )
