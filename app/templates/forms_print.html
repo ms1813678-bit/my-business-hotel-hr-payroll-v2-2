@@ -15,6 +15,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .block .fields .write { flex: 1; border-bottom: 1px solid #000; min-height: 5mm; }
 .block .sign { margin-top: 3mm; }
 .block .sign p { display: flex; align-items: baseline; gap: 3mm; margin: 0 0 4mm; font-size: 11pt; }
+.block .sign .lbl { flex: 0 0 45mm; }
 .block .sign .write { flex: 0 0 70mm; border-bottom: 1px solid #000; min-height: 6mm; }
 .fields p, .reasons p, .body p { margin: 0 0 3mm; line-height: 1.7; font-size: 11.5pt; }
 .reasons span.mark { display: inline-block; min-width: 6mm; border-bottom: 1px solid #000; text-align: center; }
@@ -23,15 +24,16 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .sign p { margin: 0 0 8mm; font-size: 11.5pt; }
 .sign .dots { display: inline-block; width: 70mm; border-bottom: 1px dotted #000; }
 .warn { padding: 2px 8px; background: #fff4d6; border: 1px solid #e0b34a; border-radius: 4px; }
-.sheet:only-of-type .block .fields p { margin: 0 0 8mm; }
-.sheet:only-of-type .block .sign p { margin: 0 0 12mm; }
-.sheet:only-of-type .block .sign { margin-top: 8mm; }
+.sheet.single .block { border: 1px solid #000; padding: 8mm 6mm; min-height: 218mm; margin-top: 14mm; }
+.sheet.single .block .fields p { margin: 0 0 8mm; }
+.sheet.single .block .sign p { margin: 0 0 12mm; }
+.sheet.single .block .sign { margin-top: 8mm; }
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
 <div class="toolbar"><button onclick="window.print()">طباعة (وجهان)</button> <a href="{{ back }}">رجوع</a> <span>العربية على الوجه والصينية على الظهر.</span>{% if warning %} <span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
 {% for sheet in sheets %}
-<section class="sheet" data-no-translate lang="{{ sheet.lang }}" dir="{{ sheet.direction }}" data-sheet="{{ sheet.lang }}">
+<section class="sheet{% if sheet.blocks and sheet.blocks|length == 1 %} single{% endif %}" data-no-translate lang="{{ sheet.lang }}" dir="{{ sheet.direction }}" data-sheet="{{ sheet.lang }}">
 {% if print_logo_url() %}<img class="sheet-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<h1>{{ sheet.hotel }}</h1>
 {% if sheet.blocks %}{% for block in sheet.blocks %}<div class="block" lang="{{ block.lang }}" dir="{{ block.direction }}"><h2>{{ block.title }}</h2>
 <div class="fields">{% for label, value in block.fields %}<p><span class="lbl">{{ label }}:</span> <span class="write">{% if value %}<bdi>{{ value }}</bdi>{% endif %}</span></p>{% endfor %}</div>

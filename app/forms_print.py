@@ -185,6 +185,36 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
     return ar, zh
 
 
+BLANK_LINE = "." * 46
+
+
+def blank_clearance_sheets() -> tuple[Sheet, Sheet]:
+    """The clearance form printed empty for hand filling.
+
+    Decided Dec 2 2026 01:02-01:03 ("blank printing of clearance ... to be added; they refused empty
+    fields"). The wording is the approved text with every value replaced by a writing line, and the
+    reason boxes left unmarked.
+    """
+    amounts = {"advance": BLANK_LINE, "basic": BLANK_LINE, "received": BLANK_LINE}
+
+    def fill(paragraph: str) -> str:
+        for key, value in amounts.items():
+            paragraph = paragraph.replace("{" + key + "}", value)
+        return paragraph
+
+    def reasons(labels):
+        return tuple((labels[r], "", "") for r in ClearanceReason)
+
+    ar = Sheet("ar", "rtl", HOTEL_AR, "نموذج إخلاء طرف موظف",
+               (("التاريخ", BLANK_LINE), ("اسم الموظف", BLANK_LINE), ("المسمى الوظيفي", BLANK_LINE),
+                ("الرقم القومي / رقم الجواز", BLANK_LINE)),
+               tuple(fill(p) for p in CLEARANCE_AR_PARAGRAPHS), reasons(REASON_LABELS_AR), SIGNATURES_AR)
+    zh = Sheet("zh", "ltr", HOTEL_ZH, "员工离职清算表",
+               (("日期", BLANK_LINE), ("员工姓名", BLANK_LINE), ("职位", BLANK_LINE), ("身份证/护照号", BLANK_LINE)),
+               tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS), reasons(REASON_LABELS_ZH), SIGNATURES_ZH)
+    return ar, zh
+
+
 # PROVISIONAL receipt wording: written by the builder, replace with the owner's sample text.
 def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
     from app.forms_receipt import receipt_values

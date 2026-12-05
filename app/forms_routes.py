@@ -184,6 +184,10 @@ def forms_router(templates):
             return clearance_view(request, admin, db, employee_id, error=str(exc))
         return RedirectResponse(f"/forms/clearance?employee_id={employee_id}", status_code=303)
 
+    @router.get("/forms/clearance/blank")
+    def clearance_blank(request: Request, admin: AdminAccount = Depends(require_staff_write)):
+        return sheets_page(request, *forms_print.blank_clearance_sheets(), back="/forms")
+
     @router.get("/forms/overtime")
     def overtime_form(request: Request, employee_id: int | None = None, db: Session = Depends(get_db),
                       admin: AdminAccount = Depends(require_staff_write)):
