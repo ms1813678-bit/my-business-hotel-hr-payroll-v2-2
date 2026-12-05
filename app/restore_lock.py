@@ -164,6 +164,10 @@ GATE_EXEMPT_EXACT = {
     ("POST", "/settings/accounts/recovery-codes"),
     ("POST", "/login/recover"),
     ("POST", "/settings/backup/restore"),
+    # The certificate issue takes the exclusive credential advisory lock through overtime_day_award.authority, so the
+    # restore gate must not hold a shared lock across it: the request waited on itself and answered 409 after the
+    # lock timeout on real PostgreSQL, which left the employee's certificate unissuable.
+    ("POST", "/forms/salary-certificate/issue"),
     # The schedules screen takes the exclusive credential advisory lock through hr_write_guard, the same rule the
     # department-file routes apply, so the restore gate must not hold a shared lock across it (deadlock otherwise).
     ("GET", "/schedules"),

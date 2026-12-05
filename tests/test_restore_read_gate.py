@@ -104,6 +104,9 @@ def test_exemption_table_has_no_unknown_entries():
         ("POST", "/settings/accounts/recovery-codes"),
         ("POST", "/login/recover"),
         ("POST", "/settings/backup/restore"),
+        # The certificate issue takes overtime_day_award.authority's exclusive credential lock; without the
+        # exemption the request waited on the gate's shared lock and answered 409 after the timeout.
+        ("POST", "/forms/salary-certificate/issue"),
         # The schedules screen takes hr_write_guard's exclusive credential lock (Main, 5 Dec 2026).
         ("GET", "/schedules"),
         ("POST", "/schedules/export"),
