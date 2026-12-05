@@ -1,0 +1,32 @@
+"""Printed money: whole pounds, rounded line by line before anything is added up.
+
+Mo, 5 Dec 2026 through Main: printed amounts carry no piastres ("احبها كده
+0123456789"). Each line is rounded to the nearest pound first and the printed
+total is the sum of those printed lines, so a sheet can never show a total that
+disagrees with the rows above it. The arithmetic behind the figures keeps its
+decimals; only what is printed changes.
+"""
+from decimal import Decimal, ROUND_HALF_UP
+
+POUND = Decimal('1')
+
+
+def printed_pounds(value) -> Decimal:
+    """The amount as it is printed: the nearest whole pound, halves up."""
+    if isinstance(value, Decimal):
+        number = value
+    else:
+        number = Decimal(str(value))
+    return number.quantize(POUND, rounding=ROUND_HALF_UP)
+
+
+def printed_total(values) -> Decimal:
+    """A total that equals the sum of the printed lines exactly."""
+    return sum((printed_pounds(value) for value in values), Decimal(0))
+
+
+def fmt_pounds(value) -> str:
+    """The printed text: thousands separated, no decimals, no currency."""
+    if value is None:
+        return '—'
+    return f"{int(printed_pounds(value)):,}"

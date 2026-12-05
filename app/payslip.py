@@ -6,6 +6,7 @@ from io import BytesIO
 
 from app.localized_names import item_department, item_employee_name, item_position
 from app.report_builder import _L, _fmt_number
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total
 
 
 # Cream / gold palette picked by the owner (design 1 layout, design 3 colours).
@@ -99,7 +100,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # Blank print (Mo through Main, 5 Dec 2026): the approved labels stay exactly as they are and every
     # value becomes an empty cell, so the sheet can be filled by hand.
     def _fmt(value):
-        return "" if blank else _fmt_number(value)
+        return "" if blank else fmt_pounds(value)
 
     if language == "zh":
         from app.reports import _pdf_cjk_font_name
@@ -259,7 +260,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     from app.allowance_catalog import total as allowance_total
     if allowance_total(item):
         earnings.append((L("البدلات"), zh_of("البدلات"), allowance_total(item)))
-    gross = None if blank else sum((Decimal(str(amount)) for _, _, amount in earnings), Decimal(0))
+    gross = None if blank else printed_total([amount for _, _, amount in earnings])
 
     earn_head = [[head_label("المبلغ"), head_label("البند")] if rtl else [head_label("البند"), head_label("المبلغ")]]
     earn_body = money_rows(earnings)
@@ -267,12 +268,12 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     deduction_rows = deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
     deductions = [(entry["label"], entry["zh"], entry["amount"]) for entry in deduction_rows]
-    total_deductions = None if blank else sum((Decimal(str(entry["amount"])) for entry in deduction_rows), Decimal(0))
+    total_deductions = None if blank else printed_total([entry["amount"] for entry in deduction_rows])
 
     ded_head = [[head_label("المبلغ"), head_label("البند")] if rtl else [head_label("البند"), head_label("المبلغ")]]
     ded_body = money_rows(deductions) if deductions else []
     if not deductions and not blank:
-        ded_body = [_row(Paragraph(cell_(_fmt_number(0)), amount_style), label("لا توجد خصومات"))]
+        ded_body = [_row(Paragraph(cell_(_fmt(0)), amount_style), label("لا توجد خصومات"))]
     # Mo, 4 Dec 2026 22:41 (approved preview): the two tables are the same height. Both are padded to the same
     # number of rows with blank cells, never a zero that could read as an amount, and both totals sit at the
     # bottom so the rows line up across the page (Main, 5 Dec 2026: unequal heights, thin empty lines).
@@ -331,7 +332,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
         net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
     net_table = LongTable(
-        [_row(Paragraph(_fmt(item.net_pay), net_value_style), net_label_cell)],
+        [_row(Paragraph(_fmt(None if blank else gross - total_deductions), net_value_style), net_label_cell)],
         colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
     )
     net_value_column = 0 if rtl else 1
@@ -386,7 +387,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if blank:
         words_text, words_zh = "", ""
     else:
-        net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
+        net = gross - total_deductions
         words_ar, words_zh = currency_words(net)
         if language == "ar":
             words_text = f"فقط {words_ar}"
@@ -473,7 +474,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     head_fill = PatternFill("solid", fgColor="24415E")
     head_font = Font(bold=True, color="FFFFFF")
     total_fill = PatternFill("solid", fgColor="FDF6E4")
-    money = "#,##0.00"
+    money = "#,##0"
 
     sheet.append(["M.Y. Business Hotel"])
     sheet["A1"].font = Font(bold=True, size=14)
@@ -504,10 +505,10 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
             cell.fill = head_fill
             cell.alignment = Alignment(horizontal="center")
         for label, amount in pairs:
-            sheet.append([label, float(amount)])
+            sheet.append([label, float(printed_pounds(amount))])
             sheet.cell(row=sheet.max_row, column=1).alignment = Alignment(shrink_to_fit=True)
             sheet.cell(row=sheet.max_row, column=2).number_format = money
-        sheet.append([total_label, float(total_value)])
+        sheet.append([total_label, float(printed_pounds(total_value))])
         for cell in sheet[sheet.max_row]:
             cell.font = bold
             cell.fill = total_fill
@@ -534,28 +535,28 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
                          item.overtime_amount))
     if allowance_total(item):
         earnings.append((L("البدلات"), allowance_total(item)))
-    gross = sum((Decimal(str(amount)) for _, amount in earnings), Decimal(0))
+    gross = printed_total([amount for _, amount in earnings])
     money_table(L("المستحقات"), earnings, L("إجمالي المستحقات"), gross)
 
     deductions = deduction_lines(item, L, language)
-    total_deductions = sum((Decimal(str(amount)) for _, amount in deductions), Decimal(0))
+    total_deductions = printed_total([amount for _, amount in deductions])
     money_table(L("الخصومات"), deductions or [(L("لا توجد خصومات"), 0)], L("إجمالي الخصومات"), total_deductions)
 
-    sheet.append([L("صافي المستحق"), float(item.net_pay)])
+    sheet.append([L("صافي المستحق"), float(gross - total_deductions)])
     for cell in sheet[sheet.max_row]:
         cell.font = Font(bold=True, size=12)
         cell.fill = PatternFill("solid", fgColor="B79A5B")
     sheet.cell(row=sheet.max_row, column=2).number_format = money
     if Decimal(str(item.carried_out_amount or 0)):
-        sheet.append([L("مرحَّل إلى الشهر التالي"), float(item.carried_out_amount)])
+        sheet.append([L("مرحَّل إلى الشهر التالي"), float(printed_pounds(item.carried_out_amount))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
     paid_total, remaining_total, _payment_status = payment_totals
     for paid_label, paid_value in ((L("المدفوع"), paid_total), (L("المتبقي"), remaining_total)):
-        sheet.append([paid_label, float(paid_value)])
+        sheet.append([paid_label, float(printed_pounds(paid_value))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
 
     from app.salary_words import currency_words, currency_words_en
-    net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
+    net = gross - total_deductions
     words_ar, words_zh = currency_words(net)
     if language == "ar":
         words_text = f"فقط {words_ar}"
