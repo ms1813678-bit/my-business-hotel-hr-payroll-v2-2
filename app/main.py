@@ -3318,18 +3318,23 @@ def employee_debt_payment_route(
 def create_payroll_run_route(
     year: int = Form(...),
     month: int = Form(...),
+    threeway_ack: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
         with SessionLocal.begin() as db:
-            run = create_payroll_run(db, year=year, month=month, actor=admin.username)
+            run = create_payroll_run(
+                db, year=year, month=month, actor=admin.username,
+                threeway_acknowledged=threeway_ack.strip() == "1",
+            )
             run_id = run.id
     except ValueError as exc:
         text = str(exc)
         reason = ("create_exists" if "already exists" in text
                   else "create_unapproved" if "fully approved" in text
+                  else "create_threeway" if "must be acknowledged" in text
                   else "create_earlier_open" if "earlier payroll run" in text else "create")
-        return RedirectResponse(f"/payroll?error={reason}", status_code=303)
+        return RedirectResponse(f"/payroll?error={reason}&year={year}&month={month}", status_code=303)
     except SQLAlchemyError:
         return RedirectResponse("/payroll?error=create", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)

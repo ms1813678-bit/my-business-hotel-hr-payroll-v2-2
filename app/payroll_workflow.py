@@ -613,7 +613,8 @@ def _open_threeway_review_items(db, start: date, end: date) -> int:
     return open_item_count(db, start, end)
 
 
-def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> PayrollRun:
+def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
+                       threeway_acknowledged: bool = False) -> PayrollRun:
     start, end, pay_date = payroll_period(year, month)
     attendance_month = db.scalar(
         select(AttendanceMonth).where(
@@ -627,9 +628,12 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str) -> Pay
         attendance_month is None
         or attendance_month.status != "approved"
         or attendance_month.fingerprint_import_batch_id is None
-        or _open_threeway_review_items(db, start, end) > 0
     ):
         raise ValueError("Attendance for this exact month must be fully approved before payroll.")
+    # Mo, 5 Dec 2026: the 2026 retroactive load carries no three-source review, so blocking on open review items would
+    # lock every 2026 month. Open items warn and ask for an explicit acknowledgement instead of refusing the run.
+    if _open_threeway_review_items(db, start, end) > 0 and not threeway_acknowledged:
+        raise ValueError("Open three-way review items for this month must be acknowledged before payroll.")
     existing = db.scalar(
         select(PayrollRun.id).where(PayrollRun.period_start == start)
     )

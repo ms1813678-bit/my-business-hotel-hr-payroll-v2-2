@@ -1,8 +1,12 @@
 """U11: the payroll gate after the program report was removed.
 
 Mo, 4 Dec 2026: attendance and leave come from three sources, and the program-report upload is gone. The gate therefore
-asks for an approved attendance month, the fingerprint batch (the primary source) linked to it, and no unresolved
-three-source review item for the month. It no longer asks for a program-report batch.
+asks for an approved attendance month and the fingerprint batch (the primary source) linked to it. It no longer asks
+for a program-report batch.
+
+Mo, 5 Dec 2026: unresolved three-source review items no longer refuse the run (the 2026 retroactive load has no review,
+and the refusal would lock every 2026 month). They ask for an explicit acknowledgement, and the run is created once
+the user gives it. The old pin here asserted the refusal.
 """
 from datetime import date
 
@@ -68,11 +72,21 @@ def test_a_month_without_the_fingerprint_batch_blocks(db, monkeypatch):
         payroll_workflow.create_payroll_run(db, year=2026, month=10, actor="hr-test")
 
 
-def test_open_review_items_block(db, monkeypatch):
+def test_open_review_items_ask_for_an_acknowledgement(db, monkeypatch):
+    """Replaces the old refusal pin: open items now warn and wait for the acknowledgement."""
     _open_items(monkeypatch, 3)
     _approved_month(db)
-    with pytest.raises(ValueError, match="must be fully approved"):
+    with pytest.raises(ValueError, match="must be acknowledged"):
         payroll_workflow.create_payroll_run(db, year=2026, month=10, actor="hr-test")
+
+
+def test_an_acknowledged_month_creates_the_run(db, monkeypatch):
+    _open_items(monkeypatch, 3)
+    _approved_month(db)
+    run = payroll_workflow.create_payroll_run(
+        db, year=2026, month=10, actor="hr-test", threeway_acknowledged=True
+    )
+    assert isinstance(run, PayrollRun) and run.status == "draft"
 
 
 def test_a_program_report_batch_is_no_longer_required(db, monkeypatch):

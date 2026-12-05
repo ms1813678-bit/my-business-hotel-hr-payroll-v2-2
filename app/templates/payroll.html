@@ -14,7 +14,21 @@
     {% elif error == "create_unapproved" %}لا يمكن إنشاء مسير الرواتب قبل اعتماد الحضور للشهر نفسه.
     {% elif error == "create_exists" %}يوجد مسير رواتب لهذا الشهر بالفعل، ولا يجوز تكرار مسير الشهر.
     {% elif error == "create_earlier_open" %}يوجد مسير رواتب لشهر سابق لم يُغلق بعد. أغلقه قبل إنشاء مسير شهر لاحق.
+    {% elif error == "create_threeway" %}فيه بنود مراجعة مصادر لسه مفتوحة للشهر ده. ينفع تنشئ المسير، بس لازم تقر إن المراجعة الثلاثية مش مكتملة.
     {% else %}المسير المطلوب غير موجود.{% endif %}
+  </section>
+  {% endif %}
+  {% if error == "create_threeway" %}
+  <section class="notice">
+    <h2>إقرار إنشاء المسير</h2>
+    <p class="muted">الشهر المطلوب: {{ request.query_params.get('month') }} / {{ request.query_params.get('year') }}</p>
+    <form method="post" action="/payroll">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="year" value="{{ request.query_params.get('year') }}">
+      <input type="hidden" name="month" value="{{ request.query_params.get('month') }}">
+      <input type="hidden" name="threeway_ack" value="1">
+      <button type="submit">إنشاء المسير مع الإقرار</button>
+    </form>
   </section>
   {% endif %}
   <section class="notice">
