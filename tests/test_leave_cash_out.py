@@ -176,17 +176,11 @@ def test_receipt_immutable_and_populated_downgrade_refuses(monthly):
 
 
 def test_released_annual_rows_are_verified_cash_out_source(monthly):
-    """A reviewed annual release credits held annual through its own audit, not a
-    monthly receipt. Cash-out must accept those rows as released source."""
-    from app.leave_month_earning import apply_annual_release, review_annual_release
+    """The released annual rows come from the month posting now (Mo 4 Dec 20:55: release on the first of the next
+    month, retroactive), and cash-out must accept those rows as its verified source."""
     db, e, kinds, args = monthly
     post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
-    post(db, args(date(2026, 3, 1), date(2026, 3, 31)), 'b' * 64)
-    selection = args(date(2026, 3, 1), date(2026, 4, 1))
-    review = review_annual_release(db, **selection)
-    released = apply_annual_release(db, operation_id='d' * 64, reviewed_digest=review['reviewed_digest'],
-                                   human_confirmed=True, reason='Synthetic release', **selection)
-    assert len(released['ledger']) == 2
+    post(db, args(date(2026, 3, 1), date(2026, 4, 1)), 'b' * 64)
     assert leave_balance(db, e.id, kinds['A']) == Fraction(3, 7)
     _run, item = payroll(db, e)
     _plan, result = cash(db, auth_of(args), e, kinds['A'], item, '3/7', operation='c' * 64)

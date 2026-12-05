@@ -1,11 +1,13 @@
 """Release-only guard coverage, synthetic real PostgreSQL fixtures."""
 from datetime import date
+from fractions import Fraction
+import json
 
 import pytest
-from sqlalchemy import event, func, select
+from sqlalchemy import func, select
 
-from app.leave_month_earning import apply_annual_release, review_annual_release
-from app.models import AuditLog, LeaveBalanceTransaction, LeaveMonthEarning
+from app.leave_month_earning import review_annual_release
+from app.models import AuditLog, LeaveBalanceTransaction, LeaveMonthEarning, LeaveType
 from tests.test_department_workbook_store import context  # noqa: F401
 from tests.test_leave_historical_evidence import history_context  # noqa: F401
 from tests.test_leave_month_earning import monthly, post  # noqa: F401
@@ -35,57 +37,54 @@ def test_release_requires_elapsed_full_month_and_posted_source(monthly):
     assert snapshot(db) == before
 
 
-def test_release_replay_checks_authority_date_reason_and_digest(monthly):
-    db, selection = held(monthly)
-    review = review_annual_release(db, **selection)
-    call = dict(operation_id='d' * 64, reviewed_digest=review['reviewed_digest'],
-                human_confirmed=True, reason='Synthetic release', **selection)
-    result = apply_annual_release(db, **call)
+def released(monthly):
+    """The real state after the rule change: the second post is past the first full calendar month, so that post
+    releases its own annual days and the earlier held month in the same transaction (Mo 23 Nov 18:43, 4 Dec 20:55)."""
+    db, employee, kinds, args = monthly
+    february = post(db, args(date(2026, 2, 1), date(2026, 2, 28)))[1]
+    assert february['held_annual'] != '0/1'          # before the first full month: held, not credited
+    march = post(db, args(date(2026, 3, 1), date(2026, 4, 1)), 'b' * 64)[1]
+    assert march['held_annual'] == '0/1'             # the posting month itself is credited, not held
+    return db, args(date(2026, 3, 1), date(2026, 4, 1)), march
+
+
+def annual_keys(db):
+    return [key for key in db.scalars(select(LeaveBalanceTransaction.source_operation_key)) if key and
+            key.startswith('month_earning:') and key.endswith(':A:earned')]
+
+
+def test_the_post_releases_each_held_month_exactly_once(monthly):
+    """The release is part of the month posting: one ledger row per earned month, the earlier held month released too."""
+    db, selection, march = released(monthly)
+    keys = annual_keys(db)
+    assert len(keys) == len(set(keys)), keys                    # no month released twice
+    assert len([key for key in keys if key.split(':')[2] == '2026-02-01']) == 1
+    assert len([key for key in keys if key.split(':')[2] == '2026-03-01']) == 1
+    assert sorted(item['earning_month'] for item in march['ledger']
+                  if item['category'] == 'A' and item['kind'] == 'earned') == ['2026-02-01', '2026-03-01']
+
+
+def test_a_standalone_release_refuses_and_writes_nothing(monthly):
+    """Nothing is held once the post has released the year, so the release-only review refuses and mutates nothing."""
+    db, selection, _march = released(monthly)
     before = snapshot(db)
-    assert apply_annual_release(db, **call) == result
-    changes = [dict(session_version=selection['session_version'] + 1),
-               dict(expected_epoch='stale'), dict(session_id='different'),
-               dict(actor_id=selection['actor_id'] + 10000),
-               dict(evaluated_on=date(2026, 4, 2)), dict(reason='Changed'),
-               dict(reviewed_digest='0' * 64), dict(human_confirmed=False)]
-    for change in changes:
-        with pytest.raises(ValueError):
-            apply_annual_release(db, **(call | change))
+    for _attempt in range(2):
+        with pytest.raises(ValueError, match='No unreleased annual earning remains'):
+            review_annual_release(db, **selection)
         assert snapshot(db) == before
 
 
-def test_release_stale_review_and_cross_year_refuse_without_mutation(monthly):
-    db, selection = held(monthly)
-    review = review_annual_release(db, **selection)
-    before = snapshot(db)
-    with pytest.raises(ValueError, match='evidence changed'):
-        apply_annual_release(db, operation_id='d' * 64, reviewed_digest='0' * 64,
-                             human_confirmed=True, reason='Synthetic release', **selection)
-    with pytest.raises(ValueError, match='calendar baseline'):
-        review_annual_release(db, **(selection | {'month_start': date(2025, 12, 1),
-                                                 'evaluated_on': date(2026, 1, 1)}))
-    assert snapshot(db) == before
-
-
-def test_release_insert_failure_rolls_back_and_same_operation_can_retry(monthly):
-    db, selection = held(monthly)
-    review = review_annual_release(db, **selection)
-    call = dict(operation_id='d' * 64, reviewed_digest=review['reviewed_digest'],
-                human_confirmed=True, reason='Synthetic release', **selection)
-    before = snapshot(db)
-
-    def fail(mapper, connection, target):
-        if target.action == 'leave_annual_released':
-            assert snapshot(db)[1] > before[1]
-            raise RuntimeError('synthetic release insert failure')
-
-    event.listen(AuditLog, 'before_insert', fail)
-    try:
-        with pytest.raises(RuntimeError, match='synthetic release insert failure'):
-            apply_annual_release(db, **call)
-    finally:
-        event.remove(AuditLog, 'before_insert', fail)
-    assert snapshot(db) == before
-    result = apply_annual_release(db, **call)
-    assert len(result['ledger']) == 2
-    assert snapshot(db)[0] == before[0]  # release does not post a new month
+def test_the_ledger_holds_every_earned_annual_day_and_no_held_row_is_left(monthly):
+    """After the release the annual days live in the ledger, not in a held receipt, and no release-only audit exists."""
+    db, selection, _march = released(monthly)
+    kinds = {k.id: k.code for k in db.scalars(select(LeaveType))}
+    annual = [row for row in db.scalars(select(LeaveBalanceTransaction))
+              if kinds.get(row.leave_type_id) == 'annual' and row.source_operation_key
+              and row.source_operation_key.endswith(':A:earned')]
+    from app.leave_exact_amount import ledger_amount
+    assert annual and all(ledger_amount(row) > 0 for row in annual)
+    # A receipt records what it held at its own posting time, so the held figure on the earlier receipt stays; what
+    # must not survive is an unreleased month in the ledger, and no release-only audit was ever written.
+    receipts = db.scalars(select(LeaveMonthEarning)).all()
+    assert json.loads(receipts[-1].result_json)['held_annual'] == '0/1'
+    assert db.scalars(select(AuditLog).where(AuditLog.action == 'leave_annual_released')).all() == []

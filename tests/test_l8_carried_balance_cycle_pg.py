@@ -46,7 +46,9 @@ def test_carried_weekly_balance_used_expired_cashed_and_adjusted_stays_consisten
     grant = db.scalar(select(LeaveCarryAllocation).where(LeaveCarryAllocation.employee_id == e,
         LeaveCarryAllocation.leave_type_id == kind, LeaveCarryAllocation.source_year == 2025))
     assert grant is not None
-    _run, item = payroll(db, prior_year[1], start=date(2026, 12, 1), end=date(2026, 12, 31), status='approved')
+    # A draft item: the cash-out source rule (Mo, Nov 26) refuses an approved or closed payroll item, which is a
+    # different rule from the expired-window allowance this test characterizes.
+    _run, item = payroll(db, prior_year[1], start=date(2026, 12, 1), end=date(2026, 12, 31), status='draft')
     cash_args = dict(employee_id=e, leave_type_id=kind, days='1/7', payroll_item_id=item.id,
                      evaluated_on=date(2027, 1, 10), **auth)
     cash_before = len(db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == e)).all())   # 2025 settlement cash
