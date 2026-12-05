@@ -88,7 +88,7 @@ def cash_paid_for_source_year(db, *, employee_id, leave_type_id, source_year, ex
                         year = None
                     break
         if year == source_year:
-            total += as_fraction(row.days_canonical)
+            total += Fraction(row.days_canonical)
     return total
 
 
