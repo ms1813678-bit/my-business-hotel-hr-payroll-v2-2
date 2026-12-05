@@ -44,17 +44,20 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .sheet.single .block .fields p { margin: 0 0 8mm; }
 .sheet.single .block .sign p { margin: 0 0 12mm; }
 .sheet.single .block .sign { margin-top: 8mm; }
-.sheet.compact .block + .block { border-top: 1px solid #000; margin-top: 3mm; padding-top: 3mm; }
-.sheet.compact h2 { font-size: 12pt; margin: 0 0 3mm; }
-.sheet.compact .fields p, .sheet.compact .body p, .sheet.compact .sign p, .sheet.compact .reasons p { font-size: 8.5pt; line-height: 1.35; margin: 0 0 1.8mm; }
+.sheet.compact .block + .block { border-top: 1px solid #000; margin-top: 2.5mm; padding-top: 2.5mm; }
+.sheet.compact h2 { font-size: 11.75pt; margin: 0 0 1.5mm; }
+.sheet.compact .fields p, .sheet.compact .body p, .sheet.compact .sign p, .sheet.compact .reasons p { font-size: 10.75pt; line-height: 1.2; margin: 0 0 1.5mm; }
 .sheet.compact .body p { text-align: justify; }
 .sheet.compact .sign .dots { width: 55mm; }
 .sheet.compact [lang="zh"] { line-break: strict; word-break: normal; }
+.sheet.compact { width: 100%; min-height: 0; padding: 0; }
+.sheet.compact .sheet-logo { position: static; display: block; height: 10mm; margin: 0 0 1mm; }
+.sheet.compact h1 { font-size: 12.75pt; margin: 0 0 1mm; }
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
 <div class="toolbar"><button onclick="window.print()">طباعة (وجهان)</button> <a href="{{ back }}">رجوع</a> <span>العربية على الوجه والصينية على الظهر.</span>{% if warning %} <span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
-{% if one_page %}<section class="sheet compact" data-no-translate lang="{{ sheets[0].lang }}" dir="{{ sheets[0].direction }}" data-sheet="{{ sheets[0].lang }}">
+{% if one_page %}<style>@page { size: A4; margin: 8mm; }</style><section class="sheet compact" data-no-translate lang="{{ sheets[0].lang }}" dir="{{ sheets[0].direction }}" data-sheet="{{ sheets[0].lang }}">
 {% if print_logo_url() %}<img class="sheet-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<h1>{{ sheets[0].hotel }}</h1>
 {% for s in sheets %}<div class="block" data-no-translate data-sheet="{{ s.lang }}" lang="{{ s.lang }}" dir="{{ s.direction }}"><h2>{{ s.title }}</h2>
 <div class="fields">{% for label, value in s.fields %}<p>{{ label }}: <bdi>{{ value }}</bdi></p>{% endfor %}</div>
