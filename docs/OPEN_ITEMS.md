@@ -221,3 +221,10 @@ Status: open on the head I checked.
 
 Mo's approved payslip preview (4 Dec 22:36 to 22:41) asked for two bilingual signature and receipt-date lines in one place, and the amount in words in Chinese as well as Arabic. On ac63c74 `app/payslip.py` prints one signature line in the page language (`L("توقيع الموظف بالاستلام...")`), no receipt-date line, and one amount-in-words line in the page language (Arabic "فقط ...", Chinese `words_zh`, English "Only ..."). So the bilingual signature and receipt-date lines are not there. The footer still prints the extraction date and time (`استُخرج في`). I found no variant without it. Raised for Main; Mo asked for his own copy to show the receipt date, not the print date.
 
+## Payslip: the items from 3593a9a are built on 4e3481f (5 Dec 2026)
+
+Status: closed in code, not run. This entry follows the entry above it, which stays as the record of ac63c74.
+
+Read in `app/payslip.py` on 4e3481f (commits f9b48dc, da9acec, 8bb45ef): the PDF and the Excel export print one bilingual signature line «توقيع الموظف بالاستلام / 员工签收签名» and one bilingual receipt-date line «التاريخ / 日期» (Chinese-only and English-only variants exist for those languages); the extraction footer is gone from both; paid and remaining print under the net row in both; the Chinese amount-in-words line is added under the Arabic one. Still not seen: the pytest and CI results, and a rendered page checked by eye.
+
+Mo's 22:41 note (his own copy shows the receipt date, not the print date) is met by the receipt-date line; no print date remains on the payslip.
