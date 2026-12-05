@@ -102,3 +102,14 @@ def test_no_reason_for_leaving_is_printed(people):
     login(client)
     body = _issue(client, ids["leaver"]).text
     assert "سبب" not in body and "reason" not in body.lower()
+
+
+def test_every_ui_language_prints_arabic_and_chinese_only(people):
+    """Mo, 5 Dec 2026: the printed certificate is Arabic + Chinese in every UI language, never English-only."""
+    client, ids = people
+    login(client)
+    for lang in ("ar", "zh", "en"):
+        client.cookies.set("my_hr_language", lang)
+        body = _issue(client, ids["long"]).text
+        assert "تشهد إدارة فندق" in body and "兹证明" in body and "This is to certify" not in body
+        assert "Experience Certificate" not in body
