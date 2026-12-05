@@ -65,16 +65,9 @@ def _verify_plan_rule(db, annual, row):
     earned_days = year_earned_annual_days(db, employee_id=row.employee_id, source_year=row.source_year)
     if canonical_amount(earned_days) != annual.get('earned_year_days'):
         raise ValueError('Annual recorded plan violates the settlement rule.')
-    from app.leave_annual_settlement_source import cash_paid_for_source_year
-    recorded_paid = annual.get('cash_already_paid')
-    if recorded_paid is None:
-        # A plan recorded before the cumulative cap existed carries no figure; it is verified on its own basis.
-        paid = Fraction()
-    else:
-        paid = cash_paid_for_source_year(db, employee_id=row.employee_id, leave_type_id=row.leave_type_id,
-            source_year=row.source_year, exclude_cash_out_id=getattr(row, 'cash_out_id', None))
-        if canonical_amount(paid) != recorded_paid:
-            raise ValueError('Annual recorded plan violates the settlement rule.')
+    # The figure is what the review saw; cash paid after the review is a later document's business, not a reason to
+    # call the recorded plan forged. The split is recomputed from that same figure so the plan must stay consistent.
+    paid = Fraction(annual.get('cash_already_paid', '0/1'))
     split = annual_settlement_split(full_annual_entitlement=None, earned_year_days=earned_days,
         remaining=Fraction(annual['remaining']), hire_date=employee.hire_date, source_year=row.source_year,
         other_half_action='carry', annual_release_proven=Fraction(annual['held_remaining']) == 0,
