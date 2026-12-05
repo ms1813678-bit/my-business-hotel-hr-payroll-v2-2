@@ -4,6 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 from io import BytesIO
 
+from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name, item_position
 from app.report_builder import _L, _fmt_number
 from app.print_amounts import fmt_pounds, printed_pounds, printed_total
@@ -587,5 +588,6 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     sheet.column_dimensions["A"].width = 44
     sheet.column_dimensions["B"].width = 40
     output = BytesIO()
+    neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)
     workbook.save(output)
     return output.getvalue()

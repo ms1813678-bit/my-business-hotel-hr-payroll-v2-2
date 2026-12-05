@@ -14,6 +14,7 @@ from pathlib import Path
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.xlsx_safety import neutralize_formula_cells
 from app.models import AttendanceDailyRecord, Branch, Employee, LeaveType, PayrollItem, PayrollRun
 from app.localized_names import branch_name, department_name, employee_name, employee_position
 from app.report_builder import _L
@@ -515,5 +516,6 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
     sheet.column_dimensions["C"].width = 22
     sheet.column_dimensions["D"].width = 22
     output = BytesIO()
+    neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)
     workbook.save(output)
     return output.getvalue()
