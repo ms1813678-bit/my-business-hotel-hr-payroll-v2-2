@@ -44,7 +44,9 @@ def test_actual_encrypted_archive_preserves_ot_chain_monthly_and_rollback(tmp_pa
         db.add_all((common,archive_only));db.flush()
         db.add(AdminSession(id='synthetic-old-session',admin_account_id=common.id))
         db.add(SystemSetting(key='synthetic-business-marker',value='ARCHIVE',updated_by='synthetic'))
-        department=Department(name='Synthetic archive department',active=True);db.add(department);db.flush()
+        # A real maintenance department: the day-award guard follows the policy screen's divisor, so a new award
+        # at divisor 9 has to be made on a department that really divides by 9 (name hint, or a saved list).
+        department=Department(name='Synthetic archive Maintenance department',active=True);db.add(department);db.flush()
         employee=Employee(code='SYN-ARCHIVE',full_name='Synthetic archive only',department_id=department.id,position='Synthetic',hire_date=date(2026,1,1),status='active',basic_salary=Decimal(1),daily_hours=Decimal(8));db.add(employee);db.flush()
         kind=db.scalar(select(LeaveType).where(LeaveType.code=='annual'))
         ledger=LeaveBalanceTransaction(employee_id=employee.id,leave_type_id=kind.id,transaction_type='adjustment',days_delta=Decimal('-0.123456789012345678901234567890123456789'),reason='Synthetic exact archive fixture',created_by='synthetic');db.add(ledger);db.flush()
