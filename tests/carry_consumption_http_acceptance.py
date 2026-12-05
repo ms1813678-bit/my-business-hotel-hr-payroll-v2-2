@@ -51,6 +51,14 @@ def test_actual_review_confirm_and_idempotent_http(prior_year,monkeypatch):
         assert 'id="carry-review"' in reviewed.text
         proof=re.search('name="proof" value="([^"]+)"',reviewed.text).group(1)
         confirm=dict(csrf_token=token(reviewed),proof=proof,human_confirmed='yes')
+        if editor_role=='assistant_manager':
+            # Mo 4 Dec 2026 20:57 (through Main): the assistant still reviews a carry consumption, but the confirm
+            # step is HR and finance only, so nothing he posts reaches the proof validation at all.
+            assert client.post(root+'/confirm',data={**confirm,'proof':proof+'x'}).status_code==403
+            assert client.post(root+'/confirm',data=confirm).status_code==403
+            with SessionLocal() as check:
+                assert check.scalar(select(func.count()).select_from(LeaveCarryConsumption))==0
+            return
         assert client.post(root+'/confirm',data={**confirm,'proof':proof+'x'}).status_code==400
         assert client.post(root+'/confirm',data={k:v for k,v in confirm.items() if k!='human_confirmed'}).status_code==400
         assert client.post(root+'/confirm',data={**confirm,'extra':'bad'}).status_code==400
