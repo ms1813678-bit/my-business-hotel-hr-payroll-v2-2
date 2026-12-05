@@ -1,12 +1,27 @@
 """Sample-based certificate wording with validated substitutions only."""
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 import re
 
 from app.payroll_allowances import parse_amount
 
 FIELDS = ('employee_name', 'national_id', 'start_date', 'date', 'salary', 'salary_words_ar',
           'salary_words_zh', 'latin_name', 'bank_ar', 'bank_zh')
+
+LOGO = Path(__file__).resolve().parent / 'static' / 'hotel-logo-transparent.png'
+# Mo, 30 Nov 2026: the hotel name stays English on every page in every language.
+HOTEL_NAME = 'M.Y. Business Hotel'
+TITLES = {'ar': 'مفردات الراتب      工资证明', 'zh': '工资证明', 'en': 'Salary Certificate'}
+SIGNATURES = {
+    'ar': ('المدير العام / 总经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________'),
+    'zh': ('总经理', '签字：________________', '酒店盖章：________________'),
+    'en': ('General Manager', 'Signature: ________________', 'Hotel stamp: ________________'),
+}
+
+
+def language_of(language):
+    return language if language in TITLES else 'ar'
 
 
 def validate(values):
@@ -62,30 +77,81 @@ def paragraphs(values):
     return ar, zh, en
 
 
-def word_document(values):
+def sheets(values, language='ar'):
+    """The sections printed on one certificate.
+
+    Arabic UI: Arabic + Chinese on one sheet, like Mo's own sample (30 Nov 2026 14:56-15:31).
+    Chinese UI: Chinese only. English UI: English only. Same rule as the payslip
+    (my-business-hotel-forms-and-scope-additions, 1 Dec 2026 01:13).
+    """
+    ar, zh, en = paragraphs(values)
+    chosen = language_of(language)
+    if chosen == 'en':
+        return [('en', en)]
+    if chosen == 'zh':
+        return [('zh', zh)]
+    return [('ar', ar), ('zh', zh)]
+
+
+def _logo_run(size_emu=600000):
+    return ('<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+            f'<wp:extent cx="{size_emu}" cy="{size_emu}"/><wp:docPr id="1" name="HotelLogo" descr="Hotel logo"/>'
+            '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            '<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="hotel-logo-transparent.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+            '<pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{size_emu}" cy="{size_emu}"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+            '</wp:inline></w:drawing></w:r>')
+
+
+def word_document(values, language='ar'):
     from io import BytesIO
     from xml.sax.saxutils import escape
     from zipfile import ZipFile, ZIP_DEFLATED
-    ar, zh, en = paragraphs(values)
-    def paragraph(text, rtl=False, title=False):
-        props = '<w:jc w:val="center"/>' if title else ('<w:bidi/><w:jc w:val="right"/>' if rtl else '')
+    chosen = language_of(language)
+    sections = sheets(values, chosen)
+    logo = LOGO.read_bytes() if LOGO.exists() else b''
+
+    def paragraph(text, lang='ar', title=False, bold=False, size='20'):
+        rtl = lang == 'ar'
+        props = '<w:jc w:val="center"/>' if (title or bold) else ('<w:bidi/><w:jc w:val="right"/>' if rtl else '')
+        fonts = ('<w:rFonts w:ascii="Tahoma" w:hAnsi="Microsoft YaHei" w:cs="Tahoma"/>' if rtl
+                 else '<w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:cs="Microsoft YaHei"/>')
+        bold_xml = '<w:b/>' if bold else ''
         return ('<w:p><w:pPr>' + props + '<w:spacing w:after="130" w:line="320" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'
-                '<w:rFonts w:ascii="Tahoma" w:hAnsi="Microsoft YaHei" w:cs="Tahoma"/>'
-                '<w:sz w:val="' + ('32' if title else '20') + '"/></w:rPr><w:t xml:space="preserve">'
+                + fonts + bold_xml + '<w:sz w:val="' + size + '"/></w:rPr><w:t xml:space="preserve">'
                 + escape(text) + '</w:t></w:r></w:p>')
-    content = paragraph('مفردات الراتب      工资证明', title=True)
-    content += ''.join(paragraph(t, rtl=True) for t in ar)
-    content += ''.join(paragraph(t) for t in zh)
-    content += ''.join(paragraph(t) for t in en)
-    content += ''.join(paragraph(t, rtl=True) for t in
-        ('المدير العام / 总经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________'))
+
+    content = ''
+    if logo:
+        content += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="40" w:line="320" w:lineRule="auto"/></w:pPr>' + _logo_run() + '</w:p>'
+    content += paragraph(HOTEL_NAME, 'en', bold=True, size='28')
+    content += paragraph(TITLES[chosen], chosen, title=True, size='32')
+    for lang, paras in sections:
+        content += ''.join(paragraph(t, lang) for t in paras)
+    content += ''.join(paragraph(t, chosen) for t in SIGNATURES[chosen])
     document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+        ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+        ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+        ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'
         + content + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="794" w:bottom="794" '
         'w:left="964" w:right="964"/></w:sectPr></w:body></w:document>')
+    content_types = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        + ('<Default Extension="png" ContentType="image/png"/>' if logo else '')
+        + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+    doc_rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + ('<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>' if logo else '')
+        + '</Relationships>')
     output = BytesIO()
     with ZipFile(output, 'w', ZIP_DEFLATED) as z:
-        z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr('[Content_Types].xml', content_types)
         z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
         z.writestr('word/document.xml', document)
+        z.writestr('word/_rels/document.xml.rels', doc_rels)
+        if logo:
+            z.writestr('word/media/logo.png', logo)
     return output.getvalue()

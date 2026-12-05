@@ -1,6 +1,7 @@
 # ruff: noqa: F811
 """New allowance integration against freshly migrated disposable PostgreSQL."""
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
@@ -139,18 +140,40 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     r=c.post('/forms/salary-certificate/issue',data=data)
     assert r.status_code==200 and '工资证明' in r.text and '6,000.00' in r.text
     assert '示例银行' in r.text and 'بنك تجريبي' in r.text
+    # Letterhead (Mo, 30 Nov 2026 00:04: hotel name and logo only) and the Arabic sheet is Arabic+Chinese only.
+    assert 'M.Y. Business Hotel' in r.text and '/static/hotel-logo-transparent.png' in r.text
+    assert 'Synthetic Employee' not in r.text and 'This is to certify' not in r.text
     r=c.post('/forms/salary-certificate/issue',data={**data,'output':'docx'})
     assert r.status_code==200
     with ZipFile(BytesIO(r.content)) as z:
         xml=z.read('word/document.xml').decode()
         assert '示例银行' in xml and 'w:w="11906"' in xml
-        assert 'Synthetic Employee' in xml
+        assert 'M.Y. Business Hotel' in xml and 'name="HotelLogo"' in xml
+        assert 'word/media/logo.png' in z.namelist()
+        assert z.read('word/media/logo.png') == (Path(__file__).resolve().parents[1]/'app'/'static'/'hotel-logo-transparent.png').read_bytes()
+        # The Arabic certificate carries Arabic+Chinese, not the English block.
+        assert 'Synthetic Employee' not in xml and 'This is to certify' not in xml
     with c.factory() as db:
         issues=list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
         assert len(issues)==2
     assert c.post('/forms/salary-certificate/issue',data={**data,'digest':'0'*64}).status_code==400
     with c.factory() as db:
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
+    # English UI: the certificate is English only, same letterhead (the payslip rule, 1 Dec 2026 01:13).
+    c.get('/language/en', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
+    r=c.post('/forms/salary-certificate/issue',data=data)
+    assert r.status_code==200 and 'Salary Certificate' in r.text and 'Synthetic Employee' in r.text
+    assert 'M.Y. Business Hotel' in r.text and 'General Manager' in r.text
+    assert 'بنك تجريبي' not in r.text and '示例银行' not in r.text and 'مفردات الراتب' not in r.text
+    r=c.post('/forms/salary-certificate/issue',data={**data,'output':'docx'})
+    assert r.status_code==200
+    with ZipFile(BytesIO(r.content)) as z:
+        xml=z.read('word/document.xml').decode()
+        assert 'Synthetic Employee' in xml and 'Salary Certificate' in xml and 'M.Y. Business Hotel' in xml
+        assert 'بنك تجريبي' not in xml and '示例银行' not in xml
+    with c.factory() as db:
+        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==4
+    c.get('/language/ar', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
 
 
 def test_database_constraints_downgrade_and_delete_audit(pgapp):
