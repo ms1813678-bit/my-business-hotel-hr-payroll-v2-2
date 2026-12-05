@@ -724,9 +724,9 @@ def test_corrected_payment_excluded_from_excel_and_ai_reports(guard_client, monk
     workbook = load_workbook(BytesIO(content), data_only=True)
     try:
         sheet = workbook["Payroll"]
-        headers = [cell.value for cell in sheet[1]]
+        headers = [cell.value for cell in sheet[4]]  # title block rows 1-3, header on row 4
         paid_col = headers.index("Paid") + 1
-        assert sheet.cell(row=2, column=paid_col).value == 2000.0
+        assert sheet.cell(row=5, column=paid_col).value == 2000.0
     finally:
         workbook.close()
 
