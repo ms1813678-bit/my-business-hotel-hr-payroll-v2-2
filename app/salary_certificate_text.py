@@ -43,12 +43,19 @@ def validate(values):
     return result
 
 
-def paragraphs(values):
-    v = validate(values)
-    start, issued = (date.fromisoformat(v[k]) for k in ('start_date', 'date'))
-    ad = lambda d: f'{d.day:02d} / {d.month:02d} / {d.year}'
-    zd = lambda d: f'{d.year}年{d.month}月{d.day}日'
-    amount = f"{Decimal(v['salary']):,.2f}"
+# A blank printed certificate keeps every approved sentence and puts a writing line where the value was
+# (Mo through Main, 5 Dec 2026: approved text verbatim, an inline value becomes a line inside the sentence).
+BLANK = '________________'
+
+
+def paragraphs(values, blank=False):
+    v = {key: BLANK for key in FIELDS} if blank else validate(values)
+    start = issued = None
+    if not blank:
+        start, issued = (date.fromisoformat(v[k]) for k in ('start_date', 'date'))
+    ad = lambda d: BLANK if d is None else f'{d.day:02d} / {d.month:02d} / {d.year}'
+    zd = lambda d: BLANK if d is None else f'{d.year}年{d.month}月{d.day}日'
+    amount = BLANK if blank else f"{Decimal(v['salary']):,.2f}"
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",
@@ -66,15 +73,27 @@ def paragraphs(values):
     ]
     from app.salary_words import currency_words_en
     en = [
-        f"Date: {issued.strftime('%d/%m/%Y')}",
+        f"Date: {BLANK if issued is None else issued.strftime('%d/%m/%Y')}",
         f"This is to certify that {v['latin_name']} ({v['employee_name']}), national ID {v['national_id']}, "
         f"has been working at our hotel since {ad(start)} and remains employed as of the date of this certificate.",
-        f"The employee's monthly salary is {amount} Egyptian Pounds ({currency_words_en(Decimal(v['salary']))}), "
+        f"The employee's monthly salary is {amount} Egyptian Pounds "
+        f"({BLANK if blank else currency_words_en(Decimal(v['salary']))}), "
         f"including all allowances.",
     ]
     if sum(len(t) for t in ar + zh + en) > 1600:
         raise ValueError('نص الشهادة طويل على صفحة واحدة. اختصر أسماء البنك وصياغة المبلغ ثم أعد المراجعة.')
     return ar, zh, en
+
+
+def blank_sheets(language='ar'):
+    """The certificate printed empty for hand filling: same sentences, a line where each value was."""
+    ar, zh, en = paragraphs({}, blank=True)
+    chosen = language_of(language)
+    if chosen == 'en':
+        return [('en', en)]
+    if chosen == 'zh':
+        return [('zh', zh)]
+    return [('ar', ar), ('zh', zh)]
 
 
 def sheets(values, language='ar'):

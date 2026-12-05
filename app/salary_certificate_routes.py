@@ -12,7 +12,7 @@ from app.dependencies import require_staff_write
 from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.salary_certificate import certificate_source
-from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, language_of,
+from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
                                          paragraphs, sheets, validate, word_document)
 
 
@@ -39,6 +39,17 @@ def certificate_router(templates):
                 csrf_token=get_csrf_token(request)))
             response.headers['Cache-Control'] = 'no-store'
             return response
+
+    @router.get('/forms/salary-certificate/blank')
+    def blank(request: Request, admin: AdminAccount = Depends(require_staff_write)):
+        """The salary certificate printed empty, for hand filling. Reads nothing and records nothing."""
+        language = language_of(getattr(request.state, 'language', None))
+        response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
+                                              context=dict(sections=blank_sheets(language), title=TITLES[language],
+                                                           signatures=SIGNATURES[language], hotel_name=HOTEL_NAME,
+                                                           logo_url='/static/hotel-logo-transparent.png'))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
 
     @router.post('/forms/salary-certificate/issue', dependencies=[Depends(csrf_protect)])
     async def issue(request: Request, admin: AdminAccount = Depends(require_staff_write)):
