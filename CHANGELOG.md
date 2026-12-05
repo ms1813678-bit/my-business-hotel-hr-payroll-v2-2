@@ -1,7 +1,8 @@
-## Docs for ui-overhaul 3e8ac05 (5 December 2026)
+## Docs for ui-overhaul 3e8ac05 and c013115 (5 December 2026)
 
-Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 3e8ac05.
+Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on c013115.
 
+- c013115: the payslip amount in words follows the printed net and never goes below zero; before, a month where deductions exceeded earnings raised an error instead of printing (`app/payslip.py`, read in the diff; not run). The shortfall keeps its own carried-out line. Two test pins were updated to Mo's 4 Dec 21:49 and 22:04 words (absence and sick leave do not reduce annual) and to the whole-pound rule; tests not run.
 - Overtime rate divisor: one rule, 8 hours for everyone and 9 for the departments the payroll user names on the advance-policy page (`app/overtime_divisor.py`, migration 0124). Until a list is saved, departments whose name holds "صيانة" or "Maintenance" count; a saved list wins even when empty. The daily review screen shows the number and no longer asks for 8, 9 or 12. Source: Mo, 5 Dec 2026 WhatsApp replies (see notebook).
 - Advance cap exception ceiling: 100% of the cap basis, was 50% (`CAP_EXCEPTION_MAX_RATE`, migration 0123). Stored requests keep their own rate. Source: Mo, 5 Dec 2026 WhatsApp replies (see notebook).
 - Payroll creation: open three-source review items no longer refuse the run. The page asks for an acknowledgement and creates the run on the confirmed post. An unapproved attendance month or a missing fingerprint batch still refuses it. Source: Mo, 5 Dec 2026 WhatsApp replies (see notebook).
