@@ -272,4 +272,4 @@ One sheet per form, one field set, Arabic label with the Chinese directly beneat
 
 ### Update on 324f38e (request forms)
 
-Built in code since e530409: the leave, permission and overtime forms follow the layout rule (leave form at `/forms/leave`, blank, prefilled or from a draft with balances and return date). Still open: the advance request form is not on this layout; Mo's sign-off on the printed mockup is not in the WhatsApp log I read; the experience certificate and salary certificate are not forms and are unchanged by the rule.
+Built in code since e530409: the leave, permission and overtime forms follow the layout rule (leave form at `/forms/leave`, blank, prefilled or from a draft with balances and return date). Still open: the advance request form is not on this layout; Mo approved the mockup of the form look: a 👍 reaction on 5 Dec 2026 18:15:33 (the message carried the picture, per the implementer) and «اعمل الصح» at 18:19:19 on the same rule; the rule itself is his voice note of 15:41:48; the experience certificate and salary certificate are not forms and are unchanged by the rule.
