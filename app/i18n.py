@@ -6747,9 +6747,9 @@ _REGISTER_FLOW = {
     "إقرار إنشاء المسير": ("Confirm creating the payroll run", "确认创建工资单"),
     "إنشاء المسير مع الإقرار": ("Create the run with the acknowledgement", "确认后创建工资单"),
     "الشهر المطلوب:": ("Month requested:", "请求的月份："),
-    "فيه بنود مراجعة مصادر لسه مفتوحة للشهر ده. ينفع تنشئ المسير، بس لازم تقر إن المراجعة الثلاثية مش مكتملة.": (
-        "Some three-source review items are still open for this month. You can create the run, but you must "
-        "acknowledge that the three-source review is incomplete.",
+    "توجد بنود مراجعة مصادر مفتوحة لهذا الشهر. يمكنك إنشاء المسير، لكن يجب الإقرار بأن المراجعة الثلاثية غير مكتملة.": (
+        "There are open three-source review items for this month. You can create the payroll run, but you "
+        "must acknowledge that the three-source review is incomplete.",
         "本月仍有三来源核对项目未完成。可以创建工资单，但必须确认三来源核对尚未完成。",
     ),
 
