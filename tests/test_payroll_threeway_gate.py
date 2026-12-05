@@ -17,7 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import payroll_workflow
 from app.db import Base
-from app.models import AttendanceImportBatch, AttendanceMonth, PayrollRun
+from app.models import AttendanceImportBatch, AttendanceMonth, AuditLog, PayrollRun
 
 PERIOD_START = date(2026, 10, 1)
 PERIOD_END = date(2026, 10, 31)
@@ -87,6 +87,54 @@ def test_an_acknowledged_month_creates_the_run(db, monkeypatch):
         db, year=2026, month=10, actor="hr-test", threeway_acknowledged=True
     )
     assert isinstance(run, PayrollRun) and run.status == "draft"
+
+
+def _ack_rows(db):
+    db.flush()
+    return db.query(AuditLog).filter(AuditLog.action == "payroll_threeway_acknowledged").all()
+
+
+def test_the_acknowledgement_is_written_to_the_audit_trail(db, monkeypatch):
+    """Main, 5 Dec 2026: the acknowledgement is a decision that carries the month, so the trail records who, when and
+    which month."""
+    _open_items(monkeypatch, 3)
+    _approved_month(db)
+    run = payroll_workflow.create_payroll_run(
+        db, year=2026, month=10, actor="hr-manager", threeway_acknowledged=True
+    )
+    rows = _ack_rows(db)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.actor == "hr-manager"
+    assert row.entity_type == "payroll_run" and row.entity_id == str(run.id)
+    assert row.new_value == f"{PERIOD_START}|{PERIOD_END}|open_review_items=3"
+    assert row.created_at is not None
+    assert row.reason == (
+        "HR administrator acknowledged the open three-source review items for this month before creating the run."
+    )
+
+
+def test_no_acknowledgement_row_when_nothing_was_open(db, monkeypatch):
+    _open_items(monkeypatch, 0)
+    _approved_month(db)
+    payroll_workflow.create_payroll_run(db, year=2026, month=10, actor="hr-test")
+    assert _ack_rows(db) == []
+
+
+def test_the_acknowledgement_row_has_an_arabic_label_and_translations():
+    from app.audit_display import ACTION_LABELS, REASON_LABELS_AR
+    from app.i18n import translate_text
+
+    label = ACTION_LABELS["payroll_threeway_acknowledged"]
+    assert label == "إقرار مراجعة المصادر الثلاثة"
+    assert translate_text(label, "en") == "Three-source review acknowledged"
+    assert translate_text(label, "zh") == "已确认三来源审核"
+    reason = REASON_LABELS_AR[(
+        "payroll_threeway_acknowledged",
+        "HR administrator acknowledged the open three-source review items for this month before creating the run.",
+    )]
+    assert translate_text(reason, "en").startswith("HR administrator acknowledged")
+    assert translate_text(reason, "zh").startswith("人力资源管理员")
 
 
 def test_a_program_report_batch_is_no_longer_required(db, monkeypatch):

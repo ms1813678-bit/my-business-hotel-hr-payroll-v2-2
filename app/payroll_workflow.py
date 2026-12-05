@@ -632,7 +632,8 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         raise ValueError("Attendance for this exact month must be fully approved before payroll.")
     # Mo, 5 Dec 2026: the 2026 retroactive load carries no three-source review, so blocking on open review items would
     # lock every 2026 month. Open items warn and ask for an explicit acknowledgement instead of refusing the run.
-    if _open_threeway_review_items(db, start, end) > 0 and not threeway_acknowledged:
+    open_review_items = _open_threeway_review_items(db, start, end)
+    if open_review_items > 0 and not threeway_acknowledged:
         raise ValueError("Open three-way review items for this month must be acknowledged before payroll.")
     existing = db.scalar(
         select(PayrollRun.id).where(PayrollRun.period_start == start)
@@ -856,6 +857,16 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         entity_id=str(run.id), old_value=None, new_value=f"{start}|{end}|draft",
         reason="Created after approved attendance for the exact month.",
     )
+    # The acknowledgement is a decision that carries the month past open review items, so the audit trail records who
+    # gave it, when (AuditLog.created_at) and which month it covered.
+    if open_review_items > 0:
+        _audit(
+            db, actor=actor, action="payroll_threeway_acknowledged", entity_type="payroll_run",
+            entity_id=str(run.id), old_value=None,
+            new_value=f"{start}|{end}|open_review_items={open_review_items}",
+            reason="HR administrator acknowledged the open three-source review items for this month before creating "
+                   "the run.",
+        )
     return run
 
 
