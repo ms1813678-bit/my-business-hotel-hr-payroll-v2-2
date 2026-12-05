@@ -1,7 +1,9 @@
-## Docs for ui-overhaul 3e8ac05 to 324f38e (5 December 2026)
+## Docs for ui-overhaul 3e8ac05 to 0d31aa3 (5 December 2026)
 
-Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 324f38e.
+Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 0d31aa3.
 
+- 156a0aa, a0c3e1f, d418cb1, 4051262, 0d31aa3 (Mo 5 Dec 2026: rule 15:41:48, language 18:36:15, look 18:15:33 and 18:19:19, declaration blocks 18:46:34): request forms print in English only in the English UI (advance form included); English sheets use "To", "Overtime Request Form" and dates as 05 Dec 2026; clearance and work-start receipt are one sheet with both languages (declaration as one Arabic block then one Chinese block); the department prints from the employee file; the band logo sits on a white plate; a sheet taller than A4 steps down to 90% once; the old two-sheet print page was archived on mohmalat-tmp (39e9f8a); a test pins one box per active leave type. Read in the diffs; printing not run.
+- df47e06: the security roster upload reads the month of a system-exported file and refuses a date outside it; a file with no export reference passes with a warning; weekday headers are skipped only in the day column.
 - Decision, no code yet (Mo, 5 Dec 2026 18:36:15, «1»): request forms keep the Arabic+Chinese (Arabic and Chinese UI) and English (English UI) language rule of 2 Dec; the one-sheet look is the change. The code at 324f38e still prints Arabic+Chinese in every UI.
 - e530409, 683d369: leave, permission and overtime request forms become one sheet with one field set (Arabic label, Chinese beneath, tick boxes), the same in every UI language; new leave form `/forms/leave` (blank, prefilled, or from a draft: balance before and after, return date the day after the last leave day; nothing stored). Chinese strings final in code. The advance form is not reworked yet. Mo's rule: 5 Dec 2026 15:41:48.
 - acb6188: the salary certificate prints the Arabic plus Chinese sheet in the Chinese UI as in the Arabic UI; English UI stays English. Mo, 2 Dec 2026 1:05:20.
