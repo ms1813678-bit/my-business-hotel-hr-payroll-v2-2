@@ -48,6 +48,7 @@
   
 
   
+  {% if request.state.admin_role != 'assistant_manager' %}
   <section class="notice">
     <h2>تسجيل رصيد افتتاحي أو تسوية</h2>
     <details class="hint"><summary>تعليمات</summary>
@@ -65,6 +66,7 @@
       <button type="submit">تسجيل الحركة</button>
     </form>
   </section>
+  {% endif %}
   
 
   <section class="notice">

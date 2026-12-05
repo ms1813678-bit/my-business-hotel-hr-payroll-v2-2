@@ -46,6 +46,11 @@ def test_year_field_default_2027_refusals_and_system_admin_only(monkeypatch):
             base = persist_policy_version(db, policy=OWNER_DEFAULT_POLICY, reason='Synthetic base', **auth).id
         page = client.get('/leave/policies', params={'base_id': base})
         csrf = token(page)
+        # The page renders the whole form for a real base version: the leave year is stated plainly and the sick-day
+        # thresholds print as a joined value, not through the boolean branch (that combination raised a 500 in CI).
+        assert 'سنة الإجازة من 1 يناير إلى 31 ديسمبر.' in page.text
+        assert 'name="sick_alert_thresholds"' in page.text
+        assert 'name="annual_year_basis" value="calendar"' in page.text
         assert 'name="effective_from_year"' in page.text
         edit = {**policy_fields(), 'base_id': base, 'reason': 'Synthetic tier', 'csrf_token': csrf, 'tier30_by_age_50': 'false'}
 
