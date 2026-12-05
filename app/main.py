@@ -6480,6 +6480,8 @@ app.include_router(allowance_router(templates))
 
 from app.salary_certificate_routes import certificate_router
 app.include_router(certificate_router(templates))
+from app.experience_certificate_routes import certificate_router as experience_certificate_router
+app.include_router(experience_certificate_router(templates))
 from app.advance_policy_routes import advance_policy_router
 app.include_router(advance_policy_router(templates))
 

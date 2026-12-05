@@ -1,0 +1,104 @@
+"""Experience certificate screen: gate, dates, sheets per language, roles. Synthetic data, in-memory SQLite."""
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+
+from app import experience_certificate_routes as routes
+from app.models import AuditLog, Department, Employee, EmployeeServicePeriod
+from app.open_month import today_cairo
+from tests.test_forms_screens import forms_client, login, token  # noqa: F401
+
+
+def _employee(db, code, name, hired, status="active", periods=()):
+    dept = db.query(Department).first() or Department(name="Housekeeping")
+    db.add(dept)
+    db.flush()
+    emp = Employee(code=code, full_name=name, department_id=dept.id, position="Receptionist", hire_date=hired,
+                   status=status, basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
+    db.add(emp)
+    db.flush()
+    for start, end in periods or [(hired, None)]:
+        db.add(EmployeeServicePeriod(employee_id=emp.id, start_date=start, end_date=end))
+    db.commit()
+    return emp.id
+
+
+@pytest.fixture()
+def people(forms_client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(routes, "SessionLocal", forms_client.factory)
+    today = today_cairo()
+    with forms_client.factory() as db:
+        ids = dict(
+            long=_employee(db, "E1", "Long Service", today - timedelta(days=400)),
+            short=_employee(db, "E2", "Short Service", today - timedelta(days=60)),
+            leaver=_employee(db, "E3", "Gone Person", date(2024, 1, 1), status="left",
+                             periods=[(date(2024, 1, 1), date(2024, 12, 31))]),
+            rehire=_employee(db, "E4", "Back Again", date(2023, 1, 1),
+                             periods=[(date(2023, 1, 1), date(2023, 3, 31)), (date(2025, 1, 1), date(2025, 4, 30))]),
+        )
+    return forms_client, ids
+
+
+def _issue(client, employee_id, confirmed="yes", language=None):
+    page = client.get("/forms/experience-certificate?employee_id=%s" % employee_id)
+    fields = {"csrf_token": token(page), "employee_id": str(employee_id)}
+    if confirmed:
+        fields["confirmed"] = confirmed
+    return client.post("/forms/experience-certificate/issue", data=fields)
+
+
+def test_six_months_gate_on_the_screen_and_on_issue(people):
+    client, ids = people
+    login(client)
+    assert 'name="confirmed"' in client.get("/forms/experience-certificate?employee_id=%s" % ids["long"]).text
+    short = client.get("/forms/experience-certificate?employee_id=%s" % ids["short"])
+    assert 'name="confirmed"' not in short.text and 'role="alert"' in short.text
+    assert _issue(client, ids["short"]).status_code == 400
+
+
+def test_issue_prints_arabic_and_chinese_with_the_final_text_and_logs(people):
+    client, ids = people
+    login(client)
+    response = _issue(client, ids["long"])
+    assert response.status_code == 200
+    body = response.text
+    assert "M.Y. Business Hotel" in body and "Receptionist" in body and "Long Service" in body
+    assert "تشهد إدارة فندق" in body and "兹证明" in body
+    assert "This is to certify" not in body
+    assert "مدير الموارد البشرية" in body
+    with client.factory() as db:
+        assert db.query(AuditLog).filter_by(action="experience_certificate_issued").count() == 1
+
+
+def test_a_leaver_is_dated_to_the_last_working_day(people):
+    client, ids = people
+    login(client)
+    body = _issue(client, ids["leaver"]).text
+    assert "31 / 12 / 2024" in body and "01 / 01 / 2024" in body
+    assert "2024年12月31日" in body
+
+
+def test_a_rehire_adds_every_period(people):
+    client, ids = people
+    login(client)
+    with client.factory() as db:
+        record = routes.service_record(db, ids["rehire"])
+    assert record["eligible"] is True and record["days"] == (31 + 28 + 31) + (31 + 28 + 31 + 30)
+    assert record["start_date"] == date(2023, 1, 1)
+
+
+def test_confirmation_is_required_and_assistant_is_refused(people):
+    client, ids = people
+    login(client)
+    assert _issue(client, ids["long"], confirmed=None).status_code == 400
+    client.get("/logout")
+    login(client, "forms-assistant")
+    assert client.get("/forms/experience-certificate").status_code == 403
+
+
+def test_no_reason_for_leaving_is_printed(people):
+    client, ids = people
+    login(client)
+    body = _issue(client, ids["leaver"]).text
+    assert "سبب" not in body and "reason" not in body.lower()

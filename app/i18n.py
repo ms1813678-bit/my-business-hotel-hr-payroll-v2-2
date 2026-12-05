@@ -6240,6 +6240,29 @@ for _k, _v in _FORMS_EN.items():
 for _k, _v in _FORMS_ZH.items():
     ZH.setdefault(_k, _v)
 
+# Experience certificate screen (5 Dec 2026). Screen labels only: the certificate paragraph itself lives in
+# app/experience_certificate_text.py. The English and Chinese here are proposals, pending Mo's approval.
+_EXPERIENCE_EN = {
+    "شهادة خبرة": "Experience Certificate",
+    "تاريخ نهاية الخدمة": "Service end date",
+    "راجعت بيانات الموظف وفترات الخدمة، وأؤكد إصدار الشهادة.": "I reviewed the employee data and service periods, and I confirm issuing the certificate.",
+    "لا تصدر شهادة الخبرة قبل ست شهور خدمة.": "The experience certificate is not issued before six months of service.",
+    "تاريخ آخر يوم عمل غير مسجل لهذا الموظف.": "No last working day is recorded for this employee.",
+    "اختر موظفا.": "Choose an employee.",
+}
+_EXPERIENCE_ZH = {
+    "شهادة خبرة": "工作证明",
+    "تاريخ نهاية الخدمة": "任职结束日期",
+    "راجعت بيانات الموظف وفترات الخدمة، وأؤكد إصدار الشهادة.": "我已核对员工资料和任职期间，确认出具证明。",
+    "لا تصدر شهادة الخبرة قبل ست شهور خدمة.": "任职不满六个月，不出具工作证明。",
+    "تاريخ آخر يوم عمل غير مسجل لهذا الموظف.": "该员工未记录最后工作日。",
+    "اختر موظفا.": "请选择员工。",
+}
+for _k, _v in _EXPERIENCE_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _EXPERIENCE_ZH.items():
+    ZH.setdefault(_k, _v)
+
 # Item 9: clearance dues wiring (connected screen).
 _CLEARANCE_DUES_EN = {
     "هذا الدين مسدد بالفعل.": "This debt is already paid.",

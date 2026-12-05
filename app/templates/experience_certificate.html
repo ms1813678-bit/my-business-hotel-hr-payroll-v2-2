@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% set active_nav='forms' %}
+{% block title %}شهادة خبرة{% endblock %}
+{% block content %}
+<header class="topbar"><div><h1>شهادة خبرة</h1><p><a href="/forms">النماذج</a></p></div></header>
+<section class="notice"><form method="get"><label>الموظف<select name="employee_id" required><option value="">اختر</option>{% for e in employees %}<option value="{{ e.id }}"{% if e.id == selected %} selected{% endif %}>{{ e.code }} · {{ e.full_name }}</option>{% endfor %}</select></label><button type="submit">مراجعة البيانات</button></form></section>
+{% if error %}<section class="notice error"><p role="alert">{{ error }}</p></section>{% endif %}
+{% if record and record.eligible %}
+<section class="notice"><p><span>تاريخ بداية الخدمة</span>: {{ record.start_date.isoformat() }} · <span>تاريخ نهاية الخدمة</span>: {{ record.end_date.isoformat() }}</p></section>
+<section class="notice"><form method="post" action="/forms/experience-certificate/issue">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ selected }}">
+<label style="display:flex;align-items:center;gap:12px"><input style="width:auto" id="issue-confirmed" type="checkbox" name="confirmed" value="yes" required>راجعت بيانات الموظف وفترات الخدمة، وأؤكد إصدار الشهادة.</label>
+<button disabled class="issue-button" type="submit">تأكيد الإصدار والمعاينة</button>
+</form></section>
+{% endif %}
+<script>const confirmIssue=document.getElementById('issue-confirmed');if(confirmIssue){confirmIssue.addEventListener('change',function(){document.querySelectorAll('.issue-button').forEach(function(button){button.disabled=!confirmIssue.checked;});});}</script>
+{% endblock %}

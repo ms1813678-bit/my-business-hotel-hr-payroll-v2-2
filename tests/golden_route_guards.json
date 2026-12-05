@@ -80,6 +80,9 @@
   "GET /forms/clearance/blank": [
     "require_staff_write"
   ],
+  "GET /forms/experience-certificate": [
+    "require_staff_write"
+  ],
   "GET /forms/overtime": [
     "require_staff_write"
   ],
@@ -482,6 +485,10 @@
     "require_staff_write"
   ],
   "POST /forms/clearance/repayment-plan": [
+    "csrf_protect",
+    "require_staff_write"
+  ],
+  "POST /forms/experience-certificate/issue": [
     "csrf_protect",
     "require_staff_write"
   ],
