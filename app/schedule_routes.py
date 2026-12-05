@@ -405,12 +405,12 @@ def router(templates):
             return RedirectResponse("/schedules?error=export", status_code=303)
         try:
             from app.security_month_workbook import build_empty_month_workbook
-            payload = build_empty_month_workbook(db, target)
+            payload = build_empty_month_workbook(db, target, language=_language(request))
         except (ValueError, KeyError, TypeError):
             db.rollback()
             return RedirectResponse("/schedules?error=export&month=" + target.strftime("%Y-%m"), status_code=303)
         db.add(AuditLog(actor=admin.username, action="schedule_security_month_exported", entity_type="schedule_security_month",
-                        entity_id=target.strftime("%Y-%m"), new_value="empty month sheet exported"))
+                        entity_id=target.strftime("%Y-%m"), new_value="empty_month_sheet_exported"))
         db.commit()
         return Response(payload, media_type=XLSX_MEDIA_TYPE,
                         headers={"Content-Disposition": 'attachment; filename="schedule-Security-%s.xlsx"'

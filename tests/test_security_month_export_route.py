@@ -56,16 +56,52 @@ def test_a_bad_month_is_refused_not_replaced_by_the_current_month(schedule_clien
 
 
 def test_the_month_download_writes_one_audit_row(schedule_client, monkeypatch):  # noqa: F811
-    from sqlalchemy import select
+    from sqlalchemy import func, select
+    from app.db import SessionLocal
     from app.models import AuditLog
     client = schedule_client
     monkeypatch.setattr(security_month_workbook, "build_empty_month_workbook", lambda db, month_start, **kw: b"PK")
     login(client)
     token = csrf(client.get("/schedules"))
+
+    def count(db):
+        return db.scalar(select(func.count()).select_from(AuditLog).where(
+            AuditLog.action == "schedule_security_month_exported", AuditLog.entity_id == "2031-02"))
+
+    with SessionLocal() as db:
+        before = count(db)
     assert client.post("/schedules/security-export", data={"month": "2031-02", "csrf_token": token},
                        follow_redirects=False).status_code == 200
-    from app.db import SessionLocal
     with SessionLocal() as db:
-        rows = db.scalars(select(AuditLog).where(AuditLog.action == "schedule_security_month_exported",
-                                                 AuditLog.entity_id == "2031-02")).all()
-        assert len(rows) == 1 and rows[0].entity_type == "schedule_security_month" and rows[0].actor
+        assert count(db) == before + 1
+        row = db.scalars(select(AuditLog).where(AuditLog.action == "schedule_security_month_exported")
+                         .order_by(AuditLog.id.desc())).first()
+        assert row.entity_type == "schedule_security_month" and row.actor and row.new_value == "empty_month_sheet_exported"
+
+
+def test_audit_labels_for_the_month_export_in_three_languages():
+    from app.audit_display import ACTION_LABELS, ENTITY_LABELS, detail_label
+    from app.i18n import translate_text
+    assert ACTION_LABELS["schedule_security_month_exported"] == "تصدير جدول الأمن الشهري"
+    assert ENTITY_LABELS["schedule_security_month"] == "جدول أمن شهري"
+    assert translate_text(ACTION_LABELS["schedule_security_month_exported"], "en") == "Security month sheet exported"
+    assert translate_text(ENTITY_LABELS["schedule_security_month"], "en") == "Security month sheet"
+    assert translate_text(ACTION_LABELS["schedule_security_month_exported"], "zh") == "导出安保月度排班表"
+    assert translate_text(ENTITY_LABELS["schedule_security_month"], "zh") == "安保月度排班表"
+    assert detail_label("empty_month_sheet_exported", "ar") == "تصدير جدول الأمن الشهري"
+    assert detail_label("empty_month_sheet_exported", "en") == "Security month sheet exported"
+    assert detail_label("empty_month_sheet_exported", "zh") == "导出安保月度排班表"
+
+
+def test_the_export_follows_the_ui_language(schedule_client, monkeypatch):  # noqa: F811
+    client = schedule_client
+    seen = []
+    monkeypatch.setattr(security_month_workbook, "build_empty_month_workbook",
+                        lambda db, month_start, **kw: seen.append(kw.get("language")) or b"PK")
+    login(client)
+    token = csrf(client.get("/schedules"))
+    for language in ("ar", "en", "zh"):
+        client.cookies.set("my_hr_language", language)
+        assert client.post("/schedules/security-export", data={"month": "2026-12", "csrf_token": token},
+                           follow_redirects=False).status_code == 200
+    assert seen == ["ar", "en", "zh"]

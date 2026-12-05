@@ -8,6 +8,7 @@ the report enum display maps. Unknown codes fall back to the raw value.
 """
 
 STATUS_LABELS_AR = {
+    "empty_month_sheet_exported": "تصدير جدول الأمن الشهري",   # new_value of schedule_security_month_exported
     "active": "نشط",
     "archived": "مؤرشف",
     "approved": "معتمد",
@@ -133,6 +134,7 @@ ACTION_LABELS = {
     "sanction_cancelled": "إلغاء جزاء",
     "sanction_created": "تسجيل جزاء",
     "security_roster_day_approved": "اعتماد يوم جدول أمن",
+    "schedule_security_month_exported": "تصدير جدول الأمن الشهري",
     "threeway_review_run": "تشغيل مراجعة المصادر الثلاثة",
     "threeway_review_listed": "إدراج يوم للمراجعة",
     "threeway_review_passed": "اعتماد بند من المراجعة",
@@ -160,6 +162,7 @@ ENTITY_LABELS = {
     "payroll_payment": "دفعة راتب",
     "payroll_run": "مسير رواتب",
     "security_roster": "جدول أمن",
+    "schedule_security_month": "جدول أمن شهري",
     "staff_action": "إجراء موظف",
 }
 
