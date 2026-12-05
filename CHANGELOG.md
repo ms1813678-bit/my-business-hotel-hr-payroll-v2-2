@@ -1,7 +1,12 @@
-## Docs for ui-overhaul 3e8ac05 and c013115 (5 December 2026)
+## Docs for ui-overhaul 3e8ac05 to 506a40b (5 December 2026)
 
-Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on c013115.
+Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 506a40b.
 
+- f4d167c: creating a payroll run after the three-source acknowledgement writes a `payroll_threeway_acknowledged` audit row in the same transaction (none when no item was open). Wording pending Mo's approval.
+- b396475: the overtime divisor type check in `app/pay_basis_preview.py` now accepts 8 and 9 only (12 removed). A recorded overtime day award keeps the divisor it was made with; only a new award is compared with the department rule (`app/overtime_day_award.py`).
+- 924f471: salary, advance, balance, audit and report screens send `Cache-Control: no-store` through the security middleware (`MONEY_PAGE_PATHS`), unless a route sets its own value.
+- 506a40b: test-only change (archive overtime tests use a Maintenance-named department).
+Read in the diffs; not run.
 - c013115: the payslip amount in words follows the printed net and never goes below zero; before, a month where deductions exceeded earnings raised an error instead of printing (`app/payslip.py`, read in the diff; not run). The shortfall keeps its own carried-out line. Two test pins were updated to Mo's 4 Dec 21:49 and 22:04 words (absence and sick leave do not reduce annual) and to the whole-pound rule; tests not run.
 - Overtime rate divisor: one rule, 8 hours for everyone and 9 for the departments the payroll user names on the advance-policy page (`app/overtime_divisor.py`, migration 0124). Until a list is saved, departments whose name holds "صيانة" or "Maintenance" count; a saved list wins even when empty. The daily review screen shows the number and no longer asks for 8, 9 or 12. Source: Mo, 5 Dec 2026 WhatsApp replies (see notebook).
 - Advance cap exception ceiling: 100% of the cap basis, was 50% (`CAP_EXCEPTION_MAX_RATE`, migration 0123). Stored requests keep their own rate. Source: Mo, 5 Dec 2026 WhatsApp replies (see notebook).
