@@ -236,17 +236,17 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         return [amount_cell, item_cell] if rtl else [item_cell, amount_cell]
 
     earnings = [(L("الأساسي"), zh_of("الأساسي"), item.base_salary)]
-    for key, amount in ([] if blank else [
+    for key, amount in [
         ("مكافأة حضور", item.attendance_bonus),
         ("مكافأة أداء", item.performance_bonus),
         ("مكافأة إشغال", item.occupancy_bonus),
         ("مكافآت أخرى", item.other_bonus),
         ("مكافآت الإجراءات", item.staff_reward_amount),
         ("بدل رصيد الإجازات", item.leave_cash_amount),
-    ]):
+    ]:
         if not _zero(amount):
             earnings.append((L(key), zh_of(key), amount))
-    if not blank and not _zero(item.overtime_amount):
+    if not _zero(item.overtime_amount):
         hours_word = L("ساعة")
         if language == "en" and item.overtime_hours == 1 and hours_word == "hours":
             # English inflects; Arabic and Chinese forms already fit count 1.
@@ -257,7 +257,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
             overtime_zh = f"{_L('قيمة الوقت الإضافي', 'zh')} {_count_unit('zh', item.overtime_hours, _L('ساعة', 'zh'), 'ساعتان')}"
         earnings.append((overtime_label, overtime_zh, item.overtime_amount))
     from app.allowance_catalog import total as allowance_total
-    if not blank and allowance_total(item):
+    if allowance_total(item):
         earnings.append((L("البدلات"), zh_of("البدلات"), allowance_total(item)))
     gross = None if blank else sum((Decimal(str(amount)) for _, _, amount in earnings), Decimal(0))
 
@@ -265,7 +265,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     earn_rows += money_rows(earnings)
     earn_rows.append(_row(Paragraph(cell_(_fmt(gross)), amount_style), label("إجمالي المستحقات")))
 
-    deduction_rows = [] if blank else deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
+    deduction_rows = deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
     deductions = [(entry["label"], entry["zh"], entry["amount"]) for entry in deduction_rows]
     total_deductions = None if blank else sum((Decimal(str(entry["amount"])) for entry in deduction_rows), Decimal(0))
 
@@ -331,7 +331,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
     ]))
     # Decision 10: what this month could not deduct is shown as its own line, outside the net pay above.
-    if not blank and Decimal(str(item.carried_out_amount or 0)):
+    if Decimal(str(item.carried_out_amount or 0)):
         carried_line = LongTable(
             [_row(Paragraph(_fmt(item.carried_out_amount), net_value_style),
                   Paragraph(cell_(L("مرحَّل إلى الشهر التالي")), net_label_style))],
