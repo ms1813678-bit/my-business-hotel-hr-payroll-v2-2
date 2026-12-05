@@ -124,8 +124,10 @@ def prepare_day_award(db,*,operation_id,item_id,work_date,manual_hours,rate_divi
     from app.overtime_divisor import rate_divisor as department_rate_divisor
     target=db.get(PayrollItem,item_id,populate_existing=True)
     if target is None:raise ValueError('Payroll item missing.')
-    if p['rate_divisor']!=department_rate_divisor(db,target.employee_id):raise ValueError('The overtime divisor follows the departments set on the policy screen.')
     old=db.get(OvertimeDayReviewReceipt,operation_id,populate_existing=True)
+    # Only a new award follows today's department rule. A recorded award keeps the divisor it was made with, so a
+    # replay or an archive restore never fails because the departments list changed later.
+    if old is None and p['rate_divisor']!=department_rate_divisor(db,target.employee_id):raise ValueError('The overtime divisor follows the departments set on the policy screen.')
     if old:
         old,stored=own_receipt(db,operation_id,actor,auth)
         if stored!=p:raise ValueError('Operation identity changed.')

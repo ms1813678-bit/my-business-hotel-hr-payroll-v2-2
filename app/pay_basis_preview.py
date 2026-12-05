@@ -42,7 +42,7 @@ def preview_pay_basis(*,month_start,basic_salary,performance_bonus,attendance_bo
     Existing payroll calculations remain unchanged. No premium is invented.
     """
     if type(month_start) is not date or month_start.day!=1:raise ValueError('Explicit first-of-month required.')
-    if type(overtime_divisor_hours) is not int or overtime_divisor_hours not in (8,9,12):raise ValueError('Explicit rate divisor required.')
+    if type(overtime_divisor_hours) is not int or overtime_divisor_hours not in (8,9):raise ValueError('Explicit rate divisor required.')
     amounts=dict(basic_salary=basic_salary,performance_bonus=performance_bonus,attendance_bonus=attendance_bonus,
         occupancy_bonus=occupancy_bonus,other_bonus=other_bonus,staff_reward_amount=staff_reward_amount,
         cashout_days=cashout_days,manual_overtime_hours=manual_overtime_hours)

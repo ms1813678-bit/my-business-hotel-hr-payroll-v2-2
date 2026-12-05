@@ -20,6 +20,17 @@ def test_actual_month_vs_fixed_special_basis(month,days):
     with pytest.raises(ValueError):replace(r,posting_allowed=True)
 
 
+@pytest.mark.parametrize('divisor',[8,9])
+def test_the_divisor_check_accepts_only_the_rule_values(divisor):
+    assert preview_pay_basis(**{**inputs(),'overtime_divisor_hours':divisor}).overtime_divisor_hours==divisor
+
+
+@pytest.mark.parametrize('divisor',[12,0,7,10,-8,8.0,True])
+def test_the_divisor_check_refuses_anything_else(divisor):
+    """Mo, 5 Dec 2026: one divisor, 8 for everyone and 9 for the departments HR names. The check still let 12 through."""
+    with pytest.raises(ValueError):preview_pay_basis(**{**inputs(),'overtime_divisor_hours':divisor})
+
+
 def test_excluded_bonus_changes_full_digest_not_special_basis():
     a=preview_pay_basis(**inputs());b=preview_pay_basis(**{**inputs(),'other_bonus':Decimal(9999)})
     assert a.special_basis==b.special_basis==6000

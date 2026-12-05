@@ -708,7 +708,8 @@ def test_pay_basis_real_main_saved_provenance_no_financial_effects(monkeypatch):
             page=client.get(url);csrf=token(page)
             assert page.status_code==200 and 'Synthetic saved pay name' in page.text
             assert 'قد تكون صفرًا افتراضيًا' in page.text
-            fields={'csrf_token':csrf,'cashout_days':'3','manual_overtime_hours':'2','overtime_divisor_hours':'8'}
+            # The divisor is no longer a form field: it comes from the rule (8, or 9 for the departments HR names).
+            fields={'csrf_token':csrf,'cashout_days':'3','manual_overtime_hours':'2'}
             assert client.post(url,data={k:v for k,v in fields.items() if k!='csrf_token'}).status_code==403
             assert client.post(url,data={**fields,'extra':'1'},follow_redirects=False).headers['location']=='/payroll?error=item'
             def state():
