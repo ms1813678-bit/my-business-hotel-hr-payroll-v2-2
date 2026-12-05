@@ -33,7 +33,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 import jinja2
 from fastapi.templating import Jinja2Templates
-from app.print_layout import print_logo_url
+from app.print_layout import band_logo_url, print_logo_url
 from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
@@ -535,6 +535,7 @@ templates.env.filters["fmt_dt"] = _fmt_dt
 templates.env.filters["method_label"] = method_label
 templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 templates.env.globals["print_logo_url"] = print_logo_url
+templates.env.globals["band_logo_url"] = band_logo_url
 from app.localized_names import department_name as _dept_label, employee_position as _pos_label
 from app.localized_names import branch_name as _branch_label
 templates.env.globals["branch_label"] = _branch_label

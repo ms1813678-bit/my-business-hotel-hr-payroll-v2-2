@@ -12,6 +12,11 @@ from pathlib import Path
 
 PRINT_LOGO_URL: str | None = "/static/hotel-logo-transparent.png"
 
+# The navy band of the request forms, the clearance sheet and the work-start receipt carries the logo on its white
+# rounded plate (Mo, 5 Dec 2026, through Main 18:55): the drawing alone sinks into the dark band. The certificates
+# keep PRINT_LOGO_URL.
+BAND_LOGO_URL: str | None = "/static/hotel-logo-print-approved.png"
+
 
 def print_logo_url() -> str | None:
     """URL of the approved print logo, or None while the slot is a placeholder."""
@@ -19,6 +24,14 @@ def print_logo_url() -> str | None:
 
 
 _STATIC = Path(__file__).resolve().parent / "static"
+
+
+def band_logo_url() -> str | None:
+    """URL of the logo drawn inside the navy band, or None when the file is missing."""
+    url = BAND_LOGO_URL
+    if not url or not url.startswith("/static/"):
+        return None
+    return url if (_STATIC / url[len("/static/"):]).is_file() else None
 
 
 def logo_file_path() -> Path | None:

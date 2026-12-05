@@ -22,6 +22,9 @@ from app.report_builder import ReportSelection
 from test_forms_screens import GOOD, GOOD_RECEIPT, forms_client, login, post  # noqa: F401
 
 LOGO_URL = "/static/hotel-logo-transparent.png"
+# The navy band of the print forms carries the same drawing on its white rounded plate (Mo, 5 Dec 2026, through Main
+# 18:56): the drawing alone sinks into the dark band. The certificates keep LOGO_URL.
+BAND_LOGO_URL = "/static/hotel-logo-print-approved.png"
 
 
 def _factory():
@@ -122,18 +125,15 @@ def test_print_forms_show_the_logo_on_both_sheets(forms_client, language, path, 
     client.cookies.set("my_hr_language", language)
     page = post(client, path, fields)
     assert page.status_code == 200
-    if path.startswith("/forms/clearance"):
-        # The clearance prints as ONE sheet carrying both language blocks (one page, Mo's choice),
-        # so it carries one letterhead. It used to be two sheets with two logos.
-        assert page.text.count(f'data-print-logo src="{LOGO_URL}"') == 1
-        assert page.text.count('data-sheet=') == 3  # the sheet plus its Arabic and Chinese blocks
-    else:
-        assert page.text.count(f'data-print-logo src="{LOGO_URL}"') == 2
-        assert page.text.count('data-sheet=') == 2
+    # Both forms print as ONE sheet carrying both languages (Mo's choice), so each carries one letterhead. They used to
+    # be two sheets with two logos.
+    assert page.text.count(f'data-print-logo src="{BAND_LOGO_URL}"') == 1
+    assert page.text.count('<section class="sheet"') == 1
 
 
 def test_print_forms_show_no_logo_when_slot_is_empty(forms_client, monkeypatch):  # noqa: F811
     monkeypatch.setattr(print_layout, "PRINT_LOGO_URL", None)
+    monkeypatch.setattr(print_layout, "BAND_LOGO_URL", None)
     client = forms_client
     login(client)
     page = post(client, "/forms/clearance/print", GOOD)

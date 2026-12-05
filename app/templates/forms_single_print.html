@@ -42,7 +42,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 <body>
 <div class="toolbar"><button onclick="window.print()">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
 <section class="sheet" data-no-translate>
-<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
+<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
 {% set n = namespace(i=0) %}
 <div class="section"><span class="num">{{ n.i + 1 }}</span>{% set n.i = n.i + 1 %}
 {% for pair in sheet.rows|batch(2) %}<div class="row">{% for ar_label, zh_label, ar_value, zh_value in pair %}<div class="f"><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i></div><div class="w">{% if ar_value %}<bdi>{{ ar_value }}</bdi>{% endif %}{% if zh_value and zh_value != ar_value %}<div class="zh" lang="zh" dir="ltr">{{ zh_value }}</div>{% endif %}</div></div>{% endfor %}</div>{% endfor %}
@@ -57,4 +57,21 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 <div class="sign">{% for ar_label, zh_label in sheet.signatures %}<div class="f"><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i></div><div class="w"></div></div>{% endfor %}</div>
 </div>
 </section>
+<script>
+/* Keep the sheet on one page (Mo: the clearance form is one page). If the content is taller than the A4 area the
+   page margins leave, the sheet is scaled down to 90% once; if it still does not fit at 90% the page stays two pages
+   and that is the known case (Main, 5 Dec 2026 18:53). */
+(function () {
+  var MM = 96 / 25.4, PAGE_MM = 297, MARGIN_MM = 20;   /* @page margin 10mm top and bottom */
+  function fit() {
+    var sheet = document.querySelector('.sheet');
+    if (!sheet) return;
+    sheet.style.zoom = '';
+    var page = (PAGE_MM - MARGIN_MM) * MM;
+    if (sheet.getBoundingClientRect().height > page) { sheet.style.zoom = '0.9'; }
+  }
+  window.addEventListener('load', fit);
+  window.addEventListener('beforeprint', fit);
+})();
+</script>
 </body></html>
