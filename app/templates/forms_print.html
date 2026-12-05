@@ -78,7 +78,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 <body>
 <div class="toolbar"><button onclick="window.print()">طباعة (وجهان)</button> <a href="{{ back }}">رجوع</a> <span>العربية على الوجه والصينية على الظهر.</span>{% if warning %} <span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
 {% if one_page %}<style>@page { size: A4; margin: 10mm; }</style>
-<section class="sheet compact" data-no-translate lang="{{ sheets[0].lang }}" dir="{{ sheets[0].direction }}">
+<section class="sheet compact" data-no-translate data-sheet="{{ sheets[0].lang }}" lang="{{ sheets[0].lang }}" dir="{{ sheets[0].direction }}">
 <header class="cl-head">
 {% if print_logo_url() %}<img class="cl-logo" data-print-logo src="{{ print_logo_url() }}" alt="">{% endif %}
 <div class="cl-name">{{ sheets[0].hotel }}</div>
