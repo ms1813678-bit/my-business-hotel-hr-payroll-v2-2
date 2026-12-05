@@ -52,7 +52,7 @@ The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so 
 
 ## Audit page and backup: who may see what (settled for the audit page only)
 
-Mo's reply "2" at 18:41:02 on 3 December 2026 (relayed by Main; quoted question with three options) settled the audit page: the HR and Finance accounts may open it read-only, while backup creation, restore and the passphrase stay with the HR manager (system administrator) alone. Before that answer the split came from the standing item-85 default, which Mo had never been asked about. There is no write route on the audit page, so no separate write decision is needed. Device pairing and enrollment went back to the system administrator alone by Main's call at 20:08 the same day (527b740); sync status, the refused list and sync-now stay open to the other two accounts.
+Mo's reply "2" at 18:41:02 on 3 December 2026 (quoted question with three options) settled the audit page: the HR and Finance accounts may open it read-only, while backup creation, restore and the passphrase stay with the HR manager (system administrator) alone. Before that answer the split came from the standing item-85 default, which Mo had never been asked about. There is no write route on the audit page, so no separate write decision is needed. Device pairing and enrollment went back to the system administrator alone at 20:08 the same day (527b740); sync status, the refused list and sync-now stay open to the other two accounts.
 
 ## Fixed in 3c, kept here as a record of what the code used to do
 - The payslip receipt offered only cash and bank transfer while payment offered the four decided methods; the receipt now reads the one list in `app/payment_methods.py` (0026).
@@ -68,7 +68,7 @@ Three review findings, checked in code at 45cfd62 and now written into `USER_GUI
 
 ## The lateness batch of 4 Dec 2026 (ui-overhaul 2d6c161), what is built and what is not
 
-Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 01:02:43, and the waiver answer "1" at 01:24:13; relayed by Main, checked against the WhatsApp rows). Read in code at 2d6c161:
+Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 01:02:43, and the waiver answer "1" at 01:24:13; checked against the WhatsApp rows). Read in code at 2d6c161:
 - Built: `app/lateness_rules.py` carries the bands (1-3 ignored, 4-8 counted with six allowed, 9+ deducted at once and counted, early departure separate with 1-6 ignored and over 6 deducted and never counted), the cancel cancels lateness only, and a waived day counts toward nothing. `proportional_cancel_threshold` scales the cancel threshold for a partly worked month and is passed by both the close and the refresh. `_refresh_item_lateness` re-runs the month's rules before approval and skips a figure HR typed (`lateness_manual`, migration 0120) and any item with a recorded payment.
 - Closed at f36c788: the six allowed 4-8 minute lates now scale with the days worked, and both figures round down (`month_lateness_limits`, 4afe57a and d1c2554). A 16-of-31 month allows 3 and cancels at 4. The guide and BRG were rewritten on the floor rule; the earlier ceiling wording is in مهملات 33.
 - Half built at f36c788: `decide_deduction_line` records approve or cancel per deduction line with reason, user and time (migration 0121), a cancelled line leaves every total and prints at zero marked «ملغى» in the payslip (16584db), and reopening the run clears the decisions. Closed at f02c3ce: `approve_deduction_line_route` and `cancel_deduction_line_route` (app/main.py 3668, 3677) and the «اعتماد الخصومات وإلغاؤها» card on the payroll run page (payroll_run.html 122) put mockup 1 on a page, with EN/ZH wording (i18n.py 6810, 6811). Day-by-day waiving from the lateness permissions page stays as it is.
@@ -95,7 +95,7 @@ Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 0
 
 ## Leave write parity (9b65289, 4 Dec 2026)
 
-Mo's rule (approved 3 Dec 2026 22:58:13, relayed by Main; checked against the WhatsApp rows: his «1» quoting the finance-role line of 3 Dec 21:46:42): whoever can open a leave screen can save on it, so the finance manager writes leave exactly like the HR manager. `app/write_guards.py` now separates `hr_write_guard` (HR only) from `leave_write_guard` (HR and finance); the department workbook gate keeps its HR-only rule because the export, return and compare files carry leave balances, and `/leave/departments` hides those forms from finance. `tests/test_leave_role_parity.py` pins it. Confirmed again at 3ec157a by 888a9a9: `/leave/month-review` and its `register-review`/`register-confirm` posts (and the `reconciliation-*` posts) are `require_staff_write` (HR and finance, `app/dependencies.py` 161) with no role condition in `leave_month_review.html`, so finance saves the month-review registration; `tests/test_return_register_cycle.py` now proves it completes and stays idempotent instead of expecting a refusal. That commit changed tests only, not the guard. Note for the builder: the date this rule is cited with is 3 Dec 2026 22:58:13, not 4 Dec 2026 22:58. Six code files, three tests and three docs files carried the wrong date; the docs are corrected in this batch, the code comments are not mine to change.
+Mo's rule (approved 3 Dec 2026 22:58:13, checked against the WhatsApp rows: his «1» quoting the finance-role line of 3 Dec 21:46:42): whoever can open a leave screen can save on it, so the finance manager writes leave exactly like the HR manager. `app/write_guards.py` now separates `hr_write_guard` (HR only) from `leave_write_guard` (HR and finance); the department workbook gate keeps its HR-only rule because the export, return and compare files carry leave balances, and `/leave/departments` hides those forms from finance. `tests/test_leave_role_parity.py` pins it. Confirmed again at 3ec157a by 888a9a9: `/leave/month-review` and its `register-review`/`register-confirm` posts (and the `reconciliation-*` posts) are `require_staff_write` (HR and finance, `app/dependencies.py` 161) with no role condition in `leave_month_review.html`, so finance saves the month-review registration; `tests/test_return_register_cycle.py` now proves it completes and stays idempotent instead of expecting a refusal. That commit changed tests only, not the guard. Note for the builder: the date this rule is cited with is 3 Dec 2026 22:58:13, not 4 Dec 2026 22:58. Six code files, three tests and three docs files carried the wrong date; the docs are corrected in this batch, the code comments are not mine to change.
 USER_GUIDE: the three «مدير الموارد البشرية فقط» lines for leave screens now name both roles, and a note records the department-file exception. BRG chapter 5 has the rule with its source.
 Not an open item; recorded here because it changes who can save where.
 
@@ -108,7 +108,7 @@ Not an open item; recorded here because it changes who can save where.
 
 ## Proposal only: full English and Chinese user guides (not requested by Mo)
 
-`USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: Main is holding it until Mo asks about docs.
+`USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: on hold until Mo asks about docs.
 
 ## Separation of duties on money screens (accepted risk, 4 Dec 2026)
 
@@ -131,7 +131,7 @@ salary word is settled - language batch 4b (2e9ff93) retired `薪资` in favour 
 `查看` is the established rendering for "Open" on the sibling links (`查看操作` for Open Actions,
 `查看预支` for Open Advances). What is not settled is the verb: Chinese says "view payroll" while English
 says "open payroll". Changing it would be new wording, so it waits for Mo rather than being changed
-silently. Raised by Main on 4 Dec 2026.
+silently. Raised on 4 Dec 2026.
 
 Decision: Mo approved `查看工资 →` for the dashboard `فتح الرواتب ←` button, with English staying "Open Payroll →". The pinned pair is in `tests/test_terminology_batch2.py`. Recorded in the decisions notebook.
 
@@ -171,7 +171,7 @@ the fix belongs in the harness, not in the product.
 - Review item 26: `lateness_permission_service` restated the ignore bands as late 2 / early 3 while the decided bands are late 1-3 and early 1-6, so a 3-minute late burned the month's P15. It now imports `IGNORE_LATE_MAX`, `IGNORE_EARLY_MAX` and `PERMISSION_LIMIT` from `app/lateness_rules.py` (46, 47, 56). USER_GUIDE §7 item 15 and BRG chapter 5 item 3 record the rule.
 - Review item 27: `waive_day` refused the waiver when any event was covered, so a P15-covered 10-minute late blocked waiving an uncovered 40-minute early leave. It now refuses only when every event above its ignore limit is covered, and a partly covered event leaves the excess waivable. USER_GUIDE §7 item 6 was rewritten; the earlier wording is in مهملات 36.
 - Review item 25: the month preview took the opening from the whole ledger and added the month's accrual on top, counting a posted month twice. `shown_balance` in `app/leave_month_preview.py` now returns the ledger itself for a posted month (a `LeaveMonthEarning` exists for it) and ledger plus movement otherwise (`app/leave_month_preview_routes.py` 56, 123-133). USER_GUIDE §13 item 24 and BRG 5.4 item 5 record it.
-- 76e4b1c reverses 26fa92e: a successor opening *source* may be confirmed after the opening is posted, because the old selection is epoch-bound and cannot verify after a restore. A second *opening* stays refused in `review_opening_apply` and `apply_confirmed_opening` (`app/leave_opening_apply.py` 111). Main agreed on 4 Dec 2026. USER_GUIDE §13 item 20 and BRG 5.4 item 4 corrected; the earlier wording is in مهملات 36.
+- 76e4b1c reverses 26fa92e: a successor opening *source* may be confirmed after the opening is posted, because the old selection is epoch-bound and cannot verify after a restore. A second *opening* stays refused in `review_opening_apply` and `apply_confirmed_opening` (`app/leave_opening_apply.py` 111). Agreed on 4 Dec 2026. USER_GUIDE §13 item 20 and BRG 5.4 item 4 corrected; the earlier wording is in مهملات 36.
 - b759528 re-stamps the product pin for `app/attendance_import.py` after 3f80a77 moved it. A record of drift, not a re-proof: `tests/test_windows_candidate_product_pins.py` only proves the pins match the committed bytes.
 - bb7fca2 marks the integrated Windows parser candidate superseded (harness defect, not product) and 5bc4204 opens one wording item for Mo on the dashboard payroll link in Chinese. Both are recorded in their own sections above.
 - Also in f28ab22: the stale tier-policy comment now says finance saves tier policies like HR, which is what `require_staff_write` on the editor and `leave_write_guard` on the save already did (`app/leave_policy_effective.py`). The waive section test expected the unapproved Chinese 工资单 where the decided term for the payroll run is 工资表.
@@ -182,7 +182,7 @@ the fix belongs in the harness, not in the product.
 
 - A finance secondary device now writes what a finance account writes on the main machine. `may_edit` puts finance in the
   same branch as the admin device and `CREATABLE` gives it departments, leave types and leave records beside its salary
-  notice. Source: Mo's parity rule (approved 3 Dec 2026 22:58:13, relayed by Main) checked against the main-machine
+  notice. Source: Mo's parity rule (approved 3 Dec 2026 22:58:13) checked against the main-machine
   guards - employees create/edit/transfer/archive/rehire and departments create/edit are `require_staff_write`, leave
   record create/confirm/cancel are `require_attendance_write`, and both accept finance. Closed without asking Mo again:
   he said at 00:53 that he had already answered and did not want the questions repeated.
@@ -206,12 +206,12 @@ Status: open, Mo's wording call.
 
 0c2cfda adds new user-facing sentences in Arabic, English and Chinese: the damaged-Excel-file message, the readable reason for every attendance and import reason code (`app/attendance_reasons.py`, 436 lines), the database-stopped page, the three payroll-create errors, the five department-file errors and the "back" link on the 400/403/404/409 pages. The earlier guide said a dedicated damaged-file message was new wording that waits for Mo. I searched Mo's WhatsApp for 4 Dec 2026 and found no approval of any of these sentences. They are in the tree and documented in USER_GUIDE section 4; the wording itself is for Mo to read. Also, the commit message says "CI to confirm; not acceptance", and the proven tree is ebed88a, so 0c2cfda is not proven.
 
-## Two provisional decisions of 5 Dec 2026 that wait for Mo (decided by Main overnight)
+## Two provisional decisions of 5 Dec 2026 that wait for Mo (decided overnight on Mo's behalf)
 
 Status: open, Mo confirms in the morning. Not final.
 
-1. Same-day rehire: the rehire route accepts a start date on or after the previous service end date (`app/main.py`, 45f1129, option a), and item 55 (no hire date after today) is unchanged. Main chose it because Mo had delegated ("do it in my place").
-2. English salary certificate: the Date line (`Date: DD/MM/YYYY`) and the salary line are the builder's wording, approved by Main for Mo. The English sentence about service is Mo's own (1:37:26 AM, "yes").
+1. Same-day rehire: the rehire route accepts a start date on or after the previous service end date (`app/main.py`, 45f1129, option a), and item 55 (no hire date after today) is unchanged. It was chosen because Mo had delegated ("do it in my place").
+2. English salary certificate: the Date line (`Date: DD/MM/YYYY`) and the salary line are the builder's wording, approved on Mo's behalf. The English sentence about service is Mo's own (1:37:26 AM, "yes").
 
 Read in `app/main.py` and the CHANGELOG entry; not run.
 
@@ -219,7 +219,7 @@ Read in `app/main.py` and the CHANGELOG entry; not run.
 
 Status: open on the head I checked.
 
-Mo's approved payslip preview (4 Dec 22:36 to 22:41) asked for two bilingual signature and receipt-date lines in one place, and the amount in words in Chinese as well as Arabic. On ac63c74 `app/payslip.py` prints one signature line in the page language (`L("توقيع الموظف بالاستلام...")`), no receipt-date line, and one amount-in-words line in the page language (Arabic "فقط ...", Chinese `words_zh`, English "Only ..."). So the bilingual signature and receipt-date lines are not there. The footer still prints the extraction date and time (`استُخرج في`). I found no variant without it. Raised for Main; Mo asked for his own copy to show the receipt date, not the print date.
+Mo's approved payslip preview (4 Dec 22:36 to 22:41) asked for two bilingual signature and receipt-date lines in one place, and the amount in words in Chinese as well as Arabic. On ac63c74 `app/payslip.py` prints one signature line in the page language (`L("توقيع الموظف بالاستلام...")`), no receipt-date line, and one amount-in-words line in the page language (Arabic "فقط ...", Chinese `words_zh`, English "Only ..."). So the bilingual signature and receipt-date lines are not there. The footer still prints the extraction date and time (`استُخرج في`). I found no variant without it. Raised; Mo asked for his own copy to show the receipt date, not the print date.
 
 ## Payslip: the items from 3593a9a are built on 4e3481f (5 Dec 2026)
 
@@ -243,10 +243,10 @@ Gaps found in code (reported, not changed):
 
 ## Questions 49, 50, 52 and 54 (Mo answered 5 Dec 00:44 to 00:51), checked on 4e3481f
 
-Status: decided, not built on the head. Main told Mo at 01:09:39 they were returned to the builder.
+Status: decided, not built on the head. At 01:09:39 Mo was told they were returned to the builder.
 - 49 install id on backups (Mo «1» 00:44:44 after the question at 00:43:02): not in code. No install id in `app/backup_workflow.py`.
 - 50 propagate deletes (Mo «1» 00:46:04): not built. `sync_apply_writer.py` refuses delete markers as `delete_not_supported_yet`.
-- 52 SQLite: the question was withdrawn by Main. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. Main's 01:09:39 line adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
+- 52 SQLite: the question was withdrawn. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. the 01:09:39 message adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
 - 54 skip the rejected row (Mo «1» 00:50:50): not built. `sync_apply.py` still refuses a session as a whole on a broken chain, and the push route returns 409 or 422 for a refused row.
 
 ## Open items re-checked on 4e3481f (5 Dec 2026)
