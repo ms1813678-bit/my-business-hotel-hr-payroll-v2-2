@@ -2,6 +2,7 @@
 
 Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 324f38e.
 
+- Decision, no code yet (Mo, 5 Dec 2026 18:36:15, «1»): request forms keep the Arabic+Chinese (Arabic and Chinese UI) and English (English UI) language rule of 2 Dec; the one-sheet look is the change. The code at 324f38e still prints Arabic+Chinese in every UI.
 - e530409, 683d369: leave, permission and overtime request forms become one sheet with one field set (Arabic label, Chinese beneath, tick boxes), the same in every UI language; new leave form `/forms/leave` (blank, prefilled, or from a draft: balance before and after, return date the day after the last leave day; nothing stored). Chinese strings final in code. The advance form is not reworked yet. Mo's rule: 5 Dec 2026 15:41:48.
 - acb6188: the salary certificate prints the Arabic plus Chinese sheet in the Chinese UI as in the Arabic UI; English UI stays English. Mo, 2 Dec 2026 1:05:20.
 - b698c0d, 324f38e: the security month sheet follows the exporting UI language (text, tab name, reference, weekday column; label 天数); the roster upload reads Chinese and Arabic and English date and day-name headers and takes the date from the date cell; audit labels for `schedule_security_month_exported` in three languages; the new value is stored as the code `empty_month_sheet_exported`.
