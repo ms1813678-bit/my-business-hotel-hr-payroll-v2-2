@@ -383,7 +383,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     dots = "." * 16
     if bilingual:
         signature_text = "توقيع الموظف بالاستلام / 员工签收签名 :"
-        date_text = "التاريخ / 日期 :"
+        # The bidi pass places the last logical run at the right edge, so the date label is written with the Chinese
+        # run first to print the Arabic on the right exactly like the signature line (verified in the render).
+        date_text = "日期 / التاريخ :"
     elif language == "zh":
         signature_text = "员工签收签名 :"
         date_text = "日期 :"
