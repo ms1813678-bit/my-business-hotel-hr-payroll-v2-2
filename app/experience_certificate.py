@@ -7,7 +7,7 @@ my-business-hotel-forms-and-scope-additions):
 - for a re-hired employee all service periods are added together;
 - a leaver's certificate is dated to his last working day;
 - signed by the HR manager with a stamp box;
-- Arabic + Chinese on one sheet, hotel name in English, English UI English only.
+- Arabic + Chinese on one sheet in every UI language, hotel name in English (Mo, 5 Dec 2026).
 
 This module carries no wording: no Arabic, English or Chinese string lives here. The state names are
 internal keys, and the screen prints approved strings from app/i18n.py.

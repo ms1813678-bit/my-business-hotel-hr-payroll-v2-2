@@ -587,6 +587,9 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
 
     sheet.column_dimensions["A"].width = 44
     sheet.column_dimensions["B"].width = 40
+    from app.print_layout import place_xlsx_logo
+    # Logo in A1 beside the hotel name (Main, 5 Dec 2026); the payslip stays one portrait page as it was.
+    place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", one_page=True, orientation="portrait")
     output = BytesIO()
     neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)
     workbook.save(output)

@@ -1,4 +1,5 @@
-"""The work-start receipt Word template (استلام عمل): Arabic front, Chinese back, transparent logo on each.
+"""The work-start receipt Word template (استلام عمل): one page, the Arabic block then the Chinese block under one
+letterhead and one transparent logo (Mo's one-sheet decision, 5 Dec 2026).
 
 LABELLED DEFAULT: wording is lane E's provisional receipt text (forms_print.receipt_sheets), not the owner's
 sample. The .docx is binary, so these tests open the zip and compare it with the print page's own wording.
@@ -59,8 +60,10 @@ def test_filled_text_is_the_print_pages_wording_sheet_by_sheet():
     assert "{{" not in _document(filled)
     paragraphs = _paragraphs(_document(filled))
     expected = []
-    for sheet in receipt_sheets(DATA):
-        expected += [sheet.hotel, sheet.title]
+    for index, sheet in enumerate(receipt_sheets(DATA)):
+        if index == 0:  # one letterhead for the one sheet
+            expected.append(sheet.hotel)
+        expected.append(sheet.title)
         expected += [f"{label}: {value}" for label, value in sheet.fields]
         expected += list(sheet.paragraphs)
         expected += [f"{label}: {'.' * 40}" for label in sheet.signatures]
@@ -81,25 +84,25 @@ def test_arabic_sheet_is_right_to_left_and_chinese_sheet_is_not():
     assert "<w:bidi/>" not in zh.split("<w:sectPr>")[0].split("</w:p>", 1)[1]
 
 
-def test_exactly_one_page_break_puts_the_chinese_sheet_on_the_back():
+def test_the_chinese_block_follows_the_arabic_one_on_the_same_page():
     xml = _document(TEMPLATE_PATH.read_bytes())
-    assert xml.count("<w:pageBreakBefore/>") == 1
-    assert xml.index("<w:pageBreakBefore/>") < xml.index("员工到岗确认表")
+    assert "<w:pageBreakBefore/>" not in xml
+    assert xml.index("نموذج استلام عمل") < xml.index("员工到岗确认表")
 
 
-def test_each_sheet_carries_the_transparent_logo():
+def test_the_sheet_carries_the_transparent_logo_once():
     z = zipfile.ZipFile(TEMPLATE_PATH)
     xml = z.read("word/document.xml").decode()
-    assert xml.count("<w:drawing>") == 2 and xml.count('name="HotelLogo"') == 2
+    assert xml.count("<w:drawing>") == 1 and xml.count('name="HotelLogo"') == 1
     rels = z.read("word/_rels/document.xml.rels").decode()
     assert 'Id="rIdHotelLogo"' in rels and 'Target="media/hotel-logo.png"' in rels
-    assert xml.count('r:embed="rIdHotelLogo"') == 2
+    assert xml.count('r:embed="rIdHotelLogo"') == 1
     assert z.read("word/media/hotel-logo.png") == LOGO.read_bytes()
     assert 'Extension="png"' in z.read("[Content_Types].xml").decode()
     assert "softEdge" not in xml and z.testzip() is None
-    # each logo sits above its sheet's hotel name
+    # the logo sits above the hotel name, and the Chinese block adds no second letterhead
     assert xml.index('name="HotelLogo"') < xml.index("M.Y. Business Hotel")
-    assert xml.rindex('name="HotelLogo"') < xml.index("员工到岗确认表")
+    assert xml.count("M.Y. Business Hotel") == 1  # one letterhead, so the name appears once
 
 
 def test_missing_value_still_refuses():
@@ -107,10 +110,10 @@ def test_missing_value_still_refuses():
         render_receipt_docx(WorkStartReceiptData("2026-01-01", " ", "x", "0", "2026-01-02"))
 
 
-def test_printed_result_is_two_pages_with_a_logo_on_each(tmp_path):
+def test_printed_result_is_one_page_with_one_logo(tmp_path):
     if not (shutil.which("soffice") and shutil.which("pdfinfo") and shutil.which("pdfimages")):
         pytest.skip("LibreOffice/poppler not available; run scripts/verify_work_start_receipt.py where they are")
     result = subprocess.run([sys.executable, "-m", "scripts.verify_work_start_receipt"], cwd=ROOT,
                             capture_output=True, text=True, timeout=110)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "pages: 2" in result.stdout and "{1: 1, 2: 1}" in result.stdout
+    assert "pages: 1" in result.stdout and "{1: 1}" in result.stdout

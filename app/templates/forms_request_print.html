@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ 'en' if english else 'ar' }}" dir="{{ 'ltr' if english else 'rtl' }}" data-no-translate>
+<html lang="{{ 'en' if english else 'ar' }}" dir="{{ 'ltr' if english else 'rtl' }}" data-no-translate data-fixed-direction>
 <head><meta charset="utf-8"><title>{{ form.title_en if english else form.title_ar }}</title>
 <style>
 @page { size: A4; margin: 12mm; }
@@ -26,7 +26,9 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 .choice { margin: 0 0 4mm; }
 .choice .l { margin-bottom: 2mm; }
 .boxes { display: flex; flex-wrap: wrap; gap: 3mm 4mm; }
-.cb { display: flex; align-items: center; gap: 2mm; width: 31%; }
+.cb { display: flex; align-items: center; gap: 2mm; width: 31%; min-width: 0; }
+/* A long leave-type name wraps inside its own box instead of running over the one beside it (Main, 5 Dec 2026 19:04). */
+.cb .l { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
 .box { width: 5mm; height: 5mm; border: 1.2px solid #000; flex: none; text-align: center; font-size: 10pt; line-height: 4.2mm; }
 .sign { display: flex; gap: 12mm; margin: 8mm 0 3mm; }
 @media print { .toolbar { display: none; } }
@@ -34,7 +36,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Tahoma, A
 <body>
 <div class="toolbar"><button onclick="window.print()">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a></div>
 <section class="sheet" data-no-translate>
-<div class="band">{% if print_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ form.hotel }}</span><div class="form{% if english and form.title_en|length > 24 %} long{% endif %}">{% if english %}<b>{{ form.title_en }}</b>{% else %}<b>{{ form.title_ar }}</b>{% if form.title_zh %}<i lang="zh" dir="ltr">{{ form.title_zh }}</i>{% endif %}{% endif %}</div></div>
+<div class="band">{% if band_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ form.hotel }}</span><div class="form{% if english and form.title_en|length > 24 %} long{% endif %}">{% if english %}<b>{{ form.title_en }}</b>{% else %}<b>{{ form.title_ar }}</b>{% if form.title_zh %}<i lang="zh" dir="ltr">{{ form.title_zh }}</i>{% endif %}{% endif %}</div></div>
 {% for section in form.sections %}<div class="section"><span class="num">{{ loop.index }}</span>
 {% for row in section %}{% if row[0].is_choice %}{% set item = row[0] %}<div class="choice"><div class="l">{% if english %}<b>{{ item.en }}</b>{% else %}<b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i>{% endif %}</div><div class="boxes">{% for ar, zh, en, ticked in item.options %}<div class="cb"><span class="box">{% if ticked %}&#10003;{% endif %}</span><div class="l">{% if english %}<b>{{ en }}</b>{% else %}<b>{{ ar }}</b><i lang="zh">{{ zh }}</i>{% endif %}</div></div>{% endfor %}</div></div>
 {% else %}<div class="row">{% for item in row %}<div class="f"><div class="l">{% if english %}<b>{{ item.en }}</b>{% else %}<b>{{ item.ar }}</b><i lang="zh">{{ item.zh }}</i>{% endif %}</div><div class="w">{% if english and item.value_en %}<bdi>{{ item.value_en }}</bdi>{% elif item.value %}<bdi>{{ item.value }}</bdi>{% endif %}</div></div>{% endfor %}</div>

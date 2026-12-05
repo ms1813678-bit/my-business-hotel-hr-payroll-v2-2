@@ -138,3 +138,27 @@ def test_print_forms_show_no_logo_when_slot_is_empty(forms_client, monkeypatch):
     login(client)
     page = post(client, "/forms/clearance/print", GOOD)
     assert page.status_code == 200 and "data-print-logo" not in page.text
+
+def test_a_missing_band_logo_file_leaves_no_empty_image(forms_client, monkeypatch):  # noqa: F811
+    """Main, 5 Dec 2026 19:04: the band guarded on PRINT_LOGO_URL while its src came from band_logo_url(), so a missing
+    file printed src="None". The guard now asks the helper that supplies the src."""
+    monkeypatch.setattr(print_layout, "BAND_LOGO_URL", "/static/does-not-exist.png")
+    client = forms_client
+    login(client)
+    for path, fields in (("/forms/clearance/print", GOOD), ("/forms/receipt/print", GOOD_RECEIPT)):
+        page = post(client, path, fields)
+        assert page.status_code == 200
+        assert "data-print-logo" not in page.text and 'src="None"' not in page.text
+    page = client.get("/forms/leave")
+    assert page.status_code == 200 and "data-print-logo" not in page.text and 'src="None"' not in page.text
+
+
+def test_the_reason_label_keeps_one_line_while_the_reason_wraps(forms_client):  # noqa: F811
+    """Main, 5 Dec 2026 19:04: with a long «other» reason the «آخر» label split over two lines."""
+    client = forms_client
+    login(client)
+    page = post(client, "/forms/clearance/print", {**GOOD, "reason": "other", "reason_other": "سبب طويل بلا مسافات"})
+    assert page.status_code == 200
+    assert ".reason .l b { white-space: nowrap; flex: none; }" in page.text
+    assert ".reason .l i { white-space: nowrap; flex: none; }" in page.text   # the Chinese label under it too
+    assert ".reason .l bdi { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }" in page.text

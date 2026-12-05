@@ -48,7 +48,6 @@ _ENGLISH_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep"
 
 def english_date(value: str) -> str:
     """The printed English date for a dd/mm/yyyy value; anything else is left as it is."""
-    from datetime import date as _d
     try:
         day, month, year = (int(part) for part in value.split("/"))
         return f"{day:02d} {_ENGLISH_MONTHS[month - 1]} {year}"

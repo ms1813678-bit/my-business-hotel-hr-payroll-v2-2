@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
+import app.print_layout as print_layout
 from app import forms_advance
 from app.form_layout import GridSection, PlanSection, doc_texts, render_form, sheet_kind
 from app.models import AdminAccount, AdvanceInstallment, AdvanceRequest, AuditLog, Employee
@@ -126,6 +127,46 @@ def test_pdf_is_one_page_blank_and_filled(language):
     for data in (None, sample()):
         pdf = render_form(forms_advance.build_advance_form(data, language), language)
         assert pdf.startswith(b"%PDF") and pages(pdf) == 1
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_header_carries_the_logo_beside_the_hotel_name(language, monkeypatch):
+    """The logo sits in the header beside the hotel name and the vertical band keeps its shape.
+
+    Mo picked this of the three mockups (5 Dec 2026, through Main 19:34). The logo drawing is the only image on
+    the sheet, so its absence is visible in the PDF bytes when the slot is empty.
+    """
+    for data in (None, sample()):
+        pdf = render_form(forms_advance.build_advance_form(data, language), language)
+        assert pdf.count(b"/Subtype /Image") >= 1 and pages(pdf) == 1
+    monkeypatch.setattr(print_layout, "PRINT_LOGO_URL", None)
+    without = render_form(forms_advance.build_advance_form(sample(), language), language)
+    assert b"/Subtype /Image" not in without and pages(without) == 1
+
+
+def _page_content(pdf: bytes) -> str:
+    """The decoded page content stream (reportlab writes it ASCII85 then Flate)."""
+    import base64
+    import zlib
+
+    for raw in re.findall(rb"stream\r?\n(.*?)endstream", pdf, re.S):
+        try:
+            data = zlib.decompress(base64.a85decode(raw.strip(), adobe=True))
+        except Exception:
+            continue
+        text = data.decode("latin-1")
+        if " re" in text and " rg" in text:
+            return text
+    raise AssertionError("page content stream not found")
+
+
+@pytest.mark.parametrize("language", ["ar", "en"])
+def test_the_paper_is_painted_white_before_the_band(language):
+    """The sheet's paper is white; only the label cells are cream (Mo, 5 Dec 2026, through Main 19:37)."""
+    stream = _page_content(render_form(forms_advance.build_advance_form(None, language), language))
+    white = stream.index("1 1 1 rg")
+    assert "n 0 0 595.2756 841.8898 re f*" in stream[white:white + 80]  # the full A4 page
+    assert white < stream.index(".07451 .12549 .247059 rg")  # painted first, the navy band goes on top
 
 
 def test_long_reason_keeps_all_text_and_stays_one_page_at_normal_length():

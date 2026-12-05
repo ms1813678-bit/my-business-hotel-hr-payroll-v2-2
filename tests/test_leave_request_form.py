@@ -207,3 +207,18 @@ def test_every_leave_type_is_printed_with_its_box_and_exactly_one_ticked(leave_d
     printed = english if language == "en" else arabic
     for name in printed:
         assert body.count(name) == 1, (language, name)
+
+def test_a_long_leave_type_name_wraps_inside_its_box(leave_data):
+    """Main, 5 Dec 2026 19:04: a long type name ran over the box beside it. The name is printed whole and the box lets it
+    wrap instead of pushing past its column."""
+    client, ids = leave_data
+    login(client)
+    long_name = "إجازة خاصة طويلة الاسم جدًا لموظفي الإدارة الليلية بالفرع الثاني"
+    with client.factory() as db:
+        db.add(LeaveType(code="long_t", name_ar=long_name, name_en="Long named leave", is_paid=True,
+                         tracks_balance=False))
+        db.commit()
+    body = client.get(f"/forms/leave?leave_id={ids['paid']}").text
+    assert body.count(long_name) == 1
+    assert ".cb .l { white-space: normal" in body      # the choice label wraps inside its own box
+    assert ".cb { display: flex; align-items: center; gap: 2mm; width: 31%; min-width: 0; }" in body

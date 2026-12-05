@@ -4,8 +4,8 @@
 Rules (Mo, 2 Dec 2026 16:34-16:35, recorded in my-business-hotel-forms-and-scope-additions): issued on request
 after six months of service; a rehire's service periods are added together; a leaver's certificate is dated to
 the last working day; the HR manager signs and the stamp box sits beside the signature. The paragraph is the
-final text in app/experience_certificate_text.py. The printed sheet follows the salary certificate pattern:
-Arabic UI prints Arabic and Chinese on one sheet, Chinese UI Chinese, English UI English.
+final text in app/experience_certificate_text.py. The printed sheet is Arabic and Chinese on one sheet in every
+UI language (Mo, 5 Dec 2026) and keeps its own right-to-left direction whatever the interface language is.
 """
 import json
 from datetime import date
@@ -18,6 +18,7 @@ from app import experience_certificate_text as text
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_staff_write
+from app.i18n import translate_text
 from app.models import AdminAccount, AuditLog, Employee, EmployeeServicePeriod
 from app.open_month import today_cairo
 from app.salary_certificate_text import HOTEL_NAME
@@ -64,6 +65,10 @@ def sheets(record: dict):
 def certificate_router(templates):
     router = APIRouter()
 
+    def toolbar_word(request):
+        """The print button in the interface language, from the approved string: the sheet itself is one language."""
+        return translate_text('طباعة', getattr(request.state, 'language', 'ar'))
+
     @router.get('/forms/experience-certificate')
     def review(request: Request, employee_id: int | None = None, admin: AdminAccount = Depends(require_staff_write)):
         record, error = None, None
@@ -97,7 +102,8 @@ def certificate_router(templates):
                 response = templates.TemplateResponse(request=request, name='experience_certificate_print.html',
                                                       context=dict(sections=sheets(record), title=TITLE,
                                                                    signatures=SIGNATURES, hotel_name=HOTEL_NAME,
-                                                                   logo_url=LOGO_URL))
+                                                                   logo_url=LOGO_URL,
+                                                                   print_label=toolbar_word(request)))
                 db.add(AuditLog(actor=admin.username, action='experience_certificate_issued', entity_type='employee',
                                 entity_id=str(employee_id), old_value=None,
                                 new_value=json.dumps(dict(start=record['start_date'].isoformat(),
