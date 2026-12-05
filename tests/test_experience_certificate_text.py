@@ -24,15 +24,14 @@ def test_english_is_exact():
 
 def test_chinese_is_exact():
     assert t.paragraph("zh", **ARGS) == (
-        "兹证明 Test Person 于 2025年1月5日 至 2026年11月30日 期间在本酒店担任 Receptionist，"
+        "兹证明 Test Person 于 2025年1月5日 至 2026年11月30日 期间在 M.Y. Business Hotel 担任 Receptionist，"
         "任职期间工作表现良好。本证明应本人要求出具，酒店不承担任何责任。")
 
 
 def test_no_reason_for_leaving_and_hotel_name_is_english_everywhere():
     for language, text in t.TEXT.items():
         assert "{reason}" not in text and "reason" not in text.lower()
-        # The Chinese text, as given, says 本酒店 and names no hotel; Arabic and English name it in English.
-        assert ("{hotel}" in text) == (language != "zh")
+        assert "{hotel}" in text  # the hotel name is English in every language (Main, 5 Dec 2026)
     assert t.HOTEL_NAME == "M.Y. Business Hotel"
 
 

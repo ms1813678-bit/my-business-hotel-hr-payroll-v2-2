@@ -17,7 +17,7 @@ TEXT = {
     "en": "This is to certify that Mr./Ms. {name} was employed by {hotel} as {title} from {start} to {end}. "
           "During this period, their performance and conduct were satisfactory. This certificate is issued at their request "
           "and without any liability on the part of the hotel.",
-    "zh": "兹证明 {name} 于 {start} 至 {end} 期间在本酒店担任 {title}，任职期间工作表现良好。本证明应本人要求出具，酒店不承担任何责任。",
+    "zh": "兹证明 {name} 于 {start} 至 {end} 期间在 {hotel} 担任 {title}，任职期间工作表现良好。本证明应本人要求出具，酒店不承担任何责任。",
 }
 
 
