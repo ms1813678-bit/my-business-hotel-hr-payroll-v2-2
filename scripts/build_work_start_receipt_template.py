@@ -1,5 +1,6 @@
 """Builds app/templates/forms/work_start_receipt.docx (stdlib only): the work-start receipt (استلام عمل),
-Arabic sheet in front and Chinese sheet on the back, each with the transparent hotel logo.
+one sheet with the Arabic block and then the Chinese block under one letterhead and one transparent hotel logo
+(Mo's one-sheet decision, 5 Dec 2026).
 
 LABELLED DEFAULT: the wording is lane E's PROVISIONAL receipt text (app/forms_print.py receipt_sheets), not
 text from the owner's sample. The builder takes every word from receipt_sheets, so this Word file and the print
@@ -42,22 +43,23 @@ def run(text, *, rtl, bold=False, size=24):
     return f'<w:r><w:rPr>{props}</w:rPr><w:t xml:space="preserve">{escape(text)}</w:t></w:r>'
 
 
-def para(text, *, rtl, bold=False, size=24, center=False, after=160, page_break=False):
-    ppr = ("<w:pageBreakBefore/>" if page_break else "") + ("<w:bidi/>" if rtl else "")
-    ppr += f'<w:spacing w:before="0" w:after="{after}" w:line="360" w:lineRule="auto"/>'
+def para(text, *, rtl, bold=False, size=24, center=False, after=160, before=0):
+    ppr = "<w:bidi/>" if rtl else ""
+    ppr += f'<w:spacing w:before="{before}" w:after="{after}" w:line="260" w:lineRule="auto"/>'
     ppr += '<w:jc w:val="center"/>' if center else ""
     return f"<w:p><w:pPr>{ppr}</w:pPr>{run(text, rtl=rtl, bold=bold, size=size)}</w:p>"
 
 
-def logo_para(index, page_break):
+def logo_para():
+    """The one letterhead logo of the sheet."""
     w, h = _size(LOGO.read_bytes())
     cy = LOGO_HEIGHT_EMU
     cx = round(cy * w / h)
     return (
-        f'<w:p><w:pPr>{"<w:pageBreakBefore/>" if page_break else ""}'
+        '<w:p><w:pPr>'
         '<w:spacing w:before="0" w:after="120"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
         f'<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
-        f'<wp:docPr id="{9100 + index}" name="HotelLogo"/>'
+        f'<wp:docPr id="9100" name="HotelLogo"/>'
         '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
         '<pic:nvPicPr><pic:cNvPr id="0" name="hotel-logo-transparent.png"/><pic:cNvPicPr/></pic:nvPicPr>'
         f'<pic:blipFill><a:blip r:embed="{REL_ID}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
@@ -67,13 +69,17 @@ def logo_para(index, page_break):
 
 
 def sheet_xml(sheet, index):
+    """The Arabic block first, then the Chinese block under the same letterhead: one printed page."""
     rtl = sheet.direction == "rtl"
-    out = [logo_para(index, page_break=index > 0),
-           para(sheet.hotel, rtl=rtl, bold=True, size=40, center=True, after=60),
-           para(sheet.title, rtl=rtl, bold=True, size=28, center=True, after=360)]
-    out += [para(f"{label}: {value}", rtl=rtl) for label, value in sheet.fields]
-    out += [para(text, rtl=rtl, after=480) for text in sheet.paragraphs]
-    out += [para(f"{label}: {DOTS}", rtl=rtl, after=360) for label in sheet.signatures]
+    if index == 0:
+        out = [logo_para(),
+               para(sheet.hotel, rtl=rtl, bold=True, size=40, center=True, after=60),
+               para(sheet.title, rtl=rtl, bold=True, size=28, center=True, after=240)]
+    else:
+        out = [para(sheet.title, rtl=rtl, bold=True, size=28, center=True, after=240, before=240)]
+    out += [para(f"{label}: {value}", rtl=rtl, after=50) for label, value in sheet.fields]
+    out += [para(text, rtl=rtl, after=140) for text in sheet.paragraphs]
+    out += [para(f"{label}: {DOTS}", rtl=rtl, after=90) for label in sheet.signatures]
     return "".join(out)
 
 

@@ -515,6 +515,9 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
     sheet.column_dimensions["B"].width = 34
     sheet.column_dimensions["C"].width = 22
     sheet.column_dimensions["D"].width = 22
+    from app.print_layout import place_xlsx_logo
+    # Logo in A1 beside the hotel name (Main, 5 Dec 2026); the card keeps its portrait pages.
+    place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", orientation="portrait")
     output = BytesIO()
     neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)
     workbook.save(output)

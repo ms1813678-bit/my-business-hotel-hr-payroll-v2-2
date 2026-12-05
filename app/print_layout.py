@@ -89,16 +89,22 @@ XLSX_TITLE_LOGO_HEIGHT_PX = 56
 XLSX_TITLE_INDENT = 8
 
 
-def _fit_to_one_page_wide(sheet, repeat_rows: str) -> None:
-    """Landscape, one page wide, as many pages tall as needed, with the title rows on every page."""
+def _fit_to_one_page_wide(sheet, repeat_rows: str, one_page: bool = False, orientation: str = "landscape") -> None:
+    """One page wide, with the title rows on every page.
+
+    ``one_page`` also fits the sheet on a single page tall (the payroll register: one sheet, landscape).
+    ``orientation`` is "landscape" for the wide report tables and "portrait" for the single-column
+    documents (payslip, employee card), which keep the paper they had before the logo was added.
+    """
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
-    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.orientation = orientation
     sheet.page_setup.fitToWidth = 1
-    sheet.page_setup.fitToHeight = 0
+    sheet.page_setup.fitToHeight = 1 if one_page else 0
     sheet.print_title_rows = repeat_rows
 
 
-def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4") -> bool:
+def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4", one_page: bool = False,
+                    orientation: str = "landscape") -> bool:
     """Add the transparent logo to a finished sheet without moving any cell. True when added.
 
     Data sheets (title_row_logo False) always use the "outside" placement: their row 1 is the
@@ -120,7 +126,7 @@ def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4") -> 
         title.alignment = Alignment(horizontal="right" if rtl else "left", vertical="center",
                                     indent=XLSX_TITLE_INDENT)
         sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
-        _fit_to_one_page_wide(sheet, title_rows)
+        _fit_to_one_page_wide(sheet, title_rows, one_page, orientation)
     else:
         sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
         sheet.add_image(logo, f"{get_column_letter(last_col + 2)}1")

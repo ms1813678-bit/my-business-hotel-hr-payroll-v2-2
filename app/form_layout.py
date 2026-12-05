@@ -4,7 +4,8 @@ One A4 PDF page. Two sheet kinds:
   * "ar_zh" (Arabic and Chinese UI): Arabic main label with the small Chinese label under it, right to left;
   * "en" (English UI): English only, left to right.
 The caller builds a FormDoc (pure data, no database) and calls render_form. Nothing here reads or writes any record.
-The hotel name is the only text allowed outside the sheet's language.
+The hotel name is the only text allowed outside the sheet's language. The hotel logo sits in the header beside the
+hotel name (Mo's pick of the three mockups, 5 Dec 2026, through Main 19:34); the vertical band keeps its shape.
 """
 from __future__ import annotations
 
@@ -320,17 +321,38 @@ def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:
         return inner
 
     story = []
-    # Header
+    # Header: the logo drawing (no white box, no plate) beside the hotel name, then the sheet title on the other
+    # side. Rule (Main, 5 Dec 2026 19:35, on Mo's word): the transparent logo sits straight on white paper; the
+    # rounded white plate is only for a logo that falls inside the navy bar, as on the other three forms.
+
+    def header_logo(height_mm=13.0):
+        """(flowables, cell width) for the logo beside the hotel name; ([], 0) while the slot is empty."""
+        from app.print_layout import logo_file_path
+        from reportlab.lib.utils import ImageReader
+        from reportlab.platypus import Image
+
+        path = logo_file_path()
+        if path is None:
+            return [], 0.0
+        width_px, height_px = ImageReader(str(path)).getSize()
+        height = height_mm * mm
+        width = height * width_px / height_px
+        return [Image(str(path), width=width, height=height, mask="auto"), Spacer(1, 3 * mm)], width + 3 * mm
+
+    logo, logo_width = header_logo()
     if rtl:
-        left = [Paragraph(_pdf_cell(HOTEL_EN), style("H1", bold, 11, NAVY, al=TA_LEFT)),
-                Spacer(1, 1.5 * mm), Paragraph(_pdf_cell_cjk(HOTEL_ZH, regular), style("H2", cjk, 9.5, GOLD_TEXT, al=TA_LEFT))]
+        names = [Paragraph(_pdf_cell(HOTEL_EN), style("H1", bold, 11, NAVY, al=TA_LEFT)),
+                 Spacer(1, 1.5 * mm), Paragraph(_pdf_cell_cjk(HOTEL_ZH, regular), style("H2", cjk, 9.5, GOLD_TEXT, al=TA_LEFT))]
+        left = [Table([[logo, names]], colWidths=[logo_width, content_w * 0.4 - logo_width])] if logo else names
         right = [para_ar(doc.title.ar, style("T1", bold, 22, NAVY, 26)), Spacer(1, 2 * mm),
                  para_zh(doc.title.zh, style("T2", cjk, 11, GOLD_TEXT))]
         header = Table([[left, right]], colWidths=[content_w * 0.4, content_w * 0.6])
     else:
         left = [Paragraph(_pdf_cell(doc.title.en), style("T1", bold, 22, NAVY, 26))]
-        right = [Paragraph(_pdf_cell(HOTEL_EN), style("H1", bold, 11, NAVY, al=TA_RIGHT))]
-        header = Table([[left, right]], colWidths=[content_w * 0.65, content_w * 0.35])
+        name = Paragraph(_pdf_cell(HOTEL_EN), style("H1", bold, 11, NAVY, al=TA_RIGHT))
+        # mirrored: the logo sits at the outer edge, the name beside it, as on the Arabic sheet
+        right = [Table([[name, logo]], colWidths=[content_w * 0.4 - logo_width, logo_width])] if logo else [name]
+        header = Table([[left, right]], colWidths=[content_w * 0.6, content_w * 0.4])
     header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                 ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     story += [header, Spacer(1, 3 * mm), HRFlowable(width="100%", thickness=1.6, color=hx(NAVY), spaceAfter=3.5 * mm)]
@@ -400,6 +422,10 @@ def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:
     def decorate(canvas, document):
         canvas.saveState()
         page_w, page_h = A4
+        # The paper is white, not the cream of the label cells (Mo, 5 Dec 2026, through Main 19:37): paint it
+        # explicitly so no viewer or printer tint shows through. The label cells keep CREAM.
+        canvas.setFillColor(colors.white)
+        canvas.rect(0, 0, page_w, page_h, stroke=0, fill=1)
         canvas.setFillColor(hx(NAVY))
         canvas.rect(page_w - 15 * mm, 0, 15 * mm, page_h, stroke=0, fill=1)
         canvas.setFillColor(hx(GOLD))

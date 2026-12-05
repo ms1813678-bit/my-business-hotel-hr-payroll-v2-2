@@ -143,6 +143,18 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     # Letterhead (Mo, 30 Nov 2026 00:04: hotel name and logo only) and the Arabic sheet is Arabic+Chinese only.
     assert 'M.Y. Business Hotel' in r.text and '/static/hotel-logo-transparent.png' in r.text
     assert 'Synthetic Employee' not in r.text and 'This is to certify' not in r.text
+    # The interface language picks the toolbar word and the sheet, never the direction of an Arabic sheet
+    # (Main, 5 Dec 2026 19:10). The blank route renders the same sheet and records no issue.
+    assert '<html lang="ar" dir="rtl" data-no-translate data-fixed-direction>' in r.text and '>طباعة</button>' in r.text
+    c.get('/language/en', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
+    blank_en = c.get('/forms/salary-certificate/blank').text
+    assert '<html lang="en" dir="ltr" data-no-translate data-fixed-direction>' in blank_en
+    assert '>Print</button>' in blank_en and '工资证明' not in blank_en
+    c.get('/language/zh', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
+    blank_zh = c.get('/forms/salary-certificate/blank').text
+    assert '<html lang="ar" dir="rtl" data-no-translate data-fixed-direction>' in blank_zh
+    assert '>打印</button>' in blank_zh and '工资证明' in blank_zh
+    c.get('/language/ar', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
     r=c.post('/forms/salary-certificate/issue',data={**data,'output':'docx'})
     assert r.status_code==200
     with ZipFile(BytesIO(r.content)) as z:

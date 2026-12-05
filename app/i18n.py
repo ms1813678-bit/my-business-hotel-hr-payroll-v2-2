@@ -2465,7 +2465,10 @@ class _Translator(HTMLParser):
                     self.skip_depth = 1
         elif self.skip_stack and self.skip_stack[-1] == tag:
             self.skip_depth += 1
-        if tag == "html":
+        # A sheet whose own language is fixed (Arabic and Chinese on one document) declares its lang and direction:
+        # data-fixed-direction keeps them, so the interface language cannot turn an Arabic document left to right
+        # (Main, 5 Dec 2026 19:10).
+        if tag == "html" and not any(name.lower() == "data-fixed-direction" for name, _ in attrs):
             lang = "ar" if self.language == "ar" else "en" if self.language == "en" else "zh-CN"
             direction = "rtl" if self.language == "ar" else "ltr"
             raw = re.sub(r'\blang\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', f'lang="{lang}"', raw, count=1, flags=re.I)

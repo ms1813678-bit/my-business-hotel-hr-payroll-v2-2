@@ -41,7 +41,7 @@ def test_template_carries_the_transparent_logo(name):
     assert has_logo(blob)
     z, doc = _parts(blob)
     # exactly one drawing, its relationship exists, and the picture bytes are the transparent file
-    assert doc.count("<w:drawing>") == 2  # one letterhead per language page (Arabic, Chinese)
+    assert doc.count("<w:drawing>") == 1  # one sheet, one letterhead for the Arabic and Chinese blocks
     rid = re.search(r'r:embed="([^"]+)"', doc).group(1)
     rels = z.read("word/_rels/document.xml.rels").decode()
     target = re.search(r'Id="%s"[^>]*Target="([^"]+)"' % rid, rels) or re.search(r'Target="([^"]+)"[^>]*Id="%s"' % rid, rels)

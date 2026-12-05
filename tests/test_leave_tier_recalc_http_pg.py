@@ -97,7 +97,10 @@ def test_batch_screen_renders_in_all_three_languages_without_leaks(accounts, mon
         assert ar.status_code == 200 and 'مدير الموارد البشرية' in ar.text
         assert ar.text.count('name="decision"') == 2                                 # one accept and one reject, pending card only
         assert f'/leave/tier-recalc/batches/{BATCH}/decide' in ar.text and '+0.' not in ar.text
-        assert re.search('[A-Za-z]{4,}', re.sub(r'<script.*?</script>|<[^>]*>|SYN-\d|Synthetic \w+|Developed by Abu Younes|[a-f0-9]{12}', '', ar.text.split('<main')[-1].split('>',1)[-1], flags=re.S)) is None
+        # The footer carries the developer credit, whose name alternates between two approved names in every
+        # language (app/main.py _CREDIT_NAMES), so the credit element is dropped before the leak check.
+        body = re.sub(r'<footer>.*?</footer>', '', ar.text.split('<main')[-1].split('>',1)[-1], flags=re.S)
+        assert re.search('[A-Za-z]{4,}', re.sub(r'<script.*?</script>|<[^>]*>|SYN-\d|Synthetic \w+|[a-f0-9]{12}', '', body, flags=re.S)) is None
         for language, role, tier_word in (('en', 'HR Manager', 'Tier changed on day'), ('zh', '人力资源经理', '档次变更日')):
             client.cookies.set('my_hr_language', language)
             page = client.get(f'/leave/tier-recalc/batches/{BATCH}')

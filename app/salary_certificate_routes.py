@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_staff_write
+from app.i18n import translate_text
 from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.salary_certificate import certificate_source
@@ -18,6 +19,10 @@ from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES,
 
 def certificate_router(templates):
     router = APIRouter()
+
+    def toolbar_word(request):
+        """The print button in the interface language, from the approved string: the page itself is one language."""
+        return translate_text('طباعة', getattr(request.state, 'language', 'ar'))
 
     def identity(request, admin):
         return dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
@@ -47,7 +52,8 @@ def certificate_router(templates):
         response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
                                               context=dict(sections=blank_sheets(language), title=TITLES[language],
                                                            signatures=SIGNATURES[language], hotel_name=HOTEL_NAME,
-                                                           logo_url='/static/hotel-logo-transparent.png'))
+                                                           logo_url='/static/hotel-logo-transparent.png',
+                                                           print_label=toolbar_word(request)))
         response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -80,7 +86,8 @@ def certificate_router(templates):
                     response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
                                                           context=dict(sections=sheets(values, language), title=TITLES[language],
                                                                        signatures=SIGNATURES[language], hotel_name=HOTEL_NAME,
-                                                                       logo_url='/static/hotel-logo-transparent.png'))
+                                                                       logo_url='/static/hotel-logo-transparent.png',
+                                                                       print_label=toolbar_word(request)))
                 db.add(AuditLog(actor=actor.username, action='salary_certificate_issued', entity_type='employee',
                     entity_id=str(employee_id), old_value=json.dumps(source, ensure_ascii=True, sort_keys=True),
                     new_value=json.dumps(dict(values=values, output=output), ensure_ascii=True, sort_keys=True),
