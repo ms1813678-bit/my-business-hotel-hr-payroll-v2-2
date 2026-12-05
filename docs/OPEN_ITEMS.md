@@ -252,3 +252,8 @@ Status: decided, not built on the head. Main told Mo at 01:09:39 they were retur
 ## Open items re-checked on 4e3481f (5 Dec 2026)
 
 Re-read against the head: the parked rounded amount, the stage-source-manifest refresh, the receipt form temporary line (`forms_receipt.html` line 6 still prints it), the two unused-variable leftovers (`leave_opening_apply.py` 232, `leave_synthetic_register.py` 34), the 0c2cfda wording, and the two provisional decisions are all still open. None was resolved in the ten new commits. Nothing was removed from this file.
+
+## Update on 4238a3b (5 Dec 2026): two of the schedule gaps are closed in code
+
+Read in code on 4238a3b (commits 3529e37, 4238a3b), not run. Items 4 and 5 of the "Weekly schedule screens" entry above are closed: `store_returned_week` now flushes and the route commits once (`schedule_return.py` 387-392), and `_require_hr` in `schedule_routes.py` now calls `hr_write_guard` with the exclusive credential lock, with the three routes added to `GATE_EXEMPT_EXACT` in `restore_lock.py`. Items 1, 2, 3 and 6 of that entry are unchanged: the program report is still required, the gate still passes a month that was never reviewed, no route approves a week, and the wording is not approved.
+New in ea581ae: `close_payroll_run` calls `move_left_out_entries_to_next_month`, so an approved financial entry that landed between payroll approval and close moves to the next month with its original month as a label and an audit row. USER_GUIDE section 6أ item 3 says so.
