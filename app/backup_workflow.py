@@ -54,8 +54,6 @@ LEGACY_EVIDENCE_DIRECTORY = PROJECT_ROOT / "var" / "legacy_leave_evidence"
 # Written before the public schema is dropped and removed once the restore finishes, so a restore that dies
 # halfway is visible at the next start instead of looking like an ordinary empty database (Muse defect 2).
 RESTORE_MARKER = PROJECT_ROOT / "var" / "RESTORE_IN_PROGRESS"
-PHOTO_STAGING_DIRECTORY = PHOTO_DIRECTORY.with_name(PHOTO_DIRECTORY.name + ".restore-new")
-PHOTO_PREVIOUS_DIRECTORY = PHOTO_DIRECTORY.with_name(PHOTO_DIRECTORY.name + ".restore-old")
 LEGACY_EVIDENCE_PREFIX = "legacy_leave_evidence/"
 _LEGACY_EVIDENCE_NAME = re.compile(r"[0-9a-f]{64}\.xlsx")
 logger = logging.getLogger(__name__)
@@ -775,25 +773,30 @@ def read_restore_marker() -> str | None:
 
 
 def _replace_photo_directory(photos_path: Path) -> None:
-    """Swap the employee photo directory in one rename, so a stop during the copy never leaves it empty.
+    """Swap the employee photo directory in one move, so a stop during the copy never leaves it empty.
 
-    The new directory is built beside the live one and renamed into place; the previous directory is removed only
-    after the swap succeeded."""
-    for leftover in (PHOTO_STAGING_DIRECTORY, PHOTO_PREVIOUS_DIRECTORY):
+    The new directory is built beside the live one and moved into place; the previous directory is removed only
+    after the swap succeeded. The staging and previous names are derived from the live PHOTO_DIRECTORY at call
+    time, not at import time: a caller or a test that points PHOTO_DIRECTORY somewhere else must not leave the
+    swap moving between two unrelated locations, which is how a rename ends up crossing volumes on Windows."""
+    live = PHOTO_DIRECTORY
+    staging = live.with_name(live.name + '.restore-new')
+    previous = live.with_name(live.name + '.restore-old')
+    for leftover in (staging, previous):
         if leftover.exists():
             shutil.rmtree(leftover)
-    PHOTO_STAGING_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    staging.mkdir(parents=True, exist_ok=True)
     if photos_path.exists():
         for source in photos_path.rglob("*"):
             if source.is_file():
-                target = PHOTO_STAGING_DIRECTORY / source.relative_to(photos_path)
+                target = staging / source.relative_to(photos_path)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
-    if PHOTO_DIRECTORY.exists():
-        _move_across_volumes(PHOTO_DIRECTORY, PHOTO_PREVIOUS_DIRECTORY)
-    _move_across_volumes(PHOTO_STAGING_DIRECTORY, PHOTO_DIRECTORY)
-    if PHOTO_PREVIOUS_DIRECTORY.exists():
-        shutil.rmtree(PHOTO_PREVIOUS_DIRECTORY)
+    if live.exists():
+        _move_across_volumes(live, previous)
+    _move_across_volumes(staging, live)
+    if previous.exists():
+        shutil.rmtree(previous)
 
 
 def _replace_public_schema(connection) -> None:
