@@ -95,7 +95,7 @@ Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 0
 
 ## Leave write parity (9b65289, 4 Dec 2026)
 
-Mo's rule (approved 3 Dec 2026 22:58:13, checked against the WhatsApp rows: his «1» quoting the finance-role line of 3 Dec 21:46:42): whoever can open a leave screen can save on it, so the finance manager writes leave exactly like the HR manager. `app/write_guards.py` now separates `hr_write_guard` (HR only) from `leave_write_guard` (HR and finance); the department workbook gate keeps its HR-only rule because the export, return and compare files carry leave balances, and `/leave/departments` hides those forms from finance. `tests/test_leave_role_parity.py` pins it. Confirmed again at 3ec157a by 888a9a9: `/leave/month-review` and its `register-review`/`register-confirm` posts (and the `reconciliation-*` posts) are `require_staff_write` (HR and finance, `app/dependencies.py` 161) with no role condition in `leave_month_review.html`, so finance saves the month-review registration; `tests/test_return_register_cycle.py` now proves it completes and stays idempotent instead of expecting a refusal. That commit changed tests only, not the guard. Note for the builder: the date this rule is cited with is 3 Dec 2026 22:58:13, not 4 Dec 2026 22:58. Six code files, three tests and three docs files carried the wrong date; the docs are corrected in this batch, the code comments are not mine to change.
+Mo's rule (approved 3 Dec 2026 22:58:13, checked against the WhatsApp rows: his «1» quoting the finance-role line of 3 Dec 21:46:42): whoever can open a leave screen can save on it, so the finance manager writes leave exactly like the HR manager. `app/write_guards.py` now separates `hr_write_guard` (HR only) from `leave_write_guard` (HR and finance); the department workbook gate keeps its HR-only rule because the export, return and compare files carry leave balances, and `/leave/departments` hides those forms from finance. `tests/test_leave_role_parity.py` pins it. Confirmed again at 3ec157a by 888a9a9: `/leave/month-review` and its `register-review`/`register-confirm` posts (and the `reconciliation-*` posts) are `require_staff_write` (HR and finance, `app/dependencies.py` 161) with no role condition in `leave_month_review.html`, so finance saves the month-review registration; `tests/test_return_register_cycle.py` now proves it completes and stays idempotent instead of expecting a refusal. That commit changed tests only, not the guard. Note: the date this rule is cited with is 3 Dec 2026 22:58:13, not 4 Dec 2026 22:58. Six code files, three tests and three docs files carried the wrong date; the docs are corrected in this batch, the code comments are not mine to change.
 USER_GUIDE: the three «مدير الموارد البشرية فقط» lines for leave screens now name both roles, and a note records the department-file exception. BRG chapter 5 has the rule with its source.
 Not an open item; recorded here because it changes who can save where.
 
@@ -211,7 +211,7 @@ Status: open, Mo's wording call.
 Status: open, Mo confirms in the morning. Not final.
 
 1. Same-day rehire: the rehire route accepts a start date on or after the previous service end date (`app/main.py`, 45f1129, option a), and item 55 (no hire date after today) is unchanged. It was chosen because Mo had delegated ("do it in my place").
-2. English salary certificate: the Date line (`Date: DD/MM/YYYY`) and the salary line are the builder's wording, approved on Mo's behalf. The English sentence about service is Mo's own (1:37:26 AM, "yes").
+2. English salary certificate: the Date line (`Date: DD/MM/YYYY`) and the salary line are the implementer's wording, approved on Mo's behalf. The English sentence about service is Mo's own (1:37:26 AM, "yes").
 
 Read in `app/main.py` and the CHANGELOG entry; not run.
 
@@ -243,7 +243,7 @@ Gaps found in code (reported, not changed):
 
 ## Questions 49, 50, 52 and 54 (Mo answered 5 Dec 00:44 to 00:51), checked on 4e3481f
 
-Status: decided, not built on the head. At 01:09:39 Mo was told they were returned to the builder.
+Status: decided, not built on the head. At 01:09:39 Mo was told they were returned for building.
 - 49 install id on backups (Mo «1» 00:44:44 after the question at 00:43:02): not in code. No install id in `app/backup_workflow.py`.
 - 50 propagate deletes (Mo «1» 00:46:04): not built. `sync_apply_writer.py` refuses delete markers as `delete_not_supported_yet`.
 - 52 SQLite: the question was withdrawn. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. the 01:09:39 message adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
