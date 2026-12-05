@@ -50,10 +50,9 @@ def test_carried_weekly_balance_used_expired_cashed_and_adjusted_stays_consisten
     cash_args = dict(employee_id=e, leave_type_id=kind, days='1/7', payroll_item_id=item.id,
                      evaluated_on=date(2027, 1, 10), **auth)
     cash_before = len(db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == e)).all())   # 2025 settlement cash
-    # 2. cash is refused while the expired carry is unresolved, with no write
+    # 2. cash is allowed any time (Mo, 4 Dec 2026 20:52-20:55, 9ec45eb), and the review itself writes nothing
     n_ledger = db.scalar(select(__import__('sqlalchemy').func.count()).select_from(LeaveBalanceTransaction))
-    with pytest.raises(ValueError, match='Expired carry remains unresolved'):
-        review_cash_out(db, **cash_args)
+    assert review_cash_out(db, **cash_args)['posted'] is False
     # 3. FIRST REAL BLOCK of the cycle: the explicit expiry of that grant is refused while other 2026 register usage inside
     #    the grant window is not yet attributed to a grant (no FIFO: HR must attribute each day). Nothing is written.
     ex = dict(grant_kind='carry', grant_id=grant.id, employee_id=e, leave_type_id=kind, evaluated_on=date(2027, 1, 2),

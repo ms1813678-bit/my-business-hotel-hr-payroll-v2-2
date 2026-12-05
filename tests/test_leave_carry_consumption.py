@@ -119,7 +119,7 @@ def test_consumption_atomic_evidence_and_immutable_receipt(prior_year,mode,monke
 
 
 @pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
-def test_manual_cash_refuses_expired_unresolved_carry_not_ordinary_positive_balance(prior_year,monkeypatch):
+def test_manual_cash_allowed_after_the_carry_window_closes_not_only_ordinary_positive_balance(prior_year,monkeypatch):
     from app.leave_cash_out import review_cash_out
     from tests.test_leave_cash_out import payroll
     db,call=ready(prior_year,category='A')
@@ -131,9 +131,11 @@ def test_manual_cash_refuses_expired_unresolved_carry_not_ordinary_positive_bala
     review_cash_out(db,employee_id=call['employee_id'],leave_type_id=call['leave_type_id'],
         days=Fraction(1,4),payroll_item_id=item.id,evaluated_on=date(2026,4,30),**auth)
     _freeze_cash_clock(monkeypatch,date(2026,5,1))
-    with pytest.raises(ValueError,match='Expired carry remains unresolved'):
-        review_cash_out(db,employee_id=call['employee_id'],leave_type_id=call['leave_type_id'],
-            days=Fraction(1,4),payroll_item_id=item.id,evaluated_on=date(2026,5,1),**auth)
+    # Mo, 4 Dec 2026 20:52-20:55 (9ec45eb): the expired-carry refusal in front of a manual cash-out is gone, so the same
+    # request is allowed on both sides of the window. The review itself writes nothing.
+    allowed=review_cash_out(db,employee_id=call['employee_id'],leave_type_id=call['leave_type_id'],
+        days=Fraction(1,4),payroll_item_id=item.id,evaluated_on=date(2026,5,1),**auth)
+    assert allowed['posted'] is False and allowed['reviewed_digest']
 
 
 @pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
