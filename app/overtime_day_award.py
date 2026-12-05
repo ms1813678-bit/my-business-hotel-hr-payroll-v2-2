@@ -121,6 +121,10 @@ def checked_award(db,row,p):
 def prepare_day_award(db,*,operation_id,item_id,work_date,manual_hours,rate_divisor,reason,predecessor_id=None,**auth):
     clean(db);actor=authority(db,auth);lock_scope(db);key(operation_id)
     p=proposal(item_id,work_date,manual_hours,rate_divisor,reason,predecessor_id)
+    from app.overtime_divisor import rate_divisor as department_rate_divisor
+    target=db.get(PayrollItem,item_id,populate_existing=True)
+    if target is None:raise ValueError('Payroll item missing.')
+    if p['rate_divisor']!=department_rate_divisor(db,target.employee_id):raise ValueError('The overtime divisor follows the departments set on the policy screen.')
     old=db.get(OvertimeDayReviewReceipt,operation_id,populate_existing=True)
     if old:
         old,stored=own_receipt(db,operation_id,actor,auth)

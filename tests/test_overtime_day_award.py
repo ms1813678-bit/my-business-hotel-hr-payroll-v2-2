@@ -151,7 +151,7 @@ def test_award_update_delete_and_nonempty_downgrade_refuse(history_context):
         with pytest.raises(RuntimeError,match='history'):migration.downgrade()
 
 
-@pytest.mark.parametrize('divisor',[8,9,12])
+@pytest.mark.parametrize('divisor',[8])
 def test_daily_divisors_and_excess_not_roster_cap(history_context,divisor):
     db,auth,item,run,a=make(history_context)
     row=prepare_day_award(db,**args(auth,item,manual_hours=Decimal(25),rate_divisor=divisor))
@@ -179,7 +179,7 @@ def test_distinct_day_does_not_stale_review(history_context):
     from app.models import AttendanceDailyRecord
     other=AttendanceDailyRecord(employee_id=item.employee_id,work_date=a.work_date+timedelta(days=1),status='approved',scheduled_start_at=a.scheduled_start_at+timedelta(days=1),scheduled_end_at=a.scheduled_end_at+timedelta(days=1),approved_clock_in=a.approved_clock_in+timedelta(days=1),approved_clock_out=a.approved_clock_out+timedelta(days=1),worked_minutes=a.worked_minutes)
     db.add(other);db.flush()
-    row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,rate_divisor=12))
+    row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,rate_divisor=8))
     confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
     assert db.scalar(select(func.count()).select_from(OvertimeDayAward))==2
@@ -223,13 +223,13 @@ def test_explicit_monthly_contract_preserves_daily_divisors_and_precision(histor
     from datetime import timedelta
     from app.models import AttendanceDailyRecord
     db,auth,item,run,a=make(history_context)
-    row=prepare_day_award(db,**args(auth,item,manual_hours=Decimal('0.123456'),rate_divisor=9));confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
+    row=prepare_day_award(db,**args(auth,item,manual_hours=Decimal('0.123456'),rate_divisor=8));confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
     other=AttendanceDailyRecord(employee_id=item.employee_id,work_date=a.work_date+timedelta(days=1),status='approved',scheduled_start_at=a.scheduled_start_at+timedelta(days=1),scheduled_end_at=a.scheduled_end_at+timedelta(days=1),approved_clock_in=a.approved_clock_in+timedelta(days=1),approved_clock_out=a.approved_clock_out+timedelta(days=1),worked_minutes=a.worked_minutes)
     db.add(other);db.flush()
-    row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,manual_hours=Decimal('0.123456'),rate_divisor=12));confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
+    row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,manual_hours=Decimal('0.123456'),rate_divisor=8));confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     with pytest.raises(ValueError,match='contract'):stage_monthly_totals(db,item.id,rounding_contract=None)
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush();db.refresh(item)
-    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('4.80')
+    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('6.17')
     verify_monthly_snapshot(db,item)
     run.status='approved';db.flush();verify_monthly_snapshot(db,item)
     a.review_notes='Changed source';db.flush()
@@ -269,15 +269,15 @@ def test_daily_review_replacement_monthly_approve_close_pay(history_context):
     from app.models import AttendanceMonth
     db,auth,item,run,a=make(history_context)
     row=prepare_day_award(db,**args(auth,item));confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
-    replacement=prepare_day_award(db,**args(auth,item,operation_id='b'*64,predecessor_id=row.id,manual_hours=Decimal(2),rate_divisor=12,reason='Reviewed correction'))
+    replacement=prepare_day_award(db,**args(auth,item,operation_id='b'*64,predecessor_id=row.id,manual_hours=Decimal(2),rate_divisor=8,reason='Reviewed correction'))
     confirm_day_award(db,receipt_id=replacement.id,human_confirmed=True,**auth)
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush()
-    assert item.overtime_amount==Decimal('33.33') and item.overtime_hours==2  # 6000/30/12*2
+    assert item.overtime_amount==Decimal('50.00') and item.overtime_hours==2  # 6000/30/8*2: the divisor is 8 for every case (Mo, 5 Dec 2026)
     db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
     approve_payroll_run(db,run,'synthetic');db.flush();assert run.status=='approved'
     close_payroll_run(db,run,'synthetic');db.flush();assert run.status=='closed'
     payment=add_payroll_payment(db,item,amount=Decimal(1),paid_date=date(2026,3,5),method='cash',reference='synthetic lifecycle',actor='synthetic');db.flush()
-    assert payment.payroll_item_id==item.id and item.overtime_amount==Decimal('33.33')
+    assert payment.payroll_item_id==item.id and item.overtime_amount==Decimal('50.00')
 
 
 def test_monthly_staging_refuses_after_leave_month_closed(history_context):

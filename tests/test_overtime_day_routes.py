@@ -33,7 +33,7 @@ def daily_client(committed_day,monkeypatch):
         yield client,Session,auth,item_id
 
 
-def form():return dict(csrf_token='synthetic-csrf-only',work_date='2026-02-02',manual_hours='3',rate_divisor='9',reason='Explicit excess reason',predecessor_id='')
+def form():return dict(csrf_token='synthetic-csrf-only',work_date='2026-02-02',manual_hours='3',reason='Explicit excess reason',predecessor_id='')
 
 @pytest.mark.parametrize('role',['system_admin','finance','assistant_manager'])
 def test_actual_role_csrf_review_confirm_replace(daily_client,role):
@@ -82,7 +82,7 @@ def test_monthly_route_explicit_review_and_source_digest(daily_client):
     response=client.post(url+'/monthly',data=dict(csrf_token='synthetic-csrf-only',expected_digest=digest,human_confirmed='yes'),follow_redirects=False)
     assert response.status_code==303
     with Session() as db:
-        item=db.get(PayrollItem,item_id);assert item.overtime_amount==Decimal('66.67') and item.overtime_daily_digest==digest
+        item=db.get(PayrollItem,item_id);assert item.overtime_amount==Decimal('75.00') and item.overtime_daily_digest==digest
 
 
 def test_product_app_daily_review_monthly_and_legacy_bypass(committed_day,monkeypatch):
@@ -115,7 +115,7 @@ def test_product_app_daily_review_monthly_and_legacy_bypass(committed_day,monkey
             approved=client.post(f'/payroll/runs/{run_id}/approve',data=dict(csrf_token='synthetic-csrf-only'),follow_redirects=False);assert 'error=' not in approved.headers['location']
             closed=client.post(f'/payroll/runs/{run_id}/close',data=dict(csrf_token='synthetic-csrf-only'),follow_redirects=False);assert 'error=' not in closed.headers['location']
             paid=client.post(f'/payroll/items/{item_id}/payments',data=dict(csrf_token='synthetic-csrf-only',amount='1',paid_date='2026-03-05',method='cash',reference='Synthetic route lifecycle'),follow_redirects=False);assert 'error=' not in paid.headers['location']
-            with Session() as session:assert session.get(PayrollItem,item_id).overtime_amount==Decimal('66.67') and session.get(PayrollRun,run_id).status=='closed'
+            with Session() as session:assert session.get(PayrollItem,item_id).overtime_amount==Decimal('75.00') and session.get(PayrollRun,run_id).status=='closed'
     finally:app.dependency_overrides.clear()
 
 @pytest.mark.parametrize('change',['epoch','session','role'])

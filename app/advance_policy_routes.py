@@ -9,7 +9,8 @@ from app.advance_policy import change_policy, current_policy
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_payroll_access
-from app.models import AdminAccount, AdvancePolicyChange
+from app.models import AdminAccount, AdvancePolicyChange, Department
+from app.overtime_divisor import nine_hour_department_ids, save_departments, saved_department_ids
 
 
 def advance_policy_router(templates):
@@ -20,10 +21,16 @@ def advance_policy_router(templates):
         with SessionLocal() as db:
             ordinary, exceptional, policy_id = current_policy(db)
             history = db.scalars(select(AdvancePolicyChange).order_by(AdvancePolicyChange.id.desc()).limit(100)).all()
+            departments = db.scalars(select(Department).order_by(Department.name)).all()
+            nine_hour_ids = nine_hour_department_ids(db)
             response = templates.TemplateResponse(request=request, name='advance_policy.html', context=dict(
                 ordinary=ordinary, exceptional=exceptional, policy_id=policy_id, history=history,
+                departments=departments, nine_hour_ids=nine_hour_ids,
+                nine_hour_auto=saved_department_ids(db) is None,
                 csrf_token=get_csrf_token(request), error=request.query_params.get('error'),
-                saved=request.query_params.get('saved')))
+                depts_error=request.query_params.get('error') == 'depts',
+                saved=request.query_params.get('saved'),
+                depts_saved=request.query_params.get('saved') == 'depts'))
             response.headers['Cache-Control'] = 'no-store'
             return response
 
@@ -44,5 +51,19 @@ def advance_policy_router(templates):
         except (ValueError, SQLAlchemyError):
             return RedirectResponse('/settings/advance-policy?error=save', status_code=303)
         return RedirectResponse('/settings/advance-policy?saved=1', status_code=303)
+
+    @router.post('/settings/overtime-divisor', dependencies=[Depends(csrf_protect)])
+    async def save_overtime_divisor(request: Request, admin: AdminAccount = Depends(require_payroll_access)):
+        form = await request.form()
+        allowed = {'csrf_token', 'reason', 'department_ids'}
+        if set(form) - allowed or len(form.getlist('reason')) != 1:
+            raise HTTPException(400, 'راجع أقسام ٩ ساعات.')
+        try:
+            with SessionLocal.begin() as db:
+                save_departments(db, department_ids=[int(value) for value in form.getlist('department_ids')],
+                    reason=str(form['reason']), actor=admin.username)
+        except (ValueError, SQLAlchemyError):
+            return RedirectResponse('/settings/advance-policy?error=depts', status_code=303)
+        return RedirectResponse('/settings/advance-policy?saved=depts', status_code=303)
 
     return router

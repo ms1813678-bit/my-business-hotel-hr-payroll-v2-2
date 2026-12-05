@@ -17,6 +17,17 @@
 <p>زر الاسترجاع يملأ 25/100 فقط. اكتب السبب ثم احفظ لتطبيق التغيير.</p>
 <p>السلف الموجودة تحتفظ بالنسب المسجلة وقت طلبها، حتى عند اعتمادها أو تأكيد صرفها لاحقا.</p>
 </form></section>
+<section class="notice" id="overtime-divisor"><h2>الأقسام اللي بتتحسب على ٩ ساعات</h2>
+<p>قسمة الإضافي ٨ ساعات للكل، و٩ ساعات للأقسام المحددة هنا فقط. باقي الأقسام على ٨ ساعات.</p>
+<p>{% if nine_hour_auto %}لم يُحفظ اختيار بعد، فالأقسام اللي اسمها فيه «صيانة» أو Maintenance بتتحسب على ٩ ساعات تلقائيًا.{% else %}الاختيار محفوظ من الشاشة دي.{% endif %}</p>
+{% if depts_saved %}<p role="status">تم حفظ الأقسام.</p>{% endif %}
+{% if depts_error %}<p role="alert">تعذر حفظ الأقسام. راجع الاختيار والسبب أو افتح الصفحة من جديد. لم يُحفظ أي تغيير.</p>{% endif %}
+<form method="post" action="/settings/overtime-divisor" id="overtime-divisor-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>الأقسام اللي بتتحسب على ٩ ساعات<select name="department_ids" multiple size="8">{% for d in departments %}<option value="{{ d.id }}" {% if d.id in nine_hour_ids %}selected{% endif %}>{{ d.name }}{% if d.name_en and d.name_en != d.name %} · {{ d.name_en }}{% endif %}</option>{% endfor %}</select></label>
+<label>سبب التغيير (إلزامي)<textarea name="reason" maxlength="500" required></textarea></label>
+<button type="submit">حفظ أقسام ٩ ساعات</button>
+</form></section>
 <section class="notice"><h2>سجل تغييرات نسب السلف</h2><p>آخر 100 تغيير، الأحدث أولا. افتح السطر لقراءة السبب.</p>
 {% for row in history %}<details><summary>{{ row.changed_at|fmt_dt }} · <span data-no-translate>{{ row.changed_by }}</span> · {{ row.previous_ordinary }}/{{ row.previous_exceptional }} ← {{ row.ordinary_percent }}/{{ row.exceptional_percent }}</summary><p data-no-translate>{{ row.reason }}</p></details>{% else %}<p>لا توجد تغييرات مسجلة. الافتراضي 25/100.</p>{% endfor %}
 </section></div>

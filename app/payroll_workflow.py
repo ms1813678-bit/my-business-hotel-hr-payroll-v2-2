@@ -525,9 +525,22 @@ def _record_decision_amounts(db: Session, item: PayrollItem, actor: str) -> None
                reason=f"{status} amount changed from {stored} to {live}")
 
 
+def overtime_divisor_hours(item: PayrollItem) -> Decimal:
+    """Mo's overtime divisor (5 Dec 2026 through Main): 8 hours for everyone, 9 for the departments HR names.
+
+    The daily review screen reads the same rule, so the number shown there and the number this month's
+    arithmetic uses cannot differ. A detached object (a simulation copy) keeps the rule's default of 8."""
+    from sqlalchemy.orm import object_session
+    from app.overtime_divisor import DIVISOR, rate_divisor
+    session = object_session(item)
+    if session is None:
+        return Decimal(DIVISOR)
+    return Decimal(rate_divisor(session, item.employee_id))
+
+
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     overtime_rate = overtime_hourly_rate(
-        Decimal(item.salary_basis), Decimal(item.daily_hours)
+        Decimal(item.salary_basis), overtime_divisor_hours(item)
     )
     if item.overtime_daily_digest is None:
         item.overtime_amount = (

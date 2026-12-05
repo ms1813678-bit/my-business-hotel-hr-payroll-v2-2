@@ -24,34 +24,47 @@ def pay_basis_router(templates):
     def amount(raw):
         if not isinstance(raw,str) or re.fullmatch(r'[0-9]{1,30}(?:\.[0-9]{1,20})?',raw) is None:raise ValueError('Explicit bounded decimal required.')
         return Decimal(raw)
-    def render(request,admin,result,submitted):
-        response=templates.TemplateResponse(request=request,name='pay_basis_preview.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),comparison=result,submitted=submitted))
+    def render(request,admin,result,submitted,divisor=None):
+        response=templates.TemplateResponse(request=request,name='pay_basis_preview.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),comparison=result,submitted=submitted,divisor=divisor))
         response.headers['Cache-Control']='no-store';return response
     @router.get('/payroll/items/{item_id}/basis-preview')
     def page(request:Request,item_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
-                result=preview_stored_pay_basis(db,item_id=item_id,cashout_days=Decimal(0),manual_overtime_hours=Decimal(0),overtime_divisor_hours=8,**identity(request,admin))
-                return render(request,admin,result,{})
+                from app.models import PayrollItem
+                from app.overtime_divisor import rate_divisor as department_rate_divisor
+                target=db.get(PayrollItem,item_id,populate_existing=True)
+                if target is None:raise ValueError('Saved payroll item missing.')
+                divisor=department_rate_divisor(db,target.employee_id)
+                result=preview_stored_pay_basis(db,item_id=item_id,cashout_days=Decimal(0),manual_overtime_hours=Decimal(0),overtime_divisor_hours=divisor,**identity(request,admin))
+                return render(request,admin,result,{},divisor)
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض معاينة أساس الأجر المحفوظ.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/basis-preview',dependencies=[Depends(csrf_protect)])
     async def preview(request:Request,item_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             form=await request.form()
-            expected={'csrf_token','cashout_days','manual_overtime_hours','overtime_divisor_hours'}
+            expected={'csrf_token','cashout_days','manual_overtime_hours'}
             if set(form)!=expected or any(len(form.getlist(k))!=1 for k in expected):raise ValueError('Exact unique preview fields required.')
-            divisor=str(form['overtime_divisor_hours'])
-            if divisor not in ('8','9','12'):raise ValueError('Explicit divisor required.')
             with SessionLocal() as db:
-                result=preview_stored_pay_basis(db,item_id=item_id,cashout_days=amount(str(form['cashout_days'])),manual_overtime_hours=amount(str(form['manual_overtime_hours'])),overtime_divisor_hours=int(divisor),**identity(request,admin))
-                response=render(request,admin,result,dict(form));db.rollback();return response
+                from app.models import PayrollItem
+                from app.overtime_divisor import rate_divisor as department_rate_divisor
+                target=db.get(PayrollItem,item_id,populate_existing=True)
+                if target is None:raise ValueError('Saved payroll item missing.')
+                divisor=department_rate_divisor(db,target.employee_id)
+                result=preview_stored_pay_basis(db,item_id=item_id,cashout_days=amount(str(form['cashout_days'])),manual_overtime_hours=amount(str(form['manual_overtime_hours'])),overtime_divisor_hours=divisor,**identity(request,admin))
+                response=render(request,admin,result,dict(form),divisor);db.rollback();return response
         except (ValueError,KeyError,TypeError,SQLAlchemyError):return RedirectResponse('/payroll?error=item',status_code=303,headers={'Cache-Control':'no-store'})
     @router.get('/payroll/items/{item_id}/overtime-day-preview')
     def overtime_page(request:Request,item_id:int,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
-                payroll=preview_stored_pay_basis(db,item_id=item_id,cashout_days=Decimal(0),manual_overtime_hours=Decimal(0),overtime_divisor_hours=8,**identity(request,admin))
-                response=templates.TemplateResponse(request=request,name='overtime_day_preview.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),payroll=payroll,result=None,submitted={}))
+                from app.models import PayrollItem
+                from app.overtime_divisor import rate_divisor as department_rate_divisor
+                target=db.get(PayrollItem,item_id,populate_existing=True)
+                if target is None:raise ValueError('Saved payroll item missing.')
+                divisor=department_rate_divisor(db,target.employee_id)
+                payroll=preview_stored_pay_basis(db,item_id=item_id,cashout_days=Decimal(0),manual_overtime_hours=Decimal(0),overtime_divisor_hours=divisor,**identity(request,admin))
+                response=templates.TemplateResponse(request=request,name='overtime_day_preview.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),payroll=payroll,result=None,submitted={},divisor=divisor))
                 response.headers['Cache-Control']='no-store';return response
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='Saved payroll item unavailable.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-day-preview',dependencies=[Depends(csrf_protect)])
@@ -60,15 +73,18 @@ def pay_basis_router(templates):
         from app.overtime_day_source import preview_stored_overtime_day
         try:
             form=await request.form()
-            expected={'csrf_token','work_date','manual_hours','rate_divisor_hours','override_reason'}
+            expected={'csrf_token','work_date','manual_hours','override_reason'}
             if set(form)!=expected or any(len(form.getlist(k))!=1 for k in expected):raise ValueError('Exact unique preview fields required.')
             day=str(form['work_date'])
             if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',day) is None:raise ValueError('Explicit date required.')
-            divisor=str(form['rate_divisor_hours'])
-            if divisor not in ('8','9','12'):raise ValueError('Explicit divisor required.')
             with SessionLocal() as db:
-                result=preview_stored_overtime_day(db,item_id=item_id,work_date=date.fromisoformat(day),manual_hours=amount(str(form['manual_hours'])),rate_divisor_hours=int(divisor),override_reason=str(form['override_reason']),**identity(request,admin))
-                response=templates.TemplateResponse(request=request,name='overtime_day_preview.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),payroll=result.payroll,result=result,submitted=dict(form)))
+                from app.models import PayrollItem
+                from app.overtime_divisor import rate_divisor as department_rate_divisor
+                target=db.get(PayrollItem,item_id,populate_existing=True)
+                if target is None:raise ValueError('Saved payroll item missing.')
+                divisor=department_rate_divisor(db,target.employee_id)
+                result=preview_stored_overtime_day(db,item_id=item_id,work_date=date.fromisoformat(day),manual_hours=amount(str(form['manual_hours'])),rate_divisor_hours=divisor,override_reason=str(form['override_reason']),**identity(request,admin))
+                response=templates.TemplateResponse(request=request,name='overtime_day_preview.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),payroll=result.payroll,result=result,submitted=dict(form),divisor=divisor))
                 response.headers['Cache-Control']='no-store';db.rollback();return response
         except (ValueError,KeyError,TypeError,SQLAlchemyError):return RedirectResponse('/payroll?error=item',status_code=303,headers={'Cache-Control':'no-store'})
     return router

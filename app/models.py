@@ -2086,3 +2086,20 @@ class ScheduleCell(Base):
     kind: Mapped[str] = mapped_column(String(10), nullable=False)
     shift_start: Mapped[time | None] = mapped_column(Time)
     leave_name: Mapped[str | None] = mapped_column(Text)
+
+
+class OvertimeDivisorSetting(Base):
+    """HR's list of the departments whose overtime rate divides by 9 hours (Mo, 5 Dec 2026 through Main).
+
+    Mo's rule is one divisor for every case: 8 hours, and 9 for the maintenance department only. No row
+    means HR has not chosen yet, and the departments whose name holds "صيانة" or "Maintenance" count.
+    A saved row wins, even when its list is empty.
+    """
+
+    __tablename__ = "overtime_divisor_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_ids: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    saved_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reason: Mapped[str | None] = mapped_column(Text)

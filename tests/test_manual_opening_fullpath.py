@@ -758,14 +758,14 @@ def test_ot_day_real_main_no_award_or_source_write(monkeypatch):
         assert client.post('/login',data={'csrf_token':token(client.get('/login')),'username':'synthetic-ot-system_admin','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
         page=client.get(url);csrf=token(page)
         assert 'overtime-day-comparison' not in page.text
-        fields=dict(csrf_token=csrf,work_date='2026-02-02',manual_hours='3',rate_divisor_hours='8',override_reason='<script>Synthetic</script>')
+        fields=dict(csrf_token=csrf,work_date='2026-02-02',manual_hours='3',override_reason='<script>Synthetic</script>')
         assert client.post(url,data={k:v for k,v in fields.items() if k!='csrf_token'}).status_code==403
         assert client.post(url,data={**fields,'employee_id':'2'},follow_redirects=False).status_code==303
         assert client.post(url,data={**fields,'work_date':'2026-03-02'},follow_redirects=False).status_code==303
         def state():
             with SessionLocal() as db:
                 return tuple(tuple(getattr(row,c.key) for c in inspect(m).columns) for m,row in [(PayrollItem,db.get(PayrollItem,item_id)),(PayrollRun,db.get(PayrollRun,run_id)),(AttendanceDailyRecord,db.get(AttendanceDailyRecord,row_id))]),db.scalar(select(func.count()).select_from(AuditLog))
-        for key,value in [('work_date','2026-02-30'),('work_date','٢026-02-02'),('rate_divisor_hours','10'),('rate_divisor_hours','08'),('manual_hours','NaN'),('manual_hours','-1'),('manual_hours','1e4'),('override_reason','x'*2001)]:
+        for key,value in [('work_date','2026-02-30'),('work_date','٢026-02-02'),('manual_hours','NaN'),('manual_hours','-1'),('manual_hours','1e4'),('override_reason','x'*2001)]:
             invalid=client.post(url,data={**fields,key:value},follow_redirects=False)
             assert invalid.status_code==303
         from urllib.parse import urlencode

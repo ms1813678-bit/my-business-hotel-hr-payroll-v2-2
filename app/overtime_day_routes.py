@@ -13,6 +13,7 @@ from app.dependencies import require_payroll_access
 from app.models import AdminAccount,PayrollItem,PayrollRun
 from app.overtime_day_award import (prepare_day_award,confirm_day_award,authority,lock_scope,
     own_receipt,derive,current_awards,canonical,stage_monthly_totals,verified_day_totals)
+from app.overtime_divisor import rate_divisor as department_rate_divisor
 
 
 def overtime_day_router(templates):
@@ -30,8 +31,8 @@ def overtime_day_router(templates):
     templates.env.globals['daily_ot_rate']=hourly_rate
     def identity(request,admin):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)
-    def render(request,admin,item,run,awards,review=None,error=None,monthly=None):
-        response=templates.TemplateResponse(request=request,name='overtime_day_review.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),item=item,run=run,awards=awards,review=review,error=error,monthly=monthly))
+    def render(request,admin,item,run,awards,review=None,error=None,monthly=None,divisor=None):
+        response=templates.TemplateResponse(request=request,name='overtime_day_review.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),item=item,run=run,awards=awards,review=review,error=error,monthly=monthly,divisor=divisor))
         response.headers['Cache-Control']='no-store';return response
     def scope(db,item_id):
         item=db.get(PayrollItem,item_id,populate_existing=True)
@@ -58,22 +59,23 @@ def overtime_day_router(templates):
                     from app.payroll_math import money
                     monthly=dict(hours=hours,amount=money(amount),digest=digest)
                 except ValueError:pass
-                return render(request,admin,item,run,current_awards(db,item_id),error=request.query_params.get('error'),monthly=monthly)
+                return render(request,admin,item,run,current_awards(db,item_id),error=request.query_params.get('error'),monthly=monthly,divisor=department_rate_divisor(db,item.employee_id))
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض مراجعة الوقت الإضافي.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-days/review',dependencies=[Depends(csrf_protect)])
     async def review(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:
-            form=await request.form();expected={'csrf_token','work_date','manual_hours','rate_divisor','reason','predecessor_id'}
+            form=await request.form();expected={'csrf_token','work_date','manual_hours','reason','predecessor_id'}
             if set(form)!=expected or any(len(form.getlist(k))!=1 for k in expected):raise ValueError('Exact unique fields required.')
             raw=str(form['manual_hours'])
             if re.fullmatch(r'[0-9]{1,6}(?:\.[0-9]{1,6})?',raw) is None:raise ValueError('Exact stored hour precision required.')
-            divisor=str(form['rate_divisor'])
-            if divisor not in ('8','9','12'):raise ValueError('Explicit divisor required.')
             with SessionLocal.begin() as db:
-                row=prepare_day_award(db,operation_id=uuid4().hex+uuid4().hex,item_id=item_id,work_date=date.fromisoformat(str(form['work_date'])),manual_hours=Decimal(raw),rate_divisor=int(divisor),reason=str(form['reason']),predecessor_id=str(form['predecessor_id']) or None,**identity(request,admin))
+                target=db.get(PayrollItem,item_id,populate_existing=True)
+                if target is None:raise ValueError('Missing item')
+                divisor=department_rate_divisor(db,target.employee_id)
+                row=prepare_day_award(db,operation_id=uuid4().hex+uuid4().hex,item_id=item_id,work_date=date.fromisoformat(str(form['work_date'])),manual_hours=Decimal(raw),rate_divisor=divisor,reason=str(form['reason']),predecessor_id=str(form['predecessor_id']) or None,**identity(request,admin))
                 p=json.loads(row.proposal_json);item,run,extra,amount,source=derive(db,p)
                 review=dict(id=row.id,proposal=p,extra=extra,amount=amount,expires=row.expires_at)
-                return render(request,admin,item,run,current_awards(db,item_id),review)
+                return render(request,admin,item,run,current_awards(db,item_id),review,divisor=divisor)
         except (ValueError,KeyError,TypeError,SQLAlchemyError):return failure(item_id)
     @router.post('/payroll/items/{item_id}/overtime-days/confirm',dependencies=[Depends(csrf_protect)])
     async def confirm(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
