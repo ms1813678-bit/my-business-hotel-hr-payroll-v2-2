@@ -3545,6 +3545,7 @@ def payroll_item_payslip(
     run_id: int,
     item_id: int,
     request: Request,
+    blank: bool = False,
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     from app.payroll_register_flow import payslip_allowed
@@ -3555,7 +3556,10 @@ def payroll_item_payslip(
         if not payslip_allowed(run):
             raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.")
         totals = payment_totals(db, item)
-        pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language)
+        # blank=1 prints the same payslip with every value left empty, to be filled by hand
+        # (Mo through Main, 5 Dec 2026: blank printing of the payslip).
+        pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
+                                blank=blank)
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,

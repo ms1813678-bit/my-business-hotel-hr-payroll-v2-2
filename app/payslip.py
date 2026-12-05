@@ -76,7 +76,7 @@ def deduction_lines(item, L, language: str = "ar") -> list:
     return [(entry["label"], entry["amount"]) for entry in deduction_entries(item, L, language)]
 
 
-def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar") -> bytes:
+def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False) -> bytes:
     """Render one employee's payroll item as an A4 portrait payslip.
 
     ``payment_totals`` is the (paid, remaining, status) triple from
@@ -95,6 +95,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     def L(text):
         return _L(text, language)
+
+    # Blank print (Mo through Main, 5 Dec 2026): the approved labels stay exactly as they are and every
+    # value becomes an empty cell, so the sheet can be filled by hand.
+    def _fmt(value):
+        return "" if blank else _fmt_number(value)
 
     if language == "zh":
         from app.reports import _pdf_cjk_font_name
@@ -167,7 +172,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     )
     available_width = A4[0] - document.leftMargin - document.rightMargin
 
-    period = f"{run.period_start.strftime('%d/%m/%Y')} {L('إلى')} {run.period_end.strftime('%d/%m/%Y')}"
+    period = ("." * 34 if blank
+              else f"{run.period_start.strftime('%d/%m/%Y')} {L('إلى')} {run.period_end.strftime('%d/%m/%Y')}")
     from app.print_layout import pdf_logo
 
     hotel_style = ParagraphStyle("PSHotel", parent=meta_style, fontName=_pdf_font_name(), fontSize=14, leading=18, textColor=colors.HexColor(INK))
@@ -183,7 +189,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     ]
 
     def value_cell(value):
-        return Paragraph(cell_(str(value)), cell_style)
+        return Paragraph(cell_("" if blank else str(value)), cell_style)
 
     info_pairs = [
         (label("كود الموظف"), value_cell(item.employee_code_snapshot), label("الموظف"), value_cell(item_employee_name(item, language))),
@@ -221,7 +227,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
             item_cell = Paragraph(cell_(text), cell_style)
             if bilingual and zh_text and zh_text != text:
                 item_cell = [item_cell, Paragraph(zh_cell(zh_text), zh_cell_style)]
-            amount_cell = Paragraph(cell_(_fmt_number(amount)), amount_style)
+            amount_cell = Paragraph(cell_(_fmt(amount)), amount_style)
             rows.append([amount_cell, item_cell] if rtl else [item_cell, amount_cell])
         return rows
 
@@ -230,17 +236,17 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         return [amount_cell, item_cell] if rtl else [item_cell, amount_cell]
 
     earnings = [(L("الأساسي"), zh_of("الأساسي"), item.base_salary)]
-    for key, amount in [
+    for key, amount in ([] if blank else [
         ("مكافأة حضور", item.attendance_bonus),
         ("مكافأة أداء", item.performance_bonus),
         ("مكافأة إشغال", item.occupancy_bonus),
         ("مكافآت أخرى", item.other_bonus),
         ("مكافآت الإجراءات", item.staff_reward_amount),
         ("بدل رصيد الإجازات", item.leave_cash_amount),
-    ]:
+    ]):
         if not _zero(amount):
             earnings.append((L(key), zh_of(key), amount))
-    if not _zero(item.overtime_amount):
+    if not blank and not _zero(item.overtime_amount):
         hours_word = L("ساعة")
         if language == "en" and item.overtime_hours == 1 and hours_word == "hours":
             # English inflects; Arabic and Chinese forms already fit count 1.
@@ -251,29 +257,29 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
             overtime_zh = f"{_L('قيمة الوقت الإضافي', 'zh')} {_count_unit('zh', item.overtime_hours, _L('ساعة', 'zh'), 'ساعتان')}"
         earnings.append((overtime_label, overtime_zh, item.overtime_amount))
     from app.allowance_catalog import total as allowance_total
-    if allowance_total(item):
+    if not blank and allowance_total(item):
         earnings.append((L("البدلات"), zh_of("البدلات"), allowance_total(item)))
-    gross = sum((Decimal(str(amount)) for _, _, amount in earnings), Decimal(0))
+    gross = None if blank else sum((Decimal(str(amount)) for _, _, amount in earnings), Decimal(0))
 
     earn_rows = [[head_label("المبلغ"), head_label("البند")] if rtl else [head_label("البند"), head_label("المبلغ")]]
     earn_rows += money_rows(earnings)
-    earn_rows.append(_row(Paragraph(cell_(_fmt_number(gross)), amount_style), label("إجمالي المستحقات")))
+    earn_rows.append(_row(Paragraph(cell_(_fmt(gross)), amount_style), label("إجمالي المستحقات")))
 
-    deduction_rows = deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
+    deduction_rows = [] if blank else deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
     deductions = [(entry["label"], entry["zh"], entry["amount"]) for entry in deduction_rows]
-    total_deductions = sum((Decimal(str(entry["amount"])) for entry in deduction_rows), Decimal(0))
+    total_deductions = None if blank else sum((Decimal(str(entry["amount"])) for entry in deduction_rows), Decimal(0))
 
     ded_rows = [[head_label("المبلغ"), head_label("البند")] if rtl else [head_label("البند"), head_label("المبلغ")]]
     if deductions:
         ded_rows += money_rows(deductions)
-    else:
+    elif not blank:
         ded_rows.append(_row(Paragraph(cell_(_fmt_number(0)), amount_style), label("لا توجد خصومات")))
     # Mo, 4 Dec 2026 22:41 (approved preview): the deductions table is the same height as the earnings table, with one
     # empty row. The empty rows are blank cells, never a zero that could read as an amount.
     empty_row = [Paragraph(cell_(""), cell_style), Paragraph(cell_(""), cell_style)]
     while len(ded_rows) < len(earn_rows) + 1:
         ded_rows.append(list(empty_row))
-    ded_rows.append(_row(Paragraph(cell_(_fmt_number(total_deductions)), amount_style), label("إجمالي الخصومات")))
+    ded_rows.append(_row(Paragraph(cell_(_fmt(total_deductions)), amount_style), label("إجمالي الخصومات")))
 
     gap = 5 * mm
     panel_width = (available_width - gap) / 2
@@ -315,7 +321,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
         net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
     net_table = LongTable(
-        [_row(Paragraph(_fmt_number(item.net_pay), net_value_style), net_label_cell)],
+        [_row(Paragraph(_fmt(item.net_pay), net_value_style), net_label_cell)],
         colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
     )
     net_table.setStyle(TableStyle([
@@ -325,9 +331,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
     ]))
     # Decision 10: what this month could not deduct is shown as its own line, outside the net pay above.
-    if Decimal(str(item.carried_out_amount or 0)):
+    if not blank and Decimal(str(item.carried_out_amount or 0)):
         carried_line = LongTable(
-            [_row(Paragraph(_fmt_number(item.carried_out_amount), net_value_style),
+            [_row(Paragraph(_fmt(item.carried_out_amount), net_value_style),
                   Paragraph(cell_(L("مرحَّل إلى الشهر التالي")), net_label_style))],
             colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
         )
@@ -346,8 +352,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
     paid_total, remaining_total, _payment_status = payment_totals
-    paid_rows = [_row(Paragraph(cell_(_fmt_number(paid_total)), amount_style), label("المدفوع")),
-                 _row(Paragraph(cell_(_fmt_number(remaining_total)), amount_style), label("المتبقي"))]
+    paid_rows = [_row(Paragraph(cell_(_fmt(paid_total)), amount_style), label("المدفوع")),
+                 _row(Paragraph(cell_(_fmt(remaining_total)), amount_style), label("المتبقي"))]
     paid_table = LongTable(paid_rows, colWidths=[available_width * 0.3, available_width * 0.2],
                            hAlign="RIGHT" if rtl else "LEFT")
     paid_table.setStyle(TableStyle([
@@ -361,21 +367,25 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(paid_table)
 
     from app.salary_words import currency_words, currency_words_en
-    net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
-    words_ar, words_zh = currency_words(net)
-    if language == "ar":
-        words_text = f"فقط {words_ar}"
-    elif language == "zh":
-        words_text = words_zh
+    if blank:
+        words_text, words_zh = "", ""
     else:
-        words_text = "Only " + currency_words_en(net)
-    story.append(Spacer(1, 1.5 * mm))
-    story.append(Paragraph(cell_(words_text), meta_style))
-    if bilingual:
+        net = Decimal(str(item.net_pay)).quantize(Decimal("0.01"))
+        words_ar, words_zh = currency_words(net)
+        if language == "ar":
+            words_text = f"فقط {words_ar}"
+        elif language == "zh":
+            words_text = words_zh
+        else:
+            words_text = "Only " + currency_words_en(net)
+    if words_text:
+        story.append(Spacer(1, 1.5 * mm))
+        story.append(Paragraph(cell_(words_text), meta_style))
+    if bilingual and words_zh:
         # The same amount in Chinese, under the Arabic line (Mo's approved preview).
         story.append(Paragraph(zh_cell(words_zh), zh_meta_style))
 
-    if item.note:
+    if item.note and not blank:
         story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(cell_(f"{L('ملاحظات:')} {item.note}"), cell_style))
 

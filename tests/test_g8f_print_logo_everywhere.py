@@ -122,8 +122,14 @@ def test_print_forms_show_the_logo_on_both_sheets(forms_client, language, path, 
     client.cookies.set("my_hr_language", language)
     page = post(client, path, fields)
     assert page.status_code == 200
-    assert page.text.count(f'data-print-logo src="{LOGO_URL}"') == 2
-    assert page.text.count('data-sheet=') == 2
+    if path.startswith("/forms/clearance"):
+        # The clearance prints as ONE sheet carrying both language blocks (one page, Mo's choice),
+        # so it carries one letterhead. It used to be two sheets with two logos.
+        assert page.text.count(f'data-print-logo src="{LOGO_URL}"') == 1
+        assert page.text.count('data-sheet=') == 3  # the sheet plus its Arabic and Chinese blocks
+    else:
+        assert page.text.count(f'data-print-logo src="{LOGO_URL}"') == 2
+        assert page.text.count('data-sheet=') == 2
 
 
 def test_print_forms_show_no_logo_when_slot_is_empty(forms_client, monkeypatch):  # noqa: F811
