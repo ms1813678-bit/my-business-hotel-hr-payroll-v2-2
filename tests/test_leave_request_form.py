@@ -187,3 +187,23 @@ def test_the_employee_block_follows_the_sheet_language_and_fills_the_department(
     assert arabic["اسم الموظف"] == both_name
     assert fallback["اسم الموظف"] == "موظف بلا لاتيني"          # no Latin name: the Arabic name, never blank
     assert latin["القسم"] == dept_name and arabic["القسم"] == dept_name   # the department is no longer empty
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_every_leave_type_is_printed_with_its_box_and_exactly_one_ticked(leave_data, language):
+    """Main, 5 Dec 2026 19:00: a render showed one leave type where there should be four. Every active type is printed
+    with its own box on all three sheets, and exactly one is ticked."""
+    client, ids = leave_data
+    login(client)
+    client.cookies.set("my_hr_language", language)
+    body = client.get(f"/forms/leave?leave_id={ids['paid']}").text
+    with client.factory() as db:
+        types = db.query(LeaveType).filter(LeaveType.active.is_(True)).all()
+        arabic = [t.name_ar for t in types]
+        english = [(t.name_en or t.name_ar) for t in types]
+    assert len(arabic) >= 3, arabic
+    assert body.count('class="box"') == len(arabic)
+    assert body.count("&#10003;") == 1
+    # The Arabic sheet and the Chinese sheet print the Arabic type name; the English sheet prints the English one.
+    printed = english if language == "en" else arabic
+    for name in printed:
+        assert body.count(name) == 1, (language, name)
