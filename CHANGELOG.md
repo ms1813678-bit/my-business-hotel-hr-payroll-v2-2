@@ -1,7 +1,8 @@
-## Docs for ui-overhaul 3e8ac05 to 578a32d (5 December 2026)
+## Docs for ui-overhaul 3e8ac05 to 9338fe9 (5 December 2026)
 
-Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 578a32d.
+Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 9338fe9.
 
+- 9338fe9: the security month export refuses a month not written YYYY-MM instead of exporting the current month, and writes an audit row `schedule_security_month_exported` (no Arabic label added in this commit). df9ae8e: the payslip, payroll register and employee card workbooks store typed text as text (`neutralize_formula_cells`), so a name or position starting with a formula character cannot become a live formula. f43c19a: device sync refuses a new or written name, title or department that opens with = + - @ tab CR or LF; untouched old values and the placeholder position are exempt; the full letter-only rules are not applied on that path. abbcc63: the advance form docstring now says the rule is the implementer's instruction, not Mo's. Read in the diffs; not run.
 - 8a26b16: `POST /schedules/security-export` returns an empty monthly Security sheet (day 1 to month end, one column per active guard, protected, time or OFF validated, hidden manifest, stores nothing); the returned file uses the existing security roster upload. Route roles: HR, finance and assistant (`require_schedule_access`, Mo 13:04:51 «2»); the commit text saying HR only is mistaken. Mo, 4 Dec 2026 18:20:16 and 18:22:48.
 - 993efe1: the experience certificate prints Arabic plus Chinese in every UI language (Mo, 5 Dec 2026 15:12:10). c1469b4: Arabic audit labels «إصدار شهادة خبرة» and «إصدار شهادة راتب» (implementer wording). 578a32d: the advance form prints the Arabic plus Chinese sheet in the English UI too (the implementer's instruction, not a Mo message).
 Read in the diffs; not run.
