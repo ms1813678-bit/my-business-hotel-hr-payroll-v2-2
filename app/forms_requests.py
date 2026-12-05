@@ -21,8 +21,6 @@ HOTEL_NAME = "M.Y. Business Hotel"
 OVERTIME_TITLE = "الوقت الإضافي"
 PERMISSION_TITLE = "استمارة إذن تأخير وانصراف"
 LEAVE_TITLE = "استمارة طلب إجازة"
-# The Arabic title is Mo's approved one; the Chinese line uses the approved translation-table phrase for the same thing.
-PERMISSION_TITLE_TRANSLATED = "أذونات التأخير والانصراف"
 
 # Mockup 3 (chosen Dec 2 00:46: formal, navy band, numbered sections) is a layout, not new wording: the numbered
 # sections only group the approved labels in their approved order and the signatures form the last section. Labels on
@@ -65,10 +63,6 @@ def _zh(text: str) -> str:
     return "" if found == text else found
 
 
-def _title_zh(title: str) -> str:
-    return _zh(PERMISSION_TITLE_TRANSLATED) if title == PERMISSION_TITLE else _zh(title)
-
-
 def request_form(title: str, sections, values: dict | None = None, choices: dict | None = None) -> RequestForm:
     """One sheet, one field set. values: label -> text; choices: label -> ((arabic, chinese, ticked), ...)."""
     values, choices = values or {}, choices or {}
@@ -76,7 +70,7 @@ def request_form(title: str, sections, values: dict | None = None, choices: dict
     def item(label):
         return Item(label, _zh(label), values.get(label, ""), tuple(choices.get(label, ())))
 
-    return RequestForm(title, _title_zh(title), HOTEL_AR,
+    return RequestForm(title, _zh(title), HOTEL_AR,
                        tuple(tuple(tuple(item(label) for label in row) for row in section) for section in sections),
                        tuple((label, _zh(label)) for label in SIGNATURES))
 

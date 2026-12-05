@@ -112,3 +112,18 @@ def test_every_request_form_is_one_sheet_the_same_in_every_ui_language(leave_dat
     body = pages["ar"]
     assert body.count('class="sheet"') == 1 and title in body and body.count('class="num"') >= 3
     assert "M.Y. Business Hotel" in body and "Signature" not in body
+
+
+def test_every_label_title_and_signature_has_a_chinese_line():
+    """Not only a count: each printed Arabic label, the title and both signatures carry a non-empty Chinese line."""
+    types = [type("T", (), dict(name_ar=a, name_zh=""))() for a in ("سنوية", "مرضية", "عارضة / طارئة", "بدون أجر", "عطلة رسمية", "راحة أسبوعية")]
+    for form in (forms_requests.leave_form({}, types), forms_requests.permission_form(), forms_requests.overtime_form()):
+        assert form.title_zh and form.title_zh != form.title_ar
+        for section in form.sections:
+            for row in section:
+                for item in row:
+                    assert item.zh, item.ar
+                    for ar, zh, _ticked in item.options:
+                        assert zh, ar
+        assert [zh for _ar, zh in form.signatures] == ["员工签名", "人力资源经理"]
+    assert forms_requests.permission_form().title_zh == "迟到和早退许可申请表"
