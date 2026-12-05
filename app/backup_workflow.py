@@ -50,6 +50,11 @@ PHOTO_DIRECTORY = PROJECT_ROOT / "var" / "employee_photos"
 # Original legacy leave workbooks, kept byte-exact by the legacy import screen as <sha256>.xlsx.
 # Content-addressed and immutable, so restore only adds missing files and never deletes any.
 LEGACY_EVIDENCE_DIRECTORY = PROJECT_ROOT / "var" / "legacy_leave_evidence"
+# Written before the public schema is dropped and removed once the restore finishes, so a restore that dies
+# halfway is visible at the next start instead of looking like an ordinary empty database (Muse defect 2).
+RESTORE_MARKER = PROJECT_ROOT / "var" / "RESTORE_IN_PROGRESS"
+PHOTO_STAGING_DIRECTORY = PHOTO_DIRECTORY.with_name(PHOTO_DIRECTORY.name + ".restore-new")
+PHOTO_PREVIOUS_DIRECTORY = PHOTO_DIRECTORY.with_name(PHOTO_DIRECTORY.name + ".restore-old")
 LEGACY_EVIDENCE_PREFIX = "legacy_leave_evidence/"
 _LEGACY_EVIDENCE_NAME = re.compile(r"[0-9a-f]{64}\.xlsx")
 logger = logging.getLogger(__name__)
@@ -722,6 +727,46 @@ def _extract_verified_archive(
     return dump_path, photos_path
 
 
+def write_restore_marker(source: str) -> None:
+    """Record that a restore is about to replace the schema, so an interrupted restore is never silent."""
+    RESTORE_MARKER.parent.mkdir(parents=True, exist_ok=True)
+    RESTORE_MARKER.write_text(f"{datetime.now(timezone.utc).isoformat()} {source}\n", encoding="utf-8")
+
+
+def clear_restore_marker() -> None:
+    RESTORE_MARKER.unlink(missing_ok=True)
+
+
+def read_restore_marker() -> str | None:
+    """The marker text when a restore did not finish, otherwise None."""
+    try:
+        return RESTORE_MARKER.read_text(encoding="utf-8").strip() or "unknown"
+    except FileNotFoundError:
+        return None
+
+
+def _replace_photo_directory(photos_path: Path) -> None:
+    """Swap the employee photo directory in one rename, so a stop during the copy never leaves it empty.
+
+    The new directory is built beside the live one and renamed into place; the previous directory is removed only
+    after the swap succeeded."""
+    for leftover in (PHOTO_STAGING_DIRECTORY, PHOTO_PREVIOUS_DIRECTORY):
+        if leftover.exists():
+            shutil.rmtree(leftover)
+    PHOTO_STAGING_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    if photos_path.exists():
+        for source in photos_path.rglob("*"):
+            if source.is_file():
+                target = PHOTO_STAGING_DIRECTORY / source.relative_to(photos_path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+    if PHOTO_DIRECTORY.exists():
+        PHOTO_DIRECTORY.rename(PHOTO_PREVIOUS_DIRECTORY)
+    PHOTO_STAGING_DIRECTORY.rename(PHOTO_DIRECTORY)
+    if PHOTO_PREVIOUS_DIRECTORY.exists():
+        shutil.rmtree(PHOTO_PREVIOUS_DIRECTORY)
+
+
 def _replace_public_schema(connection) -> None:
     """Terminate every other backend, then swap the public schema.
 
@@ -755,7 +800,9 @@ def _restore_archive_contents(
         dump_path, photos_path = _extract_verified_archive(archive_path, work, expected_sha256, data_key)
         _run([pg_restore, "--list", str(dump_path)], env)
 
-        # Close pooled application connections before replacing the public schema.
+        # Close pooled application connections before replacing the public schema. The marker is written first:
+        # from here until the restore finishes, an empty database is a restore in progress, not a fresh install.
+        write_restore_marker(Path(archive_path).name)
         engine.dispose()
         if swap_connection is not None:
             _replace_public_schema(swap_connection)
@@ -773,16 +820,7 @@ def _restore_archive_contents(
         ]
         _run(restore_command, env)
 
-        if PHOTO_DIRECTORY.exists():
-            shutil.rmtree(PHOTO_DIRECTORY)
-        PHOTO_DIRECTORY.mkdir(parents=True, exist_ok=True)
-        if photos_path.exists():
-            for source in photos_path.rglob("*"):
-                if source.is_file():
-                    relative = source.relative_to(photos_path)
-                    target = PHOTO_DIRECTORY / relative
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(source, target)
+        _replace_photo_directory(photos_path)
 
         # Legacy evidence files are content-addressed originals: add the missing ones, keep every
         # file already on disk, never delete.
@@ -797,6 +835,7 @@ def _restore_archive_contents(
 
         _run([sys.executable, "-m", "alembic", "upgrade", "head"], env)
         engine.dispose()
+        clear_restore_marker()
 
 
 def _ensure_pre_restore_run_record(
@@ -1179,6 +1218,8 @@ def restore_backup(
                     f"Restore failed: {restore_error}. Automatic rollback also failed: "
                     f"{rollback_error}. Preserve pre-restore archive: {pre_restore_path}"
                 ) from rollback_error
+            # The previous database is back in place, so the restore is no longer in progress.
+            clear_restore_marker()
             _write_restore_failure_note(backup_root, pre_restore_path, rolled_back=True)
             raise RuntimeError(
                 f"Restore failed; the previous database was restored from {pre_restore_path}: {restore_error}"

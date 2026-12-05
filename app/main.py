@@ -12,6 +12,7 @@ from app.overtime_review_routes import overtime_preparation_router
 from app.leave_workbench_routes import leave_workbench_router
 import asyncio
 import itertools
+import logging
 from calendar import monthrange
 import functools
 import hashlib
@@ -153,7 +154,15 @@ from app.backup_crypto import (
     has_passphrase as backup_has_passphrase,
     set_passphrase as set_backup_passphrase,
 )
-from app.backup_workflow import create_backup, export_key_file, get_backup_root, read_restore_failure_note, restore_backup, save_backup_root
+from app.backup_workflow import (
+    create_backup,
+    export_key_file,
+    get_backup_root,
+    read_restore_failure_note,
+    read_restore_marker,
+    restore_backup,
+    save_backup_root,
+)
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
@@ -255,6 +264,14 @@ SYNC_RUNNER = SyncRunner(settings, os.environ, SessionLocal)
 
 @asynccontextmanager
 async def _app_lifespan(application):
+    # A restore that did not finish leaves a marker behind. An empty or half-restored database must never
+    # look like a fresh install, so say so loudly at startup and keep the dashboard banner up.
+    interrupted_restore = read_restore_marker()
+    if interrupted_restore is not None:
+        logging.getLogger(__name__).critical(
+            "A restore did not finish (%s). The database may be incomplete; restore again from the backup page.",
+            interrupted_restore,
+        )
     from app.sync_journal_hook import install_if_enabled
     install_if_enabled(settings)  # registers nothing unless SYNC_ENABLED=true
     cleanup_task = asyncio.create_task(_security_roster_cleanup_loop())
@@ -1042,6 +1059,13 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
         }
         alerts = []
         if admin.role == "system_admin":
+            if read_restore_marker() is not None:
+                alerts.append({
+                    "pre": "تعذرت الاستعادة. حاول النظام الرجوع إلى نسخة ما قبل الاستعادة؛ راجع السجل قبل أي محاولة جديدة.",
+                    "value": None, "post": "",
+                    "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                    "danger": True,
+                })
             backup_root = get_backup_root(db)
             if backup_root is None:
                 alerts.append({

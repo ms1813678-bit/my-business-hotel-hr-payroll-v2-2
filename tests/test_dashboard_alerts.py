@@ -182,3 +182,19 @@ def test_advances_card_counts_pending_only(client):
     card = re.search(r"سلف قيد الإجراء</span>\s*<strong>([0-9]+)</strong>", page)
     assert card is not None
     assert card.group(1) == "1"
+
+
+def test_interrupted_restore_shows_a_red_banner(client, tmp_path, monkeypatch):
+    from app import backup_workflow
+    marker = tmp_path / "var" / "RESTORE_IN_PROGRESS"
+    monkeypatch.setattr(backup_workflow, "RESTORE_MARKER", marker)
+    login(client)
+    set_backup_root(client)
+    page = client.get("/")
+    assert "تعذرت الاستعادة" not in page.text
+    backup_workflow.write_restore_marker("synthetic-archive.zip")
+    page = client.get("/")
+    assert "تعذرت الاستعادة" in page.text
+    backup_workflow.clear_restore_marker()
+    page = client.get("/")
+    assert "تعذرت الاستعادة" not in page.text

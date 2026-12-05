@@ -143,3 +143,30 @@ def test_fsync_failure_is_a_failed_run_not_a_success(env, monkeypatch):
     run = bw.create_backup(db, "manual", "synthetic-admin")
     assert run.status == "failed" and "synthetic fsync failure" in run.error_message
     assert run.archive_path is None and _files(root) == [] and _temp_dirs(root) == []
+
+
+def test_restore_marker_records_and_clears(tmp_path, monkeypatch):
+    marker = tmp_path / "var" / "RESTORE_IN_PROGRESS"
+    monkeypatch.setattr(bw, "RESTORE_MARKER", marker)
+    assert bw.read_restore_marker() is None
+    bw.write_restore_marker("archive.zip")
+    text = bw.read_restore_marker()
+    assert text is not None and "archive.zip" in text
+    bw.clear_restore_marker()
+    assert bw.read_restore_marker() is None
+
+
+def test_photo_directory_swap_is_one_rename(tmp_path, monkeypatch):
+    live = tmp_path / "photos"
+    live.mkdir()
+    (live / "old.jpg").write_bytes(b"synthetic old photo")
+    incoming = tmp_path / "incoming"
+    incoming.mkdir()
+    (incoming / "new.jpg").write_bytes(b"synthetic new photo")
+    monkeypatch.setattr(bw, "PHOTO_DIRECTORY", live)
+    monkeypatch.setattr(bw, "PHOTO_STAGING_DIRECTORY", tmp_path / "staging")
+    monkeypatch.setattr(bw, "PHOTO_PREVIOUS_DIRECTORY", tmp_path / "previous")
+    bw._replace_photo_directory(incoming)
+    assert sorted(p.name for p in live.iterdir()) == ["new.jpg"]
+    assert (live / "new.jpg").read_bytes() == b"synthetic new photo"
+    assert not (tmp_path / "staging").exists() and not (tmp_path / "previous").exists()
