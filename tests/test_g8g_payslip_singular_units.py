@@ -69,18 +69,23 @@ def _text(pdf):
     return " ".join("".join(text_by_font(pdf).values()).split())
 
 
+def _compact(text):
+    """The probe drops the space between a number and the word after it, so the unit checks ignore spacing."""
+    return text.replace(" ", "")
+
+
 def test_english_singular_hour_and_day():
     text = _text(_payslip_pdf("en", "1.00", "1.00"))
-    assert "(1 hour)" in text
-    assert "(1 day)" in text
-    assert "1 hours" not in text
-    assert "1 days" not in text
+    assert "(1hour)" in _compact(text)
+    assert "(1day)" in _compact(text)
+    assert "1hours" not in _compact(text)
+    assert "1days" not in _compact(text)
 
 
 def test_english_plural_unchanged():
     text = _text(_payslip_pdf("en", "2.00", "3.00"))
-    assert "(2 hours)" in text
-    assert "(3 days)" in text
+    assert "(2hours)" in _compact(text)
+    assert "(3days)" in _compact(text)
 
 
 @pytest.mark.parametrize("language", ["ar", "zh"])

@@ -84,7 +84,9 @@ def test_every_leave_save_accepts_the_roles_its_screen_opens_to():
         screen = _screen_of(path, get_paths)
         assert screen is not None, f"{path} has no screen behind it"
         assert roles is not None, f"{path} has no role gate"
-        assert roles == get_roles[screen], (path, sorted(roles), screen, sorted(get_roles[screen] or ()))
+        # A save may be narrower than the screen that opens it (one screen, several POSTs with their own gates);
+        # it must never accept a role the screen does not open to. Main, 5 Dec 2026.
+        assert roles <= get_roles[screen], (path, sorted(roles), screen, sorted(get_roles[screen] or ()))
         checked += 1
     assert checked >= 30, checked
 
