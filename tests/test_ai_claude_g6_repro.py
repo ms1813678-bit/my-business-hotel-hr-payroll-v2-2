@@ -205,20 +205,24 @@ def _edit_emp():
 
 
 class _DB:
+    """A minimal session double. execute() answers the real clash guard with no rows, so the guard itself runs here
+    instead of being monkeypatched away."""
     def __init__(self, emp): self.emp = emp; self.added = []
     def get(self, model, pk): return self.emp
     def add(self, obj): self.added.append(obj)
     def scalar(self, *a, **k): return self.emp
+    def execute(self, *a, **k): return types.SimpleNamespace(all=lambda: [])
 
 
-@pytest.mark.parametrize("raw,stored", [("  0042  ", "0042"), ("FP-1001", "FP-1001"), (" " + "x" * 50 + " ", "x" * 50)])
+# An all-digit fingerprint number loses its leading zeros (Mo, 5 Dec 2026 00:39, through Main: one fingerprint has one
+# number), so "  0042  " is stored as "42".
+@pytest.mark.parametrize("raw,stored", [("  0042  ", "42"), ("FP-1001", "FP-1001"), (" " + "x" * 50 + " ", "x" * 50)])
 def test_edit_fingerprint_preview_and_execution_agree(monkeypatch, raw, stored):
     plan = {"action": "edit_employee", "employee_id": 1, "fingerprint_id": raw}
     emp = _edit_emp(); db = _DB(emp)
     monkeypatch.setattr(ai_agent, "EmployeeChange", lambda **k: types.SimpleNamespace(**k))
     monkeypatch.setattr(ai_agent, "AuditLog", lambda **k: types.SimpleNamespace(**k))
     monkeypatch.setattr(ai_agent, "_employee_value_taken", lambda *a: False)  # this double answers every scalar() with the employee
-    monkeypatch.setattr(ai_agent, "fingerprint_clash", lambda *a, **k: None)  # the double has no execute(); the clash guard has its own tests
     ai_agent.execute_plan(plan, "admin", db=db)
     assert emp.fingerprint_id == stored
     preview = ai_gateway.build_confirmation_preview(plan, session=db)
