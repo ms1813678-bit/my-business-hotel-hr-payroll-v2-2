@@ -73,7 +73,9 @@ EMPLOYEE_FIELD_DEFS = [
     ("emp_hire_date", "تاريخ التعيين"),
 ]
 PAYROLL_FIELD_DEFS = [
-    ("pay_basic", "الأساسي"),
+    # Mo, 6 Dec 2026 22:17 (through Main, item 3): this column carries the base after proration, so it says so;
+    # the plain "الأساسي" is the contracted basis the workbook's Basic column shows.
+    ("pay_basic", "الأساسي بعد التناسب"),
     ("pay_allowances", "البدلات والحوافز"),
     ("pay_deductions", "الخصومات والجزاءات"),
     ("pay_advances", "السلف المخصومة"),

@@ -249,7 +249,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         """An amount cell and its item cell in the document's direction."""
         return [amount_cell, item_cell] if rtl else [item_cell, amount_cell]
 
-    earnings = [(L("الأساسي"), zh_of("الأساسي"), item.base_salary)]
+    # Mo, 6 Dec 2026 22:17 (through Main, item 3): the base that has been prorated carries the name the rest
+    # of the app already gives it, so "الأساسي" alone never means two different numbers in two documents.
+    earnings = [(L("الأساسي بعد التناسب"), zh_of("الأساسي بعد التناسب"), item.base_salary)]
     for key, amount in [
         ("مكافأة حضور", item.attendance_bonus),
         ("مكافأة أداء", item.performance_bonus),
@@ -576,7 +578,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.cell(row=sheet.max_row, column=2).number_format = money
         sheet.append([])
 
-    earnings = [(L("الأساسي"), item.base_salary)]
+    earnings = [(L("الأساسي بعد التناسب"), item.base_salary)]
     for label, amount in [
         ("مكافأة حضور", item.attendance_bonus),
         ("مكافأة أداء", item.performance_bonus),

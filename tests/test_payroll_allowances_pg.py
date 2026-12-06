@@ -66,7 +66,12 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
         item=db.get(PayrollItem,item_id)
         assert total(item)==delta and item.net_pay==original+delta
         source,values=certificate_source(db,item.employee_id)
-        assert D(values['salary'])==item.salary_basis+delta
+        # Mo, 5 Dec 2026 (applied to the certificate on 6 Dec, item 2): the certificate prints whole pounds, so
+        # the value it carries is the rounded figure and its words say that same figure. The recorded source
+        # keeps the exact salary it was issued from.
+        from app.print_amounts import printed_pounds
+        assert D(values['salary'])==printed_pounds(item.salary_basis+delta)
+        assert D(source['total'])==item.salary_basis+delta
         assert source['month']=='2026-10-01'
     with pytest.raises(DBAPIError):
         with c.factory.begin() as db:
@@ -138,7 +143,8 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     assert c.post('/forms/salary-certificate/issue',data={**data,'confirmed':''}).status_code==400
     assert c.post('/forms/salary-certificate/issue',data={**data,'csrf_token':'bad'}).status_code==403
     r=c.post('/forms/salary-certificate/issue',data=data)
-    assert r.status_code==200 and '工资证明' in r.text and '6,000.00' in r.text
+    # Mo, 5 Dec 2026 (applied to the certificate on 6 Dec, item 2): printed money carries no piastres.
+    assert r.status_code==200 and '工资证明' in r.text and '6,000' in r.text and '6,000.00' not in r.text
     assert '示例银行' in r.text and 'بنك تجريبي' in r.text
     # Letterhead (Mo, 30 Nov 2026 00:04: hotel name and logo only) and the Arabic sheet is Arabic+Chinese only.
     assert 'M.Y. Business Hotel' in r.text and '/static/hotel-logo-transparent.png' in r.text
@@ -288,4 +294,4 @@ def test_decision_2_typed_total_difference_warns_and_never_blocks(pgapp):
     data = {k: values[k] for k in FIELDS}
     data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
     r = c.post('/forms/salary-certificate/issue', data=data)
-    assert r.status_code == 200 and '6,500.00' in r.text
+    assert r.status_code == 200 and '6,500' in r.text and '6,500.00' not in r.text
