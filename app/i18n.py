@@ -7150,8 +7150,8 @@ ZH.update({
 })
 
 # Mo, 6 Dec 2026 (option 3 of three): payroll needs whole months; the report refuses a partial month and
-# names the months that have to be whole. These two sentences are NOT yet approved: they are with Main to put
-# to Mo, so treat them as pending until he answers.
+# names the months that have to be whole. Mo approved both sentences exactly as written (reply "تمام" at
+# 7:12 PM, through Main); the wording is his, unchanged.
 EN.update({
     'تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة.': 'The payroll report was not created: a month has to be whole. Change the period to whole months.',
     'الأشهر التي يجب أن تكون كاملة:': 'Months that must be whole:',

@@ -272,7 +272,8 @@ def test_excel_export_keeps_exact_text_and_never_a_float(consumer_store):
     s = consumer_store
     s.db.add(rational_row(s.employee, s.rational_kind, Fraction(-1, 3)))
     s.db.flush()
-    data = build_hr_workbook(s.db, date(2000, 1, 1), date(2100, 1, 1), employee_id=s.employee.id, language='en')
+    # Whole months: the all-modules workbook refuses a period that covers part of a month (Mo, 6 Dec 2026).
+    data = build_hr_workbook(s.db, date(2000, 1, 1), date(2100, 1, 31), employee_id=s.employee.id, language='en')
     sheet = load_workbook(BytesIO(data))['Leave balances']
     headers = [cell.value for cell in sheet[4]]  # title block sits above the header
     code_i, type_i, delta_i = (headers.index(n) for n in ('Employee code', 'Leave type ID', 'Days delta'))

@@ -1197,12 +1197,8 @@ class PartialPayrollMonth(ValueError):
         super().__init__('Payroll needs whole months; the chosen period covers part of a month.')
 
 
-def partial_payroll_months(selection: ReportSelection, start: date, end: date) -> tuple[str, ...]:
-    """The months a payroll report would print whole under a partial header, as YYYY-MM, in order."""
-    # The payroll report is the one that prints a month's pay; an attendance report over part of a month still
-    # cuts its attendance columns to those days and is not refused.
-    if selection.report_type != REPORT_TYPE_PAYROLL:
-        return ()
+def months_not_whole(start: date, end: date) -> tuple[str, ...]:
+    """The months a period does not cover whole, as YYYY-MM, in order."""
     partial = []
     month = date(start.year, start.month, 1)
     while month <= end:
@@ -1211,6 +1207,17 @@ def partial_payroll_months(selection: ReportSelection, start: date, end: date) -
             partial.append(f"{month.year:04d}-{month.month:02d}")
         month = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
     return tuple(partial)
+
+
+def partial_payroll_months(selection: ReportSelection, start: date, end: date) -> tuple[str, ...]:
+    """The months a payroll report would print whole under a partial header, as YYYY-MM, in order.
+
+    The payroll report is the one that prints a month's pay; an attendance report over part of a month still cuts
+    its attendance columns to those days and is not refused.
+    """
+    if selection.report_type != REPORT_TYPE_PAYROLL:
+        return ()
+    return months_not_whole(start, end)
 
 
 def build_report(db: Session, selection: ReportSelection, today: date | None = None) -> ReportResult:

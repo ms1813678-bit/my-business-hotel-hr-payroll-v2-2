@@ -108,6 +108,12 @@ def build_hr_workbook(
 ) -> bytes:
     if end_date < start_date:
         raise ValueError("End date must not precede start date.")
+    # Mo, 6 Dec 2026 (option 3 of three): payroll needs whole months, and this workbook prints a payroll sheet, so
+    # the same refusal applies here as in the custom payroll report.
+    from app.report_builder import PartialPayrollMonth, months_not_whole
+    partial = months_not_whole(start_date, end_date)
+    if partial:
+        raise PartialPayrollMonth(partial)
 
     workbook = Workbook()
     workbook.remove(workbook.active)

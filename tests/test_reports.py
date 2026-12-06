@@ -372,3 +372,27 @@ def test_excel_datetime_writes_cairo_wall_time_not_utc():
     assert written != value.replace(tzinfo=None)  # the raw UTC wall time is the old wrong value
     assert _excel_datetime(datetime(2026, 10, 31, 9, 0)) == datetime(2026, 10, 31, 9, 0)  # naive kept
 
+
+
+def test_all_modules_workbook_refuses_a_partial_month():
+    """Mo, 6 Dec 2026 (option 3 of three): the same rule everywhere payroll can print, the all-modules workbook too."""
+    from app.report_builder import PartialPayrollMonth
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            for start, end, months in (
+                (date(2026, 10, 5), date(2026, 10, 31), ("2026-10",)),
+                (date(2026, 10, 1), date(2026, 11, 10), ("2026-11",)),
+                (date(2026, 10, 15), date(2026, 11, 10), ("2026-10", "2026-11")),
+            ):
+                with pytest.raises(PartialPayrollMonth) as refused:
+                    build_hr_workbook(db, start, end)
+                assert refused.value.months == months, (start, end)
+                with pytest.raises(PartialPayrollMonth):
+                    build_hr_pdf(db, start, end)
+            # Whole months still run, single month and several.
+            assert validate_workbook(build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31)))
+            assert validate_workbook(build_hr_workbook(db, date(2026, 10, 1), date(2026, 12, 31)))
+    finally:
+        engine.dispose()
