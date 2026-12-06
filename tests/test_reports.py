@@ -1,5 +1,5 @@
 """Tests for the multi-sheet Excel reporting export."""
-from datetime import date
+from datetime import date, datetime
 from io import BytesIO
 
 import pytest
@@ -19,6 +19,8 @@ from app.models import (
     AttendanceDailyRecord,
     Department,
     Employee,
+    CAIRO_TZ,
+    LeaveBalanceTransaction,
     LeaveRecord,
     LeaveType,
     PayrollItem,
@@ -46,9 +48,9 @@ def test_hr_report_contains_all_expected_sheets():
         ]
         workbook = load_workbook(BytesIO(content), read_only=False, data_only=True)
         try:
-            assert workbook["Employees"].freeze_panes == "A2"
-            assert workbook["Payroll"].max_row == 1
-            assert workbook["Attendance"].max_row == 1
+            assert workbook["Employees"].freeze_panes == "A5"
+            assert workbook["Payroll"].max_row == 4  # title, period, blank, header
+            assert workbook["Attendance"].max_row == 4
         finally:
             workbook.close()
     finally:
@@ -75,8 +77,8 @@ def test_hr_report_can_filter_to_one_employee():
             content = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31), employee_id=first.id)
             workbook = load_workbook(BytesIO(content), read_only=False, data_only=True)
             try:
-                assert workbook["Employees"].max_row == 2
-                assert workbook["Employees"].cell(2, 1).value == "MY-FILTER-0001"
+                assert workbook["Employees"].max_row == 5
+                assert workbook["Employees"].cell(5, 1).value == "MY-FILTER-0001"
             finally:
                 workbook.close()
     finally:
@@ -168,13 +170,51 @@ def test_hr_report_preserves_employee_and_payroll_history():
             content = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31))
             workbook = load_workbook(BytesIO(content), read_only=False, data_only=True)
             try:
-                assert workbook["Employees"].cell(2, 1).value == "MY-REPORT-0001"
-                assert workbook["Attendance"].cell(2, 2).value == "MY-REPORT-0001"
-                assert workbook["Leave"].cell(2, 3).value == "سنوية"
-                assert workbook["Payroll"].cell(2, 4).value == "MY-REPORT-0001"
-                assert workbook["Payroll"].cell(2, 5).value == "Name at payroll time"
+                assert workbook["Employees"].cell(5, 1).value == "MY-REPORT-0001"  # data starts under the header row
+                assert workbook["Attendance"].cell(5, 2).value == "MY-REPORT-0001"
+                assert workbook["Leave"].cell(5, 3).value == "سنوية"
+                assert workbook["Payroll"].cell(5, 4).value == "MY-REPORT-0001"
+                assert workbook["Payroll"].cell(5, 5).value == "Name at payroll time"
             finally:
                 workbook.close()
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+
+def test_leave_balance_transaction_codes_are_translated_in_every_language():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            department = Department(name="Synthetic Ledger Department", active=True)
+            db.add(department)
+            db.flush()
+            employee = Employee(code="MY-LEDGER-0001", full_name="Synthetic Ledger Employee",
+                department_id=department.id, position="Receptionist", hire_date=date(2026, 1, 1),
+                status="active", basic_salary=Decimal("7000.00"), daily_hours=Decimal("8"))
+            leave_type = LeaveType(code="annual", name_ar="سنوية", name_en="Annual", is_paid=True,
+                                   tracks_balance=True, active=True)
+            db.add_all([employee, leave_type])
+            db.flush()
+            for code in ("opening", "adjustment", "leave_use", "leave_reversal"):
+                db.add(LeaveBalanceTransaction(employee_id=employee.id, leave_type_id=leave_type.id,
+                                               transaction_type=code, days_delta=Decimal("1.00"),
+                                               reason="Synthetic movement", created_by="test-admin",
+                                               created_at=datetime(2026, 10, 5, 9, 0, tzinfo=CAIRO_TZ)))
+            db.commit()
+            shown = {}
+            for language in ("ar", "en", "zh"):
+                content = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31), language=language)
+                workbook = load_workbook(BytesIO(content))
+                sheet = workbook["Leave balances" if language == "en" else workbook.sheetnames[3]]
+                headers = [cell.value for cell in sheet[4]]
+                column = headers.index({"ar": "الحركة", "en": "Transaction", "zh": "交易"}[language])
+                shown[language] = sorted({row[column].value for row in sheet.iter_rows(min_row=5)})
+            assert shown["en"] == ["Adjustment", "Leave reversal", "Leave used", "Opening balance"]
+            assert shown["ar"] == sorted(["رصيد افتتاحي", "تسوية", "خصم إجازة", "إرجاع إجازة"])
+            assert shown["zh"] == sorted(["期初余额", "调整", "休假扣减", "休假冲回"])
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
@@ -285,8 +325,8 @@ def test_excel_and_pdf_exports_are_saved_locally_without_overwriting(monkeypatch
         assert excel.content.startswith(b"PK")
         workbook = load_workbook(BytesIO(excel.content), read_only=True, data_only=True)
         try:
-            assert workbook["Employees"].max_row == 2
-            assert workbook["Employees"].cell(2, 1).value == "MY-ROUTE-0001"
+            assert workbook["Employees"].max_row == 5  # title block, header, then the one employee
+            assert workbook["Employees"].cell(5, 1).value == "MY-ROUTE-0001"
         finally:
             workbook.close()
         assert pdf.content.startswith(b"%PDF-")

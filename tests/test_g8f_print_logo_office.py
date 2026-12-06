@@ -121,14 +121,19 @@ def test_page_counts_do_not_grow(tmp_path):
     assert "OK: the logo adds no printed page" in result.stdout
 
 
-def test_hr_workbook_has_one_logo_per_sheet_and_header_stays_in_row_1():
+def test_hr_workbook_has_one_logo_per_sheet_and_header_stays_in_row_4():
     wb = _book(_hr)
     assert wb.worksheets
     for sheet in wb.worksheets:
         assert len(sheet._images) == 1, sheet.title
-        assert sheet.cell(1, 1).value  # header row untouched
-        assert sheet._images[0].anchor._from.col >= sheet.max_column  # beside the table, over no cell
-        assert sheet.print_area  # paper holds the table only, so no extra printed page
+        assert " · " in str(sheet.cell(1, 1).value)  # sheet label + شامل, the approved title
+        assert sheet.cell(1, 1).font.bold
+        assert sheet.cell(2, 1).value  # the period line
+        assert sheet.cell(3, 1).value is None  # blank spacer row
+        assert [c.value for c in sheet[4]][0]  # header row, where the readers expect it
+        anchor = sheet._images[0].anchor._from
+        assert (anchor.row, anchor.col) == (0, 0)  # A1, beside the title
+        assert sheet.print_area and sheet.print_title_rows == "$1:$4"  # title rows repeat
 
 
 @pytest.mark.parametrize("builder", [_custom, _hr])
