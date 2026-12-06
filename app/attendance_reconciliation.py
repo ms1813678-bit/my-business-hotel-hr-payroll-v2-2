@@ -11,6 +11,16 @@ ODD_PUNCH_COUNT_ISSUE = "odd_fingerprint_punch_count"
 SHORT_DAY_ISSUE = "short_day_over_two_hours"
 SHORT_DAY_ALERT_MINUTES = 120
 
+# Mo approved the program-vs-fingerprint clock tolerance on 6 Dec 2026 (through Main, batch 46): a clock-in or
+# clock-out within one minute of the program time is the same event, not a disagreement. Anything further apart is
+# still surfaced as a mismatch, exactly as before.
+CLOCK_MATCH_TOLERANCE_SECONDS = 60
+
+
+def clock_matches(program_clock: datetime, fingerprint_clock: datetime) -> bool:
+    """True when the two recorded times are the same event within the approved tolerance."""
+    return abs((program_clock - fingerprint_clock).total_seconds()) <= CLOCK_MATCH_TOLERANCE_SECONDS
+
 def shift_window(work_date: date, pattern: dict) -> tuple[datetime, datetime]:
     start_time = pattern.get("start_time")
     end_time = pattern.get("end_time")
@@ -89,9 +99,9 @@ def reconcile_attendance_day(
     distinct_punches = len(set(relevant))   # an exact duplicate is device noise: it has its own alert and is not counted
     if distinct_punches >= 3 and distinct_punches % 2 == 1:   # a lone punch already has only_one_fingerprint_event
         issues.append(ODD_PUNCH_COUNT_ISSUE)   # Mo, 29 Nov 2026 9:12:43 (answer 3): alert only, no calculation change
-    if program_clock_in and first_fingerprint and program_clock_in != first_fingerprint:
+    if program_clock_in and first_fingerprint and not clock_matches(program_clock_in, first_fingerprint):
         issues.append("program_fingerprint_clock_in_mismatch")
-    if program_clock_out and last_fingerprint and program_clock_out != last_fingerprint:
+    if program_clock_out and last_fingerprint and not clock_matches(program_clock_out, last_fingerprint):
         issues.append("program_fingerprint_clock_out_mismatch")
 
     if selected_out is not None and selected_in is not None and selected_out <= selected_in:

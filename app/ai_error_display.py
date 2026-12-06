@@ -34,6 +34,9 @@ _REASONS: dict[str, tuple] = {
     "Negative opening is not permitted. Review negative carry as an explicit adjustment, not a new opening or grant.": (
         "الرصيد الافتتاحي السالب غير مسموح. راجع الترحيل السالب كتسوية صريحة وليس كرصيد افتتاحي أو منحة جديدة.", None,
         "不允许负数期初余额。请将负结转作为明确的调整处理，而不是新的期初或授予。"),
+    "A single manual adjustment is limited to 60 days; split it into reviewed adjustments.": (
+        "التسوية اليدوية الواحدة لا تتجاوز 60 يومًا؛ قسّمها إلى تسويات مراجَعة.", None,
+        "单次手动调整不得超过 60 天；请拆分为多次经审核的调整。"),
     "Exact arithmetic resource bound exceeded; no amount rounded or recorded.": (
         "تجاوز الحساب الدقيق الحد المسموح؛ لم يُسجَّل أي مبلغ ولم يُقرَّب.", None, "精确计算超出上限；未记录任何金额。"),
     "Leave balance evidence must be finite.": ("بيانات رصيد الإجازة يجب أن تكون أرقامًا محددة.", None, "休假余额数据必须是有限数值。"),

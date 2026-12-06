@@ -90,6 +90,7 @@ from app.telegram_alerts import (
 )
 from app.security import _MIN_PASSWORD_LENGTH, hash_password, verify_password
 from app.employee_codes import allocate_employee_code
+from app.employee_limits import basic_salary_out_of_range
 from app.leave_workflow import add_balance_entry, cancel_leave, confirm_leave
 from app import forms_receipt
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
@@ -5844,7 +5845,7 @@ def create_employee(
     submission_key: str = Form(""),
     admin: AdminAccount = Depends(require_staff_write),
 ):
-    if basic_salary <= 0 or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
+    if basic_salary_out_of_range(basic_salary) or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
         return HTMLResponse("بيانات الراتب أو ساعات العمل غير صحيحة.", status_code=400)
     if probation_start_date and probation_end_date and probation_end_date < probation_start_date:
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
@@ -5964,7 +5965,7 @@ def edit_employee(
     position = position.strip()
     if not reason or not full_name or not position:
         raise HTTPException(status_code=400, detail="الاسم والمسمى وسبب التعديل حقول مطلوبة.")
-    if basic_salary <= 0 or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
+    if basic_salary_out_of_range(basic_salary) or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
         raise HTTPException(status_code=400, detail="بيانات الراتب أو ساعات العمل غير صحيحة.")
     if probation_start_date and probation_end_date and probation_end_date < probation_start_date:
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")

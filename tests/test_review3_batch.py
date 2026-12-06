@@ -100,7 +100,9 @@ def test_item4_html_4xx_gets_friendly_page_and_json_keeps_json(emp_client):
 
 def test_item7_integrity_error_on_unique_key_is_a_409_not_a_500(emp_client):
     from sqlalchemy.exc import IntegrityError
-    from app.main import app as _app
+    # The app this client drives, not whatever app.main holds now: an earlier test file may reload app.main, and a
+    # probe registered on the reloaded app would answer 404 here.
+    _app = emp_client.app
     @_app.get("/_race_probe")
     def probe():
         class O(Exception):

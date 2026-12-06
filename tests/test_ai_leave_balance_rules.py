@@ -95,3 +95,14 @@ def test_manual_writer_refuses_preview_span_before_ledger_or_audit_mutation():
             assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==ledger_before
             assert db.scalar(select(func.count()).select_from(AuditLog))==audit_before
         finally:db.rollback()
+
+
+def test_a_single_manual_adjustment_is_limited_to_sixty_days():
+    """Mo approved the 60-day limit on 6 Dec 2026 (through Main): larger single adjustments are refused, never trimmed."""
+    validate_manual_balance_change("adjustment", Decimal("60"))
+    validate_manual_balance_change("adjustment", Decimal("-60"))
+    for too_large in ("60.5", "-61", "365", "-1000"):
+        with pytest.raises(ValueError):
+            validate_manual_balance_change("adjustment", Decimal(too_large))
+    # An opening is not an adjustment: the limit does not apply to it.
+    validate_manual_balance_change("opening", Decimal("90"))
