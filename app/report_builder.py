@@ -320,6 +320,36 @@ def _previous_period(start: date, end: date) -> tuple[date, date]:
     return prev_end - timedelta(days=length - 1), prev_end
 
 
+def _previous_whole_months(start: date, end: date) -> tuple[date, date] | None:
+    """The same number of whole calendar months immediately before, or None if the period is not whole months.
+
+    Mo, 6 Dec 2026 22:17 (through Main, item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): the comparison is the
+    period immediately before, exactly, with its own days. An equal-length shift lands a 31-day month across two
+    months (1-31 October shifted back is 31 August - 30 September), and the payroll lookup matches runs by
+    overlap, so those two months were added together and the comparison read about double.
+    """
+    if start.day != 1 or _add_months(start, 1) - timedelta(days=1) != end:
+        # Several whole months in a row is still whole months: count them and step back by that many.
+        month = start
+        count = 0
+        while month <= end:
+            last = _add_months(month, 1) - timedelta(days=1)
+            if month.day != 1 or last > end:
+                return None
+            count += 1
+            month = _add_months(month, 1)
+        if count == 0:
+            return None
+        return _add_months(start, -count), start - timedelta(days=1)
+    return _add_months(start, -1), start - timedelta(days=1)
+
+
+def _comparison_period(start: date, end: date) -> tuple[date, date]:
+    """The period a report compares against: the whole calendar months before it when the period is whole
+    months, and the original equal-length shift otherwise (Mo, 6 Dec 2026 22:17, item 1)."""
+    return _previous_whole_months(start, end) or _previous_period(start, end)
+
+
 def _previous_calendar_month(start: date, end: date) -> tuple[date, date]:
     """Monthly-PDF comparison only: a full calendar month compares against the
     previous calendar month, since the payroll lookup matches runs by overlap
@@ -840,7 +870,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
     else:
-        prev_start, prev_end = _previous_period(start, end)
+        prev_start, prev_end = _comparison_period(start, end)
     # The previous period must reflect who was actually paid then, not today's status:
     # include every employee in scope with payroll evidence in that period.
     history_employees = _scoped_employees(db, selection, apply_status=False)
@@ -958,7 +988,7 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
     else:
-        prev_start, prev_end = _previous_period(start, end)
+        prev_start, prev_end = _comparison_period(start, end)
     prev_attendance = _attendance_stats(db, list(employee_map), prev_start, prev_end, approved_only=selection.approved_only)
     prev_present = sum(bucket["present"] for bucket in prev_attendance.values())
     cur_present = sum(bucket["present"] for bucket in attendance.values())

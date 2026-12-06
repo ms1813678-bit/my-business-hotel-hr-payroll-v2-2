@@ -243,13 +243,12 @@ def test_custom_full_month_previous_period_unchanged_base_semantics(db_session):
         period_choice="custom", compare_like_for_like=True,
     )
     result = build_report(db_session, selection, today=date(2026, 11, 15))
-    # Custom report semantics are preserved unchanged (owner constraint): the
-    # previous period is the equal-length shift (31/08–30/09), which overlaps
-    # both runs. The calendar-month bounds live in the monthly wrapper only
-    # (_previous_calendar_month, tested via _payroll_month_summary).
-    assert result.comparison["period_label"] == "31/08/2026 – 30/09/2026"
+    # Mo, 6 Dec 2026 22:17 (through Main, item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): the comparison is the
+    # whole calendar month immediately before - September alone. The equal-length shift (31/08-30/09) overlapped
+    # the August run as well and read about double, which is the defect the reviewer found.
+    assert result.comparison["period_label"] == "01/09/2026 – 30/09/2026"
     net_row = next(row for row in result.comparison["items"] if row[0] == "الصافي")
-    assert float(net_row[2]) == 12999.0  # equal-length shift overlaps August + September runs
+    assert float(net_row[2]) == 12000.0  # September's run only, not August's 999 on top of it
 
 
 def test_monthly_calendar_comparison_excludes_month_before_last(db_session):
@@ -411,13 +410,20 @@ def test_summary_grouping_modifier_adds_department_breakdown(db_session):
 
 
 def test_previous_period_custom_range_unchanged(db_session):
-    from app.report_builder import _previous_calendar_month, _previous_period
-    # Non-calendar-month selections keep the original equal-length shift.
+    from app.report_builder import _comparison_period, _previous_calendar_month, _previous_period
+    # Non-calendar-month selections keep the original equal-length shift, in the report and in the monthly
+    # wrapper alike.
     assert _previous_period(date(2026, 10, 5), date(2026, 10, 19)) == (date(2026, 9, 20), date(2026, 10, 4))
-    # The CUSTOM report keeps its original equal-length shift even for full
-    # calendar months (owner constraint: custom flow unchanged).
+    assert _comparison_period(date(2026, 10, 5), date(2026, 10, 19)) == (date(2026, 9, 20), date(2026, 10, 4))
+    # The plain shift itself is unchanged - a 31-day month still lands across two months.
     assert _previous_period(date(2026, 10, 1), date(2026, 10, 31)) == (date(2026, 8, 31), date(2026, 9, 30))
-    # The MONTHLY wrapper alone uses exact previous-calendar-month bounds.
+    # Mo, 6 Dec 2026 22:17 (through Main, item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): every report compares
+    # against the whole calendar months immediately before, exactly, so a 31-day month no longer adds the two
+    # months the plain shift landed on. This replaces the earlier note that the custom report kept the shift.
+    assert _comparison_period(date(2026, 10, 1), date(2026, 10, 31)) == (date(2026, 9, 1), date(2026, 9, 30))
+    assert _comparison_period(date(2026, 10, 1), date(2026, 12, 31)) == (date(2026, 7, 1), date(2026, 9, 30))
+    assert _comparison_period(date(2026, 3, 1), date(2026, 3, 31)) == (date(2026, 2, 1), date(2026, 2, 28))
+    # The MONTHLY wrapper keeps its own exact previous-calendar-month bounds.
     assert _previous_calendar_month(date(2026, 10, 1), date(2026, 10, 31)) == (date(2026, 9, 1), date(2026, 9, 30))
     assert _previous_calendar_month(date(2026, 10, 5), date(2026, 10, 19)) == (date(2026, 9, 20), date(2026, 10, 4))
 
