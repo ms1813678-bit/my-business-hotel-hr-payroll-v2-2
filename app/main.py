@@ -4148,7 +4148,13 @@ def reports_page(
         if selection.report_type == REPORT_TYPE_PAYROLL and selection.period_choice == "this_month":
             # Payroll's "this month" is the last complete month (Mo, 6 Dec 2026), so the form shows that choice.
             selection.period_choice = "last_month"
-        start, end = resolve_period(selection)
+        try:
+            start, end = resolve_period(selection)
+        except ValueError:
+            # An inverted custom range is a date mistake the user can fix, not a server fault (Main, 6 Dec 2026:
+            # this escaped as a 500 and the friendly message could never be reached). The redirect carries no
+            # dates, so rebuilding the page cannot raise again.
+            return RedirectResponse("/reports?error=dates", status_code=303)
         employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
         departments = db.scalars(select(Department).order_by(Department.name)).all()
         presets = list_presets(db)
@@ -4305,6 +4311,22 @@ def reports_download_saved_file(
     return FileResponse(path, media_type=media_type, filename=filename)
 
 
+def _report_export_query(request: Request, result) -> str:
+    """The preview's own query with the dates the preview resolved filled in.
+
+    The export and print routes declare start_date and end_date as required, and a library card links the preview
+    with report_type and period only, so the hop from the preview to Excel, PDF or direct print has to carry the
+    resolved dates (Main, 6 Dec 2026: every card except comprehensive landed on the validation page).
+    """
+    from urllib.parse import urlencode
+
+    params = [(key, value) for key, value in request.query_params.multi_items()
+              if key not in ("start_date", "end_date")]
+    params.append(("start_date", result.start_date.isoformat()))
+    params.append(("end_date", result.end_date.isoformat()))
+    return urlencode(params)
+
+
 @app.get("/reports/view", response_class=HTMLResponse)
 def view_hr_report(
     request: Request,
@@ -4335,6 +4357,7 @@ def view_hr_report(
             "result": result,
             "warning_sep": list_sep(request.state.language),
             "query_string": request.url.query,
+            "export_query": _report_export_query(request, result),
             "breakdown_defs": PAYROLL_BREAKDOWN_DEFS,
             "paper": report_paper_content(result),
             "period_month": (
@@ -4441,9 +4464,20 @@ PARTIAL_MONTH_REFUSED = "تعذر إنشاء تقرير الرواتب: الشه
 PARTIAL_MONTH_MONTHS_LABEL = "الأشهر التي يجب أن تكون كاملة:"
 
 
-def _partial_month_detail(months) -> str:
-    """The refusal with the months that have to be whole, so the message says what to change."""
-    return PARTIAL_MONTH_REFUSED + " " + PARTIAL_MONTH_MONTHS_LABEL + " " + "، ".join(months)
+def _partial_month_detail(months, language: str = "ar") -> str:
+    """The refusal with the months that have to be whole, in the language of the page it lands on.
+
+    Each part is translated on its own and the months are joined with the separator that language uses, so the
+    English and Chinese messages carry no Arabic and no Arabic comma (Main, 6 Dec 2026). The Arabic text is
+    unchanged, character for character.
+    """
+    refused = _translate_text(PARTIAL_MONTH_REFUSED, language)
+    label = _translate_text(PARTIAL_MONTH_MONTHS_LABEL, language)
+    separator = {"en": ", ", "zh": "、"}.get(language, "، ")
+    if language == "zh":
+        # Chinese runs the parts together: no space before the label or the months.
+        return refused + label + separator.join(months)
+    return refused + " " + label + " " + separator.join(months)
 
 
 def _bilingual_pair(params, *, payroll: bool):
@@ -4486,7 +4520,7 @@ def export_hr_reports(
                 pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_workbook(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
     except PartialPayrollMonth as exc:
-        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months))
+        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months, request.state.language))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except SQLAlchemyError:
@@ -4531,7 +4565,7 @@ def export_hr_reports_pdf(
                 pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_pdf(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
     except PartialPayrollMonth as exc:
-        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months))
+        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months, request.state.language))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:

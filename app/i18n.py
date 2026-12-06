@@ -2407,6 +2407,28 @@ ZH.update({
     'إعدادات أخرى مختلفة في الجدول ولم تُطبَّق': '计划表中不同但未采用的其他设置',
 })
 
+# EN/ZH for Arabic sentences that the app already prints; the Arabic is unchanged, only its translation is added
+# (Main, 6 Dec 2026: these were the leaks left on the friendly error page, the legacy leave import and the
+# duplicate-value handler).
+EN.update({
+    "تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.":
+        "The old leave record file could not be read. Check the file and the year.",
+    "القيمة المدخلة مستخدمة من قبل.": "The value entered is already in use.",
+    "نوع الإجازة غير موجود.": "The leave type was not found.",
+    "مفتاح إرسال غير صالح.": "Invalid submission key.",
+    "تاريخ إعادة التعيين يجب أن يكون في يوم انتهاء فترة الخدمة السابقة أو بعده.":
+        "The rehire date must be on or after the day the previous service period ended.",
+})
+ZH.update({
+    "تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.":
+        "无法读取旧的休假记录文件。请检查文件和年份。",
+    "القيمة المدخلة مستخدمة من قبل.": "输入的数值已被使用。",
+    "نوع الإجازة غير موجود.": "休假类型不存在。",
+    "مفتاح إرسال غير صالح.": "提交标识无效。",
+    "تاريخ إعادة التعيين يجب أن يكون في يوم انتهاء فترة الخدمة السابقة أو بعده.":
+        "重新入职日期必须为上一段服务期的结束日期或之后。",
+})
+
 _PREFIX_SOURCES: dict[str, tuple[int, tuple[str, ...]]] = {}
 
 

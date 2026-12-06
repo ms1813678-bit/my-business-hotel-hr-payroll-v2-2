@@ -1300,15 +1300,25 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
                 for key, _, _ in result.columns
             ])
     if result.totals:
+        # The label goes in the first column that does not carry a total, so it prints once and never over a figure.
+        # When every column carries a total there is no such column: the label then gets its own row above the
+        # figures (Main, 6 Dec 2026: it could print twice after a zero total, or not at all).
+        label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
+                            if not (numeric and key in result.totals)), None)
         totals_row = []
-        for key, _, numeric in result.columns:
+        for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
                 value = result.totals[key]
                 totals_row.append(float(value) if isinstance(value, Decimal) else value)
-            elif not any(totals_row):
+            elif index == label_index:
                 totals_row.append(L("الإجمالي"))
             else:
                 totals_row.append("")
+        if label_index is None:
+            label_row = [L("الإجمالي")] + [""] * (len(result.columns) - 1)
+            sheet.append(label_row)
+            for cell in sheet[sheet.max_row]:
+                cell.font = Font(bold=True)
         sheet.append(totals_row)
         for cell in sheet[sheet.max_row]:
             cell.font = Font(bold=True)
@@ -1549,14 +1559,18 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
                 breakdown_spans.append(len(table_rows))
                 table_rows.append([component_table] + [""] * (column_count - 1))
     if result.totals:
+        # Same rule as the workbook: one label, in the first column without a total, or on its own row when every
+        # column carries one (Main, 6 Dec 2026).
+        label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
+                            if not (numeric and key in result.totals)), None)
+        if label_index is None:
+            table_rows.append([Paragraph(cell_(L("الإجمالي")), cell_style)] + [""] * (column_count - 1))
         totals_cells = []
-        first = True
-        for key, _, numeric in result.columns:
+        for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
                 totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
-            elif first:
+            elif index == label_index:
                 totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
-                first = False
             else:
                 totals_cells.append(Paragraph("", cell_style))
         table_rows.append(totals_cells)
@@ -2729,6 +2743,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
     from app.print_layout import place_xlsx_logo
     for sheet in workbook.worksheets:
         place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1")
+    # Typed names and departments are text, never formulas (Main, 6 Dec 2026: this was the one builder that skipped
+    # it, so a name starting with "=" ran as a live formula in the monthly workbook).
+    neutralize_formula_cells(workbook)
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()

@@ -273,3 +273,30 @@ def test_monthly_xlsx_route_serves_the_workbook(client):
 def test_monthly_xlsx_route_refuses_modifier_only_request(client):
     login(client)
     assert client.get("/reports/monthly.xlsx?month=2026-11&opt=10").status_code == 403
+
+
+def test_blank_payslip_prints_in_every_language(factory):
+    """Main, 6 Dec 2026: the blank sheet (Mo's blank-printing decision, 5 Dec) raised TypeError and printed nothing."""
+    run, item = load_run_item(factory)
+    now = datetime.now(timezone.utc)
+    for language in ("ar", "en", "zh"):
+        pdf = build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"), now,
+                                language=language, blank=True)
+        assert pdf.startswith(b"%PDF"), language
+        assert len(pdf) > 2000, language
+
+
+def test_remaining_is_the_printed_net_minus_the_printed_paid():
+    """Main, 6 Dec 2026: the sheet printed Net 6,002 against Remaining 6,001 because Remaining came from net_pay."""
+    from app.payslip import printed_remaining
+    from app.print_amounts import printed_total
+
+    lines = [Decimal("6000.40"), Decimal("1.60")]
+    printed_net = printed_total(lines)  # 6000 + 2 = 6002, the figure the sheet prints as Net
+    assert printed_net == Decimal("6002")
+    assert printed_remaining(printed_net, Decimal("1.00")) == Decimal("6001")
+    assert printed_remaining(printed_net, Decimal("0")) == Decimal("6002")
+    # Paid more than the printed net never prints a negative remaining.
+    assert printed_remaining(printed_net, Decimal("7000")) == Decimal("0")
+    # A blank sheet has no remaining line.
+    assert printed_remaining(None, Decimal("10")) is None

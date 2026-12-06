@@ -674,3 +674,21 @@ def test_reports_page_opens_payroll_on_the_last_complete_month(monkeypatch):
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_partial_month_detail_is_written_in_the_page_language():
+    """Main, 6 Dec 2026: the refusal was composed in Arabic before translation, so en and zh never translated it."""
+    import re
+
+    from app.main import _partial_month_detail
+
+    arabic = re.compile("[\u0600-\u06ff]")
+    assert _partial_month_detail(["2026-10", "2026-11"]) == (
+        "تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة. "
+        "الأشهر التي يجب أن تكون كاملة: 2026-10، 2026-11")
+    english = _partial_month_detail(["2026-10", "2026-11"], "en")
+    assert not arabic.search(english)
+    assert english.endswith("2026-10, 2026-11")
+    chinese = _partial_month_detail(["2026-10", "2026-11"], "zh")
+    assert not arabic.search(chinese)
+    assert chinese.endswith("2026-10、2026-11")

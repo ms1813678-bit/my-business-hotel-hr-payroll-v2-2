@@ -78,6 +78,18 @@ def deduction_lines(item, L, language: str = "ar") -> list:
     return [(entry["label"], entry["amount"]) for entry in deduction_entries(item, L, language)]
 
 
+def printed_remaining(printed_net, paid_total):
+    """Remaining as the payslip prints it: the printed net minus the printed paid figure, never below zero.
+
+    Mo, 5 Dec 2026 (through Main): every printed total equals the sum of the printed lines, so the remaining figure
+    is derived from the printed net rather than from the stored net_pay (Main, 6 Dec 2026: the same sheet showed
+    Net 6,002 against Remaining 6,001). A blank sheet has no remaining line at all.
+    """
+    if printed_net is None:
+        return None
+    return max(printed_net - printed_pounds(paid_total), Decimal("0"))
+
+
 def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False) -> bytes:
     """Render one employee's payroll item as an A4 portrait payslip.
 
@@ -334,10 +346,12 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     net_label_cell = Paragraph(cell_(L("صافي المستحق")), net_label_style)
     if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
         net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
-    # Net never prints below zero: the shortfall is carried on its own line (see the words below).
-    printed_net = max(gross - total_deductions, Decimal("0"))
+    # Net never prints below zero: the shortfall is carried on its own line (see the words below). A blank payslip
+    # has no amounts at all (Mo's blank-printing decision, 5 Dec 2026), so the subtraction must not run on None
+    # (Main, 6 Dec 2026: it raised TypeError and the blank payslip could not print at all).
+    printed_net = None if blank else max(gross - total_deductions, Decimal("0"))
     net_table = LongTable(
-        [_row(Paragraph(_fmt(None if blank else printed_net), net_value_style), net_label_cell)],
+        [_row(Paragraph(_fmt(printed_net), net_value_style), net_label_cell)],
         colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
     )
     net_value_column = 0 if rtl else 1
@@ -373,9 +387,15 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(net_table)
 
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
-    paid_total, remaining_total, _payment_status = payment_totals
-    paid_rows = [_row(Paragraph(cell_(_fmt(paid_total)), amount_style), label("المدفوع")),
-                 _row(Paragraph(cell_(_fmt(remaining_total)), amount_style), label("المتبقي"))]
+    paid_total, _stored_remaining, _payment_status = payment_totals
+    # Mo, 5 Dec 2026 (through Main): each printed total equals the sum of the printed lines. Paid prints in whole
+    # pounds, and Remaining is the printed net minus that printed paid figure, never the stored net_pay, so the two
+    # figures on the same page cannot disagree by a pound (Main, 6 Dec 2026: Net 6,002 against Remaining 6,001).
+    # The stored net_pay itself is not changed.
+    paid_printed = printed_pounds(paid_total)
+    remaining_printed = printed_remaining(printed_net, paid_total)
+    paid_rows = [_row(Paragraph(cell_(_fmt(paid_printed)), amount_style), label("المدفوع")),
+                 _row(Paragraph(cell_(_fmt(remaining_printed)), amount_style), label("المتبقي"))]
     paid_table = LongTable(paid_rows, colWidths=[panel_width * 0.62, panel_width * 0.38],
                            hAlign="RIGHT" if rtl else "LEFT")
     paid_table.setStyle(TableStyle([

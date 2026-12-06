@@ -135,3 +135,14 @@ def test_helper_covers_every_sheet():
     blob = BytesIO()
     workbook.save(blob)
     assert _raw_formula_count(blob.getvalue()) == 0
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_monthly_workbook_has_no_formula_cells(db, language):
+    """Main, 6 Dec 2026: the monthly workbook was the one builder that never neutralized typed text."""
+    from app.report_builder import build_monthly_xlsx
+
+    blob = build_monthly_xlsx(db, date(2026, 10, 1), {1, 2}, language=language)
+    assert _raw_formula_count(blob) == 0
+    cells = _all_cells(blob)
+    assert not [c for _, c in cells if c.data_type == "f"]
