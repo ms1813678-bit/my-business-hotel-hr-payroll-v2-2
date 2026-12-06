@@ -203,6 +203,16 @@ DEFAULT_SECONDS=2
 CHUNKS=12
 LINUX_CHUNKS=5
 LINUX_TIMING_FILE=Path(__file__).with_name("ci_linux_seconds.json")
+# The per-session cap and the Linux job ceiling have to agree, or a session that hits the cap is killed by the
+# job instead of being reported by the suite. Run 47643395646 lost session 3 of 5 to the cap at 73% with every
+# test passing, and the 90-minute job had no room left to say so. Five sessions at the cap plus the checkout,
+# setup, migration, init and teardown reserve is 9,600 s, which is the Linux job ceiling in tests.yml (160 min).
+SESSION_TIMEOUT=1800
+LINUX_JOB_CEILING=9600
+LINUX_RESERVE=600
+# A planned session must also fit the cap with headroom, so a slower runner day cannot turn the plan into a
+# timeout: 0.7 of the cap is 1,260 s against the 1,000 s the measured plan needs.
+LINUX_PLAN_HEADROOM=0.7
 
 
 def chunks(files,count=CHUNKS):
@@ -256,6 +266,8 @@ def linux_chunks(files):
     count=LINUX_CHUNKS
     if len(files)<count:
         raise RuntimeError('Non-empty Linux sessions required.')
+    if count*SESSION_TIMEOUT+LINUX_RESERVE>LINUX_JOB_CEILING:
+        raise RuntimeError('The per-session cap does not fit the Linux job ceiling.')
     prefix=[0]
     for w in weights:prefix.append(prefix[-1]+w)
     best=[[float('inf')]*(len(files)+1) for _ in range(count+1)]
@@ -270,6 +282,15 @@ def linux_chunks(files):
     groups.reverse()
     if any(not group for group in groups) or [f for group in groups for f in group]!=files:
         raise RuntimeError('Every test file must run exactly once in a non-empty chunk.')
+    planned=[]
+    offset=0
+    for group in groups:
+        planned.append(prefix[offset+len(group)]-prefix[offset])
+        offset+=len(group)
+    allowed=int(SESSION_TIMEOUT*LINUX_PLAN_HEADROOM)
+    if max(planned)>allowed:
+        raise RuntimeError(f'Linux plan does not fit the {SESSION_TIMEOUT}s session cap: largest session {max(planned)}s '
+                           f'exceeds {allowed}s; update {LINUX_TIMING_FILE.name} with measured seconds or the chunk count.')
     return groups
 
 
@@ -320,7 +341,7 @@ def main():
             for number,group in enumerate(groups,1):
                 print(f'  session {number}/{len(groups)}: {len(group)} test files',flush=True)
                 try:
-                    subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,check=True,timeout=1800)
+                    subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,check=True,timeout=SESSION_TIMEOUT)
                 except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
                     # A failing session must not silently leave later chunks unrun.
                     suite_failures.append((name,number,exc))
