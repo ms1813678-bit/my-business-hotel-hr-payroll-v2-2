@@ -4145,6 +4145,9 @@ def reports_page(
         elif admin.role == ROLE_FINANCE:
             selection.report_type = REPORT_TYPE_PAYROLL
         _enforce_report_scope(selection, admin)
+        if selection.report_type == REPORT_TYPE_PAYROLL and selection.period_choice == "this_month":
+            # Payroll's "this month" is the last complete month (Mo, 6 Dec 2026), so the form shows that choice.
+            selection.period_choice = "last_month"
         start, end = resolve_period(selection)
         employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
         departments = db.scalars(select(Department).order_by(Department.name)).all()
@@ -4165,19 +4168,23 @@ def reports_page(
     ]
     today = datetime.now(CAIRO_TZ).date()
     month_start = today.replace(day=1)
-    month_end = today.replace(day=monthrange(today.year, today.month)[1])
+    # Both cards below carry payroll, and payroll needs whole months (Mo, 6 Dec 2026), so they point at the last
+    # complete month instead of the current one.
+    previous_month_end = month_start - timedelta(days=1)
+    complete_start = previous_month_end.replace(day=1)
     library_cards = []
     for report_type in allowed_for_role:
         if report_type == REPORT_TYPE_COMPREHENSIVE:
-            # No preview exists for the comprehensive report: the card links
-            # the working direct Excel export of this month, labeled as such.
+            # No preview exists for the comprehensive report: the card links the
+            # working direct Excel export of the last complete month, labeled as such.
             run_url = (
                 f"/reports/export.xlsx?report_type={report_type}"
-                f"&start_date={month_start.isoformat()}&end_date={month_end.isoformat()}"
+                f"&start_date={complete_start.isoformat()}&end_date={previous_month_end.isoformat()}"
             )
             action = "تصدير Excel مباشر"
         else:
-            run_url = f"/reports/view?report_type={report_type}&period=this_month"
+            period = "last_month" if report_type == REPORT_TYPE_PAYROLL else "this_month"
+            run_url = f"/reports/view?report_type={report_type}&period={period}"
             action = "توليد التقرير"
         library_cards.append({
             "type": report_type,

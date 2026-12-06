@@ -2781,7 +2781,9 @@ def test_reports_library_cards_latest_files_and_download_guard(client, monkeypat
     assert "مكتبة التقارير" in page.text
     assert "توليد التقرير" in page.text
     assert "مجاميع لكل مكون" in page.text
-    assert "/reports/view?report_type=payroll&amp;period=this_month" in page.text
+    # Payroll opens on the last complete month (Mo, 6 Dec 2026); the other cards keep this month.
+    assert "/reports/view?report_type=payroll&amp;period=last_month" in page.text
+    assert "/reports/view?report_type=attendance&amp;period=this_month" in page.text
     assert "آخر الملفات" in page.text
     assert saved_name in page.text
 
@@ -2876,8 +2878,9 @@ def test_reports_library_legacy_label_and_comprehensive_export_link(client, monk
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
 
-    # The other cards still open the preview page with this month's defaults.
-    assert "/reports/view?report_type=payroll&amp;period=this_month" in page.text
+    # The other cards still open the preview page with this month's defaults; payroll uses the last complete month.
+    assert "/reports/view?report_type=payroll&amp;period=last_month" in page.text
+    assert "/reports/view?report_type=attendance&amp;period=this_month" in page.text
 
 
 

@@ -132,11 +132,12 @@ def _november_selection(**overrides):
 
 
 def test_resolve_period_boundaries():
-    selection = ReportSelection(period_choice="last_month")
+    # A non-payroll report keeps the month-to-date boundaries; payroll resolves whole months (see the test below).
+    selection = ReportSelection(report_type="attendance", period_choice="last_month")
     assert resolve_period(selection, today=date(2026, 11, 15)) == (date(2026, 10, 1), date(2026, 10, 31))
-    selection = ReportSelection(period_choice="this_month")
+    selection = ReportSelection(report_type="attendance", period_choice="this_month")
     assert resolve_period(selection, today=date(2026, 11, 15)) == (date(2026, 11, 1), date(2026, 11, 15))
-    selection = ReportSelection(period_choice="last_3_months")
+    selection = ReportSelection(report_type="attendance", period_choice="last_3_months")
     assert resolve_period(selection, today=date(2026, 11, 15)) == (date(2026, 9, 1), date(2026, 11, 15))
     selection = ReportSelection(period_choice="custom", start_date=date(2026, 11, 10), end_date=date(2026, 11, 1))
     with pytest.raises(ValueError):
@@ -634,6 +635,41 @@ def test_whole_months_still_run_and_attendance_still_cuts_a_partial_period(monke
             })
         assert whole.status_code == 200
         assert attendance.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_payroll_default_period_is_the_last_complete_month_and_others_keep_month_to_date():
+    """Mo, 6 Dec 2026: the payroll report opens on the last complete month; attendance and the rest do not change."""
+    today = date(2026, 12, 6)
+    payroll = ReportSelection(report_type="payroll")
+    assert resolve_period(payroll, today) == (date(2026, 11, 1), date(2026, 11, 30))
+    payroll.period_choice = "last_3_months"
+    assert resolve_period(payroll, today) == (date(2026, 9, 1), date(2026, 11, 30))
+    payroll.period_choice = "last_month"
+    assert resolve_period(payroll, today) == (date(2026, 11, 1), date(2026, 11, 30))
+    # A chosen custom range is left exactly as entered, and refused when it is not whole.
+    payroll.period_choice = "custom"
+    payroll.start_date, payroll.end_date = date(2026, 11, 5), date(2026, 11, 30)
+    assert resolve_period(payroll, today) == (date(2026, 11, 5), date(2026, 11, 30))
+    # Attendance month-to-date stays as it is.
+    attendance = ReportSelection(report_type="attendance")
+    assert resolve_period(attendance, today) == (date(2026, 12, 1), date(2026, 12, 6))
+    attendance.period_choice = "last_3_months"
+    assert resolve_period(attendance, today) == (date(2026, 10, 1), date(2026, 12, 6))
+
+
+def test_reports_page_opens_payroll_on_the_last_complete_month(monkeypatch):
+    engine = _route_client(monkeypatch)
+    try:
+        with TestClient(app) as client:
+            page = client.get("/reports")
+        assert page.status_code == 200
+        # The form shows the period it will actually run: last month, not this month.
+        assert 'name="period" value="last_month" checked' in page.text
+        assert 'name="period" value="this_month" checked' not in page.text
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)

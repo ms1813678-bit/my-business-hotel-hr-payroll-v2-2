@@ -258,6 +258,14 @@ def apply_config(selection: ReportSelection, config: dict) -> None:
 
 def resolve_period(selection: ReportSelection, today: date | None = None) -> tuple[date, date]:
     today = today or today_cairo()
+    # Mo, 6 Dec 2026 (option 3 of three): payroll needs whole months, so the payroll report opens on the last
+    # complete month, never on a month-to-date period that would be refused. A custom range is left exactly as
+    # entered and refused if it is not whole. Every other report type keeps its month-to-date default.
+    if selection.report_type == REPORT_TYPE_PAYROLL:
+        if selection.period_choice == "this_month":
+            return _add_months(_month_start(today), -1), _month_start(today) - timedelta(days=1)
+        if selection.period_choice == "last_3_months":
+            return _add_months(_month_start(today), -3), _month_start(today) - timedelta(days=1)
     if selection.period_choice == "last_month":
         first = _add_months(_month_start(today), -1)
         return first, _month_start(today) - timedelta(days=1)

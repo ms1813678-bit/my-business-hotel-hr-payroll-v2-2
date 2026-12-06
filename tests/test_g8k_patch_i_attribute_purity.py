@@ -141,3 +141,23 @@ def test_employee_photo_alt_label_is_translated(factory, language):
 def test_employee_photo_alt_arabic_bytes_unchanged(factory):
     response = _get("/employees", "ar")
     assert 'alt="صورة ' in response.text
+
+
+def test_payroll_partial_period_shows_the_refusal_and_names_the_month(factory):
+    """Mo, 6 Dec 2026: a payroll period that is not whole is refused, and the page says which months must be whole.
+
+    The default period is not partial any more (payroll opens on the last complete month), so this is the case HR
+    creates by choosing a partial range himself.
+    """
+    with TestClient(main.app) as client:
+        refused = client.get(
+            "/reports/view",
+            params={"report_type": "payroll", "period": "custom",
+                    "start_date": "2026-11-05", "end_date": "2026-11-30"},
+            follow_redirects=False,
+        )
+        assert refused.status_code == 303
+        assert refused.headers["location"].startswith("/reports?error=partial_month&months=2026-11")
+        page = client.get(refused.headers["location"]).text
+    assert "الشهر يجب أن يكون كاملًا" in page
+    assert "الأشهر التي يجب أن تكون كاملة" in page and "2026-11" in page
