@@ -179,6 +179,48 @@ def test_payroll_result_groups_by_department_and_balances():
         engine.dispose()
 
 
+def test_printed_payroll_summary_ties_out_after_rounding():
+    """Mo, 6 Dec 2026 22:19 (through Main, item 7: "القيمه تخرج صحيحه 100%"): every printed line is whole
+    pounds, and the printed summary still adds up - earnings minus deductions equals the printed net, and each
+    row's printed columns reach its printed net. The stored net_pay is untouched; this is the page."""
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seed = _seed(db)
+            # Amounts with piastres, the way a prorated month really looks: rounding each line on its own would
+            # leave the summary a pound or two off the net if the net were printed from the stored figure.
+            item = db.scalar(
+                select(PayrollItem)
+                .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
+                .where(PayrollRun.period_start == date(2026, 11, 1),
+                       PayrollItem.employee_id == seed["mona"].id)
+            )
+            item.salary_basis = Decimal("4321.55")
+            item.base_salary = Decimal("4321.55")
+            item.attendance_bonus = Decimal("123.45")
+            item.staff_sanction_amount = Decimal("0")
+            item.other_bonus = Decimal("66.66")
+            item.other_deductions = Decimal("77.77")
+            item.advance_deduction = Decimal("88.88")
+            item.net_pay = Decimal("4345.01")
+            db.commit()
+            result = build_report(db, _november_selection())
+        rows = [row for group in result.groups for row in group["rows"]]
+        for row in rows:
+            assert row["pay_carried_out"] == 0
+            assert (row["pay_basic"] + row["pay_allowances"] - row["pay_deductions"]
+                    - row["pay_advances"]) == row["pay_net"], row["emp_code"]
+        summary = dict(result.summary)
+        earnings = int(summary["إجمالي المستحقات"].split(" ")[0].replace(",", ""))
+        deductions = int(summary["إجمالي الاستقطاعات"].split(" ")[0].replace(",", ""))
+        net = int(summary["صافي الرواتب"].split(" ")[0].replace(",", ""))
+        assert earnings - deductions == net
+        assert summary["عدد الموظفين"] == 3
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
 def test_payroll_summary_and_comparison_like_for_like():
     engine = _db()
     try:
@@ -187,11 +229,20 @@ def test_payroll_summary_and_comparison_like_for_like():
             result = build_report(db, _november_selection())
         summary = dict(result.summary)
         assert summary["إجمالي المستحقات"] == "21,800 ج.م"
-        assert summary["إجمالي الاستقطاعات"] == "600 ج.م"  # advances are their own column (Mo, 5 Dec 2026)
-        # Earnings minus deductions minus advances is the net, so the summary adds up on paper.
+        # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
+        # the deductions total, and the advances line right under it says how much of it they are. This
+        # replaces the 5 Dec reading in which the summary left them out while the comparison counted them.
+        assert summary["إجمالي الاستقطاعات"] == "750 ج.م"
         assert summary["السلف المخصومة"] == "150 ج.م"
         assert summary["صافي الرواتب"] == "21,050 ج.م"
         assert summary["عدد الموظفين"] == 3
+        # The printed summary ties out: earnings - deductions = net, and the comparison's current column
+        # carries the same three figures.
+        assert 21_800 - 750 == 21_050
+        current = {label: values[0] for label, *values in result.comparison["items"]}
+        assert current["المستحقات"] == Decimal("21800")
+        assert current["الاستقطاعات"] == Decimal("750")
+        assert current["الصافي"] == Decimal("21050")
         comparison = result.comparison
         assert comparison is not None
         items = {label: (current, previous, pct) for label, current, previous, pct in comparison["items"]}

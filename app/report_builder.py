@@ -799,6 +799,16 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["breakdown"] = _payroll_breakdown(employee_items)
         for key in MONEY_FIELDS & set(row):
             row[key] = printed_pounds(row[key])
+        # Mo, 6 Dec 2026 22:19 (through Main, items 6 and 7: "القيمه تخرج صحيحه 100%"): the printed page has to
+        # add up. The row's printed net is the printed earnings minus the printed deductions, advances included,
+        # so the columns printed above it reach the net printed beside them exactly. A row whose deductions are
+        # larger prints net zero and carries the excess, which is the line the summary already shows. The stored
+        # net_pay, and the money actually paid, are not changed - this is what the page prints, not a recompute.
+        row_earnings = row["pay_basic"] + row["pay_allowances"]
+        row_deductions = row["pay_deductions"] + row["pay_advances"]
+        residual = row_earnings - row_deductions
+        row["pay_carried_out"] = -residual if residual < 0 else Decimal(0)
+        row["pay_net"] = residual if residual > 0 else Decimal(0)
         rows.append(row)
 
     totals = {}
@@ -807,16 +817,25 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
             totals[key] = sum((row[key] for row in rows), Decimal(0)) if rows else Decimal(0)
 
     totals_all = _payroll_totals(db, list(employee_map), start, end, approved_only=selection.approved_only)
+    # Every summary figure is the sum of the printed row figures, so the three lines tie out on paper:
+    # earnings - deductions (advances included) = net, and a carried excess is the one line outside the net.
+    printed_earnings = sum((row["pay_basic"] + row["pay_allowances"] for row in rows), Decimal(0))
+    printed_advances = sum((row["pay_advances"] for row in rows), Decimal(0))
+    printed_deductions = sum((row["pay_deductions"] + row["pay_advances"] for row in rows), Decimal(0))
+    printed_net = sum((row["pay_net"] for row in rows), Decimal(0))
+    printed_carried = sum((row["pay_carried_out"] for row in rows), Decimal(0))
     summary = [
-        ("إجمالي المستحقات", f"{fmt_pounds(printed_total([(row.get('pay_basic') or 0) + (row.get('pay_allowances') or 0) for row in rows]))} ج.م"),
-        ("إجمالي الاستقطاعات", f"{fmt_pounds(printed_total([row.get('pay_deductions') or 0 for row in rows]))} ج.م"),
-        ("صافي الرواتب", f"{fmt_pounds(printed_total([row.get('pay_net') or 0 for row in rows]))} ج.م"),
-        (FIELD_LABELS["pay_advances"], f"{fmt_pounds(printed_total([row.get('pay_advances') or 0 for row in rows]))} ج.م"),
+        ("إجمالي المستحقات", f"{fmt_pounds(printed_earnings)} ج.م"),
+        # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
+        # this total, and the advances line right under it shows how much of it they are.
+        ("إجمالي الاستقطاعات", f"{fmt_pounds(printed_deductions)} ج.م"),
+        (FIELD_LABELS["pay_advances"], f"{fmt_pounds(printed_advances)} ج.م"),
+        ("صافي الرواتب", f"{fmt_pounds(printed_net)} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
-    if totals_all.get("carried_out"):
-        summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(totals_all['carried_out'])} ج.م"))
+    if printed_carried:
+        summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(printed_carried)} ج.م"))
 
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
@@ -844,12 +863,14 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         leaver_prev_net = sum((item.net_pay for item in prev_items if item.employee_id in leavers), Decimal(0))
         # A "leaver" who is still active may simply lack a payroll run yet.
         still_active_leavers = sum(1 for emp_id in leavers if history_map[emp_id].status == "active")
+        # The current column is the same printed figures the summary shows, so the two blocks on one page
+        # cannot disagree (Mo, 6 Dec 2026 22:19, through Main: "القيمه تخرج صحيحه 100%").
         comparison = {
             "period_label": f"{prev_start.strftime('%d/%m/%Y')} – {prev_end.strftime('%d/%m/%Y')}",
             "items": [
-                ("المستحقات", totals_all["earnings"], previous["earnings"], _pct_change(totals_all["earnings"], previous["earnings"])),
-                ("الاستقطاعات", totals_all["deductions"], previous["deductions"], _pct_change(totals_all["deductions"], previous["deductions"])),
-                ("الصافي", totals_all["net"], previous["net"], _pct_change(totals_all["net"], previous["net"])),
+                ("المستحقات", printed_earnings, previous["earnings"], _pct_change(printed_earnings, previous["earnings"])),
+                ("الاستقطاعات", printed_deductions, previous["deductions"], _pct_change(printed_deductions, previous["deductions"])),
+                ("الصافي", printed_net, previous["net"], _pct_change(printed_net, previous["net"])),
                 ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"]))),
             ],
             "like_for_like": {
