@@ -118,9 +118,11 @@ def test_filled_installment_sheet_values():
     assert doc.number == "12" and doc.date == "17/11/2026"
     assert values["Employee name"] == ("محمد أحمد",) and values["Employee ID"] == ("MY-0001",)
     assert values["Hire date"] == ("01/01/2024",)
-    assert values["Amount requested (EGP)"] == ("1,250.50",) and values["Basic salary"] == ("5,000.00",)
-    assert values["Outstanding advance balance"] == ("300.00",)
-    assert values["Number of installments (months)"] == ("2",) and values["Monthly installment (EGP)"] == ("625.25",)
+    # Mo, 5 Dec 2026 (applied to this form on 6 Dec, item 2): printed money carries no piastres. The two
+    # installments print whole and still add up to the printed principal: 625 + 626 = 1,251.
+    assert values["Amount requested (EGP)"] == ("1,251",) and values["Basic salary"] == ("5,000",)
+    assert values["Outstanding advance balance"] == ("300",)
+    assert values["Number of installments (months)"] == ("2",) and values["Monthly installment (EGP)"] == ("625 / 626",)
     assert values["First deduction month"] == ("11/2026",) and values["Last deduction month"] == ("12/2026",)
     plan = next(s for s in doc.sections if isinstance(s, PlanSection))
     assert [c.checked for c in plan.choices] == [False, True]
@@ -138,10 +140,16 @@ def test_filled_english_sheet_has_english_words_and_regular_plan():
 
 
 def test_unequal_installments_show_first_and_last():
-    doc = forms_advance.build_advance_form(sample(installment_amounts=(Decimal("333.34"), Decimal("333.33"), Decimal("333.33"))), "en")
+    doc = forms_advance.build_advance_form(
+        sample(amount=Decimal("1000.00"),
+               installment_amounts=(Decimal("333.34"), Decimal("333.33"), Decimal("333.33"))), "en")
     plan = next(s for s in doc.sections if isinstance(s, PlanSection))
     monthly = [f.lines for r in plan.rows for f in r if f.label.en == "Monthly installment (EGP)"]
-    assert monthly == [("333.34 / 333.33",)]
+    # Main, 7 Dec 2026: whole pounds must still reach the principal on the sheet the employee signs, so the last
+    # installment absorbs the rounding difference: 333 + 333 + 334 = 1,000.
+    assert monthly == [("333 / 334",)]
+    from app.forms_advance import printed_installments
+    assert sum(printed_installments((Decimal("333.34"), Decimal("333.33"), Decimal("333.33")), Decimal("1000"))) == 1000
 
 
 def test_pending_request_without_schedule_leaves_plan_numbers_empty():
