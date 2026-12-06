@@ -328,3 +328,35 @@ def test_blank_button_label_and_translations(advance_client):
     client.cookies.set("my_hr_language", "en")
     page = client.get("/advances").text
     assert "Print blank form" in page and "طباعة النموذج فاضي" not in page
+
+
+def test_a_reason_too_long_for_one_sheet_is_refused_on_the_page(advance_client):
+    """Main, 6 Dec 2026: this raised a 500 with an English message instead of refusing on the page."""
+    client = advance_client
+    login(client)
+    with client.test_session_factory() as db:
+        employee = db.scalar(select(Employee))
+        request = AdvanceRequest(
+            employee_id=employee.id, request_date=date(2026, 10, 16), payroll_month=date(2026, 10, 1),
+            amount=Decimal("1000.00"), advance_type="regular", salary_basis=Decimal("5000.00"),
+            reason="سبب " * 500, status="approved", created_by="t",
+        )
+        db.add(request)
+        db.commit()
+        request_id = request.id
+    response = client.get(f"/advances/{request_id}/form.pdf", follow_redirects=False)
+    assert response.status_code == 400
+    assert "تعذر إكمال العملية." in response.text
+    # Nothing was printed, so nothing is recorded as printed.
+    with client.test_session_factory() as db:
+        assert db.scalars(select(AuditLog).where(AuditLog.action == "advance_form_printed")).all() == []
+
+
+def test_the_refusal_names_a_box_section_once():
+    """Main, 6 Dec 2026: the message read 'field "X" in section "X"' for a box section."""
+    from app.form_layout import _longest_text
+
+    doc = forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar")
+    message = _longest_text(doc)
+    assert message.count("Reason for Advance") == 1, message
+    assert message.startswith('section "'), message

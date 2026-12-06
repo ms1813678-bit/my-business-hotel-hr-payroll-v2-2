@@ -148,21 +148,32 @@ def _visual(text: str) -> str:
 
 
 def _longest_text(doc: FormDoc) -> str:
-    """The field whose text pushes the sheet past one page, named the way the sheet labels it."""
-    worst = ("", "", 0)
-    def note(title: Label, field: Label, lines):
+    """The field whose text pushes the sheet past one page, named the way the sheet labels it.
+
+    A box section has no field of its own, so it is named by its section title once rather than twice
+    (Main, 6 Dec 2026: the refusal read 'field "X" in section "X"').
+    """
+    worst = ("", None, 0)
+
+    def note(title: Label, field: Label | None, lines):
         nonlocal worst
         length = sum(len(text or "") for text in lines)
         if length > worst[2]:
-            worst = (title.en, field.en, length)
+            worst = (title.en, None if field is None else field.en, length)
+
     for section in doc.sections:
         if isinstance(section, (GridSection, PlanSection)):
             for row in section.rows:
                 for field in row:
                     note(section.title, field.label, field.lines)
         elif isinstance(section, BoxSection):
-            note(section.title, section.title, section.lines)
-    return f'field "{worst[1]}" in section "{worst[0]}"' if worst[2] else "the sheet text"
+            note(section.title, None, section.lines)
+    title_en, field_en, _length = worst
+    if not title_en:
+        return "the sheet text"
+    if field_en is None or field_en == title_en:
+        return f'section "{title_en}"'
+    return 'field "%s" in section "%s"' % (field_en, title_en)
 
 
 def render_form(doc: FormDoc, language: str) -> bytes:
