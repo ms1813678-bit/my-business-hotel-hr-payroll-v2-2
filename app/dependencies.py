@@ -31,7 +31,8 @@ def _session_ended(request: Request) -> HTTPException:
     API and scripted calls keep the 401 they already relied on.
     """
     request.session.clear()
-    if request.method == "POST" and "text/html" in request.headers.get("accept", ""):
+    headers = getattr(request, "headers", None) or {}
+    if getattr(request, "method", "") == "POST" and "text/html" in headers.get("accept", ""):
         target = request.url.path + (("?" + request.url.query) if request.url.query else "")
         return HTTPException(
             status_code=status.HTTP_303_SEE_OTHER,

@@ -298,7 +298,9 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 4 Dec 2026, three-source batch: the schedule and three-way test files grew it again and the 12-chunk
     # optimum measures 553 s, so the bound moves to 560 s (62.2% of the cap); the balance ratio is 1.16.
     # 13 chunks stays refused.
-    assert max(weights)<=560 and max(weights)<=1.45*min(weights)
+    # 6 Dec 2026, batch 45: tests/test_payslip_printed_text.py joined the inventory and the 12-chunk optimum measures 561 s,
+    # so the bound moves to 565 s (62.8% of the cap); 13 chunks stays refused.
+    assert max(weights)<=565 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():
