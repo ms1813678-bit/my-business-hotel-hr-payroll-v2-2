@@ -108,13 +108,10 @@ def build_hr_workbook(
 ) -> bytes:
     if end_date < start_date:
         raise ValueError("End date must not precede start date.")
-    # Mo, 6 Dec 2026 (option 3 of three): payroll needs whole months, and this workbook prints a payroll sheet, so
-    # the same refusal applies here as in the custom payroll report.
-    from app.report_builder import PartialPayrollMonth, months_not_whole
-    partial = months_not_whole(start_date, end_date)
-    if partial:
-        raise PartialPayrollMonth(partial)
-
+    # Mo, 6 Dec 2026 22:18 (through Main, answer to item 4): the all-modules file is built for the period the
+    # user chose, with all of its calculations correct. The payroll sheet keeps the whole payroll month's
+    # figures and states that month's own period beside the month, so a partial request never prints a whole
+    # month under a partial header. The payroll report itself still refuses a partial month.
     workbook = Workbook()
     workbook.remove(workbook.active)
 
@@ -316,10 +313,11 @@ def build_hr_workbook(
 
     sheet(
         "Payroll",
-        ["Month", "Pay date", "Run status", "Employee code", "Employee", "Basic", "Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime", "Other bonus", "Allowances", "Absence deduction", "Lateness deduction", "Insurance", "Taxes", "Other deductions", "Advance", "Financial reward", "Financial sanction", "Leave cash payout", "Carried in deduction", "Carried out (unabsorbed)", "Net pay", "Paid", "Remaining"],
+        ["Month", "Period", "Pay date", "Run status", "Employee code", "Employee", "Basic", "Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime", "Other bonus", "Allowances", "Absence deduction", "Lateness deduction", "Insurance", "Taxes", "Other deductions", "Advance", "Financial reward", "Financial sanction", "Leave cash payout", "Carried in deduction", "Carried out (unabsorbed)", "Net pay", "Paid", "Remaining"],
         [
             (
                 run.period_start,
+                f"{run.period_start.strftime('%d/%m/%Y')} {word('إلى')} {run.period_end.strftime('%d/%m/%Y')}",
                 run.pay_date,
                 run.status,
                 item.employee_code_snapshot,
@@ -544,6 +542,7 @@ _LEGACY_LABELS = {
     "Paid at": ("وقت الصرف", "发放时间"),
     "Deducted at": ("وقت الخصم", "扣款时间"),
     "Month": ("الشهر", "月份"),
+    "Period": ("الفترة", "期间"),
     "Pay date": ("تاريخ الصرف", "发放日期"),
     "Run status": ("حالة المسير", "工资批次状态"),
     "Basic": ("الأساسي", "基本工资"),
