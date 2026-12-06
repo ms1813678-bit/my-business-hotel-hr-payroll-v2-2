@@ -5,6 +5,7 @@ zero and 1000.00 carries to December; that 1000.00 is the figure these screens m
 """
 import subprocess
 import tempfile
+import unicodedata
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
@@ -29,7 +30,8 @@ def _pdf_text(client, url):
         out = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True,
                              encoding="utf-8", errors="replace")
         assert out.returncode == 0, out.stderr
-        return out.stdout
+        # pdftotext gives Arabic in presentation forms, so a plain "صفر" would never match the printed word.
+        return unicodedata.normalize("NFKC", out.stdout)
 
 
 def _xlsx_values(client, url):

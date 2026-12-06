@@ -394,6 +394,9 @@ templates.env.globals["credit_name"] = _credit_name
 
 from app.report_builder import list_sep
 from app.report_builder import _fmt_number as _report_fmt_number
+from app.report_builder import PartialPayrollMonth
+
+logger = logging.getLogger(__name__)
 
 templates.env.filters["fmtnum"] = _report_fmt_number
 
@@ -4308,6 +4311,12 @@ def view_hr_report(
     try:
         with SessionLocal() as db:
             result = build_report(db, selection)
+    except PartialPayrollMonth as exc:
+        # Mo, 6 Dec 2026 (option 3 of three, through Main): a partial month is refused for payroll, and the page
+        # names the months that have to be whole.
+        logger.warning("payroll report refused: partial month(s) %s", list(exc.months))
+        return RedirectResponse("/reports?error=partial_month&months=" + ",".join(exc.months)
+                                + "&" + request.url.query, status_code=303)
     except ValueError:
         return RedirectResponse(f"/reports?error=dates&{request.url.query}", status_code=303)
     except SQLAlchemyError:
@@ -4421,6 +4430,14 @@ def _enforce_report_scope(selection: ReportSelection, admin: AdminAccount) -> No
 
 _BILINGUAL_REFUSED = "التقارير ثنائية اللغة غير متاحة لتقارير الرواتب والتقرير الشامل. اختر لغة واحدة."
 
+PARTIAL_MONTH_REFUSED = "تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة."
+PARTIAL_MONTH_MONTHS_LABEL = "الأشهر التي يجب أن تكون كاملة:"
+
+
+def _partial_month_detail(months) -> str:
+    """The refusal with the months that have to be whole, so the message says what to change."""
+    return PARTIAL_MONTH_REFUSED + " " + PARTIAL_MONTH_MONTHS_LABEL + " " + "، ".join(months)
+
 
 def _bilingual_pair(params, *, payroll: bool):
     """The requested language pair, or None. Payroll vocabulary reports are never bilingual (refused, not ignored)."""
@@ -4461,6 +4478,8 @@ def export_hr_reports(
             else:
                 pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_workbook(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
+    except PartialPayrollMonth as exc:
+        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except SQLAlchemyError:
@@ -4504,6 +4523,8 @@ def export_hr_reports_pdf(
             else:
                 pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_pdf(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
+    except PartialPayrollMonth as exc:
+        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:

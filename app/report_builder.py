@@ -10,6 +10,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 
 import json
+from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -1184,10 +1185,41 @@ _BUILDERS = {
 }
 
 
+class PartialPayrollMonth(ValueError):
+    """The chosen period covers part of a month, so the payroll figure would be a whole month under a partial header.
+
+    Mo, 6 Dec 2026 (option 3 of three, through Main): refuse a partial month for payroll and make HR choose whole
+    months. Attendance columns are not affected: a partial period still cuts attendance to those days.
+    """
+
+    def __init__(self, months):
+        self.months = tuple(months)
+        super().__init__('Payroll needs whole months; the chosen period covers part of a month.')
+
+
+def partial_payroll_months(selection: ReportSelection, start: date, end: date) -> tuple[str, ...]:
+    """The months a payroll report would print whole under a partial header, as YYYY-MM, in order."""
+    # The payroll report is the one that prints a month's pay; an attendance report over part of a month still
+    # cuts its attendance columns to those days and is not refused.
+    if selection.report_type != REPORT_TYPE_PAYROLL:
+        return ()
+    partial = []
+    month = date(start.year, start.month, 1)
+    while month <= end:
+        last = date(month.year, month.month, monthrange(month.year, month.month)[1])
+        if start > month or end < last:
+            partial.append(f"{month.year:04d}-{month.month:02d}")
+        month = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+    return tuple(partial)
+
+
 def build_report(db: Session, selection: ReportSelection, today: date | None = None) -> ReportResult:
     if selection.report_type == REPORT_TYPE_COMPREHENSIVE:
         raise ValueError("التقرير الشامل يُصدَّر مباشرة دون معاينة مفصلة.")
     start, end = resolve_period(selection, today)
+    partial = partial_payroll_months(selection, start, end)
+    if partial:
+        raise PartialPayrollMonth(partial)
     result = _BUILDERS[selection.report_type](db, selection, start, end)
     # Fill scope labels now that departments/employees are known.
     departments = {d.id: d.name for d in db.scalars(select(Department)).all()}

@@ -7100,8 +7100,9 @@ EN.update({'هذه النسخة الاحتياطية من تثبيت آخر لل
 ZH.update({'هذه النسخة الاحتياطية من تثبيت آخر للبرنامج ولا يمكن استرجاعها هنا. استرجع نسخة أنشأها هذا التثبيت.': '此备份属于该程序的另一个安装，无法在此恢复。请恢复本安装创建的备份。', 'هذه النسخة الاحتياطية أُنشئت بإصدار أحدث من البرنامج. حدّث البرنامج ثم أعد المحاولة.': '此备份由更新版本的程序创建。请先更新程序，然后重试。'})
 
 
-# Department export refusal and the staff-action field sentences (Main, 6 Dec 2026 16:36-16:42; wording
-# under Mo's delegation, so every sentence carries all three languages).
+# Department export refusal and the staff-action field sentences (Main, 6 Dec 2026 16:36-16:42).
+# Mo approved these seventeen sentences exactly as written (reply "موافق" at 6:46 PM to the numbered list
+# relayed by Main); the wording is his, unchanged, and every sentence carries all three languages.
 EN.update({
     'تعذر تجهيز ملف القسم: دليل فئة الإجازة غير محسوم لبعض الموظفين. أدخل سنوات التأمينات وتاريخ الميلاد في شاشة سنوات التأمينات ثم أعد المحاولة.': 'The department file could not be prepared: the leave-tier evidence is unresolved for some employees. Enter the insurance years and the birth date on the insurance years screen, then try again.',
     'الموظفون غير المحسومين': 'Employees whose tier is unresolved',
@@ -7132,6 +7133,7 @@ ZH.update({
 })
 
 # The other two department-export refusals (Main, 6 Dec 2026 16:50): the same shape as the tier refusal.
+# Part of the seventeen sentences Mo approved at 6:46 PM, unchanged.
 EN.update({
     'تعذر تجهيز ملف القسم: لا يوجد سجل خدمة لبعض الموظفين. راجع بيانات الخدمة في ملف الموظف ثم أعد المحاولة.': 'The department file could not be prepared: some employees have no service record. Check the service data on the employee file, then try again.',
     'ينقصه سجل خدمة.': 'the service record is missing.',
@@ -7145,4 +7147,16 @@ ZH.update({
     'تعذر تجهيز ملف القسم: يوم عمل بلا سجل إجازة لبعض الموظفين. أكمل استيراد الحضور وملف القسم لهذا الشهر ثم أعد المحاولة.': '无法准备部门文件：部分员工的工作日没有假期登记。请先完成本月的考勤导入和部门文件，然后重试。',
     'ينقصه سجل إجازة ليوم عمل.': '缺少工作日假期登记。',
     'استيراد الحضور': '考勤导入',
+})
+
+# Mo, 6 Dec 2026 (option 3 of three): payroll needs whole months; the report refuses a partial month and
+# names the months that have to be whole. These two sentences are NOT yet approved: they are with Main to put
+# to Mo, so treat them as pending until he answers.
+EN.update({
+    'تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة.': 'The payroll report was not created: a month has to be whole. Change the period to whole months.',
+    'الأشهر التي يجب أن تكون كاملة:': 'Months that must be whole:',
+})
+ZH.update({
+    'تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة.': '无法生成薪资报告：月份必须是完整月份。请将期间改为完整月份。',
+    'الأشهر التي يجب أن تكون كاملة:': '必须是完整月份：',
 })

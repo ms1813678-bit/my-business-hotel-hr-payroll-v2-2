@@ -580,3 +580,61 @@ def test_breakdown_explains_the_net_with_allowances_leave_cash_and_carried_in():
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_partial_payroll_months_names_every_month_that_is_not_whole():
+    from app.report_builder import partial_payroll_months
+    payroll = ReportSelection(report_type="payroll")
+    assert partial_payroll_months(payroll, date(2026, 11, 1), date(2026, 11, 30)) == ()
+    assert partial_payroll_months(payroll, date(2026, 11, 5), date(2026, 11, 30)) == ("2026-11",)
+    # A period ending early in the next month names that month too, in order.
+    assert partial_payroll_months(payroll, date(2026, 10, 15), date(2026, 11, 10)) == ("2026-10", "2026-11")
+    # Attendance is not affected: a partial period still cuts attendance to those days.
+    attendance = ReportSelection(report_type="attendance")
+    assert partial_payroll_months(attendance, date(2026, 11, 5), date(2026, 11, 20)) == ()
+
+
+def test_payroll_report_refuses_a_partial_month_and_names_it(monkeypatch, tmp_path):
+    """Mo, 6 Dec 2026 (option 3 of three): a partial month is refused for payroll, and the page names it."""
+    engine = _route_client(monkeypatch)
+    monkeypatch.setattr("app.main.REPORTS_DIR", tmp_path / "reports")
+    params = {
+        "report_type": "payroll", "period": "custom",
+        "start_date": "2026-11-05", "end_date": "2026-11-30", "fields": ["emp_name", "pay_net"],
+    }
+    try:
+        with TestClient(app) as client:
+            view = client.get("/reports/view", params=params, follow_redirects=False)
+            excel = client.get("/reports/export.xlsx", params=params)
+            pdf = client.get("/reports/export.pdf", params=params)
+            page = client.get("/reports", params={"error": "partial_month", "months": "2026-11"})
+        assert view.status_code == 303
+        assert view.headers["location"].startswith("/reports?error=partial_month&months=2026-11")
+        assert excel.status_code == 400 and "2026-11" in excel.text
+        assert pdf.status_code == 400 and "2026-11" in pdf.text
+        assert "الشهر يجب أن يكون كاملًا" in page.text
+        assert "الأشهر التي يجب أن تكون كاملة" in page.text and "2026-11" in page.text
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_whole_months_still_run_and_attendance_still_cuts_a_partial_period(monkeypatch):
+    engine = _route_client(monkeypatch)
+    try:
+        with TestClient(app) as client:
+            whole = client.get("/reports/view", params={
+                "report_type": "payroll", "period": "custom",
+                "start_date": "2026-11-01", "end_date": "2026-11-30", "fields": ["emp_name", "pay_net"],
+            })
+            attendance = client.get("/reports/view", params={
+                "report_type": "attendance", "period": "custom",
+                "start_date": "2026-11-05", "end_date": "2026-11-20", "fields": ["emp_name"],
+            })
+        assert whole.status_code == 200
+        assert attendance.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
