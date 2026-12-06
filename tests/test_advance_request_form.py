@@ -1,8 +1,13 @@
 """Salary advance request form (طلب سلفة): blank and filled sheets, language rule, data source, route, audit."""
 import dataclasses
 import re
+import shutil
+import subprocess
+import tempfile
+import unicodedata
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -31,6 +36,30 @@ def sample(**changes):
 
 def pages(pdf: bytes) -> int:
     return len(re.findall(rb"/Type /Page\b", pdf))
+
+
+def printed_lines(pdf: bytes) -> list:
+    """The lines a reader sees, read back out of the real PDF."""
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as handle:
+        handle.write(pdf)
+        path = Path(handle.name)
+    try:
+        out = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True,
+                             encoding="utf-8", check=True).stdout
+    finally:
+        path.unlink(missing_ok=True)
+    return [line for line in unicodedata.normalize("NFKC", out).splitlines() if line.strip()]
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is needed to read the printed sheet back")
+@pytest.mark.parametrize("language", ["ar", "zh", "en"])
+def test_the_printed_header_carries_the_hotel_name_once(language):
+    # Main, 6 Dec 2026: the Arabic and Chinese headers printed the name twice, upper case above title case, while the
+    # English header printed it once. One name per header in all three, the logo still beside it.
+    content = render_form(forms_advance.build_advance_form(None, language), language)
+    pdf = content[0] if isinstance(content, tuple) else content
+    header = printed_lines(pdf)[:4]
+    assert sum(line.upper().count("M.Y. BUSINESS HOTEL") for line in header) == 1, header
 
 
 @pytest.mark.parametrize("amount,words", [

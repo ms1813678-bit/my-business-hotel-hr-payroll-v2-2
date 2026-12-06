@@ -474,6 +474,17 @@ def _read_manifest(archive_path: Path) -> dict:
             raise ValueError("Backup manifest belongs to an unknown application.")
         if manifest.get("backup_type") not in {"daily", "weekly", "quarterly", "manual", "pre_restore"}:
             raise ValueError("Backup manifest contains an invalid backup type.")
+        # Optional so archives written before batch 45 stay valid; once declared they must be well formed.
+        declared_installation = manifest.get("installation_id")
+        if declared_installation is not None:
+            from app.installation import _valid_id
+            if not _valid_id(declared_installation):
+                raise ValueError("Backup manifest contains an invalid installation id.")
+        declared_version = manifest.get("app_version")
+        if declared_version is not None:
+            from app.installation import version_tuple
+            if version_tuple(declared_version) is None:
+                raise ValueError("Backup manifest contains an invalid application version.")
         try:
             datetime.fromisoformat(manifest["created_at"])
         except (KeyError, TypeError, ValueError) as exc:
@@ -644,9 +655,16 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
             database_hash = sha256_file(dump_path)
             photos_hash, photo_count = _hash_directory(PHOTO_DIRECTORY)
             legacy_hash, legacy_count = _hash_directory(LEGACY_EVIDENCE_DIRECTORY)
+            from app.installation import ensure_installation_id
+            from app.version import APP_VERSION
+
             manifest = {
                 "format_version": 1,
                 "application": "M.Y. Business Hotel HR & Payroll System",
+                # Which installation wrote this archive and which program version did (batch 45 item 49):
+                # a restore refuses another installation's archive, or one a newer program wrote.
+                "installation_id": ensure_installation_id(db, actor=actor),
+                "app_version": APP_VERSION,
                 "backup_type": backup_type,
                 "created_at": created_at.isoformat(),
                 "schema_revision": _schema_revision(db),
@@ -1190,6 +1208,13 @@ def restore_backup(
     manifest = verify_backup_archive(selected, expected_sha256, data_key)
     if not selected.is_relative_to(backup_root):
         raise ValueError("The selected archive is outside the configured backup drive.")
+    # Another installation's archive, or one a newer program wrote, is refused here: before the pre-restore
+    # snapshot, before the lock, before anything is swapped (batch 45 item 49).
+    from app.installation import assert_restore_compatible, running_installation_id
+    from app.version import APP_VERSION
+    with SessionLocal() as db:
+        this_installation = running_installation_id(db)
+    assert_restore_compatible(manifest, running_installation_id=this_installation, running_version=APP_VERSION)
 
 
 
