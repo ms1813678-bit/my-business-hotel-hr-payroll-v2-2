@@ -38,7 +38,8 @@ def _document(blob: bytes) -> str:
 
 
 def _paragraphs(xml: str) -> list[str]:
-    return ["".join(re.findall(r"<w:t[^>]*>(.*?)</w:t>", p, re.S)) for p in re.findall(r"<w:p>.*?</w:p>", xml, re.S)]
+    # <w:t> or <w:t xml:space="preserve">; the pattern must not swallow <w:tab/>, which is a tab, not text.
+    return ["".join(re.findall(r"<w:t(?: [^>]*)?>(.*?)</w:t>", p, re.S)) for p in re.findall(r"<w:p>.*?</w:p>", xml, re.S)]
 
 
 def test_template_exists_and_has_exactly_the_receipt_placeholders():
