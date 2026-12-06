@@ -7130,3 +7130,19 @@ ZH.update({
     'تعذر تسجيل الإجراء: شهر الرواتب مطلوب ويُدخل بأول يوم في الشهر.': '未记录该措施：需要薪资月份，且必须是该月第一天。',
     'تعذر تسجيل الإجراء: التصنيف المالي يحتاج مبلغًا وشهر رواتب.': '未记录该措施：财务分类需要金额和薪资月份。',
 })
+
+# The other two department-export refusals (Main, 6 Dec 2026 16:50): the same shape as the tier refusal.
+EN.update({
+    'تعذر تجهيز ملف القسم: لا يوجد سجل خدمة لبعض الموظفين. راجع بيانات الخدمة في ملف الموظف ثم أعد المحاولة.': 'The department file could not be prepared: some employees have no service record. Check the service data on the employee file, then try again.',
+    'ينقصه سجل خدمة.': 'the service record is missing.',
+    'تعذر تجهيز ملف القسم: يوم عمل بلا سجل إجازة لبعض الموظفين. أكمل استيراد الحضور وملف القسم لهذا الشهر ثم أعد المحاولة.': 'The department file could not be prepared: an employed day has no leave register entry for some employees. Finish the attendance import and the department file for this month, then try again.',
+    'ينقصه سجل إجازة ليوم عمل.': 'the leave register entry for an employed day is missing.',
+    'استيراد الحضور': 'Attendance import',
+})
+ZH.update({
+    'تعذر تجهيز ملف القسم: لا يوجد سجل خدمة لبعض الموظفين. راجع بيانات الخدمة في ملف الموظف ثم أعد المحاولة.': '无法准备部门文件：部分员工没有任职记录。请在员工档案中检查任职数据，然后重试。',
+    'ينقصه سجل خدمة.': '缺少任职记录。',
+    'تعذر تجهيز ملف القسم: يوم عمل بلا سجل إجازة لبعض الموظفين. أكمل استيراد الحضور وملف القسم لهذا الشهر ثم أعد المحاولة.': '无法准备部门文件：部分员工的工作日没有假期登记。请先完成本月的考勤导入和部门文件，然后重试。',
+    'ينقصه سجل إجازة ليوم عمل.': '缺少工作日假期登记。',
+    'استيراد الحضور': '考勤导入',
+})

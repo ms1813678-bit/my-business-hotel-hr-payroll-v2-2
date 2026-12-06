@@ -36,6 +36,14 @@ class EarnedWorkbookProjection:
     policy_independent_source_sha256: str = ''
 
 
+
+class UnknownEmployedDay(ValueError):
+    """An employed day has no leave register entry, so the earned figure would be a guess. Carries the employee."""
+
+    def __init__(self, employees):
+        self.employees = tuple(employees)
+        super().__init__('Unknown employed day prevents earned projection.')
+
 def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                             opening: dict[tuple[int, str], Decimal],
                             annual_tiers: dict[tuple[int, date], int],
@@ -97,7 +105,7 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                 if any(entries.get(day) not in (None, '', 'U', 'S', 'W', 'H', 'A') for day in service):
                     raise ValueError('Conflicting employed day prevents earned projection.')
                 if unknown and not (month == target and planning_target_month):
-                    raise ValueError('Unknown employed day prevents earned projection.')
+                    raise UnknownEmployedDay((i,))
                 if month == target:
                     unresolved.append((i, len(unknown)))
                 if any(max(month, basis_start) <= day <= end and day not in service and code not in (None, '—') for day, code in entries.items()):

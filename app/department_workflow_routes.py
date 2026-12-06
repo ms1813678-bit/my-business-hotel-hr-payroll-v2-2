@@ -24,7 +24,9 @@ from app.models import AdminAccount, Department, Employee, LeaveOpeningSelection
 logger = logging.getLogger(__name__)
 
 MISSING_LABELS = {'age_years': 'ينقصه تاريخ الميلاد (العمر).',
-                  'insured_years': 'ينقصه سنوات التأمينات.'}
+                  'insured_years': 'ينقصه سنوات التأمينات.',
+                  'service_period': 'ينقصه سجل خدمة.',
+                  'leave_register': 'ينقصه سجل إجازة ليوم عمل.'}
 
 
 def department_workflow_router(templates):
@@ -161,7 +163,7 @@ def department_workflow_router(templates):
                     issues=data['source_issues'][issue_page*50:(issue_page+1)*50],unmatched=data['unmatched_occurrences'][unmatched_page*50:(unmatched_page+1)*50])
         export_reason=request.query_params.get('reason') if request.query_params.get('error')=='export' else None
         export_employees=[]; export_more=0
-        if export_reason=='tier':
+        if export_reason in ('tier','service','register'):
             raw=[v for v in (request.query_params.get('unresolved') or '').split(',') if v.isdigit()][:40]
             missing=[MISSING_LABELS.get(k) for k in (request.query_params.get('missing') or '').split(',') if MISSING_LABELS.get(k)]
             known={item['employee_id']:item for item in choices}
@@ -178,6 +180,8 @@ def department_workflow_router(templates):
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):
+        from app.department_workbook_projection import UnknownEmployedDay
+        from app.leave_manual_opening import ServicePeriodMissing
         department_id=None; month_value=''
         try:
             form=await request.form()
@@ -213,6 +217,14 @@ def department_workflow_router(templates):
             missing=','.join(sorted({k for _i,_m,k in exc.unresolved}))
             return RedirectResponse('/leave/departments?error=export&reason=tier&unresolved='+','.join(str(i) for i in total[:40])
                 +'&missing='+missing+'&more='+str(max(0,len(total)-40))
+                +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
+        except (ServicePeriodMissing,UnknownEmployedDay) as exc:
+            # Same shape as the tier refusal: the refusal stands, and the page says which employee and what is missing.
+            reason='service' if isinstance(exc,ServicePeriodMissing) else 'register'
+            missing='service_period' if reason=='service' else 'leave_register'
+            logger.warning('department export refused: %s for %s', type(exc).__name__, list(exc.employees))
+            return RedirectResponse('/leave/departments?error=export&reason='+reason+'&unresolved='
+                +','.join(str(i) for i in exc.employees[:40])+'&missing='+missing+'&more=0'
                 +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:
             # Keep the reason instead of discarding it: the log holds the cause, the page says the export was
