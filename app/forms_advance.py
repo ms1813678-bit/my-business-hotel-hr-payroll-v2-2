@@ -90,7 +90,9 @@ def _m(value: date | None) -> str:
 
 
 def _money(value: Decimal | None) -> str:
-    return f"{value:,.2f}" if value is not None else ""
+    # Printed money: whole pounds, no piastres (Mo, 5 Dec 2026; applied to this form on 6 Dec, item 2).
+    from app.print_amounts import fmt_pounds
+    return fmt_pounds(value) if value is not None else ""
 
 
 def _monthly(amounts: tuple[Decimal, ...]) -> str:

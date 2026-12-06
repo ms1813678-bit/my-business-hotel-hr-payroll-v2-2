@@ -15,6 +15,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.xlsx_safety import neutralize_formula_cells
+from app.print_amounts import fmt_pounds
 from app.models import AttendanceDailyRecord, Branch, Employee, LeaveType, PayrollItem, PayrollRun
 from app.localized_names import branch_name, department_name, employee_name, employee_position
 from app.report_builder import _L
@@ -342,14 +343,14 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     story = [header, HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=2 * mm, spaceAfter=4 * mm), top, Spacer(1, 4 * mm)]
 
     if include_payroll:
-        net = "—" if figures["net_pay"] is None else f"{Decimal(str(figures['net_pay'])):,.2f} {cur}"
+        net = "—" if figures["net_pay"] is None else f"{fmt_pounds(figures['net_pay'])} {cur}"
         month = "—"
         if figures["net_month"] is not None:
             month = _L(f"{_AR_MONTHS[figures['net_month'].month - 1]} {figures['net_month'].year}", language)
         story += [
             band(T("sec_finance")),
             kv_table([
-                [(T("basic"), f"{Decimal(str(employee.basic_salary)):,.2f} {cur}"), (T("daily_hours"), str(getattr(employee, 'daily_hours', '') or '—'))],
+                [(T("basic"), f"{fmt_pounds(employee.basic_salary)} {cur}"), (T("daily_hours"), str(getattr(employee, 'daily_hours', '') or '—'))],
                 [(T("last_net"), net), (T("pay_month"), month)],
             ]),
             Spacer(1, 4 * mm),
@@ -463,11 +464,11 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
     cur = T("currency")
     if include_payroll:
         band(T("sec_finance"))
-        net = "—" if figures["net_pay"] is None else f"{Decimal(str(figures['net_pay'])):,.2f} {cur}"
+        net = "—" if figures["net_pay"] is None else f"{fmt_pounds(figures['net_pay'])} {cur}"
         month = "—"
         if figures["net_month"] is not None:
             month = _L(f"{_AR_MONTHS[figures['net_month'].month - 1]} {figures['net_month'].year}", language)
-        kv(T("basic"), f"{Decimal(str(employee.basic_salary)):,.2f} {cur}")
+        kv(T("basic"), f"{fmt_pounds(employee.basic_salary)} {cur}")
         kv(T("daily_hours"), str(getattr(employee, "daily_hours", "") or "—"))
         kv(T("last_net"), net)
         kv(T("pay_month"), month)

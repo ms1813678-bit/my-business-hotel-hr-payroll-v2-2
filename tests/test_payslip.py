@@ -237,7 +237,9 @@ def test_employee_card_xlsx_carries_the_card_figures(factory):
     values = [str(cell.value) for row in sheet.iter_rows() for cell in row if cell.value is not None]
     assert "M.Y. Business Hotel" in values
     assert "MY-0001" in values
-    assert any("6,000.00" in value for value in values)  # basic salary with its currency unit
+    # Mo, 5 Dec 2026 (applied to the card on 6 Dec, item 2): printed money carries no piastres.
+    assert any("6,000" in value for value in values)  # basic salary with its currency unit
+    assert not any("6,000.00" in value for value in values)
 
 
 def test_employee_card_xlsx_route_serves_the_workbook(client):
