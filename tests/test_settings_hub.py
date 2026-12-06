@@ -39,14 +39,25 @@ def test_settings_role_visibility_no_mutating_forms(settings_client):
         assert 'language-switch' not in page.text
 
 
-def test_login_has_compact_access_and_native_language_names():
+def test_login_uses_the_header_language_picker():
+    """Mo's 5 Dec rule applied to the login page (Main, 6 Dec 2026): the menu names each language in the page's own
+    language, so the native-names picker is gone and no page carries a second script."""
     with TestClient(main.app) as client:
-        page=client.get('/login').text
+        page = client.get('/login').text
         assert 'language-picker' in page and 'login-language' not in page
-        assert all('/language/'+code in page for code in ('ar','en','zh'))
-        for lang in ('ar','en','zh'):
-            localized=translate_html(page,lang)
-            assert 'English' in localized and '中文' in localized and 'العربية' in localized
+        assert all('/language/' + code in page for code in ('ar', 'en', 'zh'))
+        assert 'data-no-translate' not in page.split('language-picker')[1].split('</details>')[0]
+        for lang in ('ar', 'en', 'zh'):
+            localized = translate_html(page, lang)
+            picker = localized.split('language-picker')[1].split('</details>')[0]
+            if lang == 'ar':
+                assert 'العربية' in picker
+            else:
+                assert not re.search(r'[\u0600-\u06ff]', picker)
+            if lang == 'en':
+                assert 'English' in picker and 'Arabic' in picker and 'Chinese' in picker
+            if lang == 'zh':
+                assert '中文' in picker  # the picker speaks the page's language
 
 
 @pytest.mark.parametrize('language',['en','zh'])

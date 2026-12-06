@@ -753,6 +753,15 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "<a href=\"" + _html.escape(back_path, quote=True) + "\">" + _html.escape(translate_text("رجوع", language)) + "</a> "
         if back_path else ""
     )
+    # The page names each language in the page's own language, like the header picker (Main, 6 Dec 2026).
+    page_names = {"ar": "العربية", "en": "الإنجليزية", "zh": "الصينية"}
+    # The icon sits in its own element so the name is a text node of its own and translates.
+    picker = (
+        "<div class=\"lang\"><span aria-hidden=\"true\">◎</span> "
+        + "<span>" + _html.escape(page_names.get(language, "العربية")) + "</span> "
+        + " ".join(f"<a href=\"/language/{code}\">{_html.escape(label)}</a>" for code, label in page_names.items())
+        + "</div>"
+    )
     html = (
         "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head>"
         "<meta charset=\"utf-8\">"
@@ -766,8 +775,11 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "h1{font-size:20px;margin:8px 0;}"
         "p{color:#52606d;line-height:1.7;}"
         "a{display:inline-block;margin-top:16px;background:#0d6efd;color:#fff;"
-        "padding:10px 20px;border-radius:8px;text-decoration:none;}</style></head><body>"
-        f"<div class=\"card\"><p class=\"code\">{status_code}</p>"
+        "padding:10px 20px;border-radius:8px;text-decoration:none;}"
+        ".lang{font-size:13px;color:#52606d;margin-bottom:8px;}"
+        ".lang a{display:inline-block;margin:0 0 0 8px;background:none;color:#0d6efd;padding:0;}"
+        "</style></head><body>"
+        f"<div class=\"card\">{picker}<p class=\"code\">{status_code}</p>"
         f"<h1>{heading}</h1><p>{body}</p>"
         + back_link
         + "<a href=\"/\">" + home + "</a></div></body></html>"
