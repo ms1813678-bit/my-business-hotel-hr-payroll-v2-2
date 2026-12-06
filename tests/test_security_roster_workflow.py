@@ -234,3 +234,33 @@ def test_two_active_security_employees_can_prepare_and_confirm_twelve_hour_cover
     db.commit()
     assert len(confirmed["assignments"]) == 2
     assert db.scalar(select(func.count()).select_from(SecurityShiftAssignment)) == 2
+
+
+def test_three_guards_with_one_off_prepare_and_confirm_two_twelve_hour_shifts(roster_db):
+    """Mo approved this on 6 Dec 2026 (through Main): with three guards an OFF day is approvable when the two working
+    guards cover the 24 hours with no gap and no overlap."""
+    db, employees, admin = roster_db
+    parsed = {
+        "employee_headers": {e.id: e.full_name for e in employees},
+        "records": [{"work_date": date(2026, 11, 3),
+                     "roster": {employees[0].id: time(8, 0), employees[1].id: time(20, 0), employees[2].id: "OFF"}}],
+        "issues": [],
+    }
+    day = prepare_security_roster(db, parsed)["days"][0]
+    assert day["can_confirm"] is True
+    confirmed = confirm_security_roster_day(db, day["work_date"], day["roster"], admin, [])
+    db.commit()
+    assert len(confirmed["assignments"]) == 2
+    assert db.scalar(select(func.count()).select_from(SecurityShiftAssignment)) == 2
+
+
+def test_three_guards_with_one_off_and_a_gap_stay_refused(roster_db):
+    db, employees, admin = roster_db
+    parsed = {
+        "employee_headers": {e.id: e.full_name for e in employees},
+        "records": [{"work_date": date(2026, 11, 3),
+                     "roster": {employees[0].id: time(8, 0), employees[1].id: time(16, 0), employees[2].id: "OFF"}}],
+        "issues": [],
+    }
+    day = prepare_security_roster(db, parsed)["days"][0]
+    assert day["can_confirm"] is False

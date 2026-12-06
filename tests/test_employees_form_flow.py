@@ -190,3 +190,35 @@ def test_add_form_without_csrf_rejected(emp_client):
     assert response.status_code in (400, 403)
     with client.test_session_factory() as db:
         assert db.scalar(select(Employee).where(Employee.full_name == "بدون رمز")) is None
+
+
+def _salary_payload(form, name, salary):
+    payload = {k: v for k, v in form["inputs"].items()}
+    payload.update({"full_name": name, "nationality": "egyptian", "department_id": "1", "branch_id": "1",
+                    "position": "Reception", "hire_date": "2026-01-15", "basic_salary": salary, "daily_hours": "8"})
+    return payload
+
+
+def test_basic_salary_is_limited_to_one_million_on_create(emp_client):
+    """Mo approved the maximum basic salary on 6 Dec 2026 (through Main): 1,000,000 EGP; zero stays refused."""
+    client = emp_client
+    _login(client, "emp-admin", ADMIN_PW)
+    form = _add_form(client.get("/employees"))
+    for index, salary in enumerate(("1000000.01", "5000000", "0"), start=1):
+        name = f"موظف الحد {index}"
+        response = client.post(form["action"], data=_salary_payload(form, name, salary), follow_redirects=False)
+        assert response.status_code == 400, (salary, response.status_code)
+        with client.test_session_factory() as db:
+            assert db.scalar(select(Employee).where(Employee.full_name == name)) is None
+    ok = client.post(form["action"], data=_salary_payload(form, "موظف عند الحد", "1000000"), follow_redirects=False)
+    assert ok.status_code == 303, ok.text[:200]
+
+
+def test_basic_salary_limit_helper():
+    from decimal import Decimal
+    from app.employee_limits import MAX_BASIC_SALARY, basic_salary_out_of_range
+    assert MAX_BASIC_SALARY == Decimal("1000000")
+    assert not basic_salary_out_of_range(Decimal("1000000"))
+    assert not basic_salary_out_of_range(Decimal("0.01"))
+    for bad in ("0", "-1", "1000000.01"):
+        assert basic_salary_out_of_range(Decimal(bad))

@@ -6,6 +6,10 @@ from decimal import Context, Decimal, DecimalException, Inexact, Rounded, localc
 # is far below this bound; caller must never truncate to enter this envelope.
 MAX_ARITHMETIC_DIGITS = 4096
 
+# Mo approved the largest single manual leave-balance adjustment on 6 Dec 2026 (through Main, batch 46): 60 days in
+# one adjustment, in either direction. A larger change is refused outright, never trimmed to the limit.
+MAX_MANUAL_ADJUSTMENT_DAYS = Decimal("60")
+
 
 def _bounded_amount(value):
     if not isinstance(value, Decimal) or not value.is_finite():
@@ -25,6 +29,8 @@ def validate_manual_balance_change(transaction_type, days_delta):
         raise ValueError('Finite nonzero Decimal days required.')
     if transaction_type == 'opening' and days_delta < 0:
         raise ValueError('Negative opening is not permitted. Review negative carry as an explicit adjustment, not a new opening or grant.')
+    if transaction_type == 'adjustment' and (days_delta > MAX_MANUAL_ADJUSTMENT_DAYS or days_delta < -MAX_MANUAL_ADJUSTMENT_DAYS):
+        raise ValueError('A single manual adjustment is limited to 60 days; split it into reviewed adjustments.')
 
 
 def preview_manual_balance(current, transaction_type, days_delta):

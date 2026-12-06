@@ -90,6 +90,7 @@ from app.telegram_alerts import (
 )
 from app.security import _MIN_PASSWORD_LENGTH, hash_password, verify_password
 from app.employee_codes import allocate_employee_code
+from app.employee_limits import basic_salary_out_of_range
 from app.leave_workflow import add_balance_entry, cancel_leave, confirm_leave
 from app import forms_receipt
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, salary_change_blocked, today_cairo
@@ -180,6 +181,7 @@ from app.payroll_workflow import (
     decide_deduction_line,
     update_payroll_item,
 )
+from app.session_maintenance import prune_sessions
 from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
 from app.security_roster_import import parse_security_roster_xlsx
 from app.attendance_import import canonical_id, parse_attendance_workbook
@@ -884,6 +886,16 @@ def health():
     return {"status": "ok"}
 
 
+def _safe_local_path(value: str) -> str | None:
+    """A same-site path only: never another host, never a protocol-relative or backslash trick."""
+    value = (value or "").strip()
+    if not value.startswith("/") or value.startswith("//"):
+        return None
+    if "\\" in value or "\n" in value or "\r" in value:
+        return None
+    return value
+
+
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     context = {
@@ -1004,6 +1016,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
             user_agent=(request.headers.get("user-agent") or "")[:300] or None,
             ip_address=request.client.host if request.client else None,
         ))
+        prune_sessions(db)   # a row nobody ended is dead after the cookie expires; drop it (batch 45 item 3)
         db.commit()
         request.session.clear()
         request.session["admin_username"] = admin.username
@@ -1016,6 +1029,8 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         destination = "/settings/password?forced=1"
     else:
         destination = "/attendance/import" if admin.role == ROLE_ASSISTANT else "/"
+    # An expired form sends its own screen back (batch 45 item 3); the value is a same-site path or nothing.
+    destination = _safe_local_path(request.query_params.get("next", "")) or destination
     return RedirectResponse(destination, status_code=303)
 
 
@@ -5830,7 +5845,7 @@ def create_employee(
     submission_key: str = Form(""),
     admin: AdminAccount = Depends(require_staff_write),
 ):
-    if basic_salary < 0 or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
+    if basic_salary_out_of_range(basic_salary) or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
         return HTMLResponse("بيانات الراتب أو ساعات العمل غير صحيحة.", status_code=400)
     if probation_start_date and probation_end_date and probation_end_date < probation_start_date:
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")
@@ -5950,7 +5965,7 @@ def edit_employee(
     position = position.strip()
     if not reason or not full_name or not position:
         raise HTTPException(status_code=400, detail="الاسم والمسمى وسبب التعديل حقول مطلوبة.")
-    if basic_salary < 0 or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
+    if basic_salary_out_of_range(basic_salary) or daily_hours.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) <= 0 or daily_hours > 24:
         raise HTTPException(status_code=400, detail="بيانات الراتب أو ساعات العمل غير صحيحة.")
     if probation_start_date and probation_end_date and probation_end_date < probation_start_date:
         raise HTTPException(status_code=400, detail="نهاية فترة الاختبار لا يمكن أن تسبق بدايتها.")

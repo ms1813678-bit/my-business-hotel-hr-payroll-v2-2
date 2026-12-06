@@ -13,8 +13,9 @@ import re
 from dataclasses import dataclass
 from io import BytesIO
 
+# Mo, 30 Nov 2026: the hotel name stays English on every page in every language. It prints once, upper case, in the
+# header of every sheet (Main, 6 Dec 2026: the AR+ZH header carried it twice, upper case above title case).
 HOTEL_EN = "M.Y. BUSINESS HOTEL"
-HOTEL_ZH = "M.Y. Business Hotel"   # Mo, 30 Nov 2026: the hotel name stays English on every page in every language.
 
 NAVY = "#13203F"
 GOLD = "#C9A24A"
@@ -341,8 +342,7 @@ def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:
 
     logo, logo_width = header_logo()
     if rtl:
-        names = [Paragraph(_pdf_cell(HOTEL_EN), style("H1", bold, 11, NAVY, al=TA_LEFT)),
-                 Spacer(1, 1.5 * mm), Paragraph(_pdf_cell_cjk(HOTEL_ZH, regular), style("H2", cjk, 9.5, GOLD_TEXT, al=TA_LEFT))]
+        names = [Paragraph(_pdf_cell(HOTEL_EN), style("H1", bold, 11, NAVY, al=TA_LEFT))]
         left = [Table([[logo, names]], colWidths=[logo_width, content_w * 0.4 - logo_width])] if logo else names
         right = [para_ar(doc.title.ar, style("T1", bold, 22, NAVY, 26)), Spacer(1, 2 * mm),
                  para_zh(doc.title.zh, style("T2", cjk, 11, GOLD_TEXT))]

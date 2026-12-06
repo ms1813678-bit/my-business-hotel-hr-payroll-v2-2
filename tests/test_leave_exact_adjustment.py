@@ -195,3 +195,19 @@ def test_finance_operator_allowed(adjustment_store):
     apply_reviewed_exact_adjustment(engine, proposal=proposal, **kwargs)
     with Session(engine) as db:
         assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == 2
+
+
+def test_exact_adjustment_over_sixty_days_is_refused_either_way():
+    """Mo approved the 60-day single-adjustment limit on 6 Dec 2026 (through Main)."""
+    import dataclasses
+    from datetime import date as _date
+    from decimal import Decimal as _D
+    import pytest as _pytest
+    from app.leave_exact_adjustment import ExactAdjustment, _validate
+    base = ExactAdjustment(employee_id=1, leave_type_id=1, days_delta=_D("60"), reason="r", operation_key="k",
+                           earning_year=2026, released_on=_date(2026, 12, 6))
+    _validate(base)
+    _validate(dataclasses.replace(base, days_delta=_D("-60")))
+    for bad in ("60.01", "-60.01", "365"):
+        with _pytest.raises(ValueError):
+            _validate(dataclasses.replace(base, days_delta=_D(bad)))

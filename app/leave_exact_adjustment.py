@@ -47,8 +47,11 @@ def _validate(proposal):
     if (not isinstance(proposal.days_delta, Decimal)
             or not proposal.days_delta.is_finite() or proposal.days_delta == 0):
         raise ValueError('Finite nonzero Decimal days required.')
-    from app.leave_balance_rules import _bounded_amount
+    from app.leave_balance_rules import MAX_MANUAL_ADJUSTMENT_DAYS, _bounded_amount
     _bounded_amount(proposal.days_delta)   # same resource bound as every other manual change
+    if proposal.days_delta > MAX_MANUAL_ADJUSTMENT_DAYS or proposal.days_delta < -MAX_MANUAL_ADJUSTMENT_DAYS:
+        # Mo, 6 Dec 2026 (through Main): one adjustment never exceeds 60 days either way; the same limit as the ledger rule.
+        raise ValueError('A single manual adjustment is limited to 60 days; split it into reviewed adjustments.')
     for value, limit in ((proposal.reason, 4000), (proposal.operation_key, 160)):
         if not isinstance(value, str) or not value.strip() or value != value.strip() or len(value) > limit:
             raise ValueError('Explicit bounded reason and operation key required.')

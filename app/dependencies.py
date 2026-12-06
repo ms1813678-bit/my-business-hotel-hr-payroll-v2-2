@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from app.db import get_db
 from app.models import AdminAccount, AdminSession, SystemSetting
 from app.restore_lock import acquire_authenticated_read_lock, read_restore_epoch
+from urllib.parse import quote
 
 ROLE_SYSTEM_ADMIN = "system_admin"
 ROLE_FINANCE = "finance"
@@ -20,6 +21,31 @@ ROLE_LABELS = {
 }
 
 
+def _session_ended(request: Request) -> HTTPException:
+    """The answer for a request whose session is gone.
+
+    Main, 6 Dec 2026 (batch 45 item 3): a form POST after the session ended used to land on a dead 403 page and
+    lose everything the user had typed. A browser form now goes to the login page with the reason, and the path it
+    came from travels in `next` so the same screen comes back after sign-in. The typed values themselves cannot
+    cross a redirect — the POST body is gone once the answer is a 303 — and the login page says so plainly.
+    API and scripted calls keep the 401 they already relied on.
+    """
+    request.session.clear()
+    headers = getattr(request, "headers", None) or {}
+    if getattr(request, "method", "") == "POST" and "text/html" in headers.get("accept", ""):
+        target = request.url.path + (("?" + request.url.query) if request.url.query else "")
+        return HTTPException(
+            status_code=status.HTTP_303_SEE_OTHER,
+            detail="session-expired",
+            headers={"Location": "/login?expired=1&next=" + quote(target, safe="")},
+        )
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="الجلسة غير صالحة. يرجى تسجيل الدخول مرة أخرى.",
+        headers={"WWW-Authenticate": "Session"},
+    )
+
+
 def get_current_admin(
     request: Request,
     db: Session = Depends(get_db),
@@ -27,11 +53,7 @@ def get_current_admin(
     """Resolve the session username to an existing, active account."""
     username = request.session.get("admin_username")
     if not isinstance(username, str) or not username.strip():
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="يجب تسجيل الدخول أولاً.",
-            headers={"WWW-Authenticate": "Session"},
-        )
+        raise _session_ended(request)
 
     # Authentication reads wait out any in-flight restore (shared advisory
     # gate): a stale cookie never resolves identity/role/session rows from
@@ -49,12 +71,7 @@ def get_current_admin(
         or not isinstance(session_version, int)
         or session_version != admin.session_version
     ):
-        request.session.clear()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="الجلسة غير صالحة. يرجى تسجيل الدخول مرة أخرى.",
-            headers={"WWW-Authenticate": "Session"},
-        )
+        raise _session_ended(request)
 
     # The signed cookie must reference a live server-side session record;
     # deleting that record (logout, manual termination, account revocation)
@@ -76,12 +93,7 @@ def get_current_admin(
     else:
         session_row = None
     if session_row is None:
-        request.session.clear()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="الجلسة غير صالحة. يرجى تسجيل الدخول مرة أخرى.",
-            headers={"WWW-Authenticate": "Session"},
-        )
+        raise _session_ended(request)
 
     # An account holding a one-time reset password may only open the
     # password page (and logout) until it sets a personal password.

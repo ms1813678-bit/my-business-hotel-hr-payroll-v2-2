@@ -154,7 +154,7 @@ def department_workflow_router(templates):
         return templates.TemplateResponse(request=request,name='leave_departments.html',context=dict(
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
-            comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error') in ('1','resolve')))
+            comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error')))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     async def export(request: Request,admin: AdminAccount=Depends(require_staff_write)):

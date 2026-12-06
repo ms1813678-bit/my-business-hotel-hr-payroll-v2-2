@@ -11,7 +11,7 @@
   <main class="login-shell">
     <div class="theme-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     {% include "_language_picker.html" %}
-    <form class="login-card" method="post" action="/login">
+    <form class="login-card" method="post" action="/login{% if request.query_params.get('next') %}?next={{ request.query_params.get('next')|urlencode }}{% endif %}">
 
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="login-brand">
@@ -22,6 +22,7 @@
       </div>
       <h1 style="text-align:center">تسجيل الدخول</h1>
       {% if error %}<p class="error">{{ error }}{% if lockout_minutes %} <span class="lockout-minutes">{{ lockout_minutes }}</span> <span class="lockout-unit">{{ lockout_unit }}</span>{% endif %}</p>{% endif %}
+      {% if request.query_params.get('expired') == '1' %}<p class="error">انتهت جلستك قبل حفظ ما كتبته، ولم تُحفظ البيانات المدخلة. سجّل الدخول من جديد وأعد إدخالها.</p>{% endif %}
       {% if recovered %}<p class="success-note">تمت استعادة كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.</p>{% endif %}
       <label>اسم المستخدم
         <span class="field-hint">{{ field_hint('login','username') }}</span><input name="username" autocomplete="username" required maxlength="80" placeholder="أدخل اسم المستخدم" dir="rtl">

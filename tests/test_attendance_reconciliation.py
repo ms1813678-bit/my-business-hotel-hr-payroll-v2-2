@@ -562,3 +562,34 @@ def test_day_with_a_fingerprint_punch_and_no_schedule_appears_for_review():
     assert result[0]["proposal"]["work_date"] == date(2026, 11, 1)
     assert result[0]["proposal"]["status"] == "needs_review"
     assert "fingerprint_shift_unmatched_or_ambiguous" in result[0]["proposal"]["issues"]
+
+
+def test_program_and_fingerprint_clock_within_a_minute_are_the_same_event():
+    """Mo approved the one-minute tolerance on 6 Dec 2026 (through Main): 60 seconds is a match, not a mismatch."""
+    result = reconcile_attendance_day(
+        work_date=date(2026, 11, 1),
+        shift_pattern=pattern("day", "08:00", "16:00"),
+        program_clock_in=datetime(2026, 11, 1, 8, 0, 0),
+        program_clock_out=datetime(2026, 11, 1, 16, 0, 0),
+        fingerprint_punches=[
+            datetime(2026, 11, 1, 8, 1, 0),       # exactly one minute late: still the same event
+            datetime(2026, 11, 1, 16, 0, 59),     # 59 seconds: the same event too
+        ],
+    )
+    assert "program_fingerprint_clock_in_mismatch" not in result["issues"]
+    assert "program_fingerprint_clock_out_mismatch" not in result["issues"]
+
+
+def test_program_and_fingerprint_clock_beyond_a_minute_are_still_flagged():
+    result = reconcile_attendance_day(
+        work_date=date(2026, 11, 1),
+        shift_pattern=pattern("day", "08:00", "16:00"),
+        program_clock_in=datetime(2026, 11, 1, 8, 0, 0),
+        program_clock_out=datetime(2026, 11, 1, 16, 0, 0),
+        fingerprint_punches=[
+            datetime(2026, 11, 1, 8, 1, 1),       # 61 seconds late: a disagreement, as before
+            datetime(2026, 11, 1, 16, 5, 0),
+        ],
+    )
+    assert "program_fingerprint_clock_in_mismatch" in result["issues"]
+    assert "program_fingerprint_clock_out_mismatch" in result["issues"]
