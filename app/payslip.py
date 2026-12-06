@@ -334,8 +334,10 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     net_label_cell = Paragraph(cell_(L("صافي المستحق")), net_label_style)
     if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
         net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
+    # Net never prints below zero: the shortfall is carried on its own line (see the words below).
+    printed_net = max(gross - total_deductions, Decimal("0"))
     net_table = LongTable(
-        [_row(Paragraph(_fmt(None if blank else gross - total_deductions), net_value_style), net_label_cell)],
+        [_row(Paragraph(_fmt(None if blank else printed_net), net_value_style), net_label_cell)],
         colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
     )
     net_value_column = 0 if rtl else 1
@@ -547,7 +549,10 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     total_deductions = printed_total([amount for _, amount in deductions])
     money_table(L("الخصومات"), deductions or [(L("لا توجد خصومات"), 0)], L("إجمالي الخصومات"), total_deductions)
 
-    sheet.append([L("صافي المستحق"), float(gross - total_deductions)])
+    # Net never prints below zero here either; the carried line below shows the shortfall, and
+    # currency_words refuses a negative amount.
+    net = max(gross - total_deductions, Decimal("0"))
+    sheet.append([L("صافي المستحق"), float(net)])
     for cell in sheet[sheet.max_row]:
         cell.font = Font(bold=True, size=12)
         cell.fill = PatternFill("solid", fgColor="B79A5B")
@@ -561,7 +566,6 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.cell(row=sheet.max_row, column=2).number_format = money
 
     from app.salary_words import currency_words, currency_words_en
-    net = gross - total_deductions
     words_ar, words_zh = currency_words(net)
     if language == "ar":
         words_text = f"فقط {words_ar}"

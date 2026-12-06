@@ -32,6 +32,15 @@ def _pdf_text(client, url):
         return out.stdout
 
 
+def _xlsx_values(client, url):
+    response = client.get(url)
+    assert response.status_code == 200 and response.content[:2] == b"PK"
+    from io import BytesIO
+    from openpyxl import load_workbook
+    sheet = load_workbook(BytesIO(response.content), data_only=True).worksheets[0]
+    return [list(row) for row in sheet.iter_rows(values_only=True)]
+
+
 def test_decision_10_carried_line_on_the_run_page_payslip_register_and_summary(pgapp):
     from app.models import PayrollItem, PayrollRun, utcnow
     from app.report_builder import _payroll_totals
@@ -63,6 +72,14 @@ def test_decision_10_carried_line_on_the_run_page_payslip_register_and_summary(p
 
     slip = _pdf_text(c, f"/payroll/runs/{nov_id}/items/{item_id}/payslip.pdf")
     assert "1000" in slip.replace(",", "")
+    # The net line never prints a negative figure, and the words say zero, the same on both sheets.
+    assert "-1000" not in slip.replace(",", "").replace(" ", "")
+    assert "صفر" in slip
+    sheet = _xlsx_values(c, f"/payroll/runs/{nov_id}/items/{item_id}/payslip.xlsx")
+    net_rows = [row for row in sheet if row and row[0] == "صافي المستحق"]
+    assert net_rows and net_rows[0][1] == 0, net_rows
+    assert not any(isinstance(v, (int, float)) and v < 0 for row in sheet for v in row), sheet
+    assert any(row and "صفر" in str(row[0]) for row in sheet), sheet
     register = _pdf_text(c, f"/payroll/runs/{nov_id}/register.pdf")
     assert "1000" in register.replace(",", "")
 

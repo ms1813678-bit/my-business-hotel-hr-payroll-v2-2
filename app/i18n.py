@@ -2407,6 +2407,22 @@ ZH.update({
     'إعدادات أخرى مختلفة في الجدول ولم تُطبَّق': '计划表中不同但未采用的其他设置',
 })
 
+_PREFIX_SOURCES: dict[str, tuple[int, tuple[str, ...]]] = {}
+
+
+def _prefix_sources(table, language: str) -> tuple[str, ...]:
+    """Catalog keys the prefix pass can match, longest first, built once instead of on every string.
+
+    Only keys ending in ":" can match (the loop tests that), so the order covers exactly the same candidates.
+    The cache is keyed on the catalog size so a catalog that gains keys later is not served a stale order.
+    """
+    cached = _PREFIX_SOURCES.get(language)
+    if cached is None or cached[0] != len(table):
+        cached = (len(table), tuple(sorted((k for k in table if k.endswith(":")), key=len, reverse=True)))
+        _PREFIX_SOURCES[language] = cached
+    return cached[1]
+
+
 def _translate_value(value: str, language: str) -> str:
     table = EN if language == "en" else ZH if language == "zh" else {}
     if not table or not value:
@@ -2420,8 +2436,8 @@ def _translate_value(value: str, language: str) -> str:
     translated = table.get(core)
     if translated is None:
         # Translate a known static label at the start, preserving dynamic suffixes and values.
-        for source in sorted(table, key=len, reverse=True):
-            if source.endswith(":") and core.startswith(source + " "):
+        for source in _prefix_sources(table, language):
+            if core.startswith(source + " "):
                 suffix = core[len(source):]
                 # A dynamic suffix stays as-is; a known static fallback (e.g.
                 # "غير محسوبة" after "الدقائق المقترحة:") is itself translated.
@@ -7082,3 +7098,35 @@ ZH.update({'انتهت جلستك قبل حفظ ما كتبته، ولم تُح�
 # Batch 45 item 49: a restore refuses another installation's backup, or one a newer program wrote.
 EN.update({'هذه النسخة الاحتياطية من تثبيت آخر للبرنامج ولا يمكن استرجاعها هنا. استرجع نسخة أنشأها هذا التثبيت.': 'This backup belongs to a different installation of the program and cannot be restored here. Restore a backup this installation created.', 'هذه النسخة الاحتياطية أُنشئت بإصدار أحدث من البرنامج. حدّث البرنامج ثم أعد المحاولة.': 'This backup was made by a newer version of the program. Update the program, then try again.'})
 ZH.update({'هذه النسخة الاحتياطية من تثبيت آخر للبرنامج ولا يمكن استرجاعها هنا. استرجع نسخة أنشأها هذا التثبيت.': '此备份属于该程序的另一个安装，无法在此恢复。请恢复本安装创建的备份。', 'هذه النسخة الاحتياطية أُنشئت بإصدار أحدث من البرنامج. حدّث البرنامج ثم أعد المحاولة.': '此备份由更新版本的程序创建。请先更新程序，然后重试。'})
+
+
+# Department export refusal and the staff-action field sentences (Main, 6 Dec 2026 16:36-16:42; wording
+# under Mo's delegation, so every sentence carries all three languages).
+EN.update({
+    'تعذر تجهيز ملف القسم: دليل فئة الإجازة غير محسوم لبعض الموظفين. أدخل سنوات التأمينات وتاريخ الميلاد في شاشة سنوات التأمينات ثم أعد المحاولة.': 'The department file could not be prepared: the leave-tier evidence is unresolved for some employees. Enter the insurance years and the birth date on the insurance years screen, then try again.',
+    'الموظفون غير المحسومين': 'Employees whose tier is unresolved',
+    'ينقصه تاريخ الميلاد (العمر).': 'the birth date (age) is missing.',
+    'ينقصه سنوات التأمينات.': 'the insurance years are missing.',
+    'موظفون آخرون غير محسومين.': 'more employees are unresolved.',
+    'تعذر تسجيل الإجراء: النوع غير صحيح.': 'The action was not recorded: the type is not valid.',
+    'تعذر تسجيل الإجراء: التصنيف لا يطابق النوع.': 'The action was not recorded: the category does not match the type.',
+    'تعذر تسجيل الإجراء: العنوان والسبب مطلوبان.': 'The action was not recorded: the title and the reason are required.',
+    'تعذر تسجيل الإجراء: الموظف غير نشط.': 'The action was not recorded: the employee is not active.',
+    'تعذر تسجيل الإجراء: المبلغ مطلوب لهذا التصنيف ويجب أن يكون أكبر من صفر.': 'The action was not recorded: this category needs an amount, and the amount must be greater than zero.',
+    'تعذر تسجيل الإجراء: شهر الرواتب مطلوب ويُدخل بأول يوم في الشهر.': 'The action was not recorded: the payroll month is required and must be the first day of the month.',
+    'تعذر تسجيل الإجراء: التصنيف المالي يحتاج مبلغًا وشهر رواتب.': 'The action was not recorded: a financial category needs an amount and a payroll month.',
+})
+ZH.update({
+    'تعذر تجهيز ملف القسم: دليل فئة الإجازة غير محسوم لبعض الموظفين. أدخل سنوات التأمينات وتاريخ الميلاد في شاشة سنوات التأمينات ثم أعد المحاولة.': '无法准备部门文件：部分员工的假期档次依据未确定。请在保险年限页面输入保险年限和出生日期，然后重试。',
+    'الموظفون غير المحسومين': '档次未确定的员工',
+    'ينقصه تاريخ الميلاد (العمر).': '缺少出生日期（年龄）。',
+    'ينقصه سنوات التأمينات.': '缺少保险年限。',
+    'موظفون آخرون غير محسومين.': '名员工仍未确定。',
+    'تعذر تسجيل الإجراء: النوع غير صحيح.': '未记录该措施：类型无效。',
+    'تعذر تسجيل الإجراء: التصنيف لا يطابق النوع.': '未记录该措施：分类与类型不匹配。',
+    'تعذر تسجيل الإجراء: العنوان والسبب مطلوبان.': '未记录该措施：需要标题和原因。',
+    'تعذر تسجيل الإجراء: الموظف غير نشط.': '未记录该措施：员工不是在职状态。',
+    'تعذر تسجيل الإجراء: المبلغ مطلوب لهذا التصنيف ويجب أن يكون أكبر من صفر.': '未记录该措施：该分类需要金额，且金额必须大于零。',
+    'تعذر تسجيل الإجراء: شهر الرواتب مطلوب ويُدخل بأول يوم في الشهر.': '未记录该措施：需要薪资月份，且必须是该月第一天。',
+    'تعذر تسجيل الإجراء: التصنيف المالي يحتاج مبلغًا وشهر رواتب.': '未记录该措施：财务分类需要金额和薪资月份。',
+})

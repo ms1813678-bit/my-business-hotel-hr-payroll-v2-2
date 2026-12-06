@@ -15,7 +15,7 @@ from app.department_workbook_projection import projection_integrity
 from app.department_workbook_source import read_workbook_source
 from app.department_workbook_store import persist_export, prepare_return
 from app.write_guards import leave_write_guard
-from app.department_workbook_tiers import resolve_workbook_tiers
+from app.department_workbook_tiers import UnresolvedTierEvidence, resolve_workbook_tiers
 from app.leave_manual_opening import (
     build_manual_opening_preview_workbook,
     manual_opening_projection_preview,
@@ -65,7 +65,7 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
     tiers=resolve_workbook_tiers(facts=facts,policy=policy,
         current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates)
     if tiers.unresolved:
-        raise ValueError('Explicit tier evidence unresolved; no default or guessed entitlement.')
+        raise UnresolvedTierEvidence(tiers.unresolved)
     projection=manual_opening_projection_preview(db=db,reviews=reviews,facts=facts,policy=policy,
         annual_tiers=tiers.tiers,planning_target_month=True,tier_segments=tiers.segments)
     # Bind source identities, not only equivalent numeric opening values.

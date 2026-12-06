@@ -201,8 +201,10 @@ def test_the_paper_is_painted_white_before_the_band(language):
 def test_long_reason_keeps_all_text_and_stays_one_page_at_normal_length():
     ok = render_form(forms_advance.build_advance_form(sample(reason="سبب " * 150), "ar"), "ar")
     assert pages(ok) == 1
-    very_long = render_form(forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar"), "ar")
-    assert pages(very_long) <= 2
+    # A reason too long for one sheet is refused and names the field; a second page is never printed.
+    with pytest.raises(ValueError) as refused:
+        render_form(forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar"), "ar")
+    assert "One sheet only" in str(refused.value) and "Reason for Advance" in str(refused.value)
 
 
 def _make_request(db, employee, status="approved", amount="1000.00", applied=0, extra_installments=()):

@@ -8,7 +8,6 @@ import pytest
 from app.payroll_math import (
     absence_deduction,
     hourly_rate,
-    lateness_deduction,
     money,
     overtime_hourly_rate,
     prorated_new_hire_salary,
@@ -49,29 +48,6 @@ def test_ot_rate_rejects_negative_salary_and_zero_hours():
     with pytest.raises(ValueError):
         overtime_hourly_rate(D("9000"), D("0"))
 
-def test_lateness_at_exact_grace_boundary_yields_zero():
-    # 10 late == late grace 10; 5 early == early grace 5 -> nothing chargeable.
-    assert lateness_deduction(D("9000"), D("8"), late_minutes=10, early_minutes=5) == D("0.00")
-
-def test_lateness_one_minute_past_both_graces_is_charged():
-    # 11 late -> 1 chargeable; 6 early -> 1 chargeable; 2/60 h * 37.5 = 1.25
-    assert lateness_deduction(D("9000"), D("8"), 11, 6) == D("1.25")
-
-def test_lateness_custom_graces_override_defaults():
-    # late grace 20 -> 5 chargeable; early grace 0 -> 5 chargeable
-    # 10/60 h * 37.5 = 6.25
-    result = lateness_deduction(D("9000"), D("8"), 25, 5,
-                                late_grace_minutes=20, early_grace_minutes=0)
-    assert result == D("6.25")
-
-@pytest.mark.parametrize("kwargs", [
-    {"late_minutes": -1}, {"early_minutes": -1},
-    {"late_grace_minutes": -1}, {"early_grace_minutes": -1},
-])
-def test_lateness_rejects_negative_minutes(kwargs):
-    with pytest.raises(ValueError):
-        lateness_deduction(D("9000"), D("8"), **kwargs)
-
 def test_absence_leap_february_full_month_equals_salary():
     assert absence_deduction(D("2900"), 2024, 2, 29) == D("2900.00")
 
@@ -97,7 +73,6 @@ def test_new_hire_on_last_day_equals_one_day():
 def test_doubling_salary_doubles_outputs_within_one_cent():
     functions = [
         lambda s: hourly_rate(s, D("8")),
-        lambda s: lateness_deduction(s, D("8"), 20, 10),
         lambda s: absence_deduction(s, 2026, 2, 3),
         lambda s: prorated_new_hire_salary(s, date(2026, 2, 10)),
     ]

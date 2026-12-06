@@ -146,14 +146,36 @@ def _visual(text: str) -> str:
     return get_display(_arabic_reshaper().reshape(text))
 
 
+def _longest_text(doc: FormDoc) -> str:
+    """The field whose text pushes the sheet past one page, named the way the sheet labels it."""
+    worst = ("", "", 0)
+    def note(title: Label, field: Label, lines):
+        nonlocal worst
+        length = sum(len(text or "") for text in lines)
+        if length > worst[2]:
+            worst = (title.en, field.en, length)
+    for section in doc.sections:
+        if isinstance(section, (GridSection, PlanSection)):
+            for row in section.rows:
+                for field in row:
+                    note(section.title, field.label, field.lines)
+        elif isinstance(section, BoxSection):
+            note(section.title, section.title, section.lines)
+    return f'field "{worst[1]}" in section "{worst[0]}"' if worst[2] else "the sheet text"
+
+
 def render_form(doc: FormDoc, language: str) -> bytes:
-    """One page. A long free-text box steps its font down until the sheet fits on a single page."""
+    """One page. A long free-text box steps its font down; a sheet that still needs a second page is refused.
+
+    Printing a second page would split a form the owner approved as one sheet, so the renderer says which field is
+    too long instead of emitting a page nobody designed.
+    """
     result = b""
     for size in (10, 9, 8, 7, 6.2):
         result, pages = _render(doc, language, size)
         if pages == 1:
-            break
-    return result
+            return result
+    raise ValueError(f"One sheet only: {_longest_text(doc)} does not fit on one page; shorten it.")
 
 
 def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:

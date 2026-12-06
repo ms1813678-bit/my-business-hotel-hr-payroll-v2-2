@@ -3186,6 +3186,24 @@ def create_attendance_adjustment_route(
     return RedirectResponse("/staff-actions?adjusted=1", status_code=303)
 
 
+STAFF_ACTION_CREATE_FIELDS = {
+    "Invalid staff action type.": "create_kind",
+    "Invalid category for this action.": "create_category",
+    "A title and reason are required.": "create_title",
+    "The employee is not active.": "create_employee",
+    "A salary deduction must have a financial amount.": "create_amount",
+    "A financial reward must have a financial amount.": "create_amount",
+    "Financial actions need a positive amount and payroll month.": "create_financial",
+    "Financial action amount must be positive.": "create_amount",
+    "Payroll month must be entered as the first day of the month.": "create_month",
+}
+
+
+def _staff_action_create_error(exc: ValueError) -> str:
+    """Name the refused field on the page; an unrecognised refusal keeps the generic sentence."""
+    return STAFF_ACTION_CREATE_FIELDS.get(str(exc), "create")
+
+
 @app.post("/staff-actions", dependencies=[Depends(csrf_protect)])
 def create_staff_action_route(
     employee_id: int = Form(...),
@@ -3212,7 +3230,9 @@ def create_staff_action_route(
                 reason=reason,
                 actor=admin.username,
             )
-    except (ValueError, SQLAlchemyError):
+    except ValueError as exc:
+        return RedirectResponse(f"/staff-actions?error={_staff_action_create_error(exc)}", status_code=303)
+    except SQLAlchemyError:
         return RedirectResponse("/staff-actions?error=create", status_code=303)
     return RedirectResponse("/staff-actions", status_code=303)
 

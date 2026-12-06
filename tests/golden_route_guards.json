@@ -565,11 +565,11 @@
   ],
   "POST /leave/departments/compare": [
     "csrf_protect",
-    "require_staff_write"
+    "require_system_admin"
   ],
   "POST /leave/departments/export": [
     "csrf_protect",
-    "require_staff_write"
+    "require_system_admin"
   ],
   "POST /leave/departments/receipts/{receipt_id}/import": [
     "csrf_protect",
@@ -577,7 +577,7 @@
   ],
   "POST /leave/departments/return": [
     "csrf_protect",
-    "require_staff_write"
+    "require_system_admin"
   ],
   "POST /leave/departments/review/{record_id}/resolve": [
     "csrf_protect",
