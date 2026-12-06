@@ -1041,7 +1041,7 @@ def _build_advances_result(db: Session, selection: ReportSelection, start: date,
     total_amount = sum((row["amount"] for row in rows), Decimal(0))
     summary = [
         ("عدد الطلبات", len(rows)),
-        ("إجمالي المبالغ", f"{_fmt_number(total_amount)} ج.م"),
+        ("إجمالي المبالغ", f"{fmt_pounds(printed_total([row['amount'] for row in rows]))} ج.م"),
         ("مصروفة أو مخصومة", sum(1 for r in records if r.status in ("paid", "deducted"))),
     ]
     pending = sum(1 for r in records if r.status == "pending")
@@ -1178,12 +1178,16 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         ("status", "الحالة", False),
     ]
     rows = _record_rows(employee_map, records, employee_columns, record_columns)
-    rewards = sum((r.amount or 0 for r in records if r.kind == "reward" and r.status == "approved"), Decimal(0))
-    sanctions = sum((r.amount or 0 for r in records if r.kind == "sanction" and r.status == "approved"), Decimal(0))
+    # Printed money: whole pounds, each approved amount rounded on its own and the total the sum of those
+    # printed lines (Mo, 5 Dec 2026; applied to this page on 6 Dec, item 2 of his answers).
+    approved_amounts = {"reward": [], "sanction": []}
+    for record in records:
+        if record.status == "approved" and record.kind in approved_amounts:
+            approved_amounts[record.kind].append(record.amount or 0)
     summary = [
         ("عدد الإجراءات", len(rows)),
-        ("مكافآت مالية معتمدة", f"{_fmt_number(rewards)} ج.م"),
-        ("جزاءات مالية معتمدة", f"{_fmt_number(sanctions)} ج.م"),
+        ("مكافآت مالية معتمدة", f"{fmt_pounds(printed_total(approved_amounts['reward']))} ج.م"),
+        ("جزاءات مالية معتمدة", f"{fmt_pounds(printed_total(approved_amounts['sanction']))} ج.م"),
     ]
     drafts = sum(1 for r in records if r.status == "draft")
     warnings = [{"kind": "draft_actions", "count": drafts, "details": ""}] if drafts else []
@@ -1383,8 +1387,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
             cmp_sheet.append([L("صافي المستمرين — حالية"), float(lfl["continuing_current_net"])])
             cmp_sheet.append([L("صافي المستمرين — سابقة"), float(lfl["continuing_previous_net"])])
             cmp_sheet.append([L("التغير مثل بمثل"), lfl["continuing_pct"] or "—"])
-            cmp_sheet.append([L("منضمون في الفترة الحالية (عدد / صافي)"), f"{lfl['joiners_count']} / {_fmt_number(lfl['joiners_net'])}"])
-            cmp_sheet.append([L("غير موجودين في الفترة الحالية (عدد / صافيهم السابق)"), f"{lfl['leavers_count']} / {_fmt_number(lfl['leavers_previous_net'])}"])
+            cmp_sheet.append([L("منضمون في الفترة الحالية (عدد / صافي)"), f"{lfl['joiners_count']} / {fmt_pounds(lfl['joiners_net'])}"])
+            cmp_sheet.append([L("غير موجودين في الفترة الحالية (عدد / صافيهم السابق)"), f"{lfl['leavers_count']} / {fmt_pounds(lfl['leavers_previous_net'])}"])
             if lfl["still_active_leavers"]:
                 cmp_sheet.append([L("تنبيه"), f"{lfl['still_active_leavers']} {L('منهم ما زالوا نشطين؛ قد يعني غيابهم عدم إصدار مسير الفترة بعد.')}"])
         for cell in cmp_sheet[1]:
@@ -1566,7 +1570,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
                     for offset in (0, half):
                         if index + offset < len(components):
                             label, value, _ = components[index + offset]
-                            cells.extend([Paragraph(cell_(L(label)), cell_style), Paragraph(cell_(_fmt_number(value)), cell_style)])
+                            cells.extend([Paragraph(cell_(L(label)), cell_style), Paragraph(cell_(fmt_pounds(value)), cell_style)])
                         else:
                             cells.extend([Paragraph("", cell_style), Paragraph("", cell_style)])
                     component_rows.append(cells)
@@ -1632,8 +1636,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         story.append(Paragraph(cell_(paper["comparison_period"]), meta_style))
         comparison_rows = [[Paragraph(cell_(L(label)), header_style) for label in ("البند", "الفترة الحالية", "الفترة السابقة", "التغير")]]
         comparison_rows += [[Paragraph(cell_(L(label)), cell_style),
-                            Paragraph(cell_(_fmt_number(current)), cell_style),
-                            Paragraph(cell_(_fmt_number(previous)), cell_style),
+                            Paragraph(cell_(fmt_pounds(current)), cell_style),
+                            Paragraph(cell_(fmt_pounds(previous)), cell_style),
                             Paragraph(cell_(pct or "—"), cell_style)]
                            for label, current, previous, pct in paper["comparison_items"]]
         comparison_table = LongTable(comparison_rows, colWidths=[available_width*.28, available_width*.24, available_width*.24, available_width*.24], repeatRows=1)
@@ -1647,11 +1651,11 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         story.append(Paragraph(cell_(f"{L('مقارنة مثل بمثل مع الفترة السابقة')} ({paper['comparison_period']})"), meta_style))
         lfl_rows = [
             [Paragraph(cell_(L("المستمرون في الفترتين")), cell_style), Paragraph(cell_(str(lfl["continuing_count"])), cell_style)],
-            [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_current_net"])), cell_style)],
-            [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_previous_net"])), cell_style)],
+            [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_current_net"])), cell_style)],
+            [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_previous_net"])), cell_style)],
             [Paragraph(cell_(L("التغير مثل بمثل")), cell_style), Paragraph(cell_(lfl["continuing_pct"] or "—"), cell_style)],
-            [Paragraph(cell_(L("منضمون في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['joiners_count']} · {L('صافي')} {_fmt_number(lfl['joiners_net'])}"), cell_style)],
-            [Paragraph(cell_(L("غير موجودين في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['leavers_count']} · {L('صافيهم السابق')} {_fmt_number(lfl['leavers_previous_net'])}"), cell_style)],
+            [Paragraph(cell_(L("منضمون في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['joiners_count']} · {L('صافي')} {fmt_pounds(lfl['joiners_net'])}"), cell_style)],
+            [Paragraph(cell_(L("غير موجودين في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['leavers_count']} · {L('صافيهم السابق')} {fmt_pounds(lfl['leavers_previous_net'])}"), cell_style)],
         ]
         lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign=halign)
         lfl_table.setStyle(TableStyle([
@@ -2237,8 +2241,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             lfl_heading = Paragraph(cell_(f"{L('مقارنة مثل بمثل مع الفترة السابقة')} ({result.comparison['period_label']})"), meta_style)
             lfl_rows = [
                 [Paragraph(cell_(L("المستمرون في الفترتين")), cell_style), Paragraph(cell_(str(lfl["continuing_count"])), cell_style)],
-                [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_current_net"])), cell_style)],
-                [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_previous_net"])), cell_style)],
+                [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_current_net"])), cell_style)],
+                [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_previous_net"])), cell_style)],
                 [Paragraph(cell_(L("التغير مثل بمثل")), cell_style), Paragraph(cell_(lfl["continuing_pct"] or "—"), cell_style)],
             ]
             lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign=halign)
@@ -2343,9 +2347,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 ("صافي الرواتب", "net"),
             ):
                 row = [Paragraph(cell_(L(label)), cell_style),
-                       Paragraph(cell_(f"{_fmt_number(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"), cell_style)]
+                       Paragraph(cell_(f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"), cell_style)]
                 if show_compare:
-                    row.append(Paragraph(cell_(f"{_fmt_number(summary['previous'][key])} {L('ج.م')}"), cell_style))
+                    row.append(Paragraph(cell_(f"{fmt_pounds(summary['previous'][key])} {L('ج.م')}"), cell_style))
                     row.append(Paragraph(cell_(str(_pct_change(summary['current'][key], summary['previous'][key]) or "—") if summary["current_approved_runs"] else "—"), cell_style))
                 table_rows.append(row)
             row = [Paragraph(cell_(L("عدد الموظفين")), cell_style),
@@ -2371,7 +2375,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 for row in summary["by_department"]:
                     dept_rows.append([
                         Paragraph(cell_(row["department"]), cell_style),
-                        Paragraph(cell_(f"{_fmt_number(row['net'])} {L('ج.م')}"), cell_style),
+                        Paragraph(cell_(f"{fmt_pounds(row['net'])} {L('ج.م')}"), cell_style),
                         Paragraph(cell_(str(row["employees"])), cell_style),
                     ])
                 dept_table = LongTable(dept_rows, colWidths=[available_width * 0.4, available_width * 0.3, available_width * 0.2], hAlign=halign)
@@ -2686,9 +2690,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 ("السلف المخصومة", "advances"),
                 ("صافي الرواتب", "net"),
             ):
-                row = [L(label), f"{_fmt_number(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"]
+                row = [L(label), f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"]
                 if show_compare:
-                    row.append(f"{_fmt_number(summary['previous'][key])} {L('ج.م')}")
+                    row.append(f"{fmt_pounds(summary['previous'][key])} {L('ج.م')}")
                     row.append(str(_pct_change(summary['current'][key], summary['previous'][key]) or "—") if summary["current_approved_runs"] else "—")
                 sheet.append(row)
             row = [L("عدد الموظفين"), str(summary["current"]["employees"]) if summary["current_approved_runs"] else "—"]
@@ -2705,7 +2709,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                     cell.font = head_font
                     cell.fill = head_fill
                 for dept_row in summary["by_department"]:
-                    sheet.append([dept_row["department"], f"{_fmt_number(dept_row['net'])} {L('ج.م')}", dept_row["employees"]])
+                    sheet.append([dept_row["department"], f"{fmt_pounds(dept_row['net'])} {L('ج.م')}", dept_row["employees"]])
             if show_compare:
                 sheet.append([f"{L('الفترة السابقة:')} {summary['period_label']}"])
             elif compare:
