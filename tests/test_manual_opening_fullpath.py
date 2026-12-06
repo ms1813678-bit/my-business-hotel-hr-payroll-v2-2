@@ -336,7 +336,9 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                 row.review_sha256=sha256(original_text.encode()).hexdigest()
 
 
-            assert client.post('/leave/departments/export',data={**export_fields,'selection_ids':'0'*64},follow_redirects=False).headers['location']=='/leave/departments?error=export'
+            # The refusal keeps its reason and the submitted department and month, so the page can say it.
+            location=client.post('/leave/departments/export',data={**export_fields,'selection_ids':'0'*64},follow_redirects=False).headers['location']
+            assert location.startswith('/leave/departments?error=export&reason=refused') and 'month=2026-05' in location
             with SessionLocal() as selected_db:
                 assert selected_db.scalar(select(func.count()).select_from(LeaveOpeningSelection))==1
                 assert selected_db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==ledger_before
