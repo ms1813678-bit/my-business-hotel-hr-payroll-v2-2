@@ -306,11 +306,44 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     body_row_height = 9.5 * mm if bilingual else 8 * mm
     tall_row_height = 13 * mm if bilingual else 10 * mm
 
-    def panel(heading, rows, head_color):
+    # A bilingual label can wrap onto a second line while its Chinese paragraph is drawn in the same cell, so each
+    # row is measured and the two panels share the tallest height for that row: nothing overlaps and the rows still
+    # line up across the page (Main, 6 Dec 2026: "خصم تأخير/انصراف مبكر" was printed over by its Chinese label).
+    cell_widths = [panel_width * 0.62, panel_width * 0.38]
+    cell_padding = 7  # the 3.5pt top and bottom padding set below
+
+    def _cell_height(cell, width):
+        if isinstance(cell, (list, tuple)):
+            return sum(part.wrap(width, 100000)[1] for part in cell)
+        return cell.wrap(width, 100000)[1]
+
+    def _row_needed(row):
+        return max(_cell_height(cell, cell_widths[index]) for index, cell in enumerate(row)) + cell_padding
+
+    def row_heights(rows):
+        heights = []
+        for index, row in enumerate(rows):
+            if index == 0:
+                base = 11 * mm if bilingual else 8 * mm
+            elif index >= len(rows) - 2:
+                base = tall_row_height
+            else:
+                base = body_row_height
+            heights.append(max(base, _row_needed(row)))
+        return heights
+
+    earn_heights = row_heights(earn_rows[1:])
+    ded_heights = row_heights(ded_rows[1:])
+    shared_heights = [
+        max(earn_heights[index] if index < len(earn_heights) else 0,
+            ded_heights[index] if index < len(ded_heights) else 0)
+        for index in range(max(len(earn_heights), len(ded_heights)))
+    ]
+
+    def panel(heading, rows, head_color, heights):
         title_row = [[head_label(heading), ""]]
         table = LongTable(title_row + rows, colWidths=[panel_width * 0.62, panel_width * 0.38],
-                          rowHeights=[11 * mm if bilingual else 8 * mm] + [body_row_height] * max(0, len(rows) - 2)
-                          + [tall_row_height, tall_row_height])
+                          rowHeights=[11 * mm if bilingual else 8 * mm] + heights)
         table.setStyle(TableStyle([
             ("SPAN", (0, 0), (-1, 0)),
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(head_color)),
@@ -324,8 +357,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ]))
         return table
 
-    earn_panel = panel("المستحقات", earn_rows[1:], GOLD_DARK)
-    ded_panel = panel("الخصومات", ded_rows[1:], NAVY)
+    earn_panel = panel("المستحقات", earn_rows[1:], GOLD_DARK, shared_heights)
+    ded_panel = panel("الخصومات", ded_rows[1:], NAVY, shared_heights)
     # Left-to-right outer table: earnings land on the right, as in an Arabic page.
     outer = LongTable(
         [[ded_panel, "", earn_panel]] if rtl else [[earn_panel, "", ded_panel]],

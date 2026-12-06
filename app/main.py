@@ -2597,6 +2597,7 @@ def employee_work_start_receipt_docx(
             job_title=employee.position,
             national_id=national_id,
             start_date=employee.hire_date.isoformat(),
+            employee_name_latin=(employee.full_name_latin or "").strip(),
         )
         try:
             body = forms_receipt.render_receipt_docx(data)

@@ -20,7 +20,9 @@ DUMMY = WorkStartReceiptData(
 
 
 def test_values_cover_all_fields():
-    assert set(receipt_values(DUMMY)) == {"date", "employee_name", "job_title", "national_id", "start_date"}
+    # employee_name_latin is the Chinese sheet's name (Main, 6 Dec 2026: the Arabic name printed there).
+    assert set(receipt_values(DUMMY)) == {
+        "date", "employee_name", "employee_name_latin", "job_title", "national_id", "start_date"}
 
 
 def test_blank_field_rejected():
