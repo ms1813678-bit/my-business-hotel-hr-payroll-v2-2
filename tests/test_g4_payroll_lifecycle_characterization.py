@@ -231,7 +231,14 @@ def test_duplicate_financial_reward_blocked_and_approval_audited(db):
     assert audit_actions(db) == ["reward_created", "reward_approved"]
 
 
-def test_create_payroll_run_picks_up_only_approved_financial_actions(db):
+def test_create_payroll_run_picks_up_only_approved_financial_actions(db, monkeypatch):
+    # The November fixtures are valid only while November is still open: pin the Cairo clock used for month
+    # placement (app/open_month.py keeps a month open until the whole 5th of the next one).
+    import app.open_month as open_month
+    import app.staff_actions_workflow as staff_actions
+
+    monkeypatch.setattr(open_month, "today_cairo", lambda: date(2026, 11, 20))
+    monkeypatch.setattr(staff_actions, "today_cairo", lambda: date(2026, 11, 20))
     ok = mk_action(db, title="ok"); sa.approve_staff_action(db, ok, "fin")
     mk_action(db, title="draft", amount=D("50"))                   # stays draft
     sanc = mk_action(db, kind="sanction", category="salary_deduction", title="s", amount=D("30"))
@@ -276,6 +283,11 @@ def test_hand_month_with_paid_advance_reward_sanction_close_and_reopen(db, monke
             return cls(2026, 11, 20)
     monkeypatch.setattr(aw, "date", FakeDate)
     monkeypatch.setattr(aw, "today_cairo", lambda: date(2026, 11, 20))  # pin the clock: the month check reads today_cairo
+    # Staff actions and month placement read their own Cairo clock; pin those too (app/open_month.py keeps a month
+    # open only until the whole 5th of the next one, so the November fixtures expire at 00:00 Cairo on 6 December).
+    import app.open_month as open_month
+    monkeypatch.setattr(open_month, "today_cairo", lambda: date(2026, 11, 20))
+    monkeypatch.setattr(sa, "today_cairo", lambda: date(2026, 11, 20))
     adv = aw.create_advance(db, employee_id=1, request_date=date(2026, 11, 20), amount=D("1000"),
                             reason="r", advance_type="regular", actor="hr")
     aw.approve_advance(db, adv, "hr"); aw.mark_advance_paid(db, adv, "hr")

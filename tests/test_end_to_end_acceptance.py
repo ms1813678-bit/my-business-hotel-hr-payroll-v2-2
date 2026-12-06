@@ -64,9 +64,17 @@ class _FixedToday(date):
 def test_complete_synthetic_hr_to_payroll_acceptance_flow(monkeypatch):
     """Exercise one connected, synthetic HR-to-payment flow on an isolated database."""
     import app.advance_workflow as advance_workflow
+    import app.open_month as open_month
+    import app.staff_actions_workflow as staff_actions
 
     monkeypatch.setattr(advance_workflow, "date", _FixedToday)
     monkeypatch.setattr(advance_workflow, "today_cairo", lambda: date(2026, 11, 20))  # pin the clock: the month check reads today_cairo
+    # The financial actions below belong to November, and November stays open only until the whole 5th of December
+    # (app/open_month.py). Every module that reads the Cairo clock for month placement is pinned, or the suite goes
+    # red once the real date passes that cutoff: the Windows job of run 47572739009 failed here at 00:09 Cairo on
+    # 6 December while the Linux job passed at 22:40 Cairo on 5 December.
+    monkeypatch.setattr(open_month, "today_cairo", lambda: date(2026, 11, 20))
+    monkeypatch.setattr(staff_actions, "today_cairo", lambda: date(2026, 11, 20))
 
     engine = create_engine(
         "sqlite://",
