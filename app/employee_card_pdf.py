@@ -264,7 +264,6 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor(LINE)),
             ("BACKGROUND", (0, 0), (-1, -1), colors.white),
-            *[("BACKGROUND", (c, 0), (c, -1), colors.HexColor(SOFT)) for c in range(0, len(data[0]), 2) if False],
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ]))

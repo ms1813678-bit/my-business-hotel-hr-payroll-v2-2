@@ -13,9 +13,10 @@ import re
 from dataclasses import dataclass
 from io import BytesIO
 
-# Mo, 30 Nov 2026: the hotel name stays English on every page in every language. It prints once, upper case, in the
-# header of every sheet (Main, 6 Dec 2026: the AR+ZH header carried it twice, upper case above title case).
-HOTEL_EN = "M.Y. BUSINESS HOTEL"
+# Mo, 30 Nov 2026: the hotel name stays English on every page in every language, and it prints once in the header of
+# every sheet (Main, 6 Dec 2026: the AR+ZH header carried it twice). The casing is the one the rest of the app and
+# the approved screen sheet use (Main, 6 Dec 2026: it was upper case only in this module).
+HOTEL_EN = "M.Y. Business Hotel"
 
 NAVY = "#13203F"
 GOLD = "#C9A24A"

@@ -611,6 +611,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
 
     sheet.column_dimensions["A"].width = 44
     sheet.column_dimensions["B"].width = 40
+    # A wide value column kept every figure at its far edge, away from its label; values now sit on the label side
+    # (Main, 6 Dec 2026). Cells that set their own alignment keep it.
+    value_alignment = Alignment(horizontal="right" if language == "ar" else "left", vertical="center")
+    for row_cells in sheet.iter_rows(min_row=1, max_row=sheet.max_row, min_col=2, max_col=2):
+        for value_cell in row_cells:
+            if value_cell.value is not None and value_cell.alignment.horizontal is None:
+                value_cell.alignment = value_alignment
     from app.print_layout import place_xlsx_logo
     # Logo in A1 beside the hotel name (Main, 5 Dec 2026); the payslip stays one portrait page as it was.
     place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", one_page=True, orientation="portrait")

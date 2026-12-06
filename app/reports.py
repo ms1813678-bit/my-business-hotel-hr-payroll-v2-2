@@ -837,6 +837,14 @@ def build_hr_pdf(
         intro_note = "هذا التقرير للعرض والطباعة فقط، ولا يغيّر أي بيانات داخل النظام."
     from app.print_layout import pdf_logo
 
+    def _print_cell(value):
+        """A date column prints a date: the workbook holds a datetime and str() gave "2024-01-01 00:00:00"."""
+        if isinstance(value, datetime):
+            return value.date().isoformat()
+        if isinstance(value, date):
+            return value.isoformat()
+        return value
+
     story = pdf_logo() + [
         _cell_paragraph(cell(intro_title), title_style),
         _cell_paragraph(cell(intro_period), section_style),
@@ -851,7 +859,7 @@ def build_hr_pdf(
         formatted = []
         for row_index, row in enumerate(rows):
             style = header_style if row_index == 0 else cell_style
-            formatted.append([_cell_paragraph(cell(value), style) for value in row])
+            formatted.append([_cell_paragraph(cell(_print_cell(value)), style) for value in row])
         col_count = max(1, len(rows[0]))
         available_width = page_size[0] - document.leftMargin - document.rightMargin
         widths = [available_width / col_count] * col_count
