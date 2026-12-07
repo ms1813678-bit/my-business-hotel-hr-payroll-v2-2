@@ -156,7 +156,9 @@ def forms_router(templates):
                              debt_open=debt_open(result) and not plan_ok(db, employee.id, result),
                              debts=debts_view(db, employee.id),
                              month_in_payroll=result.payroll_item_status in clearance_prefill.SETTLED_RUN_STATUSES,
-                             calculated_net=None if result.net is None else str(result.net.net))
+                             # The figure on the screen is the printed one: whole pounds, the same figure the
+                             # three-figure warning shows, so a clerk never compares 1451.61 with 1,452.
+                             calculated_net=None if result.net is None else fmt_pounds(result.net.net))
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")
         return page(request, admin, "forms_clearance.html", values=values, error=error, warning=warning,
