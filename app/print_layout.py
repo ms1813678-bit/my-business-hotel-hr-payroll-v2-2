@@ -12,6 +12,15 @@ from pathlib import Path
 
 # One spelling of the hotel name, in every language and on every printed sheet (Mo's rule).
 HOTEL_NAME = "M.Y. Business Hotel"
+# The separator between the hotel name, the report name and the period: a middot, not an em dash, because
+# beside an Arabic word the dash sits at mid-height and reads as a stroke through it (Main, 7 Dec 2026).
+# Non-breaking spaces on both sides: a plain space between a Latin run and an Arabic run is absorbed by the
+# text direction, which left the dot tight against "Hotel".
+TITLE_SEPARATOR = "\u00a0\u00b7\u00a0"
+# The same separator where the hotel name meets an Arabic title in a workbook. LibreOffice drops the space on the
+# Latin side of that boundary, so the workbook carries a second space there; the printed gap is the same and
+# the dot never ends up tight against "Hotel" (Main, 7 Dec 2026).
+XLSX_HOTEL_SEPARATOR = "\u2003\u00b7\u2003"
 
 PRINT_LOGO_URL: str | None = "/static/hotel-logo-transparent.png"
 

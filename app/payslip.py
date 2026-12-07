@@ -1,6 +1,8 @@
 """Per-employee payslip (قسيمة راتب) as a printable one-page PDF."""
 from __future__ import annotations
 
+from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
+
 from decimal import Decimal
 from io import BytesIO
 
@@ -546,7 +548,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # Every page carries the hotel, the payslip title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
     # a payslip that spilled had no footer and no page number at all.
     from app.report_builder import _NumberedCanvas
-    footer_text = f"{HOTEL_NAME} — {L('قسيمة راتب')} — {period}"
+    footer_text = f"{HOTEL_NAME}{_TITLE_SEP}{L('قسيمة راتب')}{_TITLE_SEP}{period}"
     document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
                    canvasmaker=_NumberedCanvas.build(_pdf_font_name(), footer_text, language,
                                                      cell_ if language == "zh" else None))

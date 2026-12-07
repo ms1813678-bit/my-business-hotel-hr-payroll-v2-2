@@ -4,6 +4,8 @@ from io import BytesIO
 
 from app.digits import western_digits
 
+from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
+
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -935,15 +937,15 @@ def build_hr_pdf(
     )
 
     if language == "en":
-        intro_title = "M.Y. Business Hotel — HR Report"
+        intro_title = f"M.Y. Business Hotel{_TITLE_SEP}HR Report"
         intro_period = f"Period from {start_date.strftime('%d/%m/%Y')} to {end_date.strftime('%d/%m/%Y')}"
         intro_note = "This report is for viewing and printing only; it does not change any data in the system."
     elif language == "zh":
-        intro_title = "M.Y. Business Hotel — 人力资源报表"
+        intro_title = f"M.Y. Business Hotel{_TITLE_SEP}人力资源报表"
         intro_period = f"期间：{start_date.strftime('%d/%m/%Y')} 至 {end_date.strftime('%d/%m/%Y')}"
         intro_note = "本报表仅供查看和打印，不会更改系统中的任何数据。"
     else:
-        intro_title = "M.Y. Business Hotel — تقرير الموارد البشرية"
+        intro_title = f"M.Y. Business Hotel{_TITLE_SEP}تقرير الموارد البشرية"
         intro_period = f"الفترة من {start_date.strftime('%d/%m/%Y')} إلى {end_date.strftime('%d/%m/%Y')}"
         intro_note = "هذا التقرير للعرض والطباعة فقط، ولا يغيّر أي بيانات داخل النظام."
     from app.print_layout import pdf_logo
