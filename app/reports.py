@@ -712,6 +712,25 @@ _ARABIC_RANGES = (
     ("\ufe70", "\ufeff"),   # Arabic Presentation Forms-B (shaped glyphs)
 )
 
+LAYOUT_REFUSED = "تعذر إكمال العملية."
+
+
+def build_document(document, story, **kwargs):
+    """document.build, with reportlab's layout refusal turned into a report refusal.
+
+    A flowable that cannot fit even an empty page (a table cell taller than the page, an Arabic paragraph that moves
+    whole instead of splitting) makes reportlab raise LayoutError. Left alone it escaped the report routes as a 500,
+    which is not an answer the clerk can act on (Main, 7 Dec 2026). It becomes the approved generic refusal instead,
+    the same sentence the one-sheet forms already use, so nothing new is worded here.
+    """
+    from reportlab.platypus.doctemplate import LayoutError
+
+    try:
+        return document.build(story, **kwargs)
+    except LayoutError as exc:
+        raise ValueError(LAYOUT_REFUSED) from exc
+
+
 _RTL_PARAGRAPH_CLASS = None
 
 
@@ -946,6 +965,6 @@ def build_hr_pdf(
     # item 3): past page one this PDF had nothing but rows.
     from app.report_builder import _NumberedCanvas
     footer_text = f"{intro_title} — {intro_period}"
-    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
                                                             cell if language == "zh" else None))
     return output.getvalue()

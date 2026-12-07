@@ -1751,7 +1751,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
 
     generated = result.generated_at.strftime("%d/%m/%Y %H:%M") if result.generated_at else ""
     footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
-    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    from app.reports import build_document
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
 
 
@@ -2542,7 +2543,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
 
     generated = datetime.now(CAIRO_TZ).strftime("%d/%m/%Y %H:%M")
     footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
-    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    from app.reports import build_document
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
 
 

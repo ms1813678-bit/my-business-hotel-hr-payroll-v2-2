@@ -411,8 +411,10 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
 
     footer_text = f"{HOTEL_NAME} — {_L('استُخرج في:', language)} {generated_at.strftime('%d/%m/%Y %H:%M')}"
     pages = {}
-    document.build(
-        story, onFirstPage=frame, onLaterPages=frame,
+    from app.reports import build_document
+
+    build_document(
+        document, story, onFirstPage=frame, onLaterPages=frame,
         canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
                                           pages_sink=pages),
     )

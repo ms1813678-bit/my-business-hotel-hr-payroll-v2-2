@@ -436,3 +436,42 @@ def test_all_modules_workbook_builds_a_partial_period_and_states_the_payroll_mon
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_build_document_turns_a_layout_refusal_into_the_approved_refusal():
+    """reportlab's LayoutError must not reach the clerk as a server error (Main, 7 Dec 2026)."""
+    from reportlab.platypus.doctemplate import LayoutError
+
+    from app.reports import LAYOUT_REFUSED, build_document
+
+    class Doc:
+        def build(self, story, **kwargs):
+            raise LayoutError("a cell taller than the page")
+
+    assert LAYOUT_REFUSED == "تعذر إكمال العملية."
+    with pytest.raises(ValueError, match="تعذر إكمال العملية"):
+        build_document(Doc(), [])
+
+
+def test_pdf_layout_refusal_is_a_clear_400_not_a_server_error(monkeypatch):
+    """The PDF route answers with the approved refusal when reportlab cannot lay the report out."""
+    from reportlab.platypus.doctemplate import BaseDocTemplate, LayoutError
+
+    engine = _report_route_client(monkeypatch)
+
+    def refuse(self, *args, **kwargs):
+        raise LayoutError("a cell taller than the page")
+
+    monkeypatch.setattr(BaseDocTemplate, "build", refuse)
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                "/reports/export.pdf",
+                params={"start_date": "2026-10-01", "end_date": "2026-10-31"},
+            )
+        assert response.status_code == 400
+        assert "تعذر إكمال العملية." in response.text
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
