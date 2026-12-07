@@ -13,9 +13,10 @@ import re
 from dataclasses import dataclass
 from io import BytesIO
 
-# Mo, 30 Nov 2026: the hotel name stays English on every page in every language. It prints once, upper case, in the
-# header of every sheet (Main, 6 Dec 2026: the AR+ZH header carried it twice, upper case above title case).
-HOTEL_EN = "M.Y. BUSINESS HOTEL"
+# Mo, 30 Nov 2026: the hotel name stays English on every page in every language, and it prints once in the header of
+# every sheet (Main, 6 Dec 2026: the AR+ZH header carried it twice). The casing is the one the rest of the app and
+# the approved screen sheet use (Main, 6 Dec 2026: it was upper case only in this module).
+HOTEL_EN = "M.Y. Business Hotel"
 
 NAVY = "#13203F"
 GOLD = "#C9A24A"
@@ -146,14 +147,54 @@ def _visual(text: str) -> str:
     return get_display(_arabic_reshaper().reshape(text))
 
 
+def _longest_text(doc: FormDoc) -> str:
+    """The field whose text pushes the sheet past one page, named the way the sheet labels it.
+
+    A box section has no field of its own, so it is named by its section title once rather than twice
+    (Main, 6 Dec 2026: the refusal read 'field "X" in section "X"').
+    """
+    worst = ("", None, 0)
+
+    def note(title: Label, field: Label | None, lines):
+        nonlocal worst
+        length = sum(len(text or "") for text in lines)
+        if length > worst[2]:
+            worst = (title.en, None if field is None else field.en, length)
+
+    for section in doc.sections:
+        if isinstance(section, (GridSection, PlanSection)):
+            for row in section.rows:
+                for field in row:
+                    note(section.title, field.label, field.lines)
+        elif isinstance(section, BoxSection):
+            note(section.title, None, section.lines)
+    title_en, field_en, _length = worst
+    if not title_en:
+        return "the sheet text"
+    if field_en is None or field_en == title_en:
+        return f'section "{title_en}"'
+    return 'field "%s" in section "%s"' % (field_en, title_en)
+
+
 def render_form(doc: FormDoc, language: str) -> bytes:
-    """One page. A long free-text box steps its font down until the sheet fits on a single page."""
+    """One page. A long free-text box steps its font down; a sheet that still needs a second page is refused.
+
+    Printing a second page would split a form the owner approved as one sheet, so the renderer says which field is
+    too long instead of emitting a page nobody designed. A box taller than the page is the same answer: reportlab
+    cannot lay it out at all (it raises instead of splitting), so that size is skipped like one that needed two
+    pages and the sheet is refused rather than raising a server error.
+    """
+    from reportlab.platypus.doctemplate import LayoutError
+
     result = b""
     for size in (10, 9, 8, 7, 6.2):
-        result, pages = _render(doc, language, size)
+        try:
+            result, pages = _render(doc, language, size)
+        except LayoutError:
+            continue
         if pages == 1:
-            break
-    return result
+            return result
+    raise ValueError(f"One sheet only: {_longest_text(doc)} does not fit on one page; shorten it.")
 
 
 def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:

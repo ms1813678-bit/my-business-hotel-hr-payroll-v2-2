@@ -10,6 +10,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 
 import json
+from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -72,7 +73,9 @@ EMPLOYEE_FIELD_DEFS = [
     ("emp_hire_date", "تاريخ التعيين"),
 ]
 PAYROLL_FIELD_DEFS = [
-    ("pay_basic", "الأساسي"),
+    # Mo, 6 Dec 2026 22:17 (through Main, item 3): this column carries the base after proration, so it says so;
+    # the plain "الأساسي" is the contracted basis the workbook's Basic column shows.
+    ("pay_basic", "الأساسي بعد التناسب"),
     ("pay_allowances", "البدلات والحوافز"),
     ("pay_deductions", "الخصومات والجزاءات"),
     ("pay_advances", "السلف المخصومة"),
@@ -257,6 +260,14 @@ def apply_config(selection: ReportSelection, config: dict) -> None:
 
 def resolve_period(selection: ReportSelection, today: date | None = None) -> tuple[date, date]:
     today = today or today_cairo()
+    # Mo, 6 Dec 2026 (option 3 of three): payroll needs whole months, so the payroll report opens on the last
+    # complete month, never on a month-to-date period that would be refused. A custom range is left exactly as
+    # entered and refused if it is not whole. Every other report type keeps its month-to-date default.
+    if selection.report_type == REPORT_TYPE_PAYROLL:
+        if selection.period_choice == "this_month":
+            return _add_months(_month_start(today), -1), _month_start(today) - timedelta(days=1)
+        if selection.period_choice == "last_3_months":
+            return _add_months(_month_start(today), -3), _month_start(today) - timedelta(days=1)
     if selection.period_choice == "last_month":
         first = _add_months(_month_start(today), -1)
         return first, _month_start(today) - timedelta(days=1)
@@ -309,6 +320,36 @@ def _previous_period(start: date, end: date) -> tuple[date, date]:
     length = (end - start).days + 1
     prev_end = start - timedelta(days=1)
     return prev_end - timedelta(days=length - 1), prev_end
+
+
+def _previous_whole_months(start: date, end: date) -> tuple[date, date] | None:
+    """The same number of whole calendar months immediately before, or None if the period is not whole months.
+
+    Mo, 6 Dec 2026 22:17 (through Main, item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): the comparison is the
+    period immediately before, exactly, with its own days. An equal-length shift lands a 31-day month across two
+    months (1-31 October shifted back is 31 August - 30 September), and the payroll lookup matches runs by
+    overlap, so those two months were added together and the comparison read about double.
+    """
+    if start.day != 1 or _add_months(start, 1) - timedelta(days=1) != end:
+        # Several whole months in a row is still whole months: count them and step back by that many.
+        month = start
+        count = 0
+        while month <= end:
+            last = _add_months(month, 1) - timedelta(days=1)
+            if month.day != 1 or last > end:
+                return None
+            count += 1
+            month = _add_months(month, 1)
+        if count == 0:
+            return None
+        return _add_months(start, -count), start - timedelta(days=1)
+    return _add_months(start, -1), start - timedelta(days=1)
+
+
+def _comparison_period(start: date, end: date) -> tuple[date, date]:
+    """The period a report compares against: the whole calendar months before it when the period is whole
+    months, and the original equal-length shift otherwise (Mo, 6 Dec 2026 22:17, item 1)."""
+    return _previous_whole_months(start, end) or _previous_period(start, end)
 
 
 def _previous_calendar_month(start: date, end: date) -> tuple[date, date]:
@@ -790,6 +831,16 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["breakdown"] = _payroll_breakdown(employee_items)
         for key in MONEY_FIELDS & set(row):
             row[key] = printed_pounds(row[key])
+        # Mo, 6 Dec 2026 22:19 (through Main, items 6 and 7: "القيمه تخرج صحيحه 100%"): the printed page has to
+        # add up. The row's printed net is the printed earnings minus the printed deductions, advances included,
+        # so the columns printed above it reach the net printed beside them exactly. A row whose deductions are
+        # larger prints net zero and carries the excess, which is the line the summary already shows. The stored
+        # net_pay, and the money actually paid, are not changed - this is what the page prints, not a recompute.
+        row_earnings = row["pay_basic"] + row["pay_allowances"]
+        row_deductions = row["pay_deductions"] + row["pay_advances"]
+        residual = row_earnings - row_deductions
+        row["pay_carried_out"] = -residual if residual < 0 else Decimal(0)
+        row["pay_net"] = residual if residual > 0 else Decimal(0)
         rows.append(row)
 
     totals = {}
@@ -798,21 +849,30 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
             totals[key] = sum((row[key] for row in rows), Decimal(0)) if rows else Decimal(0)
 
     totals_all = _payroll_totals(db, list(employee_map), start, end, approved_only=selection.approved_only)
+    # Every summary figure is the sum of the printed row figures, so the three lines tie out on paper:
+    # earnings - deductions (advances included) = net, and a carried excess is the one line outside the net.
+    printed_earnings = sum((row["pay_basic"] + row["pay_allowances"] for row in rows), Decimal(0))
+    printed_advances = sum((row["pay_advances"] for row in rows), Decimal(0))
+    printed_deductions = sum((row["pay_deductions"] + row["pay_advances"] for row in rows), Decimal(0))
+    printed_net = sum((row["pay_net"] for row in rows), Decimal(0))
+    printed_carried = sum((row["pay_carried_out"] for row in rows), Decimal(0))
     summary = [
-        ("إجمالي المستحقات", f"{fmt_pounds(printed_total([(row.get('pay_basic') or 0) + (row.get('pay_allowances') or 0) for row in rows]))} ج.م"),
-        ("إجمالي الاستقطاعات", f"{fmt_pounds(printed_total([row.get('pay_deductions') or 0 for row in rows]))} ج.م"),
-        ("صافي الرواتب", f"{fmt_pounds(printed_total([row.get('pay_net') or 0 for row in rows]))} ج.م"),
-        (FIELD_LABELS["pay_advances"], f"{fmt_pounds(printed_total([row.get('pay_advances') or 0 for row in rows]))} ج.م"),
+        ("إجمالي المستحقات", f"{fmt_pounds(printed_earnings)} ج.م"),
+        # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
+        # this total, and the advances line right under it shows how much of it they are.
+        ("إجمالي الاستقطاعات", f"{fmt_pounds(printed_deductions)} ج.م"),
+        (FIELD_LABELS["pay_advances"], f"{fmt_pounds(printed_advances)} ج.م"),
+        ("صافي الرواتب", f"{fmt_pounds(printed_net)} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
-    if totals_all.get("carried_out"):
-        summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(totals_all['carried_out'])} ج.م"))
+    if printed_carried:
+        summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(printed_carried)} ج.م"))
 
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
     else:
-        prev_start, prev_end = _previous_period(start, end)
+        prev_start, prev_end = _comparison_period(start, end)
     # The previous period must reflect who was actually paid then, not today's status:
     # include every employee in scope with payroll evidence in that period.
     history_employees = _scoped_employees(db, selection, apply_status=False)
@@ -835,12 +895,14 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         leaver_prev_net = sum((item.net_pay for item in prev_items if item.employee_id in leavers), Decimal(0))
         # A "leaver" who is still active may simply lack a payroll run yet.
         still_active_leavers = sum(1 for emp_id in leavers if history_map[emp_id].status == "active")
+        # The current column is the same printed figures the summary shows, so the two blocks on one page
+        # cannot disagree (Mo, 6 Dec 2026 22:19, through Main: "القيمه تخرج صحيحه 100%").
         comparison = {
             "period_label": f"{prev_start.strftime('%d/%m/%Y')} – {prev_end.strftime('%d/%m/%Y')}",
             "items": [
-                ("المستحقات", totals_all["earnings"], previous["earnings"], _pct_change(totals_all["earnings"], previous["earnings"])),
-                ("الاستقطاعات", totals_all["deductions"], previous["deductions"], _pct_change(totals_all["deductions"], previous["deductions"])),
-                ("الصافي", totals_all["net"], previous["net"], _pct_change(totals_all["net"], previous["net"])),
+                ("المستحقات", printed_earnings, previous["earnings"], _pct_change(printed_earnings, previous["earnings"])),
+                ("الاستقطاعات", printed_deductions, previous["deductions"], _pct_change(printed_deductions, previous["deductions"])),
+                ("الصافي", printed_net, previous["net"], _pct_change(printed_net, previous["net"])),
                 ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"]))),
             ],
             "like_for_like": {
@@ -928,7 +990,7 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
     else:
-        prev_start, prev_end = _previous_period(start, end)
+        prev_start, prev_end = _comparison_period(start, end)
     prev_attendance = _attendance_stats(db, list(employee_map), prev_start, prev_end, approved_only=selection.approved_only)
     prev_present = sum(bucket["present"] for bucket in prev_attendance.values())
     cur_present = sum(bucket["present"] for bucket in attendance.values())
@@ -1011,7 +1073,7 @@ def _build_advances_result(db: Session, selection: ReportSelection, start: date,
     total_amount = sum((row["amount"] for row in rows), Decimal(0))
     summary = [
         ("عدد الطلبات", len(rows)),
-        ("إجمالي المبالغ", f"{_fmt_number(total_amount)} ج.م"),
+        ("إجمالي المبالغ", f"{fmt_pounds(printed_total([row['amount'] for row in rows]))} ج.م"),
         ("مصروفة أو مخصومة", sum(1 for r in records if r.status in ("paid", "deducted"))),
     ]
     pending = sum(1 for r in records if r.status == "pending")
@@ -1148,12 +1210,16 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         ("status", "الحالة", False),
     ]
     rows = _record_rows(employee_map, records, employee_columns, record_columns)
-    rewards = sum((r.amount or 0 for r in records if r.kind == "reward" and r.status == "approved"), Decimal(0))
-    sanctions = sum((r.amount or 0 for r in records if r.kind == "sanction" and r.status == "approved"), Decimal(0))
+    # Printed money: whole pounds, each approved amount rounded on its own and the total the sum of those
+    # printed lines (Mo, 5 Dec 2026; applied to this page on 6 Dec, item 2 of his answers).
+    approved_amounts = {"reward": [], "sanction": []}
+    for record in records:
+        if record.status == "approved" and record.kind in approved_amounts:
+            approved_amounts[record.kind].append(record.amount or 0)
     summary = [
         ("عدد الإجراءات", len(rows)),
-        ("مكافآت مالية معتمدة", f"{_fmt_number(rewards)} ج.م"),
-        ("جزاءات مالية معتمدة", f"{_fmt_number(sanctions)} ج.م"),
+        ("مكافآت مالية معتمدة", f"{fmt_pounds(printed_total(approved_amounts['reward']))} ج.م"),
+        ("جزاءات مالية معتمدة", f"{fmt_pounds(printed_total(approved_amounts['sanction']))} ج.م"),
     ]
     drafts = sum(1 for r in records if r.status == "draft")
     warnings = [{"kind": "draft_actions", "count": drafts, "details": ""}] if drafts else []
@@ -1184,10 +1250,48 @@ _BUILDERS = {
 }
 
 
+class PartialPayrollMonth(ValueError):
+    """The chosen period covers part of a month, so the payroll figure would be a whole month under a partial header.
+
+    Mo, 6 Dec 2026 (option 3 of three, through Main): refuse a partial month for payroll and make HR choose whole
+    months. Attendance columns are not affected: a partial period still cuts attendance to those days.
+    """
+
+    def __init__(self, months):
+        self.months = tuple(months)
+        super().__init__('Payroll needs whole months; the chosen period covers part of a month.')
+
+
+def months_not_whole(start: date, end: date) -> tuple[str, ...]:
+    """The months a period does not cover whole, as YYYY-MM, in order."""
+    partial = []
+    month = date(start.year, start.month, 1)
+    while month <= end:
+        last = date(month.year, month.month, monthrange(month.year, month.month)[1])
+        if start > month or end < last:
+            partial.append(f"{month.year:04d}-{month.month:02d}")
+        month = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+    return tuple(partial)
+
+
+def partial_payroll_months(selection: ReportSelection, start: date, end: date) -> tuple[str, ...]:
+    """The months a payroll report would print whole under a partial header, as YYYY-MM, in order.
+
+    The payroll report is the one that prints a month's pay; an attendance report over part of a month still cuts
+    its attendance columns to those days and is not refused.
+    """
+    if selection.report_type != REPORT_TYPE_PAYROLL:
+        return ()
+    return months_not_whole(start, end)
+
+
 def build_report(db: Session, selection: ReportSelection, today: date | None = None) -> ReportResult:
     if selection.report_type == REPORT_TYPE_COMPREHENSIVE:
         raise ValueError("التقرير الشامل يُصدَّر مباشرة دون معاينة مفصلة.")
     start, end = resolve_period(selection, today)
+    partial = partial_payroll_months(selection, start, end)
+    if partial:
+        raise PartialPayrollMonth(partial)
     result = _BUILDERS[selection.report_type](db, selection, start, end)
     # Fill scope labels now that departments/employees are known.
     departments = {d.id: d.name for d in db.scalars(select(Department)).all()}
@@ -1253,15 +1357,25 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
                 for key, _, _ in result.columns
             ])
     if result.totals:
+        # The label goes in the first column that does not carry a total, so it prints once and never over a figure.
+        # When every column carries a total there is no such column: the label then gets its own row above the
+        # figures (Main, 6 Dec 2026: it could print twice after a zero total, or not at all).
+        label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
+                            if not (numeric and key in result.totals)), None)
         totals_row = []
-        for key, _, numeric in result.columns:
+        for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
                 value = result.totals[key]
                 totals_row.append(float(value) if isinstance(value, Decimal) else value)
-            elif not any(totals_row):
+            elif index == label_index:
                 totals_row.append(L("الإجمالي"))
             else:
                 totals_row.append("")
+        if label_index is None:
+            label_row = [L("الإجمالي")] + [""] * (len(result.columns) - 1)
+            sheet.append(label_row)
+            for cell in sheet[sheet.max_row]:
+                cell.font = Font(bold=True)
         sheet.append(totals_row)
         for cell in sheet[sheet.max_row]:
             cell.font = Font(bold=True)
@@ -1305,8 +1419,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
             cmp_sheet.append([L("صافي المستمرين — حالية"), float(lfl["continuing_current_net"])])
             cmp_sheet.append([L("صافي المستمرين — سابقة"), float(lfl["continuing_previous_net"])])
             cmp_sheet.append([L("التغير مثل بمثل"), lfl["continuing_pct"] or "—"])
-            cmp_sheet.append([L("منضمون في الفترة الحالية (عدد / صافي)"), f"{lfl['joiners_count']} / {_fmt_number(lfl['joiners_net'])}"])
-            cmp_sheet.append([L("غير موجودين في الفترة الحالية (عدد / صافيهم السابق)"), f"{lfl['leavers_count']} / {_fmt_number(lfl['leavers_previous_net'])}"])
+            cmp_sheet.append([L("منضمون في الفترة الحالية (عدد / صافي)"), f"{lfl['joiners_count']} / {fmt_pounds(lfl['joiners_net'])}"])
+            cmp_sheet.append([L("غير موجودين في الفترة الحالية (عدد / صافيهم السابق)"), f"{lfl['leavers_count']} / {fmt_pounds(lfl['leavers_previous_net'])}"])
             if lfl["still_active_leavers"]:
                 cmp_sheet.append([L("تنبيه"), f"{lfl['still_active_leavers']} {L('منهم ما زالوا نشطين؛ قد يعني غيابهم عدم إصدار مسير الفترة بعد.')}"])
         for cell in cmp_sheet[1]:
@@ -1488,7 +1602,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
                     for offset in (0, half):
                         if index + offset < len(components):
                             label, value, _ = components[index + offset]
-                            cells.extend([Paragraph(cell_(L(label)), cell_style), Paragraph(cell_(_fmt_number(value)), cell_style)])
+                            cells.extend([Paragraph(cell_(L(label)), cell_style), Paragraph(cell_(fmt_pounds(value)), cell_style)])
                         else:
                             cells.extend([Paragraph("", cell_style), Paragraph("", cell_style)])
                     component_rows.append(cells)
@@ -1502,14 +1616,18 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
                 breakdown_spans.append(len(table_rows))
                 table_rows.append([component_table] + [""] * (column_count - 1))
     if result.totals:
+        # Same rule as the workbook: one label, in the first column without a total, or on its own row when every
+        # column carries one (Main, 6 Dec 2026).
+        label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
+                            if not (numeric and key in result.totals)), None)
+        if label_index is None:
+            table_rows.append([Paragraph(cell_(L("الإجمالي")), cell_style)] + [""] * (column_count - 1))
         totals_cells = []
-        first = True
-        for key, _, numeric in result.columns:
+        for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
                 totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
-            elif first:
+            elif index == label_index:
                 totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
-                first = False
             else:
                 totals_cells.append(Paragraph("", cell_style))
         table_rows.append(totals_cells)
@@ -1550,8 +1668,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         story.append(Paragraph(cell_(paper["comparison_period"]), meta_style))
         comparison_rows = [[Paragraph(cell_(L(label)), header_style) for label in ("البند", "الفترة الحالية", "الفترة السابقة", "التغير")]]
         comparison_rows += [[Paragraph(cell_(L(label)), cell_style),
-                            Paragraph(cell_(_fmt_number(current)), cell_style),
-                            Paragraph(cell_(_fmt_number(previous)), cell_style),
+                            Paragraph(cell_(fmt_pounds(current)), cell_style),
+                            Paragraph(cell_(fmt_pounds(previous)), cell_style),
                             Paragraph(cell_(pct or "—"), cell_style)]
                            for label, current, previous, pct in paper["comparison_items"]]
         comparison_table = LongTable(comparison_rows, colWidths=[available_width*.28, available_width*.24, available_width*.24, available_width*.24], repeatRows=1)
@@ -1565,11 +1683,11 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         story.append(Paragraph(cell_(f"{L('مقارنة مثل بمثل مع الفترة السابقة')} ({paper['comparison_period']})"), meta_style))
         lfl_rows = [
             [Paragraph(cell_(L("المستمرون في الفترتين")), cell_style), Paragraph(cell_(str(lfl["continuing_count"])), cell_style)],
-            [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_current_net"])), cell_style)],
-            [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_previous_net"])), cell_style)],
+            [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_current_net"])), cell_style)],
+            [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_previous_net"])), cell_style)],
             [Paragraph(cell_(L("التغير مثل بمثل")), cell_style), Paragraph(cell_(lfl["continuing_pct"] or "—"), cell_style)],
-            [Paragraph(cell_(L("منضمون في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['joiners_count']} · {L('صافي')} {_fmt_number(lfl['joiners_net'])}"), cell_style)],
-            [Paragraph(cell_(L("غير موجودين في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['leavers_count']} · {L('صافيهم السابق')} {_fmt_number(lfl['leavers_previous_net'])}"), cell_style)],
+            [Paragraph(cell_(L("منضمون في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['joiners_count']} · {L('صافي')} {fmt_pounds(lfl['joiners_net'])}"), cell_style)],
+            [Paragraph(cell_(L("غير موجودين في الفترة الحالية")), cell_style), Paragraph(cell_(f"{lfl['leavers_count']} · {L('صافيهم السابق')} {fmt_pounds(lfl['leavers_previous_net'])}"), cell_style)],
         ]
         lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign=halign)
         lfl_table.setStyle(TableStyle([
@@ -2155,8 +2273,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             lfl_heading = Paragraph(cell_(f"{L('مقارنة مثل بمثل مع الفترة السابقة')} ({result.comparison['period_label']})"), meta_style)
             lfl_rows = [
                 [Paragraph(cell_(L("المستمرون في الفترتين")), cell_style), Paragraph(cell_(str(lfl["continuing_count"])), cell_style)],
-                [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_current_net"])), cell_style)],
-                [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(_fmt_number(lfl["continuing_previous_net"])), cell_style)],
+                [Paragraph(cell_(L("صافي المستمرين — الفترة الحالية")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_current_net"])), cell_style)],
+                [Paragraph(cell_(L("صافي المستمرين — الفترة السابقة")), cell_style), Paragraph(cell_(fmt_pounds(lfl["continuing_previous_net"])), cell_style)],
                 [Paragraph(cell_(L("التغير مثل بمثل")), cell_style), Paragraph(cell_(lfl["continuing_pct"] or "—"), cell_style)],
             ]
             lfl_table = LongTable(lfl_rows, colWidths=[available_width * 0.3, available_width * 0.25], hAlign=halign)
@@ -2261,9 +2379,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 ("صافي الرواتب", "net"),
             ):
                 row = [Paragraph(cell_(L(label)), cell_style),
-                       Paragraph(cell_(f"{_fmt_number(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"), cell_style)]
+                       Paragraph(cell_(f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"), cell_style)]
                 if show_compare:
-                    row.append(Paragraph(cell_(f"{_fmt_number(summary['previous'][key])} {L('ج.م')}"), cell_style))
+                    row.append(Paragraph(cell_(f"{fmt_pounds(summary['previous'][key])} {L('ج.م')}"), cell_style))
                     row.append(Paragraph(cell_(str(_pct_change(summary['current'][key], summary['previous'][key]) or "—") if summary["current_approved_runs"] else "—"), cell_style))
                 table_rows.append(row)
             row = [Paragraph(cell_(L("عدد الموظفين")), cell_style),
@@ -2289,7 +2407,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 for row in summary["by_department"]:
                     dept_rows.append([
                         Paragraph(cell_(row["department"]), cell_style),
-                        Paragraph(cell_(f"{_fmt_number(row['net'])} {L('ج.م')}"), cell_style),
+                        Paragraph(cell_(f"{fmt_pounds(row['net'])} {L('ج.م')}"), cell_style),
                         Paragraph(cell_(str(row["employees"])), cell_style),
                     ])
                 dept_table = LongTable(dept_rows, colWidths=[available_width * 0.4, available_width * 0.3, available_width * 0.2], hAlign=halign)
@@ -2604,9 +2722,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 ("السلف المخصومة", "advances"),
                 ("صافي الرواتب", "net"),
             ):
-                row = [L(label), f"{_fmt_number(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"]
+                row = [L(label), f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"]
                 if show_compare:
-                    row.append(f"{_fmt_number(summary['previous'][key])} {L('ج.م')}")
+                    row.append(f"{fmt_pounds(summary['previous'][key])} {L('ج.م')}")
                     row.append(str(_pct_change(summary['current'][key], summary['previous'][key]) or "—") if summary["current_approved_runs"] else "—")
                 sheet.append(row)
             row = [L("عدد الموظفين"), str(summary["current"]["employees"]) if summary["current_approved_runs"] else "—"]
@@ -2623,7 +2741,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                     cell.font = head_font
                     cell.fill = head_fill
                 for dept_row in summary["by_department"]:
-                    sheet.append([dept_row["department"], f"{_fmt_number(dept_row['net'])} {L('ج.م')}", dept_row["employees"]])
+                    sheet.append([dept_row["department"], f"{fmt_pounds(dept_row['net'])} {L('ج.م')}", dept_row["employees"]])
             if show_compare:
                 sheet.append([f"{L('الفترة السابقة:')} {summary['period_label']}"])
             elif compare:
@@ -2682,6 +2800,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
     from app.print_layout import place_xlsx_logo
     for sheet in workbook.worksheets:
         place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1")
+    # Typed names and departments are text, never formulas (Main, 6 Dec 2026: this was the one builder that skipped
+    # it, so a name starting with "=" ran as a live formula in the monthly workbook).
+    neutralize_formula_cells(workbook)
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()

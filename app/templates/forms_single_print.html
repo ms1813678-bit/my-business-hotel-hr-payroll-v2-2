@@ -44,7 +44,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
-<div class="toolbar"><button onclick="window.print()">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}</div>
+<div class="toolbar"><button type="button" id="sheet-print">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}<span class="warn" role="alert" id="one-sheet-refusal" hidden>تعذر إكمال العملية.</span></div>
 <section class="sheet" data-no-translate>
 <div class="band">{% if band_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
 {% set n = namespace(i=0) %}
@@ -63,19 +63,34 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 </section>
 <script>
 /* Keep the sheet on one page (Mo: the clearance form is one page). If the content is taller than the A4 area the
-   page margins leave, the sheet is scaled down to 90% once; if it still does not fit at 90% the page stays two pages
-   and that is the known case (Main, 5 Dec 2026 18:53). */
+   page margins leave, the sheet is scaled down to 90% once. If it still does not fit at 90%, the sheet refuses to
+   print and says so, the way the advance PDF and the certificate refuse, instead of printing a page 2 that carries
+   only the signature block (Main, 6 Dec 2026). */
 (function () {
   var MM = 96 / 25.4, PAGE_MM = 297, MARGIN_MM = 20;   /* @page margin 10mm top and bottom */
-  function fit() {
+  function fits() {
     var sheet = document.querySelector('.sheet');
-    if (!sheet) return;
+    if (!sheet) return true;
     sheet.style.zoom = '';
     var page = (PAGE_MM - MARGIN_MM) * MM;
     if (sheet.getBoundingClientRect().height > page) { sheet.style.zoom = '0.9'; }
+    return sheet.getBoundingClientRect().height <= page;
   }
-  window.addEventListener('load', fit);
-  window.addEventListener('beforeprint', fit);
+  function refuse() {
+    var note = document.getElementById('one-sheet-refusal');
+    var button = document.getElementById('sheet-print');
+    if (note) note.hidden = false;
+    if (button) button.disabled = true;
+  }
+  window.addEventListener('load', function () { if (!fits()) refuse(); });
+  window.addEventListener('beforeprint', function () { if (!fits()) refuse(); });
+  var button = document.getElementById('sheet-print');
+  if (button) {
+    button.addEventListener('click', function () {
+      if (!fits()) { refuse(); return; }
+      window.print();
+    });
+  }
 })();
 </script>
 </body></html>

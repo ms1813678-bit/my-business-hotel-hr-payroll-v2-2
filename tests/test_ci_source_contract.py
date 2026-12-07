@@ -201,17 +201,56 @@ def test_windows_cleanup_does_not_stop_never_started_cluster():
 
 
 def test_children_have_bounded_migration_and_suite_timeouts():
+    from scripts import run_ci_suite as runner
     source=(WORKFLOW.parents[2]/'scripts/run_ci_suite.py').read_text(encoding="utf-8")
     assert 'check=True,timeout=120' in source
-    assert 'check=True,timeout=1800' in source
+    assert 'check=True,timeout=SESSION_TIMEOUT' in source and runner.SESSION_TIMEOUT==1800
     assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 45')==1
     assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 75')==0
     # Windows job raised from 90 to 105 after run 45935465700 took about 85 min, then to 180 after three runs were cancelled at 105 on slower runners.
-    assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 90')==1
+    # Linux job raised from 90 to 160 in batch 46: five 1800 s sessions plus the setup reserve is 9,600 s, and 90
+    # minutes could not hold a session that hit its own cap (run 47643395646).
+    assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 90')==0
+    assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 160')==1
     assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 180')==1
     assert 'timeout-minutes: 180' in WORKFLOW.read_text(encoding="utf-8").split('  windows:',1)[1].split('steps:',1)[0]
-    assert 'timeout-minutes: 90' in WORKFLOW.read_text(encoding="utf-8").split('  test:',1)[1].split('  windows:',1)[0]
+    assert 'timeout-minutes: 160' in WORKFLOW.read_text(encoding="utf-8").split('  test:',1)[1].split('  windows:',1)[0]
     assert '[version]$_.Name' not in WORKFLOW.read_text(encoding="utf-8")
+
+
+def test_linux_plan_fits_the_session_cap_and_the_job_ceiling():
+    """Run 47643395646 lost session 3 of 5 to the 1800 s cap at 73% with every test passing.
+
+    The cap, the chunk count, the planned sessions and the job ceiling are one budget: a plan that does not fit
+    the cap is refused at plan time, and the cap times the chunk count plus the setup reserve must fit the job.
+    """
+    import json
+    from scripts import run_ci_suite as runner
+    root=WORKFLOW.parents[2]
+    seconds=json.loads((root/'scripts/ci_linux_seconds.json').read_text(encoding='utf-8'))['seconds']
+    files=runner.assignments(root)[0][1]
+    groups=runner.linux_chunks(files)
+    planned=[sum(seconds.get(f,30) for f in group) for group in groups]
+    assert len(groups)==runner.LINUX_CHUNKS==5
+    assert runner.LINUX_CHUNKS*runner.SESSION_TIMEOUT+runner.LINUX_RESERVE<=runner.LINUX_JOB_CEILING
+    assert runner.LINUX_JOB_CEILING==160*60
+    assert 'timeout-minutes: 160' in WORKFLOW.read_text(encoding='utf-8').split('  test:',1)[1].split('  windows:',1)[0]
+    # Measured basis, 6 Dec 2026: the map sums to 4,938 s over 728 files, so the balanced plan is about 1,000 s a
+    # session and stays well inside the 1,260 s (0.7 of the cap) the dispatcher enforces.
+    assert max(planned)<=runner.SESSION_TIMEOUT*runner.LINUX_PLAN_HEADROOM
+    assert max(planned)<=1.05*min(planned)
+
+
+def test_linux_timing_map_covers_the_tracked_inventory():
+    import json
+    import subprocess
+    from scripts import run_ci_suite as runner
+    root=WORKFLOW.parents[2]
+    seconds=json.loads((root/'scripts/ci_linux_seconds.json').read_text(encoding='utf-8'))['seconds']
+    tracked=sorted(f for f in subprocess.check_output(['git','-C',str(root),'ls-files','tests'],text=True).splitlines()
+                   if Path(f).name.startswith('test_') and f.endswith('.py') and f not in runner.CYCLE_FILES)
+    assert sorted(seconds)==tracked
+    assert all(type(v) is int and v>0 for v in seconds.values())
 
 
 def test_cleanup_connection_failure_preserves_primary(monkeypatch,capsys):
@@ -367,3 +406,23 @@ def test_linux_unknown_files_retained_with_planning_default():
     from scripts import run_ci_suite as runner
     files=[f'tests/test_future_{i}.py' for i in range(35)]
     assert [f for g in runner.linux_chunks(files) for f in g]==files
+
+
+def test_linux_plan_refuses_a_map_that_cannot_fit_the_cap(monkeypatch, tmp_path):
+    import json
+    import pytest
+    from scripts import run_ci_suite as runner
+    files=[f'tests/test_big_{i}.py' for i in range(40)]
+    bad=tmp_path/'ci_linux_seconds.json'
+    bad.write_text(json.dumps({'seconds':{f:300 for f in files}}),encoding='utf-8')
+    monkeypatch.setattr(runner,'LINUX_TIMING_FILE',bad)
+    with pytest.raises(RuntimeError,match='does not fit the 1800s session cap'):
+        runner.linux_chunks(files)
+
+
+def test_linux_cap_must_fit_the_job_ceiling(monkeypatch):
+    import pytest
+    from scripts import run_ci_suite as runner
+    monkeypatch.setattr(runner,'LINUX_CHUNKS',6)
+    with pytest.raises(RuntimeError,match='does not fit the Linux job ceiling'):
+        runner.linux_chunks([f'tests/test_x_{i}.py' for i in range(40)])

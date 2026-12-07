@@ -90,13 +90,34 @@ def _m(value: date | None) -> str:
 
 
 def _money(value: Decimal | None) -> str:
-    return f"{value:,.2f}" if value is not None else ""
+    # Printed money: whole pounds, no piastres (Mo, 5 Dec 2026; applied to this form on 6 Dec, item 2).
+    from app.print_amounts import fmt_pounds
+    return fmt_pounds(value) if value is not None else ""
 
 
-def _monthly(amounts: tuple[Decimal, ...]) -> str:
+def printed_installments(amounts: tuple[Decimal, ...], principal: Decimal | None = None) -> tuple[Decimal, ...]:
+    """The installments as the form prints them: whole pounds, and the last one takes the rounding difference so
+    the printed installments add up to the printed principal.
+
+    Mo, 5 Dec 2026: printed money carries no piastres. Main, 7 Dec 2026: a 333.34 / 333.33 / 333.33 plan printed
+    "333 / 333" and no longer reached the 1,000 the employee is borrowing, on the sheet he signs. Rounding each
+    installment on its own is what breaks the sum, so the last one absorbs the difference instead. The stored
+    installments are not changed.
+    """
+    from app.print_amounts import printed_pounds
+    if not amounts:
+        return ()
+    printed = [printed_pounds(amount) for amount in amounts]
+    target = printed_pounds(principal if principal is not None else sum(amounts, Decimal(0)))
+    printed[-1] += target - sum(printed, Decimal(0))
+    return tuple(printed)
+
+
+def _monthly(amounts: tuple[Decimal, ...], principal: Decimal | None = None) -> str:
     if not amounts:
         return ""
-    first, last = amounts[0], amounts[-1]
+    shown = printed_installments(amounts, principal)
+    first, last = shown[0], shown[-1]
     return _money(first) if first == last else f"{_money(first)} / {_money(last)}"
 
 
@@ -142,7 +163,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         ((Field(Label("عدد الأقساط (أشهر)", "分期月数", "Number of installments (months)"),
                 v(data and (str(len(data.installment_amounts)) if data.installment_amounts else ""))),
           Field(Label("قيمة القسط الشهري (ج.م)", "每期金额(埃镑)", "Monthly installment (EGP)"),
-                v(data and _monthly(data.installment_amounts)))),
+                v(data and _monthly(data.installment_amounts, data.amount)))),
          (Field(Label("شهر بداية الخصم", "开始扣款月份", "First deduction month"), v(data and _m(data.first_month))),
           Field(Label("شهر نهاية الخصم", "结束扣款月份", "Last deduction month"), v(data and _m(data.last_month))))),
     )

@@ -11,10 +11,10 @@
     <div class="meta"><span>الفترة:</span> {{ result.start_date.strftime('%d/%m/%Y') }} – {{ result.end_date.strftime('%d/%m/%Y') }} · <span>{{ result.scope_label }}</span> · <span>{{ result.status_label }}</span> · {{ result.employee_count }} {% if request.state.language == 'en' and result.employee_count == 1 %}<span data-no-translate>Employee</span>{% elif request.state.language == 'en' %}<span data-no-translate>Employees</span>{% elif request.state.language == 'zh' %}<span data-no-translate>名员工</span>{% else %}<span>موظف</span>{% endif %}</div>
   </div>
   <div class="header-actions">
-    <a class="btn-primary" style="text-decoration:none; display:inline-block;" href="/reports/export.xlsx?{{ query_string }}">Excel</a>
-    <a class="btn-soft" style="text-decoration:none; display:inline-block; border-radius:999px; padding:10px 20px; font-weight:700;" href="/reports/export.pdf?{{ query_string }}">PDF</a>
+    <a class="btn-primary" style="text-decoration:none; display:inline-block;" href="/reports/export.xlsx?{{ export_query }}">Excel</a>
+    <a class="btn-soft" style="text-decoration:none; display:inline-block; border-radius:999px; padding:10px 20px; font-weight:700;" href="/reports/export.pdf?{{ export_query }}">PDF</a>
     <button type="button" onclick="window.print()">طباعة</button>
-    {% if direct_print_enabled %}<button type="button" data-direct-print="/reports/export.pdf?{{ query_string }}" data-csrf="{{ get_csrf_token(request) }}">{{ print_text('button') }}</button>{% endif %}
+    {% if direct_print_enabled %}<button type="button" data-direct-print="/reports/export.pdf?{{ export_query }}" data-csrf="{{ get_csrf_token(request) }}">{{ print_text('button') }}</button>{% endif %}
     <a href="/reports?{{ query_string }}"><button type="button">تعديل الإعداد</button></a>
   </div>
 </div>

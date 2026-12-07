@@ -78,6 +78,18 @@ def deduction_lines(item, L, language: str = "ar") -> list:
     return [(entry["label"], entry["amount"]) for entry in deduction_entries(item, L, language)]
 
 
+def printed_remaining(printed_net, paid_total):
+    """Remaining as the payslip prints it: the printed net minus the printed paid figure, never below zero.
+
+    Mo, 5 Dec 2026 (through Main): every printed total equals the sum of the printed lines, so the remaining figure
+    is derived from the printed net rather than from the stored net_pay (Main, 6 Dec 2026: the same sheet showed
+    Net 6,002 against Remaining 6,001). A blank sheet has no remaining line at all.
+    """
+    if printed_net is None:
+        return None
+    return max(printed_net - printed_pounds(paid_total), Decimal("0"))
+
+
 def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False) -> bytes:
     """Render one employee's payroll item as an A4 portrait payslip.
 
@@ -237,7 +249,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         """An amount cell and its item cell in the document's direction."""
         return [amount_cell, item_cell] if rtl else [item_cell, amount_cell]
 
-    earnings = [(L("الأساسي"), zh_of("الأساسي"), item.base_salary)]
+    # Mo, 6 Dec 2026 22:17 (through Main, item 3): the base that has been prorated carries the name the rest
+    # of the app already gives it, so "الأساسي" alone never means two different numbers in two documents.
+    earnings = [(L("الأساسي بعد التناسب"), zh_of("الأساسي بعد التناسب"), item.base_salary)]
     for key, amount in [
         ("مكافأة حضور", item.attendance_bonus),
         ("مكافأة أداء", item.performance_bonus),
@@ -294,11 +308,44 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     body_row_height = 9.5 * mm if bilingual else 8 * mm
     tall_row_height = 13 * mm if bilingual else 10 * mm
 
-    def panel(heading, rows, head_color):
+    # A bilingual label can wrap onto a second line while its Chinese paragraph is drawn in the same cell, so each
+    # row is measured and the two panels share the tallest height for that row: nothing overlaps and the rows still
+    # line up across the page (Main, 6 Dec 2026: "خصم تأخير/انصراف مبكر" was printed over by its Chinese label).
+    cell_widths = [panel_width * 0.62, panel_width * 0.38]
+    cell_padding = 7  # the 3.5pt top and bottom padding set below
+
+    def _cell_height(cell, width):
+        if isinstance(cell, (list, tuple)):
+            return sum(part.wrap(width, 100000)[1] for part in cell)
+        return cell.wrap(width, 100000)[1]
+
+    def _row_needed(row):
+        return max(_cell_height(cell, cell_widths[index]) for index, cell in enumerate(row)) + cell_padding
+
+    def row_heights(rows):
+        heights = []
+        for index, row in enumerate(rows):
+            if index == 0:
+                base = 11 * mm if bilingual else 8 * mm
+            elif index >= len(rows) - 2:
+                base = tall_row_height
+            else:
+                base = body_row_height
+            heights.append(max(base, _row_needed(row)))
+        return heights
+
+    earn_heights = row_heights(earn_rows[1:])
+    ded_heights = row_heights(ded_rows[1:])
+    shared_heights = [
+        max(earn_heights[index] if index < len(earn_heights) else 0,
+            ded_heights[index] if index < len(ded_heights) else 0)
+        for index in range(max(len(earn_heights), len(ded_heights)))
+    ]
+
+    def panel(heading, rows, head_color, heights):
         title_row = [[head_label(heading), ""]]
         table = LongTable(title_row + rows, colWidths=[panel_width * 0.62, panel_width * 0.38],
-                          rowHeights=[11 * mm if bilingual else 8 * mm] + [body_row_height] * max(0, len(rows) - 2)
-                          + [tall_row_height, tall_row_height])
+                          rowHeights=[11 * mm if bilingual else 8 * mm] + heights)
         table.setStyle(TableStyle([
             ("SPAN", (0, 0), (-1, 0)),
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(head_color)),
@@ -312,8 +359,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ]))
         return table
 
-    earn_panel = panel("المستحقات", earn_rows[1:], GOLD_DARK)
-    ded_panel = panel("الخصومات", ded_rows[1:], NAVY)
+    earn_panel = panel("المستحقات", earn_rows[1:], GOLD_DARK, shared_heights)
+    ded_panel = panel("الخصومات", ded_rows[1:], NAVY, shared_heights)
     # Left-to-right outer table: earnings land on the right, as in an Arabic page.
     outer = LongTable(
         [[ded_panel, "", earn_panel]] if rtl else [[earn_panel, "", ded_panel]],
@@ -334,8 +381,12 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     net_label_cell = Paragraph(cell_(L("صافي المستحق")), net_label_style)
     if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
         net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
+    # Net never prints below zero: the shortfall is carried on its own line (see the words below). A blank payslip
+    # has no amounts at all (Mo's blank-printing decision, 5 Dec 2026), so the subtraction must not run on None
+    # (Main, 6 Dec 2026: it raised TypeError and the blank payslip could not print at all).
+    printed_net = None if blank else max(gross - total_deductions, Decimal("0"))
     net_table = LongTable(
-        [_row(Paragraph(_fmt(None if blank else gross - total_deductions), net_value_style), net_label_cell)],
+        [_row(Paragraph(_fmt(printed_net), net_value_style), net_label_cell)],
         colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
     )
     net_value_column = 0 if rtl else 1
@@ -371,9 +422,15 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(net_table)
 
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
-    paid_total, remaining_total, _payment_status = payment_totals
-    paid_rows = [_row(Paragraph(cell_(_fmt(paid_total)), amount_style), label("المدفوع")),
-                 _row(Paragraph(cell_(_fmt(remaining_total)), amount_style), label("المتبقي"))]
+    paid_total, _stored_remaining, _payment_status = payment_totals
+    # Mo, 5 Dec 2026 (through Main): each printed total equals the sum of the printed lines. Paid prints in whole
+    # pounds, and Remaining is the printed net minus that printed paid figure, never the stored net_pay, so the two
+    # figures on the same page cannot disagree by a pound (Main, 6 Dec 2026: Net 6,002 against Remaining 6,001).
+    # The stored net_pay itself is not changed.
+    paid_printed = printed_pounds(paid_total)
+    remaining_printed = printed_remaining(printed_net, paid_total)
+    paid_rows = [_row(Paragraph(cell_(_fmt(paid_printed)), amount_style), label("المدفوع")),
+                 _row(Paragraph(cell_(_fmt(remaining_printed)), amount_style), label("المتبقي"))]
     paid_table = LongTable(paid_rows, colWidths=[panel_width * 0.62, panel_width * 0.38],
                            hAlign="RIGHT" if rtl else "LEFT")
     paid_table.setStyle(TableStyle([
@@ -521,7 +578,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.cell(row=sheet.max_row, column=2).number_format = money
         sheet.append([])
 
-    earnings = [(L("الأساسي"), item.base_salary)]
+    earnings = [(L("الأساسي بعد التناسب"), item.base_salary)]
     for label, amount in [
         ("مكافأة حضور", item.attendance_bonus),
         ("مكافأة أداء", item.performance_bonus),
@@ -547,7 +604,10 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     total_deductions = printed_total([amount for _, amount in deductions])
     money_table(L("الخصومات"), deductions or [(L("لا توجد خصومات"), 0)], L("إجمالي الخصومات"), total_deductions)
 
-    sheet.append([L("صافي المستحق"), float(gross - total_deductions)])
+    # Net never prints below zero here either; the carried line below shows the shortfall, and
+    # currency_words refuses a negative amount.
+    net = max(gross - total_deductions, Decimal("0"))
+    sheet.append([L("صافي المستحق"), float(net)])
     for cell in sheet[sheet.max_row]:
         cell.font = Font(bold=True, size=12)
         cell.fill = PatternFill("solid", fgColor="B79A5B")
@@ -561,7 +621,6 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.cell(row=sheet.max_row, column=2).number_format = money
 
     from app.salary_words import currency_words, currency_words_en
-    net = gross - total_deductions
     words_ar, words_zh = currency_words(net)
     if language == "ar":
         words_text = f"فقط {words_ar}"
@@ -587,6 +646,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
 
     sheet.column_dimensions["A"].width = 44
     sheet.column_dimensions["B"].width = 40
+    # A wide value column kept every figure at its far edge, away from its label; values now sit on the label side
+    # (Main, 6 Dec 2026). Cells that set their own alignment keep it.
+    value_alignment = Alignment(horizontal="right" if language == "ar" else "left", vertical="center")
+    for row_cells in sheet.iter_rows(min_row=1, max_row=sheet.max_row, min_col=2, max_col=2):
+        for value_cell in row_cells:
+            if value_cell.value is not None and value_cell.alignment.horizontal is None:
+                value_cell.alignment = value_alignment
     from app.print_layout import place_xlsx_logo
     # Logo in A1 beside the hotel name (Main, 5 Dec 2026); the payslip stays one portrait page as it was.
     place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", one_page=True, orientation="portrait")

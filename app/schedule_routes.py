@@ -111,6 +111,8 @@ TEXT: dict[str, dict[str, str]] = {
         "مستلم": "Received",
         "الصف": "Row",
         "الخلية": "Cell",
+        # The screen's generic error label (Main, 6 Dec 2026: it was missing from both tables and stayed Arabic).
+        "تعذر إكمال العملية.": "The operation could not be completed.",
     },
     "zh": {
         "جدول الورديات": "排班表",
@@ -130,6 +132,7 @@ TEXT: dict[str, dict[str, str]] = {
         "مستلم": "已接收",
         "الصف": "行",
         "الخلية": "单元格",
+        "تعذر إكمال العملية.": "无法完成该操作。",
     },
 }
 

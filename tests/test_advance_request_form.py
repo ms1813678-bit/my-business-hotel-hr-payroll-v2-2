@@ -118,9 +118,11 @@ def test_filled_installment_sheet_values():
     assert doc.number == "12" and doc.date == "17/11/2026"
     assert values["Employee name"] == ("محمد أحمد",) and values["Employee ID"] == ("MY-0001",)
     assert values["Hire date"] == ("01/01/2024",)
-    assert values["Amount requested (EGP)"] == ("1,250.50",) and values["Basic salary"] == ("5,000.00",)
-    assert values["Outstanding advance balance"] == ("300.00",)
-    assert values["Number of installments (months)"] == ("2",) and values["Monthly installment (EGP)"] == ("625.25",)
+    # Mo, 5 Dec 2026 (applied to this form on 6 Dec, item 2): printed money carries no piastres. The two
+    # installments print whole and still add up to the printed principal: 625 + 626 = 1,251.
+    assert values["Amount requested (EGP)"] == ("1,251",) and values["Basic salary"] == ("5,000",)
+    assert values["Outstanding advance balance"] == ("300",)
+    assert values["Number of installments (months)"] == ("2",) and values["Monthly installment (EGP)"] == ("625 / 626",)
     assert values["First deduction month"] == ("11/2026",) and values["Last deduction month"] == ("12/2026",)
     plan = next(s for s in doc.sections if isinstance(s, PlanSection))
     assert [c.checked for c in plan.choices] == [False, True]
@@ -138,10 +140,16 @@ def test_filled_english_sheet_has_english_words_and_regular_plan():
 
 
 def test_unequal_installments_show_first_and_last():
-    doc = forms_advance.build_advance_form(sample(installment_amounts=(Decimal("333.34"), Decimal("333.33"), Decimal("333.33"))), "en")
+    doc = forms_advance.build_advance_form(
+        sample(amount=Decimal("1000.00"),
+               installment_amounts=(Decimal("333.34"), Decimal("333.33"), Decimal("333.33"))), "en")
     plan = next(s for s in doc.sections if isinstance(s, PlanSection))
     monthly = [f.lines for r in plan.rows for f in r if f.label.en == "Monthly installment (EGP)"]
-    assert monthly == [("333.34 / 333.33",)]
+    # Main, 7 Dec 2026: whole pounds must still reach the principal on the sheet the employee signs, so the last
+    # installment absorbs the rounding difference: 333 + 333 + 334 = 1,000.
+    assert monthly == [("333 / 334",)]
+    from app.forms_advance import printed_installments
+    assert sum(printed_installments((Decimal("333.34"), Decimal("333.33"), Decimal("333.33")), Decimal("1000"))) == 1000
 
 
 def test_pending_request_without_schedule_leaves_plan_numbers_empty():
@@ -201,8 +209,34 @@ def test_the_paper_is_painted_white_before_the_band(language):
 def test_long_reason_keeps_all_text_and_stays_one_page_at_normal_length():
     ok = render_form(forms_advance.build_advance_form(sample(reason="سبب " * 150), "ar"), "ar")
     assert pages(ok) == 1
-    very_long = render_form(forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar"), "ar")
-    assert pages(very_long) <= 2
+    # A reason too long for one sheet is refused and names the field; a second page is never printed.
+    # 2,000 repeats (8,000 characters), not 500: at 500 the sheet sits on the one-page boundary and the runner's
+    # Arabic font decides it (7 Dec 2026, Windows CI: the same 500-repeat sheet is two pages under DejaVu and one
+    # page at 6.2pt under a narrower Arabic font, and Windows picks Arial first). The refusal is still decided by the
+    # rendered page count, never by a character budget; this length only makes the premise true on any runner. It
+    # was measured against every Arabic-capable font installed here (61 of them): none fits this sheet on one page.
+    with pytest.raises(ValueError) as refused:
+        render_form(forms_advance.build_advance_form(sample(reason="سبب " * 2000), "ar"), "ar")
+    assert "One sheet only" in str(refused.value) and "Reason for Advance" in str(refused.value)
+
+
+def test_a_reason_taller_than_the_page_is_refused_not_a_layout_crash():
+    """A box taller than one page cannot be laid out at all: reportlab raises instead of splitting it.
+
+    Main, 6 Dec 2026: a form that does not fit one sheet refuses on the page, never with a server error. The first
+    fix caught only the two-page answer, so a long enough reason still escaped render_form as reportlab's layout
+    error and the route answered 500 (7 Dec 2026, Windows CI). Same refusal, no new wording.
+    """
+    from reportlab.platypus.doctemplate import LayoutError
+
+    import app.form_layout as form_layout
+
+    doc = forms_advance.build_advance_form(sample(reason="سبب " * 2000), "ar")
+    with pytest.raises(LayoutError):
+        form_layout._render(doc, "ar", 10)
+    with pytest.raises(ValueError) as refused:
+        render_form(doc, "ar")
+    assert "One sheet only" in str(refused.value) and "Reason for Advance" in str(refused.value)
 
 
 def _make_request(db, employee, status="approved", amount="1000.00", applied=0, extra_installments=()):
@@ -326,3 +360,35 @@ def test_blank_button_label_and_translations(advance_client):
     client.cookies.set("my_hr_language", "en")
     page = client.get("/advances").text
     assert "Print blank form" in page and "طباعة النموذج فاضي" not in page
+
+
+def test_a_reason_too_long_for_one_sheet_is_refused_on_the_page(advance_client):
+    """Main, 6 Dec 2026: this raised a 500 with an English message instead of refusing on the page."""
+    client = advance_client
+    login(client)
+    with client.test_session_factory() as db:
+        employee = db.scalar(select(Employee))
+        request = AdvanceRequest(
+            employee_id=employee.id, request_date=date(2026, 10, 16), payroll_month=date(2026, 10, 1),
+            amount=Decimal("1000.00"), advance_type="regular", salary_basis=Decimal("5000.00"),
+            reason="سبب " * 2000, status="approved", created_by="t",
+        )
+        db.add(request)
+        db.commit()
+        request_id = request.id
+    response = client.get(f"/advances/{request_id}/form.pdf", follow_redirects=False)
+    assert response.status_code == 400
+    assert "تعذر إكمال العملية." in response.text
+    # Nothing was printed, so nothing is recorded as printed.
+    with client.test_session_factory() as db:
+        assert db.scalars(select(AuditLog).where(AuditLog.action == "advance_form_printed")).all() == []
+
+
+def test_the_refusal_names_a_box_section_once():
+    """Main, 6 Dec 2026: the message read 'field "X" in section "X"' for a box section."""
+    from app.form_layout import _longest_text
+
+    doc = forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar")
+    message = _longest_text(doc)
+    assert message.count("Reason for Advance") == 1, message
+    assert message.startswith('section "'), message

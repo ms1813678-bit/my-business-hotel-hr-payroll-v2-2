@@ -96,7 +96,8 @@ ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/sett
 # Mo's standing rule (relayed by Main, 4 Dec 2026): finance writes wherever HR writes, EXCEPT the department file's export,
 # return and compare, which stay with the system administrator alone. The three-source review is that compare, and the
 # weekly schedule screens are that export and return, so these two surfaces are the named exception to item 25.
-HR_ONLY_EXCEPTIONS = ("/attendance/threeway-review",)
+HR_ONLY_EXCEPTIONS = ("/attendance/threeway-review", "/leave/departments/export",
+                      "/leave/departments/return", "/leave/departments/compare")
 # Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave policy; Finance reads it and cannot change it.
 POLICY_WRITE_ONLY = ("POST /leave/policies",)
 
@@ -138,7 +139,7 @@ def test_the_department_file_exception_stays_hr_only():
         if k.split(" ", 1)[1].startswith(HR_ONLY_EXCEPTIONS):
             assert roles_of(v) == {"system_admin"}, k
             seen += 1
-    assert seen >= 3  # the three review routes; the schedule routes follow staff write (Mo, 3 Dec 2026)
+    assert seen >= 6  # the three review routes and the department file's export, return and compare
 
 
 def test_all_leave_workflow_routes_admin_or_attendance_writers():

@@ -132,11 +132,12 @@ def _november_selection(**overrides):
 
 
 def test_resolve_period_boundaries():
-    selection = ReportSelection(period_choice="last_month")
+    # A non-payroll report keeps the month-to-date boundaries; payroll resolves whole months (see the test below).
+    selection = ReportSelection(report_type="attendance", period_choice="last_month")
     assert resolve_period(selection, today=date(2026, 11, 15)) == (date(2026, 10, 1), date(2026, 10, 31))
-    selection = ReportSelection(period_choice="this_month")
+    selection = ReportSelection(report_type="attendance", period_choice="this_month")
     assert resolve_period(selection, today=date(2026, 11, 15)) == (date(2026, 11, 1), date(2026, 11, 15))
-    selection = ReportSelection(period_choice="last_3_months")
+    selection = ReportSelection(report_type="attendance", period_choice="last_3_months")
     assert resolve_period(selection, today=date(2026, 11, 15)) == (date(2026, 9, 1), date(2026, 11, 15))
     selection = ReportSelection(period_choice="custom", start_date=date(2026, 11, 10), end_date=date(2026, 11, 1))
     with pytest.raises(ValueError):
@@ -178,6 +179,48 @@ def test_payroll_result_groups_by_department_and_balances():
         engine.dispose()
 
 
+def test_printed_payroll_summary_ties_out_after_rounding():
+    """Mo, 6 Dec 2026 22:19 (through Main, item 7: "القيمه تخرج صحيحه 100%"): every printed line is whole
+    pounds, and the printed summary still adds up - earnings minus deductions equals the printed net, and each
+    row's printed columns reach its printed net. The stored net_pay is untouched; this is the page."""
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seed = _seed(db)
+            # Amounts with piastres, the way a prorated month really looks: rounding each line on its own would
+            # leave the summary a pound or two off the net if the net were printed from the stored figure.
+            item = db.scalar(
+                select(PayrollItem)
+                .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
+                .where(PayrollRun.period_start == date(2026, 11, 1),
+                       PayrollItem.employee_id == seed["mona"].id)
+            )
+            item.salary_basis = Decimal("4321.55")
+            item.base_salary = Decimal("4321.55")
+            item.attendance_bonus = Decimal("123.45")
+            item.staff_sanction_amount = Decimal("0")
+            item.other_bonus = Decimal("66.66")
+            item.other_deductions = Decimal("77.77")
+            item.advance_deduction = Decimal("88.88")
+            item.net_pay = Decimal("4345.01")
+            db.commit()
+            result = build_report(db, _november_selection())
+        rows = [row for group in result.groups for row in group["rows"]]
+        for row in rows:
+            assert row["pay_carried_out"] == 0
+            assert (row["pay_basic"] + row["pay_allowances"] - row["pay_deductions"]
+                    - row["pay_advances"]) == row["pay_net"], row["emp_code"]
+        summary = dict(result.summary)
+        earnings = int(summary["إجمالي المستحقات"].split(" ")[0].replace(",", ""))
+        deductions = int(summary["إجمالي الاستقطاعات"].split(" ")[0].replace(",", ""))
+        net = int(summary["صافي الرواتب"].split(" ")[0].replace(",", ""))
+        assert earnings - deductions == net
+        assert summary["عدد الموظفين"] == 3
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
 def test_payroll_summary_and_comparison_like_for_like():
     engine = _db()
     try:
@@ -186,11 +229,20 @@ def test_payroll_summary_and_comparison_like_for_like():
             result = build_report(db, _november_selection())
         summary = dict(result.summary)
         assert summary["إجمالي المستحقات"] == "21,800 ج.م"
-        assert summary["إجمالي الاستقطاعات"] == "600 ج.م"  # advances are their own column (Mo, 5 Dec 2026)
-        # Earnings minus deductions minus advances is the net, so the summary adds up on paper.
+        # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
+        # the deductions total, and the advances line right under it says how much of it they are. This
+        # replaces the 5 Dec reading in which the summary left them out while the comparison counted them.
+        assert summary["إجمالي الاستقطاعات"] == "750 ج.م"
         assert summary["السلف المخصومة"] == "150 ج.م"
         assert summary["صافي الرواتب"] == "21,050 ج.م"
         assert summary["عدد الموظفين"] == 3
+        # The printed summary ties out: earnings - deductions = net, and the comparison's current column
+        # carries the same three figures.
+        assert 21_800 - 750 == 21_050
+        current = {label: values[0] for label, *values in result.comparison["items"]}
+        assert current["المستحقات"] == Decimal("21800")
+        assert current["الاستقطاعات"] == Decimal("750")
+        assert current["الصافي"] == Decimal("21050")
         comparison = result.comparison
         assert comparison is not None
         items = {label: (current, previous, pct) for label, current, previous, pct in comparison["items"]}
@@ -580,3 +632,114 @@ def test_breakdown_explains_the_net_with_allowances_leave_cash_and_carried_in():
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_partial_payroll_months_names_every_month_that_is_not_whole():
+    from app.report_builder import partial_payroll_months
+    payroll = ReportSelection(report_type="payroll")
+    assert partial_payroll_months(payroll, date(2026, 11, 1), date(2026, 11, 30)) == ()
+    assert partial_payroll_months(payroll, date(2026, 11, 5), date(2026, 11, 30)) == ("2026-11",)
+    # A period ending early in the next month names that month too, in order.
+    assert partial_payroll_months(payroll, date(2026, 10, 15), date(2026, 11, 10)) == ("2026-10", "2026-11")
+    # Attendance is not affected: a partial period still cuts attendance to those days.
+    attendance = ReportSelection(report_type="attendance")
+    assert partial_payroll_months(attendance, date(2026, 11, 5), date(2026, 11, 20)) == ()
+
+
+def test_payroll_report_refuses_a_partial_month_and_names_it(monkeypatch, tmp_path):
+    """Mo, 6 Dec 2026 (option 3 of three): a partial month is refused for payroll, and the page names it."""
+    engine = _route_client(monkeypatch)
+    monkeypatch.setattr("app.main.REPORTS_DIR", tmp_path / "reports")
+    params = {
+        "report_type": "payroll", "period": "custom",
+        "start_date": "2026-11-05", "end_date": "2026-11-30", "fields": ["emp_name", "pay_net"],
+    }
+    try:
+        with TestClient(app) as client:
+            view = client.get("/reports/view", params=params, follow_redirects=False)
+            excel = client.get("/reports/export.xlsx", params=params)
+            pdf = client.get("/reports/export.pdf", params=params)
+            page = client.get("/reports", params={"error": "partial_month", "months": "2026-11"})
+        assert view.status_code == 303
+        assert view.headers["location"].startswith("/reports?error=partial_month&months=2026-11")
+        assert excel.status_code == 400 and "2026-11" in excel.text
+        assert pdf.status_code == 400 and "2026-11" in pdf.text
+        assert "الشهر يجب أن يكون كاملًا" in page.text
+        assert "الأشهر التي يجب أن تكون كاملة" in page.text and "2026-11" in page.text
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_whole_months_still_run_and_attendance_still_cuts_a_partial_period(monkeypatch):
+    engine = _route_client(monkeypatch)
+    try:
+        with TestClient(app) as client:
+            whole = client.get("/reports/view", params={
+                "report_type": "payroll", "period": "custom",
+                "start_date": "2026-11-01", "end_date": "2026-11-30", "fields": ["emp_name", "pay_net"],
+            })
+            attendance = client.get("/reports/view", params={
+                "report_type": "attendance", "period": "custom",
+                "start_date": "2026-11-05", "end_date": "2026-11-20", "fields": ["emp_name"],
+            })
+        assert whole.status_code == 200
+        assert attendance.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_payroll_default_period_is_the_last_complete_month_and_others_keep_month_to_date():
+    """Mo, 6 Dec 2026: the payroll report opens on the last complete month; attendance and the rest do not change."""
+    today = date(2026, 12, 6)
+    payroll = ReportSelection(report_type="payroll")
+    assert resolve_period(payroll, today) == (date(2026, 11, 1), date(2026, 11, 30))
+    payroll.period_choice = "last_3_months"
+    assert resolve_period(payroll, today) == (date(2026, 9, 1), date(2026, 11, 30))
+    payroll.period_choice = "last_month"
+    assert resolve_period(payroll, today) == (date(2026, 11, 1), date(2026, 11, 30))
+    # A chosen custom range is left exactly as entered, and refused when it is not whole.
+    payroll.period_choice = "custom"
+    payroll.start_date, payroll.end_date = date(2026, 11, 5), date(2026, 11, 30)
+    assert resolve_period(payroll, today) == (date(2026, 11, 5), date(2026, 11, 30))
+    # Attendance month-to-date stays as it is.
+    attendance = ReportSelection(report_type="attendance")
+    assert resolve_period(attendance, today) == (date(2026, 12, 1), date(2026, 12, 6))
+    attendance.period_choice = "last_3_months"
+    assert resolve_period(attendance, today) == (date(2026, 10, 1), date(2026, 12, 6))
+
+
+def test_reports_page_opens_payroll_on_the_last_complete_month(monkeypatch):
+    engine = _route_client(monkeypatch)
+    try:
+        with TestClient(app) as client:
+            page = client.get("/reports")
+        assert page.status_code == 200
+        # The form shows the period it will actually run: last month, not this month.
+        assert 'name="period" value="last_month" checked' in page.text
+        assert 'name="period" value="this_month" checked' not in page.text
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_partial_month_detail_is_written_in_the_page_language():
+    """Main, 6 Dec 2026: the refusal was composed in Arabic before translation, so en and zh never translated it."""
+    import re
+
+    from app.main import _partial_month_detail
+
+    arabic = re.compile("[\u0600-\u06ff]")
+    assert _partial_month_detail(["2026-10", "2026-11"]) == (
+        "تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة. "
+        "الأشهر التي يجب أن تكون كاملة: 2026-10، 2026-11")
+    english = _partial_month_detail(["2026-10", "2026-11"], "en")
+    assert not arabic.search(english)
+    assert english.endswith("2026-10, 2026-11")
+    chinese = _partial_month_detail(["2026-10", "2026-11"], "zh")
+    assert not arabic.search(chinese)
+    assert chinese.endswith("2026-10、2026-11")

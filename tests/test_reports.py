@@ -173,8 +173,8 @@ def test_hr_report_preserves_employee_and_payroll_history():
                 assert workbook["Employees"].cell(5, 1).value == "MY-REPORT-0001"  # data starts under the header row
                 assert workbook["Attendance"].cell(5, 2).value == "MY-REPORT-0001"
                 assert workbook["Leave"].cell(5, 3).value == "سنوية"
-                assert workbook["Payroll"].cell(5, 4).value == "MY-REPORT-0001"
-                assert workbook["Payroll"].cell(5, 5).value == "Name at payroll time"
+                assert workbook["Payroll"].cell(5, 5).value == "MY-REPORT-0001"
+                assert workbook["Payroll"].cell(5, 6).value == "Name at payroll time"
             finally:
                 workbook.close()
     finally:
@@ -372,3 +372,67 @@ def test_excel_datetime_writes_cairo_wall_time_not_utc():
     assert written != value.replace(tzinfo=None)  # the raw UTC wall time is the old wrong value
     assert _excel_datetime(datetime(2026, 10, 31, 9, 0)) == datetime(2026, 10, 31, 9, 0)  # naive kept
 
+
+
+def test_all_modules_workbook_builds_a_partial_period_and_states_the_payroll_month():
+    """Mo, 6 Dec 2026 22:18 (through Main, answer to item 4): any file is built for the chosen period with all of
+    its calculations correct. The payroll sheet keeps the whole payroll month's figures and states that month's
+    own period beside the month, so a partial request never prints a whole month under a partial header. The
+    payroll report itself still refuses a partial month (tests/test_report_builder.py)."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            department = Department(name="Synthetic Partial Department", active=True)
+            db.add(department)
+            db.flush()
+            employee = Employee(code="MY-PARTIAL-0001", full_name="Partial Period Employee",
+                department_id=department.id, position="Reception", hire_date=date(2026, 1, 1),
+                status="active", basic_salary=Decimal("8000.00"), daily_hours=Decimal("8"))
+            db.add(employee)
+            db.flush()
+            db.add_all([
+                AttendanceDailyRecord(employee_id=employee.id, work_date=date(2026, 10, 5),
+                                      status="approved", worked_minutes=480),
+                AttendanceDailyRecord(employee_id=employee.id, work_date=date(2026, 10, 15),
+                                      status="approved", worked_minutes=480),
+            ])
+            run = PayrollRun(period_start=date(2026, 10, 1), period_end=date(2026, 10, 31),
+                             pay_date=date(2026, 11, 5), status="closed", created_by="test-admin")
+            db.add(run)
+            db.flush()
+            db.add(PayrollItem(
+                payroll_run_id=run.id, employee_id=employee.id,
+                employee_code_snapshot=employee.code, employee_name_snapshot=employee.full_name,
+                department_name_snapshot=department.name, position_snapshot=employee.position,
+                salary_basis=Decimal("8000.00"), base_salary=Decimal("8000.00"),
+                attendance_bonus=Decimal("500.00"), daily_hours=Decimal("8"),
+                net_pay=Decimal("8500.00"),
+            ))
+            db.commit()
+
+            start, end = date(2026, 10, 10), date(2026, 10, 20)
+            content = build_hr_workbook(db, start, end)
+            workbook = load_workbook(BytesIO(content), read_only=False, data_only=True)
+            try:
+                payroll = workbook["Payroll"]
+                # the payroll month, whole (openpyxl reads a date cell back as a datetime)
+                assert payroll.cell(5, 1).value.date() == date(2026, 10, 1)
+                # its own period, beside the month, in the workbook's language (English by default)
+                assert payroll.cell(5, 2).value == "01/10/2026 to 31/10/2026"
+                assert payroll.cell(5, 5).value == employee.code
+                assert float(payroll.cell(5, 7).value) == 8000.0  # Basic, the whole month's figure
+                assert float(payroll.cell(5, 8).value) == 8000.0  # Base after proration
+                assert float(payroll.cell(5, 26).value) == 8500.0  # Net pay, the whole month's figure
+                attendance = workbook["Attendance"]
+                dates = [attendance.cell(row, 1).value.date() for row in range(5, attendance.max_row + 1)]
+                assert dates == [date(2026, 10, 15)]  # attendance still cuts to the chosen days
+            finally:
+                workbook.close()
+            assert build_hr_pdf(db, start, end).startswith(b"%PDF")
+            # Whole months still run, single month and several.
+            assert validate_workbook(build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31)))
+            assert validate_workbook(build_hr_workbook(db, date(2026, 10, 1), date(2026, 12, 31)))
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from app.payroll_allowances import parse_amount
+from app.print_amounts import fmt_pounds
 
 FIELDS = ('employee_name', 'national_id', 'start_date', 'date', 'salary', 'salary_words_ar',
           'salary_words_zh', 'latin_name', 'bank_ar', 'bank_zh')
@@ -60,7 +61,7 @@ def paragraphs(values, blank=False):
         start, issued = (date.fromisoformat(v[k]) for k in ('start_date', 'date'))
     ad = lambda d: BLANK if d is None else f'{d.day:02d} / {d.month:02d} / {d.year}'
     zd = lambda d: BLANK if d is None else f'{d.year}年{d.month}月{d.day}日'
-    amount = BLANK if blank else f"{Decimal(v['salary']):,.2f}"
+    amount = BLANK if blank else fmt_pounds(Decimal(v['salary']))
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",

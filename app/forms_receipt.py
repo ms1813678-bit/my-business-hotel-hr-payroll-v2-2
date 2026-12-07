@@ -30,6 +30,9 @@ class WorkStartReceiptData:
     job_title: str
     national_id: str
     start_date: str
+    # The Chinese section prints the Latin name, never the Arabic (Mo's rule: every page is one language); the
+    # clearance does the same through employee_name_latin (Main, 6 Dec 2026).
+    employee_name_latin: str = ""
 
 
 def receipt_values(data: WorkStartReceiptData) -> dict[str, str]:
@@ -37,6 +40,7 @@ def receipt_values(data: WorkStartReceiptData) -> dict[str, str]:
     values = {
         "date": display_date(data.date.strip()),
         "employee_name": data.employee_name.strip(),
+        "employee_name_latin": data.employee_name_latin.strip() or data.employee_name.strip(),
         "job_title": data.job_title.strip(),
         "national_id": data.national_id.strip(),
         "start_date": display_date(data.start_date.strip()),

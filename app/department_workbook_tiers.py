@@ -24,6 +24,17 @@ from app.leave_policy_preview import LeavePolicy, insurance_years
 from app.leave_tier_preview import annual_tier_preview
 
 
+class UnresolvedTierEvidence(ValueError):
+    """Tier evidence is missing for named employees and months; carries them so a screen can say who and what.
+
+    Stays a ValueError so every existing refusal path keeps refusing exactly as before; the detail is extra.
+    """
+
+    def __init__(self, unresolved):
+        self.unresolved = tuple(unresolved)
+        super().__init__('Explicit tier evidence unresolved; no default or guessed entitlement.')
+
+
 def receipt_tier_rule_matches(old: dict, tiers: "WorkbookTierEvidence", key: tuple[int, date]) -> bool:
     """A receipt without the version marker was earned under the whole-month rule and stays valid as posted.
     A receipt with the marker must carry exactly the day segments the same evidence resolves to now."""

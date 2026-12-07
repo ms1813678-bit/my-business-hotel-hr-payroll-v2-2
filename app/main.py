@@ -13,7 +13,6 @@ from app.leave_workbench_routes import leave_workbench_router
 import asyncio
 import itertools
 import logging
-from calendar import monthrange
 import functools
 import hashlib
 import hmac
@@ -394,6 +393,9 @@ templates.env.globals["credit_name"] = _credit_name
 
 from app.report_builder import list_sep
 from app.report_builder import _fmt_number as _report_fmt_number
+from app.report_builder import PartialPayrollMonth
+
+logger = logging.getLogger(__name__)
 
 templates.env.filters["fmtnum"] = _report_fmt_number
 
@@ -751,6 +753,15 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "<a href=\"" + _html.escape(back_path, quote=True) + "\">" + _html.escape(translate_text("رجوع", language)) + "</a> "
         if back_path else ""
     )
+    # The page names each language in the page's own language, like the header picker (Main, 6 Dec 2026).
+    page_names = {"ar": "العربية", "en": "الإنجليزية", "zh": "الصينية"}
+    # The icon sits in its own element so the name is a text node of its own and translates.
+    picker = (
+        "<div class=\"lang\"><span aria-hidden=\"true\">◎</span> "
+        + "<span>" + _html.escape(page_names.get(language, "العربية")) + "</span> "
+        + " ".join(f"<a href=\"/language/{code}\">{_html.escape(label)}</a>" for code, label in page_names.items())
+        + "</div>"
+    )
     html = (
         "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head>"
         "<meta charset=\"utf-8\">"
@@ -764,8 +775,11 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "h1{font-size:20px;margin:8px 0;}"
         "p{color:#52606d;line-height:1.7;}"
         "a{display:inline-block;margin-top:16px;background:#0d6efd;color:#fff;"
-        "padding:10px 20px;border-radius:8px;text-decoration:none;}</style></head><body>"
-        f"<div class=\"card\"><p class=\"code\">{status_code}</p>"
+        "padding:10px 20px;border-radius:8px;text-decoration:none;}"
+        ".lang{font-size:13px;color:#52606d;margin-bottom:8px;}"
+        ".lang a{display:inline-block;margin:0 0 0 8px;background:none;color:#0d6efd;padding:0;}"
+        "</style></head><body>"
+        f"<div class=\"card\">{picker}<p class=\"code\">{status_code}</p>"
         f"<h1>{heading}</h1><p>{body}</p>"
         + back_link
         + "<a href=\"/\">" + home + "</a></div></body></html>"
@@ -2595,6 +2609,7 @@ def employee_work_start_receipt_docx(
             job_title=employee.position,
             national_id=national_id,
             start_date=employee.hire_date.isoformat(),
+            employee_name_latin=(employee.full_name_latin or "").strip(),
         )
         try:
             body = forms_receipt.render_receipt_docx(data)
@@ -3186,6 +3201,24 @@ def create_attendance_adjustment_route(
     return RedirectResponse("/staff-actions?adjusted=1", status_code=303)
 
 
+STAFF_ACTION_CREATE_FIELDS = {
+    "Invalid staff action type.": "create_kind",
+    "Invalid category for this action.": "create_category",
+    "A title and reason are required.": "create_title",
+    "The employee is not active.": "create_employee",
+    "A salary deduction must have a financial amount.": "create_amount",
+    "A financial reward must have a financial amount.": "create_amount",
+    "Financial actions need a positive amount and payroll month.": "create_financial",
+    "Financial action amount must be positive.": "create_amount",
+    "Payroll month must be entered as the first day of the month.": "create_month",
+}
+
+
+def _staff_action_create_error(exc: ValueError) -> str:
+    """Name the refused field on the page; an unrecognised refusal keeps the generic sentence."""
+    return STAFF_ACTION_CREATE_FIELDS.get(str(exc), "create")
+
+
 @app.post("/staff-actions", dependencies=[Depends(csrf_protect)])
 def create_staff_action_route(
     employee_id: int = Form(...),
@@ -3212,7 +3245,9 @@ def create_staff_action_route(
                 reason=reason,
                 actor=admin.username,
             )
-    except (ValueError, SQLAlchemyError):
+    except ValueError as exc:
+        return RedirectResponse(f"/staff-actions?error={_staff_action_create_error(exc)}", status_code=303)
+    except SQLAlchemyError:
         return RedirectResponse("/staff-actions?error=create", status_code=303)
     return RedirectResponse("/staff-actions", status_code=303)
 
@@ -4122,7 +4157,16 @@ def reports_page(
         elif admin.role == ROLE_FINANCE:
             selection.report_type = REPORT_TYPE_PAYROLL
         _enforce_report_scope(selection, admin)
-        start, end = resolve_period(selection)
+        if selection.report_type == REPORT_TYPE_PAYROLL and selection.period_choice == "this_month":
+            # Payroll's "this month" is the last complete month (Mo, 6 Dec 2026), so the form shows that choice.
+            selection.period_choice = "last_month"
+        try:
+            start, end = resolve_period(selection)
+        except ValueError:
+            # An inverted custom range is a date mistake the user can fix, not a server fault (Main, 6 Dec 2026:
+            # this escaped as a 500 and the friendly message could never be reached). The redirect carries no
+            # dates, so rebuilding the page cannot raise again.
+            return RedirectResponse("/reports?error=dates", status_code=303)
         employees = db.scalars(select(Employee).where(Employee.status != "incomplete").order_by(Employee.code)).all()
         departments = db.scalars(select(Department).order_by(Department.name)).all()
         presets = list_presets(db)
@@ -4142,19 +4186,23 @@ def reports_page(
     ]
     today = datetime.now(CAIRO_TZ).date()
     month_start = today.replace(day=1)
-    month_end = today.replace(day=monthrange(today.year, today.month)[1])
+    # Both cards below carry payroll, and payroll needs whole months (Mo, 6 Dec 2026), so they point at the last
+    # complete month instead of the current one.
+    previous_month_end = month_start - timedelta(days=1)
+    complete_start = previous_month_end.replace(day=1)
     library_cards = []
     for report_type in allowed_for_role:
         if report_type == REPORT_TYPE_COMPREHENSIVE:
-            # No preview exists for the comprehensive report: the card links
-            # the working direct Excel export of this month, labeled as such.
+            # No preview exists for the comprehensive report: the card links the
+            # working direct Excel export of the last complete month, labeled as such.
             run_url = (
                 f"/reports/export.xlsx?report_type={report_type}"
-                f"&start_date={month_start.isoformat()}&end_date={month_end.isoformat()}"
+                f"&start_date={complete_start.isoformat()}&end_date={previous_month_end.isoformat()}"
             )
             action = "تصدير Excel مباشر"
         else:
-            run_url = f"/reports/view?report_type={report_type}&period=this_month"
+            period = "last_month" if report_type == REPORT_TYPE_PAYROLL else "this_month"
+            run_url = f"/reports/view?report_type={report_type}&period={period}"
             action = "توليد التقرير"
         library_cards.append({
             "type": report_type,
@@ -4275,6 +4323,22 @@ def reports_download_saved_file(
     return FileResponse(path, media_type=media_type, filename=filename)
 
 
+def _report_export_query(request: Request, result) -> str:
+    """The preview's own query with the dates the preview resolved filled in.
+
+    The export and print routes declare start_date and end_date as required, and a library card links the preview
+    with report_type and period only, so the hop from the preview to Excel, PDF or direct print has to carry the
+    resolved dates (Main, 6 Dec 2026: every card except comprehensive landed on the validation page).
+    """
+    from urllib.parse import urlencode
+
+    params = [(key, value) for key, value in request.query_params.multi_items()
+              if key not in ("start_date", "end_date")]
+    params.append(("start_date", result.start_date.isoformat()))
+    params.append(("end_date", result.end_date.isoformat()))
+    return urlencode(params)
+
+
 @app.get("/reports/view", response_class=HTMLResponse)
 def view_hr_report(
     request: Request,
@@ -4288,6 +4352,12 @@ def view_hr_report(
     try:
         with SessionLocal() as db:
             result = build_report(db, selection)
+    except PartialPayrollMonth as exc:
+        # Mo, 6 Dec 2026 (option 3 of three, through Main): a partial month is refused for payroll, and the page
+        # names the months that have to be whole.
+        logger.warning("payroll report refused: partial month(s) %s", list(exc.months))
+        return RedirectResponse("/reports?error=partial_month&months=" + ",".join(exc.months)
+                                + "&" + request.url.query, status_code=303)
     except ValueError:
         return RedirectResponse(f"/reports?error=dates&{request.url.query}", status_code=303)
     except SQLAlchemyError:
@@ -4299,6 +4369,7 @@ def view_hr_report(
             "result": result,
             "warning_sep": list_sep(request.state.language),
             "query_string": request.url.query,
+            "export_query": _report_export_query(request, result),
             "breakdown_defs": PAYROLL_BREAKDOWN_DEFS,
             "paper": report_paper_content(result),
             "period_month": (
@@ -4401,6 +4472,25 @@ def _enforce_report_scope(selection: ReportSelection, admin: AdminAccount) -> No
 
 _BILINGUAL_REFUSED = "التقارير ثنائية اللغة غير متاحة لتقارير الرواتب والتقرير الشامل. اختر لغة واحدة."
 
+PARTIAL_MONTH_REFUSED = "تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة."
+PARTIAL_MONTH_MONTHS_LABEL = "الأشهر التي يجب أن تكون كاملة:"
+
+
+def _partial_month_detail(months, language: str = "ar") -> str:
+    """The refusal with the months that have to be whole, in the language of the page it lands on.
+
+    Each part is translated on its own and the months are joined with the separator that language uses, so the
+    English and Chinese messages carry no Arabic and no Arabic comma (Main, 6 Dec 2026). The Arabic text is
+    unchanged, character for character.
+    """
+    refused = _translate_text(PARTIAL_MONTH_REFUSED, language)
+    label = _translate_text(PARTIAL_MONTH_MONTHS_LABEL, language)
+    separator = {"en": ", ", "zh": "、"}.get(language, "، ")
+    if language == "zh":
+        # Chinese runs the parts together: no space before the label or the months.
+        return refused + label + separator.join(months)
+    return refused + " " + label + " " + separator.join(months)
+
 
 def _bilingual_pair(params, *, payroll: bool):
     """The requested language pair, or None. Payroll vocabulary reports are never bilingual (refused, not ignored)."""
@@ -4441,6 +4531,8 @@ def export_hr_reports(
             else:
                 pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_workbook(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
+    except PartialPayrollMonth as exc:
+        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months, request.state.language))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except SQLAlchemyError:
@@ -4484,6 +4576,8 @@ def export_hr_reports_pdf(
             else:
                 pair = _bilingual_pair(params, payroll=True)
                 content = build_hr_pdf(db, start_date, end_date, employee_id=employee_id, language=request.state.language)
+    except PartialPayrollMonth as exc:
+        raise HTTPException(status_code=400, detail=_partial_month_detail(exc.months, request.state.language))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:

@@ -260,7 +260,7 @@ def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
         (), ("توقيع الموظف", "توقيع المدير المباشر", "توقيع الموارد البشرية"))
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工到岗确认表",
-        (("日期", display_date(v["date"])), ("员工姓名", v["employee_name"]),
+        (("日期", display_date(v["date"])), ("员工姓名", v["employee_name_latin"]),
          ("职位", v["job_title"]), ("身份证/护照号", v["national_id"])),
         (f"本人，即下方签署人，确认已于 {display_date(v['start_date'])} 在酒店就上述职位开始工作。",),
         (), ("员工签字", "直属经理签字", "人力资源部签字"))

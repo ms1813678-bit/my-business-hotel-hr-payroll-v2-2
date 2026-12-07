@@ -2781,7 +2781,9 @@ def test_reports_library_cards_latest_files_and_download_guard(client, monkeypat
     assert "مكتبة التقارير" in page.text
     assert "توليد التقرير" in page.text
     assert "مجاميع لكل مكون" in page.text
-    assert "/reports/view?report_type=payroll&amp;period=this_month" in page.text
+    # Payroll opens on the last complete month (Mo, 6 Dec 2026); the other cards keep this month.
+    assert "/reports/view?report_type=payroll&amp;period=last_month" in page.text
+    assert "/reports/view?report_type=attendance&amp;period=this_month" in page.text
     assert "آخر الملفات" in page.text
     assert saved_name in page.text
 
@@ -2876,8 +2878,9 @@ def test_reports_library_legacy_label_and_comprehensive_export_link(client, monk
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
 
-    # The other cards still open the preview page with this month's defaults.
-    assert "/reports/view?report_type=payroll&amp;period=this_month" in page.text
+    # The other cards still open the preview page with this month's defaults; payroll uses the last complete month.
+    assert "/reports/view?report_type=payroll&amp;period=last_month" in page.text
+    assert "/reports/view?report_type=attendance&amp;period=this_month" in page.text
 
 
 
@@ -3049,3 +3052,49 @@ def test_applied_corrections_keep_position_en_and_latin_name_in_step(client):
 def test_correction_length_message_is_translated(client):
     from app.i18n import EN, ZH
     assert "القيمة المدخلة أطول من الحد المسموح." in EN and "القيمة المدخلة أطول من الحد المسموح." in ZH
+
+
+def test_every_library_card_can_export_from_its_preview(client, monkeypatch, tmp_path):
+    """Main, 6 Dec 2026: the preview's export links carried no dates, so every card but comprehensive hit the
+    validation page instead of exporting."""
+    import re as _re
+    monkeypatch.setattr("app.main.REPORTS_DIR", tmp_path)
+    assert login(client).status_code == 303
+    page = client.get("/reports")
+    assert page.status_code == 200
+    card_urls = _re.findall(r'href="(/reports/(?:view|export\.xlsx)\?[^"&]+(?:&amp;[^"]+)?)"', page.text)
+    assert len(card_urls) >= 6, card_urls
+    checked = 0
+    for raw in card_urls:
+        url = raw.replace("&amp;", "&")
+        if url.startswith("/reports/export.xlsx"):
+            # The comprehensive card exports directly.
+            assert client.get(url, follow_redirects=False).status_code == 200, url
+            checked += 1
+            continue
+        preview = client.get(url)
+        assert preview.status_code == 200, url
+        links = _re.findall(r'href="(/reports/export\.(?:xlsx|pdf)\?[^"]+)"', preview.text)
+        assert links, url
+        for link in links:
+            response = client.get(link.replace("&amp;", "&"), follow_redirects=False)
+            assert response.status_code == 200, (url, link, response.text[:200])
+            checked += 1
+    # Six cards: the comprehensive one exports directly, the other five each carry an Excel and a PDF link.
+    assert checked == 11
+
+
+def test_inverted_custom_range_lands_on_the_friendly_message(client):
+    """Main, 6 Dec 2026: an inverted range escaped resolve_period as a 500 and the message could never be reached."""
+    assert login(client).status_code == 303
+    response = client.get(
+        "/reports",
+        params={"report_type": "attendance", "period": "custom",
+                "start_date": "2026-11-30", "end_date": "2026-11-01"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/reports?error=dates")
+    page = client.get(response.headers["location"])
+    assert page.status_code == 200
+    assert "راجع التاريخين" in page.text

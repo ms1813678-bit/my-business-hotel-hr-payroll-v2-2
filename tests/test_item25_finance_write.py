@@ -44,15 +44,24 @@ def test_every_converted_gate_is_staff_write_and_keep_list_stays_admin_only():
                 if gate in line and "import" not in line and "Depends" in line:
                     url = ""
                     for j in range(i, -1, -1):
-                        m = re.search(r'@\w+\.(?:get|post|put|delete|patch)\("([^"]+)"', lines[j])
+                        # Both quote styles: routes written with single quotes are read the same way, so a
+                        # guard is never silently recorded as an empty URL.
+                        m = re.search(r'''@\w+\.(?:get|post|put|delete|patch)\((["'])(.+?)\1''', lines[j])
                         if m:
-                            url = m.group(1)
+                            url = m.group(2)
                             break
                     bucket.append(url)
     assert converted, "no converted gates found"
     assert all(not ADMIN_ONLY_URLS.search(u) for u in converted)
     # The three-source review stays HR only: the department file carries leave balances (Mo, 23 Nov 2026).
-    assert keep and all(ADMIN_ONLY_URLS.search(u) or u.startswith("/attendance/threeway-review") for u in keep)
+    # The department file's export, return and compare carry leave balances and stay with HR alone: the standing
+    # decision register, docs/PROJECT_DECISIONS_NOTEBOOK_AR.md B6 (23 Nov 2026 11:52 PM), "department Excel files
+    # that carry leave balances: the HR manager only"; the gate is app/write_guards.hr_write_guard, and
+    # app/department_workbook_store._guard refuses finance there whatever the route dependency says.
+    HR_ONLY_DEPARTMENT_FILES = ("/leave/departments/export", "/leave/departments/return",
+                                "/leave/departments/compare")
+    assert keep and all(ADMIN_ONLY_URLS.search(u) or u.startswith("/attendance/threeway-review")
+                        or u.startswith(HR_ONLY_DEPARTMENT_FILES) for u in keep)
     # account management routes really are in the keep list
     assert any(u.startswith("/settings/accounts") for u in keep)
 

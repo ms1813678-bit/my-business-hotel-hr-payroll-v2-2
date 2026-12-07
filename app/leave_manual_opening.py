@@ -90,6 +90,14 @@ def review_manual_opening(row):
         raise ValueError('Malformed manual proposal source.') from exc
 
 
+class ServicePeriodMissing(ValueError):
+    """The employee has no service period, so no employed day can be projected. Carries the employee."""
+
+    def __init__(self, employees):
+        self.employees = tuple(employees)
+        super().__init__('Employment evidence required.')
+
+
 def manual_opening_projection_inputs(*, reviews, facts):
     """Synthetic/review preview only, never accepted balance source.
 
@@ -110,7 +118,7 @@ def manual_opening_projection_inputs(*, reviews, facts):
             raise ValueError('Unambiguous complete manual source scope required.')
         service = [date.fromisoformat(p['start_date']) for p in source['service_periods'] if p['employee_id'] == i]
         if not service:
-            raise ValueError('Employment evidence required.')
+            raise ServicePeriodMissing((i,))
         basis = date.fromisoformat(review['effective_start'])
         if basis < max(first, min(service)) or basis > date(target.year, target.month, monthrange(target.year, target.month)[1]):
             raise ValueError('Opening basis needs effective-date clipped projection; full YTD addition refused.')

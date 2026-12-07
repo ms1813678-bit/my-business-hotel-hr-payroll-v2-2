@@ -153,25 +153,35 @@ def test_audit_search_box_translates_and_search_filters(client):
 
 
 def test_language_control_is_consistent_between_login_and_settings(client):
-    native_names = ["العربية", "English", "中文"]
+    """The header picker names each language in the page's own language (Mo through Main, 5 Dec 01:37; he
+    re-confirmed it on 6 Dec 2026). So the Arabic login shows العربية / الإنجليزية / الصينية, never a second
+    script, and login and settings carry the same picker. This replaces the assertion that every page carried
+    the native names English and 中文."""
+    page_names = {
+        "ar": {"ar": "العربية", "en": "الإنجليزية", "zh": "الصينية"},
+        "en": {"ar": "Arabic", "en": "English", "zh": "Chinese"},
+        "zh": {"ar": "阿拉伯语", "en": "英语", "zh": "中文"},
+    }
     login_page = TestClient(app).get("/login")
     assert 'class="language-picker"' in login_page.text
-    for code, name in zip(("ar", "en", "zh"), native_names):
-        assert f"/language/{code}" in login_page.text
-        assert name in login_page.text
+    login_picker = re.search(r'<details class="language-picker".*?</details>', login_page.text, flags=re.S)
+    assert login_picker
+    for code, name in page_names["ar"].items():
+        assert f"/language/{code}" in login_picker.group(0), code
+        assert name in login_picker.group(0), code
     for language in ("ar", "en", "zh"):
         client.cookies.set("my_hr_language", language)
         page = client.get("/settings")
         assert page.status_code == 200
-        nav = re.search(r'<nav class="settings-languages".*?</nav>', page.text, flags=re.S)
-        assert nav, language
-        block = nav.group(0)
-        for code, name in zip(("ar", "en", "zh"), native_names):
-            assert f"/language/{code}" in block, (language, code)
-            assert name in block, (language, name)
-        assert block.count('aria-current="true"') == 1, language
-        assert f'href="/language/{language}" lang="{language}" data-no-translate class="active" aria-current="true"' in block, language
-        assert not ARABIC.search(re.sub(r"العربية", "", block)) if language != "ar" else True
+        pickers = re.findall(r'<details class="language-picker".*?</details>', page.text, flags=re.S)
+        assert pickers, language  # the settings page carries the header picker and its own copy of it
+        for block in pickers:
+            for code, name in page_names[language].items():
+                assert f"/language/{code}" in block, (language, code)
+                assert name in block, (language, name)
+            assert block.count('aria-current="true"') == 1, language
+        # Login and settings offer the same control, named the same way for the same page language.
+        assert pickers[0] == login_picker.group(0) if language == "ar" else True
     client.cookies.set("my_hr_language", "ar")
 
 

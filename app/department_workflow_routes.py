@@ -1,6 +1,7 @@
 # ruff: noqa: B008
 """HR-only confirmed-source workbook and fingerprint review, no posting."""
 import json
+import logging
 from hashlib import sha256
 import re
 from datetime import date
@@ -13,10 +14,19 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_staff_write
+from app.dependencies import require_staff_write, require_system_admin
 from app.department_contract import export_confirmed_department, review_confirmed_department_return
+from app.department_workbook_tiers import UnresolvedTierEvidence
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import AdminAccount, Department, Employee, LeaveOpeningSelection, DepartmentWorkbookPreparation, DepartmentWorkbookExport, DepartmentFingerprintPreparation
+
+
+logger = logging.getLogger(__name__)
+
+MISSING_LABELS = {'age_years': 'ينقصه تاريخ الميلاد (العمر).',
+                  'insured_years': 'ينقصه سنوات التأمينات.',
+                  'service_period': 'ينقصه سجل خدمة.',
+                  'leave_register': 'ينقصه سجل إجازة ليوم عمل.'}
 
 
 def department_workflow_router(templates):
@@ -151,19 +161,35 @@ def department_workflow_router(templates):
                 comparison=dict(id=row.id,day_count=len(data['days']),days=data['days'][day_page*200:(day_page+1)*200],pages=pages,
                     issue_count=len(data['source_issues']),unmatched_count=len(data['unmatched_occurrences']),
                     issues=data['source_issues'][issue_page*50:(issue_page+1)*50],unmatched=data['unmatched_occurrences'][unmatched_page*50:(unmatched_page+1)*50])
+        export_reason=request.query_params.get('reason') if request.query_params.get('error')=='export' else None
+        export_employees=[]; export_more=0
+        if export_reason in ('tier','service','register'):
+            raw=[v for v in (request.query_params.get('unresolved') or '').split(',') if v.isdigit()][:40]
+            missing=[MISSING_LABELS.get(k) for k in (request.query_params.get('missing') or '').split(',') if MISSING_LABELS.get(k)]
+            known={item['employee_id']:item for item in choices}
+            for value in raw:
+                item=known.get(int(value))
+                if item:
+                    export_employees.append(dict(code=item['code'],name=item['name'],missing=missing))
+            export_more=max(0,int(request.query_params.get('more') or 0))
         return templates.TemplateResponse(request=request,name='leave_departments.html',context=dict(
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
-            comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error')))
+            comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
+            export_reason=export_reason,export_employees=export_employees,export_more=export_more))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
-    async def export(request: Request,admin: AdminAccount=Depends(require_staff_write)):
+    async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):
+        from app.department_workbook_projection import UnknownEmployedDay
+        from app.leave_manual_opening import ServicePeriodMissing
+        department_id=None; month_value=''
         try:
             form=await request.form()
             selected=tuple(form.getlist('selection_ids'))
             if not 1<=len(selected)<=300 or len(set(selected))!=len(selected) or any(re.fullmatch('[0-9a-f]{64}',v) is None for v in selected):
                 raise ValueError('Exact source selection required.')
             target=date.fromisoformat(str(form['month'])+'-01')
+            month_value=str(form['month'])
             department_id=int(form['department_id'])
             months=[date(target.year,m,1) for m in range(1,target.month+1)]
             ages={m:date.fromisoformat(str(form['age_'+m.isoformat()])) for m in months}
@@ -183,12 +209,33 @@ def department_workflow_router(templates):
                     month_start=target,current_insurance_years=insurance,age_evaluation_dates=ages,**identity(request,admin))
             return Response(result.payload,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 headers={'Content-Disposition':'attachment; filename="department-'+result.export_id+'.xlsx"'})
-        except (ValueError,KeyError,TypeError,SQLAlchemyError):
-            return RedirectResponse('/leave/departments?error=export',status_code=303)
+        except UnresolvedTierEvidence as exc:
+            # The refusal is right: a tier is never guessed. The screen has to say who is unresolved and what is
+            # missing, so HR can enter the insurance years and birth date the tier check needs.
+            logger.warning('department export refused: unresolved tier evidence for %s', sorted({i for i,_m,_k in exc.unresolved}))
+            total=sorted({i for i,_m,_k in exc.unresolved})
+            missing=','.join(sorted({k for _i,_m,k in exc.unresolved}))
+            return RedirectResponse('/leave/departments?error=export&reason=tier&unresolved='+','.join(str(i) for i in total[:40])
+                +'&missing='+missing+'&more='+str(max(0,len(total)-40))
+                +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
+        except (ServicePeriodMissing,UnknownEmployedDay) as exc:
+            # Same shape as the tier refusal: the refusal stands, and the page says which employee and what is missing.
+            reason='service' if isinstance(exc,ServicePeriodMissing) else 'register'
+            missing='service_period' if reason=='service' else 'leave_register'
+            logger.warning('department export refused: %s for %s', type(exc).__name__, list(exc.employees))
+            return RedirectResponse('/leave/departments?error=export&reason='+reason+'&unresolved='
+                +','.join(str(i) for i in exc.employees[:40])+'&missing='+missing+'&more=0'
+                +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
+        except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:
+            # Keep the reason instead of discarding it: the log holds the cause, the page says the export was
+            # refused, and the form is shown again with the department and month that were submitted.
+            logger.warning('department export refused: %s: %s', type(exc).__name__, exc)
+            return RedirectResponse('/leave/departments?error=export&reason=refused'
+                +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
 
     @router.post('/leave/departments/return',dependencies=[Depends(csrf_protect)])
     async def returned(request: Request,export_id: str=Form(...),workbook: UploadFile=File(...),
-                       admin: AdminAccount=Depends(require_staff_write)):
+                       admin: AdminAccount=Depends(require_system_admin)):
         try:
             if re.fullmatch('[0-9a-f]{64}',export_id) is None:
                 raise ValueError('Exact export reference required.')
@@ -204,7 +251,7 @@ def department_workflow_router(templates):
 
     @router.post('/leave/departments/compare',dependencies=[Depends(csrf_protect)])
     async def compare(request: Request,export_id: str=Form(...),department_workbook: UploadFile=File(...),
-                      fingerprint_workbook: UploadFile=File(...),admin: AdminAccount=Depends(require_staff_write)):
+                      fingerprint_workbook: UploadFile=File(...),admin: AdminAccount=Depends(require_system_admin)):
         try:
             if re.fullmatch('[0-9a-f]{64}',export_id) is None:
                 raise ValueError('Exact export reference required.')

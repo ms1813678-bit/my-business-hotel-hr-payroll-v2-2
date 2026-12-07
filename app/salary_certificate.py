@@ -29,10 +29,14 @@ def certificate_source(db, employee_id):
         EmployeeServicePeriod.employee_id == employee_id, EmployeeServicePeriod.end_date.is_(None))
         .order_by(EmployeeServicePeriod.start_date.desc()).limit(1)) or employee.hire_date
     salary = item.salary_basis + total(item)
-    ar, zh = currency_words(salary)
+    # Printed money: the certificate states whole pounds, and the words say the same figure that is printed
+    # (Mo, 5 Dec 2026: no piastres; applied here on 6 Dec, item 2 of his answers).
+    from app.print_amounts import printed_pounds
+    shown = printed_pounds(salary)
+    ar, zh = currency_words(shown)
     values = dict(employee_name=employee.full_name, national_id=employee.national_id or '',
                   start_date=start.isoformat(), date=datetime.now(CAIRO_TZ).date().isoformat(),
-                  salary=str(salary), salary_words_ar=ar, salary_words_zh=zh,
+                  salary=str(shown), salary_words_ar=ar, salary_words_zh=zh,
                   latin_name='', bank_ar='', bank_zh='')
     source = dict(employee_id=employee.id, item_id=item.id, run_id=run.id,
                   month=run.period_start.isoformat(), basic=str(item.salary_basis),

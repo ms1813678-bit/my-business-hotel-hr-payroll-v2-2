@@ -10,7 +10,7 @@
 <body>
   <main class="login-shell">
     <div class="theme-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-    {% include "_language_picker.html" %}
+    {% include "_header_language_picker.html" %}
     <form class="login-card" method="post" action="/login{% if request.query_params.get('next') %}?next={{ request.query_params.get('next')|urlencode }}{% endif %}">
 
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

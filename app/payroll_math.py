@@ -31,22 +31,6 @@ def overtime_hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal
     return basic_salary / (Decimal(30) * daily_hours)
 
 
-def lateness_deduction(
-    basic_salary: Decimal,
-    daily_hours: Decimal,
-    late_minutes: int = 0,
-    early_minutes: int = 0,
-    late_grace_minutes: int = 10,
-    early_grace_minutes: int = 5,
-) -> Decimal:
-    if min(late_minutes, early_minutes, late_grace_minutes, early_grace_minutes) < 0:
-        raise ValueError("Minutes cannot be negative.")
-    chargeable = max(0, late_minutes - late_grace_minutes)
-    chargeable += max(0, early_minutes - early_grace_minutes)
-    hours = Decimal(chargeable) / Decimal(60)
-    return money(hourly_rate(basic_salary, daily_hours) * hours)
-
-
 def absence_deduction(
     basic_salary: Decimal, year: int, month: int, absence_days: Decimal
 ) -> Decimal:

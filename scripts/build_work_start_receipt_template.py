@@ -28,7 +28,8 @@ NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
       'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
       'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
 PLACEHOLDERS = WorkStartReceiptData(
-    "{{date}}", "{{employee_name}}", "{{job_title}}", "{{national_id}}", "{{start_date}}")
+    "{{date}}", "{{employee_name}}", "{{job_title}}", "{{national_id}}", "{{start_date}}",
+    "{{employee_name_latin}}")
 DOTS = "." * 40
 
 
@@ -50,14 +51,13 @@ def para(text, *, rtl, bold=False, size=24, center=False, after=160, before=0):
     return f"<w:p><w:pPr>{ppr}</w:pPr>{run(text, rtl=rtl, bold=bold, size=size)}</w:p>"
 
 
-def logo_para():
-    """The one letterhead logo of the sheet."""
+def logo_run():
+    """The one letterhead logo, as a run so it can sit in a table cell beside the hotel name."""
     w, h = _size(LOGO.read_bytes())
     cy = LOGO_HEIGHT_EMU
     cx = round(cy * w / h)
     return (
-        '<w:p><w:pPr>'
-        '<w:spacing w:before="0" w:after="120"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
+        '<w:r><w:drawing>'
         f'<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
         f'<wp:docPr id="9100" name="HotelLogo"/>'
         '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
@@ -65,15 +65,32 @@ def logo_para():
         f'<pic:blipFill><a:blip r:embed="{REL_ID}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
         f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
         '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
-        "</wp:inline></w:drawing></w:r></w:p>")
+        "</wp:inline></w:drawing></w:r>")
+
+
+def header_para(sheet):
+    """The logo and the hotel name in one row, the way the approved screen sheet prints its header.
+
+    Main, 6 Dec 2026: the Word files put the logo above the name instead of beside it. One paragraph with the logo
+    run followed by the name run keeps them on one line without a table whose widths the word processor re-guesses.
+    """
+    rtl = sheet.direction == "rtl"
+    props = ('<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Microsoft YaHei"/>'
+             '<w:b/><w:bCs/><w:sz w:val="40"/><w:szCs w:val="40"/>' + ("<w:rtl/>" if rtl else ""))
+    # A tab, not spaces: a text run would become part of the hotel-name paragraph's text.
+    gap = '<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:tab/></w:r>'
+    name = f'<w:r><w:rPr>{props}</w:rPr><w:t xml:space="preserve">{escape(sheet.hotel)}</w:t></w:r>'
+    # The logo stays on the left in both directions, the way the approved screen sheet prints it.
+    runs = logo_run() + gap + name
+    return ('<w:p><w:pPr><w:spacing w:before="0" w:after="120"/><w:jc w:val="center"/></w:pPr>'
+            + runs + '</w:p>')
 
 
 def sheet_xml(sheet, index):
     """The Arabic block first, then the Chinese block under the same letterhead: one printed page."""
     rtl = sheet.direction == "rtl"
     if index == 0:
-        out = [logo_para(),
-               para(sheet.hotel, rtl=rtl, bold=True, size=40, center=True, after=60),
+        out = [header_para(sheet),
                para(sheet.title, rtl=rtl, bold=True, size=28, center=True, after=240)]
     else:
         out = [para(sheet.title, rtl=rtl, bold=True, size=28, center=True, after=240, before=240)]

@@ -25,7 +25,10 @@ jobs:
     # PostgreSQL 16 is available on this supported image and in its Noble apt repository.
     # ubuntu-latest moved to 26.04, whose default repository has no client-16.
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The measured suite needs about 58 minutes on a fast day and about 87 on the busy day that lost session 3 of 5
+    # to the 1800 s session cap (run 47643395646). Five sessions at that cap plus the setup reserve is 160 minutes,
+    # so a hung session is reported by the suite instead of the job being cancelled with no diagnosis.
+    timeout-minutes: 160
     services:
       postgres:
         image: postgres:16
