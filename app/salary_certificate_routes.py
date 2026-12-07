@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.print_layout import template_logo_url
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_staff_write
@@ -52,7 +53,7 @@ def certificate_router(templates):
         response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
                                               context=dict(sections=blank_sheets(language), title=TITLES[language],
                                                            signatures=SIGNATURES[language], hotel_name=HOTEL_NAME,
-                                                           logo_url='/static/hotel-logo-transparent.png',
+                                                           logo_url=template_logo_url(),
                                                            print_label=toolbar_word(request)))
         response.headers['Cache-Control'] = 'no-store'
         return response
@@ -86,7 +87,7 @@ def certificate_router(templates):
                     response = templates.TemplateResponse(request=request, name='salary_certificate_print.html',
                                                           context=dict(sections=sheets(values, language), title=TITLES[language],
                                                                        signatures=SIGNATURES[language], hotel_name=HOTEL_NAME,
-                                                                       logo_url='/static/hotel-logo-transparent.png',
+                                                                       logo_url=template_logo_url(),
                                                                        print_label=toolbar_word(request)))
                 db.add(AuditLog(actor=actor.username, action='salary_certificate_issued', entity_type='employee',
                     entity_id=str(employee_id), old_value=json.dumps(source, ensure_ascii=True, sort_keys=True),

@@ -208,8 +208,10 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
         SIGNATURES_AR)
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工离职清算表",
-        (("日期", display_date(data.date)), ("员工姓名", (data.employee_name_latin.strip() or data.employee_name.strip())),
-         ("职位", (data.job_title_zh.strip() or data.job_title.strip())), ("身份证/护照号", data.national_id.strip())),
+        # The Chinese panel prints Chinese: a blank Latin name or Chinese title leaves a neutral dash rather than
+        # falling back to the Arabic string (Main, 7 Dec 2026, batch 50 item 5; item Z2 fixed the Word path).
+        (("日期", display_date(data.date)), ("员工姓名", (data.employee_name_latin.strip() or "—")),
+         ("职位", (data.job_title_zh.strip() or "—")), ("身份证/护照号", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS),
         reasons(REASON_LABELS_ZH),
         SIGNATURES_ZH)
@@ -264,7 +266,7 @@ def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
         (), ("توقيع الموظف", "توقيع المدير المباشر", "توقيع الموارد البشرية"))
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工到岗确认表",
-        (("日期", display_date(v["date"])), ("员工姓名", v["employee_name_latin"]),
+        (("日期", display_date(v["date"])), ("员工姓名", (v["employee_name_latin"] or "").strip() or "—"),
          ("职位", zh_job_title), ("身份证/护照号", v["national_id"])),
         (f"本人，即下方签署人，确认已于 {display_date(v['start_date'])} 在酒店就上述职位开始工作。",),
         (), ("员工签字", "直属经理签字", "人力资源部签字"))

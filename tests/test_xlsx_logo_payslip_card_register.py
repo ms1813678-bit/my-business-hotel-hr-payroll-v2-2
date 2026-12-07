@@ -71,9 +71,11 @@ def test_the_print_area_holds_the_whole_sheet_on_one_column(book, name, language
     assert sheet.page_setup.fitToWidth == 1
 
 
-def test_the_payslip_still_prints_on_one_portrait_page(book):
+def test_the_payslip_prints_one_page_wide_on_portrait_paper(book):
+    """Batch 50 item 8 (Main, 7 Dec 2026): no Excel path is fitted onto one page tall. A single payslip still fits
+    one page because its rows fit, not because the sheet is squeezed to make them."""
     sheet = book("payslip", "ar")
-    assert (sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight) == (1, 1)
+    assert (sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight) == (1, 0)
     assert sheet.print_area and sheet.print_area.endswith(f"${sheet.max_row}")
 
 
@@ -82,9 +84,12 @@ def test_the_employee_card_keeps_its_portrait_pages(book):
     assert (sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight) == (1, 0)  # one page wide, as tall as it needs
 
 
-def test_the_register_prints_on_one_landscape_page(book):
+def test_the_register_prints_one_page_wide_on_landscape_paper(book):
+    """Batch 50 item 8: the register used to fit 23 columns onto one sheet at about 26 percent, roughly 3pt."""
     sheet = book("register", "ar")
-    assert sheet.page_setup.fitToWidth == 1 and sheet.page_setup.fitToHeight == 1  # one sheet, landscape
+    assert sheet.page_setup.fitToWidth == 1 and sheet.page_setup.fitToHeight == 0  # one page wide, as tall as it needs
+    assert int(sheet.page_setup.paperSize) == int(sheet.PAPERSIZE_A4)
+    assert round(sheet.page_margins.left, 2) == 0.4
     assert sheet.sheet_view.rightToLeft is True
     assert sheet.print_title_rows  # the header block repeats if a long month still spills
 

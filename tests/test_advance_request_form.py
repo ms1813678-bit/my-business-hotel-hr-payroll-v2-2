@@ -136,7 +136,10 @@ def test_filled_english_sheet_has_english_words_and_regular_plan():
     plan = next(s for s in doc.sections if isinstance(s, PlanSection))
     assert [c.checked for c in plan.choices] == [True, False]
     words = [f.lines for s in doc.sections if isinstance(s, GridSection) for r in s.rows for f in r if f.label.en == "Amount in words"]
-    assert words == [("One thousand two hundred fifty Egyptian pounds and 50 piastres only",)]
+    # The words follow the figure printed beside them (Main, 7 Dec 2026, batch 50 item 1): 1,250.50 prints as 1,251,
+    # so the words say fifty-one pounds and no piastres. This pin used to expect the stored amount in words beside a
+    # rounded figure, which is the defect.
+    assert words == [("One thousand two hundred fifty-one Egyptian pounds only",)]
 
 
 def test_unequal_installments_show_first_and_last():

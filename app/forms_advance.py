@@ -130,11 +130,16 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
     def words():
         if not filled:
             return ()
+        from app.print_amounts import printed_pounds
         from app.salary_words import currency_words
+        # The words follow the figure printed beside them. The sheet prints whole pounds (Mo, 5 Dec 2026), so the
+        # words are read off that same whole amount: they used to come from the stored amount, and 1,000.50 printed
+        # 1,001 beside "and 50 piastres" (Main, 7 Dec 2026, batch 50 item 1).
+        printed = printed_pounds(data.amount)
         if kind_ar:
-            ar, zh = currency_words(data.amount)
+            ar, zh = currency_words(printed)
             return (ar, zh)
-        return (amount_words_en(data.amount),)
+        return (amount_words_en(printed),)
 
     def v(value):
         return (value,) if filled and value not in (None, "") else ()

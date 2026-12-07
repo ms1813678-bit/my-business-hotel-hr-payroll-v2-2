@@ -23,6 +23,7 @@ from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.worksheet.datavalidation import DataValidation
 from sqlalchemy import select
 
+from app.print_layout import set_xlsx_page
 from app.department_workbook import CREAM, FIRST_EMPLOYEE_ROW, GOLD, NAVY, _text
 from app.models import Department, Employee, LeaveType
 
@@ -118,8 +119,7 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
     ws.row_dimensions[4].height = 24
     ws.freeze_panes = 'C7'
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.page_setup.orientation = 'landscape'
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    set_xlsx_page(ws, 'landscape')
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.print_title_rows = '1:6'

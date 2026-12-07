@@ -41,6 +41,22 @@ def render_one_sheet(doc, language: str) -> bytes:
         raise HTTPException(status_code=400, detail=translate_text(detail, language))
 
 
+def build_and_render(data, language: str) -> bytes:
+    """Build the sheet and render it, refusing on the page rather than raising a server error.
+
+    Building can raise before there is any sheet to lay out: a negative, over-precise or too-large amount reaches the
+    amount-in-words helper and raises ValueError, and that used to answer 500 (Main, 7 Dec 2026, batch 50 item 2).
+    The refusal is the same sentence and the same page as a sheet that does not fit one page.
+    """
+    try:
+        doc = forms_advance.build_advance_form(data, language)
+    except ValueError:
+        logger.warning("advance form refused: the amount cannot be printed")
+        from app.i18n import translate_text
+        raise HTTPException(status_code=400, detail=translate_text(ONE_SHEET_REFUSED, language))
+    return render_one_sheet(doc, language)
+
+
 def sheet_language(language: str) -> str:
     """Arabic and Chinese UIs print the AR+ZH sheet, the English UI the English sheet (Mo, 5 Dec 2026 18:36)."""
     return language if language in ("ar", "en", "zh") else "ar"
@@ -57,8 +73,7 @@ def advance_form_router():
     def blank_advance_form(request: Request, db: Session = Depends(get_db),
                            admin: AdminAccount = Depends(require_payroll_access)):
         language = getattr(request.state, "language", "ar")
-        doc = forms_advance.build_advance_form(None, sheet_language(language))
-        content = render_one_sheet(doc, sheet_language(language))  # render first: no "printed" audit row for a sheet that failed to render
+        content = build_and_render(None, sheet_language(language))  # render first: no "printed" audit row for a sheet that failed to render
         db.add(AuditLog(actor=admin.username, action="advance_form_printed", entity_type="advance_form",
                         entity_id="blank", new_value=f"language={language}", reason="Blank advance request form printed"))
         db.commit()
@@ -71,8 +86,7 @@ def advance_form_router():
         data = forms_advance.load_advance_form_data(db, request_id, sheet_language(language))
         if data is None:
             raise HTTPException(status_code=404, detail="طلب السلفة غير موجود.")
-        doc = forms_advance.build_advance_form(data, sheet_language(language))
-        content = render_one_sheet(doc, sheet_language(language))  # render first: no "printed" audit row for a sheet that failed to render
+        content = build_and_render(data, sheet_language(language))  # render first: no "printed" audit row for a sheet that failed to render
         db.add(AuditLog(actor=admin.username, action="advance_form_printed", entity_type="advance_request",
                         entity_id=str(request_id), new_value=f"language={language}",
                         reason="Advance request form printed"))
