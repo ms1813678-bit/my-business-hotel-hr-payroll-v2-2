@@ -8,14 +8,15 @@ or when debt cannot be confirmed (Mo, 30 Nov 10:36 and 10:50 as relayed by the l
 The typed screen without employee_id stays open and prints; it now says that the dues/debt check could not run. Nothing posts to payroll, leave or any ledger.
 The print page has the Arabic sheet on the front and the Chinese sheet on the back.
 """
+from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app import (clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance, forms_print,
-                 forms_requests)
+from app import (clearance_prefill, debt_repayment_plan, employee_debts, form_layout, forms_clearance,
+                 forms_print, forms_requests)
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_staff_write
@@ -26,6 +27,10 @@ from app.models import AdminAccount, Employee
 # gate cannot verify dues or debt, so it says so instead of passing silently.
 NO_EMPLOYEE_WARNING = ("تنبيه: لم يُحدَّد موظف، فلا يمكن التحقق من المستحقات والدين. "
                        "الورقة تُطبع بما كُتب في الحقول.")
+
+# The approved sentence the screen already carries for a typed amount that differs from the computed dues. Item 11
+# reuses it on the server, so nothing new is written (Main, 7 Dec 2026).
+DIFFERENCE_WARNING = "تنبيه: المبلغ المكتوب يختلف عن صافي المستحقات المحسوب. راجعه قبل الطباعة."
 
 CLEARANCE_FIELDS = ("date", "employee_name", "job_title", "national_id", "reason", "reason_other",
                     "advance_deduction", "basic_salary", "amount_received",
@@ -114,7 +119,7 @@ def forms_router(templates):
                      at=d.repayment_plan_at.date().isoformat() if d.repayment_plan_at else "")
                 for d in debt_repayment_plan.open_debts(db, employee_id)]
 
-    def clearance_view(request, admin, db, employee_id, values=None, error=None):
+    def clearance_view(request, admin, db, employee_id, values=None, error=None, warning=None):
         values = dict(values) if values else dict(reason="resignation")
         employee = db.get(Employee, employee_id) if employee_id is not None else None
         connected = None
@@ -142,7 +147,8 @@ def forms_router(templates):
                              calculated_net=None if result.net is None else str(result.net.net))
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")
-        return page(request, admin, "forms_clearance.html", values=values, error=error, connected=connected)
+        return page(request, admin, "forms_clearance.html", values=values, error=error, warning=warning,
+                    connected=connected)
 
     def gate(db, form, ident):
         """For the connected screen: refuse while a debt is open or the debt cannot be confirmed.
@@ -167,7 +173,27 @@ def forms_router(templates):
             return "المخالصة مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.", None
         if result.status != "complete":
             return "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.", None
-        return None, None
+        return None, amount_warning(form, result)
+
+    def amount_warning(form, result):
+        """Warn, never block, when the typed amount differs from the computed dues (Main, 7 Dec 2026, batch 50 item 11).
+
+        A computed net below zero reaches the same sentence: the clerk cannot type a negative received amount, so the
+        sheet is signed on an invented figure unless the difference is put in front of them. The clerk proceeds knowingly.
+        """
+        computed = None if result.net is None else result.net.net
+        if computed is None:
+            return None
+        typed = str(form.get("amount_received", "")).strip()
+        try:
+            typed_amount = Decimal(typed) if typed else None
+        except (InvalidOperation, ValueError):
+            return DIFFERENCE_WARNING
+        if typed_amount is None:
+            return None
+        if typed_amount != Decimal(str(computed)).quantize(Decimal("0.01")):
+            return DIFFERENCE_WARNING
+        return None
 
     def connected_form(db, form, ident):
         """(blocked message or None, warning or None, form dict). The paper prints what was posted; nothing is recorded."""
@@ -257,11 +283,24 @@ def forms_router(templates):
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
     async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
-        blocked, _warning, form = connected_form(db, form, identity_of(request, admin))
+        blocked, warning, form = connected_form(db, form, identity_of(request, admin))
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
+        # The warning used to be dropped on this path (Main, 7 Dec 2026, batch 50 item 10): it is shown on the page and
+        # the clerk presses download again, knowing what they are printing.
+        if warning and str(form.get("confirm_download", "")) != "1":
+            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
+                                  warning=warning)
         try:
             data = forms_print.parse_clearance(form)
+            # The Word document is the same sheet, so it gets the same one-page check the print page runs instead of
+            # spilling onto a second page (Main, 7 Dec 2026, batch 50 item 10).
+            sheet = forms_print.clearance_single_sheet(data)
+            try:
+                form_layout.render_form(sheet, "ar")
+            except ValueError:
+                detail, _field = form_layout.one_sheet_refusal(sheet)
+                raise forms_print.FormInputError(detail)
             body = forms_clearance.render_clearance_docx(data)
         except (forms_print.FormInputError, TemplateFillError) as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))

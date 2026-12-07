@@ -5,6 +5,7 @@
 {{ page_intro('forms_clearance') }}
 <section class="notice"><p>اكتب القيم ثم اطبع. ورقة واحدة بالعربي والصيني. لا يُحفظ شيء ولا يتغير أي مبلغ في البرنامج.</p></section>
 {% if error %}<section class="notice"><p><span class="badge badge-warning" role="alert">{{ error }}</span></p></section>{% endif %}
+{% if warning %}<section class="notice"><p><span class="badge badge-warning" role="status">{{ warning }}</span></p></section>{% endif %}
 {% if not connected %}<section class="notice"><p>تنبيه: الطباعة من هذه الشاشة بدون فتحها من ملف موظف لا تتحقق من وجود دين. منع الطباعة عند وجود دين يعمل فقط عند فتح النموذج من ملف الموظف.</p></section>{% endif %}
 {% if connected and connected.debt_open %}<section class="notice"><p><span class="badge badge-warning">المخالصة مفتوحة: على الموظف دين. لا تُطبع الورقة النهائية حتى تحديد طريقة السداد.</span></p></section>{% endif %}
 {% if connected and connected.month_in_payroll %}<section class="notice"><p><span class="badge badge-warning" role="status">تنبيه: شهر نهاية الخدمة موجود في مسير رواتب معتمد أو مغلق، فراتب هذا الشهر مسوّى هناك. تأكد من عدم احتسابه مرتين. هذا تنبيه فقط ولم يتغير أي رقم.</span></p></section>{% endif %}
@@ -39,7 +40,7 @@
 <label>المبلغ المستلم<span class="field-hint">{{ field_hint('forms_clearance','amount_received') }}</span><input name="amount_received" value="{{ values.get('amount_received','') }}" inputmode="decimal" maxlength="13" required></label>
 </div>
 <button class="primary" type="submit">معاينة وطباعة</button>
-<button type="submit" formaction="/forms/clearance/docx">تنزيل ملف Word</button>
+{% if warning %}<input type="hidden" name="confirm_download" value="1">{% endif %}<button type="submit" formaction="/forms/clearance/docx">تنزيل ملف Word</button>
 </form></section>
 <script>// Decision 3: warn, never block, when the typed amount differs from the calculated net dues.
 const clearanceAmount=document.querySelector('#clearance-form input[name="amount_received"]');const clearanceNote=document.getElementById('clearance-difference');const clearanceNet={{ (connected.calculated_net if connected and connected.calculated_net is not none else '')|tojson }};
