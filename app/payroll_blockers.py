@@ -1,0 +1,66 @@
+"""Refusals a payroll page must show with their own reason code and their own parameters.
+
+A bare ValueError reaches the route, matches none of the generic patterns, and the page then tells HR the wrong
+thing: a mid-month daily-hours change was reported as "attendance not approved or the month already exists", and an
+absence figure the month cannot hold was reported the same way (reviewer3 findings PAYROLL-2 and PAYROLL-4, 7 Dec
+2026). Each refusal here carries a code and the facts the sentence needs, and the route forwards them untouched.
+"""
+from __future__ import annotations
+
+from urllib.parse import urlencode
+
+
+class PayrollBlocked(ValueError):
+    """A refusal with its own reason code and the parameters its sentence prints."""
+
+    code = "blocked"
+
+    def __init__(self, message: str = "", **params: object) -> None:
+        self.params = {key: value for key, value in params.items() if value is not None}
+        super().__init__(message or self.code)
+
+    def query(self) -> str:
+        """The redirect query: the reason code plus the facts the page prints."""
+        return urlencode({"error": self.code, **{key: str(value) for key, value in self.params.items()}})
+
+
+class MidMonthHoursChange(PayrollBlocked):
+    """Daily hours changed inside the month, which no recorded HR policy covers."""
+
+    code = "midmonth_hours"
+
+
+class AbsenceDaysOverLimit(PayrollBlocked):
+    """Absence days larger than the month has days, which the recompute would refuse later and less clearly."""
+
+    code = "absence_over_limit"
+
+
+# The owner approved both sentences in all three languages (Mo, 7 Dec 2026 through Main). They are built here, not in
+# the template, so a page carries one language only and no authored Arabic sits in a template waiting to be translated.
+_REFUSALS = {
+    "midmonth_hours": {
+        "ar": ("لا يمكن إنشاء مسير الرواتب: الموظف {employee} ({emp_code}) لديه تغيير في ساعات العمل اليومية ساري "
+               "من {date}. انقل تاريخ التغيير إلى أول الشهر، أو سجّل التغيير من الشهر التالي."),
+        "en": ("The payroll run cannot be created: {employee} ({emp_code}) has a daily-hours change effective {date}. "
+               "Move the change to the first day of the month, or record it from the next month."),
+        "zh": ("无法创建工资批次：{employee}（{emp_code}）的每日工时变更自 {date} 起生效。"
+               "请将变更日期改为当月第一天，或从下个月开始记录该变更。"),
+    },
+    "absence_over_limit": {
+        "ar": ("لم تُحفظ أيام الغياب: الموظف {employee} لديه أيام غياب أكثر من أيام الشهر. هذا الشهر {limit} يومًا "
+               "فقط، فأدخل رقمًا لا يتجاوزها."),
+        "en": ("Absence days were not saved: {employee} has more absence days than the month holds. This month has "
+               "{limit} days; enter a number up to that."),
+        "zh": ("未保存缺勤天数：{employee} 的缺勤天数超过当月天数。本月共 {limit} 天，请输入不超过该数的天数。"),
+    },
+}
+
+
+def refusal_message(error, params, language: str = "ar") -> str:
+    """The approved refusal sentence in the page's language, or an empty string for any other error code."""
+    texts = _REFUSALS.get(error or "")
+    if not texts:
+        return ""
+    values = {key: str(params.get(key) or "") for key in ("employee", "emp_code", "date", "limit")}
+    return texts.get(language, texts["ar"]).format(**values)

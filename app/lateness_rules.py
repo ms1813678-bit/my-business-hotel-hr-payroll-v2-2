@@ -188,5 +188,7 @@ def evaluate_month(
     cancelled = counted >= cancel_at
     if cancelled:
         deducted += pending_lateness
+    # Lateness stays on the employee's own daily hours, never the overtime divisor: the owner answered "2 هي صح"
+    # (Mo, 7 Dec 2026 through Main) to exactly this question, so nobody "fixes" it to 8 or 9 later.
     amount = money(hourly_rate(basic_salary, daily_hours) * Decimal(deducted) / Decimal(60))
     return LatenessResult(deducted, amount, counted, cancelled, warning, warning >= WARNING_AT)

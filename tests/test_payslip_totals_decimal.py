@@ -43,3 +43,41 @@ def test_payslip_totals_add_up_to_the_printed_lines(factory, monkeypatch):
     assert "2" in printed        # the two 0.60 deduction lines print as 2, not 1.20 -> 1
     assert "6,301" in printed    # 6,000 + 300 + 1: the gross is the sum of the printed lines
     assert not [text for text in printed if "." in text]
+
+
+def test_a_rounding_pound_prints_as_its_own_line_so_the_page_adds_up(factory, monkeypatch):
+    """Mo, 7 Dec 2026 through Main: the printed rows add up to the printed net, and the net stays the stored amount."""
+    import app.payslip as payslip
+    run, item = load_run_item(factory)
+    for name in ("overtime_amount", "absence_deduction", "insurance_share", "lateness_deduction",
+                 "advance_deduction", "staff_sanction_amount", "carried_in_deduction", "other_deductions", "taxes"):
+        setattr(item, name, Decimal("0"))
+    # Three 0.40 lines print as three dashes, so the printed earnings read 6,000 while the stored net prints 6,001.
+    item.attendance_bonus = item.performance_bonus = item.occupancy_bonus = Decimal("0.40")
+    item.net_pay = Decimal("6001.20")
+    printed, labels = [], []
+    real_fmt, real_L = payslip.fmt_pounds, payslip._L
+    monkeypatch.setattr(payslip, "fmt_pounds", lambda v: (printed.append(real_fmt(v)), real_fmt(v))[1])
+    monkeypatch.setattr(payslip, "_L", lambda text, language: (labels.append(text), real_L(text, language))[1])
+    payslip.build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"), datetime.now(timezone.utc))
+    assert "فرق التقريب" in labels        # the one pound of rounding prints as its own line
+    assert printed.count("6,001") >= 2    # the earnings total and the net both read 6,001
+
+
+def test_the_rounding_line_does_not_absorb_a_larger_gap(factory, monkeypatch):
+    """Main, 7 Dec 2026 12:19: a real disagreement between the stored net and the lines stays visible."""
+    import app.payslip as payslip
+    run, item = load_run_item(factory)
+    item.taxes = Decimal("500.00")   # the stored net was never recomputed for it: a 500 pound disagreement
+    labels = []
+    real_L = payslip._L
+    monkeypatch.setattr(payslip, "_L", lambda text, language: (labels.append(text), real_L(text, language))[1])
+    payslip.build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"), datetime.now(timezone.utc))
+    assert "فرق التقريب" not in labels
+
+
+def test_the_rounding_line_wording_is_approved_in_three_languages():
+    from app.report_builder import _L_single
+    assert _L_single("فرق التقريب", "en") == "Rounding difference"
+    assert _L_single("فرق التقريب", "zh") == "舍入差额"
+    assert _L_single("فرق التقريب", "ar") == "فرق التقريب"

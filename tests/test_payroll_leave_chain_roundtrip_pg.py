@@ -28,7 +28,8 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     scripts = ScriptDirectory.from_config(Config(str(ROOT / 'alembic.ini')))
-    assert scripts.get_heads() == ['0124_overtime_divisor_depts']
+    assert scripts.get_heads() == ['0125_item_overtime_divisor']
+    assert scripts.get_revision('0125_item_overtime_divisor').down_revision == '0124_overtime_divisor_depts'
     assert scripts.get_revision('0124_overtime_divisor_depts').down_revision == '0123_advance_exception_100'
     assert scripts.get_revision('0123_advance_exception_100').down_revision == '0122_schedule_weeks'
     assert scripts.get_revision('0122_schedule_weeks').down_revision == '0121_payroll_deduction_decisions'
@@ -68,11 +69,11 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
                 assert ('leave_cash_amount' in got) is leave_cash
                 assert ({'carried_in_deduction', 'carried_out_amount'} <= got) is carry
                 assert bool(table(c)) is corr
-        step('upgrade', 'head', '0124_overtime_divisor_depts', True, True, True)
+        step('upgrade', 'head', '0125_item_overtime_divisor', True, True, True)
         step('downgrade', chain[1], chain[1], True, True, False)
         step('downgrade', chain[2], chain[2], True, False, False)
         step('downgrade', chain[3], chain[3], False, False, False)
-        step('upgrade', 'head', '0124_overtime_divisor_depts', True, True, True)
+        step('upgrade', 'head', '0125_item_overtime_divisor', True, True, True)
         eng.dispose()
     finally:
         with admin.connect() as c:

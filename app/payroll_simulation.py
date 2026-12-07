@@ -71,6 +71,7 @@ _ITEM_FIELDS = [
     "overtime_amount",
     "overtime_daily_digest",
     "overtime_daily_hours",
+    "overtime_divisor_hours",
     "absence_days",
     "absence_deduction",
     "late_minutes",

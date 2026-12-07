@@ -166,6 +166,7 @@ from app.backup_workflow import (
 )
 from app.backup_alert import days_since_success, is_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
+from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -3371,6 +3372,10 @@ def payroll_page(request: Request, admin: AdminAccount = Depends(require_payroll
                 "runs": runs,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "blocker_message": refusal_message(
+                    request.query_params.get("error"), request.query_params,
+                    getattr(request.state, "language", "ar"),
+                ),
             },
         )
 
@@ -3442,6 +3447,8 @@ def create_payroll_run_route(
                 threeway_acknowledged=threeway_ack.strip() == "1",
             )
             run_id = run.id
+    except PayrollBlocked as blocked:
+        return RedirectResponse(f"/payroll?{blocked.query()}&year={year}&month={month}", status_code=303)
     except ValueError as exc:
         text = str(exc)
         reason = ("create_exists" if "already exists" in text
@@ -3637,6 +3644,10 @@ def payroll_run_page(
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "blocker_message": refusal_message(
+                    request.query_params.get("error"), request.query_params,
+                    getattr(request.state, "language", "ar"),
+                ),
                 "missing_departments": (
                     missing_department_files(db, run.period_start, run.period_end)
                     if request.query_params.get("error") == "missing_dept_files" else []),
@@ -4038,6 +4049,8 @@ def update_payroll_item_route(
                 },
                 admin.username,
             )
+    except PayrollBlocked as blocked:
+        return RedirectResponse(f"/payroll/runs/{run_id}?{blocked.query()}", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=item", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)

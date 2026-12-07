@@ -13,7 +13,7 @@ from app.dependencies import require_payroll_access
 from app.models import AdminAccount,PayrollItem,PayrollRun
 from app.overtime_day_award import (prepare_day_award,confirm_day_award,authority,lock_scope,
     own_receipt,derive,current_awards,canonical,stage_monthly_totals,verified_day_totals)
-from app.overtime_divisor import rate_divisor as department_rate_divisor
+from app.overtime_divisor import rate_divisor_for_item
 
 
 def overtime_day_router(templates):
@@ -59,7 +59,7 @@ def overtime_day_router(templates):
                     from app.payroll_math import money
                     monthly=dict(hours=hours,amount=money(amount),digest=digest)
                 except ValueError:pass
-                return render(request,admin,item,run,current_awards(db,item_id),error=request.query_params.get('error'),monthly=monthly,divisor=department_rate_divisor(db,item.employee_id))
+                return render(request,admin,item,run,current_awards(db,item_id),error=request.query_params.get('error'),monthly=monthly,divisor=rate_divisor_for_item(db,item))
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض مراجعة الوقت الإضافي.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-days/review',dependencies=[Depends(csrf_protect)])
     async def review(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
@@ -71,7 +71,7 @@ def overtime_day_router(templates):
             with SessionLocal.begin() as db:
                 target=db.get(PayrollItem,item_id,populate_existing=True)
                 if target is None:raise ValueError('Missing item')
-                divisor=department_rate_divisor(db,target.employee_id)
+                divisor=rate_divisor_for_item(db,target)
                 row=prepare_day_award(db,operation_id=uuid4().hex+uuid4().hex,item_id=item_id,work_date=date.fromisoformat(str(form['work_date'])),manual_hours=Decimal(raw),rate_divisor=divisor,reason=str(form['reason']),predecessor_id=str(form['predecessor_id']) or None,**identity(request,admin))
                 p=json.loads(row.proposal_json);item,run,extra,amount,source=derive(db,p)
                 review=dict(id=row.id,proposal=p,extra=extra,amount=amount,expires=row.expires_at)
