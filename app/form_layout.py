@@ -180,11 +180,18 @@ def render_form(doc: FormDoc, language: str) -> bytes:
     """One page. A long free-text box steps its font down; a sheet that still needs a second page is refused.
 
     Printing a second page would split a form the owner approved as one sheet, so the renderer says which field is
-    too long instead of emitting a page nobody designed.
+    too long instead of emitting a page nobody designed. A box taller than the page is the same answer: reportlab
+    cannot lay it out at all (it raises instead of splitting), so that size is skipped like one that needed two
+    pages and the sheet is refused rather than raising a server error.
     """
+    from reportlab.platypus.doctemplate import LayoutError
+
     result = b""
     for size in (10, 9, 8, 7, 6.2):
-        result, pages = _render(doc, language, size)
+        try:
+            result, pages = _render(doc, language, size)
+        except LayoutError:
+            continue
         if pages == 1:
             return result
     raise ValueError(f"One sheet only: {_longest_text(doc)} does not fit on one page; shorten it.")

@@ -210,8 +210,32 @@ def test_long_reason_keeps_all_text_and_stays_one_page_at_normal_length():
     ok = render_form(forms_advance.build_advance_form(sample(reason="سبب " * 150), "ar"), "ar")
     assert pages(ok) == 1
     # A reason too long for one sheet is refused and names the field; a second page is never printed.
+    # 2,000 repeats (8,000 characters), not 500: at 500 the sheet sits on the one-page boundary and the runner's
+    # Arabic font decides it (7 Dec 2026, Windows CI: the same 500-repeat sheet is two pages under DejaVu and one
+    # page at 6.2pt under a narrower Arabic font, and Windows picks Arial first). The refusal is still decided by the
+    # rendered page count, never by a character budget; this length only makes the premise true on any runner. It
+    # was measured against every Arabic-capable font installed here (61 of them): none fits this sheet on one page.
     with pytest.raises(ValueError) as refused:
-        render_form(forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar"), "ar")
+        render_form(forms_advance.build_advance_form(sample(reason="سبب " * 2000), "ar"), "ar")
+    assert "One sheet only" in str(refused.value) and "Reason for Advance" in str(refused.value)
+
+
+def test_a_reason_taller_than_the_page_is_refused_not_a_layout_crash():
+    """A box taller than one page cannot be laid out at all: reportlab raises instead of splitting it.
+
+    Main, 6 Dec 2026: a form that does not fit one sheet refuses on the page, never with a server error. The first
+    fix caught only the two-page answer, so a long enough reason still escaped render_form as reportlab's layout
+    error and the route answered 500 (7 Dec 2026, Windows CI). Same refusal, no new wording.
+    """
+    from reportlab.platypus.doctemplate import LayoutError
+
+    import app.form_layout as form_layout
+
+    doc = forms_advance.build_advance_form(sample(reason="سبب " * 2000), "ar")
+    with pytest.raises(LayoutError):
+        form_layout._render(doc, "ar", 10)
+    with pytest.raises(ValueError) as refused:
+        render_form(doc, "ar")
     assert "One sheet only" in str(refused.value) and "Reason for Advance" in str(refused.value)
 
 
@@ -347,7 +371,7 @@ def test_a_reason_too_long_for_one_sheet_is_refused_on_the_page(advance_client):
         request = AdvanceRequest(
             employee_id=employee.id, request_date=date(2026, 10, 16), payroll_month=date(2026, 10, 1),
             amount=Decimal("1000.00"), advance_type="regular", salary_basis=Decimal("5000.00"),
-            reason="سبب " * 500, status="approved", created_by="t",
+            reason="سبب " * 2000, status="approved", created_by="t",
         )
         db.add(request)
         db.commit()
