@@ -170,8 +170,12 @@ def _log_value(db, field, value):
     return str(value)
 
 
-def _change_log_table(db, employee, T, cell_, key_style, val_style, width, language):
-    """Auto-filled from employee_changes (newest first, fixed height so the page layout is stable)."""
+def _change_log_table(db, employee, T, cell_, key_style, val_style, width, language, limit=_LOG_LIMIT):
+    """Auto-filled from employee_changes (newest first). `limit` rows print; the rest are named in one line.
+
+    The card is one page (Mo through Main, 7 Dec 2026), so the caller lowers `limit` until the card fits rather than
+    letting the table run onto a second page.
+    """
     from reportlab.lib import colors
     from reportlab.platypus import LongTable, TableStyle
     from sqlalchemy import select
@@ -182,7 +186,7 @@ def _change_log_table(db, employee, T, cell_, key_style, val_style, width, langu
     total = db.scalar(select(func.count()).select_from(EmployeeChange).where(EmployeeChange.employee_id == employee.id)) or 0
     rows = list(db.scalars(
         select(EmployeeChange).where(EmployeeChange.employee_id == employee.id)
-        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(_LOG_LIMIT)
+        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(limit)
     ))
     head = [T("log_date"), T("log_field"), T("log_old"), T("log_new")]
     data = [[Paragraph(cell_(h), key_style) for h in reversed(head)]]
@@ -192,8 +196,8 @@ def _change_log_table(db, employee, T, cell_, key_style, val_style, width, langu
         data.append([Paragraph(cell_(c), val_style) for c in reversed(cells)])
     if not rows:
         data.append([Paragraph(cell_(T("log_none")), val_style), "", "", ""])
-    if total > _LOG_LIMIT:
-        data.append([Paragraph(cell_(T("log_more").format(n=_LOG_LIMIT)), key_style), "", "", ""])
+    if total > len(rows):
+        data.append([Paragraph(cell_(T("log_more").format(n=len(rows))), key_style), "", "", ""])
     widths = [width * 0.30, width * 0.30, width * 0.22, width * 0.18]
     tbl = LongTable(data, colWidths=widths)
     style = [("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor(LINE)), ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor(LINE)),
@@ -201,7 +205,7 @@ def _change_log_table(db, employee, T, cell_, key_style, val_style, width, langu
              ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]
     if not rows:
         style.append(("SPAN", (0, 1), (-1, 1)))
-    if total > _LOG_LIMIT:
+    if total > len(rows):
         style.append(("SPAN", (0, len(data) - 1), (-1, len(data) - 1)))
     tbl.setStyle(TableStyle(style))
     return tbl
@@ -261,11 +265,6 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
 
     page = A4
     margin = 17 * mm
-    output = BytesIO()
-    document = SimpleDocTemplate(
-        output, pagesize=page, rightMargin=margin, leftMargin=margin, topMargin=margin, bottomMargin=20 * mm,
-        title=f"{T('title')} {employee.code}", author="M.Y. Business Hotel HR System",
-    )
     width = page[0] - 2 * margin
 
     def rev(row):
@@ -357,46 +356,48 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     )
     header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
 
-    cur = T("currency")
-    story = [header, HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=2 * mm, spaceAfter=4 * mm), top, Spacer(1, 4 * mm)]
+    def story_for(log_limit):
+        cur = T("currency")
+        story = [header, HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=2 * mm, spaceAfter=4 * mm), top, Spacer(1, 4 * mm)]
 
-    if include_payroll:
-        net = "—" if figures["net_pay"] is None else f"{fmt_pounds(figures['net_pay'])} {cur}"
-        month = "—"
-        if figures["net_month"] is not None:
-            month = _L(f"{_AR_MONTHS[figures['net_month'].month - 1]} {figures['net_month'].year}", language)
+        if include_payroll:
+            net = "—" if figures["net_pay"] is None else f"{fmt_pounds(figures['net_pay'])} {cur}"
+            month = "—"
+            if figures["net_month"] is not None:
+                month = _L(f"{_AR_MONTHS[figures['net_month'].month - 1]} {figures['net_month'].year}", language)
+            story += [
+                band(T("sec_finance")),
+                kv_table([
+                    [(T("basic"), f"{fmt_pounds(employee.basic_salary)} {cur}"), (T("daily_hours"), str(getattr(employee, 'daily_hours', '') or '—'))],
+                    [(T("last_net"), net), (T("pay_month"), month)],
+                ]),
+                Spacer(1, 4 * mm),
+            ]
+        balance = figures["leave_balance"]
         story += [
-            band(T("sec_finance")),
-            kv_table([
-                [(T("basic"), f"{fmt_pounds(employee.basic_salary)} {cur}"), (T("daily_hours"), str(getattr(employee, 'daily_hours', '') or '—'))],
-                [(T("last_net"), net), (T("pay_month"), month)],
-            ]),
+            band(T("sec_leave")),
+            kv_table([[
+                (T("leave_balance"), f"{Decimal(str(balance)):g} {T('days')}"),
+                (T("attendance"), f"{figures['att_present']} / {figures['att_total']} {T('days')}"),
+            ]]),
             Spacer(1, 4 * mm),
+            band(T("sec_log")),
         ]
-    balance = figures["leave_balance"]
-    story += [
-        band(T("sec_leave")),
-        kv_table([[
-            (T("leave_balance"), f"{Decimal(str(balance)):g} {T('days')}"),
-            (T("attendance"), f"{figures['att_present']} / {figures['att_total']} {T('days')}"),
-        ]]),
-        Spacer(1, 4 * mm),
-        band(T("sec_log")),
-    ]
-    story += [_change_log_table(db, employee, T, cell_, key_style, val_style, width, language), Spacer(1, 16 * mm)]
+        story += [_change_log_table(db, employee, T, cell_, key_style, val_style, width, language, limit=log_limit), Spacer(1, 6 * mm)]
 
-    gap = 10 * mm
-    cell_w = (width - 2 * gap) / 3
-    labels = [T("sig_employee"), T("sig_hr"), T("sig_approval")]
-    sig = LongTable(
-        [[Paragraph(cell_(labels[2]), sig_style), "", Paragraph(cell_(labels[1]), sig_style), "", Paragraph(cell_(labels[0]), sig_style)]],
-        colWidths=[cell_w, gap, cell_w, gap, cell_w],
-    )
-    sig.setStyle(TableStyle([
-        *[("LINEABOVE", (c, 0), (c, 0), 0.6, colors.HexColor("#8A94A3")) for c in (0, 2, 4)],
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    story.append(KeepTogether([sig]))
+        gap = 10 * mm
+        cell_w = (width - 2 * gap) / 3
+        labels = [T("sig_employee"), T("sig_hr"), T("sig_approval")]
+        sig = LongTable(
+            [[Paragraph(cell_(labels[2]), sig_style), "", Paragraph(cell_(labels[1]), sig_style), "", Paragraph(cell_(labels[0]), sig_style)]],
+            colWidths=[cell_w, gap, cell_w, gap, cell_w],
+        )
+        sig.setStyle(TableStyle([
+            *[("LINEABOVE", (c, 0), (c, 0), 0.6, colors.HexColor("#8A94A3")) for c in (0, 2, 4)],
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(KeepTogether([sig]))
+        return story
 
     def frame(canvas, doc):
         canvas.saveState()
@@ -410,20 +411,31 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         canvas.restoreState()
 
     footer_text = f"{HOTEL_NAME} — {_L('استُخرج في:', language)} {generated_at.strftime('%d/%m/%Y %H:%M')}"
-    pages = {}
     from app.reports import build_document
 
-    build_document(
-        document, story, onFirstPage=frame, onLaterPages=frame,
-        canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
-                                          pages_sink=pages),
-    )
-    # Mo's decision through Main, 7 Dec 2026: the card must fit one page, and where it cannot it prints a second page
-    # carrying the hotel name and the page number, rather than refusing the print (batch 50 item 12 had made it
-    # refuse). The footer below already prints the hotel name and «page x of y» on every page, so a second page is
-    # self-identifying. Shrinking towards the 9pt floor buys nothing here: the card's smallest printed text is the
-    # 9pt key column already, so any shrink would take it under the floor.
-    return output.getvalue()
+    def render(log_limit):
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(
+            buffer, pagesize=page, rightMargin=margin, leftMargin=margin, topMargin=margin, bottomMargin=20 * mm,
+            title=f"{T('title')} {employee.code}", author="M.Y. Business Hotel HR System",
+        )
+        sink = {}
+        build_document(
+            doc, story_for(log_limit), onFirstPage=frame, onLaterPages=frame,
+            canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
+                                              pages_sink=sink),
+        )
+        return buffer.getvalue(), sink.get("pages", 1)
+
+    # Mo through Main, 7 Dec 2026: the card is ONE page, «صفحه واحده». This supersedes the earlier reading that let a
+    # long change log print a second page. The log gives up rows before the page does, and the approved sentence
+    # already says only the latest N print and the full log stays in the system. Fonts keep the sizes the other forms
+    # use (9pt keys, 10pt values); nothing shrinks to force the fit.
+    for log_limit in (_LOG_LIMIT, 6, 5, 4, 3, 2, 1, 0):
+        pdf, page_count = render(log_limit)
+        if page_count == 1:
+            return pdf
+    return pdf
 
 
 def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, language: str = "ar",
@@ -527,8 +539,8 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
         ])
     if not rows:
         sheet.append([T("log_none")])
-    if total > _LOG_LIMIT:
-        sheet.append([T("log_more").format(n=_LOG_LIMIT)])
+    if total > len(rows):
+        sheet.append([T("log_more").format(n=len(rows))])
     sheet.append([])
     sheet.append([T("sig_employee"), "", T("sig_hr"), "", T("sig_approval")])
     for cell in sheet[sheet.max_row]:

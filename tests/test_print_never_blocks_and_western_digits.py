@@ -1,8 +1,8 @@
 """Payroll printouts never block on a translated field, stay on one page where they must, and print Western digits.
 
 Mo's decisions through Main, 7 Dec 2026: printing never waits on an empty Latin name or an empty Chinese title;
-the payslip fits one page; the card prints a second page rather than refusing; every payroll document prints
-Western digits. Synthetic data only.
+the payslip and the employee card each fit one page (the card gives up change-log rows, never a second page);
+every payroll document prints Western digits. Synthetic data only.
 """
 from datetime import date, datetime
 from decimal import Decimal
@@ -97,8 +97,10 @@ def test_payslip_stays_on_one_page(payroll):
         assert _pages(slip) == 1, f"the {language} payslip printed {_pages(slip)} pages"
 
 
-def test_employee_card_prints_rather_than_refusing(payroll):
-    """A full change log must never refuse the card: it prints, and a second page carries the hotel name and page number."""
+def test_employee_card_is_one_page_and_names_the_changes_it_left_out(payroll):
+    """Mo through Main, 7 Dec 2026: the card is one page. A long change log gives up rows, never a second page."""
+    import re
+
     import app.employee_card_pdf as card
 
     db, _run, _item, employee = payroll
@@ -107,11 +109,16 @@ def test_employee_card_prints_rather_than_refusing(payroll):
                               new_value=f"وظيفة حالية رقم {index}", effective_date=date(2026, 1 + index % 12, 1),
                               reason="تصحيح"))
     db.commit()
-    pdf = card.build_employee_card_pdf(db, employee, datetime(2026, 12, 7, 12, 0), language="ar")
+    for language in ("ar", "en", "zh"):
+        pdf = card.build_employee_card_pdf(db, employee, datetime(2026, 12, 7, 12, 0), language=language)
+        assert _pages(pdf) == 1, f"the {language} card printed {_pages(pdf)} pages"
+    pdf = card.build_employee_card_pdf(db, employee, datetime(2026, 12, 7, 12, 0), language="en")
     text = _text(pdf)
     assert "M.Y. Business Hotel" in text
-    if _pages(pdf) > 1:
-        assert "صفحة" in text  # page x of y on every page, so a second page identifies itself
+    match = re.search(r"Latest (\d+) changes only", text)
+    assert match, "the card must say how many changes it printed"
+    printed = int(match.group(1))
+    assert printed <= 8 and printed < 12, f"the card named {printed} of 12 changes"
 
 
 def test_salary_certificate_prints_the_arabic_name_when_the_latin_name_is_empty():
