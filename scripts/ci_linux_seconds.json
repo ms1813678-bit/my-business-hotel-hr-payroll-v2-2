@@ -560,6 +560,7 @@
     "tests/test_recovery_restore_gate.py": 3,
     "tests/test_recovery_throttle_edges.py": 8,
     "tests/test_register_flow.py": 5,
+    "tests/test_register_variant_a_zero_columns.py": 3,
     "tests/test_reopen_removed.py": 1,
     "tests/test_report_builder.py": 3,
     "tests/test_report_language_purity_separator.py": 2,
