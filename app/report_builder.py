@@ -544,23 +544,65 @@ def _employee_count_label(count: int, L, language: str) -> str:
     return f"{count} {word}"
 
 
-def _detail_col_widths(columns, available_width: float) -> list[float]:
+def _all_rows(result):
+    """Every printed row of a result, whatever grouping it carries, for the width rule."""
+    rows = []
+    for group in getattr(result, "groups", None) or []:
+        rows.extend(group.get("rows") or [])
+    return rows
+
+
+def _detail_col_widths(columns, available_width: float, rows=None) -> list[float]:
     """Equal column widths, with a floor for employee-name columns: long
     Arabic+Latin names wrap into stray glyph fragments in very narrow cells.
-    The deficit is taken evenly from the other columns; if that would push any
-    of them below 18mm the table keeps equal widths (a wrapped name beats
-    clipped numbers)."""
+
+    A column that prints a dash on every row carries no figure, so the name column takes its width from those first.
+    Without that, a 16-column table gives every column 48.6pt, the 33mm floor would need 3pt from each of the other
+    fifteen, and the 18mm guard below refuses - so the floor silently never applied and the name column built at
+    17.14mm with names split mid-word (Main, 7 Dec 2026). Only when no column is blank does the deficit come evenly
+    from the others, and even then nothing falls below 18mm."""
     from reportlab.lib.units import mm
 
     count = max(1, len(columns))
     widths = [available_width / count] * count
     name_indexes = [i for i, col in enumerate(columns) if col[0] == "emp_name" or (_BL.get() and col[0] == "emp_id_proof")]
+    # Text columns that print words, not figures, need room for those words: the name at 33mm, the department at
+    # 22mm, so a department name stops wrapping to three lines that push past its row band (Main, 7 Dec 2026).
+    text_floors = {"emp_department": 22 * mm}
+    for index, col in enumerate(columns):
+        if col[0] in text_floors and index not in name_indexes:
+            name_indexes = name_indexes + [index]
     others = [i for i in range(count) if i not in name_indexes]
     minimum = 33 * mm
+    blank_floor = 15 * mm  # a dash column still has to hold its header on two lines
+
+    def blank(index):
+        if not rows:
+            return False
+        key = columns[index][0]
+        return all(row.get(key) in (None, "", 0, Decimal("0"), Decimal("0.00")) for row in rows)
+
     for i in name_indexes:
+        minimum = text_floors.get(columns[i][0], 33 * mm)
+        minimum = text_floors.get(columns[i][0], 33 * mm)
         if widths[i] >= minimum or not others:
             continue
-        take = (minimum - widths[i]) / len(others)
+        deficit = minimum - widths[i]
+        blanks = [j for j in others if blank(j)]
+        if blanks:
+            # Take from the dash-only columns down to their own floor, and only spill onto the rest if that is not
+            # enough - so the columns that print real figures keep their width.
+            spare = sum(max(Decimal("0"), Decimal(str(widths[j] - blank_floor))) for j in blanks)
+            if spare >= deficit:
+                for j in blanks:
+                    share = min(widths[j] - blank_floor, deficit)
+                    widths[j] -= share
+                    deficit -= share
+                    if deficit <= 0:
+                        break
+                widths[i] = minimum
+                continue
+        take = deficit / len(others)
         if all(widths[j] - take >= 18 * mm for j in others):
             for j in others:
                 widths[j] -= take
@@ -880,7 +922,11 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     totals = {}
     for key, _, numeric in columns:
         if numeric:
-            totals[key] = sum((row[key] for row in rows), Decimal(0)) if rows else Decimal(0)
+            # A money total is the sum of the printed cells, never the exact sum rounded once, so a total cell can
+            # never disagree with the cells above it (Main, 7 Dec 2026: the same class as the register's panel).
+            values = [row[key] for row in rows] if rows else []
+            totals[key] = (printed_total([v for v in values if v is not None])
+                           if key in MONEY_FIELDS else sum(values, Decimal(0)))
 
     totals_all = _payroll_totals(db, list(employee_map), start, end, approved_only=selection.approved_only)
     # Every summary figure is the sum of the printed row figures, so the three lines tie out on paper:
@@ -1013,7 +1059,8 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
     totals = {}
     for key, _, numeric in columns:
         if numeric:
-            totals[key] = sum((row[key] for row in rows if row[key] is not None), Decimal(0))
+            values = [row[key] for row in rows if row[key] is not None]
+            totals[key] = (printed_total(values) if key in MONEY_FIELDS else sum(values, Decimal(0)))
 
     summary = [
         ("أيام الحضور المعتمدة", sum(bucket["present"] for bucket in attendance.values())),
@@ -1619,7 +1666,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=align, spaceAfter=3 * mm)
     meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align, keepWithNext=True)
     cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=CUSTOM_PDF_CELL_FONT, leading=CUSTOM_PDF_CELL_LEADING, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
-    header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=9, alignment=TA_CENTER, textColor=colors.white)
+    # 7.5pt on two lines: at 8pt a narrow column broke "الخصومات والجزاءات" into three fragments (Main, 7 Dec 2026).
+    header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=7.5, leading=8.5, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
     page_size = landscape(A4)  # A4 everywhere; the columns narrow and wrap rather than move to A3 (Main, 7 Dec 2026)
@@ -1694,7 +1742,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         table_rows.append(totals_cells)
 
     available_width = page_size[0] - document.leftMargin - document.rightMargin - 8
-    table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign=halign)
+    table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width, _all_rows(result)), repeatRows=1, hAlign=halign)
     style = TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
         ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2320,7 +2368,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 else:
                     totals_cells.append(Paragraph("", cell_style))
             table_rows.append(totals_cells)
-        table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign=halign)
+        table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width, _all_rows(result)), repeatRows=1, hAlign=halign)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
