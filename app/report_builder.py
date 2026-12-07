@@ -104,6 +104,12 @@ NUMERIC_FIELDS = {
 }
 # Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 5 Dec 2026).
 MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net"}
+
+# The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
+# landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.
+# The name floor and this size are one decision (Main, 7 Dec 2026, waiting on Mo): changing the size is this line.
+CUSTOM_PDF_CELL_FONT = 7.5
+CUSTOM_PDF_CELL_LEADING = 8.2
 DEFAULT_FIELDS = {
     "emp_name",
     "emp_code",
@@ -1597,7 +1603,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=align, spaceAfter=3 * mm)
     meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align, keepWithNext=True)
-    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=8.2, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
+    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=CUSTOM_PDF_CELL_FONT, leading=CUSTOM_PDF_CELL_LEADING, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=9, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
