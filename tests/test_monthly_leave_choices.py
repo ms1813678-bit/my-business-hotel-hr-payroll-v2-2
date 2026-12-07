@@ -53,9 +53,9 @@ def test_monthly_pdf_routes_all_statuses_and_period_employees(fixture_db, monkey
  import app.report_builder as module
  original=module.build_report
  observed=[]
- def capture(db, selection):
+ def capture(db, selection, *a, **k):
   observed.append((selection.monthly_leave_status, selection.employee_status))
-  return original(db, selection)
+  return original(db, selection, *a, **k)
  monkeypatch.setattr(module, 'build_report', capture)
  build_monthly_pdf(fixture_db,date(2026,10,1),{7},language='en')
  assert observed==[(state,'all') for state in ('confirmed','draft','cancelled')]

@@ -1965,24 +1965,20 @@ def _monthly_chart_drawing(series: list[tuple[str, float]], bar_color_hex: str, 
 
 
 def _leave_type_label(item, language: str) -> str:
-    """The leave type's name in the printed language, never a placeholder.
+    """The leave type's name in the printed language, or a marked gap in that language.
 
-    The Chinese monthly PDF printed "translation missing [id]" because it read the stored Chinese name alone. A type
-    stored without one has an approved Chinese translation of its Arabic name, and failing that its stored English
-    name, which is what the screens already print (Main, 7 Dec 2026, batch 50 item 6).
+    A type stored without its English or Chinese name prints that language's "translation missing" marker and the type
+    id, so the gap is visible and the row is still identifiable. Arabic never leaks into an English or Chinese page
+    (Main, 7 Dec 2026: the marker must return, and the test must not be changed to accept Arabic).
     """
     if language == "ar":
         return item.name_ar
-    if language == "en":
-        return item.name_en or item.name_ar
-    stored = (getattr(item, "name_zh", None) or "").strip()
+    stored = (item.name_en if language == "en" else getattr(item, "name_zh", "")) or ""
+    stored = stored.strip()
     if stored:
         return stored
     from app.i18n import translate_text
-    translated = translate_text(item.name_ar, "zh")
-    if translated and translated != item.name_ar:
-        return translated
-    return item.name_en or item.name_ar
+    return f"{translate_text('ترجمة نوع الإجازة غير متاحة', language)} [{item.id}]"
 
 
 def _monthly_leave_charged_total(values) -> Decimal:

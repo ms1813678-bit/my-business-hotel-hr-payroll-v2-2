@@ -26,8 +26,8 @@ def history():
 def test_monthly_approved_history_retains_departed_and_current_status(history,monkeypatch,option):
     db,active,left=history
     original=r.build_report;seen=[]
-    def capture(db,selection):
-        result=original(db,selection);seen.append((selection,result));return result
+    def capture(db,selection,*a,**k):
+        result=original(db,selection,*a,**k);seen.append((selection,result));return result
     monkeypatch.setattr(r,'build_report',capture)
     assert r.build_monthly_pdf(db,date(2026,10,1),{option,10,11},language='en').startswith(b'%PDF')
     selection,result=seen[0]
@@ -59,8 +59,8 @@ def test_monthly_record_sections_retain_departed_without_changing_state_filter(h
         db.add(StaffAction(employee_id=employee,kind='reward',category='other',title='Synthetic action',reason='Synthetic',created_by='test',created_at=datetime(2026,10,5),status='draft'))
     db.commit()
     original=r.build_report;seen=[]
-    def capture(db,selection):
-        result=original(db,selection);seen.append((selection,result));return result
+    def capture(db,selection,*a,**k):
+        result=original(db,selection,*a,**k);seen.append((selection,result));return result
     monkeypatch.setattr(r,'build_report',capture)
     r.build_monthly_pdf(db,date(2026,10,1),{option})
     selection,result=seen[0];rows=[row for g in result.groups for row in g['rows']]
@@ -81,8 +81,8 @@ def test_monthly_keeps_approved_history_excludes_unapproved_and_other_period(his
     db.add(AttendanceDailyRecord(employee_id=left,work_date=date(2026,9,6),status='approved',worked_minutes=480))
     db.commit()
     original=r.build_report;seen=[]
-    def capture(db,selection):
-        result=original(db,selection);seen.append(result);return result
+    def capture(db,selection,*a,**k):
+        result=original(db,selection,*a,**k);seen.append(result);return result
     monkeypatch.setattr(r,'build_report',capture)
     r.build_monthly_pdf(db,date(2026,10,1),{option,10})
     result=seen[0]
@@ -182,8 +182,8 @@ def test_actual_migrated_pg_history_truth_comparison_and_readonly(monkeypatch):
             _,_,active,left=_seed(db);left.status='archived'
             db.add(AttendanceDailyRecord(employee_id=left.id,work_date=date(2026,9,6),status='approved',worked_minutes=480));db.commit()
             original=r.build_report;seen=[]
-            def capture(db,selection):
-                result=original(db,selection);seen.append(result);return result
+            def capture(db,selection,*a,**k):
+                result=original(db,selection,*a,**k);seen.append(result);return result
             monkeypatch.setattr(r,'build_report',capture)
             tables=['employees','payroll_runs','payroll_items','attendance_daily_records','audit_logs']
             def state():return {table:db.execute(text('SELECT to_jsonb(t) FROM '+table+' t ORDER BY id')).scalars().all() for table in tables}

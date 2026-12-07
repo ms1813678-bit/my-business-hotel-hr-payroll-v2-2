@@ -104,7 +104,8 @@ def test_monthly_pdf_main_table_uses_name_floor(monkeypatch):
 def test_custom_pdf_main_table_uses_name_floor(monkeypatch):
     """Wiring: a narrow many-column table must arrive at LongTable with the
     33mm name floor, not equal widths (a call-site revert fails this).
-    With 16 columns the other columns must still keep the 18mm minimum."""
+    The other columns must still keep the 18mm minimum. The page is A4 landscape since batch 47, so the floor can only
+    be funded while the rest stay at 18mm up to 10 columns; the case below is that width."""
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -153,13 +154,12 @@ def test_custom_pdf_main_table_uses_name_floor(monkeypatch):
             selection.fields = [
                 "emp_name", "emp_code", "emp_department", "emp_nationality",
                 "emp_id_proof", "emp_hire_date", "pay_basic", "pay_allowances",
-                "pay_deductions", "pay_advances", "pay_net", "pay_work_days",
-                "att_present", "att_absent", "att_late", "att_overtime",
-            ]  # 16 columns -> A3 landscape, equal share ~70pt below the 33mm floor
+                "pay_deductions", "pay_advances",
+            ]  # 10 columns on A4 landscape -> equal share ~72pt below the 33mm floor
             rb.build_custom_pdf(db, selection, language="ar")
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
-    main = next(w for w in captured if w and len(w) == 16)
+    main = max((w for w in captured if w and len(w) == 10 and sum(w) < 900), key=sum)  # the payroll detail table
     assert abs(main[0] - 33 * MM) < 0.01
     assert all(w >= 18 * MM for w in main[1:])

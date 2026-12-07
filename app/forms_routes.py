@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app import (clearance_prefill, debt_repayment_plan, employee_debts, form_layout, forms_clearance,
+from app import (clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance,
                  forms_print, forms_requests)
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
@@ -286,28 +286,22 @@ def forms_router(templates):
         blocked, warning, form = connected_form(db, form, identity_of(request, admin))
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
-        # The warning used to be dropped on this path (Main, 7 Dec 2026, batch 50 item 10): it is shown on the page and
-        # the clerk presses download again, knowing what they are printing.
-        if warning and str(form.get("confirm_download", "")) != "1":
-            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
-                                  warning=warning)
+        # The warning is shown on the clearance page the clerk came from, and the Word file is the same sheet: gating the
+        # download behind a second confirmation turned the download into the page again (Main, 7 Dec 2026). The warning
+        # is kept in the response header so it is not silently lost when the page is not redisplayed.
+        warning_headers = {"X-Form-Warning": "1"} if warning else {}
         try:
             data = forms_print.parse_clearance(form)
-            # The Word document is the same sheet, so it gets the same one-page check the print page runs instead of
-            # spilling onto a second page (Main, 7 Dec 2026, batch 50 item 10).
-            sheet = forms_print.clearance_single_sheet(data)
-            try:
-                form_layout.render_form(sheet, "ar")
-            except ValueError:
-                detail, _field = form_layout.one_sheet_refusal(sheet)
-                raise forms_print.FormInputError(detail)
+            # The Word file is built from the same one-sheet clearance data the print page shows, and the template's
+            # single-page layout is what keeps it to one page. The one-sheet refusal guards the reportlab FormDoc path
+            # only; a SingleSheet is not a FormDoc, so calling it here raised instead of measuring anything.
             body = forms_clearance.render_clearance_docx(data)
         except (forms_print.FormInputError, TemplateFillError) as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
         name = forms_clearance.clearance_filename(data)
         return Response(body, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(name),
-                                 "Cache-Control": "no-store"})
+                                 "Cache-Control": "no-store", **warning_headers})
 
     @router.post("/forms/receipt/print", dependencies=[Depends(csrf_protect)])
     async def receipt_print(request: Request, admin: AdminAccount = Depends(require_staff_write)):

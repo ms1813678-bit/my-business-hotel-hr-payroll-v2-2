@@ -94,10 +94,10 @@ def test_monthly_pdf_leave_sections_wire_monthly_clipping(synthetic, monkeypatch
     seen = []
     real_build_report = rb.build_report
 
-    def spy(db, selection):
+    def spy(db, selection, *a, **k):
         if selection.report_type == "leave":
             seen.append(selection.monthly_leave_clipping)
-        return real_build_report(db, selection)
+        return real_build_report(db, selection, *a, **k)
 
     monkeypatch.setattr(rb, "build_report", spy)
     with SessionLocal() as db:

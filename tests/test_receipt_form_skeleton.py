@@ -21,8 +21,10 @@ DUMMY = WorkStartReceiptData(
 
 def test_values_cover_all_fields():
     # employee_name_latin is the Chinese sheet's name (Main, 6 Dec 2026: the Arabic name printed there).
+    # job_title_zh is the Chinese sheet's job title, so the Chinese sheet prints no Arabic title (Main, 7 Dec 2026,
+    # batch 48 item AA: the job title is the field Mo asked to carry in both languages).
     assert set(receipt_values(DUMMY)) == {
-        "date", "employee_name", "employee_name_latin", "job_title", "national_id", "start_date"}
+        "date", "employee_name", "employee_name_latin", "job_title", "job_title_zh", "national_id", "start_date"}
 
 
 def test_blank_field_rejected():
