@@ -116,6 +116,7 @@ from app.report_builder import (
     FIELD_GROUPS_BY_TYPE,
     PAYROLL_BREAKDOWN_DEFS,
     PAYROLL_FIELD_DEFS,
+    payroll_draft_warning,
     REPORT_TYPE_ADVANCES,
     REPORT_TYPE_ATTENDANCE,
     MONTHLY_OPTION_TYPE,
@@ -4413,6 +4414,8 @@ def view_hr_report(
         name="report_view.html",
         context={
             "result": result,
+            "payroll_warning": (payroll_draft_warning(getattr(request.state, "language", "ar") or "ar")
+                                if selection.report_type == REPORT_TYPE_PAYROLL else None),
             "warning_sep": list_sep(request.state.language),
             "query_string": request.url.query,
             "export_query": _report_export_query(request, result),

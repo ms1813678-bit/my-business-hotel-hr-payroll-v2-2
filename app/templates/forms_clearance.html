@@ -40,7 +40,7 @@
 <label>المبلغ المستلم<span class="field-hint">{{ field_hint('forms_clearance','amount_received') }}</span><input name="amount_received" value="{{ values.get('amount_received','') }}" inputmode="decimal" maxlength="13" required></label>
 </div>
 <button class="primary" type="submit">معاينة وطباعة</button>
-{% if warning %}<input type="hidden" name="confirm_download" value="1">{% endif %}<button type="submit" formaction="/forms/clearance/docx">تنزيل ملف Word</button>
+{% if warning %}<input type="hidden" name="confirm_download" value="1"><input type="hidden" name="confirm_amount" value="1">{% endif %}<button type="submit" formaction="/forms/clearance/docx">تنزيل ملف Word</button>
 </form></section>
 <script>// Decision 3: warn, never block, when the typed amount differs from the calculated net dues.
 const clearanceAmount=document.querySelector('#clearance-form input[name="amount_received"]');const clearanceNote=document.getElementById('clearance-difference');const clearanceNet={{ (connected.calculated_net if connected and connected.calculated_net is not none else '')|tojson }};

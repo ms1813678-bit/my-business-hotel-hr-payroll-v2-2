@@ -10,6 +10,7 @@
     <h1><span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0] }}</span> <span>{{ period_month[1] }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}</h1>
     <div class="meta"><span>الفترة:</span> {{ result.start_date.strftime('%d/%m/%Y') }} – {{ result.end_date.strftime('%d/%m/%Y') }} · <span>{{ result.scope_label }}</span> · <span>{{ result.status_label }}</span> · {{ result.employee_count }} {% if request.state.language == 'en' and result.employee_count == 1 %}<span data-no-translate>Employee</span>{% elif request.state.language == 'en' %}<span data-no-translate>Employees</span>{% elif request.state.language == 'zh' %}<span data-no-translate>名员工</span>{% else %}<span>موظف</span>{% endif %}</div>
   </div>
+  {% if payroll_warning %}<p class="badge badge-warning" role="status"><span>{{ payroll_warning }}</span></p>{% endif %}
   <div class="header-actions">
     <a class="btn-primary" style="text-decoration:none; display:inline-block;" href="/reports/export.xlsx?{{ export_query }}">Excel</a>
     <a class="btn-soft" style="text-decoration:none; display:inline-block; border-radius:999px; padding:10px 20px; font-weight:700;" href="/reports/export.pdf?{{ export_query }}">PDF</a>

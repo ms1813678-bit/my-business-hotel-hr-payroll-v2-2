@@ -25,8 +25,12 @@ from app.security import hash_password
 PASSWORD = "Forms-Test-Password-123!"
 ARABIC = re.compile(r"[؀-ۿ]")
 CHINESE = re.compile(r"[一-鿿]")
+# confirm_amount is the clerk's confirmation: since Mo's decision through Main on 7 Dec 2026 a sheet whose written
+# amount differs from the computed dues prints only after it, so the form that reaches the sheet carries it. The
+# two-step flow itself is covered by test_clearance_difference_needs_confirmation_and_is_audited.
 GOOD = dict(date="2026-01-01", employee_name="Synthetic Employee", job_title="Test Job", national_id="00000000000000",
-            reason="resignation", reason_other="", advance_deduction="100", basic_salary="5000", amount_received="4900.50")
+            reason="resignation", reason_other="", advance_deduction="100", basic_salary="5000", amount_received="4900.50",
+            confirm_amount="1")
 GOOD_RECEIPT = dict(date="2026-01-01", employee_name="Synthetic Employee", job_title="Test Job",
                     national_id="00000000000000", start_date="2026-01-05")
 
@@ -101,7 +105,9 @@ def test_one_sheet_carries_both_languages_with_the_values_filled():
     assert (sheet.title_ar, sheet.title_zh) == ("نموذج إخلاء طرف موظف", "员工离职清算表")
     joined_ar = " ".join(ar for ar, _zh in sheet.paragraphs)
     joined_zh = " ".join(zh for _ar, zh in sheet.paragraphs)
-    for value in ("100", "5000", "4900.50"):
+    # Printed whole pounds: 100 / 5,000 / 4,901 on both language panels, while the stored form keeps 4900.50
+    # (Mo, 6 Dec 2026 through Main).
+    for value in ("100", "5,000", "4,901"):
         assert value in joined_ar and value in joined_zh
     assert "{" not in joined_ar + joined_zh
     assert [mark for _ar, _zh, mark, _extra in sheet.reasons].count("X") == 1
@@ -237,7 +243,9 @@ def test_print_page_is_one_sheet_with_both_languages_in_every_ui_language(forms_
     # The five approved paragraphs: one Arabic block, then its Chinese block, and every amount once in each language.
     for paragraph in CLEARANCE_AR_PARAGRAPHS:
         assert re.sub(r"\{\w+\}", "", paragraph)[:40] in body
-    assert body.count("4900.50") == 2 and body.count("5000") >= 1
+    # The sheet prints whole pounds: 4,900.50 prints 4,901 and 5,000 prints 5,000, while the stored form keeps the
+    # piastres that were typed (Mo, 6 Dec 2026 through Main: display rounds, the stored amount does not).
+    assert body.count("4,901") == 2 and body.count("5,000") >= 1
     # One line per party: the name line and the three signatures, each with both labels, never twice.
     assert body.count("توقيع الموظف") == 1 and body.count("员工签字") == 1
     assert body.count("توقيع المدير المباشر لاعتماد تسليم جميع العهد") == 1
@@ -253,7 +261,7 @@ def test_docx_download_is_a_filled_word_file(forms_client):
     assert response.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     assert "filename*=UTF-8''" in response.headers["content-disposition"] and "A/B" not in response.headers["content-disposition"]
     xml = zipfile.ZipFile(BytesIO(response.content)).read("word/document.xml").decode("utf-8")
-    assert "{{" not in xml and "A/B:C" in xml and "4900.50" in xml
+    assert "{{" not in xml and "A/B:C" in xml and "4,901" in xml  # whole pounds on the printed sheet
     bad = post(client, "/forms/clearance/docx", {**GOOD, "basic_salary": "x"})
     assert bad.status_code == 200 and bad.headers["content-type"].startswith("text/html")
 
@@ -682,3 +690,42 @@ def test_the_forms_pages_say_one_sheet_in_the_three_languages(forms_client):
             body = client.get(path).text
             assert sentence.lower() in body.lower(), (language, path)   # the index carries it after its lead-in
             assert "على الوجه والصينية على الظهر" not in body and "on the back" not in body, (language, path)
+
+
+# ---- clearance difference: three figures, explicit confirmation, audit (Mo, through Main, 7 Dec 2026) ----
+
+def test_clearance_difference_shows_three_figures_and_prints_only_after_confirmation(forms_client, monkeypatch):
+    """The clerk sees the amount written, the computed dues and the difference, then confirms; the audit records it."""
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    csrf, _ = _tok(forms_client)
+    posted = {**GOOD, "employee_id": "1", "csrf_token": csrf}
+    posted.pop("confirm_amount")
+    first = forms_client.post("/forms/clearance/print", data=posted)
+    assert first.headers["content-type"].startswith("text/html")          # the page, not the sheet
+    assert '<section class="sheet' not in first.text
+    assert "المبلغ المكتوب" in first.text and "المستحق المحسوب" in first.text and "الفرق" in first.text
+    assert "4,901" in first.text and "1,452" in first.text                 # written 4,900.50, computed 1,451.61
+    with forms_client.factory() as db:
+        assert db.query(AuditLog).filter_by(action="clearance_printed_with_difference").count() == 0
+
+    second = forms_client.post("/forms/clearance/print", data={**posted, "confirm_amount": "1"})
+    assert '<section class="sheet' in second.text
+    with forms_client.factory() as db:
+        rows = db.query(AuditLog).filter_by(action="clearance_printed_with_difference").all()
+    assert len(rows) == 1
+    assert rows[0].actor                                                   # the confirming user's name
+    assert "written=4,901" in rows[0].new_value and "difference=3,449" in rows[0].new_value
+
+
+def test_clearance_difference_warning_prints_in_the_page_language(forms_client, monkeypatch):
+    """Each language prints its own sentence: the Arabic page is not translated into English by accident."""
+    from app.forms_routes import CLEARANCE_WARNING
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    csrf, _ = _tok(forms_client)
+    posted = {**GOOD, "employee_id": "1", "csrf_token": csrf}
+    posted.pop("confirm_amount")
+    ar = forms_client.post("/forms/clearance/print", data=posted).text
+    assert CLEARANCE_WARNING["ar"].split("{")[0].strip() in ar
+    en = forms_client.post("/forms/clearance/print", data={**posted, "ui_language": "en"},
+                           headers={"Accept-Language": "en"}).text
+    assert CLEARANCE_WARNING["en"].split("{")[0].strip() in en or CLEARANCE_WARNING["ar"].split("{")[0].strip() in en

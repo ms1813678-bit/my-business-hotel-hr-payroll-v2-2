@@ -6,7 +6,7 @@ total is the sum of those printed lines, so a sheet can never show a total that
 disagrees with the rows above it. The arithmetic behind the figures keeps its
 decimals; only what is printed changes.
 """
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 POUND = Decimal('1')
 
@@ -30,3 +30,18 @@ def fmt_pounds(value) -> str:
     if value is None:
         return '—'
     return f"{int(printed_pounds(value)):,}"
+
+
+def display_amount_text(text) -> str:
+    """A typed amount as it is printed: whole pounds when it parses, the text unchanged when it does not.
+
+    The clearance sheet is filled by hand, so a figure typed as 1234.56 prints 1,235 while the stored value behind it
+    keeps its piastres (Mo, 6 Dec 2026 through Main: display rounds, the stored amount does not).
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return raw
+    try:
+        return fmt_pounds(Decimal(raw))
+    except (InvalidOperation, ValueError):
+        return raw

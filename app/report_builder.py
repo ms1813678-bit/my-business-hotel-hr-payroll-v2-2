@@ -42,6 +42,19 @@ from app.models import (
 )
 
 REPORT_TYPE_PAYROLL = "payroll"
+
+# Mo's decision, approved through Main on 7 Dec 2026: the payroll report counts draft payslip lists and attendance
+# that was never approved, so it says so above the figures. The numbers do not change and nothing is blocked.
+PAYROLL_DRAFT_WARNING = {
+    "ar": "تنبيه: التقرير يشمل مسودات قسائم رواتب أو حضورًا لم يُعتمد بعد، والأرقام المعروضة محسوبة عليها.",
+    "en": "Warning: the report includes draft payslip lists or attendance that has not been approved yet, and the figures shown are calculated on them.",
+    "zh": "提示：报告包含工资单草稿或尚未批准的考勤，所示数字按此计算。",
+}
+
+
+def payroll_draft_warning(language: str) -> str | None:
+    """The payroll report's own warning line, or None for every other report type."""
+    return PAYROLL_DRAFT_WARNING.get(language, PAYROLL_DRAFT_WARNING["ar"])
 REPORT_TYPE_ATTENDANCE = "attendance"
 REPORT_TYPE_ADVANCES = "advances"
 REPORT_TYPE_LEAVE = "leave"
@@ -1362,6 +1375,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     sheet.append([f"{HOTEL_NAME} — {L(result.title)} — {L(result.period_label)}"])
     sheet["A1"].font = title_font
     sheet.append([f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)}"])
+    if selection.report_type == REPORT_TYPE_PAYROLL:
+        sheet.append([payroll_draft_warning(language)])
     sheet.append([])
     sheet.append(headers)
     header_row = sheet.max_row
@@ -1624,8 +1639,10 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     story = pdf_logo() + [
         Paragraph(cell_(f"{L(result.title)} — {L(result.period_label)}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
-        Spacer(1, 2 * mm),
     ]
+    if selection.report_type == REPORT_TYPE_PAYROLL:
+        story.append(Paragraph(cell_(payroll_draft_warning(language)), meta_style))
+    story.append(Spacer(1, 2 * mm))
 
     breakdown_spans = []
     table_rows = [[Paragraph(cell_(L(label)), header_style) for _, label, _ in result.columns]]

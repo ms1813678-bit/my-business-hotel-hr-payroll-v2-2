@@ -24,6 +24,7 @@ from app.forms_clearance import (
 )
 from app.forms_receipt import WorkStartReceiptData
 from app.forms_texts import CLEARANCE_AR_PARAGRAPHS, CLEARANCE_ZH_PARAGRAPHS
+from app.print_amounts import display_amount_text
 
 _AMOUNT = re.compile(r"^[0-9]{1,10}(\.[0-9]{1,2})?$")
 _ISO_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -186,8 +187,10 @@ def parse_receipt(form) -> WorkStartReceiptData:
 
 def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
     _validate(data)
-    amounts = {"advance": data.advance_deduction.strip() or "0",
-               "basic": data.basic_salary.strip(), "received": data.amount_received.strip()}
+    # The sheet prints whole pounds; the stored form keeps the piastres that were typed (Mo, 6 Dec 2026 via Main).
+    amounts = {"advance": display_amount_text(data.advance_deduction) or "0",
+               "basic": display_amount_text(data.basic_salary),
+               "received": display_amount_text(data.amount_received)}
 
     def fill(paragraph: str) -> str:
         for key, value in amounts.items():

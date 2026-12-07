@@ -15,13 +15,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.print_amounts import fmt_pounds, printed_pounds
 from app import (clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance,
                  forms_print, forms_requests)
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_staff_write
 from app.form_engine import TemplateFillError
-from app.models import AdminAccount, Employee
+from app.models import AdminAccount, AuditLog, Employee
 
 # Decision 3 keeps the typed clearance form warn-only: without an employee the
 # gate cannot verify dues or debt, so it says so instead of passing silently.
@@ -31,6 +32,17 @@ NO_EMPLOYEE_WARNING = ("تنبيه: لم يُحدَّد موظف، فلا يمك
 # The approved sentence the screen already carries for a typed amount that differs from the computed dues. Item 11
 # reuses it on the server, so nothing new is written (Main, 7 Dec 2026).
 DIFFERENCE_WARNING = "تنبيه: المبلغ المكتوب يختلف عن صافي المستحقات المحسوب. راجعه قبل الطباعة."
+
+# Mo's clearance decision, approved through Main on 7 Dec 2026: before a sheet prints with a typed amount that
+# differs from the computed dues, the clerk sees the amount written, the computed dues and the difference, in that
+# order, and confirms the print. The sentence is one line plus the three figures, and each language prints its own.
+CLEARANCE_WARNING = {
+    "ar": "تنبيه: المبلغ المكتوب {written} ج.م، والمستحق المحسوب {computed} ج.م، والفرق {difference} ج.م. راجعه قبل الطباعة.",
+    "en": "Warning: the amount written is {written} EGP, the computed dues are {computed} EGP, and the difference is {difference} EGP. Review it before printing.",
+    "zh": "提示：填写金额为 {written} 埃及镑，应结算金额为 {computed} 埃及镑，差额为 {difference} 埃及镑。打印前请核对。",
+}
+# The negative-dues block reuses the sentence the screen already prints for this state: no new wording.
+NEGATIVE_DUES_REFUSED = "المخالصة مفتوحة: السلفة أكبر من المستحقات ويوجد دين على الموظف. لم يُملأ المبلغ المستلم."
 
 CLEARANCE_FIELDS = ("date", "employee_name", "job_title", "national_id", "reason", "reason_other",
                     "advance_deduction", "basic_salary", "amount_received",
@@ -150,7 +162,7 @@ def forms_router(templates):
         return page(request, admin, "forms_clearance.html", values=values, error=error, warning=warning,
                     connected=connected)
 
-    def gate(db, form, ident):
+    def gate(db, form, ident, language="ar"):
         """For the connected screen: refuse while a debt is open or the debt cannot be confirmed.
 
         Returns (error, warning). Decision 3 keeps typed amounts warn-only, so a
@@ -173,31 +185,48 @@ def forms_router(templates):
             return "المخالصة مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.", None
         if result.status != "complete":
             return "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.", None
-        return None, amount_warning(form, result)
+        computed = None if result.net is None else Decimal(str(result.net.net))
+        if computed is not None and computed < 0:
+            # Mo's decision through Main, 7 Dec 2026: when the computed dues are negative the sheet cannot be printed
+            # at all. The clerk cannot type a negative received amount, so any printed sheet here carries an invented
+            # figure, and a warning is not enough for that.
+            return NEGATIVE_DUES_REFUSED, None
+        return None, amount_warning(form, result, language)
 
-    def amount_warning(form, result):
+    def amount_warning(form, result, language="ar"):
         """Warn, never block, when the typed amount differs from the computed dues (Main, 7 Dec 2026, batch 50 item 11).
 
         A computed net below zero reaches the same sentence: the clerk cannot type a negative received amount, so the
         sheet is signed on an invented figure unless the difference is put in front of them. The clerk proceeds knowingly.
         """
-        computed = None if result.net is None else result.net.net
+        detail = difference_detail(form, result)
+        if detail is None:
+            return None
+        sentence = CLEARANCE_WARNING.get(language, CLEARANCE_WARNING["ar"])
+        return sentence.format(written=fmt_pounds(detail["written"]), computed=fmt_pounds(detail["computed"]),
+                               difference=fmt_pounds(detail["difference"]))
+
+    def difference_detail(form, result):
+        """(written, computed, difference) in whole pounds when the typed amount differs from the computed dues."""
+        computed = None if result.net is None else Decimal(str(result.net.net)).quantize(Decimal("0.01"))
         if computed is None:
             return None
         typed = str(form.get("amount_received", "")).strip()
         try:
-            typed_amount = Decimal(typed) if typed else None
+            typed_amount = Decimal(typed).quantize(Decimal("0.01")) if typed else None
         except (InvalidOperation, ValueError):
-            return DIFFERENCE_WARNING
+            return None
         if typed_amount is None:
             return None
-        if typed_amount != Decimal(str(computed)).quantize(Decimal("0.01")):
-            return DIFFERENCE_WARNING
-        return None
+        written = printed_pounds(typed_amount)
+        computed_printed = printed_pounds(computed)
+        if written == computed_printed and typed_amount == computed:
+            return None
+        return {"written": written, "computed": computed_printed, "difference": written - computed_printed}
 
-    def connected_form(db, form, ident):
-        """(blocked message or None, warning or None, form dict). The paper prints what was posted; nothing is recorded."""
-        error, warning = gate(db, form, ident)
+    def connected_form(db, form, ident, language="ar"):
+        """(blocked message, warning, difference detail, form dict). The paper prints what was posted."""
+        error, warning = gate(db, form, ident, language)
         return error, warning, dict(form)
 
     @router.get("/forms/clearance")
@@ -268,12 +297,50 @@ def forms_router(templates):
     def receipt_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         return page(request, admin, "forms_receipt.html")
 
+    def clearance_confirmed(db, form, admin, language, ident):
+        """(blocked, warning, form) with the difference detail, and the confirmation rule applied.
+
+        Mo's decision through Main, 7 Dec 2026: a sheet whose written amount differs from the computed dues prints
+        only after the clerk confirms, and the difference is recorded in the audit with the confirming user's name.
+        The first submit shows the three figures on the page; the page then carries the confirmation, so the second
+        submit prints. Nothing is recorded until the sheet is actually printed.
+        """
+        blocked, warning, form = connected_form(db, form, ident, language)
+        detail = None if blocked else difference_detail_of(db, form, ident)
+        if warning and detail is not None:
+            written, computed, difference = detail["written"], detail["computed"], detail["difference"]
+            if str(form.get("confirm_amount", "")).strip() != "1":
+                return blocked, warning, form, None
+            db.add(AuditLog(actor=admin.username, action="clearance_printed_with_difference",
+                            entity_type="employee", entity_id=str(employee_id_of(form) or ""),
+                            old_value=f"computed={fmt_pounds(computed)}",
+                            new_value=f"written={fmt_pounds(written)}; difference={fmt_pounds(difference)}",
+                            reason="printed after explicit confirmation of a written amount that differs from the computed dues"))
+            db.commit()
+        return blocked, warning, form, detail
+
+    def difference_detail_of(db, form, ident):
+        """The three figures for the posted form, or None when there is no connected employee to compare against."""
+        raw = form.get("employee_id")
+        if raw is None or str(raw) == "":
+            return None
+        employee_id = employee_id_of(form)
+        if employee_id is None:
+            return None
+        result = clearance_prefill.prefill(db, employee_id,
+                                          leave_fresh=clearance_prefill.check_leave_fresh(db, employee_id, ident))
+        return difference_detail(form, result)
+
     @router.post("/forms/clearance/print", dependencies=[Depends(csrf_protect)])
     async def clearance_print(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
-        blocked, warning, form = connected_form(db, form, identity_of(request, admin))
+        language = getattr(request.state, "language", None) or "ar"
+        blocked, warning, form, _detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
+        if warning and str(form.get("confirm_amount", "")).strip() != "1":
+            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
+                                  warning=warning)
         try:
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
@@ -283,7 +350,11 @@ def forms_router(templates):
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
     async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
-        blocked, warning, form = connected_form(db, form, identity_of(request, admin))
+        language = getattr(request.state, "language", None) or "ar"
+        blocked, warning, form, _detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
+        if warning and str(form.get("confirm_amount", "")).strip() != "1":
+            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
+                                  warning=warning)
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         # The warning is shown on the clearance page the clerk came from, and the Word file is the same sheet: gating the
