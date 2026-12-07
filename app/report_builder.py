@@ -1350,7 +1350,10 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
 
     headers = [L(label) for _, label, _ in result.columns]
     title_font = Font(bold=True, size=14)
-    sheet.append([f"{L(result.title)} — {L(result.period_label)}"])
+    # The hotel name is printed as text as well as drawn as the logo: on a sheet whose logo does not survive a copy,
+    # the name is the only identification left (Main, 7 Dec 2026, batch 50 item 14).
+    from app.print_layout import HOTEL_NAME
+    sheet.append([f"{HOTEL_NAME} — {L(result.title)} — {L(result.period_label)}"])
     sheet["A1"].font = title_font
     sheet.append([f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)}"])
     sheet.append([])
@@ -1416,8 +1419,11 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = min(max(max_length + 4, 12), 36)
 
     # Row positions stay as they were (consumers read the header from row 4); see XLSX_LOGO_MODE.
+    # Every sheet of the workbook gets the logo and the print setup, not only the first (Main, 7 Dec 2026, batch 50
+    # item 14): the summary and comparison sheets printed with no logo, no A4 and no title rows.
     from app.print_layout import place_xlsx_logo
-    place_xlsx_logo(sheet, title_row_logo=True)
+    for workbook_sheet in workbook.worksheets:
+        place_xlsx_logo(workbook_sheet, title_row_logo=True)
 
     summary_sheet = workbook.create_sheet(L("الملخص"))
     summary_sheet.sheet_view.rightToLeft = rtl
@@ -2596,7 +2602,8 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
 
     def write_result(name, result, approved_note=False, extra_note=None):
         sheet = new_sheet(name)
-        sheet.append([L(result.title)])
+        from app.print_layout import HOTEL_NAME
+        sheet.append([f"{HOTEL_NAME} — {L(result.title)}"])
         sheet["A1"].font = Font(bold=True, size=13)
         sheet.append([f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · "
                       f"{_employee_count_label(result.employee_count, L, language)}"])

@@ -137,8 +137,9 @@ def build_hr_workbook(
 
     def sheet(name: str, headers: list[str], rows: list[tuple], western: bool = True) -> None:
         """One titled sheet: sheet label + شامل on row 1, the period on row 2, the header on row 4."""
+        from app.print_layout import HOTEL_NAME
         _write_sheet(workbook, name, headers, rows, western,
-                     title_text=f"{sheet_label(name)} · {comprehensive}", period_text=period_text)
+                     title_text=f"{HOTEL_NAME} — {sheet_label(name)} · {comprehensive}", period_text=period_text)
 
     employee_query = select(Employee).order_by(Employee.code)
     if employee_id is not None:
@@ -771,6 +772,48 @@ def _cell_paragraph(text: str, style):
     return Paragraph(text, style)
 
 
+def _report_column_widths(rows, col_count: int, available: float, font_name: str, font_size: float) -> list[float]:
+    """Column widths for the report PDF, measured from the cells instead of shared out evenly.
+
+    A payroll sheet carries 28 columns: an equal share of an A4 landscape page is 14.1 mm, narrower than a name, so a
+    name split mid-word (Main, 7 Dec 2026, batch 50 item 15). Each column gets at least the width of its longest
+    single word, so nothing splits inside a word, and the rest is shared in proportion to how much more each column
+    wants. Values are read as text: the widths are a layout decision, never a figure.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    def text_of(value) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, (datetime, date)):
+            return "00/00/0000"
+        return str(value)
+
+    floors = [0.0] * col_count
+    preferred = [0.0] * col_count
+    for row in rows:
+        for index, value in enumerate(row[:col_count]):
+            text = text_of(value)
+            if not text:
+                continue
+            preferred[index] = max(preferred[index], stringWidth(text, font_name, font_size))
+            for word in text.split():
+                floors[index] = max(floors[index], stringWidth(word, font_name, font_size))
+    padding = 6.0
+    floors = [min(floor + padding, available) for floor in floors]
+    preferred = [max(pref + padding, floor) for pref, floor in zip(preferred, floors)]
+    total_floor = sum(floors)
+    if total_floor >= available:
+        # Even the words alone do not fit: scale the floors down and let the reader zoom rather than split a name.
+        return [floor * available / total_floor for floor in floors]
+    extra = [pref - floor for pref, floor in zip(preferred, floors)]
+    spare = available - total_floor
+    total_extra = sum(extra)
+    if total_extra <= 0:
+        return [floor + spare / col_count for floor in floors]
+    return [floor + spare * want / total_extra for floor, want in zip(floors, extra)]
+
+
 def build_hr_pdf(
     db: Session,
     start_date: date,
@@ -881,7 +924,7 @@ def build_hr_pdf(
             formatted.append([_cell_paragraph(cell(_print_cell(value)), style) for value in row])
         col_count = max(1, len(rows[0]))
         available_width = page_size[0] - document.leftMargin - document.rightMargin
-        widths = [available_width / col_count] * col_count
+        widths = _report_column_widths(rows, col_count, available_width, font_name, cell_style.fontSize)
         table = LongTable(
             formatted,
             colWidths=widths,

@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+# One spelling of the hotel name, in every language and on every printed sheet (Mo's rule).
+HOTEL_NAME = "M.Y. Business Hotel"
+
 PRINT_LOGO_URL: str | None = "/static/hotel-logo-transparent.png"
 
 # The navy band of the request forms, the clearance sheet and the work-start receipt carries the logo on its white
