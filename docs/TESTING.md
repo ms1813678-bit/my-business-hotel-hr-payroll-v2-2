@@ -57,8 +57,8 @@ KEEP=1 PYTHON=/path/to/venv/bin/python scripts/run_full_suite.sh     # keep the 
 It needs `psql` on the path and the usual `PGHOST`/`PGPORT`/`PGUSER`. The database is named `test_full_...` so the
 guards that only accept a disposable database accept it.
 
-What this does not fix yet: files still share the one database within a run, so an order-dependent pair can still
-interfere. Giving each file its own schema or database is the remaining step.
+What this does not fix yet: files still share one database within a run, so an order-dependent pair can still
+interfere, and CI plus this fresh-database runner are the reliable verdicts until each file gets its own schema.
 
 `tests/conftest.py` fails the whole run immediately when the configured
 database is not at the alembic head, with the found and expected revision in
