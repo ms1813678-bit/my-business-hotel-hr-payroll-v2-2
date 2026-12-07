@@ -56,7 +56,9 @@ def test_render_with_dummy_data_fills_every_field():
     assert "وظيفة تجريبية" in text
     assert "00000000000000" in text
     assert "01/01/2026" in text
-    assert "1000" in text
+    # Whole pounds carry their separator on the printed sheet (the approved rule: no piastres in any printout),
+    # so the figure prints 1,000 rather than 1000 (Main, 7 Dec 2026).
+    assert "1,000" in text
 
 
 def test_render_produces_a_valid_docx_zip():
@@ -206,8 +208,11 @@ def test_rendered_output_keeps_neutral_metadata():
 
 def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
     """Decision 3: the screen shows the calculated net dues and warns, without blocking, when the typed
-    amount differs. The route supplies connected.calculated_net; this pins the screen side of it."""
+    amount differs. The route supplies connected.calculated_net and the sentence itself; this pins the screen
+    side of it, and the sentence with its three figures is pinned where the route runs
+    (tests/test_forms_screens.py::test_clearance_difference_warning_prints_in_the_page_language)."""
     from pathlib import Path
+    from app.forms_routes import CLEARANCE_WARNING
     from app.i18n import EN, ZH
     template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "forms_clearance.html").read_text(encoding="utf-8")
     assert "{% if connected and connected.calculated_net is not none %}" in template
@@ -215,8 +220,15 @@ def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
     assert "<span>صافي المستحقات المحسوب</span>" in template
     assert EN["صافي المستحقات المحسوب"] == "Calculated net dues"
     assert ZH["صافي المستحقات المحسوب"] == "计算出的应付净额"
-    assert "id=\"clearance-difference\"" in template and "hidden" in template
-    assert "const clearanceNet={{ (connected.calculated_net if connected and connected.calculated_net is not none else '')|tojson }};" in template
-    assert "input[name=\"amount_received\"]" in template
-    warning = "تنبيه: المبلغ المكتوب يختلف عن صافي المستحقات المحسوب. راجعه قبل الطباعة."
-    assert warning in template and warning in EN and warning in ZH
+    # The difference is worked out on the server: one sentence carrying the written amount, the computed dues and
+    # the difference, which the template renders. The screen carries no client-side difference element and no
+    # second one-line hint beside it (Main, 7 Dec 2026: the three-figure sentence is the only warning).
+    assert "{% if warning %}" in template and "{{ warning }}" in template
+    assert 'id="clearance-difference"' not in template
+    assert "clearanceNet" not in template
+    for language in ("ar", "en", "zh"):
+        sentence = CLEARANCE_WARNING[language]
+        assert "{written}" in sentence and "{computed}" in sentence and "{difference}" in sentence
+    assert 'name="amount_received"' in template
+    # The hidden confirm fields are what let a clerk print a differing amount knowingly, in one more click.
+    assert 'name="confirm_amount"' in template

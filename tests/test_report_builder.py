@@ -449,7 +449,12 @@ def test_custom_excel_export_route_uses_selection(monkeypatch, tmp_path):
         workbook = load_workbook(BytesIO(excel.content), read_only=False, data_only=True)
         try:
             assert "التقرير" in workbook.sheetnames
-            header = [cell.value for cell in workbook["التقرير"][4]]
+            sheet = workbook["التقرير"]
+            # The header row is read from the sheet: a payroll report prints the draft warning above the table,
+            # so the header is not always on the same row (Main, 7 Dec 2026).
+            header_row = next(row for row in range(1, sheet.max_row + 1)
+                              if sheet.cell(row=row, column=1).fill.fgColor.rgb == "0024415E")
+            header = [cell.value for cell in sheet[header_row] if cell.value is not None]
             assert header == ["اسم الموظف", "صافي الراتب"]
         finally:
             workbook.close()

@@ -7,6 +7,9 @@ period, and data-gap warnings, then renders the same selection as Excel or PDF.
 """
 from __future__ import annotations
 
+from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
+from app.print_layout import XLSX_HOTEL_SEPARATOR as _XLSX_HOTEL_SEP
+
 from contextvars import ContextVar
 
 import json
@@ -542,6 +545,25 @@ def _employee_count_label(count: int, L, language: str) -> str:
         return f"{count} " + _bl_join([_employee_count_label_single(count, l)[len(str(count)) + 1:] for l in _BL.get()])
     word = ("Employee" if count == 1 else "Employees") if language == "en" else ("名员工" if language == "zh" else "موظف")
     return f"{count} {word}"
+
+
+def _full_width_row(sheet, row, columns: int = 8) -> None:
+    """One sentence across the sheet, wrapped, with the height its lines need.
+
+    Written into column A alone, a title, period line or note printed only as far as that column's edge: the Arabic
+    chart title, the period lines and the notes were cut mid-sentence on the monthly and custom Excel pages
+    (Main, 7 Dec 2026). The wording is never shortened, only the cell is widened.
+    """
+    from openpyxl.styles import Alignment
+    from openpyxl.utils import get_column_letter
+    from app.print_layout import display_width
+
+    sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=columns)
+    cell = sheet.cell(row=row, column=1)
+    cell.alignment = Alignment(wrap_text=True, vertical="top")
+    span = sum((sheet.column_dimensions[get_column_letter(c)].width or 8.43) for c in range(1, columns + 1))
+    lines = max(1, -(-int(display_width(str(cell.value or ""))) // max(20, int(span))))
+    sheet.row_dimensions[row].height = max(15, lines * 14)
 
 
 def _all_rows(result):
@@ -1384,7 +1406,10 @@ def build_report(db: Session, selection: ReportSelection, today: date | None = N
         result.scope_label = departments.get(selection.department_id, "قسم محدد")
     else:
         result.scope_label = "كل الأقسام"
-    result.status_label = {"active": "النشطون", "all": "الكل", "archived": "المؤرشفون"}[selection.employee_status]
+    # "الكل" beside "كل الأقسام" said the same thing twice and named neither. This segment is the employee-status
+    # filter, so it is labelled by what it filters, reusing the existing "كل الحالات" string from the employees
+    # status filter (app/templates/employees.html) and its existing translations (app/i18n.py).
+    result.status_label = {"active": "النشطون", "all": "كل الحالات", "archived": "المؤرشفون"}[selection.employee_status]
     return result
 
 
@@ -1419,25 +1444,41 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     # The hotel name is printed as text as well as drawn as the logo: on a sheet whose logo does not survive a copy,
     # the name is the only identification left (Main, 7 Dec 2026, batch 50 item 14).
     from app.print_layout import HOTEL_NAME
-    sheet.append([f"{HOTEL_NAME} — {L(result.title)} — {L(result.period_label)}"])
+    # The separator is the middot the register prints, in every language: the em dash sat at mid-height beside
+    # the Arabic word and read as a stroke through the title (Main, 7 Dec 2026). Wording unchanged.
+    hotel_sep = _XLSX_HOTEL_SEP if rtl else _TITLE_SEP
+    sheet.append([f"{HOTEL_NAME}{hotel_sep}{L(result.title)}{_TITLE_SEP}{L(result.period_label)}"])
     sheet["A1"].font = title_font
+    # A 13pt title needs its row: at the default 15 the row above's border printed across the Arabic title.
+    sheet.row_dimensions[1].height = 24
     sheet.append([f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)}"])
+    _full_width_row(sheet, 2)
     if selection.report_type == REPORT_TYPE_PAYROLL:
         sheet.append([payroll_draft_warning(language)])
-    sheet.append([])
+        _full_width_row(sheet, sheet.max_row)
     sheet.append(headers)
     header_row = sheet.max_row
+    # The header band sits directly under the title block. A blank spacer row here would sit inside the rows that
+    # repeat on every printed page, so page two would repeat the title block and a blank line instead of the column
+    # header (Main, 7 Dec 2026). The gap above the band is height on the row above it instead.
+    above = sheet.row_dimensions[header_row - 1]
+    above.height = (above.height or 15) + 8
     for cell in sheet[header_row]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="24415E")
         cell.alignment = Alignment(horizontal="center", vertical="center")
 
+    # A single group carries no information: the department is already in the subtitle line under the title and in
+    # the department column, so no group row is printed for it. A report grouped by department keeps its group row,
+    # with a spacer row above it so it does not read as part of the header band (Main, 7 Dec 2026).
+    show_group_rows = len(result.groups) > 1
     for group in result.groups:
-        dept_cell = [group["department"]] + [""] * (len(headers) - 1)
-        sheet.append(dept_cell)
-        for cell in sheet[sheet.max_row]:
-            cell.font = Font(bold=True)
-            cell.fill = PatternFill("solid", fgColor="FAF3E3")
+        if show_group_rows:
+            sheet.append([])
+            sheet.append([L(group["department"])] + [""] * (len(headers) - 1))
+            for cell in sheet[sheet.max_row]:
+                cell.font = Font(bold=True)
+                cell.fill = PatternFill("solid", fgColor="FAF3E3")
         for row in group["rows"]:
             sheet.append([
                 float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, ""))
@@ -1475,23 +1516,44 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     for index, (key, _label, numeric) in enumerate(result.columns, start=1):
         if not numeric:
             continue
-        column_formats[index] = "#,##0.00" if key in MONEY_FIELDS else "#,##0.##"
+        # Whole pounds, the same rule the PDF and the register print (Mo's decision through Main, 7 Dec 2026).
+        column_formats[index] = "#,##0" if key in MONEY_FIELDS else "#,##0.##"
     for row_cells in sheet.iter_rows():
         for cell in row_cells:
             number_format = column_formats.get(cell.column)
             if number_format and isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
                 cell.number_format = number_format
 
+    header_lines_needed = 1
     for column_cells in sheet.columns:
-        max_length = max((len(str(cell.value or "")) for cell in column_cells), default=10)
-        sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = min(max(max_length + 4, 12), 36)
+        max_length = max((_cell_width(cell.value or "") for cell in column_cells), default=10)
+        # A header that names a long thing - "إثبات الهوية — الرقم القومي للمصريين، الباسبور للأجانب" - was cut at the
+        # 36-character cap, so the printed page stopped mid-sentence in all three languages (Main, 7 Dec 2026). The
+        # width now follows the header with no cap below 64, and the header cell wraps rather than clipping.
+        header_value = str(sheet.cell(row=header_row, column=column_cells[0].column).value or "")
+        # Bold header text prints wider than its character count, and a Chinese character is twice as wide as a
+        # Latin one, so the width and the height are both counted conservatively (Main, 7 Dec 2026).
+        header_width = _cell_width(header_value) * 1.1
+        width = min(max(max_length + 4, header_width + 2, 12), 64)
+        sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = width
+        usable = max(width - 2, 1)
+        if header_width > usable:
+            sheet.cell(row=header_row, column=column_cells[0].column).alignment = Alignment(wrap_text=True, vertical="top")
+            # A wrapped header needs the height of its lines, or the second line prints below the header band.
+            header_lines_needed = max(header_lines_needed, -(-int(header_width) // int(usable)))
+    sheet.row_dimensions[header_row].height = max(15, header_lines_needed * 15 + 4)
 
-    # Row positions stay as they were (consumers read the header from row 4); see XLSX_LOGO_MODE.
+    # The rows that repeat on every printed page run from the title to the header row: that range contains the
+    # column header and no blank row, so a report that spills onto a second page repeats the title block and the
+    # header, never a spacer (Main, 7 Dec 2026). Read the header row from here, not from a fixed row number.
     # Every sheet of the workbook gets the logo and the print setup, not only the first (Main, 7 Dec 2026, batch 50
     # item 14): the summary and comparison sheets printed with no logo, no A4 and no title rows.
     from app.print_layout import place_xlsx_logo
     for workbook_sheet in workbook.worksheets:
-        place_xlsx_logo(workbook_sheet, title_row_logo=True)
+        if workbook_sheet is sheet:
+            place_xlsx_logo(workbook_sheet, title_row_logo=True, title_rows=f"1:{header_row}")
+        else:
+            place_xlsx_logo(workbook_sheet, title_row_logo=True)
 
     summary_sheet = workbook.create_sheet(L("الملخص"))
     summary_sheet.sheet_view.rightToLeft = rtl
@@ -1552,8 +1614,14 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
             )
         detail_sheet.freeze_panes = "D2"
         for column_cells in detail_sheet.columns:
-            max_length = max((len(str(cell.value or "")) for cell in column_cells), default=10)
+            # Widths follow the widest cell as it prints: len() counted a CJK header as ten narrow characters, so
+            # "按比例折算后基本工资" printed cut on the Chinese data sheet (Main, 7 Dec 2026, item B).
+            max_length = max((_cell_width(cell.value or "") for cell in column_cells), default=10)
             detail_sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = min(max(max_length + 4, 12), 30)
+            if column_cells[0].column >= 4:
+                for cell in column_cells[1:]:
+                    if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                        cell.number_format = "#,##0"
 
     if result.warnings:
         warn_sheet = workbook.create_sheet(L("تنبيهات"))
@@ -1685,7 +1753,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     from app.print_layout import pdf_logo
 
     story = pdf_logo() + [
-        Paragraph(cell_(f"{L(result.title)} — {L(result.period_label)}"), title_style),
+        Paragraph(cell_(f"{L(result.title)}{_TITLE_SEP}{L(result.period_label)}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
     ]
     if selection.report_type == REPORT_TYPE_PAYROLL:
@@ -1821,7 +1889,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     story.append(signature_table)
 
     generated = result.generated_at.strftime("%d/%m/%Y %H:%M") if result.generated_at else ""
-    footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
+    footer_text = f"M.Y. Business Hotel{_TITLE_SEP}{_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
     from app.reports import build_document
     build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
@@ -2215,10 +2283,24 @@ def _monthly_chart_drawing_grouped(
     return drawing
 
 
+def _cell_width(text) -> float:
+    """Width of a cell string in Excel column units, counted conservatively.
+
+    print_layout.display_width is calibrated to the PDF fonts; bold header text and the fallback fonts the Excel
+    sheets render with are wider, so column widths and header row heights are sized from this count instead:
+    Arabic and Latin 1.0 per character, CJK 2.0 (Main, 7 Dec 2026).
+    """
+    return sum(2.0 if ord(char) >= 0x2E80 else 1.0 for char in str(text))
+
+
 def _flatten_groups(groups: list[dict]) -> list[dict]:
-    """Grouping modifier off: merge department groups into one 'الكل' table."""
+    """Grouping modifier off: merge department groups into one all-departments table.
+
+    The label is the approved "كل الأقسام" string, translated by L() where it prints, so the English and
+    Chinese workbooks no longer carry the bare Arabic "الكل" group row (Main, 7 Dec 2026).
+    """
     merged_rows = [row for group in groups for row in group["rows"]]
-    return [{"department": "الكل", "rows": merged_rows}] if merged_rows else []
+    return [{"department": "كل الأقسام", "rows": merged_rows}] if merged_rows else []
 
 
 def monthly_date_bounds(month_start: date, options: set[int]) -> tuple[date, date]:
@@ -2315,7 +2397,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     from app.print_layout import pdf_logo
 
     story = pdf_logo() + [
-        Paragraph(cell_(f"{L('التقرير الشهري')} — {month_label_text}"), title_style),
+        Paragraph(cell_(f"{L('التقرير الشهري')}{_TITLE_SEP}{month_label_text}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {month_start.strftime('%d/%m/%Y')} {L('إلى')} {month_end.strftime('%d/%m/%Y')}"), meta_style),
         Paragraph(cell_(f"{L('الأقسام المختارة:')} " + list_sep(language).join(L(MONTHLY_OPTION_LABELS[o]) for o in sorted(options) if o in MONTHLY_OPTION_LABELS)), meta_style),
         Spacer(1, 4 * mm),
@@ -2628,7 +2710,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     story.append(signature_table)
 
     generated = datetime.now(CAIRO_TZ).strftime("%d/%m/%Y %H:%M")
-    footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
+    footer_text = f"M.Y. Business Hotel{_TITLE_SEP}{_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
     from app.reports import build_document
     build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
@@ -2679,10 +2761,16 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
         sheet.sheet_view.rightToLeft = rtl
         return sheet
 
+    def full_width(sheet, row, text=None):
+        _full_width_row(sheet, row)
+
     def note(sheet, text):
         if text:
             for line in text.splitlines():
                 sheet.append([L(line)])
+                # The note is one sentence across the sheet, not text inside column A: it was cut mid-phrase on the
+                # printed EN, ZH and Arabic pages (Main, 7 Dec 2026). Merged across the width it prints whole.
+                full_width(sheet, sheet.max_row, L(line))
                 sheet.cell(row=sheet.max_row, column=1).font = Font(italic=True, size=9)
 
     def write_result(name, result, approved_note=False, extra_note=None):
@@ -2690,12 +2778,16 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
         from app.print_layout import HOTEL_NAME
         # The title is translated part by part, like the PDF: L() on the whole composed title left the Arabic
         # section name in the English and Chinese sheets (Main, 7 Dec 2026).
-        sheet.append([f"{HOTEL_NAME} — " + " · ".join(L(part) for part in result.title.split(" · "))])
+        hotel_sep = _XLSX_HOTEL_SEP if rtl else _TITLE_SEP
+        sheet.append([f"{HOTEL_NAME}{hotel_sep}" + " · ".join(L(part) for part in result.title.split(" · "))])
         sheet["A1"].font = Font(bold=True, size=13)
+        full_width(sheet, 1, sheet["A1"].value)
         sheet.append([f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · "
                       f"{_employee_count_label(result.employee_count, L, language)}"])
+        full_width(sheet, sheet.max_row, sheet.cell(row=sheet.max_row, column=1).value)
         if approved_note:
             sheet.append([L("يعرض المعتمد فقط")])
+            full_width(sheet, sheet.max_row, sheet.cell(row=sheet.max_row, column=1).value)
         note(sheet, extra_note)
         sheet.append([])
         headers = [L(label) for _, label, _ in result.columns]
@@ -2706,16 +2798,32 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             cell.fill = head_fill
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         groups = result.groups if grouped else _flatten_groups(result.groups)
+        # One merged group prints no group row: the department is already in the subtitle line under the title and
+        # in the department column. A report grouped by department keeps its group row, with a spacer row above it
+        # so it does not read as part of the header band (Main, 7 Dec 2026).
+        show_group_rows = len(groups) > 1
+        numeric_columns = [index + 1 for index, (_, _, numeric) in enumerate(result.columns) if numeric]
+
+        def whole_pounds(row_number):
+            """A figure prints the way the PDF prints it: 7,000, not 7000 (Main, 7 Dec 2026, item D)."""
+            for column in numeric_columns:
+                cell = sheet.cell(row=row_number, column=column)
+                if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                    cell.number_format = "#,##0"
+
         for group in groups:
-            sheet.append([group["department"]] + [""] * (len(headers) - 1))
-            for cell in sheet[sheet.max_row]:
-                cell.font = bold
-                cell.fill = PatternFill("solid", fgColor="FAF3E3")
+            if show_group_rows:
+                sheet.append([])
+                sheet.append([L(group["department"])] + [""] * (len(headers) - 1))
+                for cell in sheet[sheet.max_row]:
+                    cell.font = bold
+                    cell.fill = PatternFill("solid", fgColor="FAF3E3")
             for row in group["rows"]:
                 sheet.append([
                     float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, ""))
                     for key, _, _ in result.columns
                 ])
+                whole_pounds(sheet.max_row)
         if result.totals:
             totals_row = []
             for key, _, numeric in result.columns:
@@ -2730,6 +2838,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             for cell in sheet[sheet.max_row]:
                 cell.font = bold
                 cell.fill = total_fill
+            whole_pounds(sheet.max_row)
         if result.summary:
             sheet.append([])
             sheet.append([L("الملخص"), ""])
@@ -2769,6 +2878,14 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
         for column in range(1, len(headers) + 1):
             letter = sheet.cell(row=header_row, column=column).column_letter
             sheet.column_dimensions[letter].width = 18 if column > 1 else 30
+        # The header row is tall enough for the lines each header wraps onto: at the default height the second
+        # line of "Basic after proration" printed cut in half (Main, 7 Dec 2026, item B). Bold header text in the
+        # Arabic and Chinese sheets renders wider than the PDF-calibrated display_width, so the count here is
+        # conservative: Arabic and Latin 1.0 per character, CJK 2.0.
+        usable = [28.0] + [16.0] * (len(headers) - 1)
+        header_lines = max(int(_cell_width(label) // usable[index]) + 1 for index, label in enumerate(headers))
+        if header_lines > 1:
+            sheet.row_dimensions[header_row].height = header_lines * 14 + 6
         return sheet
 
     for option in sorted(options):
@@ -2849,8 +2966,11 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             summary = _payroll_month_summary(db, month_start, month_end)
             sheet.append([L(MONTHLY_OPTION_LABELS[1])])
             sheet["A1"].font = Font(bold=True, size=13)
+            full_width(sheet, 1, sheet["A1"].value)
             sheet.append([L("يعرض المعتمد فقط")])
+            full_width(sheet, sheet.max_row, sheet.cell(row=sheet.max_row, column=1).value)
             sheet.append([L("ملخص إجمالي للشهر — بدون تفاصيل الموظفين")])
+            full_width(sheet, sheet.max_row, sheet.cell(row=sheet.max_row, column=1).value)
             sheet.append([])
             if not summary["current_approved_runs"]:
                 sheet.append([L("لا توجد مسيرة رواتب معتمدة أو مغلقة لهذا الشهر؛ القيم غير متاحة وليست صفرًا.")])

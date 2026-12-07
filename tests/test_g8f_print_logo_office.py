@@ -88,6 +88,21 @@ def _book(builder):
         engine.dispose()
 
 
+def _header_row(sheet):
+    """The header row, read from the sheet itself: the row whose cells carry the header band's fill.
+
+    The row is not fixed: a payroll custom report prints the draft warning above the table, so the header sits one
+    row lower than on a report without it (Main, 7 Dec 2026).
+    """
+    for row in sheet.iter_rows():
+        for cell in row:
+            fill = getattr(cell, "fill", None)
+            colour = getattr(fill, "fgColor", None) if fill is not None else None
+            if colour is not None and getattr(colour, "rgb", None) == "0024415E":
+                return cell.row
+    raise AssertionError("no header band on this sheet")
+
+
 def test_custom_workbook_default_puts_the_logo_inside_the_table_and_rows_do_not_move():
     wb = _book(_custom)
     sheet = wb.worksheets[0]
@@ -97,8 +112,10 @@ def test_custom_workbook_default_puts_the_logo_inside_the_table_and_rows_do_not_
     ext = sheet._images[0].anchor.ext
     assert ext.height == 56 * 9525 and abs(ext.width / ext.height - 386 / 362) < 0.02
     assert sheet.row_dimensions[1].height >= 46  # tall enough for the 42 pt logo
-    assert sheet["A1"].font.bold and [c.value for c in sheet[4]][0]  # title in row 1, header in row 4
-    assert sheet.print_area and sheet.print_title_rows == "$1:$4"  # one page wide, title rows repeat
+    header_row = _header_row(sheet)
+    assert sheet["A1"].font.bold and [c.value for c in sheet[header_row]][0]  # title in row 1, header below it
+    # The repeated rows run from the title to the header: they carry the header and no blank row.
+    assert sheet.print_area and sheet.print_title_rows == f"$1:${header_row}"
 
 
 def test_custom_workbook_outside_mode_prints_the_table_only(monkeypatch):
@@ -107,7 +124,7 @@ def test_custom_workbook_outside_mode_prints_the_table_only(monkeypatch):
     anchor = sheet._images[0].anchor._from
     assert anchor.col >= sheet.max_column  # beside the table
     assert sheet.print_area and sheet.print_area.endswith(f"${sheet.max_row}")
-    assert sheet["A1"].font.bold and [c.value for c in sheet[4]][0]
+    assert sheet["A1"].font.bold and [c.value for c in sheet[_header_row(sheet)]][0]
 
 
 def test_page_counts_do_not_grow(tmp_path):

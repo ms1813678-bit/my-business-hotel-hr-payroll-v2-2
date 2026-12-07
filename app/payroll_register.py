@@ -6,7 +6,10 @@ signature lines close the register: HR preparer, accounts reviewer, general mana
 """
 from __future__ import annotations
 
+import math
 from decimal import Decimal
+
+from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
 from io import BytesIO
 
 from sqlalchemy import select
@@ -30,6 +33,11 @@ SOFT = "#F3EDE0"
 NAVY = "#2F4163"
 MUTED = "#B6AE98"
 HOTEL_NAME = "M.Y. Business Hotel"
+
+
+def _cell_units(text: str) -> float:
+    """Column units a cell's text occupies: the wider of its character count and display_width."""
+    return max(display_width(text), len(text))
 
 # Register-only labels, authored in Arabic with their English and Chinese forms.
 TEXT = {
@@ -95,6 +103,25 @@ def _money(value: Decimal) -> str:
     net appeared as 6,000.90 here and 6,002 on the payslip.
     """
     return fmt_pounds(value)
+
+
+def _full_width(sheet, row, columns: int = 8) -> None:
+    """One sentence across the sheet, wrapped, with the height its lines need.
+
+    Written into column A alone a period line or a footnote printed only as far as that column's edge (Main,
+    7 Dec 2026: the register's period line and its zero-columns note were cut).
+    """
+    from openpyxl.styles import Alignment
+    from openpyxl.utils import get_column_letter
+    from app.print_layout import display_width
+
+    sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=columns)
+    cell = sheet.cell(row=row, column=1)
+    cell.alignment = Alignment(wrap_text=True, vertical="top")
+    span = sum((sheet.column_dimensions[get_column_letter(c)].width or 8.43) for c in range(1, columns + 1))
+    text = str(cell.value or "")
+    lines = max(1, -(-int(display_width(text)) // max(20, int(span))))
+    sheet.row_dimensions[row].height = max(15, lines * 14)
 
 
 def register_columns(items) -> tuple[list, list]:
@@ -344,7 +371,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     # Every page carries the hotel, the register title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
     # past page one the sheet had only the column header.
-    footer_text = (f"{HOTEL_NAME} — {L('كشف الرواتب')} — {period} — "
+    footer_text = (f"{HOTEL_NAME}{_TITLE_SEP}{L('كشف الرواتب')}{_TITLE_SEP}{period}{_TITLE_SEP}"
                    f"{L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}")
     document.build(
         story, onFirstPage=cream_page, onLaterPages=cream_page,
@@ -393,6 +420,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([f"{T('title')} · {month_text}"])
     sheet["A2"].font = Font(bold=True, size=12)
     sheet.append([f"{T('period')} {period} · {T('pay_date')} {run.pay_date.strftime('%d/%m/%Y')}"])
+    _full_width(sheet, 3)
     sheet.append([])
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
@@ -453,8 +481,12 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
 
     sheet.append([])
     sheet.append([T("note")])
+    _full_width(sheet, sheet.max_row)
     sheet.append([])
     sheet.append([T("sig_prepared"), "", T("sig_reviewed"), "", T("sig_approved")])
+    # Each signature label spans its own block of columns: at 14 units a label was cut to "General manager".
+    for start, end in ((1, 3), (4, 6), (7, 9)):
+        sheet.merge_cells(start_row=sheet.max_row, start_column=start, end_row=sheet.max_row, end_column=end)
     for cell in sheet[sheet.max_row]:
         if cell.value:
             cell.font = bold
@@ -468,10 +500,25 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     # The employee column fits the longest "name · code · department" cell in this language
     # instead of a fixed width that cut names (Main, 5 Dec 2026).
     employee_width = max(
-        display_width(T("employee")),
-        *(display_width(row_values(item)[0]) for item in items),
+        _cell_units(T("employee")),
+        *(_cell_units(row_values(item)[0]) for item in items),
     )
-    sheet.column_dimensions["A"].width = min(round(employee_width) + 2, 76)
+    # The cell holds "name · code · department". Where that is wider than the column it wraps onto as many lines as
+    # it needs instead of being cut at the column edge or run into the salary column (Main, 7 Dec 2026: only the
+    # name printed on AR page 79). The measure is the wider of the character count and display_width, because
+    # LibreOffice lays mixed Arabic/Latin text out at about one column unit per character: a 44-character Arabic
+    # cell in a 41-wide column overflowed and touched the figure beside it, though display_width read 39.
+    column_width = min(round(employee_width) + 2, 46)
+    sheet.column_dimensions["A"].width = column_width
+    per_line = max(column_width - 0.7, 1)
+    for row_index in range(header_row + 1, sheet.max_row + 1):
+        cell = sheet.cell(row=row_index, column=1)
+        if not isinstance(cell.value, str):
+            continue
+        units = _cell_units(cell.value)
+        if units > per_line:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            sheet.row_dimensions[row_index].height = 15 * math.ceil(units / per_line)
     for column in range(2, len(headers) + 1):
         sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14
     sheet.freeze_panes = sheet.cell(row=header_row + 1, column=2)

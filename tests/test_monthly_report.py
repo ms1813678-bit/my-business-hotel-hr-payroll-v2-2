@@ -116,7 +116,9 @@ def test_grouping_modifier_merges_department_groups(db_session):
     grouped_departments = [g["department"] for g in result.groups]
     assert set(grouped_departments) == {"قسم أ", "قسم ب"}
     flat = _flatten_groups(result.groups)
-    assert len(flat) == 1 and flat[0]["department"] == "الكل"
+    # The merged group carries the approved "كل الأقسام" label, translated where it prints: the bare Arabic "الكل"
+    # printed on the English and Chinese monthly workbooks (Main, 7 Dec 2026).
+    assert len(flat) == 1 and flat[0]["department"] == "كل الأقسام"
     assert len(flat[0]["rows"]) == sum(len(g["rows"]) for g in result.groups)
 
 
