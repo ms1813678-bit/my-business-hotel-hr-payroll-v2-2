@@ -187,6 +187,10 @@ require_leave_policy_write = require_roles(ROLE_SYSTEM_ADMIN)
 # Payroll screens were the first users of the HR+Finance bundle; keep the old name as an alias.
 require_payroll_access = require_staff_write
 require_attendance_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
+# Mo through Main, 7 Dec 2026: the Excel-only attendance flag is set by the HR manager and the HR assistant
+# only. Finance keeps its attendance access; it does not decide whose attendance is approved from the Excel
+# alone. This is the bundle the Excel-only screen's own docstring already described.
+require_excel_only_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_ASSISTANT)
 require_leave_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 require_attendance_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 # Mo 4 Dec 2026 18:10/18:20 (through Main, 5 Dec): the weekly schedule screens open to HR, finance and the assistant.

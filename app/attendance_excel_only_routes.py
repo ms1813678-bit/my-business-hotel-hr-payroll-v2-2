@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import attendance_excel_only as svc
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
-from app.dependencies import require_attendance_write
+from app.dependencies import require_excel_only_write
 from app.models import AdminAccount, AttendanceExcelOnly, Employee
 
 
@@ -29,11 +29,11 @@ def attendance_excel_only_router(templates):
         return response
 
     @router.get("/attendance/excel-only", response_class=HTMLResponse)
-    def page(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_attendance_write)):
+    def page(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_excel_only_write)):
         return render(request, db, admin)
 
     @router.post("/attendance/excel-only", response_class=HTMLResponse, dependencies=[Depends(csrf_protect)])
-    async def add(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_attendance_write)):
+    async def add(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_excel_only_write)):
         form = await request.form()
         try:
             svc.set_flag(db, actor=admin, employee_id=int(form.get("employee_id", "")), reason=form.get("reason"))
@@ -46,7 +46,7 @@ def attendance_excel_only_router(templates):
     @router.post("/attendance/excel-only/{employee_id}/clear", response_class=HTMLResponse,
                  dependencies=[Depends(csrf_protect)])
     async def clear(employee_id: int, request: Request, db: Session = Depends(get_db),
-                    admin: AdminAccount = Depends(require_attendance_write)):
+                    admin: AdminAccount = Depends(require_excel_only_write)):
         form = await request.form()
         try:
             svc.clear_flag(db, actor=admin, employee_id=employee_id, reason=form.get("reason"))

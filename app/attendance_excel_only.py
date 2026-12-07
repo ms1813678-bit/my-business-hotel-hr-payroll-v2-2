@@ -10,7 +10,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models import AuditLog, AttendanceExcelOnly, Employee
 
-ROLE_OK = ("system_admin", "finance", "assistant_manager")
+# The Excel-only flag is decided by the HR manager and the HR assistant only. Finance keeps its attendance
+# access but does not set this flag (Mo through Main, 7 Dec 2026). The refusal message already said so.
+ROLE_OK = ("system_admin", "assistant_manager")
 
 
 class ExcelOnlyRefused(ValueError):

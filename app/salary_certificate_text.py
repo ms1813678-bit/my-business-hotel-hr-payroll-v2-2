@@ -34,7 +34,11 @@ def validate(values):
     result = {}
     for key in FIELDS:
         value = values.get(key, '')
-        if not isinstance(value, str) or not value.strip() or len(value) > (220 if key == 'salary_words_ar' else 150 if key == 'salary_words_zh' else 80) or any(ord(c) < 32 for c in value):
+        # The Latin name is the one field that may be empty: printing never waits on it (Mo's decision through Main,
+        # 7 Dec 2026). The English sheet prints the Arabic name in its place, and the Arabic + Chinese sheet prints
+        # the Arabic name already.
+        required = key != 'latin_name'
+        if not isinstance(value, str) or (required and not value.strip()) or len(value) > (220 if key == 'salary_words_ar' else 150 if key == 'salary_words_zh' else 80) or any(ord(c) < 32 for c in value):
             raise ValueError('راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.')
         result[key] = value.strip()
     if re.fullmatch(r'[0-9]{14}', result['national_id']) is None:
@@ -78,9 +82,13 @@ def paragraphs(values, blank=False):
         '此致敬礼！',
     ]
     from app.salary_words import currency_words_en
+    # An employee without a Latin name still gets the English sheet: it prints the Arabic name, once, in the place
+    # the Latin name would take (Mo's decision through Main, 7 Dec 2026: printing never blocks on a translated field).
+    latin = v['latin_name'].strip()
+    named = f"{latin} ({v['employee_name']})" if latin else v['employee_name']
     en = [
         f"Date: {BLANK if issued is None else issued.strftime('%d/%m/%Y')}",
-        f"This is to certify that {v['latin_name']} ({v['employee_name']}), national ID {v['national_id']}, "
+        f"This is to certify that {named}, national ID {v['national_id']}, "
         f"has been working at our hotel since {ad(start)} and remains employed as of the date of this certificate.",
         f"The employee's monthly salary is {amount} Egyptian Pounds "
         f"({BLANK if blank else currency_words_en(Decimal(v['salary']))}), "

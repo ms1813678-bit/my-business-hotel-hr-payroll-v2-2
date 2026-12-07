@@ -542,6 +542,7 @@
     "tests/test_powershell_encoding.py": 4,
     "tests/test_pre_payroll_review.py": 1,
     "tests/test_print_document_direction.py": 1,
+    "tests/test_print_never_blocks_and_western_digits.py": 3,
     "tests/test_print_paper_a4.py": 4,
     "tests/test_print_white_background.py": 1,
     "tests/test_pyflakes_gate.py": 1,
