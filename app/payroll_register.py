@@ -176,6 +176,11 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
 
     earn_cols, ded_cols = register_columns(items)
+    # Variant A, the owner's pick (Mo, 7 Dec 2026 through Main): a column that is zero for every employee stays off
+    # the page, the two structural totals included. The note that used to promise this went with the panel; the page
+    # now shows it.
+    has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
+    has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
 
     base = getSampleStyleSheet()["BodyText"]
     cell_style = ParagraphStyle("RGCell", parent=base, fontName=font_name, fontSize=8, leading=10.5, alignment=TA_CENTER, wordWrap=None)
@@ -186,8 +191,6 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     title_style = ParagraphStyle("RGTitle", parent=cell_style, fontSize=20, leading=25, alignment=TA_RIGHT, textColor=colors.HexColor(INK))
     meta_style = ParagraphStyle("RGMeta", parent=cell_style, fontSize=9, leading=12, alignment=TA_RIGHT, textColor=colors.HexColor("#6B6350"))
     hotel_style = ParagraphStyle("RGHotel", parent=cell_style, fontName=arabic_font, fontSize=10, leading=13, alignment=TA_LEFT, textColor=colors.HexColor(INK))
-    kpi_label = ParagraphStyle("RGKpiLabel", parent=cell_style, alignment=TA_RIGHT, textColor=colors.HexColor("#6B6350"))
-    kpi_value = ParagraphStyle("RGKpiValue", parent=cell_style, fontName=font_name, fontSize=13, leading=17, alignment=TA_RIGHT, textColor=colors.HexColor(INK))
 
     output = BytesIO()
     page = landscape(A4)
@@ -227,33 +230,18 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         Spacer(1, 3 * mm),
     ]
 
-    # KPI cards (right to left: count, earnings, deductions, net).
-    def kpi(label, value):
-        return [Paragraph(cell_(label), kpi_label), Paragraph(cell_(value), kpi_value)]
-
-    cur = T("currency")
-    kpis = [
-        kpi(T("net_total"), f"{_money(totals_net)} {cur}"),
-        kpi(L("إجمالي الخصومات"), f"{_money(totals_ded)} {cur}"),
-        kpi(L("إجمالي المستحقات"), f"{_money(totals_earn)} {cur}"),
-        kpi(T("count"), str(len(items))),
-    ]
-    kpi_table = LongTable([kpis], colWidths=[width / 4] * 4)
-    kpi_table.setStyle(TableStyle([
-        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
-        ("INNERGRID", (0, 0), (-1, -1), 0.6, colors.HexColor(LINE)),
-        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
-        ("BACKGROUND", (0, 0), (0, 0), colors.HexColor(SOFT)),
-        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-    ]))
-    story += [kpi_table, Spacer(1, 4 * mm)]
+    # The four-figure summary panel above the table is gone: variant A, the owner's pick (Mo, 7 Dec 2026 through
+    # Main). The total row beneath the table prints the same figures.
 
     # Main table. Build logical right-to-left columns, then reverse for drawing.
     columns = [("no", ""), ("who", T("employee"))]
     columns += [(c[0], L(c[1])) for c in earn_cols] + [("t_earn", L("إجمالي المستحقات"))]
-    columns += [(c[0], L(c[1])) for c in ded_cols] + [("t_ded", L("إجمالي الخصومات"))]
+    columns += [(c[0], L(c[1])) for c in ded_cols]
+    if has_ded:
+        columns += [("t_ded", L("إجمالي الخصومات"))]
     # Decision 10: what the month could not deduct. Its own column, never added to the deduction total.
-    columns += [("carried_out", L("مرحَّل إلى الشهر التالي"))]
+    if has_carry:
+        columns += [("carried_out", L("مرحَّل إلى الشهر التالي"))]
     columns += [("net", L("صافي المستحق"))]
     n_cols = len(columns)
 
@@ -270,13 +258,21 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     def row_for(number, item):
         e_total = sum(_dec(g(item)) for g in earn_getters.values())
         d_total = sum(_dec(g(item)) for g in ded_getters.values())
+        # The employee cell keeps the owner's order: the name on the first line, then the code and the department on
+        # the second (Mo, 7 Dec 2026 through Main; variant A in the mockup had the code and department first). Two
+        # paragraphs, not one with a line break: a single Arabic paragraph is re-ordered as a whole and printed its
+        # second line above the first, which is exactly how the code and department ended up on top.
         row = [
             Paragraph(str(number), num_style),
-            Paragraph(cell_(f"{item_employee_name(item, language)}\n{item.employee_code_snapshot} · {item_department(item, language)}"), name_style),
+            [Paragraph(cell_(item_employee_name(item, language)), name_style),
+             Paragraph(cell_(f"{item.employee_code_snapshot} · {item_department(item, language)}"), name_style)],
         ]
         row += [num(g(item)) for g in earn_getters.values()] + [num(e_total)]
-        row += [num(g(item)) for g in ded_getters.values()] + [num(d_total)]
-        row += [num(item.carried_out_amount)]
+        row += [num(g(item)) for g in ded_getters.values()]
+        if has_ded:
+            row += [num(d_total)]
+        if has_carry:
+            row += [num(item.carried_out_amount)]
         row += [num(_net_before_carry(item), zero_dash=False)]
         return row
 
@@ -287,8 +283,10 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     total_row += [num(printed_total([_dec(g(i)) for i in items]), False) for g in earn_getters.values()]
     total_row += [num(printed_total([sum(_dec(g(i)) for g in earn_getters.values()) for i in items]), False)]
     total_row += [num(printed_total([_dec(g(i)) for i in items]), False) for g in ded_getters.values()]
-    total_row += [num(printed_total([sum(_dec(g(i)) for g in ded_getters.values()) for i in items]), False)]
-    total_row += [num(printed_total([_dec(i.carried_out_amount) for i in items]), False)]
+    if has_ded:
+        total_row += [num(printed_total([sum(_dec(g(i)) for g in ded_getters.values()) for i in items]), False)]
+    if has_carry:
+        total_row += [num(printed_total([_dec(i.carried_out_amount) for i in items]), False)]
     total_row += [num(printed_total([_net_before_carry(i) for i in items]), False)]
 
     # Two header rows: group bands over earnings and deductions.
@@ -331,14 +329,16 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     e_a, e_b = span_cols(2, n_earn)
     d_a, d_b = span_cols(2 + n_earn, n_ded)
     data[0][e_a] = Paragraph(cell_(L("المستحقات")), head_style)
-    data[0][d_a] = Paragraph(cell_(L("الخصومات")), head_style)
+    if has_ded:
+        data[0][d_a] = Paragraph(cell_(L("الخصومات")), head_style)
     table = LongTable(data, colWidths=widths, repeatRows=2, hAlign="RIGHT")
 
     last = len(data) - 1
+    band_style = [("SPAN", (e_a, 0), (e_b, 0)), ("BACKGROUND", (e_a, 0), (e_b, 0), colors.HexColor(GOLD_DARK))]
+    if has_ded:
+        band_style += [("SPAN", (d_a, 0), (d_b, 0)), ("BACKGROUND", (d_a, 0), (d_b, 0), colors.HexColor(NAVY))]
     table.setStyle(TableStyle([
-        ("SPAN", (e_a, 0), (e_b, 0)), ("SPAN", (d_a, 0), (d_b, 0)),
-        ("BACKGROUND", (e_a, 0), (e_b, 0), colors.HexColor(GOLD_DARK)),
-        ("BACKGROUND", (d_a, 0), (d_b, 0), colors.HexColor(NAVY)),
+        *band_style,
         ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor(SOFT)),
         ("LINEBELOW", (0, 1), (-1, 1), 1.0, colors.HexColor(GOLD)),
         ("LINEBELOW", (0, 2), (-1, last - 1), 0.4, colors.HexColor(LINE)),
@@ -353,8 +353,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     ]))
     story.append(table)
 
-    note_style = ParagraphStyle("RGNote", parent=cell_style, fontSize=7, leading=9, alignment=TA_RIGHT, textColor=colors.HexColor("#8A7A55"))
-    story += [Spacer(1, 2 * mm), Paragraph(cell_(T("note")), note_style), Spacer(1, 12 * mm)]
+    story += [Spacer(1, 12 * mm)]
 
     sig_style = ParagraphStyle("RGSig", parent=cell_style, fontSize=9, leading=12)
     sig_labels = [T("sig_prepared"), T("sig_reviewed"), T("sig_approved")]
@@ -438,23 +437,19 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
     totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
     totals_net = printed_total([_net_before_carry(i) for i in items])
-    cur = T("currency")
-    for label, value in (
-        (T("net_total"), f"{_money(totals_net)} {cur}"),
-        (L("إجمالي الخصومات"), f"{_money(totals_ded)} {cur}"),
-        (L("إجمالي المستحقات"), f"{_money(totals_earn)} {cur}"),
-        (T("count"), str(len(items))),
-    ):
-        sheet.append([label, value])
-        sheet.cell(row=sheet.max_row, column=1).font = bold
-        # The value spans B:D so a long total is never cut (Main, 5 Dec 2026).
-        sheet.merge_cells(start_row=sheet.max_row, start_column=2, end_row=sheet.max_row, end_column=4)
-        sheet.cell(row=sheet.max_row, column=2).alignment = Alignment(horizontal=value_align)
     sheet.append([])
 
+    # The sheet carries the page's columns: an all-zero column stays out here too (variant A), and the note below
+    # still says so, because a hidden column is invisible in a sheet that can be sorted.
+    has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
+    has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
-    headers += [L(c[1]) for c in ded_cols] + [L("إجمالي الخصومات")]
-    headers += [L("مرحَّل إلى الشهر التالي"), L("صافي المستحق")]
+    headers += [L(c[1]) for c in ded_cols]
+    if has_ded:
+        headers += [L("إجمالي الخصومات")]
+    if has_carry:
+        headers += [L("مرحَّل إلى الشهر التالي")]
+    headers += [L("صافي المستحق")]
     sheet.append(headers)
     header_row = sheet.max_row
     for cell in sheet[sheet.max_row]:
@@ -467,8 +462,11 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         values += [float(_dec(c[2](item))) for c in earn_cols]
         values.append(float(sum((_dec(c[2](item)) for c in earn_cols), Decimal(0))))
         values += [float(_dec(c[2](item))) for c in ded_cols]
-        values.append(float(sum((_dec(c[2](item)) for c in ded_cols), Decimal(0))))
-        values += [float(_dec(item.carried_out_amount)), float(_net_before_carry(item))]
+        if has_ded:
+            values.append(float(sum((_dec(c[2](item)) for c in ded_cols), Decimal(0))))
+        if has_carry:
+            values.append(float(_dec(item.carried_out_amount)))
+        values.append(float(_net_before_carry(item)))
         return values
 
     for item in items:
@@ -480,8 +478,11 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     totals += [float(sum((_dec(c[2](i)) for i in items), Decimal(0))) for c in earn_cols]
     totals.append(float(totals_earn))
     totals += [float(sum((_dec(c[2](i)) for i in items), Decimal(0))) for c in ded_cols]
-    totals.append(float(totals_ded))
-    totals += [float(sum((_dec(i.carried_out_amount) for i in items), Decimal(0))), float(totals_net)]
+    if has_ded:
+        totals.append(float(totals_ded))
+    if has_carry:
+        totals.append(float(sum((_dec(i.carried_out_amount) for i in items), Decimal(0))))
+    totals.append(float(totals_net))
     sheet.append(totals)
     for cell in sheet[sheet.max_row]:
         cell.font = bold

@@ -15,7 +15,7 @@
     {% elif error == "create_exists" %}يوجد مسير رواتب لهذا الشهر بالفعل، ولا يجوز تكرار مسير الشهر.
     {% elif error == "create_earlier_open" %}يوجد مسير رواتب لشهر سابق لم يُغلق بعد. أغلقه قبل إنشاء مسير شهر لاحق.
     {% elif error == "create_threeway" %}توجد بنود مراجعة مصادر مفتوحة لهذا الشهر. يمكنك إنشاء المسير، لكن يجب الإقرار بأن المراجعة الثلاثية غير مكتملة.
-    {% elif error == "midmonth_hours" %}{% if request.state.language == 'en' %}The payroll run cannot be created: {{ request.query_params.get('employee') }} ({{ request.query_params.get('emp_code') }}) has a daily-hours change effective {{ request.query_params.get('date') }}. Move the change to the first day of the month, or record it from the next month.{% elif request.state.language == 'zh' %}无法创建工资批次：{{ request.query_params.get('employee') }}（{{ request.query_params.get('emp_code') }}）的每日工时变更自 {{ request.query_params.get('date') }} 起生效。请将变更日期改为当月第一天，或从下个月开始记录该变更。{% else %}لا يمكن إنشاء مسير الرواتب: الموظف {{ request.query_params.get('employee') }} ({{ request.query_params.get('emp_code') }}) لديه تغيير في ساعات العمل اليومية ساري من {{ request.query_params.get('date') }}. انقل تاريخ التغيير إلى أول الشهر، أو سجّل التغيير من الشهر التالي.{% endif %}
+    {% elif error == "midmonth_hours" %}{{ blocker_message }}
     {% else %}المسير المطلوب غير موجود.{% endif %}
   </section>
   {% endif %}

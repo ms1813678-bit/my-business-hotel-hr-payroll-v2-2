@@ -166,7 +166,7 @@ from app.backup_workflow import (
 )
 from app.backup_alert import days_since_success, is_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
-from app.payroll_blockers import PayrollBlocked
+from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -3372,6 +3372,10 @@ def payroll_page(request: Request, admin: AdminAccount = Depends(require_payroll
                 "runs": runs,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "blocker_message": refusal_message(
+                    request.query_params.get("error"), request.query_params,
+                    getattr(request.state, "language", "ar"),
+                ),
             },
         )
 
@@ -3640,6 +3644,10 @@ def payroll_run_page(
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "blocker_message": refusal_message(
+                    request.query_params.get("error"), request.query_params,
+                    getattr(request.state, "language", "ar"),
+                ),
                 "missing_departments": (
                     missing_department_files(db, run.period_start, run.period_end)
                     if request.query_params.get("error") == "missing_dept_files" else []),
