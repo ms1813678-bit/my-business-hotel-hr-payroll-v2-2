@@ -775,11 +775,17 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             (change for change in mid_period_changes if change.field_name == "daily_hours"), None
         )
         if mid_period_compensation_change is not None:
-            raise ValueError(
+            # Its own reason code: the plain ValueError matched none of the create route's patterns and the page told
+            # HR the attendance was not approved or the month already existed (reviewer3 PAYROLL-2, 7 Dec 2026).
+            from app.payroll_blockers import MidMonthHoursChange
+            raise MidMonthHoursChange(
                 f"Employee #{employee.id} has a {mid_period_compensation_change.field_name} "
                 f"change effective on {mid_period_compensation_change.effective_date}. "
                 "Payroll is blocked because mid-month daily-hours changes have no recorded "
-                "HR policy; no rate was guessed."
+                "HR policy; no rate was guessed.",
+                employee=employee.full_name,
+                emp_code=employee.code,
+                date=mid_period_compensation_change.effective_date.strftime("%d/%m/%Y"),
             )
         mid_period_basic_changes = [c for c in mid_period_changes if c.field_name == "basic_salary"]
         salary_basis = Decimal(employee_snapshot["basic_salary"])
@@ -915,6 +921,18 @@ def update_payroll_item(
             normalized = Decimal(str(value or 0))
             if normalized < 0:
                 raise ValueError("Payroll values cannot be negative.")
+            if key == "absence_days":
+                # A figure the month cannot hold was stored here and refused later by the recompute, whose error the
+                # page swallowed into a generic message (reviewer3 PAYROLL-4, 7 Dec 2026).
+                from calendar import monthrange
+                from app.payroll_blockers import AbsenceDaysOverLimit
+                month_days = monthrange(run.period_start.year, run.period_start.month)[1]
+                if normalized > month_days:
+                    raise AbsenceDaysOverLimit(
+                        f"Absence days {normalized} exceed the {month_days} days of the payroll month.",
+                        employee=item.employee_name_snapshot,
+                        limit=month_days,
+                    )
         old[key] = str(getattr(item, key))
         new[key] = str(normalized)
         setattr(item, key, normalized)

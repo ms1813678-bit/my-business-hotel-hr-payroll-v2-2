@@ -34,6 +34,12 @@ def overtime_hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal
 def absence_deduction(
     basic_salary: Decimal, year: int, month: int, absence_days: Decimal
 ) -> Decimal:
+    """Absence is charged by the month's actual days, not by 30; the hourly rate keeps the 30-day divisor.
+
+    Both are recorded decisions, so this maths is not to be changed (reviewer3 PAYROLL-3, withdrawn 7 Dec 2026 through
+    Main). The month's real day count is what the deduction divides by; the 30 divisor belongs to
+    overtime_hourly_rate above and stays there.
+    """
     days_in_month = monthrange(year, month)[1]
     if basic_salary < 0 or absence_days < 0 or absence_days > days_in_month:
         raise ValueError("Invalid salary or absence days.")

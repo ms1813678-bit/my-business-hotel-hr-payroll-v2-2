@@ -166,6 +166,7 @@ from app.backup_workflow import (
 )
 from app.backup_alert import days_since_success, is_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
+from app.payroll_blockers import PayrollBlocked
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -3442,6 +3443,8 @@ def create_payroll_run_route(
                 threeway_acknowledged=threeway_ack.strip() == "1",
             )
             run_id = run.id
+    except PayrollBlocked as blocked:
+        return RedirectResponse(f"/payroll?{blocked.query()}&year={year}&month={month}", status_code=303)
     except ValueError as exc:
         text = str(exc)
         reason = ("create_exists" if "already exists" in text
@@ -4038,6 +4041,8 @@ def update_payroll_item_route(
                 },
                 admin.username,
             )
+    except PayrollBlocked as blocked:
+        return RedirectResponse(f"/payroll/runs/{run_id}?{blocked.query()}", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=item", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)

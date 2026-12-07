@@ -14,6 +14,7 @@
     {% elif error == "missing_dept_files" %}<span>تعذر الاعتماد: ملفات الأقسام التالية غير مستوردة لهذا الشهر:</span> {{ missing_departments|join("، ") }} <span>يجب استيراد الملف قبل اعتماد الرواتب.</span> <a href="/leave/departments">ملفات الأقسام</a>
     {% elif error == "close" %}تعذر إغلاق المسير. يجب اعتماده أولًا.
     {% elif error == "item" %}تعذر تعديل بند الراتب. تأكد أن المسير في حالة مسودة أو معاد فتحه وأن الخصومات لا تتجاوز المستحق.
+    {% elif error == "absence_over_limit" %}{% if request.state.language == 'en' %}Absence days were not saved: {{ request.query_params.get('employee') }} has more absence days than the month holds. This month has {{ request.query_params.get('limit') }} days; enter a number up to that.{% elif request.state.language == 'zh' %}未保存缺勤天数：{{ request.query_params.get('employee') }} 的缺勤天数超过当月天数。本月共 {{ request.query_params.get('limit') }} 天，请输入不超过该数的天数。{% else %}لم تُحفظ أيام الغياب: الموظف {{ request.query_params.get('employee') }} لديه أيام غياب أكثر من أيام الشهر. هذا الشهر {{ request.query_params.get('limit') }} يومًا فقط، فأدخل رقمًا لا يتجاوزها.{% endif %}
     {% elif error == "figures_changed" %}<span>تغيّرت الأرقام منذ المراجعة. لم يتم الاعتماد، وهذه الأرقام المحدَّثة. راجعها ثم اعتمد.</span>
     {% elif error == "absence_leave_conflict" %}تعذر الاعتماد: يوجد خصم غياب قد يتعارض مع إجازة مدفوعة معتمدة ولم تتم مراجعته بعد. راجع البنود المعلَّمة بالأسفل.
     {% elif error == "send_finance" %}تعذر إرسال الكشف إلى المالية. يجب أن يكون المسير معتمدًا ولم يُعتمد كشفه بعد، وأن يكون الإرسال من مدير الموارد البشرية.

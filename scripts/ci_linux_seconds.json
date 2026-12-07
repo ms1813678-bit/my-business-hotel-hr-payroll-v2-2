@@ -515,6 +515,7 @@
     "tests/test_pay_basis_source.py": 2,
     "tests/test_payroll_allowances_concurrency_pg.py": 4,
     "tests/test_payroll_allowances_pg.py": 36,
+    "tests/test_payroll_blockers.py": 3,
     "tests/test_payroll_cards_flow.py": 3,
     "tests/test_payroll_close_statement_count.py": 1,
     "tests/test_payroll_deduction_amount_audit.py": 1,
