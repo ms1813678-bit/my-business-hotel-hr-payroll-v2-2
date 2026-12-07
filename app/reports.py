@@ -70,6 +70,7 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
     # data is about a million cells, and one Alignment object on each of them was
     # the whole cost of the export (performance review, 4 Dec 2026).
     widths = [len(str(value or "")) for value in header_values]
+    overflows: list[tuple[int, int]] = []
     for row in rows:
         values = [_wd(c, western) for c in row]
         sheet.append(values)
@@ -83,13 +84,23 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 number_format = "#,##0" if float(value).is_integer() else "#,##0.00"
                 sheet.cell(row=sheet.max_row, column=index + 1).number_format = number_format
+            # A date prints the same way in the workbook and on the page (Main, 7 Dec 2026): the sheet showed
+            # 2024-03-01 while the PDF of the same sheet showed 01/03/2024.
+            elif isinstance(value, datetime):
+                sheet.cell(row=sheet.max_row, column=index + 1).number_format = "DD/MM/YYYY HH:MM"
+            elif isinstance(value, date):
+                sheet.cell(row=sheet.max_row, column=index + 1).number_format = "DD/MM/YYYY"
+            if isinstance(value, str) and length > 20:
+                # A long name, department, reason or note: it wraps inside its column instead of running over the
+                # cell beside it (Main, 7 Dec 2026: the name rode over the employee code).
+                overflows.append((sheet.max_row, index + 1))
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{sheet.max_row}"
     from app.print_layout import wrapped_lines
     # A wrapped header needs the height of its lines: a fixed 28 cut the second line of
     # long Arabic headers such as "ملاحظات المراجعة" (render check, 5 Dec 2026).
     header_lines = max(
-        wrapped_lines(value, max(4.0, min(max(widths[index] + 2, 12), 46) - 1))
+        wrapped_lines(value, max(4.0, min(max(widths[index] + 3, 12), 46) - 1))
         for index, value in enumerate(header_values)
     )
     sheet.row_dimensions[header_row].height = max(28, header_lines * 14 + 6)
@@ -98,11 +109,16 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="24415E")
         cell.alignment = header_alignment
-    body_alignment = Alignment(vertical="top", wrap_text=True)
     for index, width in enumerate(widths, start=1):
         column = sheet.column_dimensions[get_column_letter(index)]
-        column.width = min(max(width + 2, 12), 46)  # a long full name was cut at 34
-        column.alignment = body_alignment
+        column.width = min(max(width + 3, 12), 46)  # a long full name was cut at 34
+    # Excel ignores the alignment set on a column dimension, so a long value ran over the cell beside it (a name over
+    # the employee code, Main 7 Dec 2026). Only the cells that do not fit their column carry the wrap style: a whole
+    # sheet of Alignment objects was the cost that made this export slow before.
+    if overflows:
+        wrapped = Alignment(vertical="top", wrap_text=True)
+        for row_index, column_index in overflows:
+            sheet.cell(row=row_index, column=column_index).alignment = wrapped
 
 
 def build_hr_workbook(
@@ -122,6 +138,27 @@ def build_hr_workbook(
     workbook.remove(workbook.active)
 
     from app.i18n import translate_text
+    # Names, job titles and departments follow the sheet's language (Main, 7 Dec 2026): the all-modules file printed
+    # every employee's Arabic name and title in the English and Chinese versions, which breaks the rule that each page
+    # is in its own language. The Chinese payslip's Arabic name is a fixed exception and is not this file.
+    from app.localized_names import department_name as _local_department
+    from app.localized_names import employee_name as _local_name
+    from app.localized_names import employee_position as _local_position
+    from app.report_builder import _leave_type_label as _local_leave_type
+
+    def name_of(employee) -> str:
+        return _local_name(employee, language)
+
+    def position_of(employee) -> str:
+        return _local_position(employee, language)
+
+    from app.localized_names import item_employee_name as _item_name
+
+    def _local_item_name(item) -> str:
+        return _item_name(item, language)
+
+    def department_of(employee) -> str:
+        return _local_department(employee.department, language) if employee.department else ""
 
     def word(arabic: str) -> str:
         """An approved Arabic label in the chosen language (the catalog holds English and Chinese)."""
@@ -153,9 +190,9 @@ def build_hr_workbook(
         [
             (
                 employee.code,
-                employee.full_name,
-                employee.department.name if employee.department else "",
-                employee.position,
+                name_of(employee),
+                department_of(employee),
+                position_of(employee),
                 employee.hire_date,
                 employee.status,
                 float(employee.basic_salary),
@@ -180,7 +217,7 @@ def build_hr_workbook(
             (
                 record.work_date,
                 employee_map[record.employee_id].code if record.employee_id in employee_map else "",
-                employee_map[record.employee_id].full_name if record.employee_id in employee_map else "",
+                name_of(employee_map[record.employee_id]) if record.employee_id in employee_map else "",
                 record.status,
                 record.scheduled_start_at,
                 record.scheduled_end_at,
@@ -200,7 +237,7 @@ def build_hr_workbook(
         .order_by(LeaveRecord.start_date, LeaveRecord.employee_id)
     ).all()
     leave_types = {
-        item.id: item.name_ar
+        item.id: _local_leave_type(item, language)
         for item in db.scalars(select(LeaveType)).all()
     }
     sheet(
@@ -209,7 +246,7 @@ def build_hr_workbook(
         [
             (
                 employee_map[item.employee_id].code if item.employee_id in employee_map else "",
-                employee_map[item.employee_id].full_name if item.employee_id in employee_map else "",
+                name_of(employee_map[item.employee_id]) if item.employee_id in employee_map else "",
                 leave_types.get(item.leave_type_id, ""),
                 item.start_date,
                 item.end_date,
@@ -235,7 +272,7 @@ def build_hr_workbook(
             (
                 _excel_datetime(item.created_at),
                 employee_map[item.employee_id].code if item.employee_id in employee_map else "",
-                employee_map[item.employee_id].full_name if item.employee_id in employee_map else "",
+                name_of(employee_map[item.employee_id]) if item.employee_id in employee_map else "",
                 item.leave_type_id,
                 _legacy_transaction_type(item.transaction_type, language),
                 display_exact_text(ledger_amount(item)),
@@ -259,7 +296,7 @@ def build_hr_workbook(
             (
                 _excel_datetime(item.created_at),
                 employee_map[item.employee_id].code if item.employee_id in employee_map else "",
-                employee_map[item.employee_id].full_name if item.employee_id in employee_map else "",
+                name_of(employee_map[item.employee_id]) if item.employee_id in employee_map else "",
                 item.kind,
                 item.category,
                 item.title,
@@ -286,7 +323,7 @@ def build_hr_workbook(
             (
                 item.request_date,
                 employee_map[item.employee_id].code if item.employee_id in employee_map else "",
-                employee_map[item.employee_id].full_name if item.employee_id in employee_map else "",
+                name_of(employee_map[item.employee_id]) if item.employee_id in employee_map else "",
                 item.payroll_month,
                 float(item.amount),
                 float(item.salary_basis),
@@ -328,7 +365,7 @@ def build_hr_workbook(
                 run.pay_date,
                 run.status,
                 item.employee_code_snapshot,
-                item.employee_name_snapshot,
+                _local_item_name(item),
                 float(item.salary_basis),
                 float(item.base_salary),
                 float(item.attendance_bonus),
@@ -356,20 +393,27 @@ def build_hr_workbook(
         ],
     )
 
+    from types import SimpleNamespace as _NS
+
+    def _Dept(name, name_en):
+        return _NS(name=name, name_en=name_en)
+
     department_rows = db.execute(
         select(
             Department.name,
+            Department.name_en,
             func.count(Employee.id),
             func.coalesce(func.sum(Employee.basic_salary), 0),
         )
         .outerjoin(Employee, and_(Employee.department_id == Department.id, Employee.status == "active"))
-        .group_by(Department.id, Department.name)
+        .group_by(Department.id, Department.name, Department.name_en)
         .order_by(Department.name)
     ).all()
     sheet(
         "Departments",
         ["Department", "Employee count", "Current monthly basic payroll"],
-        [(name, count, float(total)) for name, count, total in department_rows],
+        [(_local_department(_Dept(name, name_en), language), count, float(total))
+         for name, name_en, count, total in department_rows],
     )
 
     for sheet in workbook.worksheets:

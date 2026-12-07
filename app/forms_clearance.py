@@ -18,6 +18,7 @@ from enum import Enum
 from pathlib import Path
 
 from app import form_engine
+from app.print_amounts import display_amount_text
 
 TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "forms" / "clearance.docx"
 
@@ -86,9 +87,10 @@ def clearance_values(data: ClearanceFormData) -> dict[str, str]:
         "reason_contract_end": _REASON_MARK if data.reason is ClearanceReason.CONTRACT_END else "",
         "reason_termination": _REASON_MARK if data.reason is ClearanceReason.TERMINATION else "",
         "reason_other": data.reason_other.strip() if data.reason is ClearanceReason.OTHER else "",
-        "advance_deduction": data.advance_deduction.strip() or "0",
-        "basic_salary": data.basic_salary.strip(),
-        "amount_received": data.amount_received.strip(),
+        # Whole pounds on the printed sheet, piastres kept in the stored form (Mo, 6 Dec 2026 via Main).
+        "advance_deduction": display_amount_text(data.advance_deduction) or "0",
+        "basic_salary": display_amount_text(data.basic_salary),
+        "amount_received": display_amount_text(data.amount_received),
     }
 
 

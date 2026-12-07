@@ -12,6 +12,7 @@ from io import BytesIO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.print_amounts import fmt_pounds, printed_total
 from app.print_layout import display_width
 from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
@@ -88,7 +89,12 @@ def _dec(value) -> Decimal:
 
 
 def _money(value: Decimal) -> str:
-    return f"{value:,.2f}"
+    """Printed money on the register: whole pounds (Mo, 6 Dec 2026, restated 7 Dec 2026 through Main).
+
+    The register kept two decimals while every other printed sheet had already moved to whole pounds, so the same
+    net appeared as 6,000.90 here and 6,002 on the payslip.
+    """
+    return fmt_pounds(value)
 
 
 def register_columns(items) -> tuple[list, list]:
@@ -157,9 +163,11 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     month_text = L(f"{_AR_MONTHS[run.period_start.month - 1]} {run.period_start.year}")
     period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
 
-    totals_earn = sum((sum(_dec(c[2](i)) for c in earn_cols) for i in items), Decimal(0))
-    totals_ded = sum((sum(_dec(c[2](i)) for c in ded_cols) for i in items), Decimal(0))
-    totals_net = sum((_dec(i.net_pay) for i in items), Decimal(0))
+    # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
+    totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
+    totals_net = printed_total([_dec(i.net_pay) for i in items])
 
     # Header: the hotel name and the title block beside the logo, one row (Main, 7 Dec 2026: the logo used to sit
     # above the name here).
@@ -236,11 +244,15 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         return row
 
     rows = [row_for(n, i) for n, i in enumerate(items, 1)]
+    # Every printed total is the sum of the printed lines above it, never the exact sum rounded once: with whole
+    # pounds a column of 0.40 / 0.40 / 0.40 prints three dashes and used to total 1 (Mo, 5 Dec 2026; Main, 7 Dec 2026).
     total_row = [Paragraph("", num_style), Paragraph(cell_(T("total")), name_style)]
-    total_row += [num(sum((_dec(g(i)) for i in items), Decimal(0)), False) for g in earn_getters.values()] + [num(totals_earn, False)]
-    total_row += [num(sum((_dec(g(i)) for i in items), Decimal(0)), False) for g in ded_getters.values()] + [num(totals_ded, False)]
-    total_row += [num(carried_out_total, False)]
-    total_row += [num(totals_net, False)]
+    total_row += [num(printed_total([_dec(g(i)) for i in items]), False) for g in earn_getters.values()]
+    total_row += [num(printed_total([sum(_dec(g(i)) for g in earn_getters.values()) for i in items]), False)]
+    total_row += [num(printed_total([_dec(g(i)) for i in items]), False) for g in ded_getters.values()]
+    total_row += [num(printed_total([sum(_dec(g(i)) for g in ded_getters.values()) for i in items]), False)]
+    total_row += [num(printed_total([_dec(i.carried_out_amount) for i in items]), False)]
+    total_row += [num(printed_total([_dec(i.net_pay) for i in items]), False)]
 
     # Two header rows: group bands over earnings and deductions.
     n_earn, n_ded = len(earn_cols) + 1, len(ded_cols) + 1
@@ -367,7 +379,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.title = T("title")
     sheet.sheet_view.rightToLeft = language == "ar"
     value_align = "right" if language == "ar" else "left"
-    money = "#,##0.00"
+    money = "#,##0"  # whole pounds, as the PDF prints them (Main, 7 Dec 2026)
     bold = Font(bold=True)
     head_fill = PatternFill("solid", fgColor="24415E")
     head_font = Font(bold=True, color="FFFFFF")
@@ -383,9 +395,11 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([f"{T('period')} {period} · {T('pay_date')} {run.pay_date.strftime('%d/%m/%Y')}"])
     sheet.append([])
 
-    totals_earn = sum((sum(_dec(c[2](i)) for c in earn_cols) for i in items), Decimal(0))
-    totals_ded = sum((sum(_dec(c[2](i)) for c in ded_cols) for i in items), Decimal(0))
-    totals_net = sum((_dec(i.net_pay) for i in items), Decimal(0))
+    # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
+    totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
+    totals_net = printed_total([_dec(i.net_pay) for i in items])
     cur = T("currency")
     for label, value in (
         (T("net_total"), f"{_money(totals_net)} {cur}"),

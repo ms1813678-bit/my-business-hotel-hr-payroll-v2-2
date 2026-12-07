@@ -42,6 +42,19 @@ from app.models import (
 )
 
 REPORT_TYPE_PAYROLL = "payroll"
+
+# Mo's decision, approved through Main on 7 Dec 2026: the payroll report counts draft payslip lists and attendance
+# that was never approved, so it says so above the figures. The numbers do not change and nothing is blocked.
+PAYROLL_DRAFT_WARNING = {
+    "ar": "تنبيه: التقرير يشمل مسودات قسائم رواتب أو حضورًا لم يُعتمد بعد، والأرقام المعروضة محسوبة عليها.",
+    "en": "Warning: the report includes draft payslip lists or attendance that has not been approved yet, and the figures shown are calculated on them.",
+    "zh": "提示：报告包含工资单草稿或尚未批准的考勤，所示数字按此计算。",
+}
+
+
+def payroll_draft_warning(language: str) -> str | None:
+    """The payroll report's own warning line, or None for every other report type."""
+    return PAYROLL_DRAFT_WARNING.get(language, PAYROLL_DRAFT_WARNING["ar"])
 REPORT_TYPE_ATTENDANCE = "attendance"
 REPORT_TYPE_ADVANCES = "advances"
 REPORT_TYPE_LEAVE = "leave"
@@ -108,8 +121,8 @@ MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances",
 # The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
 # landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.
 # The name floor and this size are one decision (Main, 7 Dec 2026, waiting on Mo): changing the size is this line.
-CUSTOM_PDF_CELL_FONT = 7.5
-CUSTOM_PDF_CELL_LEADING = 8.2
+CUSTOM_PDF_CELL_FONT = 7.0
+CUSTOM_PDF_CELL_LEADING = 7.8
 DEFAULT_FIELDS = {
     "emp_name",
     "emp_code",
@@ -531,23 +544,65 @@ def _employee_count_label(count: int, L, language: str) -> str:
     return f"{count} {word}"
 
 
-def _detail_col_widths(columns, available_width: float) -> list[float]:
+def _all_rows(result):
+    """Every printed row of a result, whatever grouping it carries, for the width rule."""
+    rows = []
+    for group in getattr(result, "groups", None) or []:
+        rows.extend(group.get("rows") or [])
+    return rows
+
+
+def _detail_col_widths(columns, available_width: float, rows=None) -> list[float]:
     """Equal column widths, with a floor for employee-name columns: long
     Arabic+Latin names wrap into stray glyph fragments in very narrow cells.
-    The deficit is taken evenly from the other columns; if that would push any
-    of them below 18mm the table keeps equal widths (a wrapped name beats
-    clipped numbers)."""
+
+    A column that prints a dash on every row carries no figure, so the name column takes its width from those first.
+    Without that, a 16-column table gives every column 48.6pt, the 33mm floor would need 3pt from each of the other
+    fifteen, and the 18mm guard below refuses - so the floor silently never applied and the name column built at
+    17.14mm with names split mid-word (Main, 7 Dec 2026). Only when no column is blank does the deficit come evenly
+    from the others, and even then nothing falls below 18mm."""
     from reportlab.lib.units import mm
 
     count = max(1, len(columns))
     widths = [available_width / count] * count
     name_indexes = [i for i, col in enumerate(columns) if col[0] == "emp_name" or (_BL.get() and col[0] == "emp_id_proof")]
+    # Text columns that print words, not figures, need room for those words: the name at 33mm, the department at
+    # 22mm, so a department name stops wrapping to three lines that push past its row band (Main, 7 Dec 2026).
+    text_floors = {"emp_department": 22 * mm}
+    for index, col in enumerate(columns):
+        if col[0] in text_floors and index not in name_indexes:
+            name_indexes = name_indexes + [index]
     others = [i for i in range(count) if i not in name_indexes]
     minimum = 33 * mm
+    blank_floor = 15 * mm  # a dash column still has to hold its header on two lines
+
+    def blank(index):
+        if not rows:
+            return False
+        key = columns[index][0]
+        return all(row.get(key) in (None, "", 0, Decimal("0"), Decimal("0.00")) for row in rows)
+
     for i in name_indexes:
+        minimum = text_floors.get(columns[i][0], 33 * mm)
+        minimum = text_floors.get(columns[i][0], 33 * mm)
         if widths[i] >= minimum or not others:
             continue
-        take = (minimum - widths[i]) / len(others)
+        deficit = minimum - widths[i]
+        blanks = [j for j in others if blank(j)]
+        if blanks:
+            # Take from the dash-only columns down to their own floor, and only spill onto the rest if that is not
+            # enough - so the columns that print real figures keep their width.
+            spare = sum(max(Decimal("0"), Decimal(str(widths[j] - blank_floor))) for j in blanks)
+            if spare >= deficit:
+                for j in blanks:
+                    share = min(widths[j] - blank_floor, deficit)
+                    widths[j] -= share
+                    deficit -= share
+                    if deficit <= 0:
+                        break
+                widths[i] = minimum
+                continue
+        take = deficit / len(others)
         if all(widths[j] - take >= 18 * mm for j in others):
             for j in others:
                 widths[j] -= take
@@ -867,7 +922,11 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     totals = {}
     for key, _, numeric in columns:
         if numeric:
-            totals[key] = sum((row[key] for row in rows), Decimal(0)) if rows else Decimal(0)
+            # A money total is the sum of the printed cells, never the exact sum rounded once, so a total cell can
+            # never disagree with the cells above it (Main, 7 Dec 2026: the same class as the register's panel).
+            values = [row[key] for row in rows] if rows else []
+            totals[key] = (printed_total([v for v in values if v is not None])
+                           if key in MONEY_FIELDS else sum(values, Decimal(0)))
 
     totals_all = _payroll_totals(db, list(employee_map), start, end, approved_only=selection.approved_only)
     # Every summary figure is the sum of the printed row figures, so the three lines tie out on paper:
@@ -1000,7 +1059,8 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
     totals = {}
     for key, _, numeric in columns:
         if numeric:
-            totals[key] = sum((row[key] for row in rows if row[key] is not None), Decimal(0))
+            values = [row[key] for row in rows if row[key] is not None]
+            totals[key] = (printed_total(values) if key in MONEY_FIELDS else sum(values, Decimal(0)))
 
     summary = [
         ("أيام الحضور المعتمدة", sum(bucket["present"] for bucket in attendance.values())),
@@ -1362,6 +1422,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     sheet.append([f"{HOTEL_NAME} — {L(result.title)} — {L(result.period_label)}"])
     sheet["A1"].font = title_font
     sheet.append([f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)}"])
+    if selection.report_type == REPORT_TYPE_PAYROLL:
+        sheet.append([payroll_draft_warning(language)])
     sheet.append([])
     sheet.append(headers)
     header_row = sheet.max_row
@@ -1604,7 +1666,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=align, spaceAfter=3 * mm)
     meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align, keepWithNext=True)
     cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=CUSTOM_PDF_CELL_FONT, leading=CUSTOM_PDF_CELL_LEADING, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
-    header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=9, alignment=TA_CENTER, textColor=colors.white)
+    # 7.5pt on two lines: at 8pt a narrow column broke "الخصومات والجزاءات" into three fragments (Main, 7 Dec 2026).
+    header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=7.5, leading=8.5, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
     page_size = landscape(A4)  # A4 everywhere; the columns narrow and wrap rather than move to A3 (Main, 7 Dec 2026)
@@ -1624,8 +1687,10 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     story = pdf_logo() + [
         Paragraph(cell_(f"{L(result.title)} — {L(result.period_label)}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
-        Spacer(1, 2 * mm),
     ]
+    if selection.report_type == REPORT_TYPE_PAYROLL:
+        story.append(Paragraph(cell_(payroll_draft_warning(language)), meta_style))
+    story.append(Spacer(1, 2 * mm))
 
     breakdown_spans = []
     table_rows = [[Paragraph(cell_(L(label)), header_style) for _, label, _ in result.columns]]
@@ -1677,7 +1742,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         table_rows.append(totals_cells)
 
     available_width = page_size[0] - document.leftMargin - document.rightMargin - 8
-    table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign=halign)
+    table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width, _all_rows(result)), repeatRows=1, hAlign=halign)
     style = TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
         ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2080,11 +2145,16 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
         }
 
     def by_department(items) -> list[dict]:
+        # The row prints the department in the report's language, not the Arabic snapshot (Main, 7 Dec 2026: the
+        # English and Chinese monthly pages carried "الصيانة"). Grouping stays by the snapshot so the totals do not
+        # split when two spellings of one department exist.
+        from app.localized_names import item_department
+
         buckets: dict[str, dict] = {}
         for item in items:
             bucket = buckets.setdefault(
                 item.department_name_snapshot,
-                {"department": item.department_name_snapshot, "net": Decimal(0), "employees": set()},
+                {"department": item_department(item, _LANG.get()), "net": Decimal(0), "employees": set()},
             )
             bucket["net"] += item.net_pay
             bucket["employees"].add(item.employee_id)
@@ -2190,6 +2260,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     if unknown or not options:
         raise ValueError("خيارات التقرير الشهري غير صالحة.")
     month_start, month_end = monthly_date_bounds(month_start, options)
+    _LANG.set(language)  # the department rows and names read it; the monthly builders did not set it before
 
     def L(text):
         return _L(text, language)
@@ -2277,18 +2348,27 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                     for key, _, numeric in result.columns
                 ])
         if result.totals:
+            from app.print_amounts import printed_total as _printed_total
+            all_rows = [row for group in groups for row in group["rows"]]
+
+            def printed_or_total(key):
+                # The total is the sum of the printed lines, never the exact sum rounded once (Mo, 5 Dec 2026, and
+                # Main 7 Dec 2026: 100.50 twice printed 202 in the rows and 201 in the total).
+                values = [row.get(key) for row in all_rows if row.get(key) is not None]
+                return _printed_total(values) if values else result.totals[key]
+
             totals_cells = []
             first = True
             for key, _, numeric in result.columns:
                 if numeric and key in result.totals:
-                    totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
+                    totals_cells.append(Paragraph(cell_(fmt_pounds(printed_or_total(key)) if key in MONEY_FIELDS else _fmt_number(printed_or_total(key))), cell_style))
                 elif first:
                     totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
                     first = False
                 else:
                     totals_cells.append(Paragraph("", cell_style))
             table_rows.append(totals_cells)
-        table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width), repeatRows=1, hAlign=halign)
+        table = LongTable(table_rows, colWidths=_detail_col_widths(result.columns, available_width, _all_rows(result)), repeatRows=1, hAlign=halign)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24415E")),
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#AAB4BE")),
@@ -2571,6 +2651,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
     if unknown or not options:
         raise ValueError("خيارات التقرير الشهري غير صالحة.")
     month_start, month_end = monthly_date_bounds(month_start, options)
+    _LANG.set(language)  # the department rows and names read it; the monthly builders did not set it before
 
     def L(text):
         return _L(text, language)
@@ -2607,7 +2688,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
     def write_result(name, result, approved_note=False, extra_note=None):
         sheet = new_sheet(name)
         from app.print_layout import HOTEL_NAME
-        sheet.append([f"{HOTEL_NAME} — {L(result.title)}"])
+        # The title is translated part by part, like the PDF: L() on the whole composed title left the Arabic
+        # section name in the English and Chinese sheets (Main, 7 Dec 2026).
+        sheet.append([f"{HOTEL_NAME} — " + " · ".join(L(part) for part in result.title.split(" · "))])
         sheet["A1"].font = Font(bold=True, size=13)
         sheet.append([f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · "
                       f"{_employee_count_label(result.employee_count, L, language)}"])
@@ -2836,7 +2919,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             for leave_status in ("confirmed", "draft", "cancelled"):
                 selection.monthly_leave_status = leave_status
                 result = build_report(db, selection, language=language)
-                result.title += " · " + LEAVE_STATUS_LABELS[leave_status]
+                # The title printed through L() as one string, so the Arabic status appended here could not be
+                # translated and the English and Chinese sheets kept "تقرير الإجازات · مؤكدة" (Main, 7 Dec 2026).
+                result.title += " · " + L(LEAVE_STATUS_LABELS[leave_status])
                 result.status_label = "كل من له إجازة خلال الفترة مع حالته الحالية"
                 write_result(L(MONTHLY_OPTION_LABELS[option]) + " · " + L(LEAVE_STATUS_LABELS[leave_status]), result,
                              extra_note="أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة\n"
