@@ -1,7 +1,8 @@
-## Docs for ui-overhaul 3e8ac05 to a1a78ec (5-7 December 2026)
+## Docs for ui-overhaul 3e8ac05 to 0821719 (5-7 December 2026)
 
-Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on a1a78ec.
+Read in code on 3e8ac05; pytest and CI were not run for this entry. Do not read any item below as green until CI finishes on 0821719.
 
+- 0821719 (reviewer batch, no decided rule or wording changed): the app's own 500 page in the interface language with a reference id in the log and no exception text; days since the last successful backup always shown on the dashboard and the backup page, red past Mo's 3 days; a 20-minute idle timeout with the 8-hour absolute maximum unchanged; the attendance upload's own 5 MB limit reported in the refusal; the Excel payslip printing paid and remaining the PDF's way; A4 for every PDF and Excel export, landscape where the width needs it; the logo beside the hotel name on the payslip and the register; a wider Arabic payslip label column; Latin names and the page's department name in EN and ZH reports; the English and Chinese job titles stored on create; one spelling of the hotel name and dd/mm/yyyy with thousands separators and whole hours in the printed reports. Read in the diffs; CI still running when this was written.
 - scripts/pack_builder/ (tooling only, no app code and no tests): the generator that rebuilds the synthetic demo database and renders the printed-forms pack PDF from a given head, with its README and rebuild order. The demo password and the session secret come from `PACK_DEMO_PASSWORD` and `PACK_SESSION_SECRET`; no credential is stored in the repo.
 
 - 68b49b8, 473aff6, 2f35636 (Mo 6 Dec 2026 18:30:53 «3»; sentences 19:12:19 «تمام»): a payroll report over a partial month is refused, the page names the months that must be whole, both exports answer 400, attendance columns still cut to the chosen days; the payroll report opens on the last complete month (this month = last complete month, last 3 months = the three ending with it) and the page shows the payroll period as last month.

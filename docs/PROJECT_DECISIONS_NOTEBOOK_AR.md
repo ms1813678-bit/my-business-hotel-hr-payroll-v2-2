@@ -1921,3 +1921,9 @@ Built: one sheet per request form (leave, permission, overtime, advance) with Ar
 بند مفتوح: تسمية الحقل الطويل بالعربية في استمارة السلفة تحتاج جملة جديدة من Mo؛ حتى تُعتمد يكتب السجل اسم الحقل وتعرض الصفحة الجملة المعتمدة العامة. وتسمية «الأساسي بعد التناسب» تخالف لفظ «بعد التوزيع» الذي جاء في الاقتراح الذي ردّ عليه Mo؛ الاسم واحد في كل التقارير كما طلب، وتغييره قراره.
 
 ملاحظة على الدمج: الكوميتات نفسها عدّلت `docs/BUSINESS_RULES_GUIDE.md` والدفتر، فحلّيت التعارض بين الطرفين وأبقيت الاثنين.
+
+#### على 0821719 (رفعة المراجعين، 7 ديسمبر 2026): ما قرأته بنفسي
+
+قرأت الفروق في `app/main.py` (معالج `Exception` وصفحة 500 بلغة الواجهة ورمز مرجعي، و`ATTENDANCE_UPLOAD_MAX_BYTES = 5MB`، وسطر `backup_days`)، و`app/dependencies.py` (`SESSION_IDLE_TIMEOUT_SECONDS = 20*60` مع بقاء حد 8 ساعات)، و`app/backup_alert.py` (`STALE_WARNING` و`days_since_success` و`is_stale`)، وقالبي `dashboard.html` و`backup.html`، و`app/i18n.py` (الجملة العامة والحاشية)، و`app/payslip.py` (الشعار بجانب الاسم، وعرض العمود العربي، و`printed_remaining` في Excel)، و`app/payroll_register.py` (الشعار بجانب الاسم وA4 أفقي)، و`app/report_builder.py` (`dd/mm/yyyy`، والاسم باللاتيني في تقرير أحادي اللغة، وترويسة القسم بلغة الصفحة، وفواصل الآلاف)، و`app/forms_job_application.py` و`app/department_workbook.py` (اسم الفندق بحالة أحرف واحدة)، و`app/form_layout.py` و`app/advance_form_routes.py` (جملة الرفض واسم الحقل في مكان واحد).
+
+**بند مفتوح:** جملة تنبيه النسخ الاحتياطي القديم وجملة رفض الورقة التي لا تتسع صفحة واحدة ما زالتا الجملة العامة «تعذر إكمال العملية.» لأن صياغة Mo لم تُعتمد بعد؛ كل منهما في مكان واحد ليصير التبديل سطرًا واحدًا. لا قرار Mo جديد في هذه الرفعة.
