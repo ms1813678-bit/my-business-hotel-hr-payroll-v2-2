@@ -488,10 +488,21 @@ def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:
         canvas.setStrokeColor(hx(LINE))
         canvas.setLineWidth(0.6)
         canvas.line(12 * mm, 14 * mm, 12 * mm + content_w, 14 * mm)
-        canvas.setFillColor(hx(GREY))
-        canvas.setFont(regular, 7.5)
-        canvas.drawCentredString(12 * mm + content_w / 2, 10 * mm, HOTEL_EN)
+        # The header already carries the hotel name, and a form is one sheet: printing it again at the foot put the
+        # name on the same page twice (Main, 7 Dec 2026, batch 50 item 16, L2). The rule line stays.
         canvas.restoreState()
+
+    # A table wider than the sheet used to pass the one-page check: it spilled sideways and printed clipped instead of
+    # being refused (Main, 7 Dec 2026, batch 50 item 16, L5). A flowable that cannot fit the width counts as not
+    # fitting, so the renderer steps the font down and then refuses, exactly as it does for a second page.
+    from reportlab.platypus.doctemplate import LayoutError
+    for flowable in story:
+        try:
+            flowable_width = flowable.wrap(content_w, 2000 * mm)[0]
+        except Exception:  # a flowable that cannot be measured is left to the document build
+            continue
+        if flowable_width > content_w + 0.5:
+            raise LayoutError("A table is wider than the sheet.")
 
     output = BytesIO()
     document = SimpleDocTemplate(output, pagesize=A4, leftMargin=12 * mm - 6, rightMargin=20 * mm - 6, topMargin=13 * mm,
