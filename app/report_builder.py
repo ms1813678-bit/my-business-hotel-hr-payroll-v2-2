@@ -104,6 +104,12 @@ NUMERIC_FIELDS = {
 }
 # Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 5 Dec 2026).
 MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net"}
+
+# The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
+# landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.
+# The name floor and this size are one decision (Main, 7 Dec 2026, waiting on Mo): changing the size is this line.
+CUSTOM_PDF_CELL_FONT = 7.5
+CUSTOM_PDF_CELL_LEADING = 8.2
 DEFAULT_FIELDS = {
     "emp_name",
     "emp_code",
@@ -1126,7 +1132,7 @@ def _build_leave_result(db: Session, selection: ReportSelection, start: date, en
         if selection.monthly_leave_status not in LEAVE_STATUS_LABELS:
             raise ValueError("Exact monthly leave status required")
         records = [r for r in records if r.status == selection.monthly_leave_status]
-    leave_types = {item.id: (getattr(item, "name_" + selection.monthly_leave_language, None) or (_L("ترجمة نوع الإجازة غير متاحة", selection.monthly_leave_language) + " [" + str(item.id) + "]"))
+    leave_types = {item.id: _leave_type_label(item, selection.monthly_leave_language)
                    if selection.monthly_leave_language in ("ar", "en", "zh") else item.name_ar
                    for item in db.scalars(select(LeaveType)).all()}
     employee_columns = [key for key, _, _ in _ordered_columns(selection, ["employee"])]
@@ -1350,7 +1356,10 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
 
     headers = [L(label) for _, label, _ in result.columns]
     title_font = Font(bold=True, size=14)
-    sheet.append([f"{L(result.title)} — {L(result.period_label)}"])
+    # The hotel name is printed as text as well as drawn as the logo: on a sheet whose logo does not survive a copy,
+    # the name is the only identification left (Main, 7 Dec 2026, batch 50 item 14).
+    from app.print_layout import HOTEL_NAME
+    sheet.append([f"{HOTEL_NAME} — {L(result.title)} — {L(result.period_label)}"])
     sheet["A1"].font = title_font
     sheet.append([f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)}"])
     sheet.append([])
@@ -1398,19 +1407,29 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
             cell.fill = PatternFill("solid", fgColor="FDF6E4")
 
     # One number format in the printed reports (Main, 7 Dec 2026, item O): thousands separators, and hours as whole
-    # numbers. The PDF path already formats through _fmt_number; the workbook wrote raw floats.
+    # numbers. Money keeps two decimals so a half piastre prints 4,900.50, and a column that is not a number (an
+    # employee code, a national id) gets no number format at all (item T, 7 Dec 2026).
+    column_formats = {}
+    for index, (key, _label, numeric) in enumerate(result.columns, start=1):
+        if not numeric:
+            continue
+        column_formats[index] = "#,##0.00" if key in MONEY_FIELDS else "#,##0.##"
     for row_cells in sheet.iter_rows():
         for cell in row_cells:
-            if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
-                cell.number_format = "#,##0.##"
+            number_format = column_formats.get(cell.column)
+            if number_format and isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                cell.number_format = number_format
 
     for column_cells in sheet.columns:
         max_length = max((len(str(cell.value or "")) for cell in column_cells), default=10)
         sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = min(max(max_length + 4, 12), 36)
 
     # Row positions stay as they were (consumers read the header from row 4); see XLSX_LOGO_MODE.
+    # Every sheet of the workbook gets the logo and the print setup, not only the first (Main, 7 Dec 2026, batch 50
+    # item 14): the summary and comparison sheets printed with no logo, no A4 and no title rows.
     from app.print_layout import place_xlsx_logo
-    place_xlsx_logo(sheet, title_row_logo=True)
+    for workbook_sheet in workbook.worksheets:
+        place_xlsx_logo(workbook_sheet, title_row_logo=True)
 
     summary_sheet = workbook.create_sheet(L("الملخص"))
     summary_sheet.sheet_view.rightToLeft = rtl
@@ -1500,7 +1519,7 @@ class _NumberedCanvas:
     """Canvas wrapper adding «page X of Y», extraction time, and hotel name to every page."""
 
     @staticmethod
-    def build(font_name: str, footer_text: str, language: str = "ar", cell_renderer=None):
+    def build(font_name: str, footer_text: str, language: str = "ar", cell_renderer=None, pages_sink=None):
         from reportlab.lib.units import mm
         from reportlab.pdfgen import canvas as pdf_canvas
 
@@ -1515,6 +1534,8 @@ class _NumberedCanvas:
 
             def save(self):
                 total = len(self._saved_pages)
+                if pages_sink is not None:
+                    pages_sink["pages"] = total  # a caller that must fit one page reads this instead of guessing
                 for state in self._saved_pages:
                     self.__dict__.update(state)
                     self.setFont(font_name, 7)
@@ -1582,7 +1603,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     base_styles = getSampleStyleSheet()
     title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=align, spaceAfter=3 * mm)
     meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align, keepWithNext=True)
-    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=7.5, leading=8.2, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
+    cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=CUSTOM_PDF_CELL_FONT, leading=CUSTOM_PDF_CELL_LEADING, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
     header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=9, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
@@ -1736,7 +1757,8 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
 
     generated = result.generated_at.strftime("%d/%m/%Y %H:%M") if result.generated_at else ""
     footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
-    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    from app.reports import build_document
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
 
 
@@ -1949,6 +1971,23 @@ def _monthly_chart_drawing(series: list[tuple[str, float]], bar_color_hex: str, 
     return drawing
 
 
+def _leave_type_label(item, language: str) -> str:
+    """The leave type's name in the printed language, or a marked gap in that language.
+
+    A type stored without its English or Chinese name prints that language's "translation missing" marker and the type
+    id, so the gap is visible and the row is still identifiable. Arabic never leaks into an English or Chinese page
+    (Main, 7 Dec 2026: the marker must return, and the test must not be changed to accept Arabic).
+    """
+    if language == "ar":
+        return item.name_ar
+    stored = (item.name_en if language == "en" else getattr(item, "name_zh", "")) or ""
+    stored = stored.strip()
+    if stored:
+        return stored
+    from app.i18n import translate_text
+    return f"{translate_text('ترجمة نوع الإجازة غير متاحة', language)} [{item.id}]"
+
+
 def _monthly_leave_charged_total(values) -> Decimal:
     """Exact report-only sum within the existing leave arithmetic resource envelope.
 
@@ -1981,7 +2020,7 @@ def _monthly_leave_aggregate(db: Session, start: date, end: date, *, all_statuse
             )
         ).all()
     )
-    type_names = {item.id: (getattr(item, "name_" + language, None) or (_L("ترجمة نوع الإجازة غير متاحة", language) + " [" + str(item.id) + "]")) for item in db.scalars(select(_LeaveType)).all()}
+    type_names = {item.id: _leave_type_label(item, language) for item in db.scalars(select(_LeaveType)).all()}
     buckets: dict[int | tuple[int, str], dict] = {}
     for record in records:
         bucket = buckets.setdefault(
@@ -2510,7 +2549,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
 
     generated = datetime.now(CAIRO_TZ).strftime("%d/%m/%Y %H:%M")
     footer_text = f"M.Y. Business Hotel — {_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
-    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    from app.reports import build_document
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
     return output.getvalue()
 
 
@@ -2566,7 +2606,8 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
 
     def write_result(name, result, approved_note=False, extra_note=None):
         sheet = new_sheet(name)
-        sheet.append([L(result.title)])
+        from app.print_layout import HOTEL_NAME
+        sheet.append([f"{HOTEL_NAME} — {L(result.title)}"])
         sheet["A1"].font = Font(bold=True, size=13)
         sheet.append([f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · "
                       f"{_employee_count_label(result.employee_count, L, language)}"])

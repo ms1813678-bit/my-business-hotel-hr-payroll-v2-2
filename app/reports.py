@@ -78,9 +78,11 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
             if index < len(widths) and length > widths[index]:
                 widths[index] = length
             # One number format in the printed reports (Main, 7 Dec 2026, item O): a bare 6000 reads as a different
-            # product from the register's 6,000, and hours print as whole numbers.
+            # product from the register's 6,000, hours print as whole numbers, and a half piastre keeps both decimals
+            # (item T). This is the same rule the PDF applies through _fmt_number, so the sheet and the page agree.
             if isinstance(value, (int, float)) and not isinstance(value, bool):
-                sheet.cell(row=sheet.max_row, column=index + 1).number_format = "#,##0.##"
+                number_format = "#,##0" if float(value).is_integer() else "#,##0.00"
+                sheet.cell(row=sheet.max_row, column=index + 1).number_format = number_format
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{sheet.max_row}"
     from app.print_layout import wrapped_lines
@@ -135,8 +137,9 @@ def build_hr_workbook(
 
     def sheet(name: str, headers: list[str], rows: list[tuple], western: bool = True) -> None:
         """One titled sheet: sheet label + شامل on row 1, the period on row 2, the header on row 4."""
+        from app.print_layout import HOTEL_NAME
         _write_sheet(workbook, name, headers, rows, western,
-                     title_text=f"{sheet_label(name)} · {comprehensive}", period_text=period_text)
+                     title_text=f"{HOTEL_NAME} — {sheet_label(name)} · {comprehensive}", period_text=period_text)
 
     employee_query = select(Employee).order_by(Employee.code)
     if employee_id is not None:
@@ -709,6 +712,25 @@ _ARABIC_RANGES = (
     ("\ufe70", "\ufeff"),   # Arabic Presentation Forms-B (shaped glyphs)
 )
 
+LAYOUT_REFUSED = "تعذر إكمال العملية."
+
+
+def build_document(document, story, **kwargs):
+    """document.build, with reportlab's layout refusal turned into a report refusal.
+
+    A flowable that cannot fit even an empty page (a table cell taller than the page, an Arabic paragraph that moves
+    whole instead of splitting) makes reportlab raise LayoutError. Left alone it escaped the report routes as a 500,
+    which is not an answer the clerk can act on (Main, 7 Dec 2026). It becomes the approved generic refusal instead,
+    the same sentence the one-sheet forms already use, so nothing new is worded here.
+    """
+    from reportlab.platypus.doctemplate import LayoutError
+
+    try:
+        return document.build(story, **kwargs)
+    except LayoutError as exc:
+        raise ValueError(LAYOUT_REFUSED) from exc
+
+
 _RTL_PARAGRAPH_CLASS = None
 
 
@@ -740,9 +762,9 @@ def _rtl_paragraph_class():
                 return width, height
 
             def split(self, availWidth, availHeight):  # noqa: N802 - reportlab API
-                # Paragraph.split slices the wrapped lines, which wrap() has
-                # already reversed, so a split paragraph would scramble across
-                # pages. Returning [] moves the whole paragraph to the next page.
+                # An Arabic paragraph at a page boundary moves whole to the next page instead of splitting (Main,
+                # 7 Dec 2026: the split was the bug). Paragraph.split slices the lines wrap() has already reversed,
+                # so a split paragraph would also scramble across pages; returning [] keeps both properties.
                 return []
 
         _RTL_PARAGRAPH_CLASS = _RtlParagraph
@@ -764,6 +786,48 @@ def _cell_paragraph(text: str, style):
     if _has_arabic(text):
         return _rtl_paragraph_class()(text, style)
     return Paragraph(text, style)
+
+
+def _report_column_widths(rows, col_count: int, available: float, font_name: str, font_size: float) -> list[float]:
+    """Column widths for the report PDF, measured from the cells instead of shared out evenly.
+
+    A payroll sheet carries 28 columns: an equal share of an A4 landscape page is 14.1 mm, narrower than a name, so a
+    name split mid-word (Main, 7 Dec 2026, batch 50 item 15). Each column gets at least the width of its longest
+    single word, so nothing splits inside a word, and the rest is shared in proportion to how much more each column
+    wants. Values are read as text: the widths are a layout decision, never a figure.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    def text_of(value) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, (datetime, date)):
+            return "00/00/0000"
+        return str(value)
+
+    floors = [0.0] * col_count
+    preferred = [0.0] * col_count
+    for row in rows:
+        for index, value in enumerate(row[:col_count]):
+            text = text_of(value)
+            if not text:
+                continue
+            preferred[index] = max(preferred[index], stringWidth(text, font_name, font_size))
+            for word in text.split():
+                floors[index] = max(floors[index], stringWidth(word, font_name, font_size))
+    padding = 6.0
+    floors = [min(floor + padding, available) for floor in floors]
+    preferred = [max(pref + padding, floor) for pref, floor in zip(preferred, floors)]
+    total_floor = sum(floors)
+    if total_floor >= available:
+        # Even the words alone do not fit: scale the floors down and let the reader zoom rather than split a name.
+        return [floor * available / total_floor for floor in floors]
+    extra = [pref - floor for pref, floor in zip(preferred, floors)]
+    spare = available - total_floor
+    total_extra = sum(extra)
+    if total_extra <= 0:
+        return [floor + spare / col_count for floor in floors]
+    return [floor + spare * want / total_extra for floor, want in zip(floors, extra)]
 
 
 def build_hr_pdf(
@@ -842,6 +906,11 @@ def build_hr_pdf(
 
     def _print_cell(value):
         """A date column prints a date: the workbook holds a datetime and str() gave "2024-01-01 00:00:00"."""
+        # A yes/no column prints a word, not True/False (Main, 7 Dec 2026, batch 50 item 3).
+        if isinstance(value, bool):
+            return {"en": "Yes" if value else "No",
+                    "zh": "是" if value else "否",
+                    "ar": "نعم" if value else "لا"}[language]
         # dd/mm/yyyy, as the register and the payslip print (Main, 7 Dec 2026, item O): the ISO date made the report
         # read as a third product.
         if isinstance(value, datetime):
@@ -871,7 +940,7 @@ def build_hr_pdf(
             formatted.append([_cell_paragraph(cell(_print_cell(value)), style) for value in row])
         col_count = max(1, len(rows[0]))
         available_width = page_size[0] - document.leftMargin - document.rightMargin
-        widths = [available_width / col_count] * col_count
+        widths = _report_column_widths(rows, col_count, available_width, font_name, cell_style.fontSize)
         table = LongTable(
             formatted,
             colWidths=widths,
@@ -892,5 +961,10 @@ def build_hr_pdf(
         if sheet_index < len(workbook.worksheets) - 1:
             story.append(PageBreak())
     workbook.close()
-    document.build(story)
+    # Every printed page carries the hotel, the document title, the period and page x of y (Main, 7 Dec 2026, batch 50
+    # item 3): past page one this PDF had nothing but rows.
+    from app.report_builder import _NumberedCanvas
+    footer_text = f"{intro_title} — {intro_period}"
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
+                                                            cell if language == "zh" else None))
     return output.getvalue()

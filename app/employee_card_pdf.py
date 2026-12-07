@@ -138,6 +138,24 @@ _LOG_FIELDS = {
 _LOG_LIMIT = 8
 
 
+def _log_label(field_name: str, language: str) -> str:
+    """The change log's field label, never a raw database column name.
+
+    A field outside the known list printed its column name ("probation_end_date") on a document the employee reads
+    (Main, 7 Dec 2026, batch 50 item 17, L14). The app already names these fields on its audit screens, so that
+    vocabulary is used first, in the sheet's language; only a field it does not name either is printed as words.
+    """
+    known = _LOG_FIELDS.get(field_name)
+    if known:
+        return known[_IDX.get(language, 0)]
+    from app.audit_display import detail_label
+    from app.validation_labels import FIELD_LABELS_AR
+    arabic = FIELD_LABELS_AR.get(field_name)
+    if arabic:
+        return detail_label(arabic, language)
+    return field_name.replace("_", " ")
+
+
 def _log_value(db, field, value):
     if value in (None, ""):
         return "—"
@@ -169,7 +187,7 @@ def _change_log_table(db, employee, T, cell_, key_style, val_style, width, langu
     head = [T("log_date"), T("log_field"), T("log_old"), T("log_new")]
     data = [[Paragraph(cell_(h), key_style) for h in reversed(head)]]
     for r in rows:
-        label = _LOG_FIELDS.get(r.field_name, (r.field_name,) * 3)[idx]
+        label = _log_label(r.field_name, language)
         cells = [r.effective_date.strftime("%d/%m/%Y"), label, _log_value(db, r.field_name, r.old_value), _log_value(db, r.field_name, r.new_value)]
         data.append([Paragraph(cell_(c), val_style) for c in reversed(cells)])
     if not rows:
@@ -392,10 +410,19 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         canvas.restoreState()
 
     footer_text = f"{HOTEL_NAME} — {_L('استُخرج في:', language)} {generated_at.strftime('%d/%m/%Y %H:%M')}"
-    document.build(
-        story, onFirstPage=frame, onLaterPages=frame,
-        canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None),
+    pages = {}
+    from app.reports import build_document
+
+    build_document(
+        document, story, onFirstPage=frame, onLaterPages=frame,
+        canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
+                                          pages_sink=pages),
     )
+    # The card is one page by design and its docstring said so, but nothing checked it (Main, 7 Dec 2026, batch 50
+    # item 12). The approved generic refusal is reused rather than a new sentence written.
+    if pages.get("pages", 1) > 1:
+        from app.form_layout import ONE_SHEET_REFUSED
+        raise ValueError(ONE_SHEET_REFUSED)
     return output.getvalue()
 
 

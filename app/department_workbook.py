@@ -20,6 +20,8 @@ from openpyxl.drawing.image import Image
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from app.print_layout import set_xlsx_page
+
 CODES = ('P', 'A', 'S', 'U', 'H', 'W')
 BALANCE_SHEET = 'الأرصدة'
 ENTRY_SHEET = 'التسجيل اليومي'
@@ -251,7 +253,7 @@ def build_department_workbook(*, department: str, month_start: date,
         ws.row_dimensions[4].height = 30
         ws.freeze_panes = 'C7'
         ws.sheet_properties.pageSetUpPr.fitToPage = True
-        ws.page_setup.orientation = 'landscape';ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        set_xlsx_page(ws, 'landscape')
         ws.page_setup.fitToWidth = 1;ws.page_setup.fitToHeight = 0
         ws.print_title_rows = '1:6';ws.print_options.horizontalCentered = True
         ws.print_area = f'A1:{ws.cell(FIRST_EMPLOYEE_ROW + len(employees) + 2, last_col).column_letter}{FIRST_EMPLOYEE_ROW + len(employees) + 2}'

@@ -44,7 +44,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
-<div class="toolbar"><button type="button" id="sheet-print">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}<span class="warn" role="alert" id="one-sheet-refusal" hidden>تعذر إكمال العملية.</span></div>
+<div class="toolbar"><button type="button" id="sheet-print">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}<span class="warn" role="alert" id="one-sheet-refusal" hidden>{{ refusal_label }}</span></div>
 <section class="sheet" data-no-translate>
 <div class="band">{% if band_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
 {% set n = namespace(i=0) %}
@@ -52,7 +52,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 {% for pair in sheet.rows|batch(2) %}<div class="row">{% for ar_label, zh_label, ar_value, zh_value in pair %}<div class="f"><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i></div><div class="w">{% if ar_value %}<bdi>{{ ar_value }}</bdi>{% endif %}{% if zh_value and zh_value != ar_value %}<div class="zh" lang="zh" dir="ltr">{{ zh_value }}</div>{% endif %}</div></div>{% endfor %}</div>{% endfor %}
 </div>
 {% if sheet.reasons %}<div class="section"><span class="num">{{ n.i + 1 }}</span>{% set n.i = n.i + 1 %}
-{% for ar_label, zh_label, mark, extra in sheet.reasons %}<div class="reason"><span class="box">{% if mark %}&#10003;{% endif %}</span><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i>{% if extra %}<bdi>{{ extra }}</bdi>{% endif %}</div></div>{% endfor %}
+{% for ar_label, zh_label, mark, extra in sheet.reasons %}<div class="reason"><span class="box">{% if mark %}X{% endif %}</span><div class="l"><b>{{ ar_label }}</b><i lang="zh">{{ zh_label }}</i>{% if extra %}<bdi>{{ extra }}</bdi>{% endif %}</div></div>{% endfor %}
 </div>{% endif %}
 <div class="section"><span class="num">{{ n.i + 1 }}</span>{% set n.i = n.i + 1 %}
 {% if sheet.body_blocks %}{% for lang, texts in sheet.body_blocks %}{% if not loop.first %}<hr class="body-sep">{% endif %}<div class="body-block" lang="{{ lang }}" dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}">{% for text in texts %}<p>{{ text }}</p>{% endfor %}</div>{% endfor %}{% else %}{% for ar_text, zh_text in sheet.paragraphs %}<div class="para"><p class="ar">{{ ar_text }}</p><p class="zh" lang="zh" dir="ltr">{{ zh_text }}</p></div>{% endfor %}{% endif %}

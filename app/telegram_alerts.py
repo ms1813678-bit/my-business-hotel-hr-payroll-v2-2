@@ -48,7 +48,7 @@ _MESSAGES = {
         "zh": "安全提醒 - {app}:用户“{username}”于 {at} 连续 {attempts} 次登录失败,已锁定 {minutes} 分钟。如果不是本人操作,请关注系统并更改密码。",
     },
     "backup_stale": {
-        "ar": "تنبيه نسخ احتياطي - {app}: لا توجد نسخة احتياطية ناجحة منذ {days} أيام. تأكد من توصيل القرص الخارجي وافتح صفحة النسخ الاحتياطي.",
+        "ar": "تنبيه نسخ احتياطي - {app}: لا توجد نسخة احتياطية ناجحة منذ {days} {days_unit}. تأكد من توصيل القرص الخارجي وافتح صفحة النسخ الاحتياطي.",
         "en": "Backup alert - {app}: no successful backup for {days} days. Check that the external drive is connected and open the Backup page.",
         "zh": "备份提醒 - {app}:已 {days} 天没有成功的备份。请检查外接硬盘是否已连接,并打开备份页面。",
     },
@@ -264,6 +264,17 @@ def _arabic_attempts(n: int) -> str:
     return f"{n} محاولة فاشلة"
 
 
+def _arabic_days(n: int) -> str:
+    """The day word the dashboard banner uses, so a stale-backup message reads the same in both places (item Z3)."""
+    if n == 1:
+        return "يوم"
+    if n == 2:
+        return "يومان"
+    if 3 <= n <= 10:
+        return "أيام"
+    return "يومًا"
+
+
 def build_alert(event: str, username: str, language: str, *, failed_attempts: int | None = None,
                 locked_minutes: int | None = None, app_name: str = "",
                 days: int | None = None) -> str:
@@ -278,6 +289,7 @@ def build_alert(event: str, username: str, language: str, *, failed_attempts: in
         attempts=attempts_text,
         minutes=locked_minutes or 0,
         days=days or 0,
+        days_unit=_arabic_days(days or 0) if language == "ar" else "",
     )
 
 

@@ -312,9 +312,9 @@ def test_monthly_wrapper_marks_section_selections(db_session):
     seen = []
     original = rb.build_report
 
-    def spy(db, selection, today=None):
+    def spy(db, selection, today=None, *a, **k):
         seen.append(selection.monthly_calendar_comparison)
-        return original(db, selection, today=today)
+        return original(db, selection, today=today, *a, **k)
 
     rb.build_report = spy
     try:
@@ -490,9 +490,9 @@ def test_monthly_pdf_payroll_attendance_sections_carry_approved_note(db_session)
     seen = {}
     real_build_report = report_builder.build_report
 
-    def spy(db, selection, today=None):
+    def spy(db, selection, today=None, *a, **k):
         seen[selection.report_type] = selection.approved_only
-        return real_build_report(db, selection, today=today)
+        return real_build_report(db, selection, today=today, *a, **k)
 
     report_builder.build_report = spy
     try:

@@ -27,6 +27,7 @@ from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.worksheet.datavalidation import DataValidation
 from sqlalchemy import select
 
+from app.print_layout import set_xlsx_page
 from app.department_workbook import CREAM, NAVY, _text
 from app.models import Department, Employee
 from app.schedule_workbook import LOGO, MANIFEST_SHEET, OFF, _check, _ltr, _natural
@@ -130,10 +131,10 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     ws.row_dimensions[4].height = 24
     ws.freeze_panes = ws.cell(first_row, FIRST_GUARD_COLUMN)
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.page_setup.orientation = 'portrait' if len(guards) <= 6 else 'landscape'
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    # A4 with the shared margins, one page wide and never fitted onto one page tall (Main, 7 Dec 2026, batch 50 item 8).
+    set_xlsx_page(ws, 'portrait' if len(guards) <= 6 else 'landscape')
     ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 1
+    ws.page_setup.fitToHeight = 0
     ws.print_title_rows = f'1:{HEADER_ROW}'
     ws.print_options.horizontalCentered = True
     ws.print_area = f'A1:{ws.cell(last_row, last_col).column_letter}{last_row}'

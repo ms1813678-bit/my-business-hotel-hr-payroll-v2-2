@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+# One spelling of the hotel name, in every language and on every printed sheet (Mo's rule).
+HOTEL_NAME = "M.Y. Business Hotel"
+
 PRINT_LOGO_URL: str | None = "/static/hotel-logo-transparent.png"
 
 # The navy band of the request forms, the clearance sheet and the work-start receipt carries the logo on its white
@@ -43,6 +46,15 @@ def logo_file_path() -> Path | None:
     if _STATIC.resolve() not in path.parents or not path.is_file():
         return None
     return path
+
+
+def template_logo_url() -> str | None:
+    """The logo URL for an HTML print template: the approved URL while the slot is set and the file exists.
+
+    The certificate routes used to write the URL as a literal, which ignored the logo switch and pointed the page at a
+    file that may not be there (Main, 7 Dec 2026, batch 50 item 7). A template must print no image at all for None.
+    """
+    return print_logo_url() if logo_file_path() is not None else None
 
 
 def pdf_logo(align: str = "RIGHT", height_mm: float = 14.0) -> list:
@@ -116,24 +128,39 @@ def wrapped_lines(text, usable: float) -> int:
     return lines
 
 
-def _fit_to_one_page_wide(sheet, repeat_rows: str, one_page: bool = False, orientation: str = "landscape") -> None:
-    """One page wide, with the title rows on every page.
+# A hotel prints A4 with ordinary margins. openpyxl defaults to Letter and to margins wide enough to waste a third of
+# the sheet, and no Excel path set either (Main, 7 Dec 2026, batch 50 item 8).
+XLSX_MARGIN_IN = 0.4
+XLSX_TOP_BOTTOM_IN = 0.5
+XLSX_HEADER_FOOTER_IN = 0.2
 
-    ``one_page`` also fits the sheet on a single page tall (the payroll register: one sheet, landscape).
-    ``orientation`` is "landscape" for the wide report tables and "portrait" for the single-column
-    documents (payslip, employee card), which keep the paper they had before the logo was added.
-    """
-    sheet.sheet_properties.pageSetUpPr.fitToPage = True
-    # A hotel prints A4: every exported workbook asks for A4 rather than the Letter default openpyxl writes
-    # (Main, 7 Dec 2026).
+
+def set_xlsx_page(sheet, orientation: str = "landscape") -> None:
+    """A4, this orientation, and the same margins on every Excel page we produce."""
     sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
     sheet.page_setup.orientation = orientation
+    margins = sheet.page_margins
+    margins.left = margins.right = XLSX_MARGIN_IN
+    margins.top = margins.bottom = XLSX_TOP_BOTTOM_IN
+    margins.header = margins.footer = XLSX_HEADER_FOOTER_IN
+
+
+def _fit_to_one_page_wide(sheet, repeat_rows: str, orientation: str = "landscape") -> None:
+    """One page wide, with the title rows on every page, and as many pages tall as the rows need.
+
+    Nothing is fitted onto a single page tall: the register squeezed 23 columns onto one sheet at about 26 percent,
+    roughly 3pt (Main, 7 Dec 2026, batch 50 item 8). One page wide is what keeps a wide table readable; the height
+    is whatever the rows take. ``orientation`` is "landscape" for the wide report tables and "portrait" for the
+    single-column documents (payslip, employee card).
+    """
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    set_xlsx_page(sheet, orientation)
     sheet.page_setup.fitToWidth = 1
-    sheet.page_setup.fitToHeight = 1 if one_page else 0
+    sheet.page_setup.fitToHeight = 0
     sheet.print_title_rows = repeat_rows
 
 
-def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4", one_page: bool = False,
+def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4",
                     orientation: str = "landscape") -> bool:
     """Add the transparent logo to a finished sheet without moving any cell. True when added.
 
@@ -156,9 +183,9 @@ def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4", one
         title.alignment = Alignment(horizontal="right" if rtl else "left", vertical="center",
                                     indent=XLSX_TITLE_INDENT)
         sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
-        _fit_to_one_page_wide(sheet, title_rows, one_page, orientation)
+        _fit_to_one_page_wide(sheet, title_rows, orientation)
     else:
         sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
         sheet.add_image(logo, f"{get_column_letter(last_col + 2)}1")
-        _fit_to_one_page_wide(sheet, "1:1")
+        _fit_to_one_page_wide(sheet, "1:1", orientation)
     return True

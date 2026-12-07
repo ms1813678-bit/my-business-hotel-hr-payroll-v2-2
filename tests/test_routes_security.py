@@ -685,11 +685,15 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
         assert employee.basic_salary == Decimal("1250.50")
         assert employee.daily_hours == Decimal("7.50")
         assert {change.field_name for change in changes} == {
-            "full_name", "full_name_latin", "phone", "address", "position", "position_en", "basic_salary", "daily_hours"
+            "full_name", "full_name_latin", "phone", "address", "position", "position_en", "position_zh",
+            "basic_salary", "daily_hours"
         }
         assert all(change.effective_date == EDIT_DATE for change in changes)
         assert all(change.reason == "Approved employee data correction" for change in changes)
-        assert all(change.old_value is not None and change.new_value is not None for change in changes)
+        # A changed Arabic job title clears the English and Chinese titles it inherited (the rule above), so
+        # position_zh is recorded as cleared: new_value None is that record, not a missing audit value.
+        assert all(change.old_value is not None for change in changes)
+        assert {change.field_name for change in changes if change.new_value is None} <= {"position_en", "position_zh"}
         assert audit.actor == "integration-admin"
         assert "Approved employee data correction" == audit.reason
 

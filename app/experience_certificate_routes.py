@@ -19,12 +19,13 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_staff_write
 from app.i18n import translate_text
+from app.print_layout import template_logo_url
 from app.models import AdminAccount, AuditLog, Employee, EmployeeServicePeriod
 from app.open_month import today_cairo
 from app.salary_certificate_text import HOTEL_NAME
 
 TITLE = 'شهادة خبرة      工作证明'
-LOGO_URL = '/static/hotel-logo-transparent.png'
+LOGO_URL = None  # resolved per request through app.print_layout (batch 50 item 7)
 # The HR manager signs and the stamp box sits beside it (Mo, 2 Dec 2026). Labels are the approved ones: the HR manager
 # title is app/i18n.py's sig_hr, the signature and stamp labels are the salary certificate's.
 SIGNATURES = ('مدير الموارد البشرية / 人力资源经理', 'التوقيع / 签字：________________', 'ختم الفندق / 酒店盖章：________________')
@@ -102,7 +103,7 @@ def certificate_router(templates):
                 response = templates.TemplateResponse(request=request, name='experience_certificate_print.html',
                                                       context=dict(sections=sheets(record), title=TITLE,
                                                                    signatures=SIGNATURES, hotel_name=HOTEL_NAME,
-                                                                   logo_url=LOGO_URL,
+                                                                   logo_url=template_logo_url(),
                                                                    print_label=toolbar_word(request)))
                 db.add(AuditLog(actor=admin.username, action='experience_certificate_issued', entity_type='employee',
                                 entity_id=str(employee_id), old_value=None,

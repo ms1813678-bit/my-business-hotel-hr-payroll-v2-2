@@ -180,6 +180,7 @@ def parse_receipt(form) -> WorkStartReceiptData:
         job_title=clean_text(form.get("job_title"), "المسمى الوظيفي"),
         national_id=clean_national_id(form.get("national_id")),
         start_date=clean_date(form.get("start_date"), "تاريخ مباشرة العمل"),
+        job_title_zh=clean_text(form.get("job_title_zh"), "المسمى بالصينية", required=False),
     )
 
 
@@ -207,8 +208,10 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
         SIGNATURES_AR)
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工离职清算表",
-        (("日期", display_date(data.date)), ("员工姓名", (data.employee_name_latin.strip() or data.employee_name.strip())),
-         ("职位", (data.job_title_zh.strip() or data.job_title.strip())), ("身份证/护照号", data.national_id.strip())),
+        # The Chinese panel prints Chinese: a blank Latin name or Chinese title leaves a neutral dash rather than
+        # falling back to the Arabic string (Main, 7 Dec 2026, batch 50 item 5; item Z2 fixed the Word path).
+        (("日期", display_date(data.date)), ("员工姓名", (data.employee_name_latin.strip() or "—")),
+         ("职位", (data.job_title_zh.strip() or "—")), ("身份证/护照号", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS),
         reasons(REASON_LABELS_ZH),
         SIGNATURES_ZH)
@@ -252,6 +255,9 @@ def blank_clearance_sheets() -> tuple[Sheet, Sheet]:
 def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
     from app.forms_receipt import receipt_values
     v = receipt_values(data)
+    # The Chinese block carries the Chinese job title when one is supplied, never the Arabic string (Main, 7 Dec 2026,
+    # item AA). The docx template keeps its own placeholder set, so this stays on the print sheet.
+    zh_job_title = (getattr(data, "job_title_zh", "") or "").strip() or "—"
     ar = Sheet(
         "ar", "rtl", HOTEL_AR, "نموذج استلام عمل",
         (("التاريخ", display_date(v["date"])), ("اسم الموظف", v["employee_name"]),
@@ -260,8 +266,8 @@ def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
         (), ("توقيع الموظف", "توقيع المدير المباشر", "توقيع الموارد البشرية"))
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工到岗确认表",
-        (("日期", display_date(v["date"])), ("员工姓名", v["employee_name_latin"]),
-         ("职位", v["job_title"]), ("身份证/护照号", v["national_id"])),
+        (("日期", display_date(v["date"])), ("员工姓名", (v["employee_name_latin"] or "").strip() or "—"),
+         ("职位", zh_job_title), ("身份证/护照号", v["national_id"])),
         (f"本人，即下方签署人，确认已于 {display_date(v['start_date'])} 在酒店就上述职位开始工作。",),
         (), ("员工签字", "直属经理签字", "人力资源部签字"))
     return ar, zh

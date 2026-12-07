@@ -334,11 +334,16 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     cell_widths = ([panel_width * 0.38, panel_width * 0.62] if rtl
                    else [panel_width * 0.62, panel_width * 0.38])
     cell_padding = 7  # the 3.5pt top and bottom padding set below
+    cell_side_padding = 7  # 3.5pt left and 3.5pt right: a cell wraps inside the column minus its own padding
 
     def _cell_height(cell, width):
+        # Measured on the width the text actually gets, not the column's full width. Ignoring the 6-7pt of side
+        # padding made a borderline label measure as one line and print over the row below (Main, 7 Dec 2026,
+        # batch 50 item 9, L13 and L8).
+        inner = max(width - cell_side_padding, 1)
         if isinstance(cell, (list, tuple)):
-            return sum(part.wrap(width, 100000)[1] for part in cell)
-        return cell.wrap(width, 100000)[1]
+            return sum(part.wrap(inner, 100000)[1] for part in cell)
+        return cell.wrap(inner, 100000)[1]
 
     def _row_needed(row):
         return max(_cell_height(cell, cell_widths[index]) for index, cell in enumerate(row)) + cell_padding
@@ -531,7 +536,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         canvas.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
         canvas.restoreState()
 
-    document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page)
+    # Every page carries the hotel, the payslip title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
+    # a payslip that spilled had no footer and no page number at all.
+    from app.report_builder import _NumberedCanvas
+    footer_text = f"{HOTEL_NAME} — {L('قسيمة راتب')} — {period}"
+    document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
+                   canvasmaker=_NumberedCanvas.build(_pdf_font_name(), footer_text, language,
+                                                     cell_ if language == "zh" else None))
     return output.getvalue()
 
 
@@ -680,7 +691,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
                 value_cell.alignment = value_alignment
     from app.print_layout import place_xlsx_logo
     # Logo in A1 beside the hotel name (Main, 5 Dec 2026); the payslip stays one portrait page as it was.
-    place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", one_page=True, orientation="portrait")
+    place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", orientation="portrait")
     output = BytesIO()
     neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)
     workbook.save(output)
