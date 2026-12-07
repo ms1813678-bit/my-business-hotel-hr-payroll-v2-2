@@ -380,7 +380,10 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     # Every page carries the hotel, the register title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
     # past page one the sheet had only the column header.
-    footer_text = (f"{HOTEL_NAME}{_TITLE_SEP}{L('كشف الرواتب')}{_TITLE_SEP}{period}{_TITLE_SEP}"
+    # The footer names the document in the page's own language, taken from the same three-language title the page
+    # itself prints (T("title")). It used to call L('كشف الرواتب'), which has no English or Chinese entry, so the
+    # English and Chinese registers carried an Arabic title in their footer (reviewer3, 8 Dec 2026).
+    footer_text = (f"{HOTEL_NAME}{_TITLE_SEP}{T('title')}{_TITLE_SEP}{period}{_TITLE_SEP}"
                    f"{L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}")
     document.build(
         story, onFirstPage=cream_page, onLaterPages=cream_page,

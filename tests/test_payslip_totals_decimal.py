@@ -81,3 +81,62 @@ def test_the_rounding_line_wording_is_approved_in_three_languages():
     assert _L_single("فرق التقريب", "en") == "Rounding difference"
     assert _L_single("فرق التقريب", "zh") == "舍入差额"
     assert _L_single("فرق التقريب", "ar") == "فرق التقريب"
+
+
+def _sheet_rows(payload):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    return [list(row) for row in load_workbook(BytesIO(payload)).active.iter_rows(values_only=True)]
+
+
+def _value_after(rows, label):
+    for row in rows:
+        if row and row[0] == label:
+            return row[1] if len(row) > 1 else None
+    raise AssertionError(f"no row labelled {label!r}: {[r[0] for r in rows if r and r[0]]}")
+
+
+def _pdf_text(payload):
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+
+    import pytest
+    if not shutil.which("pdftotext"):
+        pytest.skip("pdftotext is not available here")
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as handle:
+        handle.write(payload)
+        path = handle.name
+    try:
+        return subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True, encoding="utf-8").stdout
+    finally:
+        os.unlink(path)
+
+
+def test_the_sheet_prints_the_same_net_remaining_and_words_as_the_page(factory):
+    """reviewer3, 8 Dec 2026: the sheet carried the raw net under a whole-pound format, so it read 6,501 while the
+    words said "and fifty piastres" and Remaining read 6,500.5. The page printed 6,501 throughout."""
+    import app.payslip as payslip
+    run, item = load_run_item(factory)
+    for name in ("attendance_bonus", "performance_bonus", "occupancy_bonus", "other_bonus", "overtime_amount",
+                 "staff_reward_amount", "leave_cash_amount", "absence_deduction", "lateness_deduction",
+                 "insurance_share", "advance_deduction", "staff_sanction_amount", "carried_in_deduction",
+                 "other_deductions", "taxes"):
+        setattr(item, name, Decimal("0"))
+    item.base_salary = Decimal("6501")
+    item.net_pay = Decimal("6500.50")
+    payments = (Decimal("0"), Decimal("6500.50"), "unpaid")
+
+    rows = _sheet_rows(payslip.build_payslip_xlsx(run, item, payments, datetime.now(timezone.utc), language="ar"))
+    assert _value_after(rows, "إجمالي المستحقات") == 6501
+    assert _value_after(rows, "صافي المستحق") == 6501
+    assert _value_after(rows, "المتبقي") == 6501
+    words = next(row[0] for row in rows if row and isinstance(row[0], str) and row[0].startswith("فقط"))
+    assert "قرش" not in words, words          # no piastres in the words
+    assert "واحد" in words, words              # the words say 6,501, as the page does
+
+    page = _pdf_text(payslip.build_payslip_pdf(run, item, payments, datetime.now(timezone.utc), language="ar"))
+    assert page.count("6,501") >= 2           # the page prints the same net, and it adds up

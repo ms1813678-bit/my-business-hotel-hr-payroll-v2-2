@@ -165,3 +165,21 @@ def test_the_employee_cell_prints_the_name_above_the_code_and_department():
     assert name_index < code_index, lines[max(0, min(name_index, code_index) - 2):max(name_index, code_index) + 3]
     assert lines[name_index] == EMPLOYEE_NAME, lines[name_index]
     assert lines[code_index] == f"{EMPLOYEE_CODE} · {DEPARTMENT_LATIN}", lines[code_index]
+
+
+def test_the_register_footer_names_the_document_in_the_pages_own_language():
+    """reviewer3, 8 Dec 2026: the footer called a label with no English or Chinese entry, so the English and Chinese
+    registers printed «كشف الرواتب» in Arabic at the foot of every page."""
+    import re
+
+    from app.payroll_register import build_payroll_register_pdf
+    db, run, _item = _register()
+    expected = {"ar": "كشف الرواتب", "en": "Payroll Register", "zh": "工资总表"}
+    for language, title in expected.items():
+        printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
+        footers = [line for line in printed.splitlines() if "M.Y. Business Hotel" in line and "07/12/2026" in line]
+        assert footers, f"no footer line on the {language} register"
+        footer = footers[-1]
+        assert title in footer, (language, footer)
+        if language != "ar":
+            assert not re.search(r"[\u0600-\u06FF]", footer), (language, footer)

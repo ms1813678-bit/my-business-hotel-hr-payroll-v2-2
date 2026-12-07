@@ -671,8 +671,10 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     money_table(L("الخصومات"), deductions or [(L("لا توجد خصومات"), 0)], L("إجمالي الخصومات"), total_deductions)
 
     # Net never prints below zero here either; the carried line below shows the shortfall, and
-    # currency_words refuses a negative amount. The figure is the stored net_pay, as on the PDF (Main, 7 Dec 2026).
-    net = max(_stored_net(item), Decimal("0"))
+    # currency_words refuses a negative amount. The figure is the stored net_pay, printed in whole pounds exactly as
+    # the PDF prints it: the cell used to carry the raw 6,500.50 under a whole-pound display format, so the sheet read
+    # 6,501 while the words said "and fifty piastres" and Remaining came out 6,500.5 (reviewer3, 8 Dec 2026).
+    net = printed_pounds(max(_stored_net(item), Decimal("0")))
     sheet.append([L("صافي المستحق"), float(net)])
     for cell in sheet[sheet.max_row]:
         cell.font = Font(bold=True, size=12)
@@ -691,13 +693,16 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.cell(row=sheet.max_row, column=2).number_format = money
 
     from app.salary_words import currency_words, currency_words_en
-    words_ar, words_zh = currency_words(net)
+    # The words follow the printed lines, as on the PDF: gross minus the printed deductions is the net the page shows,
+    # so the figure and its words cannot disagree (reviewer3, 8 Dec 2026).
+    words_amount = max(gross - total_deductions, Decimal("0"))
+    words_ar, words_zh = currency_words(words_amount)
     if language == "ar":
         words_text = f"فقط {words_ar}"
     elif language == "zh":
         words_text = words_zh
     else:
-        words_text = "Only " + currency_words_en(net)
+        words_text = "Only " + currency_words_en(words_amount)
     sheet.append([words_text])
     if item.note:
         sheet.append([f"{L('ملاحظات:')} {item.note}"])
