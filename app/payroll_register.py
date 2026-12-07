@@ -163,9 +163,11 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     month_text = L(f"{_AR_MONTHS[run.period_start.month - 1]} {run.period_start.year}")
     period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
 
-    totals_earn = sum((sum(_dec(c[2](i)) for c in earn_cols) for i in items), Decimal(0))
-    totals_ded = sum((sum(_dec(c[2](i)) for c in ded_cols) for i in items), Decimal(0))
-    totals_net = sum((_dec(i.net_pay) for i in items), Decimal(0))
+    # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
+    totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
+    totals_net = printed_total([_dec(i.net_pay) for i in items])
 
     # Header: the hotel name and the title block beside the logo, one row (Main, 7 Dec 2026: the logo used to sit
     # above the name here).
@@ -393,9 +395,11 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([f"{T('period')} {period} · {T('pay_date')} {run.pay_date.strftime('%d/%m/%Y')}"])
     sheet.append([])
 
-    totals_earn = sum((sum(_dec(c[2](i)) for c in earn_cols) for i in items), Decimal(0))
-    totals_ded = sum((sum(_dec(c[2](i)) for c in ded_cols) for i in items), Decimal(0))
-    totals_net = sum((_dec(i.net_pay) for i in items), Decimal(0))
+    # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
+    totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
+    totals_net = printed_total([_dec(i.net_pay) for i in items])
     cur = T("currency")
     for label, value in (
         (T("net_total"), f"{_money(totals_net)} {cur}"),
