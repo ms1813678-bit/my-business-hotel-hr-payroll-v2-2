@@ -734,18 +734,21 @@ def _rtl_paragraph_class():
             right to left. Single-line cells are untouched.
             """
 
-            def wrap(self, availWidth, availHeight):  # noqa: N802 - reportlab API
-                width, height = super().wrap(availWidth, availHeight)
+            def draw(self):  # noqa: N802 - reportlab API
+                # The line order is reversed while the paragraph draws, not while it wraps. Reversing in wrap() made
+                # split() slice a reversed list, so the class refused to split at all and a long Arabic paragraph
+                # jumped whole to the next page; when it was taller than a page that raised LayoutError (Main,
+                # 7 Dec 2026, batch 50 item 9). Drawing in reverse leaves wrap() and split() on the true order, so a
+                # paragraph now splits across pages and each fragment draws its own lines in reading order.
                 lines = getattr(self.blPara, "lines", None)
-                if lines and len(lines) > 1:
+                if not lines or len(lines) < 2:
+                    super().draw()
+                    return
+                lines.reverse()
+                try:
+                    super().draw()
+                finally:
                     lines.reverse()
-                return width, height
-
-            def split(self, availWidth, availHeight):  # noqa: N802 - reportlab API
-                # Paragraph.split slices the wrapped lines, which wrap() has
-                # already reversed, so a split paragraph would scramble across
-                # pages. Returning [] moves the whole paragraph to the next page.
-                return []
 
         _RTL_PARAGRAPH_CLASS = _RtlParagraph
     return _RTL_PARAGRAPH_CLASS

@@ -334,11 +334,16 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     cell_widths = ([panel_width * 0.38, panel_width * 0.62] if rtl
                    else [panel_width * 0.62, panel_width * 0.38])
     cell_padding = 7  # the 3.5pt top and bottom padding set below
+    cell_side_padding = 7  # 3.5pt left and 3.5pt right: a cell wraps inside the column minus its own padding
 
     def _cell_height(cell, width):
+        # Measured on the width the text actually gets, not the column's full width. Ignoring the 6-7pt of side
+        # padding made a borderline label measure as one line and print over the row below (Main, 7 Dec 2026,
+        # batch 50 item 9, L13 and L8).
+        inner = max(width - cell_side_padding, 1)
         if isinstance(cell, (list, tuple)):
-            return sum(part.wrap(width, 100000)[1] for part in cell)
-        return cell.wrap(width, 100000)[1]
+            return sum(part.wrap(inner, 100000)[1] for part in cell)
+        return cell.wrap(inner, 100000)[1]
 
     def _row_needed(row):
         return max(_cell_height(cell, cell_widths[index]) for index, cell in enumerate(row)) + cell_padding

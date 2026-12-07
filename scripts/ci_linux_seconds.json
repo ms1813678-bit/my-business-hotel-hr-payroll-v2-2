@@ -116,6 +116,7 @@
     "tests/test_backup_verification_negative.py": 1,
     "tests/test_backup_workflow.py": 8,
     "tests/test_batch47_names_and_formats.py": 4,
+    "tests/test_batch50_paragraph_splitting.py": 2,
     "tests/test_bilingual_reports.py": 2,
     "tests/test_bulk_approval_month_route.py": 1,
     "tests/test_bulk_approval_month_scope.py": 1,
