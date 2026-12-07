@@ -261,21 +261,29 @@ def export_key_file(db: Session) -> Path | None:
     return key_path
 
 
+def _recovery_key_files(backup_root: Path) -> list[Path]:
+    """The key record files a restore tries, in the order it tries them.
+
+    The canonical file holds the current installation's record; the preserved
+    `prev-` records keep the ones an export found already there, and it is one
+    of those that opens an archive written before the data key changed.
+    """
+    paths = [backup_root / KEY_FILE_NAME]
+    paths.extend(sorted(backup_root.glob(f"{PRESERVED_KEY_FILE_PREFIX}*.json")))
+    return [path for path in paths if path.is_file()]
+
+
 def _recovery_key_records(backup_root: Path) -> tuple[list[dict], bool, bool]:
     """Candidate exported key records: (records, saw_file, saw_unreadable).
 
     The canonical file comes first, then preserved records in name order,
     deduplicated by wrapped key. Unreadable files are skipped but reported.
     """
-    paths = [backup_root / KEY_FILE_NAME]
-    paths.extend(sorted(backup_root.glob(f"{PRESERVED_KEY_FILE_PREFIX}*.json")))
     records: list[dict] = []
     seen: set[str] = set()
     saw_file = False
     saw_unreadable = False
-    for path in paths:
-        if not path.is_file():
-            continue
+    for path in _recovery_key_files(backup_root):
         saw_file = True
         record = _read_record_file(path)
         if not isinstance(record, dict) or not isinstance(record.get("wrapped_key"), str):
@@ -441,11 +449,25 @@ def export_backup_folder(db: Session, backup_id: int, destination: str) -> Path:
         raise ValueError("destination_missing")
     if not os.access(target, os.W_OK):
         raise ValueError("destination_not_writable")
-    key_file = effective_backup_root(db) / KEY_FILE_NAME
-    encrypted = has_passphrase(db)
+    root = effective_backup_root(db)
+    key_file = root / KEY_FILE_NAME
+    encrypted = is_encrypted_archive(archive)
     if encrypted and not key_file.is_file():
         # Half an export is worse than none: refuse rather than hand him a folder that cannot be restored.
         raise ValueError("key_file_missing")
+    if encrypted:
+        # The folder is only worth handing over when the key inside it opens this archive. A key that does not
+        # (the data key changed after this archive was written, or this install never had it) makes a folder that
+        # looks like a backup and opens nowhere, so refuse instead of copying it (reviewer3 on 438ce82).
+        try:
+            data_key = load_data_key(db)
+        except ValueError:
+            data_key = None
+        if data_key is None or not encrypted_archive_accepts_key(data_key, archive):
+            raise ValueError("key_does_not_open_archive")
+        key_files = _recovery_key_files(root)
+        if not key_files:
+            raise ValueError("key_file_missing")
     stamp = (run.created_at or datetime.now(timezone.utc)).strftime("%Y-%m-%d-%H%M")
     folder = target / f"backup-{stamp}"
     suffix = 2
@@ -458,8 +480,31 @@ def export_backup_folder(db: Session, backup_id: int, destination: str) -> Path:
     if sha256_file(copied) != sha256_file(archive):
         raise RuntimeError("The copied archive does not match the archive on disk.")
     if encrypted:
-        shutil.copy2(key_file, folder / KEY_FILE_NAME)
+        # Every record the restore tries travels with the archive, not only the canonical one: an older archive is
+        # opened by its own preserved record, and a folder carrying only the newest key opens nothing.
+        for record_path in key_files:
+            shutil.copy2(record_path, folder / record_path.name)
     return folder
+
+
+def _existing_success_runs(db: Session) -> list[BackupRun]:
+    """Success rows whose archive file is still on disk, newest first.
+
+    The deletion guard counts files, not rows: a row whose file was removed by hand protects nothing, and a guard
+    that trusted the row could let a deletion take the last restorable file (reviewer3 on 438ce82).
+    """
+    rows = db.scalars(
+        select(BackupRun).where(BackupRun.status == "success", BackupRun.archive_path.isnot(None))
+        .order_by(BackupRun.created_at.desc(), BackupRun.id.desc())
+    ).all()
+    existing: list[BackupRun] = []
+    for run in rows:
+        try:
+            if Path(run.archive_path).is_file():
+                existing.append(run)
+        except OSError:
+            continue
+    return existing
 
 
 def delete_backup_archive(db: Session, backup_id: int, confirmation: str) -> Path:
@@ -472,11 +517,13 @@ def delete_backup_archive(db: Session, backup_id: int, confirmation: str) -> Pat
     if run is None or run.status != "success" or not run.archive_path:
         raise ValueError("archive_not_found")
     archive = Path(run.archive_path)
-    newest = db.scalars(
-        select(BackupRun).where(BackupRun.status == "success", BackupRun.archive_path.isnot(None))
-        .order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(1)
-    ).first()
+    existing = _existing_success_runs(db)
+    newest = existing[0] if existing else None
     if newest is not None and newest.id == run.id:
+        # A restore copy can be the newest file in the folder while the page's list still looks led by a daily one;
+        # say which of the two is in the way instead of a bare "newest backup" (reviewer3 on 438ce82).
+        if newest.backup_type == "pre_restore":
+            raise ValueError("newest_restore_copy")
         raise ValueError("newest_backup")
     if (confirmation or "").strip() != archive.name:
         raise ValueError("confirmation_mismatch")

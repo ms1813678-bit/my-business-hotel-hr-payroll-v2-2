@@ -5814,6 +5814,8 @@ def export_backup_route(
             return RedirectResponse("/settings/backup?error=export_path", status_code=303)
         if code == "key_file_missing":
             return RedirectResponse("/settings/backup?error=export_key", status_code=303)
+        if code == "key_does_not_open_archive":
+            return RedirectResponse("/settings/backup?error=export_key_archive", status_code=303)
         return RedirectResponse("/settings/backup?error=archive", status_code=303)
     except (OSError, RuntimeError):
         return RedirectResponse("/settings/backup?error=export", status_code=303)
@@ -5834,6 +5836,8 @@ def delete_backup_route(
         code = str(exc)
         if code == "newest_backup":
             return RedirectResponse("/settings/backup?error=delete_newest", status_code=303)
+        if code == "newest_restore_copy":
+            return RedirectResponse("/settings/backup?error=delete_newest_restore", status_code=303)
         if code == "confirmation_mismatch":
             return RedirectResponse("/settings/backup?error=delete_confirm", status_code=303)
         return RedirectResponse("/settings/backup?error=archive", status_code=303)

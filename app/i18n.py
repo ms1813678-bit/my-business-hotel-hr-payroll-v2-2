@@ -7212,10 +7212,14 @@ EN.update({
         "Export failed: type the path of an existing folder you can write to, such as E:\\ or D:\\Backups.",
     "تعذر التصدير: ملف مفتاح التشفير غير موجود في مجلد النسخ، والنسخة بدونه لا تُفتح. أنشئ نسخة جديدة أولًا.":
         "Export failed: the encryption key file is not in the backup folder, and the archive cannot be opened without it. Create a new backup first.",
+    "تعذر التصدير: مفتاح التشفير الحالي لا يفتح هذه النسخة، فلن تُفتح من مجلد التصدير. أنشئ نسخة جديدة ثم صدّرها.":
+        "Export failed: the current encryption key does not open this backup, so it cannot be opened from the export folder. Create a new backup and export that one.",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "The backup could not be copied to that folder. Check that the flash drive is connected and has enough space.",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
         "The newest successful backup cannot be deleted. Create a newer backup first.",
+    "لا يمكن الحذف: أحدث ملف نسخة موجود هو نسخة ما قبل الاستعادة. أنشئ نسخة جديدة أولًا.":
+        "Nothing was deleted: the newest backup file still on disk is the pre-restore copy. Create a new backup first.",
     "لم يُحذف شيء: اكتب اسم ملف النسخة كما هو للتأكيد.":
         "Nothing was deleted: type the archive's file name exactly to confirm.",
     "تعذر حذف ملف النسخة. تحقق من الملف ثم حاول مرة أخرى.":
@@ -7268,10 +7272,14 @@ ZH.update({
         "导出失败：请输入一个存在且可写入的文件夹路径，例如 E:\\ 或 D:\\备份。",
     "تعذر التصدير: ملف مفتاح التشفير غير موجود في مجلد النسخ، والنسخة بدونه لا تُفتح. أنشئ نسخة جديدة أولًا.":
         "导出失败：备份文件夹中没有加密密钥文件，没有它无法打开备份。请先创建新的备份。",
+    "تعذر التصدير: مفتاح التشفير الحالي لا يفتح هذه النسخة، فلن تُفتح من مجلد التصدير. أنشئ نسخة جديدة ثم صدّرها.":
+        "导出失败：当前的加密密钥无法打开此备份，因此从导出文件夹中也无法打开。请先创建新的备份后再导出。",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "无法将备份复制到该文件夹。请确认 U 盘已连接且有足够空间。",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
         "无法删除最新的成功备份。请先创建更新的备份。",
+    "لا يمكن الحذف: أحدث ملف نسخة موجود هو نسخة ما قبل الاستعادة. أنشئ نسخة جديدة أولًا.":
+        "未删除任何内容：磁盘上最新的备份文件是还原前副本。请先创建新的备份。",
     "لم يُحذف شيء: اكتب اسم ملف النسخة كما هو للتأكيد.":
         "未删除任何内容：请原样输入备份文件名以确认。",
     "تعذر حذف ملف النسخة. تحقق من الملف ثم حاول مرة أخرى.":
