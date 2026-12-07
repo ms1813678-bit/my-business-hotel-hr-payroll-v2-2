@@ -252,10 +252,29 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     data = [rev(group_row), rev(label_row)] + [rev(r) for r in rows] + [rev(total_row)]
 
-    fixed = width * 0.20
-    narrow = 8 * mm
-    flexible = (width - fixed - narrow) / (n_cols - 2)
-    widths = rev([narrow, fixed] + [flexible] * (n_cols - 2))
+    # Column widths are measured, not shared out evenly: with eleven columns and up, an equal share was about 10 mm,
+    # narrower than a figure like 12,345.67 at 8pt, so a number broke across two lines and read as "12,34 / 5.67"
+    # (Main, 7 Dec 2026, batch 50 item 4). The figures take the width they need, the name column takes what is left,
+    # and if even that does not fit, the figures print a point smaller rather than break.
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    amounts = [_money(_dec(getter(item))) for getter in list(earn_getters.values()) + list(ded_getters.values())
+               for item in items]
+    amounts += [_money(_dec(item.net_pay)) for item in items]
+    amounts += [_money(_dec(item.carried_out_amount)) for item in items]
+    amounts += [_money(totals_net), _money(totals_earn), _money(totals_ded)]
+    numeric_columns = n_cols - 2
+    need = max(stringWidth(text, arabic_font, num_style.fontSize) for text in amounts) + 10  # 3pt padding each side
+    narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
+    fixed = max(width * 0.16, 40 * mm)
+    if fixed + narrow + numeric_columns * need > width:
+        fixed = max(26 * mm, width - narrow - numeric_columns * need)
+    if fixed + narrow + numeric_columns * need > width:
+        scale = (width - fixed - narrow) / (numeric_columns * need)
+        num_style.fontSize = max(6.0, 8 * scale)
+        num_style.leading = num_style.fontSize + 2.5
+        need *= scale
+    flexible = max(need, (width - fixed - narrow) / numeric_columns)
+    widths = rev([narrow, fixed] + [flexible] * numeric_columns)
     def span_cols(start, count):  # logical start index -> reversed drawing indexes
         a, b = n_cols - 1 - (start + count - 1), n_cols - 1 - start
         return a, b
