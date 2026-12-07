@@ -172,7 +172,10 @@ def test_hr_report_preserves_employee_and_payroll_history():
             try:
                 assert workbook["Employees"].cell(5, 1).value == "MY-REPORT-0001"  # data starts under the header row
                 assert workbook["Attendance"].cell(5, 2).value == "MY-REPORT-0001"
-                assert workbook["Leave"].cell(5, 3).value == "سنوية"
+                # The English workbook prints the English leave type: Mo's rule is that each language's page is pure
+                # in its own language (Main, 7 Dec 2026, pack finding 4: the Arabic "تقرير الإجازات" titles and this
+                # Arabic leave type in an EN export). The old pin expected Arabic inside an EN workbook.
+                assert workbook["Leave"].cell(5, 3).value == "Annual"
                 assert workbook["Payroll"].cell(5, 5).value == "MY-REPORT-0001"
                 assert workbook["Payroll"].cell(5, 6).value == "Name at payroll time"
             finally:

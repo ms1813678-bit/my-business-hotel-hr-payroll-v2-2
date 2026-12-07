@@ -108,8 +108,8 @@ MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances",
 # The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
 # landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.
 # The name floor and this size are one decision (Main, 7 Dec 2026, waiting on Mo): changing the size is this line.
-CUSTOM_PDF_CELL_FONT = 7.5
-CUSTOM_PDF_CELL_LEADING = 8.2
+CUSTOM_PDF_CELL_FONT = 7.0
+CUSTOM_PDF_CELL_LEADING = 7.8
 DEFAULT_FIELDS = {
     "emp_name",
     "emp_code",
@@ -2080,11 +2080,16 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
         }
 
     def by_department(items) -> list[dict]:
+        # The row prints the department in the report's language, not the Arabic snapshot (Main, 7 Dec 2026: the
+        # English and Chinese monthly pages carried "الصيانة"). Grouping stays by the snapshot so the totals do not
+        # split when two spellings of one department exist.
+        from app.localized_names import item_department
+
         buckets: dict[str, dict] = {}
         for item in items:
             bucket = buckets.setdefault(
                 item.department_name_snapshot,
-                {"department": item.department_name_snapshot, "net": Decimal(0), "employees": set()},
+                {"department": item_department(item, _LANG.get()), "net": Decimal(0), "employees": set()},
             )
             bucket["net"] += item.net_pay
             bucket["employees"].add(item.employee_id)
@@ -2190,6 +2195,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     if unknown or not options:
         raise ValueError("خيارات التقرير الشهري غير صالحة.")
     month_start, month_end = monthly_date_bounds(month_start, options)
+    _LANG.set(language)  # the department rows and names read it; the monthly builders did not set it before
 
     def L(text):
         return _L(text, language)
@@ -2277,11 +2283,20 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                     for key, _, numeric in result.columns
                 ])
         if result.totals:
+            from app.print_amounts import printed_total as _printed_total
+            all_rows = [row for group in groups for row in group["rows"]]
+
+            def printed_or_total(key):
+                # The total is the sum of the printed lines, never the exact sum rounded once (Mo, 5 Dec 2026, and
+                # Main 7 Dec 2026: 100.50 twice printed 202 in the rows and 201 in the total).
+                values = [row.get(key) for row in all_rows if row.get(key) is not None]
+                return _printed_total(values) if values else result.totals[key]
+
             totals_cells = []
             first = True
             for key, _, numeric in result.columns:
                 if numeric and key in result.totals:
-                    totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
+                    totals_cells.append(Paragraph(cell_(fmt_pounds(printed_or_total(key)) if key in MONEY_FIELDS else _fmt_number(printed_or_total(key))), cell_style))
                 elif first:
                     totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
                     first = False
@@ -2571,6 +2586,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
     if unknown or not options:
         raise ValueError("خيارات التقرير الشهري غير صالحة.")
     month_start, month_end = monthly_date_bounds(month_start, options)
+    _LANG.set(language)  # the department rows and names read it; the monthly builders did not set it before
 
     def L(text):
         return _L(text, language)
@@ -2607,7 +2623,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
     def write_result(name, result, approved_note=False, extra_note=None):
         sheet = new_sheet(name)
         from app.print_layout import HOTEL_NAME
-        sheet.append([f"{HOTEL_NAME} — {L(result.title)}"])
+        # The title is translated part by part, like the PDF: L() on the whole composed title left the Arabic
+        # section name in the English and Chinese sheets (Main, 7 Dec 2026).
+        sheet.append([f"{HOTEL_NAME} — " + " · ".join(L(part) for part in result.title.split(" · "))])
         sheet["A1"].font = Font(bold=True, size=13)
         sheet.append([f"{L(result.period_label)} · {L(result.scope_label)} · {L(result.status_label)} · "
                       f"{_employee_count_label(result.employee_count, L, language)}"])
@@ -2836,7 +2854,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             for leave_status in ("confirmed", "draft", "cancelled"):
                 selection.monthly_leave_status = leave_status
                 result = build_report(db, selection, language=language)
-                result.title += " · " + LEAVE_STATUS_LABELS[leave_status]
+                # The title printed through L() as one string, so the Arabic status appended here could not be
+                # translated and the English and Chinese sheets kept "تقرير الإجازات · مؤكدة" (Main, 7 Dec 2026).
+                result.title += " · " + L(LEAVE_STATUS_LABELS[leave_status])
                 result.status_label = "كل من له إجازة خلال الفترة مع حالته الحالية"
                 write_result(L(MONTHLY_OPTION_LABELS[option]) + " · " + L(LEAVE_STATUS_LABELS[leave_status]), result,
                              extra_note="أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة\n"
