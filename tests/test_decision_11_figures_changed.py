@@ -26,7 +26,10 @@ def test_decision_11_approval_refused_and_refreshed_figures_shown(pgapp):
     with c.factory() as db:
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
         stale_net = item.net_pay
-        item.absence_days = D("2")      # the figure the reviewer saw no longer matches the stored days
+        # The figure the reviewer saw no longer matches the stored days. Pinned as HR's own, because the day weights
+        # now own an unpinned figure (reviewer3 M5): this test is about the stale snapshot, not about the weights.
+        item.absence_days = D("2")
+        item.absence_days_manual = True
         db.commit()
 
     response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
@@ -61,3 +64,45 @@ def test_decision_11_unchanged_figures_approve_first_time(pgapp):
     assert response.status_code == 303 and "error" not in response.headers["location"]
     with c.factory() as db:
         assert db.get(PayrollRun, run_id).status == "approved"
+
+
+def test_a_reward_approved_after_the_review_refuses_the_approval(pgapp):
+    """The reward approved after the draft was created used to slip into the approval unseen (reviewer3 M4, 438ce82).
+
+    refresh_draft_run_entries runs before the figures are compared, and it recomputes the items it changes, so the
+    snapshot taken inside refresh_payroll_figures already carried the new reward. Approval now snapshots first.
+    """
+    from datetime import datetime
+
+    from app.models import Employee, PayrollItem, PayrollRun, StaffAction
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    run_id, tok = _run(c, 2026, 11)
+
+    with c.factory.begin() as db:
+        employee_id = db.scalar(select(Employee.id).limit(1))
+        db.add(StaffAction(employee_id=employee_id, kind="reward", category="financial_reward",
+                           title="reward after the review", is_financial=True, amount=D("250.00"),
+                           payroll_month=date(2026, 11, 1), reason="synthetic", status="approved",
+                           created_by="pg-admin", approved_by="pg-admin", approved_at=datetime.utcnow(),
+                           acknowledgement_status="pending"))
+
+    response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
+    assert response.status_code == 303 and "error=figures_changed" in response.headers["location"]
+
+    with c.factory() as db:
+        run = db.get(PayrollRun, run_id)
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        assert run.status == "draft" and run.approved_at is None
+        assert D(item.staff_reward_amount) == D("250.00")     # the refreshed figures were saved for the reviewer
+
+    # The saved figures carry the reward now, so the next attempt approves instead of refusing forever.
+    response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
+    assert response.status_code == 303 and "error" not in response.headers["location"]
+    with c.factory() as db:
+        run = db.get(PayrollRun, run_id)
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        assert run.status == "approved"
+        assert D(item.staff_reward_amount) == D("250.00") and D(item.net_pay) > 0

@@ -61,7 +61,9 @@ def set_weight(db: Session, *, actor, employee_id: int, work_date: date, weight:
     db.add(AuditLog(actor=actor.username, action="absence_day_weight_set", entity_type="absence_day",
                     entity_id=f"{employee_id}:{work_date}", old_value=str(old), new_value=str(weight),
                     reason=(reason or "").strip() or None))
-    db.commit()
+    # No commit here: the caller owns the transaction, as the other services in this codebase do. A commit inside the
+    # service ended the caller's transaction under it and wrote half of a larger change (reviewer3 L19, 438ce82).
+    db.flush()
     return row
 
 

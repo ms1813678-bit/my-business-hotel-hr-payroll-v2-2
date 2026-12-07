@@ -7214,6 +7214,8 @@ EN.update({
         "Export failed: the encryption key file is not in the backup folder, and the archive cannot be opened without it. Create a new backup first.",
     "تعذر التصدير: مفتاح التشفير الحالي لا يفتح هذه النسخة، فلن تُفتح من مجلد التصدير. أنشئ نسخة جديدة ثم صدّرها.":
         "Export failed: the current encryption key does not open this backup, so it cannot be opened from the export folder. Create a new backup and export that one.",
+    "نسخك الأقدم تفضل في مجلد النسخ ويمكن استعادتها من هناك.":
+        "Your older backups are still in the backup folder and can be restored from there.",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "The backup could not be copied to that folder. Check that the flash drive is connected and has enough space.",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
@@ -7274,6 +7276,8 @@ ZH.update({
         "导出失败：备份文件夹中没有加密密钥文件，没有它无法打开备份。请先创建新的备份。",
     "تعذر التصدير: مفتاح التشفير الحالي لا يفتح هذه النسخة، فلن تُفتح من مجلد التصدير. أنشئ نسخة جديدة ثم صدّرها.":
         "导出失败：当前的加密密钥无法打开此备份，因此从导出文件夹中也无法打开。请先创建新的备份后再导出。",
+    "نسخك الأقدم تفضل في مجلد النسخ ويمكن استعادتها من هناك.":
+        "较早的备份仍保存在备份文件夹中，可从那里还原。",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "无法将备份复制到该文件夹。请确认 U 盘已连接且有足够空间。",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":

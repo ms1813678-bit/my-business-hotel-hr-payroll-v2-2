@@ -58,3 +58,23 @@ def test_windows_setup_rejects_non_local_database_hosts():
     setup = (ROOT / "scripts" / "windows" / "setup.ps1").read_text(encoding="utf-8")
     assert '$DbHost -notin @("127.0.0.1", "localhost", "::1")' in setup
     assert "PostgreSQL must run on this computer." in setup
+
+
+def test_the_silent_install_writes_the_same_production_env_as_the_interactive_one():
+    """The hotel device runs the silent branch, so that branch must write APP_ENV=production too (reviewer3 M13)."""
+    setup = (ROOT / "scripts" / "windows" / "setup.ps1").read_text(encoding="utf-8")
+    silent = setup.split('if (-not (Test-Path ".env") -and $Silent) {', 1)[1].split("elseif", 1)[0]
+    for line in ('APP_NAME="M.Y. Business Hotel HR"', "APP_ENV=production", "ALLOW_INSECURE_LOCAL_COOKIES=false",
+                 "APP_HOST=127.0.0.1", "APP_PORT=8000", "DATABASE_URL=", "SESSION_SECRET="):
+        assert line in silent, line
+    # A silent install with no session secret is refused, not completed with the development default.
+    assert 'Write-SetupFailure "session_secret"' in silent
+    assert "التثبيت الصامت ناقص" in setup
+    assert "The silent install is incomplete" in setup
+
+
+def test_the_install_job_runs_the_silent_branch_and_checks_the_env_it_writes():
+    workflow = (ROOT / ".github" / "workflows" / "windows-installer-compile.yml").read_text(encoding="utf-8")
+    assert "MYHOTEL_SETUP_DATABASE_URL=" in workflow
+    assert "MYHOTEL_SETUP_SESSION_SECRET=" in workflow
+    assert 'if (-not $envText.Contains("APP_ENV=production"))' in workflow

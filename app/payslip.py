@@ -498,16 +498,19 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if blank:
         words_text, words_zh = "", ""
     else:
-        # Net never prints below zero: a shortfall is carried to the next month on its own line, and
-        # currency_words refuses a negative amount, so the words follow the printed figure.
-        net = max(gross - total_deductions, Decimal("0"))
-        words_ar, words_zh = currency_words(net)
+        # The words follow the figure printed above them, the stored net_pay in whole pounds, exactly as the figure
+        # cell prints it. They used to follow gross minus the printed lines, which is a different number whenever the
+        # lines cannot absorb the rounding difference, so the words and the figure could disagree (reviewer3 H1 on
+        # 438ce82). Net never prints below zero: a shortfall is carried on its own line, and currency_words refuses a
+        # negative amount.
+        words_amount = printed_pounds(printed_net if printed_net is not None else Decimal("0"))
+        words_ar, words_zh = currency_words(words_amount)
         if language == "ar":
             words_text = f"فقط {words_ar}"
         elif language == "zh":
             words_text = words_zh
         else:
-            words_text = "Only " + currency_words_en(net)
+            words_text = "Only " + currency_words_en(words_amount)
     if words_text:
         story.append(Spacer(1, 1.5 * mm))
         story.append(Paragraph(cell_(words_text), meta_style))
@@ -693,9 +696,10 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.cell(row=sheet.max_row, column=2).number_format = money
 
     from app.salary_words import currency_words, currency_words_en
-    # The words follow the printed lines, as on the PDF: gross minus the printed deductions is the net the page shows,
-    # so the figure and its words cannot disagree (reviewer3, 8 Dec 2026).
-    words_amount = max(gross - total_deductions, Decimal("0"))
+    # The words follow the figure in the net cell, the same whole-pound amount, exactly as on the PDF: the words used
+    # to be built from gross minus the printed lines, which is a different number whenever the lines cannot absorb the
+    # rounding difference (reviewer3 H1 on 438ce82).
+    words_amount = net
     words_ar, words_zh = currency_words(words_amount)
     if language == "ar":
         words_text = f"فقط {words_ar}"

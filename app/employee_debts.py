@@ -12,7 +12,13 @@ from app.payment_methods import PAYMENT_METHODS as METHODS
 
 
 def _money(v) -> Decimal:
-    return Decimal(str(v)).quantize(Decimal("0.01"))
+    """Money rounded the one way this codebase rounds money: half up, like app.payroll_math.money.
+
+    It used quantize's default, which is half even, so 0.125 became 0.12 here and 0.13 everywhere else
+    (reviewer3 L6 on 438ce82).
+    """
+    from app.payroll_math import money
+    return money(Decimal(str(v)))
 
 
 def create_debts_for_closed_run(db: Session, run, items, leaver_ids: set[int], actor: str) -> int:

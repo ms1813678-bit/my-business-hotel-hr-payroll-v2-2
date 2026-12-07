@@ -15,7 +15,7 @@ from io import BytesIO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.print_amounts import fmt_pounds, printed_total
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total
 from app.print_layout import display_width
 from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
@@ -437,8 +437,8 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
     # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
-    totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
-    totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
+    totals_earn = printed_total([sum(printed_pounds(_dec(c[2](i))) for c in earn_cols) for i in items])
+    totals_ded = printed_total([sum(printed_pounds(_dec(c[2](i))) for c in ded_cols) for i in items])
     totals_net = printed_total([_net_before_carry(i) for i in items])
     sheet.append([])
 
@@ -460,16 +460,25 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         cell.fill = head_fill
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
+    def printed_cell(item, column):
+        """One printed money cell: whole pounds, the same rule every other printed figure follows.
+
+        The cells used to carry the raw figure under a whole-pound display format, so a row could read 1,188 on screen
+        while the total row beneath it added the printed 1,187 (reviewer3 M3 on 438ce82). Nothing here rounds the
+        stored amounts; only what the sheet prints.
+        """
+        return printed_pounds(_dec(column(item)))
+
     def row_values(item):
         values = [f"{item_employee_name(item, language)} · {item.employee_code_snapshot} · {item_department(item, language)}"]
-        values += [float(_dec(c[2](item))) for c in earn_cols]
-        values.append(float(sum((_dec(c[2](item)) for c in earn_cols), Decimal(0))))
-        values += [float(_dec(c[2](item))) for c in ded_cols]
+        values += [float(printed_cell(item, c[2])) for c in earn_cols]
+        values.append(float(printed_pounds(sum((printed_cell(item, c[2]) for c in earn_cols), Decimal(0)))))
+        values += [float(printed_cell(item, c[2])) for c in ded_cols]
         if has_ded:
-            values.append(float(sum((_dec(c[2](item)) for c in ded_cols), Decimal(0))))
+            values.append(float(printed_pounds(sum((printed_cell(item, c[2]) for c in ded_cols), Decimal(0)))))
         if has_carry:
-            values.append(float(_dec(item.carried_out_amount)))
-        values.append(float(_net_before_carry(item)))
+            values.append(float(printed_pounds(_dec(item.carried_out_amount))))
+        values.append(float(printed_pounds(_net_before_carry(item))))
         return values
 
     for item in items:
@@ -478,13 +487,13 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
             cell.number_format = money
 
     totals = [T("total")]
-    totals += [float(sum((_dec(c[2](i)) for i in items), Decimal(0))) for c in earn_cols]
+    totals += [float(sum((printed_cell(i, c[2]) for i in items), Decimal(0))) for c in earn_cols]
     totals.append(float(totals_earn))
-    totals += [float(sum((_dec(c[2](i)) for i in items), Decimal(0))) for c in ded_cols]
+    totals += [float(sum((printed_cell(i, c[2]) for i in items), Decimal(0))) for c in ded_cols]
     if has_ded:
         totals.append(float(totals_ded))
     if has_carry:
-        totals.append(float(sum((_dec(i.carried_out_amount) for i in items), Decimal(0))))
+        totals.append(float(sum((printed_pounds(_dec(i.carried_out_amount)) for i in items), Decimal(0))))
     totals.append(float(totals_net))
     sheet.append(totals)
     for cell in sheet[sheet.max_row]:

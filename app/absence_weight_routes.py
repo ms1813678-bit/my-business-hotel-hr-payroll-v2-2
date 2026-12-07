@@ -58,6 +58,7 @@ def absence_weight_router(templates):
             day = date.fromisoformat(str(form.get("work_date", "")))
             svc.set_weight(db, actor=admin, employee_id=int(form.get("employee_id", "")), work_date=day,
                            weight=int(form.get("weight", "")), reason=form.get("reason"))
+            db.commit()
         except svc.WeightRefused as exc:
             return render(request, db, admin, str(exc), 400)
         except ValueError:

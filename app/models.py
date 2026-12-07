@@ -1205,6 +1205,11 @@ class PayrollItem(Base):
     overtime_divisor_hours: Mapped[int | None] = mapped_column(Integer)
     other_bonus: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     absence_days: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=0, nullable=False)
+    # True once HR typed the absence days on this item: the weights in the day register never overwrite a typed
+    # figure, exactly as lateness_manual protects a typed lateness deduction.
+    absence_days_manual: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     absence_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     late_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     early_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

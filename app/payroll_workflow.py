@@ -963,6 +963,8 @@ def update_payroll_item(
     if "absence_days" in values and Decimal(old["absence_days"]) != Decimal(new["absence_days"]):
         item.absence_leave_reviewed = False
         item.absence_leave_review_fingerprint = None
+        # HR typed this figure, so the day weights never replace it on the next refresh (reviewer3 M5, 438ce82).
+        item.absence_days_manual = True
     # A reviewed award cannot survive a changed financial basis. Bonuses (including the performance bonus) are not in
     # the overtime basis (basic only), so changing them keeps the approval.
     if any(key in values and Decimal(old[key]) != Decimal(new[key])
@@ -1243,15 +1245,36 @@ def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
         item.late_minutes, item.early_minutes, item.lateness_deduction = late, early, deduction
 
 
-def refresh_payroll_figures(db: Session, run: PayrollRun, items=None) -> list[str]:
+def _refresh_item_absence_days(db: Session, items, run: PayrollRun) -> None:
+    """Re-read the absence days from the day register's current weights, for every item HR did not type.
+
+    The days were written once, when the run was created, so a weight raised to 2 on a draft month never reached the
+    salary: the department workbook reads the live weights and showed two days while payroll still deducted one
+    (reviewer3 M5 on 438ce82). Only draft and reopened runs change; a month HR typed the figure on keeps it.
+    """
+    if run.status not in {"draft", "reopened"}:
+        return
+    for item in items:
+        if getattr(item, "absence_days_manual", False):
+            continue
+        item.absence_days = absence_days_for_period(db, item.employee_id, run.period_start, run.period_end)
+
+
+def refresh_payroll_figures(db: Session, run: PayrollRun, items=None, before=None) -> list[str]:
     """Recompute a draft/reopened run's items and report the employees whose figures changed.
 
     The recompute itself is unchanged; this only makes its effect visible instead of silent. Used by approval
     (which refuses when the list is not empty) and by the refusal path (which saves the refreshed figures).
+
+    `before` is the snapshot the reviewer looked at, taken before anything in this approval touched the items.
+    Approval passes it because refresh_draft_run_entries runs first and recomputes the items it changes: taken
+    afterwards, that snapshot would already hold the new reward, sanction or advance, and decision 11 could never
+    fire for them (reviewer3 M4 on 438ce82).
     """
     if items is None:
         items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
     _refresh_item_lateness(db, items, run)
+    _refresh_item_absence_days(db, items, run)
     changed = []
     for item in items:
         from app.overtime_day_award import item_has_payment
@@ -1261,10 +1284,12 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None) -> list[st
             from app.overtime_day_award import verify_monthly_snapshot
             verify_monthly_snapshot(db, item)
         _sync_leave_cash_amount(db, item)
-        before = _item_figures(item)
+        before_figures = before.get(item.id) if before is not None else None
+        if before_figures is None:
+            before_figures = _item_figures(item)
         recompute_payroll_item(item, run)
         _record_decision_amounts(db, item, "system")
-        if _item_figures(item) != before:
+        if _item_figures(item) != before_figures:
             changed.append(item.employee_code_snapshot)
         later = _later_item(db, item, run)
         if later is not None and money(Decimal(later.carried_in_deduction or 0)) != money(Decimal(item.carried_out_amount or 0)):
@@ -1298,6 +1323,10 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     ).all()
     if not items:
         raise ValueError("A payroll run without employee items cannot be approved.")
+    # The snapshot of what the reviewer saw, taken before this approval changes anything: refresh_draft_run_entries
+    # below links the rewards, sanctions and advances approved after the draft and recomputes those items, so a
+    # snapshot taken later would already carry them and decision 11 could never fire (reviewer3 M4 on 438ce82).
+    before = {item.id: _item_figures(item) for item in items}
     refresh_draft_run_entries(db, run, actor)
     move_left_out_entries_to_next_month(db, run, actor)
     conflicted = []
@@ -1312,7 +1341,7 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
             conflicted.append(item.employee_code_snapshot)
     if conflicted:
         raise AbsenceLeaveConflictError(sorted(conflicted))
-    changed = refresh_payroll_figures(db, run, items)
+    changed = refresh_payroll_figures(db, run, items, before=before)
     if changed:
         # Decision 11: the reviewer approved what was on the screen. If the stored figures would change, approval is
         # refused and the refreshed figures are saved so the reviewer sees exactly what they are approving next time.
@@ -1536,6 +1565,7 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
     # does, so the reopened page and the database agree instead of contradicting each other until the
     # next approve (money review, 4 Dec 2026).
     _refresh_item_lateness(db, items, run)
+    _refresh_item_absence_days(db, items, run)
     from app.overtime_day_award import item_has_payment
 
     for it in items:

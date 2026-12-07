@@ -118,7 +118,7 @@ jobs:
           "HONY_SETUP_FILE=$($setup.FullName)" >> $env:GITHUB_ENV
           Get-FileHash $setup.FullName -Algorithm SHA256 | Format-List
 
-      - name: Install silently and put .env in place
+      - name: Install silently and let setup.ps1 write .env
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -128,19 +128,10 @@ jobs:
           $proc = Start-Process -FilePath $env:HONY_SETUP_FILE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log" -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "The installer exited with $($proc.ExitCode)." }
           if (-not (Test-Path (Join-Path $app "scripts\windows\setup.ps1"))) { throw "The installer did not lay down scripts\windows\setup.ps1." }
-          if (-not (Test-Path (Join-Path $app ".env"))) {
-            $lines = @(
-              'APP_NAME="M.Y. Business Hotel HR"',
-              'APP_ENV=production',
-              'ALLOW_INSECURE_LOCAL_COOKIES=false',
-              'APP_HOST=127.0.0.1',
-              'APP_PORT=8000',
-              ('DATABASE_URL="postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:' + $env:MYHOTEL_CI_PG_PORT + '/hotel_test"'),
-              'SESSION_SECRET="ci-test-only-session-secret-not-for-production"'
-            )
-            [IO.File]::WriteAllText((Join-Path $app ".env"), (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
-            Write-Host "Wrote .env for the CI database."
-          }
+          # The hotel device runs the silent branch of setup.ps1, so CI runs that same branch instead of writing its
+          # own .env: the file this job ends up with is the file the hotel gets (reviewer3 M13 on 438ce82).
+          "MYHOTEL_SETUP_DATABASE_URL=postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:$($env:MYHOTEL_CI_PG_PORT)/hotel_test" >> $env:GITHUB_ENV
+          "MYHOTEL_SETUP_SESSION_SECRET=ci-test-only-session-secret-not-for-production" >> $env:GITHUB_ENV
 
       - name: Run setup.ps1 (administrator answers piped, bounded wait, one recovery path)
         shell: pwsh
@@ -199,6 +190,11 @@ jobs:
           }
           if ($code -ne 0) { throw "setup.ps1 did not finish cleanly (exit $code)." }
           if (-not (Test-Path (Join-Path $app ".venv\Scripts\python.exe"))) { throw "setup.ps1 did not create the virtual environment." }
+          # The silent branch must write the production settings, not only the connection line.
+          $envText = [IO.File]::ReadAllText((Join-Path $app ".env"), [Text.Encoding]::UTF8)
+          if (-not $envText.Contains("APP_ENV=production")) { throw "The silent install wrote a .env without APP_ENV=production: $envText" }
+          if (-not $envText.Contains("ALLOW_INSECURE_LOCAL_COOKIES=false")) { throw "The silent install wrote a .env without ALLOW_INSECURE_LOCAL_COOKIES=false: $envText" }
+          if (-not $envText.Contains("SESSION_SECRET=")) { throw "The silent install wrote a .env without SESSION_SECRET: $envText" }
 
       # The success path prints only English. These sentences exist for a person to read, so
       # this runs setup.ps1 once into its own credentials failure and proves the Arabic is

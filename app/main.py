@@ -3963,13 +3963,17 @@ def approve_payroll_run_route(
         )
     except PayrollFiguresChangedError:
         # Decision 11: approval was refused because the figures moved. Save the refreshed figures so the run screen
-        # shows exactly what would be approved now; nothing is approved here.
-        from app.payroll_workflow import refresh_payroll_figures
+        # shows exactly what would be approved now; nothing is approved here. The entries approved after the draft are
+        # linked here too, in the same order approval does it: without that step the saved figures would still carry
+        # the old reward, the next attempt would move them again, and the run could never be approved at all
+        # (reviewer3 M4 on 438ce82).
+        from app.payroll_workflow import refresh_draft_run_entries, refresh_payroll_figures
         with SessionLocal.begin() as db:
             from app.overtime_day_award import monthly_lock_scope
             monthly_lock_scope(db)
             run = db.scalar(select(PayrollRun).where(PayrollRun.id == run_id).with_for_update())
             if run is not None:
+                refresh_draft_run_entries(db, run, admin.username)
                 refresh_payroll_figures(db, run)
         return RedirectResponse(f"/payroll/runs/{run_id}?error=figures_changed", status_code=303)
     except MissingDepartmentFilesError:

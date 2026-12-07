@@ -206,7 +206,10 @@ def set_passphrase(
     so previously encrypted backups stay readable with the new passphrase."""
     if len(passphrase) < MIN_PASSPHRASE_LENGTH:
         raise ValueError("passphrase_too_short")
-    record = _load_record(db)
+    # Strict, like load_data_key: a damaged record must fail closed here too. Read loosely, it came back as None and
+    # this path quietly generated a new data key without asking for the old passphrase, which would orphan every
+    # archive the damaged record still opens (reviewer3 M9 on 438ce82).
+    record = _load_record(db, strict=True)
     if record is None:
         data_key = secrets.token_bytes(KEY_LEN)
     else:

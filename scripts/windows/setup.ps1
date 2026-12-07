@@ -64,6 +64,10 @@ function Write-SetupFailure($Case, $Detail = $null) {
             "اسم المستخدم أو كلمة المرور لقاعدة البيانات غير صحيحة. راجع بيانات الاتصال بقاعدة البيانات، ثم شغّل المثبّت مرة أخرى.",
             "The database user name or password is not correct. Check the database connection details, then run the installer again."
         )
+        session_secret = @(
+            "التثبيت الصامت ناقص: لم يُحدَّد SESSION_SECRET أو أنه أقصر من 32 حرفًا. حدّده ثم شغّل المثبّت مرة أخرى.",
+            "The silent install is incomplete: SESSION_SECRET is not set or is shorter than 32 characters. Set it, then run the installer again."
+        )
         port = @(
             "لا توجد خدمة PostgreSQL تعمل على المنفذ {0}. إن كانت خدمتك على منفذ آخر فأدخل رقمه، أو شغّل الخدمة على هذا المنفذ، ثم شغّل المثبّت مرة أخرى.",
             "No PostgreSQL service is listening on port {0}. Enter the port your service uses, or start it on this port, then run the installer again."
@@ -114,7 +118,24 @@ if (-not (Test-Path ".env") -and $Silent) {
     if (-not $env:MYHOTEL_SETUP_DATABASE_URL) {
         Write-SetupFailure "credentials"
     }
-    [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), "DATABASE_URL=" + $env:MYHOTEL_SETUP_DATABASE_URL + "`nSESSION_SECRET=" + $env:MYHOTEL_SETUP_SESSION_SECRET + "`n", [Text.UTF8Encoding]::new($false))
+    if (-not $env:MYHOTEL_SETUP_SESSION_SECRET -or $env:MYHOTEL_SETUP_SESSION_SECRET.Length -lt 32) {
+        # Refused, not defaulted: the application signs its sessions with this secret, and a silent install that
+        # shipped without one would leave the hotel device on the development default (reviewer3 M13 on 438ce82).
+        Write-SetupFailure "session_secret"
+    }
+    # The same seven lines the interactive branch writes. Before this, the silent install wrote only DATABASE_URL and
+    # SESSION_SECRET, so APP_ENV fell back to development: session cookies were not Secure on the hotel device, and
+    # the CI install job, which writes its own .env, never exercised the branch the hotel actually runs.
+    $EnvLines = @(
+        'APP_NAME="M.Y. Business Hotel HR"',
+        'APP_ENV=production',
+        'ALLOW_INSECURE_LOCAL_COOKIES=false',
+        'APP_HOST=127.0.0.1',
+        'APP_PORT=8000',
+        'DATABASE_URL="' + $env:MYHOTEL_SETUP_DATABASE_URL + '"',
+        'SESSION_SECRET="' + $env:MYHOTEL_SETUP_SESSION_SECRET + '"'
+    )
+    [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), (($EnvLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
     Write-Host "Created .env from the silent-install environment."
 }
 elseif (-not (Test-Path ".env")) {
