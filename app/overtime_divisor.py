@@ -101,6 +101,19 @@ def rate_divisor(db, employee_id):
     return MAINTENANCE_DIVISOR if department_id in nine else DIVISOR
 
 
+def rate_divisor_for_item(db, item):
+    """The divisor a saved payroll item is priced with.
+
+    The item keeps the divisor it was created with, taken from the department on the 1st, so a transfer in the
+    middle of the month cannot re-price the whole month by today's department while the payslip prints the
+    department on the 1st. Items created before the column existed are null and fall back to the live
+    department, which is what they were priced with."""
+    stored = getattr(item, 'overtime_divisor_hours', None)
+    if stored is not None:
+        return int(stored)
+    return rate_divisor(db, item.employee_id)
+
+
 def save_departments(db, *, department_ids, reason, actor):
     ids = sorted({int(value) for value in department_ids})
     known = set(db.scalars(select(Department.id)).all())

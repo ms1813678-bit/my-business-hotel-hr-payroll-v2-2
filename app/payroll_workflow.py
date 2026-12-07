@@ -529,13 +529,19 @@ def overtime_divisor_hours(item: PayrollItem) -> Decimal:
     """Mo's overtime divisor (5 Dec 2026 through Main): 8 hours for everyone, 9 for the departments HR names.
 
     The daily review screen reads the same rule, so the number shown there and the number this month's
-    arithmetic uses cannot differ. A detached object (a simulation copy) keeps the rule's default of 8."""
+    arithmetic uses cannot differ. The item keeps the divisor it was created with, taken from the department on
+    the 1st, so a transfer mid-month never re-prices an earlier month by today's department; an item created
+    before the column existed falls back to the live department. A detached object (a simulation copy) carries
+    its stored divisor with it and keeps the rule's default of 8 only when it has none."""
     from sqlalchemy.orm import object_session
-    from app.overtime_divisor import DIVISOR, rate_divisor
+    from app.overtime_divisor import DIVISOR, rate_divisor_for_item
+    stored = getattr(item, "overtime_divisor_hours", None)
+    if stored is not None:
+        return Decimal(int(stored))
     session = object_session(item) if hasattr(item, "_sa_instance_state") else None
     if session is None:
         return Decimal(DIVISOR)
-    return Decimal(rate_divisor(session, item.employee_id))
+    return Decimal(rate_divisor_for_item(session, item))
 
 
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
@@ -725,6 +731,12 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
     _prime_divisor_cache(
         db, {employee.id: employee.department_id for employee in employees_by_id.values()}
     )
+    # The divisor this close prices with comes from the department on the 1st (employee_snapshot below), never
+    # from the live row, so a transfer mid-month cannot re-price the whole month. The 9-hour list is read once.
+    from app.overtime_divisor import DIVISOR as _DIVISOR, MAINTENANCE_DIVISOR as _MAINTENANCE_DIVISOR
+    from app.overtime_divisor import nine_hour_department_ids as _nine_hour_department_ids
+
+    nine_hour_ids = set(_nine_hour_department_ids(db))
     changes_by_employee: dict[int, list[EmployeeChange]] = {}
     attendance_by_employee: dict[int, list[AttendanceDailyRecord]] = {}
     if run_employee_ids:
@@ -766,6 +778,13 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         employee_snapshot, employee_changes = _employee_snapshot_on_date(
             db, employee, start, changes_by_employee.get(employee_id, [])
         )
+        # The department on the 1st decides this month's divisor, and the item stores it: the payslip prints this
+        # department, so the arithmetic behind it must use the same one.
+        snapshot_department_id = employee_snapshot["department_id"]
+        divisor_hours = (
+            _MAINTENANCE_DIVISOR if snapshot_department_id in nine_hour_ids else _DIVISOR
+        )
+        _prime_divisor_cache(db, {employee_id: snapshot_department_id})
         mid_period_changes = [
             change for change in employee_changes
             if change.field_name in {"basic_salary", "daily_hours"}
@@ -817,20 +836,21 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             employee_name_snapshot=employee_snapshot["full_name"],
             employee_name_latin_snapshot=(employee.full_name_latin if employee.full_name == employee_snapshot["full_name"] else None),
             department_name_snapshot=(
-                getattr(departments_by_id.get(employee_snapshot["department_id"]), "name", None) or ""
+                getattr(departments_by_id.get(snapshot_department_id), "name", None) or ""
             ),
             position_snapshot=employee_snapshot["position"],
             department_name_en_snapshot=getattr(
-                departments_by_id.get(employee_snapshot["department_id"]), "name_en", None
+                departments_by_id.get(snapshot_department_id), "name_en", None
             ),
             department_name_zh_snapshot=getattr(
-                departments_by_id.get(employee_snapshot["department_id"]), "name_zh", None
+                departments_by_id.get(snapshot_department_id), "name_zh", None
             ),
             position_en_snapshot=employee.position_en if employee.position == employee_snapshot["position"] else None,
             position_zh_snapshot=employee.position_zh if employee.position == employee_snapshot["position"] else None,
             salary_basis=salary_basis,
             base_salary=base_salary,
             daily_hours=daily_hours,
+            overtime_divisor_hours=divisor_hours,
             late_minutes=late_minutes,
             early_minutes=early_minutes,
             lateness_deduction=late_deduction,

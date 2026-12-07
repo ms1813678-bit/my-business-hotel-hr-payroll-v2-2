@@ -121,13 +121,15 @@ def checked_award(db,row,p):
 def prepare_day_award(db,*,operation_id,item_id,work_date,manual_hours,rate_divisor,reason,predecessor_id=None,**auth):
     clean(db);actor=authority(db,auth);lock_scope(db);key(operation_id)
     p=proposal(item_id,work_date,manual_hours,rate_divisor,reason,predecessor_id)
-    from app.overtime_divisor import rate_divisor as department_rate_divisor
+    from app.overtime_divisor import rate_divisor_for_item
     target=db.get(PayrollItem,item_id,populate_existing=True)
     if target is None:raise ValueError('Payroll item missing.')
     old=db.get(OvertimeDayReviewReceipt,operation_id,populate_existing=True)
-    # Only a new award follows today's department rule. A recorded award keeps the divisor it was made with, so a
-    # replay or an archive restore never fails because the departments list changed later.
-    if old is None and p['rate_divisor']!=department_rate_divisor(db,target.employee_id):raise ValueError('The overtime divisor follows the departments set on the policy screen.')
+    # Only a new award follows the item's own divisor: the department on the 1st, stored on the item when it was
+    # created, so an award in a month priced at 9 hours is never refused because HR moved the employee since. An
+    # item created before that column existed falls back to the live department. A recorded award keeps the divisor
+    # it was made with, so a replay or an archive restore never fails because the departments list changed later.
+    if old is None and p['rate_divisor']!=rate_divisor_for_item(db,target):raise ValueError('The overtime divisor follows the departments set on the policy screen.')
     if old:
         old,stored=own_receipt(db,operation_id,actor,auth)
         if stored!=p:raise ValueError('Operation identity changed.')

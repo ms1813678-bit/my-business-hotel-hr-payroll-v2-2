@@ -503,6 +503,7 @@
     "tests/test_overtime_day_routes.py": 14,
     "tests/test_overtime_day_source.py": 2,
     "tests/test_overtime_divisor_rule.py": 1,
+    "tests/test_overtime_divisor_snapshot.py": 1,
     "tests/test_overtime_night_edges.py": 1,
     "tests/test_overtime_policy_preview.py": 1,
     "tests/test_overtime_production_basis.py": 1,

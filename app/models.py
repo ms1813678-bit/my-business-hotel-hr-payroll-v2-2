@@ -1163,6 +1163,10 @@ class PayrollItem(Base):
             name="ck_payroll_items_nonnegative_amounts",
         ),
         CheckConstraint("carried_in_deduction >= 0 AND carried_out_amount >= 0", name="ck_payroll_items_carry_nonnegative"),
+        CheckConstraint(
+            "overtime_divisor_hours IS NULL OR overtime_divisor_hours IN (8, 9)",
+            name="ck_payroll_items_overtime_divisor",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     payroll_run_id: Mapped[int] = mapped_column(
@@ -1193,6 +1197,12 @@ class PayrollItem(Base):
     overtime_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     overtime_daily_digest: Mapped[str | None] = mapped_column(String(64))
     overtime_daily_hours: Mapped[str | None] = mapped_column(Text)
+    # The overtime divisor this item was priced with, taken from the department on the 1st when the item was
+    # created. Payroll must not silently use a later-effective department for an earlier month (the rule
+    # _employee_snapshot_on_date states): before this column, a mid-month transfer priced the whole month by
+    # today's department while the payslip printed the department on the 1st. Null on items created before
+    # this column existed; those fall back to the live department, which is what they were priced with.
+    overtime_divisor_hours: Mapped[int | None] = mapped_column(Integer)
     other_bonus: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     absence_days: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=0, nullable=False)
     absence_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
