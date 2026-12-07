@@ -17,7 +17,8 @@ by `seed.py`, `seed2.py` and `extra.py`.
 ## What it produces
 
 `/tmp/out/pack.pdf` - one PDF, an index section and bookmarks, every document in
-Arabic, English and Chinese UI order. Around 129 documents and 280 pages with the
+Arabic, English and Chinese UI order. The first cover page names the short SHA of the head checked out
+in `/tmp/repo` and marks the pack as synthetic data, so a pack always says which head it came from. Around 129 documents and 280 pages with the
 demo data below.
 
 Documents: leave, late-arrival/early-leave, overtime and advance request forms (blank,
