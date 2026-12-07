@@ -4398,7 +4398,7 @@ def view_hr_report(
         # Mo, 6 Dec 2026 (option 3 of three, through Main): a partial month is refused for payroll, and the page
         # names the months that have to be whole.
         logger.warning("payroll report refused: partial month(s) %s", list(exc.months))
-        return RedirectResponse("/reports?error=partial_month&months=" + ",".join(exc.months)
+        return RedirectResponse("/reports?error=partial_month&months=" + ",".join(str(m) for m in exc.months)
                                 + "&" + request.url.query, status_code=303)
     except ValueError:
         return RedirectResponse(f"/reports?error=dates&{request.url.query}", status_code=303)
@@ -4528,10 +4528,13 @@ def _partial_month_detail(months, language: str = "ar") -> str:
     refused = _translate_text(PARTIAL_MONTH_REFUSED, language)
     label = _translate_text(PARTIAL_MONTH_MONTHS_LABEL, language)
     separator = {"en": ", ", "zh": "、"}.get(language, "، ")
+    # A month can arrive as a date or as YYYY-MM text depending on the caller; joining the raw values raised
+    # TypeError on the date case (Main, 7 Dec 2026, batch 50, Z1).
+    shown = [month if isinstance(month, str) else str(month) for month in months]
     if language == "zh":
         # Chinese runs the parts together: no space before the label or the months.
-        return refused + label + separator.join(months)
-    return refused + " " + label + " " + separator.join(months)
+        return refused + label + separator.join(shown)
+    return refused + " " + label + " " + separator.join(shown)
 
 
 def _bilingual_pair(params, *, payroll: bool):
