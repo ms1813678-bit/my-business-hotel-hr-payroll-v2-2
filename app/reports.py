@@ -844,6 +844,11 @@ def build_hr_pdf(
 
     def _print_cell(value):
         """A date column prints a date: the workbook holds a datetime and str() gave "2024-01-01 00:00:00"."""
+        # A yes/no column prints a word, not True/False (Main, 7 Dec 2026, batch 50 item 3).
+        if isinstance(value, bool):
+            return {"en": "Yes" if value else "No",
+                    "zh": "是" if value else "否",
+                    "ar": "نعم" if value else "لا"}[language]
         # dd/mm/yyyy, as the register and the payslip print (Main, 7 Dec 2026, item O): the ISO date made the report
         # read as a third product.
         if isinstance(value, datetime):
@@ -894,5 +899,10 @@ def build_hr_pdf(
         if sheet_index < len(workbook.worksheets) - 1:
             story.append(PageBreak())
     workbook.close()
-    document.build(story)
+    # Every printed page carries the hotel, the document title, the period and page x of y (Main, 7 Dec 2026, batch 50
+    # item 3): past page one this PDF had nothing but rows.
+    from app.report_builder import _NumberedCanvas
+    footer_text = f"{intro_title} — {intro_period}"
+    document.build(story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
+                                                            cell if language == "zh" else None))
     return output.getvalue()

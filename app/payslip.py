@@ -531,7 +531,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         canvas.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
         canvas.restoreState()
 
-    document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page)
+    # Every page carries the hotel, the payslip title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
+    # a payslip that spilled had no footer and no page number at all.
+    from app.report_builder import _NumberedCanvas
+    footer_text = f"{HOTEL_NAME} — {L('قسيمة راتب')} — {period}"
+    document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
+                   canvasmaker=_NumberedCanvas.build(_pdf_font_name(), footer_text, language,
+                                                     cell_ if language == "zh" else None))
     return output.getvalue()
 
 

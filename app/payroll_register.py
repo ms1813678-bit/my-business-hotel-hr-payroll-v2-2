@@ -311,7 +311,10 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         canvas.rect(0, 0, page[0], page[1], stroke=0, fill=1)
         canvas.restoreState()
 
-    footer_text = f"{HOTEL_NAME} — {L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}"
+    # Every page carries the hotel, the register title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
+    # past page one the sheet had only the column header.
+    footer_text = (f"{HOTEL_NAME} — {L('كشف الرواتب')} — {period} — "
+                   f"{L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}")
     document.build(
         story, onFirstPage=cream_page, onLaterPages=cream_page,
         canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None),
