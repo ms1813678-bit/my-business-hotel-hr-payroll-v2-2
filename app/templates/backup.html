@@ -125,7 +125,7 @@
     <h2>تصدير نسخة إلى فلاشة أو مجلد آخر</h2>
     <p>اختر نسخة واكتب مسار مجلد موجود على الفلاشة أو على أي قرص. يُنسخ الملف المضغوط مع ملف مفتاح التشفير في مجلد واحد بتاريخ النسخة.</p>
     <p class="muted">اسم ملف المفتاح: <code dir="ltr">{{ key_file_name }}</code></p>
-    {% if not key_file_present %}<p class="error">ملف مفتاح التشفير غير موجود في مجلد النسخ؛ التصدير يتوقف حتى تُنشئ نسخة جديدة.</p>{% endif %}
+    {% if encryption_enabled and not key_file_present %}<p class="error">ملف مفتاح التشفير غير موجود في مجلد النسخ؛ التصدير يتوقف حتى تُنشئ نسخة جديدة.</p>{% endif %}
     <form method="post" action="/settings/backup/export">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>النسخة<select name="backup_id">
@@ -157,7 +157,7 @@
     {% if run.status == "success" and run.archive_path and run.sha256 %}
     <tr><td colspan="6">
       <a href="/settings/backup/restore/preview?backup_id={{ run.id }}">استعادة هذه النسخة</a>
-      <form method="post" action="/settings/backup/delete" class="inline-delete">
+      <form method="post" action="/settings/backup/delete" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="backup_id" value="{{ run.id }}">
         <label>حذف هذه النسخة: اكتب اسم الملف التالي للتأكيد
