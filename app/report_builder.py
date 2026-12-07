@@ -563,7 +563,8 @@ def _full_width_row(sheet, row, columns: int = 8, height: int | None = None) -> 
     cell.alignment = Alignment(wrap_text=True, vertical="top")
     span = sum((sheet.column_dimensions[get_column_letter(c)].width or 8.43) for c in range(1, columns + 1))
     lines = max(1, -(-int(display_width(str(cell.value or ""))) // max(20, int(span))))
-    sheet.row_dimensions[row].height = height or max(15, lines * 14)
+    # A caller's height is a floor, not a ceiling: a longer note added later must grow the row, not clip.
+    sheet.row_dimensions[row].height = max(height or 0, max(15, lines * 14))
 
 
 def _all_rows(result):

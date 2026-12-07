@@ -58,6 +58,8 @@ TEXT = {
     "log_new": ("إلى", "To", "新值"),
     "log_none": ("لا توجد تغييرات مسجلة.", "No changes recorded.", "暂无变更记录。"),
     "log_more": ("آخر {n} تغييرات فقط. السجل الكامل في النظام.", "Latest {n} changes only. Full log is in the system.", "仅显示最近 {n} 项变更。完整记录见系统。"),
+    "log_more_one": ("آخر تغيير واحد فقط. السجل الكامل في النظام.", "Latest 1 change only. Full log is in the system.", "仅显示最近 1 项变更。完整记录见系统。"),
+    "log_more_two": ("آخر تغييرين فقط. السجل الكامل في النظام.", "Latest 2 changes only. Full log is in the system.", "仅显示最近 2 项变更。完整记录见系统。"),
     "sig_employee": ("توقيع الموظف", "Employee signature", "员工签名"),
     "sig_hr": ("مدير الموارد البشرية", "HR Manager", "人力资源经理"),
     "sig_approval": ("اعتماد المدير", "Manager approval", "经理批准"),
@@ -138,6 +140,19 @@ _LOG_FIELDS = {
 _LOG_LIMIT = 8
 
 
+def _log_more_text(T, printed: int) -> str:
+    """The approved "only the latest N" sentence in the grammatical form for the count printed.
+
+    The ladder can settle on 1 or 2 rows, where "آخر 1 تغييرات" and "Latest 1 changes" are wrong; the wording is the
+    same approved sentence, only inflected (Main, 7 Dec 2026). Chinese takes the count unchanged at every value.
+    """
+    if printed == 1:
+        return T("log_more_one")
+    if printed == 2:
+        return T("log_more_two")
+    return T("log_more").format(n=printed)
+
+
 def _log_label(field_name: str, language: str) -> str:
     """The change log's field label, never a raw database column name.
 
@@ -194,10 +209,10 @@ def _change_log_table(db, employee, T, cell_, key_style, val_style, width, langu
         label = _log_label(r.field_name, language)
         cells = [r.effective_date.strftime("%d/%m/%Y"), label, _log_value(db, r.field_name, r.old_value), _log_value(db, r.field_name, r.new_value)]
         data.append([Paragraph(cell_(c), val_style) for c in reversed(cells)])
-    if not rows:
+    if total == 0:
         data.append([Paragraph(cell_(T("log_none")), val_style), "", "", ""])
     if total > len(rows):
-        data.append([Paragraph(cell_(T("log_more").format(n=len(rows))), key_style), "", "", ""])
+        data.append([Paragraph(cell_(_log_more_text(T, len(rows))), key_style), "", "", ""])
     widths = [width * 0.30, width * 0.30, width * 0.22, width * 0.18]
     tbl = LongTable(data, colWidths=widths)
     style = [("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor(LINE)), ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor(LINE)),
@@ -225,7 +240,8 @@ def _photo_file(employee: Employee) -> Path | None:
     return path if path.is_file() else None
 
 
-def build_employee_card_pdf(db: Session, employee: Employee, generated_at, language: str = "ar", include_payroll: bool = False) -> bytes:
+def build_employee_card_pdf(db: Session, employee: Employee, generated_at, language: str = "ar",
+                            include_payroll: bool = False, settle_sink: dict | None = None) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4
@@ -431,10 +447,17 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     # long change log print a second page. The log gives up rows before the page does, and the approved sentence
     # already says only the latest N print and the full log stays in the system. Fonts keep the sizes the other forms
     # use (9pt keys, 10pt values); nothing shrinks to force the fit.
-    for log_limit in (_LOG_LIMIT, 6, 5, 4, 3, 2, 1, 0):
+    # The ladder stops at one row: at zero the log printed "no changes recorded" and "latest 0 changes only" on a card
+    # whose employee does have changes (reviewer3, 7 Dec 2026). One row always fits; if it ever does not, the card
+    # comes back two pages and that has to be reported, never returned quietly.
+    for log_limit in (_LOG_LIMIT, 6, 5, 4, 3, 2, 1):
         pdf, page_count = render(log_limit)
         if page_count == 1:
+            if settle_sink is not None:
+                settle_sink["log_limit"] = log_limit
             return pdf
+    if settle_sink is not None:
+        settle_sink["log_limit"] = 1
     return pdf
 
 
@@ -521,10 +544,16 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
 
     band(T("sec_log"))
     from app.models import EmployeeChange
+    # The Excel card prints exactly the rows the PDF card settled on, so two copies of one employee cannot show
+    # different numbers of changes (reviewer3, 7 Dec 2026).
+    settled: dict = {}
+    build_employee_card_pdf(db, employee, generated_at, language=language, include_payroll=include_payroll,
+                            settle_sink=settled)
+    log_limit = settled.get("log_limit", _LOG_LIMIT)
     total = db.scalar(select(func.count()).select_from(EmployeeChange).where(EmployeeChange.employee_id == employee.id)) or 0
     rows = list(db.scalars(
         select(EmployeeChange).where(EmployeeChange.employee_id == employee.id)
-        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(_LOG_LIMIT)
+        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(log_limit)
     ))
     sheet.append([T("log_date"), T("log_field"), T("log_old"), T("log_new")])
     for cell in sheet[sheet.max_row]:
@@ -537,10 +566,10 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
             _log_value(db, record.field_name, record.old_value),
             _log_value(db, record.field_name, record.new_value),
         ])
-    if not rows:
+    if total == 0:
         sheet.append([T("log_none")])
     if total > len(rows):
-        sheet.append([T("log_more").format(n=len(rows))])
+        sheet.append([_log_more_text(T, len(rows))])
     sheet.append([])
     sheet.append([T("sig_employee"), "", T("sig_hr"), "", T("sig_approval")])
     for cell in sheet[sheet.max_row]:

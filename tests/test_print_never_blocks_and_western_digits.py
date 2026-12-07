@@ -118,7 +118,8 @@ def test_employee_card_is_one_page_and_names_the_changes_it_left_out(payroll):
     match = re.search(r"Latest (\d+) changes only", text)
     assert match, "the card must say how many changes it printed"
     printed = int(match.group(1))
-    assert printed <= 8 and printed < 12, f"the card named {printed} of 12 changes"
+    # A zero would pass a "less than the total" check while printing "latest 0 changes only" on a card that has some.
+    assert 1 <= printed <= 8, f"the card named {printed} of 12 changes"
 
 
 def test_salary_certificate_prints_the_arabic_name_when_the_latin_name_is_empty():
