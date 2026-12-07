@@ -163,6 +163,7 @@ from app.backup_workflow import (
     restore_backup,
     save_backup_root,
 )
+from app.backup_alert import STALE_WARNING, days_since_success, is_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
@@ -195,6 +196,8 @@ from app import ai_intent_router
 from app.ai_gateway import review_command, verify_review_receipt, prepare_command, approve_command, reject_command, recent_memory, record_exchange
 
 SECURITY_ROSTER_MAX_BYTES = 5 * 1024 * 1024
+# Attendance uploads have their own limit; they used to be read with the security roster's constant (Main, 7 Dec 2026).
+ATTENDANCE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024
 SECURITY_ROSTER_STAGING_DIR = Path("var") / "security_roster_staging"
 SECURITY_ROSTER_STAGING_TTL_SECONDS = 60 * 60
 SECURITY_ROSTER_CLEANUP_INTERVAL_SECONDS = 5 * 60
@@ -893,6 +896,27 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(status_code=422, content={"detail": detail})
 
 
+@app.exception_handler(Exception)
+async def unexpected_exception_handler(request: Request, exc: Exception):
+    """An unforeseen error answers with the app's own page, never Starlette's bare English one.
+
+    The traceback goes to the log with a reference id; the page says only the approved generic sentence, in the
+    user's language, with a way back (Main, 7 Dec 2026). Nothing in the page is English in any language, and no
+    exception text, path or SQL reaches it.
+    """
+    from fastapi.responses import JSONResponse
+
+    from app.i18n import translate_text
+
+    reference = uuid4().hex[:12].upper()
+    logger.exception("unhandled error %s on %s %s", reference, request.method, request.url.path)
+    language = getattr(request.state, "language", "ar")
+    if _wants_html(request):
+        return _friendly_error_page(request, 500, "تعذر إكمال العملية.", "ارجع وجرّب مرة أخرى.")
+    return JSONResponse(status_code=500, content={"detail": translate_text("تعذر إكمال العملية.", language),
+                                                 "reference": reference})
+
+
 @app.get("/health")
 def health():
     """Liveness only: the process is up and answering. It says nothing about the database
@@ -1111,29 +1135,21 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                     "value": None, "post": "",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                 })
-            last_success = db.scalars(
-                select(BackupRun).where(BackupRun.status == "success")
-                .order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(1)
-            ).first()
-            if backup_root is not None and last_success is None:
+            last_success_days = days_since_success(db)
+            if backup_root is not None and last_success_days is None:
                 alerts.append({
                     "pre": "لا توجد نسخة احتياطية ناجحة بعد.",
                     "value": None, "post": "",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                 })
-            elif last_success is not None:
-                created = last_success.created_at
-                if created.tzinfo is None:
-                    created = created.replace(tzinfo=timezone.utc)
-                days = (datetime.now(timezone.utc) - created).days
-                if days >= 3:  # Mo 2026-11-29 18:25 (option 3): red banner after 3 days
-                    alerts.append({
-                        "pre": "آخر نسخة احتياطية ناجحة منذ",
-                        "value": days,
-                        "post": "أيام." if days <= 10 else "يومًا.",
-                        "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
-                        "danger": True,
-                    })
+            elif is_stale(last_success_days):
+                # The days line itself is always shown (see backup_days below); only a stale backup puts a red
+                # warning in the attention list, with the shared sentence (Main, 7 Dec 2026, item B).
+                alerts.append({
+                    "pre": STALE_WARNING, "value": None, "post": "",
+                    "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                    "danger": True,
+                })
             last_run = db.scalars(
                 select(BackupRun).order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(1)
             ).first()
@@ -1204,6 +1220,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                 "metrics": metrics,
                 "alerts": alerts,
                 "charts": charts,
+                "backup_days": last_success_days,
             },
         )
 
@@ -1653,15 +1670,24 @@ ATTENDANCE_UPLOAD_ERRORS = {
 }
 
 
+def _megabytes(size_bytes: int) -> str:
+    """A byte limit as the page states it: whole megabytes when it is whole (5, not 5.0), else one decimal."""
+    megabytes = Decimal(size_bytes) / Decimal(1024 * 1024)
+    return str(int(megabytes)) if megabytes == megabytes.to_integral_value() else f"{megabytes:.1f}"
+
+
 def _read_attendance_upload(upload: UploadFile) -> bytes:
     filename = (upload.filename or "").strip()
     if Path(filename).suffix.casefold() not in {".xls", ".xlsx", ".csv"}:
         raise HTTPException(status_code=400, detail="يرجى رفع ملف حضور بصيغة CSV أو XLS أو XLSX.")
-    raw = upload.file.read(SECURITY_ROSTER_MAX_BYTES + 1)
+    raw = upload.file.read(ATTENDANCE_UPLOAD_MAX_BYTES + 1)
     if not raw:
         raise HTTPException(status_code=400, detail="الملف فارغ.")
-    if len(raw) > SECURITY_ROSTER_MAX_BYTES:
-        raise HTTPException(status_code=413, detail="حجم ملف الحضور يجب ألا يتجاوز 5 ميجابايت.")
+    if len(raw) > ATTENDANCE_UPLOAD_MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"حجم ملف الحضور يجب ألا يتجاوز {_megabytes(ATTENDANCE_UPLOAD_MAX_BYTES)} ميجابايت.",
+        )
     return raw
 
 
@@ -5616,12 +5642,16 @@ def backup_settings_page(
         runs = db.scalars(
             select(BackupRun).order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(50)
         ).all()
+        backup_days = days_since_success(db)
         return templates.TemplateResponse(
             request=request,
             name="backup.html",
             context={
                 "backup_root": str(root) if root else "",
                 "runs": runs,
+                "backup_days": backup_days,
+                "backup_stale": is_stale(backup_days),
+                "backup_warning": STALE_WARNING,
                 "encryption_enabled": backup_has_passphrase(db),
                 "min_passphrase_length": MIN_PASSPHRASE_LENGTH,
                 "restore_failure_note": failure_note,
@@ -5956,7 +5986,10 @@ def create_employee(
     # No save-time fill (Mo, 2 Dec 21:56): the form suggests the Latin spelling and the user approves or edits it.
     if not english_text_ok(position):
         raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
-    position_en, position_zh = position, ""
+    # What HR typed is what is stored (Main, 7 Dec 2026, item L): the English and the Chinese job title used to be
+    # thrown away here, so the ZH report and the ZH receipt printed the Arabic title with no message.
+    position_en = (position_en or "").strip() or position
+    position_zh = (position_zh or "").strip() or None
     national_id = national_id.strip() or None
     fingerprint_id = canonical_id(fingerprint_id) or None
     nationality = nationality.strip() or "egyptian"
@@ -6006,7 +6039,7 @@ def create_employee(
             national_id=national_id, nationality=nationality, passport_number=passport_number,
             phone=phone.strip() or None,
             address=address.strip() or None, department_id=department_id,
-            branch_id=branch_id, position=position, position_en=position, hire_date=hire_date,
+            branch_id=branch_id, position=position, position_en=position_en, position_zh=position_zh, hire_date=hire_date,
             probation_start_date=probation_start_date, probation_end_date=probation_end_date,
             basic_salary=basic_salary, daily_hours=daily_hours,
             fingerprint_id=fingerprint_id, photo_path=photo_path, status="active",

@@ -147,6 +147,20 @@ def _visual(text: str) -> str:
     return get_display(_arabic_reshaper().reshape(text))
 
 
+# The approved generic refusal, in the catalog in all three languages. Mo's own sentence for a form that does not
+# fit one sheet is not decided yet (Main, 7 Dec 2026), so the page says this one.
+ONE_SHEET_REFUSED = "تعذر إكمال العملية."
+
+
+def one_sheet_refusal(doc: FormDoc) -> tuple[str, str]:
+    """(the page sentence, the field to log) for a form that does not fit one sheet, built in this one place.
+
+    The sentence is the approved generic one until Mo's arrives. When it does, the field that does not fit is
+    already named here, so that change is this function and nothing else in the code.
+    """
+    return ONE_SHEET_REFUSED, _longest_text(doc)
+
+
 def _longest_text(doc: FormDoc) -> str:
     """The field whose text pushes the sheet past one page, named the way the sheet labels it.
 

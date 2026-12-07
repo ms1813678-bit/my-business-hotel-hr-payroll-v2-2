@@ -14,6 +14,10 @@ ROLE_SYSTEM_ADMIN = "system_admin"
 ROLE_FINANCE = "finance"
 ROLE_ASSISTANT = "assistant_manager"
 
+# A session that sits idle this long is over, whatever the cookie says. The absolute maximum stays the 8 hours in
+# SessionMiddleware (app/main.py), which bounds a session that keeps being used (Main, 7 Dec 2026).
+SESSION_IDLE_TIMEOUT_SECONDS = 20 * 60
+
 ROLE_LABELS = {
     ROLE_SYSTEM_ADMIN: "مدير الموارد البشرية",
     ROLE_FINANCE: "مدير المالية",
@@ -87,6 +91,12 @@ def get_current_admin(
         last_seen = session_row.last_seen_at
         if last_seen is not None and last_seen.tzinfo is None:
             last_seen = last_seen.replace(tzinfo=timezone.utc)
+        # An idle session is refused before it is touched again: the 8-hour cookie alone lets an unattended
+        # browser stay signed in all day (Main, 7 Dec 2026).
+        if last_seen is not None and (now - last_seen).total_seconds() > SESSION_IDLE_TIMEOUT_SECONDS:
+            db.delete(session_row)
+            db.commit()
+            raise _session_ended(request)
         if last_seen is None or (now - last_seen).total_seconds() > 60:
             session_row.last_seen_at = now
             db.commit()

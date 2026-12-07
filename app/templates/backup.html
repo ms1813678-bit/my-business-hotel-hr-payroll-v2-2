@@ -29,6 +29,14 @@
   {% if success == "passphrase" %}<section class="notice">تم حفظ كلمة سر تشفير النسخ الاحتياطي.</section>{% endif %}
   {% if success == "backup" %}<section class="notice">اكتمل إنشاء النسخة الاحتياطية والتحقق منها. رقم العملية: {{ request.query_params.get("run") }}</section>{% endif %}
 
+  {# Days since the last successful backup, always on this page, red with the stale sentence once it passes
+     Mo's 3 days (2026-11-29 18:25, option 3). The sentence lives once, in app/backup_alert.py. #}
+  <section class="notice{% if backup_stale %} error{% endif %}">
+    {% if backup_days is none %}<p>لا توجد نسخة احتياطية ناجحة بعد.</p>
+    {% else %}<p><span>آخر نسخة احتياطية ناجحة منذ</span> <strong>{{ backup_days }}</strong> {% if backup_days <= 10 %}<span>أيام.</span>{% else %}<span>يومًا.</span>{% endif %}</p>
+      {% if backup_stale %}<p>{{ backup_warning }}</p>{% endif %}{% endif %}
+  </section>
+
   <section class="notice">
     <h2>مكان حفظ النسخ</h2>
     <details class="hint"><summary>تعليمات</summary>

@@ -161,23 +161,24 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     totals_ded = sum((sum(_dec(c[2](i)) for c in ded_cols) for i in items), Decimal(0))
     totals_net = sum((_dec(i.net_pay) for i in items), Decimal(0))
 
-    # Header: title block on the right, logo on the left (Arabic page order).
+    # Header: the hotel name and the title block beside the logo, one row (Main, 7 Dec 2026: the logo used to sit
+    # above the name here).
     logo = pdf_logo("LEFT", height_mm=13)
     head_cells = [
         logo[0] if logo else "",
         [
+            Paragraph(cell_(HOTEL_NAME), hotel_style),
             Paragraph(cell_(f"{T('title')} · {month_text}"), title_style),
             Paragraph(cell_(f"{T('period')} {period} · {T('pay_date')} {run.pay_date.strftime('%d/%m/%Y')}"), meta_style),
         ],
     ]
-    header = LongTable([head_cells], colWidths=[width * 0.25, width * 0.75])
+    header = LongTable([head_cells], colWidths=[width * 0.11, width * 0.89])
     header.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
     ]))
     story = [
-        Paragraph(HOTEL_NAME, hotel_style),
-        HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=1, spaceAfter=2 * mm),
         header,
+        HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=1, spaceAfter=2 * mm),
         Spacer(1, 3 * mm),
     ]
 

@@ -124,6 +124,9 @@ def _fit_to_one_page_wide(sheet, repeat_rows: str, one_page: bool = False, orien
     documents (payslip, employee card), which keep the paper they had before the logo was added.
     """
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    # A hotel prints A4: every exported workbook asks for A4 rather than the Letter default openpyxl writes
+    # (Main, 7 Dec 2026).
+    sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
     sheet.page_setup.orientation = orientation
     sheet.page_setup.fitToWidth = 1
     sheet.page_setup.fitToHeight = 1 if one_page else 0

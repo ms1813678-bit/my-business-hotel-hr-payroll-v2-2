@@ -400,7 +400,7 @@ def _employee_cell(employee: Employee, key: str):
     if key == "emp_id_proof":
         return _id_proof(employee)
     if key == "emp_hire_date":
-        return employee.hire_date.isoformat()
+        return employee.hire_date.strftime("%d/%m/%Y") if employee.hire_date else "—"  # item O: dd/mm/yyyy, as the register and payslip print
     return ""
 
 
@@ -551,6 +551,7 @@ def _detail_col_widths(columns, available_width: float) -> list[float]:
 
 _BL_PDF: ContextVar = ContextVar("report_bilingual_pdf", default=False)
 _BL: ContextVar = ContextVar("report_bilingual_pair", default=None)  # ("ar","zh") etc. while a bilingual report is built
+_LANG: ContextVar = ContextVar("report_language", default="ar")  # the single render language while a report is built
 
 
 def bilingual_pair():
@@ -586,9 +587,14 @@ def _bl_dot(parts):
 def _bl_person(employee) -> str:
     """English name only in a bilingual report (falls back to the Arabic name when no Latin name is stored)."""
     pair = _BL.get()
-    if pair and getattr(employee, "full_name_latin", None):
-        return employee.full_name_latin  # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only
-    return employee.full_name
+    if pair:
+        if getattr(employee, "full_name_latin", None):
+            return employee.full_name_latin  # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only
+        return employee.full_name
+    # A single-language report prints the name that language prints everywhere else (Main, 7 Dec 2026, item K): the
+    # EN and ZH reports were printing the Arabic name while the payslip printed the Latin one.
+    from app.localized_names import employee_name
+    return employee_name(employee, _LANG.get())
 
 
 def _bl_department(department) -> str:
@@ -597,6 +603,9 @@ def _bl_department(department) -> str:
         return "—"
     if pair and any(l != "ar" for l in pair) and getattr(department, "name_en", None):
         return _bl_dot([department.name, department.name_en]) if "ar" in pair else department.name_en
+    if not pair:
+        from app.localized_names import department_name
+        return department_name(department, _LANG.get())
     return department.name
 
 
@@ -749,7 +758,13 @@ def _period_departments(db: Session, items_by_employee: dict[int, list[PayrollIt
     for employee_id, items in items_by_employee.items():
         latest = max(items, key=lambda item: (period_ends.get(item.payroll_run_id, date.min), item.id))
         if latest.department_name_snapshot:
-            names[employee_id] = latest.department_name_snapshot
+            if _BL.get():
+                names[employee_id] = latest.department_name_snapshot
+            else:
+                # The group header and the Department column beside it must read the same (Main, 7 Dec 2026, item M):
+                # the column is translated, the header stayed the stored Arabic snapshot.
+                from app.localized_names import item_department
+                names[employee_id] = item_department(latest, _LANG.get())
     return names
 
 
@@ -1285,7 +1300,8 @@ def partial_payroll_months(selection: ReportSelection, start: date, end: date) -
     return months_not_whole(start, end)
 
 
-def build_report(db: Session, selection: ReportSelection, today: date | None = None) -> ReportResult:
+def build_report(db: Session, selection: ReportSelection, today: date | None = None, language: str = "ar") -> ReportResult:
+    _LANG.set(language)  # the row builders below read it for names and department labels (items K and M)
     if selection.report_type == REPORT_TYPE_COMPREHENSIVE:
         raise ValueError("التقرير الشامل يُصدَّر مباشرة دون معاينة مفصلة.")
     start, end = resolve_period(selection, today)
@@ -1321,7 +1337,7 @@ def report_paper_content(result: ReportResult) -> dict:
 
 def build_custom_workbook(db: Session, selection: ReportSelection, language: str = "ar") -> bytes:
     """Render the selected report as an Excel workbook mirroring the on-screen preview."""
-    result = build_report(db, selection)
+    result = build_report(db, selection, language=language)
 
     def L(text):
         return _L(text, language)
@@ -1380,6 +1396,13 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         for cell in sheet[sheet.max_row]:
             cell.font = Font(bold=True)
             cell.fill = PatternFill("solid", fgColor="FDF6E4")
+
+    # One number format in the printed reports (Main, 7 Dec 2026, item O): thousands separators, and hours as whole
+    # numbers. The PDF path already formats through _fmt_number; the workbook wrote raw floats.
+    for row_cells in sheet.iter_rows():
+        for cell in row_cells:
+            if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                cell.number_format = "#,##0.##"
 
     for column_cells in sheet.columns:
         max_length = max((len(str(cell.value or "")) for cell in column_cells), default=10)
@@ -1527,7 +1550,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     """Render the selected report as a printable PDF matching the preview."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER
-    from reportlab.lib.pagesizes import A3, A4, landscape
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import LongTable, SimpleDocTemplate, Spacer, TableStyle
@@ -1536,7 +1559,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
 
     from app.reports import _pdf_cell, _pdf_font_name
 
-    result = build_report(db, selection)
+    result = build_report(db, selection, language=language)
     paper = report_paper_content(result)
 
     def L(text):
@@ -1563,7 +1586,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=8, leading=9, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
-    page_size = landscape(A4) if column_count <= 7 else landscape(A3)
+    page_size = landscape(A4)  # A4 everywhere; the columns narrow and wrap rather than move to A3 (Main, 7 Dec 2026)
     output = BytesIO()
     document = SimpleDocTemplate(
         output,
@@ -2446,12 +2469,12 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             selection.employee_status = "all"  # leave overlap, never today's active-only filter
             for leave_status in ("confirmed", "draft", "cancelled"):
                 selection.monthly_leave_status = leave_status
-                result = build_report(db, selection)
+                result = build_report(db, selection, language=language)
                 result.title += " · " + LEAVE_STATUS_LABELS[leave_status]
                 result.status_label = "كل من له إجازة خلال الفترة مع حالته الحالية"
                 render_result(result, extra_note="أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة" + "\n" + "المسودة والملغاة معروضتان منفصلتين؛ أيام الخصم المسجلة ليست خصمًا منفذًا من الرصيد.")
         else:
-            result = build_report(db, selection)
+            result = build_report(db, selection, language=language)
             if selection.report_type == REPORT_TYPE_PAYROLL and not any(group["rows"] for group in result.groups):
                 # No current approved item evidence cannot support a zero-cost comparison.
                 result.comparison = None
@@ -2771,14 +2794,14 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             selection.employee_status = "all"
             for leave_status in ("confirmed", "draft", "cancelled"):
                 selection.monthly_leave_status = leave_status
-                result = build_report(db, selection)
+                result = build_report(db, selection, language=language)
                 result.title += " · " + LEAVE_STATUS_LABELS[leave_status]
                 result.status_label = "كل من له إجازة خلال الفترة مع حالته الحالية"
                 write_result(L(MONTHLY_OPTION_LABELS[option]) + " · " + L(LEAVE_STATUS_LABELS[leave_status]), result,
                              extra_note="أيام كل شهر تُعرض في شهرها، وأيام الخصم تُحسب مرة واحدة في شهر بداية الإجازة\n"
                                         "المسودة والملغاة معروضتان منفصلتين؛ أيام الخصم المسجلة ليست خصمًا منفذًا من الرصيد.")
         else:
-            result = build_report(db, selection)
+            result = build_report(db, selection, language=language)
             if selection.report_type == REPORT_TYPE_PAYROLL and not any(group["rows"] for group in result.groups):
                 result.comparison = None
                 extra_note = "لا توجد بنود رواتب معتمدة أو مغلقة لهذا الشهر؛ لا تُفترض قيم صفرية للمقارنة."

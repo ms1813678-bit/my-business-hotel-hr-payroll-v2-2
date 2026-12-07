@@ -26,6 +26,12 @@
   <a class="button-link primary-link" href="/reports">فتح التقارير</a>
 </section>
 
+{% if backup_days is not none %}
+<section class="notice">
+  <p><span>آخر نسخة احتياطية ناجحة منذ</span> <strong>{{ backup_days }}</strong> {% if backup_days <= 10 %}<span>أيام.</span>{% else %}<span>يومًا.</span>{% endif %}</p>
+</section>
+{% endif %}
+
 {% if alerts %}
 <section class="alert-panel{% if alerts|selectattr('danger')|list %} alert-panel-danger{% endif %}">
   <div class="section-heading">
