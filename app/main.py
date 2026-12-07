@@ -3860,10 +3860,14 @@ def employee_card_pdf_route(
         employee = db.get(Employee, employee_id)
         if employee is None:
             raise HTTPException(status_code=404, detail="الموظف غير موجود.")
-        pdf = build_employee_card_pdf(
-            db, employee, datetime.now(timezone.utc), language=request.state.language,
-            include_payroll=admin.role in (ROLE_SYSTEM_ADMIN, ROLE_FINANCE),
-        )
+        try:
+            pdf = build_employee_card_pdf(
+                db, employee, datetime.now(timezone.utc), language=request.state.language,
+                include_payroll=admin.role in (ROLE_SYSTEM_ADMIN, ROLE_FINANCE),
+            )
+        except ValueError as exc:
+            # A card that no longer fits one page is refused on the page, in the page's language (batch 50 item 12).
+            raise HTTPException(status_code=400, detail=_translate_text(str(exc), request.state.language))
         filename = f"employee-card-{employee.code}.pdf"
     return Response(
         content=pdf,

@@ -86,9 +86,53 @@ def paragraphs(values, blank=False):
         f"({BLANK if blank else currency_words_en(Decimal(v['salary']))}), "
         f"including all allowances.",
     ]
-    if sum(len(t) for t in ar + zh + en) > 1600:
-        raise ValueError('نص الشهادة طويل على صفحة واحدة. اختصر أسماء البنك وصياغة المبلغ ثم أعد المراجعة.')
     return ar, zh, en
+
+
+# The certificate is printed on one A4 page. The old gate counted characters, including the English sheet that is not
+# printed at all in the Arabic and Chinese UIs, so it could refuse a certificate that fits (Main, 7 Dec 2026, batch 50
+# item 13). The height is now estimated from the layout the page actually uses: A4 portrait, 17 mm side margins,
+# 14 mm top and bottom, 10 pt body at 1.55 line height.
+_PAGE_TEXT_WIDTH_PT = 499.0    # 210 mm - 2 x 17 mm
+_PAGE_TEXT_HEIGHT_PT = 762.0   # 297 mm - 2 x 14 mm
+_BODY_PT = 10.0
+_ZH_PT = 9.5
+_LINE_FACTOR = 1.55
+_PARAGRAPH_GAP_PT = 7.1        # p { margin-bottom: 2.5mm }
+_TITLE_BLOCK_PT = 51.0         # the 19pt title line, its rule and the 5mm gaps
+_SIGNATURE_BLOCK_PT = 40.0
+
+
+def _text_width(text: str, size: float) -> float:
+    """Rough printed width in points: a CJK glyph is one em, Arabic and Latin about half."""
+    units = 0.0
+    for char in text:
+        code = ord(char)
+        if code >= 0x2E80:
+            units += 1.0
+        elif 0x0600 <= code <= 0x06FF:
+            units += 0.52
+        else:
+            units += 0.5
+    return units * size
+
+
+def printed_height(sheets) -> float:
+    """How tall the sheets that print are, in points, from their own text and the page's own stylesheet."""
+    import math
+
+    height = _TITLE_BLOCK_PT + _SIGNATURE_BLOCK_PT
+    for lang, lines in sheets:
+        size = _ZH_PT if lang == 'zh' else _BODY_PT
+        for text in lines:
+            wrapped = max(1, math.ceil(_text_width(text, size) / _PAGE_TEXT_WIDTH_PT))
+            height += wrapped * size * _LINE_FACTOR + _PARAGRAPH_GAP_PT
+    return height
+
+
+def _refuse_if_too_tall(sheets) -> None:
+    if printed_height(sheets) > _PAGE_TEXT_HEIGHT_PT:
+        raise ValueError('نص الشهادة طويل على صفحة واحدة. اختصر أسماء البنك وصياغة المبلغ ثم أعد المراجعة.')
 
 
 def blank_sheets(language='ar'):
@@ -110,11 +154,9 @@ def sheets(values, language='ar'):
     """
     ar, zh, en = paragraphs(values)
     chosen = language_of(language)
-    if chosen == 'en':
-        return [('en', en)]
-    if chosen == 'zh':
-        return [('zh', zh)]
-    return [('ar', ar), ('zh', zh)]
+    printed = ([('en', en)] if chosen == 'en' else [('zh', zh)] if chosen == 'zh' else [('ar', ar), ('zh', zh)])
+    _refuse_if_too_tall(printed)
+    return printed
 
 
 def _logo_run(size_emu=600000):

@@ -1507,7 +1507,7 @@ class _NumberedCanvas:
     """Canvas wrapper adding «page X of Y», extraction time, and hotel name to every page."""
 
     @staticmethod
-    def build(font_name: str, footer_text: str, language: str = "ar", cell_renderer=None):
+    def build(font_name: str, footer_text: str, language: str = "ar", cell_renderer=None, pages_sink=None):
         from reportlab.lib.units import mm
         from reportlab.pdfgen import canvas as pdf_canvas
 
@@ -1522,6 +1522,8 @@ class _NumberedCanvas:
 
             def save(self):
                 total = len(self._saved_pages)
+                if pages_sink is not None:
+                    pages_sink["pages"] = total  # a caller that must fit one page reads this instead of guessing
                 for state in self._saved_pages:
                     self.__dict__.update(state)
                     self.setFont(font_name, 7)
