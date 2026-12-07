@@ -44,7 +44,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 @media print { .toolbar { display: none; } }
 </style></head>
 <body>
-<div class="toolbar"><button type="button" id="sheet-print">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}<span class="warn" role="alert" id="one-sheet-refusal" hidden>تعذر إكمال العملية.</span></div>
+<div class="toolbar"><button type="button" id="sheet-print">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}<span class="warn" role="alert" id="one-sheet-refusal" hidden>{{ refusal_label }}</span></div>
 <section class="sheet" data-no-translate>
 <div class="band">{% if band_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
 {% set n = namespace(i=0) %}

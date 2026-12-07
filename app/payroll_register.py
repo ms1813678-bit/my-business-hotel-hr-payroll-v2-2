@@ -440,8 +440,9 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14
     sheet.freeze_panes = sheet.cell(row=header_row + 1, column=2)
     from app.print_layout import place_xlsx_logo
-    # Logo in A1 beside the hotel name; the register prints on one landscape sheet (Main, 5 Dec 2026).
-    place_xlsx_logo(sheet, title_row_logo=True, title_rows=f"1:{header_row}", one_page=True)
+    # Logo in A1 beside the hotel name. The Excel sheet flows over as many pages as the staff need (Main, 7 Dec 2026,
+    # item AB): forcing one page printed sixty employees at about 2pt. The PDF path is unchanged.
+    place_xlsx_logo(sheet, title_row_logo=True, title_rows=f"1:{header_row}", one_page=False)
     output = BytesIO()
     neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)
     workbook.save(output)

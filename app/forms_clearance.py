@@ -77,8 +77,10 @@ def clearance_values(data: ClearanceFormData) -> dict[str, str]:
         "date": display_date(data.date.strip()),
         "employee_name": data.employee_name.strip(),
         "job_title": data.job_title.strip(),
-        "employee_name_latin": data.employee_name_latin.strip() or data.employee_name.strip(),
-        "job_title_zh": data.job_title_zh.strip() or data.job_title.strip(),
+        # A blank optional field leaves a neutral dash in the Chinese panel: falling back to the Arabic name or title
+        # put Arabic letters in front of a Chinese reader (Main, 7 Dec 2026, item Z2).
+        "employee_name_latin": data.employee_name_latin.strip() or "—",
+        "job_title_zh": data.job_title_zh.strip() or "—",
         "national_id": data.national_id.strip(),
         "reason_resignation": _REASON_MARK if data.reason is ClearanceReason.RESIGNATION else "",
         "reason_contract_end": _REASON_MARK if data.reason is ClearanceReason.CONTRACT_END else "",

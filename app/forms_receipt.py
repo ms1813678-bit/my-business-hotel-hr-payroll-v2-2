@@ -33,6 +33,9 @@ class WorkStartReceiptData:
     # The Chinese section prints the Latin name, never the Arabic (Mo's rule: every page is one language); the
     # clearance does the same through employee_name_latin (Main, 6 Dec 2026).
     employee_name_latin: str = ""
+    # The Chinese section prints the Chinese job title when one is supplied, never the Arabic (Main, 7 Dec 2026,
+    # item AA). Nothing in the UI fills it today, so the block shows a neutral dash instead of Arabic letters.
+    job_title_zh: str = ""
 
 
 def receipt_values(data: WorkStartReceiptData) -> dict[str, str]:
@@ -42,6 +45,7 @@ def receipt_values(data: WorkStartReceiptData) -> dict[str, str]:
         "employee_name": data.employee_name.strip(),
         "employee_name_latin": data.employee_name_latin.strip() or data.employee_name.strip(),
         "job_title": data.job_title.strip(),
+        "job_title_zh": data.job_title_zh.strip() or "—",  # item AA: the Chinese block never prints the Arabic title
         "national_id": data.national_id.strip(),
         "start_date": display_date(data.start_date.strip()),
     }

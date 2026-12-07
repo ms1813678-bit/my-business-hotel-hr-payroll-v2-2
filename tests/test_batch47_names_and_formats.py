@@ -135,7 +135,9 @@ def test_the_custom_workbook_carries_the_same_date_and_number_formats(payroll):
     sheet = book.worksheets[0]
     money = [cell for row_cells in sheet.iter_rows() for cell in row_cells
              if cell.value == 6000]
-    assert money and all(cell.number_format == "#,##0.##" for cell in money)
+    # Batch 48 item T (Main, 7 Dec 2026): a money column carries two decimals, everything else numeric the
+    # general "#,##0.##". This pin was written before that split and expected the general format on pay_basic.
+    assert money and all(cell.number_format == "#,##0.00" for cell in money)
 
 
 def test_the_pdf_number_formatter_keeps_thousands_separators_and_whole_hours():

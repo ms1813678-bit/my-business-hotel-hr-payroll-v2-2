@@ -40,7 +40,10 @@ def forms_router(templates):
         """The toolbar words in the request language, from the approved strings (no wording of the print page's own)."""
         from app.i18n import translate_text
         language = getattr(request.state, "language", "ar")
-        return {"print_label": translate_text("طباعة", language), "back_label": translate_text("رجوع", language)}
+        return {"print_label": translate_text("طباعة", language), "back_label": translate_text("رجوع", language),
+                # The page is not passed through translate_html (its sheet must stay Arabic with Chinese beneath), so
+                # the refusal it can show in the toolbar is translated here (Main, 7 Dec 2026, item Y).
+                "refusal_label": translate_text("تعذر إكمال العملية.", language)}
 
     def page(request, admin, name, **values):
         context = dict(admin=admin, csrf_token=get_csrf_token(request), values={}, error=None,

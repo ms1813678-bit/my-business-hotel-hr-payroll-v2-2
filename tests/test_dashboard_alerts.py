@@ -11,11 +11,14 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
-from app.backup_alert import STALE_WARNING
 from app.models import AdminAccount, AdvanceRequest, BackupRun, Department, Employee, SystemSetting
 from app.security import hash_password
 
 PASSWORD = "Alerts-Test-Password-123!"
+# Mo's own sentence for a stopped backup (WhatsApp 2026-11-29 18:25, option 3); the generic refusal sentence must
+# never stand in for it (Main, 7 Dec 2026, item P).
+STALE_BANNER = "آخر نسخة احتياطية ناجحة منذ"
+GENERIC_REFUSAL = "تعذر إكمال العملية."
 
 
 @pytest.fixture()
@@ -116,7 +119,7 @@ def test_recent_backup_shows_the_days_line_and_no_warning(client):
         db.commit()
     page = client.get("/")
     assert "آخر نسخة احتياطية ناجحة منذ" in page.text
-    assert STALE_WARNING not in page.text
+    assert GENERIC_REFUSAL not in page.text
     assert "يحتاج انتباهك" not in page.text
 
 
@@ -130,7 +133,7 @@ def test_stale_backup_shows_the_shared_warning_on_the_dashboard(client):
         ))
         db.commit()
     page = client.get("/")
-    assert STALE_WARNING in page.text
+    assert STALE_BANNER in page.text and GENERIC_REFUSAL not in page.text
     assert "آخر نسخة احتياطية ناجحة منذ" in page.text
 
 
@@ -145,7 +148,7 @@ def test_backup_page_shows_the_days_line_and_the_warning(client):
         db.commit()
     page = client.get("/settings/backup")
     assert "آخر نسخة احتياطية ناجحة منذ" in page.text
-    assert STALE_WARNING in page.text
+    assert STALE_BANNER in page.text and GENERIC_REFUSAL not in page.text
 
 
 def test_backup_page_with_a_fresh_backup_shows_the_days_line_only(client):
@@ -156,7 +159,7 @@ def test_backup_page_with_a_fresh_backup_shows_the_days_line_only(client):
         db.commit()
     page = client.get("/settings/backup")
     assert "آخر نسخة احتياطية ناجحة منذ" in page.text
-    assert STALE_WARNING not in page.text
+    assert GENERIC_REFUSAL not in page.text
 
 
 def test_failed_backup_alert(client):

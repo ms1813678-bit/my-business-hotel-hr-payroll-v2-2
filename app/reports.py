@@ -78,9 +78,11 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
             if index < len(widths) and length > widths[index]:
                 widths[index] = length
             # One number format in the printed reports (Main, 7 Dec 2026, item O): a bare 6000 reads as a different
-            # product from the register's 6,000, and hours print as whole numbers.
+            # product from the register's 6,000, hours print as whole numbers, and a half piastre keeps both decimals
+            # (item T). This is the same rule the PDF applies through _fmt_number, so the sheet and the page agree.
             if isinstance(value, (int, float)) and not isinstance(value, bool):
-                sheet.cell(row=sheet.max_row, column=index + 1).number_format = "#,##0.##"
+                number_format = "#,##0" if float(value).is_integer() else "#,##0.00"
+                sheet.cell(row=sheet.max_row, column=index + 1).number_format = number_format
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{sheet.max_row}"
     from app.print_layout import wrapped_lines

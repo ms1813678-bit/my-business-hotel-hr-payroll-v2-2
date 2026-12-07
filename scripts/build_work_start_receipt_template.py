@@ -29,7 +29,7 @@ NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
       'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
 PLACEHOLDERS = WorkStartReceiptData(
     "{{date}}", "{{employee_name}}", "{{job_title}}", "{{national_id}}", "{{start_date}}",
-    "{{employee_name_latin}}")
+    "{{employee_name_latin}}", "{{job_title_zh}}")
 DOTS = "." * 40
 
 

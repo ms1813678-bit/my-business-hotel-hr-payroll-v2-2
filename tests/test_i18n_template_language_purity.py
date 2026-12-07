@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+import app.main  # noqa: F401  (registers the route-level TEXT dicts at import, so this guard does not depend on
+# another test module importing app.main first; on its own it reported nine false leaks — Main, 7 Dec 2026, item W2)
 from app.i18n import _translate_value, translate_html
 from scripts.i18n_audit import AR, Extractor, TEMPLATES
 

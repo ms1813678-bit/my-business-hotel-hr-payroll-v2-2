@@ -1398,11 +1398,18 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
             cell.fill = PatternFill("solid", fgColor="FDF6E4")
 
     # One number format in the printed reports (Main, 7 Dec 2026, item O): thousands separators, and hours as whole
-    # numbers. The PDF path already formats through _fmt_number; the workbook wrote raw floats.
+    # numbers. Money keeps two decimals so a half piastre prints 4,900.50, and a column that is not a number (an
+    # employee code, a national id) gets no number format at all (item T, 7 Dec 2026).
+    column_formats = {}
+    for index, (key, _label, numeric) in enumerate(result.columns, start=1):
+        if not numeric:
+            continue
+        column_formats[index] = "#,##0.00" if key in MONEY_FIELDS else "#,##0.##"
     for row_cells in sheet.iter_rows():
         for cell in row_cells:
-            if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
-                cell.number_format = "#,##0.##"
+            number_format = column_formats.get(cell.column)
+            if number_format and isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                cell.number_format = number_format
 
     for column_cells in sheet.columns:
         max_length = max((len(str(cell.value or "")) for cell in column_cells), default=10)

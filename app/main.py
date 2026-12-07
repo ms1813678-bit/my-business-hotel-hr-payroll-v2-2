@@ -163,7 +163,7 @@ from app.backup_workflow import (
     restore_backup,
     save_backup_root,
 )
-from app.backup_alert import STALE_WARNING, days_since_success, is_stale
+from app.backup_alert import days_since_success, is_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
@@ -765,8 +765,12 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         + " ".join(f"<a href=\"/language/{code}\">{_html.escape(label)}</a>" for code, label in page_names.items())
         + "</div>"
     )
+    # The document language and direction follow the language the page renders in (Main, 7 Dec 2026, item U): an
+    # English or Chinese error page was laid out right to left.
+    page_language = language if language in ("ar", "en", "zh") else "ar"
+    page_direction = "rtl" if page_language == "ar" else "ltr"
     html = (
-        "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head>"
+        f"<!DOCTYPE html><html lang=\"{page_language}\" dir=\"{page_direction}\"><head>"
         "<meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         f"<title>{status_code} — {heading}</title>"
@@ -1082,7 +1086,11 @@ def logout(request: Request):
     if isinstance(staged_token, str):
         _clear_staged_security_roster(staged_token, request)
     request.session.clear()
-    return RedirectResponse("/login", status_code=303)
+    response = RedirectResponse("/login", status_code=303)
+    # The language picker is a device preference, not a session one: leaving it behind started the next person on the
+    # same device in the previous user's language (Main, 7 Dec 2026, item Z4).
+    response.delete_cookie("my_hr_language")
+    return response
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -1120,6 +1128,10 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
             ) or 0,
         }
         alerts = []
+        # The days line is only built for the account that runs backups, so it is defined here: reading it for any
+        # other role raised UnboundLocalError and the dashboard answered 500 (found by the PostgreSQL CI group on
+        # 0821719, batch 47; fixed forward).
+        last_success_days = None
         if admin.role == "system_admin":
             if read_restore_marker() is not None:
                 alerts.append({
@@ -1143,10 +1155,12 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                 })
             elif is_stale(last_success_days):
-                # The days line itself is always shown (see backup_days below); only a stale backup puts a red
-                # warning in the attention list, with the shared sentence (Main, 7 Dec 2026, item B).
+                # Mo's own sentence (WhatsApp 2026-11-29 18:25, option 3) belongs on a stopped backup; the generic
+                # sentence is for a refused action, not for a drive that has stopped (Main, 7 Dec 2026, item P).
                 alerts.append({
-                    "pre": STALE_WARNING, "value": None, "post": "",
+                    "pre": "آخر نسخة احتياطية ناجحة منذ",
+                    "value": last_success_days,
+                    "post": "أيام." if last_success_days <= 10 else "يومًا.",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                     "danger": True,
                 })
@@ -4377,7 +4391,9 @@ def view_hr_report(
         return RedirectResponse(f"/reports?error=comprehensive&{request.url.query}", status_code=303)
     try:
         with SessionLocal() as db:
-            result = build_report(db, selection)
+            # The preview renders in the UI language, like the PDF and the workbook exported from the same page
+            # (Main, 7 Dec 2026, item Q).
+            result = build_report(db, selection, language=getattr(request.state, "language", "ar"))
     except PartialPayrollMonth as exc:
         # Mo, 6 Dec 2026 (option 3 of three, through Main): a partial month is refused for payroll, and the page
         # names the months that have to be whole.
@@ -5651,7 +5667,6 @@ def backup_settings_page(
                 "runs": runs,
                 "backup_days": backup_days,
                 "backup_stale": is_stale(backup_days),
-                "backup_warning": STALE_WARNING,
                 "encryption_enabled": backup_has_passphrase(db),
                 "min_passphrase_length": MIN_PASSPHRASE_LENGTH,
                 "restore_failure_note": failure_note,
