@@ -7315,3 +7315,9 @@ EN.update({"لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ ف
            "No backup folder has been chosen; backups will be saved in the default folder on this machine's disk."})
 ZH.update({"لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز.":
            "尚未选择备份文件夹；备份将保存到本机磁盘上的默认文件夹。"})
+# The encryption line states the fact: create_backup refuses without a passphrase, so it is required, not a missing
+# step. The three sentences are Main's, 7 Dec 2026, and are used verbatim.
+EN.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة احتياطية قبل تعيين كلمة سر التشفير.":
+           "Encryption is required: no backup can be created until the backup passphrase is set."})
+ZH.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة احتياطية قبل تعيين كلمة سر التشفير.":
+           "加密为必需项：在设置备份密码之前无法创建任何备份。"})
