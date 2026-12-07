@@ -21,7 +21,7 @@
     "require_attendance_write"
   ],
   "GET /attendance/excel-only": [
-    "require_attendance_write"
+    "require_excel_only_write"
   ],
   "GET /attendance/import": [
     "require_attendance_read"
@@ -357,11 +357,11 @@
   ],
   "POST /attendance/excel-only": [
     "csrf_protect",
-    "require_attendance_write"
+    "require_excel_only_write"
   ],
   "POST /attendance/excel-only/{employee_id}/clear": [
     "csrf_protect",
-    "require_attendance_write"
+    "require_excel_only_write"
   ],
   "POST /attendance/import": [
     "csrf_protect",

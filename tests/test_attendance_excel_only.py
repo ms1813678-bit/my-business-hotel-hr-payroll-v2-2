@@ -39,7 +39,12 @@ def test_set_clear_audit_and_roles(db):
     assert eo.is_flagged(db, eid) and eo.flagged_ids(db) == {eid}
     with pytest.raises(eo.ExcelOnlyRefused):
         eo.set_flag(db, actor=who(), employee_id=eid)
-    eo.clear_flag(db, actor=who("finance"), employee_id=eid)  # item 25: finance clears like HR
+    # Finance cannot set or clear the Excel-only flag: it is the HR manager's and the HR assistant's decision
+    # (Mo through Main, 7 Dec 2026). Finance keeps its attendance access; this flag is not part of it.
+    with pytest.raises(eo.ExcelOnlyRefused):
+        eo.clear_flag(db, actor=who("finance"), employee_id=eid)
+    assert eo.is_flagged(db, eid)
+    eo.clear_flag(db, actor=who("assistant_manager"), employee_id=eid)
     assert not eo.is_flagged(db, eid)
     actions = [a.action for a in db.scalars(select(AuditLog).order_by(AuditLog.id))]
     assert actions == ["attendance_excel_only_set", "attendance_excel_only_cleared"]

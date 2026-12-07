@@ -96,6 +96,16 @@ def _dec(value) -> Decimal:
     return Decimal(str(value or 0))
 
 
+def _net_before_carry(item) -> Decimal:
+    """The net the row prints: earnings minus deductions, before the amount carried to next month.
+
+    Mo through Main, 7 Dec 2026: the net column prints the net before the carry, with the carry column beside
+    it, so a row reads earnings minus deductions equals net. A carried row therefore prints a negative net.
+    This supersedes the 6 Dec 2026 rule that printed net zero there and put the excess outside the net.
+    """
+    return _dec(item.net_pay) - _dec(item.carried_out_amount)
+
+
 def _money(value: Decimal) -> str:
     """Printed money on the register: whole pounds (Mo, 6 Dec 2026, restated 7 Dec 2026 through Main).
 
@@ -194,7 +204,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
     totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
     totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
-    totals_net = printed_total([_dec(i.net_pay) for i in items])
+    totals_net = printed_total([_net_before_carry(i) for i in items])
 
     # Header: the hotel name and the title block beside the logo, one row (Main, 7 Dec 2026: the logo used to sit
     # above the name here).
@@ -267,7 +277,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         row += [num(g(item)) for g in earn_getters.values()] + [num(e_total)]
         row += [num(g(item)) for g in ded_getters.values()] + [num(d_total)]
         row += [num(item.carried_out_amount)]
-        row += [num(item.net_pay, zero_dash=False)]
+        row += [num(_net_before_carry(item), zero_dash=False)]
         return row
 
     rows = [row_for(n, i) for n, i in enumerate(items, 1)]
@@ -279,7 +289,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     total_row += [num(printed_total([_dec(g(i)) for i in items]), False) for g in ded_getters.values()]
     total_row += [num(printed_total([sum(_dec(g(i)) for g in ded_getters.values()) for i in items]), False)]
     total_row += [num(printed_total([_dec(i.carried_out_amount) for i in items]), False)]
-    total_row += [num(printed_total([_dec(i.net_pay) for i in items]), False)]
+    total_row += [num(printed_total([_net_before_carry(i) for i in items]), False)]
 
     # Two header rows: group bands over earnings and deductions.
     n_earn, n_ded = len(earn_cols) + 1, len(ded_cols) + 1
@@ -298,7 +308,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     from reportlab.pdfbase.pdfmetrics import stringWidth
     amounts = [_money(_dec(getter(item))) for getter in list(earn_getters.values()) + list(ded_getters.values())
                for item in items]
-    amounts += [_money(_dec(item.net_pay)) for item in items]
+    amounts += [_money(_net_before_carry(item)) for item in items]
     amounts += [_money(_dec(item.carried_out_amount)) for item in items]
     amounts += [_money(totals_net), _money(totals_earn), _money(totals_ded)]
     numeric_columns = n_cols - 2
@@ -427,7 +437,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
     totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
     totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
-    totals_net = printed_total([_dec(i.net_pay) for i in items])
+    totals_net = printed_total([_net_before_carry(i) for i in items])
     cur = T("currency")
     for label, value in (
         (T("net_total"), f"{_money(totals_net)} {cur}"),
@@ -458,7 +468,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         values.append(float(sum((_dec(c[2](item)) for c in earn_cols), Decimal(0))))
         values += [float(_dec(c[2](item))) for c in ded_cols]
         values.append(float(sum((_dec(c[2](item)) for c in ded_cols), Decimal(0))))
-        values += [float(_dec(item.carried_out_amount)), float(_dec(item.net_pay))]
+        values += [float(_dec(item.carried_out_amount)), float(_net_before_carry(item))]
         return values
 
     for item in items:

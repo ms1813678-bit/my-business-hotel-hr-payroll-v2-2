@@ -142,7 +142,10 @@ def forms_router(templates):
                 values.update(employee_name=employee.full_name, job_title=employee.position or "",
                               national_id=employee.national_id or "",
                               employee_name_latin=employee.full_name_latin or "",
-                              job_title_zh=employee.position_zh or "")
+                              # An empty Chinese title fills with the English one, so the Chinese panel always says
+                              # what the person does; it never falls back to the Arabic title, which would put Arabic
+                              # letters in front of a Chinese reader (Mo through Main, 7 Dec 2026; Main, item Z2).
+                              job_title_zh=employee.position_zh or employee.position_en or "")
             if result.status == "complete" and not values.get("basic_salary"):
                 values.update(date=result.last_work_day.isoformat(), basic_salary=str(result.basic_salary),
                               advance_deduction=str(result.advance_unrecovered))

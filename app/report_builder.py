@@ -929,16 +929,18 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["breakdown"] = _payroll_breakdown(employee_items)
         for key in MONEY_FIELDS & set(row):
             row[key] = printed_pounds(row[key])
-        # Mo, 6 Dec 2026 22:19 (through Main, items 6 and 7: "القيمه تخرج صحيحه 100%"): the printed page has to
-        # add up. The row's printed net is the printed earnings minus the printed deductions, advances included,
-        # so the columns printed above it reach the net printed beside them exactly. A row whose deductions are
-        # larger prints net zero and carries the excess, which is the line the summary already shows. The stored
-        # net_pay, and the money actually paid, are not changed - this is what the page prints, not a recompute.
+        # The printed page has to add up: the row's printed net is the printed earnings minus the printed
+        # deductions, advances included, so the columns printed above it reach the net printed beside them exactly.
+        # Mo through Main, 7 Dec 2026: the net column prints the net before the carry, with the carry column beside
+        # it, so a carried row prints a negative net and the row still reads earnings minus deductions equals net.
+        # This supersedes his 6 Dec 2026 rule (items 6 and 7), which printed net zero on such a row and put the
+        # excess outside it. The stored net_pay, and the money actually paid, are not changed - this is what the
+        # page prints, not a recompute.
         row_earnings = row["pay_basic"] + row["pay_allowances"]
         row_deductions = row["pay_deductions"] + row["pay_advances"]
         residual = row_earnings - row_deductions
         row["pay_carried_out"] = -residual if residual < 0 else Decimal(0)
-        row["pay_net"] = residual if residual > 0 else Decimal(0)
+        row["pay_net"] = residual
         rows.append(row)
 
     totals = {}

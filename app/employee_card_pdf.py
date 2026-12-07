@@ -418,11 +418,11 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
                                           pages_sink=pages),
     )
-    # The card is one page by design and its docstring said so, but nothing checked it (Main, 7 Dec 2026, batch 50
-    # item 12). The approved generic refusal is reused rather than a new sentence written.
-    if pages.get("pages", 1) > 1:
-        from app.form_layout import ONE_SHEET_REFUSED
-        raise ValueError(ONE_SHEET_REFUSED)
+    # Mo's decision through Main, 7 Dec 2026: the card must fit one page, and where it cannot it prints a second page
+    # carrying the hotel name and the page number, rather than refusing the print (batch 50 item 12 had made it
+    # refuse). The footer below already prints the hotel name and «page x of y» on every page, so a second page is
+    # self-identifying. Shrinking towards the 9pt floor buys nothing here: the card's smallest printed text is the
+    # 9pt key column already, so any shrink would take it under the floor.
     return output.getvalue()
 
 

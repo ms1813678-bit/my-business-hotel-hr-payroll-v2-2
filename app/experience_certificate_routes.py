@@ -57,10 +57,15 @@ def service_record(db, employee_id: int, as_of: date | None = None) -> dict:
 def sheets(record: dict):
     """The printed certificate is Arabic and Chinese in every UI language (Mo, 5 Dec 2026)."""
     employee = record['employee']
-    title = (employee.position_en or employee.position or '').strip()
+    # A translated field that is empty never blocks the certificate: the title falls back English, then the stored
+    # title, then the Chinese one, and the name falls back to the Latin one when the Arabic is missing. The print is
+    # refused only when the employee has no name at all, because a certificate that identifies nobody is worse than
+    # an error (Mo through Main, 7 Dec 2026).
+    title = (employee.position_en or employee.position or getattr(employee, 'position_zh', None) or '').strip()
+    name = (employee.full_name or '').strip() or (getattr(employee, 'full_name_latin', None) or '').strip()
     args = dict(job_title=title, start_date=record['start_date'], end_date=record['end_date'])
-    return [('ar', [text.paragraph('ar', name=employee.full_name, **args)]),
-            ('zh', [text.paragraph('zh', name=employee.full_name, **args)])]
+    return [('ar', [text.paragraph('ar', name=name, **args)]),
+            ('zh', [text.paragraph('zh', name=name, **args)])]
 
 
 def certificate_router(templates):

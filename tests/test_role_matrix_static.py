@@ -49,7 +49,10 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("98e00aaf22c06f0b4495ffe9")  # 7 Dec 2026 (Main, batch 47 item C): SESSION_IDLE_TIMEOUT_SECONDS and the
+    assert h.startswith("295a533cfb3ca9ef640ef219")  # 7 Dec 2026 (Main, item 5 of Mo's answers):
+    # require_excel_only_write added - the Excel-only attendance flag belongs to the HR manager and the HR assistant,
+    # and finance cannot set it (see HR_ONLY_EXCEPTIONS). Was 98e00aaf22c06f0b4495ffe9.
+    # 98e00aaf22c06f0b4495ffe9 was 7 Dec 2026 (Main, batch 47 item C): SESSION_IDLE_TIMEOUT_SECONDS and the
     # idle-session refusal added; no role bundle changes (test_bundles_match_owner_split is unchanged). Was ed15b6ab7e2ead876b08ac9b.
     # Mo 4 Dec 18:10/18:20 (through Main, 5 Dec): require_schedule_access added for the 3 /schedules routes;
     # 6 Dec 2026 (Main, batch 45 item 3): _session_ended added, so a POST after the session ended redirects to /login with the
@@ -100,6 +103,10 @@ ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/sett
 # weekly schedule screens are that export and return, so these two surfaces are the named exception to item 25.
 HR_ONLY_EXCEPTIONS = ("/attendance/threeway-review", "/leave/departments/export",
                       "/leave/departments/return", "/leave/departments/compare")
+# Mo through Main, 7 Dec 2026: the Excel-only attendance flag is the HR manager's and the HR assistant's decision.
+# Finance keeps its attendance access but does not set this flag, so these routes are the named exception to finance
+# write parity and are asserted on their own below.
+EXCEL_ONLY_SURFACES = ("/attendance/excel-only",)
 # Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave policy; Finance reads it and cannot change it.
 POLICY_WRITE_ONLY = ("POST /leave/policies",)
 
@@ -119,7 +126,8 @@ def test_finance_writes_wherever_hr_writes():
     telegram credentials, backup passphrase/root and restore stay system-admin only."""
     for k, v in by_key.items():
         m, p = k.split(" ", 1)
-        if p.startswith(ADMIN_ONLY_PREFIXES) or p.startswith(HR_ONLY_EXCEPTIONS) or k.startswith(POLICY_WRITE_ONLY):
+        if (p.startswith(ADMIN_ONLY_PREFIXES) or p.startswith(HR_ONLY_EXCEPTIONS)
+                or p.startswith(EXCEL_ONLY_SURFACES) or k.startswith(POLICY_WRITE_ONLY)):
             continue
         r = roles_of(v)
         if r and "system_admin" in r:
@@ -132,6 +140,16 @@ def test_leave_policy_writes_are_hr_only_and_reads_include_finance():
     assert writes and all(roles_of(by_key[k]) == {"system_admin"} for k in writes), writes
     assert roles_of(by_key["GET /leave/policies"]) == {"system_admin", "finance"}
     assert roles_of(by_key["GET /leave/policies/impact"]) == {"system_admin", "finance"}
+
+
+def test_the_excel_only_flag_belongs_to_hr_and_the_assistant():
+    """Mo through Main, 7 Dec 2026: the HR manager and the HR assistant set the Excel-only flag; finance cannot."""
+    seen = 0
+    for k, v in by_key.items():
+        if k.split(" ", 1)[1].startswith(EXCEL_ONLY_SURFACES):
+            assert roles_of(v) == {"system_admin", "assistant_manager"}, k
+            seen += 1
+    assert seen == 3
 
 
 def test_the_department_file_exception_stays_hr_only():
