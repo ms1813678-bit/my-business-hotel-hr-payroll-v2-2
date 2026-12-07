@@ -85,7 +85,7 @@ def add_employee(client, fingerprint=None, code="MY-0001"):
 def test_missing_backup_root_alert(client):
     login(client)
     page = client.get("/")
-    assert "لم يتم ضبط موقع النسخ الاحتياطي على قرص خارجي بعد." in page.text
+    assert "لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز." in page.text
 
 
 def test_no_successful_backup_alert(client):

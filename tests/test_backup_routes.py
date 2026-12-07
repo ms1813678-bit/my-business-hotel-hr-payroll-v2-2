@@ -81,7 +81,16 @@ def test_backup_page_and_mutations_are_admin_and_csrf_protected(backup_client):
     assert "لا تُحذف أي نسخة تلقائيًا" in page.text
 
 
-def test_manual_backup_without_external_drive_is_recorded_as_failed(backup_client):
+def test_manual_backup_without_a_chosen_folder_uses_the_default_one(backup_client, tmp_path, monkeypatch):
+    """Mo, 7 Dec 2026 through Main: the machine's own disk is the target, so no chosen folder means the default one.
+
+    The run still fails here (no PostgreSQL tools in this test), and what it must no longer say is that a drive is
+    missing: the old refusal told HR to plug in a drive the owner said will not be there.
+    """
+    from app import backup_workflow
+
+    default_root = tmp_path / "default-backups"
+    monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: default_root)
     client = backup_client
     login(client)
     with client.test_session_factory() as db:
@@ -98,7 +107,40 @@ def test_manual_backup_without_external_drive_is_recorded_as_failed(backup_clien
     with client.test_session_factory() as db:
         run = db.scalar(select(BackupRun))
         assert run.status == "failed"
-        assert "external backup drive" in run.error_message
+        assert "external backup drive" not in (run.error_message or "")
+    # The run reached the default folder and tried to write there, which is what "no drive configured" used to block.
+    assert default_root.is_dir()
+
+
+def test_the_page_names_the_target_shows_the_room_left_and_offers_export_and_cleanup(
+        backup_client, tmp_path, monkeypatch):
+    """Mo, 7 Dec 2026 through Main: the page names the folder on the machine's own disk and how much room is left."""
+    from datetime import datetime, timezone
+
+    from app import backup_workflow
+
+    default_root = tmp_path / "default-backups"
+    monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: default_root)
+    client = backup_client
+    login(client)
+    archive = tmp_path / "verified_backup.zip.enc"
+    archive.write_bytes(b"synthetic archive")
+    with client.test_session_factory() as db:
+        set_passphrase(db, "synthetic-backup-passphrase", actor="test")
+        db.add(BackupRun(backup_type="manual", status="success", archive_path=str(archive), sha256="a" * 64,
+                         size_bytes=archive.stat().st_size, created_at=datetime.now(timezone.utc),
+                         verified_at=datetime.now(timezone.utc), initiated_by="test"))
+        db.commit()
+
+    page = client.get("/settings/backup")
+    assert page.status_code == 200
+    text = page.text
+    assert str(default_root) in text, "the page must name the folder backups go to"
+    assert "المساحة الحرة على الوجهة" in text and "عدد النسخ" in text
+    assert 'action="/settings/backup/export"' in text
+    assert 'action="/settings/backup/delete"' in text
+    # The old rule's sentence asked for a different drive; it is gone from the page the clerk reads.
+    assert "قرص خارجي مختلف عن قرص تشغيل النظام" not in text
 
 
 def test_restore_requires_the_loss_confirmation_and_reason(backup_client):
