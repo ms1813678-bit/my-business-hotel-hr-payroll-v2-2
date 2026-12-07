@@ -237,7 +237,7 @@ def build_department_workbook(*, department: str, month_start: date,
         ws.sheet_view.rightToLeft = True
         ws.sheet_view.showGridLines = False
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last_col)
-        _text(ws.cell(1, 1), 'M.Y. BUSINESS HOTEL | ' + department)
+        _text(ws.cell(1, 1), 'M.Y. Business Hotel | ' + department)
         ws.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
         ws.row_dimensions[1].height = 58
         ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last_col)
@@ -251,11 +251,11 @@ def build_department_workbook(*, department: str, month_start: date,
         ws.row_dimensions[4].height = 30
         ws.freeze_panes = 'C7'
         ws.sheet_properties.pageSetUpPr.fitToPage = True
-        ws.page_setup.orientation = 'landscape';ws.page_setup.paperSize = ws.PAPERSIZE_A3
+        ws.page_setup.orientation = 'landscape';ws.page_setup.paperSize = ws.PAPERSIZE_A4
         ws.page_setup.fitToWidth = 1;ws.page_setup.fitToHeight = 0
         ws.print_title_rows = '1:6';ws.print_options.horizontalCentered = True
         ws.print_area = f'A1:{ws.cell(FIRST_EMPLOYEE_ROW + len(employees) + 2, last_col).column_letter}{FIRST_EMPLOYEE_ROW + len(employees) + 2}'
-        ws.oddFooter.center.text = 'M.Y. BUSINESS HOTEL | &P / &N'
+        ws.oddFooter.center.text = 'M.Y. Business Hotel | &P / &N'
         ws.sheet_properties.outlinePr.summaryRight = False
         ws.protection.sheet = True;ws.protection.selectLockedCells = False;ws.protection.selectUnlockedCells = False
         if approved_print_logo is not None:

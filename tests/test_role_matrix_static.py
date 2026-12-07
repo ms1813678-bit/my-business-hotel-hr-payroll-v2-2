@@ -49,7 +49,9 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("ed15b6ab7e2ead876b08ac9b")  # Mo 4 Dec 18:10/18:20 (through Main, 5 Dec): require_schedule_access added for the 3 /schedules routes;
+    assert h.startswith("98e00aaf22c06f0b4495ffe9")  # 7 Dec 2026 (Main, batch 47 item C): SESSION_IDLE_TIMEOUT_SECONDS and the
+    # idle-session refusal added; no role bundle changes (test_bundles_match_owner_split is unchanged). Was ed15b6ab7e2ead876b08ac9b.
+    # Mo 4 Dec 18:10/18:20 (through Main, 5 Dec): require_schedule_access added for the 3 /schedules routes;
     # 6 Dec 2026 (Main, batch 45 item 3): _session_ended added, so a POST after the session ended redirects to /login with the
     # reason instead of a dead 403. No role bundle changes (test_bundles_match_owner_split is unchanged). Was 8063385b5610fc69c179bc39.
     # was 4c66fc51d5e7c4ce7d119a91 before. Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave

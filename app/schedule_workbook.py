@@ -108,7 +108,7 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
     ws.sheet_view.showGridLines = False
     for row in (1, 2, 3, 4):
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=last_col)
-    _text(ws.cell(1, 1), 'M.Y. BUSINESS HOTEL | ' + department.name)
+    _text(ws.cell(1, 1), 'M.Y. Business Hotel | ' + department.name)
     ws.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
     ws.row_dimensions[1].height = 58
     _text(ws.cell(2, 1), f'الأسبوع: {_ltr(f"{dates[0]:%Y-%m-%d}")} إلى {_ltr(f"{dates[-1]:%Y-%m-%d}")}')
@@ -126,7 +126,7 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
     ws.print_options.horizontalCentered = True
     legend_row = last_row + 2
     ws.print_area = f'A1:{ws.cell(legend_row + 1, last_col).column_letter}{legend_row + 1}'
-    ws.oddFooter.center.text = 'M.Y. BUSINESS HOTEL | &P / &N'
+    ws.oddFooter.center.text = 'M.Y. Business Hotel | &P / &N'
     ws.protection.sheet = True
     ws.protection.selectLockedCells = False
     ws.protection.selectUnlockedCells = False

@@ -115,7 +115,7 @@ def label(item, language: str) -> str:
 
 
 LOGO_PATH = Path(__file__).resolve().parent / "static" / "hotel-logo-print-approved.png"
-BRAND = "M.Y. BUSINESS HOTEL"
+BRAND = "M.Y. Business Hotel"
 TITLES = {"ar": "استمارة طلب توظيف", "en": "Job Application Form", "zh": "求职申请表"}
 SIGN = {
     "ar": ("توقيع المتقدم", "التاريخ"),

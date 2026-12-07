@@ -16,15 +16,16 @@ from sqlalchemy.orm import Session
 from app import forms_advance
 from app.db import get_db
 from app.dependencies import require_payroll_access
-from app.form_layout import _longest_text, render_form
+from app.form_layout import ONE_SHEET_REFUSED as form_layout_one_sheet_refused, one_sheet_refusal, render_form
 from app.models import AdminAccount, AuditLog
 
 
 logger = logging.getLogger(__name__)
 
-# The approved generic refusal (already in the catalog in all three languages). Naming the long field in Arabic
-# needs one new sentence from Mo; until then the page refuses in Arabic and the log names the field.
-ONE_SHEET_REFUSED = "تعذر إكمال العملية."
+# The approved generic refusal (already in the catalog in all three languages). Mo's own sentence for a form that
+# does not fit one sheet is not decided yet, so the page says this one; both the sentence and the field name it will
+# have to carry are built in one place, app/form_layout.one_sheet_refusal (Main, 7 Dec 2026).
+ONE_SHEET_REFUSED = form_layout_one_sheet_refused
 
 
 def render_one_sheet(doc, language: str) -> bytes:
@@ -32,8 +33,9 @@ def render_one_sheet(doc, language: str) -> bytes:
     try:
         return render_form(doc, language)
     except ValueError:
-        logger.warning("advance form refused: %s", _longest_text(doc))
-        raise HTTPException(status_code=400, detail=ONE_SHEET_REFUSED)
+        detail, field = one_sheet_refusal(doc)
+        logger.warning("advance form refused: %s", field)
+        raise HTTPException(status_code=400, detail=detail)
 
 
 def sheet_language(language: str) -> str:

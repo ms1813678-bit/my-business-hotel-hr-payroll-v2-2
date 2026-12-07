@@ -118,7 +118,7 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     ws.sheet_view.showGridLines = False
     for row in (1, 2, 3, 4):
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=last_col)
-    _text(ws.cell(1, 1), 'M.Y. BUSINESS HOTEL | ' + department.name)
+    _text(ws.cell(1, 1), 'M.Y. Business Hotel | ' + department.name)
     ws.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
     ws.row_dimensions[1].height = 58
     shown_month = _ltr(f"{month_start:%Y-%m}") if language == 'ar' else f"{month_start:%Y-%m}"
@@ -137,7 +137,7 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     ws.print_title_rows = f'1:{HEADER_ROW}'
     ws.print_options.horizontalCentered = True
     ws.print_area = f'A1:{ws.cell(last_row, last_col).column_letter}{last_row}'
-    ws.oddFooter.center.text = 'M.Y. BUSINESS HOTEL | &P / &N'
+    ws.oddFooter.center.text = 'M.Y. Business Hotel | &P / &N'
     ws.protection.sheet = True
     ws.protection.selectLockedCells = False
     ws.protection.selectUnlockedCells = False

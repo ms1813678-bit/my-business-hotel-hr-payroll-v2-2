@@ -20,6 +20,10 @@ STALE_DAYS = 3
 RESEND_AFTER = timedelta(hours=20)
 LAST_SENT_KEY = "backup_stale_alert_last_sent"
 
+# The sentence the dashboard and the backup page show while the backup is stale. Mo's own sentence is not decided
+# yet (Main, 7 Dec 2026), so this is the approved generic sentence and swapping it is this one line.
+STALE_WARNING = "تعذر إكمال العملية."
+
 
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)

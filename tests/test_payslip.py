@@ -302,3 +302,26 @@ def test_remaining_is_the_printed_net_minus_the_printed_paid():
     assert printed_remaining(printed_net, Decimal("7000")) == Decimal("0")
     # A blank sheet has no remaining line.
     assert printed_remaining(None, Decimal("10")) is None
+
+def test_payslip_xlsx_paid_and_remaining_use_the_printed_method(factory):
+    """Batch 47 ADD 2 (Main, 7 Dec 2026): the Excel payslip printed the stored remainder while the PDF derived it,
+    so one payslip could show two different remainders. Both now use printed_remaining."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from app.payslip import build_payslip_xlsx, printed_remaining
+    from app.print_amounts import printed_pounds
+
+    run, item = load_run_item(factory)
+    now = datetime.now(timezone.utc)
+    paid_total = Decimal("1000.60")
+    stored_remaining = Decimal("0.40")  # deliberately not what the printed figures give
+    data = build_payslip_xlsx(run, item, (paid_total, stored_remaining, "partially_paid"), now, language="ar")
+    sheet = load_workbook(BytesIO(data)).worksheets[0]
+    cells = {sheet.cell(row=row, column=1).value: sheet.cell(row=row, column=2).value
+             for row in range(1, sheet.max_row + 1)}
+    net = Decimal(str(cells["صافي المستحق"]))
+    assert Decimal(str(cells["المدفوع"])) == printed_pounds(paid_total) == Decimal("1001")
+    assert Decimal(str(cells["المتبقي"])) == printed_remaining(net, paid_total)
+    assert Decimal(str(cells["المتبقي"])) != stored_remaining

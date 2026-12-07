@@ -11,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
+from app.backup_alert import STALE_WARNING
 from app.models import AdminAccount, AdvanceRequest, BackupRun, Department, Employee, SystemSetting
 from app.security import hash_password
 
@@ -106,15 +107,56 @@ def test_stale_backup_alert_with_days(client):
     assert "9" in page.text
 
 
-def test_recent_backup_shows_no_stale_alert(client):
+def test_recent_backup_shows_the_days_line_and_no_warning(client):
+    """Batch 47 item B (Main, 7 Dec 2026): the days line is always shown, the warning only once it is stale."""
     login(client)
     set_backup_root(client)
     with client.test_session_factory() as db:
         db.add(BackupRun(backup_type="manual", status="success", initiated_by="test"))
         db.commit()
     page = client.get("/")
-    assert "آخر نسخة احتياطية ناجحة منذ" not in page.text
+    assert "آخر نسخة احتياطية ناجحة منذ" in page.text
+    assert STALE_WARNING not in page.text
     assert "يحتاج انتباهك" not in page.text
+
+
+def test_stale_backup_shows_the_shared_warning_on_the_dashboard(client):
+    login(client)
+    set_backup_root(client)
+    with client.test_session_factory() as db:
+        db.add(BackupRun(
+            backup_type="manual", status="success", initiated_by="test",
+            created_at=datetime.now(timezone.utc) - timedelta(days=4),
+        ))
+        db.commit()
+    page = client.get("/")
+    assert STALE_WARNING in page.text
+    assert "آخر نسخة احتياطية ناجحة منذ" in page.text
+
+
+def test_backup_page_shows_the_days_line_and_the_warning(client):
+    login(client)
+    set_backup_root(client)
+    with client.test_session_factory() as db:
+        db.add(BackupRun(
+            backup_type="manual", status="success", initiated_by="test",
+            created_at=datetime.now(timezone.utc) - timedelta(days=5),
+        ))
+        db.commit()
+    page = client.get("/settings/backup")
+    assert "آخر نسخة احتياطية ناجحة منذ" in page.text
+    assert STALE_WARNING in page.text
+
+
+def test_backup_page_with_a_fresh_backup_shows_the_days_line_only(client):
+    login(client)
+    set_backup_root(client)
+    with client.test_session_factory() as db:
+        db.add(BackupRun(backup_type="manual", status="success", initiated_by="test"))
+        db.commit()
+    page = client.get("/settings/backup")
+    assert "آخر نسخة احتياطية ناجحة منذ" in page.text
+    assert STALE_WARNING not in page.text
 
 
 def test_failed_backup_alert(client):

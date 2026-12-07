@@ -77,6 +77,10 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
             length = len(str(value or ""))
             if index < len(widths) and length > widths[index]:
                 widths[index] = length
+            # One number format in the printed reports (Main, 7 Dec 2026, item O): a bare 6000 reads as a different
+            # product from the register's 6,000, and hours print as whole numbers.
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                sheet.cell(row=sheet.max_row, column=index + 1).number_format = "#,##0.##"
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{sheet.max_row}"
     from app.print_layout import wrapped_lines
@@ -775,7 +779,7 @@ def build_hr_pdf(
 
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER
-    from reportlab.lib.pagesizes import A3, landscape
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import LongTable, PageBreak, SimpleDocTemplate, Spacer, TableStyle
@@ -792,7 +796,7 @@ def build_hr_pdf(
         cell = _pdf_cell
     workbook = load_workbook(BytesIO(build_hr_workbook(db, start_date, end_date, employee_id=employee_id, language=language)), read_only=True, data_only=True)
     output = BytesIO()
-    page_size = landscape(A3)
+    page_size = landscape(A4)  # A4 everywhere; a hotel prints A4 (Main, 7 Dec 2026)
     document = SimpleDocTemplate(
         output,
         pagesize=page_size,
@@ -838,10 +842,16 @@ def build_hr_pdf(
 
     def _print_cell(value):
         """A date column prints a date: the workbook holds a datetime and str() gave "2024-01-01 00:00:00"."""
+        # dd/mm/yyyy, as the register and the payslip print (Main, 7 Dec 2026, item O): the ISO date made the report
+        # read as a third product.
         if isinstance(value, datetime):
-            return value.date().isoformat()
+            return value.date().strftime("%d/%m/%Y")
         if isinstance(value, date):
-            return value.isoformat()
+            return value.strftime("%d/%m/%Y")
+        # Thousands separators and whole hours, as the register and the payslip print them (Main, 7 Dec 2026, item O).
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            from app.report_builder import _fmt_number
+            return _fmt_number(value)
         return value
 
     story = pdf_logo() + [

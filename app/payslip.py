@@ -191,10 +191,26 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     from app.print_layout import pdf_logo
 
     hotel_style = ParagraphStyle("PSHotel", parent=meta_style, fontName=_pdf_font_name(), fontSize=14, leading=18, textColor=colors.HexColor(INK))
-    story = pdf_logo("CENTER") + [
-        Paragraph(HOTEL_NAME, hotel_style),
-        Spacer(1, 1.5 * mm),
-        HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm),
+    # Logo beside the hotel name, the way the clearance, the receipt, the cards and the report headers carry it
+    # (Main, 7 Dec 2026); it used to sit above the name.
+    hotel_para = Paragraph(cell_(HOTEL_NAME), hotel_style)
+    logo = pdf_logo("CENTER", height_mm=12)
+    if logo:
+        cells = [logo[0], hotel_para] if rtl else [hotel_para, logo[0]]
+        widths = [available_width * 0.22, available_width * 0.78] if rtl else [available_width * 0.78, available_width * 0.22]
+        letterhead = LongTable([cells], colWidths=widths)
+        letterhead.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ]))
+        story = [letterhead,
+                 Spacer(1, 1.5 * mm),
+                 HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm),
+                 ]
+    else:
+        story = [hotel_para, Spacer(1, 1.5 * mm),
+                 HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm)]
+    story += [
         Paragraph(cell_(L("قسيمة راتب")), title_style),
         *([Paragraph(zh_cell("工资条"), zh_title_style)] if bilingual else []),
         # Mo, 4 Dec 2026 22:41 (approved preview): the header carries the period and no pay-date line.
@@ -311,7 +327,12 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # A bilingual label can wrap onto a second line while its Chinese paragraph is drawn in the same cell, so each
     # row is measured and the two panels share the tallest height for that row: nothing overlaps and the rows still
     # line up across the page (Main, 6 Dec 2026: "خصم تأخير/انصراف مبكر" was printed over by its Chinese label).
-    cell_widths = [panel_width * 0.62, panel_width * 0.38]
+    # The item column takes the wider share and the amount column the narrower one, in the document's own direction:
+    # Arabic prints the amount on the left, so the item label must own the 62% share there too. With the shares the
+    # wrong way round the Arabic label «الأساسي بعد التناسب» (119pt at 9.5) was squeezed into 93pt and wrapped to two
+    # lines (Main, 7 Dec 2026, item J). Row heights are still measured from the cells, so the rule is unchanged.
+    cell_widths = ([panel_width * 0.38, panel_width * 0.62] if rtl
+                   else [panel_width * 0.62, panel_width * 0.38])
     cell_padding = 7  # the 3.5pt top and bottom padding set below
 
     def _cell_height(cell, width):
@@ -344,7 +365,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     def panel(heading, rows, head_color, heights):
         title_row = [[head_label(heading), ""]]
-        table = LongTable(title_row + rows, colWidths=[panel_width * 0.62, panel_width * 0.38],
+        table = LongTable(title_row + rows, colWidths=cell_widths,
                           rowHeights=[11 * mm if bilingual else 8 * mm] + heights)
         table.setStyle(TableStyle([
             ("SPAN", (0, 0), (-1, 0)),
@@ -615,9 +636,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     if Decimal(str(item.carried_out_amount or 0)):
         sheet.append([L("مرحَّل إلى الشهر التالي"), float(printed_pounds(item.carried_out_amount))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
-    paid_total, remaining_total, _payment_status = payment_totals
-    for paid_label, paid_value in ((L("المدفوع"), paid_total), (L("المتبقي"), remaining_total)):
-        sheet.append([paid_label, float(printed_pounds(paid_value))])
+    paid_total, _stored_remaining, _payment_status = payment_totals
+    # Same method as the PDF (Main, 7 Dec 2026): Remaining is the printed net minus the printed paid figure, never
+    # the stored remainder, so the two versions of one payslip cannot print two different remainders.
+    paid_printed = printed_pounds(paid_total)
+    remaining_printed = printed_remaining(net, paid_total)
+    for paid_label, paid_value in ((L("المدفوع"), paid_printed), (L("المتبقي"), remaining_printed)):
+        sheet.append([paid_label, float(paid_value)])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
 
     from app.salary_words import currency_words, currency_words_en

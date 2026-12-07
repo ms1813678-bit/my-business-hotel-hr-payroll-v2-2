@@ -7182,3 +7182,16 @@ ZH.update({
     'تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة.': '无法生成薪资报告：月份必须是完整月份。请将期间改为完整月份。',
     'الأشهر التي يجب أن تكون كاملة:': '必须是完整月份：',
 })
+
+# Main, 7 Dec 2026 (batch 47): the approved generic refusal as a sentence (the catalog carried the colon form), and
+# the monthly file's current attendance footnote, whose older blue/red-strip phrasing was the only one translated.
+EN.update({
+    'تعذر إكمال العملية.': 'The operation could not be completed.',
+    'الحضور: أيام بسجلات حضور معتمدة · الغياب: أيام غياب محتسبة في مسيرات رواتب معتمدة.':
+        'Attendance: days with approved attendance records · Absence: absence days charged in approved payroll runs.',
+})
+ZH.update({
+    'تعذر إكمال العملية.': '无法完成该操作。',
+    'الحضور: أيام بسجلات حضور معتمدة · الغياب: أيام غياب محتسبة في مسيرات رواتب معتمدة.':
+        '出勤：有已批准考勤记录的天数 · 缺勤：在已批准工资表中计扣的缺勤天数。',
+})
