@@ -41,6 +41,25 @@ database).
      python3 -m pytest -q
    ```
 
+## A full run you can trust
+
+A full run against a database that has been used before does not give a verdict. The suite shares one database
+between every file, so rows left by an earlier file are still there for the next one, and a migration guard can then
+refuse for a reason that has nothing to do with the test being run: the same file passes on its own and fails in the
+full run. Use the runner, which creates a fresh database, migrates it to the head, runs the suite and drops it:
+
+```bash
+PYTHON=/path/to/venv/bin/python scripts/run_full_suite.sh            # whole suite
+PYTHON=/path/to/venv/bin/python scripts/run_full_suite.sh tests/test_x.py
+KEEP=1 PYTHON=/path/to/venv/bin/python scripts/run_full_suite.sh     # keep the database to inspect
+```
+
+It needs `psql` on the path and the usual `PGHOST`/`PGPORT`/`PGUSER`. The database is named `test_full_...` so the
+guards that only accept a disposable database accept it.
+
+What this does not fix yet: files still share the one database within a run, so an order-dependent pair can still
+interfere. Giving each file its own schema or database is the remaining step.
+
 `tests/conftest.py` fails the whole run immediately when the configured
 database is not at the alembic head, with the found and expected revision in
 the message. After pulling changes that add a migration, re-run step 2 before
