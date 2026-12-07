@@ -547,7 +547,7 @@ def _employee_count_label(count: int, L, language: str) -> str:
     return f"{count} {word}"
 
 
-def _full_width_row(sheet, row, columns: int = 8) -> None:
+def _full_width_row(sheet, row, columns: int = 8, height: int | None = None) -> None:
     """One sentence across the sheet, wrapped, with the height its lines need.
 
     Written into column A alone, a title, period line or note printed only as far as that column's edge: the Arabic
@@ -563,7 +563,7 @@ def _full_width_row(sheet, row, columns: int = 8) -> None:
     cell.alignment = Alignment(wrap_text=True, vertical="top")
     span = sum((sheet.column_dimensions[get_column_letter(c)].width or 8.43) for c in range(1, columns + 1))
     lines = max(1, -(-int(display_width(str(cell.value or ""))) // max(20, int(span))))
-    sheet.row_dimensions[row].height = max(15, lines * 14)
+    sheet.row_dimensions[row].height = height or max(15, lines * 14)
 
 
 def _all_rows(result):
@@ -2763,8 +2763,8 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
         sheet.sheet_view.rightToLeft = rtl
         return sheet
 
-    def full_width(sheet, row, text=None):
-        _full_width_row(sheet, row)
+    def full_width(sheet, row, text=None, columns=8, height=None):
+        _full_width_row(sheet, row, columns=columns, height=height)
 
     def note(sheet, text):
         if text:
@@ -2901,8 +2901,21 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             sheet.append([f"{L('الفترة:')} {month_start.strftime('%d/%m/%Y')} {L('إلى')} {month_end.strftime('%d/%m/%Y')}"])
             if report_type in (REPORT_TYPE_PAYROLL, REPORT_TYPE_ATTENDANCE):
                 sheet.append([L("يعرض المعتمد فقط")])
+            # Notes written into column A alone were cut mid-sentence at that column's edge on the printed pages
+            # (Main, 7 Dec 2026, p135/p136, p124/p125, p147). Each note is now one merged, wrapped cell with the 30pt
+            # its two lines need, and the font sizes and columns are untouched.
+            # The merge stops one column short of the chart: the chart object is anchored on column len(headers)+2
+            # (E on the attendance chart, D on the payroll chart) and its white body is drawn over that column, so a
+            # note merged through it still lost the end of its first line. A:C and A:D print whole; measured on the
+            # rendered workbooks in all three languages.
+            note_width = 4 if report_type == REPORT_TYPE_ATTENDANCE else 3
+
+            def chart_note(text):
+                sheet.append([L(text)])
+                full_width(sheet, sheet.max_row, columns=note_width, height=30)
+
             if compare:
-                sheet.append([L("هذا القسم يعرض اتجاه ستة أشهر؛ لا توجد مقارنة منفصلة بالشهر السابق.")])
+                chart_note("هذا القسم يعرض اتجاه ستة أشهر؛ لا توجد مقارنة منفصلة بالشهر السابق.")
             sheet.append([])
             series = _monthly_six_month_series(db, month_start, report_type)
             absence_series = _monthly_six_month_series(db, month_start, "absence") if report_type == REPORT_TYPE_ATTENDANCE else None
@@ -2929,15 +2942,15 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             sheet.add_chart(chart, sheet.cell(row=first_data_row, column=len(headers) + 2).coordinate)
             if report_type == REPORT_TYPE_ATTENDANCE:
                 sheet.append([])
-                sheet.append([L("الحضور: أيام بسجلات حضور معتمدة · الغياب: أيام غياب محتسبة في مسيرات رواتب معتمدة.")])
-                sheet.append([L("عدد الحضور هو عدد سجلات الموظف/اليوم المعتمدة ذات مدة عمل موجبة، وليس إثبات اكتمال سجل الشهر.")])
+                chart_note("الحضور: أيام بسجلات حضور معتمدة · الغياب: أيام غياب محتسبة في مسيرات رواتب معتمدة.")
+                chart_note("عدد الحضور هو عدد سجلات الموظف/اليوم المعتمدة ذات مدة عمل موجبة، وليس إثبات اكتمال سجل الشهر.")
                 if any(value is None for _, value in absence_series):
-                    sheet.append([L("شهر بلا مسيرة رواتب معتمدة لا يظهر له عمود غياب (فجوة وليست صفرًا).")])
+                    chart_note("شهر بلا مسيرة رواتب معتمدة لا يظهر له عمود غياب (فجوة وليست صفرًا).")
             else:
                 if all(value is None for _, value in series):
-                    sheet.append([L("لا توجد بيانات معتمدة في هذه الفترة بعد.")])
+                    chart_note("لا توجد بيانات معتمدة في هذه الفترة بعد.")
                 elif any(value is None for _, value in series):
-                    sheet.append([L("شهر بلا مسيرة رواتب معتمدة لا يظهر له عمود (فجوة وليست صفرًا).")])
+                    chart_note("شهر بلا مسيرة رواتب معتمدة لا يظهر له عمود (فجوة وليست صفرًا).")
             sheet.column_dimensions["A"].width = 28
             continue
         if option == 7 and aggregate_leave:
