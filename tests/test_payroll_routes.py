@@ -279,7 +279,15 @@ def test_payroll_blocks_mid_month_hours_change_until_policy_is_defined(payroll_c
         follow_redirects=False,
     )
     assert response.status_code == 303
-    assert "error=create" in response.headers["location"]
+    # The refusal carries its own reason code and the facts its sentence prints (reviewer3 PAYROLL-2, 7 Dec 2026).
+    # This test used to pin the generic "error=create", which told HR the attendance was not approved or the month
+    # already existed. The refusal itself is unchanged: no run is created.
+    location = response.headers["location"]
+    assert "error=midmonth_hours" in location
+    assert "emp_code=MY-TEST-PAY-0001" in location and "date=16%2F10%2F2026" in location
+    page = client.get(location)
+    assert "MY-TEST-PAY-0001" in page.text
+    assert "لا يمكن إنشاء مسير الرواتب" in page.text or "cannot be created" in page.text
     with client.test_session_factory() as db:
         assert db.scalars(select(PayrollRun)).all() == []
 
