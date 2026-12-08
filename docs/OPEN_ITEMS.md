@@ -359,7 +359,7 @@ Five commits on top of 8733cba: `2e7ce85`, `87f7d60`, `63ad34a`, `3ffd84b`, `450
 - The close refusal now has one cause, a carry that cannot be recorded (the next month already holds an applied installment of the same advance), with the sentence «تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.» The 91fbd4a wording is superseded.
 - A difference between the advance the item holds and the month's installments after approval becomes an approved reward (the employee paid over) or a draft deduction waiting for HR's approval in the next month, carrying the source month as its retroactive month. It is no longer left in the audit alone.
 - A sanction carried out of an earlier month is marked applied by the month that collects it, with an audit row naming the employee, the amount and the run.
-- Open, reported not fixed: the carried-difference entry's title is an English string (`Carried from the YYYY-MM payroll`) printed as-is in the Arabic entries table (`app/templates/staff_actions.html` line 344).
+- The carried-difference entry's title and reason are English strings at 4502c8b (`Carried from the YYYY-MM payroll`) printed as-is in the Arabic entries table (`app/templates/staff_actions.html` line 344). Main approved the replacement and sent it to the builder: title «فرق سلفة مرحّل من مسير {{الشهر}}», reason «فرق ناتج عن تعديل قسط السلفة بعد اعتماد مسير الشهر السابق.», with English and Chinese in the catalogue. The guide carries that approved text now, ahead of the code.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
 ## State after 8733cba (8 December 2026)
