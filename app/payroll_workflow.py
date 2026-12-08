@@ -413,7 +413,7 @@ def _leaver_later_installments(db: Session, run: PayrollRun, employee_ids, lock:
     q = (select(AdvanceInstallment, AdvanceRequest)
          .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
          .where(AdvanceInstallment.payroll_month > run.period_start,
-                AdvanceInstallment.status.in_(("scheduled", "reversed")),
+                AdvanceInstallment.status == "scheduled",
                 AdvanceInstallment.applied_payroll_run_id.is_(None),
                 AdvanceRequest.status == "paid",
                 AdvanceRequest.employee_id.in_(leavers)))
@@ -689,7 +689,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
         .where(
             AdvanceInstallment.payroll_month == start,
-            AdvanceInstallment.status.in_(("scheduled", "reversed")),
+            AdvanceInstallment.status == "scheduled",
             AdvanceInstallment.applied_payroll_run_id.is_(None),
             AdvanceRequest.status == "paid",
         )
@@ -1058,7 +1058,7 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
         .where(
             AdvanceInstallment.payroll_month == run.period_start,
-            AdvanceInstallment.status.in_(("scheduled", "reversed")),
+            AdvanceInstallment.status == "scheduled",
             AdvanceInstallment.applied_payroll_run_id.is_(None),
             AdvanceRequest.status == "paid",
         )
@@ -1225,7 +1225,7 @@ def _move_left_out_installments(db: Session, run: PayrollRun, target, actor: str
         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
         .where(
             AdvanceInstallment.payroll_month == run.period_start,
-            AdvanceInstallment.status.in_(("scheduled", "reversed")),
+            AdvanceInstallment.status == "scheduled",
             AdvanceInstallment.applied_payroll_run_id.is_(None),
             AdvanceRequest.status == "paid",
             AdvanceRequest.employee_id.not_in(employee_ids or {-1}),
@@ -1251,7 +1251,7 @@ def _move_installments_forward(db: Session, run: PayrollRun, rows, actor: str, w
             AdvanceInstallment.advance_request_id == row.advance_request_id,
             AdvanceInstallment.payroll_month == target,
         ).with_for_update())
-        if nxt is not None and nxt.status in ("scheduled", "reversed") and nxt.applied_payroll_run_id is None:
+        if nxt is not None and nxt.status == "scheduled" and nxt.applied_payroll_run_id is None:
             nxt.amount = money(Decimal(nxt.amount) + Decimal(row.amount))
             row.status = "cancelled"
             row.cancelled_at = utcnow()
@@ -1340,7 +1340,7 @@ def _reconcile_future_installments(db: Session, advance, run: PayrollRun) -> lis
     future = db.scalars(
         select(AdvanceInstallment).where(
             AdvanceInstallment.advance_request_id == advance.id,
-            AdvanceInstallment.status.in_(("scheduled", "reversed")),
+            AdvanceInstallment.status == "scheduled",
             AdvanceInstallment.applied_payroll_run_id.is_(None),
             AdvanceInstallment.payroll_month > run.period_start,
         ).order_by(AdvanceInstallment.payroll_month, AdvanceInstallment.installment_number).with_for_update()
@@ -1911,7 +1911,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
         .where(
             AdvanceInstallment.payroll_month == run.period_start,
-            AdvanceInstallment.status.in_(("scheduled", "reversed")),
+            AdvanceInstallment.status == "scheduled",
             AdvanceInstallment.applied_payroll_run_id.is_(None),
             AdvanceRequest.status == "paid",
             AdvanceRequest.employee_id.in_(employee_ids or {-1}),
@@ -2045,17 +2045,23 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
     )
 
 
-def _reverse_advance_installments_for_run(db: Session, run: PayrollRun, actor: str) -> None:
-    now = utcnow()
+def _release_advance_installments_for_run(db: Session, run: PayrollRun, actor: str) -> None:
+    """Give the run's installments back to the schedule when the run is reopened (Main, 9 Dec 2026).
+
+    A reopened run has to be able to collect the same installment again when it closes, so the row goes back to
+    `scheduled` with its applied fields cleared and the reopen recorded in its reference. `reversed` means one thing
+    only now: the money was actually returned or the installment was cancelled, and a reversed installment is never
+    due again. Mixing the two meanings would leave an advance that is never collected.
+    """
     applied = db.scalars(
         select(AdvanceInstallment)
         .where(AdvanceInstallment.applied_payroll_run_id == run.id, AdvanceInstallment.status == "applied")
         .with_for_update()
     ).all()
     for installment in applied:
-        installment.status = "reversed"
+        installment.status = "scheduled"
         installment.reversal_reference = f"payroll-run:{run.id}:reopened-by:{actor}"
-        installment.reversed_at = now
+        installment.reversed_at = None
         installment.applied_payroll_run_id = None
         installment.applied_at = None
     for advance_id in {item.advance_request_id for item in applied}:
@@ -2126,7 +2132,7 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
             )
     from app.employee_debts import drop_debts_for_reopened_run
     drop_debts_for_reopened_run(db, run.id, actor)
-    _reverse_advance_installments_for_run(db, run, actor)
+    _release_advance_installments_for_run(db, run, actor)
     # Last, after every step that can still refuse: reopening is the start-over action, so a figure HR typed
     # by hand is cleared and the lateness rules own the item again. A mistyped number must not be a trap, and
     # a refused reopen - a later month, a debt with a payment - must leave every pin exactly as it was

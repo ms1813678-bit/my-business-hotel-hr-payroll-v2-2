@@ -67,15 +67,17 @@ class Employee(SyncUidMixin, Base):
     # Date HR entered the whole insurance years above; the years then grow by one per completed year (Mo, 30 Nov 2026 12:45:45 AM).
     insurance_years_entered_on: Mapped[date | None] = mapped_column(Date)
     # Service completed outside the hotel before hiring, as HR records it (Main, 8 Dec 2026). Whole years plus the
-    # date they were recorded; NULL means none recorded and changes no calculation. It counts towards the ten years
-    # that qualify for the 30-day tier, added to the hotel's own service, and nothing else.
+    # date they were recorded; NULL means none recorded and changes no calculation. Since Main's 9 Dec 2026 decision
+    # it does NOT count towards the ten years that qualify for the 30-day tier: those are the hotel's own completed
+    # years only, and service elsewhere enters through prior_insurance_years and nothing else.
     previous_service_years: Mapped[int | None] = mapped_column(Integer)
     # Documentation only, on purpose: the years above are the whole number HR enters, and the hotel's own service
     # counter grows by itself from the hire date. This date is never added to that counter, counted from, or used to
     # grow the previous years, so a reader must not treat it as a missing calculation (Main, 8 Dec 2026).
     previous_service_as_of: Mapped[date | None] = mapped_column(Date)
-    # The two annual-entitlement facts, off unless HR records them (Main, 8 Dec 2026): the disability category takes
-    # the year's annual leave to 45 days, and hazardous or remote work adds seven days to whatever the tier gives.
+    # Recorded facts only, and no longer part of any calculation (Main, 9 Dec 2026): the 45 days for the disability
+    # category and the seven days for hazardous or remote work are removed from this version. The columns stay so
+    # nothing recorded on the file is lost, and the employee form no longer asks for them.
     disability_category: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     hazardous_work: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     __table_args__ = (

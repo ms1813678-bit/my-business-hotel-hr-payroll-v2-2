@@ -72,14 +72,17 @@ from tests.test_attendance_calendar_edges import pat  # noqa: E402
     (time(23), datetime(2026, 11, 5, 17, 30), 0),    # 5.5 h before
     (time(23), datetime(2026, 11, 5, 11, 0), 0),     # exactly 12 h before: not "more than 12"
     (time(23), datetime(2026, 11, 5, 10, 59), -1),   # 12 h 01 before: belongs to the shift that started the day before
-    # shift start 07:00: a punch 6 to 12 hours AFTER the start stays on its own date, over 12 h rolls to the next day
+    # shift start 07:00: a punch AFTER the start stays on its own date up to fourteen hours, then rolls to the next
+    # day. Main, 9 Dec 2026: the shift that started keeps the punch with a two-hour margin past the twelve hours.
     (time(7), datetime(2026, 11, 5, 13, 0), 0),      # 6 h after
     (time(7), datetime(2026, 11, 5, 18, 59), 0),     # 11 h 59 after
     (time(7), datetime(2026, 11, 5, 19, 0), 0),      # exactly 12 h after
-    (time(7), datetime(2026, 11, 5, 19, 1), 1),      # 12 h 01 after
+    (time(7), datetime(2026, 11, 5, 19, 1), 0),      # 12 h 01 after, inside the two-hour margin
+    (time(7), datetime(2026, 11, 5, 21, 0), 0),      # exactly 14 h after, the margin's edge
+    (time(7), datetime(2026, 11, 5, 21, 1), 1),      # 14 h 01 after
     (time(7), datetime(2026, 11, 5, 7, 0), 0),
 ])
-def test_work_date_for_punch_uses_a_strict_12_hour_threshold_both_ways(start, punch, expected_offset):
+def test_work_date_for_punch_keeps_twelve_hours_before_the_start_and_fourteen_after(start, punch, expected_offset):
     assert work_date_for_punch(punch, start) == punch.date() + timedelta(days=expected_offset)
 
 

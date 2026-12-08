@@ -125,6 +125,28 @@ def test_an_installment_placed_after_the_approval_is_carried_and_the_month_close
     assert (inst.status, inst.applied_payroll_run_id) == ("applied", december.id)
 
 
+def test_a_reversed_installment_is_not_due(db):
+    """Main, 9 Dec 2026: a reversed installment is not due. The reversal means the money was given back, so counting
+    it again would ask the employee to pay it twice. Only a scheduled installment feeds the month's deduction."""
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _item(db, run)
+    _schedule_installment(db, "1000")
+    second = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("500"),
+                            salary_basis=D("6000"), reason="r2", status="paid", created_by="t", paid_by="t",
+                            paid_at=datetime.utcnow())
+    db.add(second)
+    db.flush()
+    gone = AdvanceInstallment(advance_request_id=second.id, installment_number=1, amount=D("500"), payroll_month=NOV,
+                              scheduled_payment_date=date(2026, 12, 5), status="reversed",
+                              reversal_reference="payroll-run:1:reopened-by:hr", reversed_at=datetime.utcnow(),
+                              created_at=datetime.utcnow())
+    db.add(gone)
+    db.flush()
+    pw.refresh_draft_for_month(db, NOV, "hr")
+    assert D(item.advance_deduction) == D("1000.00")          # the scheduled one only
+    assert (gone.status, D(gone.amount), gone.payroll_month) == ("reversed", D("500"), NOV)  # untouched
+
+
 def test_the_only_refusal_left_is_a_carry_that_cannot_be_recorded(db):
     """The next month already holds an applied installment of the same advance, so the carry has nowhere to go."""
     run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")

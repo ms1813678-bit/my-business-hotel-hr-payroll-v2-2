@@ -120,8 +120,6 @@ def late_year_router(templates):
                                         tier = SimpleNamespace(tier=shown.segments[0][0])
                                     result = preview_month_balances(evidence=evidence,
                                         annual_tier=tier.tier, month_start=cursor,
-                                        disability_category=employee.disability_category,
-                                        hazardous_work=employee.hazardous_work,
                                         employed=employed, holidays=holidays, sick_dates=sick,
                                         opening_weekly=Decimal(0), opening_holiday=Decimal(0),
                                         opening_annual=Decimal(0), policy=year_policies.for_year(cursor.year),

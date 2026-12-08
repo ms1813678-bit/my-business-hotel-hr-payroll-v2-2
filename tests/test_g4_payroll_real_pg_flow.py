@@ -242,7 +242,7 @@ def test_pg_reopen_without_payment_reverses_advance_installment(pgapp):
         adv = db.scalar(select(AdvanceRequest))
         inst = db.scalar(select(AdvanceInstallment))
         assert (adv.status, adv.deducted_at, adv.payroll_run_id) == ("paid", None, None)
-        assert inst.status == "reversed" and inst.applied_payroll_run_id is None
+        assert inst.status == "scheduled" and inst.applied_payroll_run_id is None
         assert inst.reversal_reference and f"payroll-run:{run_id}" in inst.reversal_reference
     # re-approve and re-close consumes the installment exactly once again
     for step in ("approve", "close"):

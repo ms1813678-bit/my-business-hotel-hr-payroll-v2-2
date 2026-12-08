@@ -256,3 +256,61 @@ Two rules recorded from this batch:
 Still to do from the same batch (next commit): the four settled decisions on leave (45-day disability and +7 hazard
 days removed, the 15/21/30 record only), a reversed installment that was already deducted, service outside the hotel
 counting only through insurance years, and a fingerprint more than 12 hours after a shift start.
+
+## The four settled decisions (9 Dec 2026)
+
+Main's four settled decisions of 9 Dec 2026, relayed by Main; the owner was not consulted on any of them. Each one
+is implemented here with the test that proves it.
+
+1. **The 45 days for the disability category and the seven days for hazardous work are removed.** Not the owner's
+   decision, and the register carries 15, 21 and 30 days only.
+   - `app/leave_tier_preview.py`: `annual_entitlement_days` takes the tier and returns it, so passing either removed
+     fact is a `TypeError` instead of a silent extra entitlement.
+   - `app/leave_day_calculations.py`: `annual_month_accrued` no longer takes `annual_days`; the month accrues the
+     tier's own days by the same daily rule as before.
+   - `app/leave_month_preview.py`, `app/leave_late_year_routes.py`, `app/leave_month_preview_routes.py`: the two
+     facts are no longer passed through the preview.
+   - `app/templates/employees.html`, `app/main.py`: the employee form no longer asks for the two facts, and a posted
+     value is ignored rather than stored. `app/models.py`: the two columns stay on the record so nothing already
+     entered is lost, with a comment saying they change no calculation. No migration is needed.
+   - Tests replaced: `test_annual_entitlement_from_the_two_recorded_facts` became
+     `test_the_year_carries_the_tier_alone`, `test_the_extra_entitlement_accrues_by_the_same_daily_rule` became
+     `test_the_month_accrues_the_tier_and_nothing_else` (both in `tests/test_leave_policy_preview.py`), and
+     `test_the_two_entitlement_flags_are_off_until_hr_ticks_them` became
+     `test_the_two_entitlement_flags_are_gone_from_the_form` in `tests/test_employees_form_flow.py`.
+
+2. **A reversed installment is not due.** The reversal means the money was given back, so counting the installment
+   again would ask the employee to pay it twice.
+   - `app/payroll_workflow.py`: the six due queries now ask for `status == "scheduled"`, and so does the merge check in
+     `_move_installments_forward`. `app/main.py`'s archive guard and the remaining figure in `app/ai_hr_queries.py`
+     follow the same rule.
+   - The reopen path stopped producing `reversed`. `_release_advance_installments_for_run` (renamed from
+     `_reverse_advance_installments_for_run`) puts an applied installment back to `scheduled`, clears its applied
+     fields and keeps `payroll-run:<id>:reopened-by:<actor>` in its reference, so a reopened run collects the same
+     installment again when it closes. `reversed` now means one thing only: the money was actually returned or the
+     installment was cancelled, and such an installment is never due again. Mixing the two meanings left an advance
+     that was never collected.
+   - Tests: `tests/test_advance_installment_on_paid_item.py::test_a_reversed_installment_is_not_due`, and in
+     `tests/test_g4_item4_leaver_debt.py` the reopen test now proves reopen-then-close brings the debt back while
+     `test_a_genuinely_reversed_installment_is_never_due_again` proves a returned installment stays out. The four
+     pins that read the post-reopen status were updated to `scheduled` (`test_payroll_routes.py`,
+     `test_g4_payroll_real_pg_chain.py`, `test_g4_payroll_real_pg_flow.py`,
+     `test_g4_payroll_lifecycle_characterization.py`); each still pins the release, not a reversal.
+
+3. **Service completed outside the hotel does not count towards the ten years that open the 30-day tier.**
+   - `app/leave_tier_preview.py`: the ten years are `service_year - 1` only. `previous_service_years` stays recorded
+     and validated on the file, and it enters through the insurance years (`tier30_by_insurance_years`) and nothing
+     else. `app/models.py`: the column comment says so.
+   - Test replaced: `test_previous_service_outside_the_hotel_counts_towards_the_ten_years` became
+     `test_previous_service_outside_the_hotel_does_not_count_towards_the_ten_years`.
+
+4. **A fingerprint more than twelve hours after a shift start belongs to the shift that started, with a two-hour
+   margin.** `app/attendance_reconciliation.py`: the crossing boundary after the start is fourteen hours
+   (`CROSSING_AFTER_START_MINUTES + CROSSING_MARGIN_MINUTES`). The before-the-start direction keeps twelve hours,
+   because the decision named the after-the-start case only.
+   - Tests replaced: `test_work_date_for_punch_12h_boundary_is_exclusive` became
+     `test_work_date_for_punch_gives_the_started_shift_two_hours_past_twelve` in `tests/test_shift_8_12_extra.py`, and
+     the parametrised cases in `tests/test_attendance_duplicate_and_overnight.py` now carry the fourteen-hour edge
+     under `test_work_date_for_punch_keeps_twelve_hours_before_the_start_and_fourteen_after`.
+
+Change written by Instinct. CI to confirm; not acceptance.
