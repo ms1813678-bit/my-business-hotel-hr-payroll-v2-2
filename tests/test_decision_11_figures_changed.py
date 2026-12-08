@@ -276,3 +276,119 @@ def test_an_old_list_shaped_review_row_does_not_break_the_approval(pgapp):
     assert response.status_code in (303, 409), response.status_code
     with c.factory() as db:
         assert db.get(PayrollRun, run_id).status in ("approved", "draft")
+
+
+def test_a_failed_review_record_is_a_page_and_the_run_does_not_change(pgapp, monkeypatch):
+    """Main, 8 Dec 2026 (item 7): the 503 path had no test.
+
+    The run screen records the figures it shows before approval. When that write fails, the screen says so on a
+    proper error page and the run keeps every figure it had; nothing was approved and nothing changed.
+    """
+    import app.payroll_workflow as workflow
+    from app.models import PayrollRun
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    run_id, tok = _run(c, 2026, 11)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("synthetic review record failure")
+
+    monkeypatch.setattr(workflow, "capture_reviewed_figures", fail)
+    response = c.get(f"/payroll/runs/{run_id}")
+    assert response.status_code == 503
+    page = response.text
+    assert "تعذّر تسجيل أرقام المراجعة" in page and "المسير مااتغيرش" in page, page[:400]
+    assert "RuntimeError" not in page and "capture_reviewed_figures" not in page
+    with c.factory() as db:
+        run = db.get(PayrollRun, run_id)
+        assert run.status == "draft" and run.approved_at is None
+
+
+def test_the_run_screen_shows_leave_cash_as_its_own_line(pgapp):
+    """Main, 8 Dec 2026 (item 7): the report and the calculation had tests, the run screen had none.
+
+    Leave cash is not salary: it sits outside gross, deductions and net, and the screen shows it as its own line
+    and in its own total.
+    """
+    from app.models import PayrollItem
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    run_id, tok = _run(c, 2026, 11)
+    with c.factory() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        item.leave_cash_amount = D("500.00")
+        gross_before, net_before = item.base_salary, item.net_pay
+        db.commit()
+
+    page = c.get(f"/payroll/runs/{run_id}").text
+    assert "بدل رصيد الإجازات" in page
+    assert "500" in page
+    with c.factory() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        assert (item.base_salary, item.net_pay) == (gross_before, net_before)   # outside gross and net
+
+
+def test_a_transfer_inside_an_approved_payroll_month_is_refused(pgapp):
+    """Main, 8 Dec 2026 (item 7): the transfer chain had no test.
+
+    A transfer dated inside a month whose payroll is approved or closed would re-price days that were already paid.
+    """
+    from app.models import Department, Employee, PayrollItem, PayrollRun
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    run_id, tok = _run(c, 2026, 11)
+    with c.factory() as db:
+        run = db.get(PayrollRun, run_id)
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        employee_id = item.employee_id
+        department_before = db.get(Employee, employee_id).department_id
+        maintenance = Department(name="صيانة", name_en="Maintenance", active=True)
+        db.add(maintenance)
+        db.flush()
+        new_department_id = maintenance.id
+        run.status = "approved"
+        db.commit()
+
+    response = c.post(f"/employees/{employee_id}/transfer",
+                      data={"department_id": new_department_id, "effective_date": "2026-11-15",
+                            "reason": "synthetic transfer", "csrf_token": tok},
+                      follow_redirects=False)
+    assert response.status_code == 409
+    assert "معتمد أو مغلق" in response.text
+    with c.factory() as db:
+        assert db.get(Employee, employee_id).department_id == department_before   # nothing moved
+
+
+def test_a_transfer_reprices_the_open_month_with_the_new_department_divisor(pgapp):
+    """A month that starts on or after the transfer date follows the new department, and its item is recomputed."""
+    from app.models import Department, Employee, PayrollItem
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    run_id, tok = _run(c, 2026, 11)
+    with c.factory() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        employee_id = item.employee_id
+        item.overtime_divisor_hours = D("8")   # the divisor it was priced with before the transfer
+        maintenance = Department(name="صيانة", name_en="Maintenance", active=True)
+        db.add(maintenance)
+        db.flush()
+        new_department_id = maintenance.id
+        db.commit()
+
+    response = c.post(f"/employees/{employee_id}/transfer",
+                      data={"department_id": new_department_id, "effective_date": "2026-11-15",
+                            "reason": "synthetic transfer", "csrf_token": tok},
+                      follow_redirects=False)
+    assert response.status_code == 303, response.text[:300]
+    with c.factory() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        assert D(str(item.overtime_divisor_hours)) == D("9")
+        assert db.get(Employee, employee_id).department_id == new_department_id

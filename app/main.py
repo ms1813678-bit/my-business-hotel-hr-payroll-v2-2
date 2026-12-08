@@ -4010,6 +4010,7 @@ def employee_card_xlsx_route(
 @app.post("/payroll/runs/{run_id}/approve", dependencies=[Depends(csrf_protect)])
 def approve_payroll_run_route(
     run_id: int,
+    request: Request,
     reason: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
