@@ -7,7 +7,9 @@
       <p class="muted" data-no-translate>{{ item.employee_name_snapshot }} · {{ item.employee_code_snapshot }}</p></div>
     <nav><a href="/payroll/runs/{{ run.id }}">رجوع إلى المسير</a></nav>
   </header>
-  {% if error %}
+  {% if error == "payment_not_whole" %}
+  <section class="notice error"><p>الدفعة لازم تكون جنيه صحيح.</p></section>
+  {% elif error %}
   <section class="notice error"><p>تعذر تسجيل الاستلام. تحقق من اعتماد الكشف ومن أن المبلغ المتبقي أكبر من صفر.</p></section>
   {% endif %}
   {% if not allowed %}

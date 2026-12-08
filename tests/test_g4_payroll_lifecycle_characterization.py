@@ -164,7 +164,7 @@ def test_payment_only_after_close_and_not_above_net(db):
     pw.add_payroll_payment(db, it, amount=D("6000"), paid_date=date(2026, 11, 30),
                            method="cash", reference=None, actor="fin")
     with pytest.raises(ValueError, match="exceeds the remaining"):
-        pw.add_payroll_payment(db, it, amount=D("0.01"), paid_date=date(2026, 11, 30),
+        pw.add_payroll_payment(db, it, amount=D("1"), paid_date=date(2026, 11, 30),
                                method="cash", reference=None, actor="fin")
 
 

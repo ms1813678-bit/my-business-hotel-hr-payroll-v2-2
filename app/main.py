@@ -183,6 +183,7 @@ from app.payroll_register import PayrollRegisterNotReadable
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
+    PayrollPaymentNotWholePoundsError,
     PayrollMonthNotEndedError,
     absence_leave_conflicts,
     add_payroll_payment,
@@ -3859,6 +3860,10 @@ def payroll_item_payslip_record(
             if item is None or run is None or item.payroll_run_id != run.id:
                 raise HTTPException(status_code=404, detail="قسيمة الراتب غير موجودة.")
             record_receipt(db, run, item, method, admin.username, today_cairo())
+    except PayrollPaymentNotWholePoundsError:
+        # A row stored before the whole-pound rule can still carry piastres in net_pay; the receipt then refuses
+        # with the same readable sentence as the payment form instead of an error page (Main, 8 Dec 2026).
+        return RedirectResponse(f"{entry_url}?error=payment_not_whole", status_code=303)
     except (RegisterFlowError, ValueError, SQLAlchemyError):
         return RedirectResponse(f"{entry_url}?error=1", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}/items/{item_id}/payslip.pdf", status_code=303)
@@ -4274,6 +4279,8 @@ def add_payroll_payment_route(
                 reference=reference,
                 actor=admin.username,
             )
+    except PayrollPaymentNotWholePoundsError:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=payment_not_whole", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
@@ -4310,6 +4317,8 @@ def correct_payroll_payment_route(
                 reason=reason,
                 actor=admin.username,
             )
+    except PayrollPaymentNotWholePoundsError:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=payment_not_whole", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment_correction", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
