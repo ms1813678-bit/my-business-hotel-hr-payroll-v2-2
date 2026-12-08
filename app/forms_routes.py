@@ -15,6 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.article_125 import warning_for
+from app.open_month import today_cairo
 from app.print_amounts import fmt_pounds, printed_pounds
 from app import (clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance,
                  forms_print, forms_requests)
@@ -161,7 +163,9 @@ def forms_router(templates):
                              month_in_payroll=result.payroll_item_status in clearance_prefill.SETTLED_RUN_STATUSES,
                              # The figure on the screen is the printed one: whole pounds, the same figure the
                              # three-figure warning shows, so a clerk never compares 1451.61 with 1,452.
-                             calculated_net=None if result.net is None else fmt_pounds(result.net.net))
+                             calculated_net=None if result.net is None else fmt_pounds(result.net.net),
+                             # Article 125 is a warning here, never a refusal (Main, 8 Dec 2026).
+                             article_125=warning_for(db, employee.id, today_cairo().year, on=today_cairo()))
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")
         return page(request, admin, "forms_clearance.html", values=values, error=error, warning=warning,

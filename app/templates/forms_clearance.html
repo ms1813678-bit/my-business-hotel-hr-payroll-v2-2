@@ -8,6 +8,7 @@
 {% if warning %}<section class="notice"><p><span class="badge badge-warning" role="status">{{ warning }}</span></p></section>{% endif %}
 {% if not connected %}<section class="notice"><p>تنبيه: الطباعة من هذه الشاشة بدون فتحها من ملف موظف لا تتحقق من وجود دين. منع الطباعة عند وجود دين يعمل فقط عند فتح النموذج من ملف الموظف.</p></section>{% endif %}
 {% if connected and connected.debt_open %}<section class="notice"><p><span class="badge badge-warning">المخالصة مفتوحة: على الموظف دين. لا تُطبع الورقة النهائية حتى تحديد طريقة السداد.</span></p></section>{% endif %}
+{% if connected and connected.article_125 and connected.article_125.warn %}<section class="notice" id="article-125-warning"><h2>تحذير المادة 125</h2>{% if connected.article_125.short %}<p>تحذير المادة 125: أيام الإجازة الفعلية أقل من 15 يومًا في السنة.</p>{% endif %}{% if connected.article_125.no_long_run %}<p>تحذير المادة 125: مفيش 6 أيام إجازة متصلة في السنة.</p>{% endif %}<p>ده تحذير مش منع: المخالصة بتكمل زي ما هي.</p></section>{% endif %}
 {% if connected and connected.month_in_payroll %}<section class="notice"><p><span class="badge badge-warning" role="status">تنبيه: شهر نهاية الخدمة موجود في مسير رواتب معتمد أو مغلق، فراتب هذا الشهر مسوّى هناك. تأكد من عدم احتسابه مرتين. هذا تنبيه فقط ولم يتغير أي رقم.</span></p></section>{% endif %}
 {% if connected and connected.debts %}<section class="notice">
 <h2>طريقة سداد الدين</h2>
