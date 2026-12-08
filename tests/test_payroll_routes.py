@@ -505,7 +505,9 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
 
     approved = client.post(
         f"/payroll/runs/{run_id}/approve",
-        data={"csrf_token": token},
+        # Two monthly overtime hours against no recorded attendance surplus need a written reason before approval
+        # (question 14, 8 Dec 2026). The gate is right; this test predates it.
+        data={"csrf_token": token, "reason": "synthetic: 2 monthly overtime hours approved in writing"},
         follow_redirects=False,
     )
     assert approved.status_code == 303

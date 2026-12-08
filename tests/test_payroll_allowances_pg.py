@@ -63,7 +63,7 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
         r=c.post(f'/payroll/runs/{run_id}/{step}',data={'csrf_token':tok},follow_redirects=False)
         assert r.status_code==303 and 'error' not in r.headers['location']
     r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,housing='9999'),follow_redirects=False)
-    assert 'error=save' in r.headers['location']
+    assert 'error=allowance_locked' in r.headers['location']
     with c.factory() as db:
         item=db.get(PayrollItem,item_id)
         assert total(item)==delta and item.net_pay==printed_pounds(original+delta)
@@ -83,7 +83,7 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
 def test_invalid_amount_rolls_back_everything(pgapp,bad):
     c=pgapp;tok,item_id,_=create(c)
     r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,housing=bad),follow_redirects=False)
-    assert 'error=save' in r.headers['location']
+    assert 'error=allowance_amount' in r.headers['location']
     with c.factory() as db:
         assert not db.get(PayrollItem,item_id).allowances
         assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='payroll_allowances_updated')))
@@ -93,7 +93,7 @@ def test_other_requires_name_and_finance_writes_like_hr(pgapp):
     """Item 25: finance has the HR write set, so allowances and certificates are open to finance."""
     c=pgapp;tok,item_id,_=create(c)
     r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,other='20'),follow_redirects=False)
-    assert 'error=save' in r.headers['location']
+    assert 'error=allowance_other_name' in r.headers['location']
     with c.factory.begin() as db:
         admin=db.scalar(select(AdminAccount));admin.role='finance'
     assert c.get(f'/payroll/items/{item_id}/allowances').status_code==200
@@ -101,15 +101,16 @@ def test_other_requires_name_and_finance_writes_like_hr(pgapp):
     assert c.get('/forms/salary-certificate').status_code==200
 
 
-def test_certificate_issues_from_the_employee_file_with_no_closed_month(pgapp):
-    """CERT-1 (Mo, 8 Dec 2026, through Main): today's salary comes from the employee file, so an open month no longer
-    blocks the certificate, and the source says which field it read."""
+def test_certificate_issues_from_the_payroll_month_with_no_closed_month(pgapp):
+    """CERT-1 (Mo, 1 and 2 Dec 2026, restated through Main on 8 Dec 2026): the certificate prints the salary in force
+    on the first day of the month it is issued in, so an open month no longer blocks it, and the source names the
+    month it read."""
     c=pgapp;_,item_id,_=create(c)
     with c.factory() as db:
         employee_id=db.get(PayrollItem,item_id).employee_id
         source,values=certificate_source(db,employee_id)
-        assert source['salary_source']=='employee_file'
-        assert source['basic_field']=='Employee.basic_salary'
+        assert source['salary_source']=='payroll_month'
+        assert source['basic_field']=='PayrollItem.salary_basis'
         assert D(source['total'])==D(source['basic'])+D(source['allowances'])
         assert D(values['salary'])==printed_pounds(D(source['total']))
     assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200
@@ -151,14 +152,17 @@ def test_certificate_prints_todays_salary_not_the_closed_month(pgapp):
         db.get(Employee,employee_id).basic_salary=D(item.salary_basis)+D('2000')
     with c.factory() as db:
         source,values=certificate_source(db,employee_id)
-        assert source['salary_source']=='employee_file'
-        assert D(source['total'])==closed_total+D('2000')
+        # The month's own figures win over the employee file (Main, 8 Dec 2026).
+        assert source['salary_source']=='payroll_month'
+        assert D(source['total'])==closed_total
         assert D(values['salary'])==printed_pounds(D(source['total']))
         assert source['allowances_source'].startswith('PayrollItemAllowance 2026-10')
         db.get(Employee,employee_id).basic_salary=D('0')
         db.flush()
         fallback,_=certificate_source(db,employee_id)
-        assert fallback['salary_source']=='last_closed_month'
+        # With a payroll month on record its figures are the source, so zeroing the employee file changes nothing
+        # (Main, 8 Dec 2026); last_closed_month is left for a record with no month at all.
+        assert fallback['salary_source']=='payroll_month'
         assert fallback['basic_field']=='PayrollItem.salary_basis'
         assert D(fallback['total'])==closed_total
 
