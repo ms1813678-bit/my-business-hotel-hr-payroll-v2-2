@@ -1405,7 +1405,11 @@ def _daily_overtime_evidence(db: Session, items) -> bool:
 
     The run is created with the daily requirement on, before any item or day exists, so the flag has to follow the
     evidence: a month whose overtime is monthly only must not be sent back for day-by-day review, on approval or on
-    reopen (decision of 8 Dec 2026, item 3 of Main's list).
+    reopen (Mo's answer "اعمل الصح" at 9:02 to question 14 of the 8 Dec 2026 list: monthly overtime already approved
+    does not need a day-by-day review when the month is reopened to fix something).
+
+    This flag is not the monthly overtime rule and never decides it alone: an unchanged monthly figure passes, a new or
+    changed one is compared with the recorded attendance surplus (see overtime_day_award.check_monthly_overtime).
     """
     from app.overtime_day_award import current_awards
 
@@ -1777,6 +1781,11 @@ def add_payroll_payment(
     if run.overtime_daily_required or item.overtime_daily_digest is not None:
         from app.overtime_day_award import verify_frozen_monthly_snapshot
         verify_frozen_monthly_snapshot(db,item)
+    else:
+        # A monthly-only line is checked on its own figure, not on the run's daily flag (reviewer 3 through Main,
+        # 8 Dec 2026): the flag alone let a reopened month pay a monthly number above the recorded attendance surplus.
+        from app.overtime_day_award import check_monthly_overtime
+        check_monthly_overtime(db, run, [item], actor=actor)
     if method not in PAYMENT_METHODS:
         raise ValueError("Invalid payment method.")
     if paid_date > datetime.now(CAIRO_TZ).date():
