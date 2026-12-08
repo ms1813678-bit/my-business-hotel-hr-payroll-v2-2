@@ -110,7 +110,7 @@ def test_direct_payroll_approve_route_is_a_single_csrf_post_with_no_review_step(
         def __exit__(self, *a): return False
     monkeypatch.setattr(main.SessionLocal, 'begin', lambda: FakeCtx())
     monkeypatch.setattr('app.overtime_day_award.monthly_lock_scope', lambda db: None)
-    monkeypatch.setattr(main, 'approve_payroll_run', lambda db, r, actor: calls.append((r.id, actor)))
+    monkeypatch.setattr(main, 'approve_payroll_run', lambda db, r, actor, **kwargs: calls.append((r.id, actor)))
     response = client.post('/payroll/runs/7/approve', follow_redirects=False)
     assert response.status_code == 303 and response.headers['location'] == '/payroll/runs/7'
     assert calls == [(7, 'synthetic')]

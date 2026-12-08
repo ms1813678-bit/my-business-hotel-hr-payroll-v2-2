@@ -112,6 +112,9 @@ def test_product_app_daily_review_monthly_and_legacy_bypass(committed_day,monkey
             client.post(url+'/confirm',data=dict(csrf_token='synthetic-csrf-only',receipt_id=receipt,human_confirmed='yes'))
             page=client.get(url);digest=re.search(r'name="expected_digest" value="([a-f0-9]{64})"',page.text).group(1)
             client.post(url+'/monthly',data=dict(csrf_token='synthetic-csrf-only',expected_digest=digest,human_confirmed='yes'),follow_redirects=False)
+            # The run screen records the figures the reviewer saw, and approval compares against that record
+            # (RF-2, 8 Dec 2026), so the screen is opened first exactly as HR would.
+            assert client.get(f'/payroll/runs/{run_id}').status_code==200
             approved=client.post(f'/payroll/runs/{run_id}/approve',data=dict(csrf_token='synthetic-csrf-only'),follow_redirects=False);assert 'error=' not in approved.headers['location']
             closed=client.post(f'/payroll/runs/{run_id}/close',data=dict(csrf_token='synthetic-csrf-only'),follow_redirects=False);assert 'error=' not in closed.headers['location']
             paid=client.post(f'/payroll/items/{item_id}/payments',data=dict(csrf_token='synthetic-csrf-only',amount='1',paid_date='2026-03-05',method='cash',reference='Synthetic route lifecycle'),follow_redirects=False);assert 'error=' not in paid.headers['location']
