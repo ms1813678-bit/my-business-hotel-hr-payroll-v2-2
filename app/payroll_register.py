@@ -128,6 +128,11 @@ class PayrollRegisterNotReadable(ValueError):
     (Main, 8 Dec 2026). The message is what the person reading the error page acts on.
     """
 
+    def __init__(self, employees):
+        self.employees = list(employees)
+        super().__init__("كشف الرواتب مش مطابق للأرقام المخزّنة للبنود. راجع البنود دي قبل الطباعة. "
+                         "ولا بند اتطبع ولا اتغير.")
+
 
 def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
     """The employees whose printed row cannot read across, so the sheet refuses instead of hiding it in a gap.
@@ -237,10 +242,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
     broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
     if broken:
-        raise PayrollRegisterNotReadable(
-            "كشف الرواتب مش مطابق للأرقام المخزّنة للبنود: " + "، ".join(broken)
-            + ". راجع البنود دي قبل الطباعة. ولا بند اتطبع ولا اتغير."
-        )
+        raise PayrollRegisterNotReadable(broken)
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
 
     base = getSampleStyleSheet()["BodyText"]
@@ -539,10 +541,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
     broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
     if broken:
-        raise PayrollRegisterNotReadable(
-            "كشف الرواتب مش مطابق للأرقام المخزّنة للبنود: " + "، ".join(broken)
-            + ". راجع البنود دي قبل الطباعة. ولا بند اتطبع ولا اتغير."
-        )
+        raise PayrollRegisterNotReadable(broken)
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
     headers += [L(c[1]) for c in ded_cols]

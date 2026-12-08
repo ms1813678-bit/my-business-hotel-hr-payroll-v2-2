@@ -309,7 +309,7 @@ def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_a
     item.net_pay = Decimal("7000")  # the deduction was recorded after the net was stored and never reached it
     db.commit()
 
-    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق"):
+    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق للأرقام"):
         build_payroll_register_xlsx(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
-    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق"):
+    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق للأرقام"):
         build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")

@@ -776,7 +776,8 @@ def _same_site_back_path(request: Request) -> str | None:
     return path + (f"?{parts.query}" if parts.query else "")
 
 
-def _friendly_error_page(request: Request, status_code: int, heading: str, body: str) -> HTMLResponse:
+def _friendly_error_page(request: Request, status_code: int, heading: str, body: str,
+                         details: str = "") -> HTMLResponse:
     """Standalone trilingual error page. Strings are Arabic source, translated here."""
     import html as _html
     from app.i18n import translate_text
@@ -821,6 +822,8 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "</style></head><body>"
         f"<div class=\"card\">{picker}<p class=\"code\">{status_code}</p>"
         f"<h1>{heading}</h1><p>{body}</p>"
+        # Names and codes are not interface text: they print as data, in the page's own direction.
+        + (f"<p class=\"detail\" dir=\"auto\">{_html.escape(details)}</p>" if details else "")
         + back_link
         + "<a href=\"/\">" + home + "</a></div></body></html>"
     )
@@ -3876,7 +3879,8 @@ def payroll_register_pdf(
         except PayrollRegisterNotReadable as broken:
             # Nothing was printed and nothing was changed: the sheet must add up before three people sign it
             # (Main, 8 Dec 2026).
-            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken))
+            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
+                                        details="، ".join(broken.employees))
         filename = f"payroll-register-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -3903,7 +3907,8 @@ def payroll_register_xlsx(
         try:
             content = build_payroll_register_xlsx(db, run, datetime.now(timezone.utc), language=request.state.language)
         except PayrollRegisterNotReadable as broken:
-            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken))
+            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
+                                        details="، ".join(broken.employees))
         filename = f"payroll-register-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,
@@ -4053,7 +4058,10 @@ def approve_payroll_run_route(
         return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime_reason", status_code=303)
     except PayrollReviewRecordMissingError as missing:
         # The message names the items that have no review record, so HR knows which line to open and save.
-        return HTMLResponse(str(missing), status_code=409)
+        return _friendly_error_page(
+            request, 409, "الاعتماد محتاج سجل مراجعة",
+            "مفيش سجل مراجعة لأرقام البنود دي. افتح شاشة المسير عشان تتسجل الأرقام، وبعدين اعتمد.",
+            details="، ".join(missing.employees))
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=approve", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
