@@ -7207,8 +7207,8 @@ EN.update({
     "تحذير:": "Warning:",
     "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا.":
         "C:\\HotelHR\\backups cannot be written, so backups are being saved in the user's local data folder. Check the permissions on C:\\HotelHR, or set the backup folder yourself.",
-    "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل، لكن قرار 22 نوفمبر بأن كل شيء داخل C:\\HotelHR غير متحقق.":
-        "The PostgreSQL data directory is not inside C:\\HotelHR. The program runs, but the 22 November decision that everything lives in C:\\HotelHR is not met.",
+    "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل عادي، لكن صلاحيات ويندوز اللي بتحمي المجلد مش شاملة قاعدة البيانات.":
+        "The PostgreSQL data directory is not inside C:\\HotelHR. The program runs normally, but the Windows permissions that protect that folder do not cover the database.",
     "فشل إنشاء النسخة الاحتياطية. راجع سجل المحاولات وتأكد من توفر مساحة كافية على الوجهة ومن أدوات PostgreSQL.":
         "The backup failed. Check the attempt log, the free space on the target and the PostgreSQL tools.",
     "عيّن كلمة سر لحماية النسخ على قرص الجهاز.":
@@ -7274,8 +7274,8 @@ ZH.update({
     "تحذير:": "警告：",
     "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا.":
         "C:\\HotelHR\\backups 不可写入，备份现保存在用户本地数据文件夹中。请检查 C:\\HotelHR 的权限，或自行设置备份文件夹。",
-    "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل، لكن قرار 22 نوفمبر بأن كل شيء داخل C:\\HotelHR غير متحقق.":
-        "PostgreSQL 的数据目录不在 C:\\HotelHR 内。程序可以运行，但 11 月 22 日关于所有内容都位于 C:\\HotelHR 的决定未落实。",
+    "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل عادي، لكن صلاحيات ويندوز اللي بتحمي المجلد مش شاملة قاعدة البيانات.":
+        "PostgreSQL 的数据目录不在 C:\\HotelHR 内。程序运行正常，但保护该文件夹的 Windows 权限不包含数据库。",
     "فشل إنشاء النسخة الاحتياطية. راجع سجل المحاولات وتأكد من توفر مساحة كافية على الوجهة ومن أدوات PostgreSQL.":
         "备份失败。请查看尝试记录，并确认目标位置有足够空间且 PostgreSQL 工具可用。",
     "عيّن كلمة سر لحماية النسخ على قرص الجهاز.":

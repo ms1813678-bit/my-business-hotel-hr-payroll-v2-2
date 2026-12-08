@@ -361,7 +361,7 @@ def test_every_arabic_string_on_the_backup_page_translates_into_clean_english_an
             if arabic.search(part):
                 nodes.add(part)
     assert "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا." in nodes
-    assert "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل، لكن قرار 22 نوفمبر بأن كل شيء داخل C:\\HotelHR غير متحقق." in nodes
+    assert "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل عادي، لكن صلاحيات ويندوز اللي بتحمي المجلد مش شاملة قاعدة البيانات." in nodes
     missing = sorted(node for node in nodes if translate_text(node, "en") == node or translate_text(node, "zh") == node)
     assert missing == [], missing
     dirty = sorted(node for node in nodes if arabic.search(translate_text(node, "en")) or arabic.search(translate_text(node, "zh")))

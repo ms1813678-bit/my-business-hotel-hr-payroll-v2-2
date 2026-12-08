@@ -436,6 +436,10 @@ def test_installer_puts_the_program_and_the_backups_under_the_hotel_folder():
     assert "DefaultDirName=C:\\HotelHR\\program" in iss
     assert "PrivilegesRequired=admin" in iss and "PrivilegesRequired=lowest" not in iss
     assert 'Name: "C:\\HotelHR\\backups"' in iss
+    # The wizard follows the Windows display language: Arabic on the hotel laptop, English elsewhere. Inno Setup
+    # 6.5.0+ ships the official Arabic translation; the runner image carries 6.7.1.
+    assert 'MessagesFile: "compiler:Languages\\Arabic.isl"' in iss
+    assert 'MessagesFile: "compiler:Default.isl"' in iss
     workflow = (root / ".github" / "workflows" / "windows-installer-compile.yml").read_text(encoding="utf-8")
     assert '$app = "C:\\HotelHR\\program"' in workflow
     guide = (root / "docs" / "WINDOWS_INSTALL.md").read_text(encoding="utf-8")

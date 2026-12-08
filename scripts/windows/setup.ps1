@@ -68,6 +68,10 @@ function Write-SetupFailure($Case, $Detail = $null) {
             "التثبيت الصامت ناقص: لم يُحدَّد SESSION_SECRET أو أنه أقصر من 32 حرفًا. حدّده ثم شغّل المثبّت مرة أخرى.",
             "The silent install is incomplete: SESSION_SECRET is not set or is shorter than 32 characters. Set it, then run the installer again."
         )
+        elevation = @(
+            "الإعداد يحتاج صلاحيات المسؤول لأن مجلد C:\HotelHR محمي. أغلق هذه النافذة، وشغّل المثبّت مرة أخرى، واختر «نعم» في نافذة صلاحيات ويندوز.",
+            "Setup needs administrator rights because C:\HotelHR is a protected folder. Close this window, run the installer again, and choose Yes in the Windows permissions window."
+        )
         port = @(
             "لا توجد خدمة PostgreSQL تعمل على المنفذ {0}. إن كانت خدمتك على منفذ آخر فأدخل رقمه، أو شغّل الخدمة على هذا المنفذ، ثم شغّل المثبّت مرة أخرى.",
             "No PostgreSQL service is listening on port {0}. Enter the port your service uses, or start it on this port, then run the installer again."
@@ -80,6 +84,14 @@ function Write-SetupFailure($Case, $Detail = $null) {
     Write-Host $Pair[0] -ForegroundColor Yellow
     Write-Host $Pair[1] -ForegroundColor Yellow
     exit 1
+}
+
+# Mo, 22 Nov 2026 19:27: C:\HotelHR is the administrator's folder and the installer asks Windows for elevation before
+# it copies anything. A run that starts inside that folder without elevation would fail on the first write with an
+# access-denied error from Windows, so it stops here with a sentence that says what to do.
+if ($ProjectRoot -like "C:\HotelHR\*") {
+    $IsAdmin = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $IsAdmin) { Write-SetupFailure "elevation" }
 }
 
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {

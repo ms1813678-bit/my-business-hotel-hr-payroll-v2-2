@@ -78,3 +78,16 @@ def test_the_install_job_runs_the_silent_branch_and_checks_the_env_it_writes():
     assert "MYHOTEL_SETUP_DATABASE_URL=" in workflow
     assert "MYHOTEL_SETUP_SESSION_SECRET=" in workflow
     assert 'if (-not $envText.Contains("APP_ENV=production"))' in workflow
+
+
+def test_setup_from_inside_the_hotel_folder_stops_with_a_sentence_when_not_elevated():
+    r"""Mo, 22 Nov 2026 19:27: C:\HotelHR is admin-only. Running setup there without elevation must say so and exit,
+    not fail on the first write with a Windows access-denied error."""
+    setup = (ROOT / "scripts" / "windows" / "setup.ps1").read_text(encoding="utf-8-sig")
+    assert 'if ($ProjectRoot -like "C:\\HotelHR\\*")' in setup
+    assert "IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)" in setup
+    assert 'if (-not $IsAdmin) { Write-SetupFailure "elevation" }' in setup
+    assert "الإعداد يحتاج صلاحيات المسؤول لأن مجلد C:\\HotelHR محمي." in setup
+    assert "Setup needs administrator rights because C:\\HotelHR is a protected folder." in setup
+    # the sentence pair goes through the shared failure path, which prints both languages and exits non-zero
+    assert 'Write-SetupFailure "elevation"' in setup and setup.count("exit 1") >= 1

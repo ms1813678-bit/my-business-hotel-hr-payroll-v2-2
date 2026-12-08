@@ -1191,7 +1191,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                 })
             if database_outside_hotel_folder(db):
                 alerts.append({
-                    "pre": "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل، لكن قرار 22 نوفمبر بأن كل شيء داخل C:\\HotelHR غير متحقق.",
+                    "pre": "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل عادي، لكن صلاحيات ويندوز اللي بتحمي المجلد مش شاملة قاعدة البيانات.",
                     "value": None, "post": "",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                     "danger": True,

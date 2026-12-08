@@ -21,6 +21,8 @@ The program, the database and the backups live under one folder, `C:\HotelHR`, a
 - Database: `C:\HotelHR\pgdata`. **When PostgreSQL is installed, set its data directory to `C:\HotelHR\pgdata`.** The application cannot move an existing database cluster; if PostgreSQL already has its data directory elsewhere, the change is a re-install or a `pg_dump`/restore into a new cluster, not a setting.
 - Backups: `C:\HotelHR\backups` is the default backup folder on a fresh installation.
 
+The installer asks Windows for administrator rights before it copies anything, because `C:\HotelHR` is a protected folder. The Windows prompt (UAC) is shown in the language of Windows itself, and the setup wizard follows the Windows display language too, Arabic or English. If elevation is refused, setup stops before it changes anything and says so; it does not fail halfway through a copy.
+
 The application does not block startup when a path is outside `C:\HotelHR`; it shows a visible warning instead. The Backup & Restore page warns when the database data directory reported by PostgreSQL is outside `C:\HotelHR`, and when the backup folder had to fall back to the per-user application data folder because `C:\HotelHR\backups` was not writable.
 
 

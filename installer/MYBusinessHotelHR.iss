@@ -29,7 +29,13 @@ UninstallDisplayName={#AppName} {#AppVersion}
 Uninstallable=yes
 
 [Languages]
+; Inno Setup 6.5.0 and later ship the official Arabic translation, and the hotel laptop runs Arabic Windows: the
+; wizard, its error boxes and the message a declined elevation leaves behind are Arabic there. Setup picks the
+; language from the Windows display language and falls back to English, so English stays first. The UAC prompt
+; itself is drawn by Windows in the Windows display language; no installer can change that.
+; Building this file therefore needs Inno Setup 6.5.0 or later.
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 
 [Dirs]
 Name: "{app}"
