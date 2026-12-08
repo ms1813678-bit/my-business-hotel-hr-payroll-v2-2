@@ -156,8 +156,8 @@
               <label>بداية فترة الاختبار<input name="probation_start_date" type="date" value="{{ e.probation_start_date or '' }}"></label>
               <label>سنوات خدمة سابقة<input name="previous_service_years" type="number" min="0" step="1" value="{{ e.previous_service_years if e.previous_service_years is not none else '' }}"></label>
               <label>تاريخ الاحتساب<input name="previous_service_as_of" type="date" value="{{ e.previous_service_as_of or '' }}"></label>
-              <label><input name="disability_category" type="checkbox" {% if e.disability_category %}checked{% endif %}>ذوي إعاقة</label>
-              <label><input name="hazardous_work" type="checkbox" {% if e.hazardous_work %}checked{% endif %}>أعمال خطرة/مناطق نائية</label>
+              <label><input name="disability_category" type="checkbox" {% if e.disability_category %}checked{% endif %}>ذوو إعاقة (45 يومًا)</label>
+              <label><input name="hazardous_work" type="checkbox" {% if e.hazardous_work %}checked{% endif %}>أعمال خطرة أو مناطق نائية (+7 أيام)</label>
               <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date" value="{{ e.probation_end_date or '' }}"></label>
               <label>تاريخ سريان التعديل<span class="field-hint">{{ field_hint('employees','effective_date') }}</span><input name="effective_date" type="date" required></label>
               <label>سبب التعديل<span class="field-hint">{{ field_hint('employees','reason') }}</span><input name="reason" required maxlength="1000"></label>
@@ -357,8 +357,8 @@
       <label>بداية فترة الاختبار<input name="probation_start_date" type="date"></label>
       <label>سنوات خدمة سابقة<input name="previous_service_years" type="number" min="0" step="1"></label>
       <label>تاريخ الاحتساب<input name="previous_service_as_of" type="date"></label>
-      <label><input name="disability_category" type="checkbox">ذوي إعاقة</label>
-      <label><input name="hazardous_work" type="checkbox">أعمال خطرة/مناطق نائية</label>
+      <label><input name="disability_category" type="checkbox">ذوو إعاقة (45 يومًا)</label>
+      <label><input name="hazardous_work" type="checkbox">أعمال خطرة أو مناطق نائية (+7 أيام)</label>
       <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date"></label>
       <label>الراتب الأساسي (ج.م)<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required></label>
       <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required></label>
