@@ -2154,6 +2154,12 @@ def correct_payroll_payment(
         raise ValueError("Corrected amount is outside the allowed range.")
     if corrected_amount <= 0:
         raise ValueError("Corrected amount must be positive.")
+    if money(corrected_amount) != printed_pounds(money(corrected_amount)):
+        # A correction replaces a recorded payment, so it meets the same whole-pound rule as the payment itself:
+        # a fractional correction puts the item back above its recomputed net and the printed payslip disagrees
+        # with what was paid (reviewer 3 through Main, 8 Dec 2026). Guarded here, the one path every correction
+        # goes through, not in the route.
+        raise PayrollPaymentNotWholePoundsError(PAYMENT_NOT_WHOLE_POUNDS)
     if money(corrected_amount) == money(Decimal(payment.amount)):
         raise ValueError("Corrected amount equals the recorded amount; nothing to correct.")
     item = db.get(PayrollItem, payment.payroll_item_id)

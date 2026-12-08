@@ -124,7 +124,65 @@ def test_a_payment_must_be_whole_pounds(payroll_client):
     assert "付款金额必须是整数埃及镑" in c.get(f"/payroll/runs/{run_id}?error=payment_not_whole").text
 
 
-@pytest.mark.parametrize("scenario", ["full", "partial", "deduction", "carry"])
+def test_a_correction_must_be_whole_pounds(payroll_client):
+    """A correction replaces a recorded payment, so it obeys the same whole-pound rule as the payment: a
+    fractional correction put the item back above its recomputed net and the printed payslip disagreed with what
+    was paid (reviewer 3 through Main, 8 Dec 2026)."""
+    c = payroll_client; login(c)
+    run_id, item_id = _closed_item(c)
+    token = csrf(c.get(f"/payroll/runs/{run_id}"))
+    paid = c.post(f"/payroll/items/{item_id}/payments",
+                  data={"csrf_token": token, "amount": "1000", "paid_date": "2026-11-05", "method": "cash",
+                        "reference": "voucher"}, follow_redirects=False)
+    assert paid.status_code == 303 and "error=" not in paid.headers["location"]
+    with c.test_session_factory() as db:
+        payment_id = db.scalar(select(PayrollPayment.id))
+    corrected = c.post(f"/payroll/payments/{payment_id}/correct",
+                       data={"csrf_token": token, "corrected_amount": "1000.50", "reason": "typo"},
+                       follow_redirects=False)
+    assert "error=payment_not_whole" in corrected.headers["location"]
+    with c.test_session_factory() as db:
+        rows = db.scalars(select(PayrollPayment)).all()
+        assert [D(r.amount) for r in rows] == [D("1000.00")]      # nothing new stored, nothing superseded
+        assert rows[0].superseded_by_payment_id is None
+        item = db.get(PayrollItem, item_id)
+        with pytest.raises(pw.PayrollPaymentNotWholePoundsError) as raised:
+            pw.correct_payroll_payment(db, rows[0], corrected_amount=D("1000.50"), reason="typo", actor="t")
+    assert "جنيه صحيح" in str(raised.value)
+    # The screen shows the sentence in the page's language, not an error page.
+    assert "الدفعة لازم تكون جنيه صحيح" in c.get(f"/payroll/runs/{run_id}?error=payment_not_whole").text
+    c.cookies.set("my_hr_language", "en")
+    assert "The payment must be a whole number of pounds." in c.get(
+        f"/payroll/runs/{run_id}?error=payment_not_whole").text
+    c.cookies.set("my_hr_language", "zh")
+    assert "付款金额必须是整数埃及镑" in c.get(f"/payroll/runs/{run_id}?error=payment_not_whole").text
+
+
+def test_a_legacy_fractional_net_shows_a_readable_receipt_error(payroll_client):
+    """A payroll row stored before the whole-pound rule can still carry piastres in net_pay. Recording its receipt
+    must show the same readable sentence instead of an error page, and must record no payment (Main, 8 Dec 2026)."""
+    from app.models import utcnow
+    c = payroll_client; login(c)
+    run_id, item_id = _closed_item(c)
+    with c.test_session_factory.begin() as db:
+        run = db.get(PayrollRun, run_id)
+        run.finance_ready_at = utcnow(); run.register_approved_at = utcnow()
+        db.get(PayrollItem, item_id).net_pay = D("3000.50")      # the shape a row written before the rule has
+    token = csrf(c.get(f"/payroll/runs/{run_id}"))
+    r = c.post(f"/payroll/runs/{run_id}/items/{item_id}/payslip/record",
+               data={"csrf_token": token, "method": "cash"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "error=payment_not_whole" in r.headers["location"]
+    with c.test_session_factory() as db:
+        assert db.scalar(select(PayrollPayment)) is None
+    assert "الدفعة لازم تكون جنيه صحيح" in c.get(r.headers["location"]).text
+    c.cookies.set("my_hr_language", "en")
+    assert "The payment must be a whole number of pounds." in c.get(r.headers["location"]).text
+    c.cookies.set("my_hr_language", "zh")
+    assert "付款金额必须是整数埃及镑" in c.get(r.headers["location"]).text
+
+
+@pytest.mark.parametrize("scenario", ["full", "partial", "deduction", "carry", "correction"])
 def test_net_and_carry_stay_whole_pounds_after_close(payroll_client, scenario):
     """Whatever happens on the money path, a closed item keeps whole-pound money: the stored net is what the payslip
     and the register print, and every payment recorded against it is a whole number of pounds. The carried amount is
@@ -151,6 +209,13 @@ def test_net_and_carry_stay_whole_pounds_after_close(payroll_client, scenario):
                 # Paid in full, then a sanction arrives: the part the payment left no room for is carried.
                 pw.add_payroll_payment(db, item, amount=net, paid_date=date(2026, 11, 2), method="cash",
                                        reference=None, actor="t")
+            if scenario == "correction":
+                # Paid in full, then the voucher is corrected down by one pound, then the sanction arrives.
+                pw.add_payroll_payment(db, item, amount=net, paid_date=date(2026, 11, 2), method="cash",
+                                       reference=None, actor="t")
+                payment = db.scalar(select(PayrollPayment).where(PayrollPayment.payroll_item_id == item.id))
+                pw.correct_payroll_payment(db, payment, corrected_amount=net - D("1"), reason="synthetic",
+                                           actor="t")
             pw.reopen_payroll_run(db, run, "hr", "synthetic")
             db.add(StaffAction(employee_id=item.employee_id, kind="sanction", category="salary_deduction",
                                title="Synthetic", is_financial=True,
