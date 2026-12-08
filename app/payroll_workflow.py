@@ -1,12 +1,11 @@
 """Payroll lifecycle and calculations using the approved HR policy."""
-import contextvars
 import json
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import bindparam, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.payment_methods import PAYMENT_METHODS
@@ -999,7 +998,7 @@ def _sync_leave_cash_amount(db: Session, item: PayrollItem) -> None:
     item.leave_cash_amount = money(total)
 
 
-def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str) -> int:
+def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_out: list | None = None) -> int:
     """Bring entries approved after the draft was created into the draft (Mo, 28 Nov 2026 10:46:41, option 1).
 
     Only a draft or reopened run changes. Staff actions of the run's month are linked to the run and each
@@ -1027,6 +1026,8 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str) -> int:
             continue
         action.payroll_run_id = run.id
         changed.add(action.employee_id)
+        if linked_out is not None:
+            linked_out.append((action.employee_id, f"sa:{action.id}"))
     db.flush()
     installments = db.execute(
         select(AdvanceInstallment, AdvanceRequest)
@@ -1041,8 +1042,13 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str) -> int:
     due: dict[int, Decimal] = {}
     for installment, advance in installments:
         due[advance.employee_id] = due.get(advance.employee_id, Decimal("0.00")) + Decimal(installment.amount)
+    if linked_out is not None:
+        for installment, advance in installments:
+            linked_out.append((advance.employee_id, f"ai:{installment.id}"))
     for installment, advance in _leaver_later_installments(db, run, set(items)):
         due[advance.employee_id] = due.get(advance.employee_id, Decimal("0.00")) + Decimal(installment.amount)
+        if linked_out is not None:
+            linked_out.append((advance.employee_id, f"ai:{installment.id}"))
     for employee_id, item in items.items():
         if item_has_payment(db, item.id):
             continue
@@ -1186,6 +1192,32 @@ class PayrollFiguresChangedError(ValueError):
         super().__init__('The figures changed since the review. Approval was not done.')
 
 
+def _seen_entry_keys(db: Session, run: PayrollRun) -> str:
+    """The financial entries that already existed for this month when the screen was recorded.
+
+    An approval refuses a change caused by an entry that is not in this set. Comparing clocks instead was wrong: the
+    record and the entry come from different columns and different drivers, and the two sides were not comparable.
+    """
+    action_ids = db.scalars(
+        select(StaffAction.id).where(
+            StaffAction.payroll_month == run.period_start,
+            StaffAction.status == "approved",
+            StaffAction.is_financial.is_(True),
+        )
+    ).all()
+    installment_ids = db.scalars(
+        select(AdvanceInstallment.id)
+        .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
+        .where(
+            AdvanceInstallment.payroll_month == run.period_start,
+            AdvanceInstallment.status.in_(("scheduled", "reversed")),
+            AdvanceInstallment.applied_payroll_run_id.is_(None),
+            AdvanceRequest.status == "paid",
+        )
+    ).all()
+    return json.dumps(sorted([f"sa:{i}" for i in action_ids] + [f"ai:{i}" for i in installment_ids]))
+
+
 def _figures_as_json(figures: tuple) -> str:
     return json.dumps([str(value) for value in figures])
 
@@ -1194,39 +1226,19 @@ def _figures_from_json(raw: str) -> tuple:
     return tuple(Decimal(str(value)) for value in json.loads(raw))
 
 
-# Per-request, not per-process: two requests in the same process must not share the flag, or the second one would
-# return without recording and leave its run with no record at all (reviewer3 LOW 4, 8 Dec 2026).
-_CAPTURING_REVIEW: contextvars.ContextVar[bool] = contextvars.ContextVar("capturing_review_figures", default=False)
-
-
 def capture_reviewed_figures(db: Session, run: PayrollRun | None, actor: str | None = None) -> None:
-    """Record the figures the reviewer sees on the run screen, which is what decision 11 compares against.
+    """Record the figures the run screen shows, which is what decision 11 compares an approval against.
 
-    The screen shows the run as approval will compute it, so the entries approved so far are linked and the items
-    recomputed for the figures recorded here, and then that work is rolled back: the linking itself still happens at
-    approval, as Mo decided on 28 Nov 2026 10:46:41, and an item that holds a payment is never touched early. Taking
-    the snapshot at approval instead was wrong in both directions - after the linking it already carried the late
-    reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360 on
-    7d59c54). Only the comparison figures come from the screen; nothing else about the run changes here.
+    These are the figures the items hold, written in one pass for the whole run. Recomputing here was wrong three ways
+    and CI run 47962370448 on 1159463 caught all three: it re-read the absence days HR typed by hand and zeroed them on
+    any item edit, it ran the month's lateness limits twice on the create path, and it cost a query per item on every
+    save, which took the close statement count from 137 to 360 at twenty employees. What the approval needs is the
+    record of what was on the screen, and the screen shows the stored figures.
     """
-    if run is None or run.status not in {"draft", "reopened"} or _CAPTURING_REVIEW.get():
+    if run is None or run.status not in {"draft", "reopened"}:
         return
-    token = _CAPTURING_REVIEW.set(True)
-    figures: dict[int, tuple] = {}
-    try:
-        savepoint = db.begin_nested()
-        try:
-            refresh_draft_run_entries(db, run, actor or getattr(run, "created_by", None) or "system")
-            refresh_payroll_figures(db, run)
-            items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
-            figures = {item.id: _item_figures(item) for item in items}
-        finally:
-            savepoint.rollback()
-    except Exception:  # a screen that cannot be computed is no record of what a reviewer saw
-        figures = {}
-    finally:
-        _CAPTURING_REVIEW.reset(token)
-    if not figures:
+    items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
+    if not items:
         return
     existing = {
         row.item_id: row
@@ -1234,21 +1246,36 @@ def capture_reviewed_figures(db: Session, run: PayrollRun | None, actor: str | N
             select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run.id)
         ).all()
     }
-    for item_id, values in figures.items():
-        raw = _figures_as_json(values)
-        row = existing.get(item_id)
+    now = utcnow()
+    seen = _seen_entry_keys(db, run)
+    inserts: list[dict] = []
+    updates: list[dict] = []
+    for item in items:
+        raw = _figures_as_json(_item_figures(item))
+        row = existing.get(item.id)
         if row is None:
-            db.add(PayrollReviewFigure(payroll_run_id=run.id, item_id=item_id, figures=raw, captured_at=utcnow()))
-        elif row.figures != raw:
-            row.figures = raw
-            row.captured_at = utcnow()
+            inserts.append({"payroll_run_id": run.id, "item_id": item.id, "figures": raw,
+                            "seen_entries": seen, "captured_at": now})
+        elif row.figures != raw or row.seen_entries != seen:
+            updates.append({"b_id": row.id, "b_figures": raw, "b_seen": seen, "b_captured_at": now})
+    table = PayrollReviewFigure.__table__
+    if inserts:
+        db.execute(insert(table), inserts)
+    if updates:
+        db.execute(
+            update(table)
+            .where(table.c.id == bindparam("b_id"))
+            .values(figures=bindparam("b_figures"), seen_entries=bindparam("b_seen"),
+                    captured_at=bindparam("b_captured_at")),
+            updates,
+        )
     db.flush()
 
 
 def reviewed_snapshot(db: Session, run: PayrollRun) -> dict:
-    """The figures the reviewer actually saw, as last recorded for this run."""
+    """The figures the reviewer actually saw and when they saw them, as last recorded for this run."""
     return {
-        row.item_id: _figures_from_json(row.figures)
+        row.item_id: (_figures_from_json(row.figures), row.seen_entries)
         for row in db.scalars(
             select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run.id)
         ).all()
@@ -1402,8 +1429,8 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     # Decision 11 compares against the figures the reviewer actually saw, recorded when they were saved for the screen.
     # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
     # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
-    before = reviewed_snapshot(db, run)
-    if any(item.id not in before for item in items):
+    snapshot = reviewed_snapshot(db, run)
+    if any(item.id not in snapshot for item in items):
         # No record exists for this run, so there is no screen to compare against: the run was built by something other
         # than the run screen (a service call, a fixture, a run created before this record was kept). Answer (b) of
         # Main's question of 8 Dec 2026, written down instead of left implicit: nothing is compared for this approval
@@ -1420,7 +1447,17 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
             reason="No record of a review screen existed for this run, so the approval compared nothing; the figures "
                    "it saves are recorded for every later approval.",
         )
-    refresh_draft_run_entries(db, run, actor)
+    else:
+        # The stored figures moved since the screen was recorded, and no linking is involved yet: something changed
+        # the run outside the screen the reviewer looked at, so the approval refuses on exactly the figures that moved.
+        drifted = sorted(
+            item.employee_code_snapshot for item in items if _item_figures(item) != snapshot[item.id][0]
+        )
+        if drifted:
+            raise PayrollFiguresChangedError(drifted)
+        before = {item.id: snapshot[item.id][0] for item in items}
+    linked: list = []
+    refresh_draft_run_entries(db, run, actor, linked_out=linked)
     move_left_out_entries_to_next_month(db, run, actor)
     conflicted = []
     for item in items:
@@ -1436,9 +1473,25 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         raise AbsenceLeaveConflictError(sorted(conflicted))
     changed = refresh_payroll_figures(db, run, items, before=before)
     if changed:
-        # Decision 11: the reviewer approved what was on the screen. If the stored figures would change, approval is
-        # refused and the refreshed figures are saved so the reviewer sees exactly what they are approving next time.
-        raise PayrollFiguresChangedError(changed)
+        # Decision 11 refuses a change the reviewer never saw. An entry approved after the screen was recorded is that
+        # change. An entry that was already approved when the screen was recorded is not: the reviewer looked at
+        # figures that had not been linked yet, and the approval brings them into the draft, which is Mo's decision of
+        # 28 Nov 2026 10:46:41. Only the first kind refuses.
+        recorded = {key for _figures, keys in snapshot.values() for key in json.loads(keys or "[]")}
+        by_code = {item.employee_code_snapshot: item.employee_id for item in items}
+        fresh = []
+        for code in changed:
+            employee_id = by_code.get(code)
+            entries = [key for employee, key in linked if employee == employee_id]
+            # No entry explains the change at all, or an entry the screen did not have does: both are changes the
+            # reviewer never saw.
+            if not entries or any(key not in recorded for key in entries):
+                fresh.append(code)
+        if fresh:
+            raise PayrollFiguresChangedError(fresh)
+        # Every change came from entries the reviewer's screen already had, so the figures the approval brings in are
+        # the figures it records.
+        capture_reviewed_figures(db, run, actor)
     old = run.status
     run.status = "approved"
     run.approved_by = actor

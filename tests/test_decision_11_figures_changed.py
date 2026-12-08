@@ -136,16 +136,16 @@ def test_a_run_with_no_review_screen_record_records_the_figures_and_approves(pga
         assert rows                                    # the approval wrote the record it compared against
 
 
-def test_a_reviewer_who_refreshed_after_a_late_entry_approves_without_a_refusal(pgapp):
-    """The row follows the screen: a refresh that shows the late entry makes that entry part of what was reviewed.
+def test_a_late_entry_refuses_once_and_the_refusal_itself_puts_the_figures_on_the_screen(pgapp):
+    """The run screen shows the stored figures, so a late entry refuses the first approval and the refusal updates it.
 
-    The late reward arrives after the run was created, the reviewer opens the run screen again and sees the reward in
-    the figures, and the approval that follows is not refused, because the figures did not move after that screen
-    (Main's second question of 8 Dec 2026).
+    Reading the page does not recompute anything: a page view that did would overwrite figures HR typed by hand
+    (CI run 47962370448 on 1159463, defect 3). The reviewer sees the refreshed figures on the refusal page and the
+    next attempt compares against them, so the run is never stuck.
     """
     from datetime import datetime
 
-    from app.models import Employee, PayrollReviewFigure, PayrollRun, StaffAction
+    from app.models import Employee, PayrollRun, StaffAction
 
     c = pgapp
     _login(c)
@@ -154,20 +154,19 @@ def test_a_reviewer_who_refreshed_after_a_late_entry_approves_without_a_refusal(
 
     with c.factory.begin() as db:
         employee_id = db.scalar(select(Employee.id).limit(1))
-        before = db.scalar(
-            select(PayrollReviewFigure.figures).where(PayrollReviewFigure.payroll_run_id == run_id)
-        )
         db.add(StaffAction(employee_id=employee_id, kind="reward", category="financial_reward",
-                           title="reward seen on the refreshed screen", is_financial=True, amount=D("250.00"),
+                           title="reward that arrived after the review", is_financial=True, amount=D("250.00"),
                            payroll_month=date(2026, 11, 1), reason="synthetic", status="approved",
                            created_by="pg-admin", approved_by="pg-admin", approved_at=datetime.utcnow(),
                            acknowledgement_status="pending"))
 
     page = c.get(f"/payroll/runs/{run_id}")
     assert page.status_code == 200
+
+    response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
+    assert response.status_code == 303 and "error=figures_changed" in response.headers["location"]
     with c.factory() as db:
-        after = db.scalar(select(PayrollReviewFigure.figures).where(PayrollReviewFigure.payroll_run_id == run_id))
-        assert after != before
+        assert db.get(PayrollRun, run_id).status == "draft"
 
     response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
     assert response.status_code == 303 and "error" not in response.headers["location"]

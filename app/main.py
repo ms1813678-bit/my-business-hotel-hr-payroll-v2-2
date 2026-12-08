@@ -3518,19 +3518,6 @@ def payroll_run_page(
         run = db.get(PayrollRun, run_id)
         if run is None:
             return RedirectResponse("/payroll?error=run", status_code=303)
-        if run.status in {"draft", "reopened"}:
-            # Decision 11 compares the approval with the figures this screen showed, so the screen shows the run as
-            # approval will compute it: the entries approved so far are linked and the items recomputed here, and the
-            # figures are recorded as the reviewer's. A refresh after a late entry therefore shows the new figure and
-            # the approval that follows it is not refused; a run nobody opened keeps its earlier record, and an entry
-            # that arrives after that record still refuses. Failure to refresh leaves the page readable as it was.
-            from app.payroll_workflow import refresh_draft_run_entries, refresh_payroll_figures
-            try:
-                refresh_draft_run_entries(db, run, admin.username)
-                refresh_payroll_figures(db, run)   # records the figures it saves; a second call would recompute again
-                db.commit()
-            except Exception:
-                db.rollback()
         items = db.scalars(
             select(PayrollItem)
             .where(PayrollItem.payroll_run_id == run.id)

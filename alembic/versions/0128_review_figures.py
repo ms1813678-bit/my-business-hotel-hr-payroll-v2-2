@@ -22,6 +22,7 @@ def upgrade():
         sa.Column('payroll_run_id', sa.Integer(), sa.ForeignKey('payroll_runs.id', ondelete='CASCADE'), nullable=False),
         sa.Column('item_id', sa.Integer(), sa.ForeignKey('payroll_items.id', ondelete='CASCADE'), nullable=False),
         sa.Column('figures', sa.Text(), nullable=False),
+        sa.Column('seen_entries', sa.Text(), nullable=False, server_default='[]'),
         sa.Column('captured_at', sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint('payroll_run_id', 'item_id', name='uq_payroll_review_figures_item'),
     )
