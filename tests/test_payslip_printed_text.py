@@ -78,3 +78,31 @@ def test_printed_payslip_has_no_payment_date_and_no_footer(factory):
     text = _arabic_payslip(factory)
     for removed in ("تاريخ الدفع", "Payment date", "支付日期", "Developed by", "HOnY"):
         assert removed not in text, removed
+
+def test_a_carried_shortfall_prints_no_rounding_gap(factory):
+    """Review of 8 Dec 2026, PAY-5: 1,000 earned against a 1,001 deduction held the net at zero and carried 1.
+
+    The page printed a +1 «فرق التقريب» line in the earnings beside the 1 it carried forward, so a pound that does
+    not exist appeared on the payslip. A carried shortfall is explained by the carried line, never by rounding.
+    """
+    from sqlalchemy import select
+    from app.models import PayrollItem, PayrollRun
+    with factory() as db:
+        item = db.scalar(select(PayrollItem))
+        item.salary_basis = Decimal("1000")
+        item.base_salary = Decimal("1000")
+        item.attendance_bonus = Decimal("0")
+        item.overtime_hours = Decimal("0")
+        item.overtime_amount = Decimal("0")
+        item.absence_days = Decimal("0")
+        item.absence_deduction = Decimal("1001")
+        item.insurance_share = Decimal("0")
+        item.net_pay = Decimal("0")
+        item.carried_out_amount = Decimal("1")
+        run = db.get(PayrollRun, item.payroll_run_id)
+        db.commit()
+        pdf = build_payslip_pdf(run, item, (Decimal("0"), Decimal("0"), "unpaid"), datetime(2026, 12, 7, 12, 0),
+                                language="ar")
+    text = _printed_text(pdf)
+    assert "فرق التقريب" not in text, text
+    assert "مرح" in text, "the carried line must still print"

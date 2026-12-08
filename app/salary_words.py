@@ -54,14 +54,45 @@ def _zh(n):
     return result
 
 
+_DUAL_TO_CONSTRUCT = {'مائتان': 'مائتا', 'ألفان': 'ألفا', 'مليونان': 'مليونا', 'ملياران': 'مليارا'}
+
+
+def _ar_construct(n):
+    """The numeral as it stands before a counted singular: مائتان -> مائتا, ألفان -> ألفا, مليونان -> مليونا."""
+    words = _ar(n)
+    return _DUAL_TO_CONSTRUCT.get(words, words)
+
+
+def _ar_counted(n, singular, dual, plural, accusative):
+    """A number with the counted noun in the case Arabic gives it (Mo through Main, 8 Dec 2026).
+
+    1 -> جنيه واحد, 2 -> جنيهان, 3..10 -> ثلاثة جنيهات, 11..99 -> خمسة وأربعون جنيهًا, and a number that ends in a
+    hundred, thousand or million takes the construct numeral with a singular noun: مائتا جنيه, ألفا جنيه, مليونا جنيه.
+    """
+    if n <= 0:
+        return ''
+    if n == 1:
+        return f'{singular} واحد'
+    if n == 2:
+        return dual
+    last2 = n % 100
+    if 3 <= last2 <= 10:
+        return f'{_ar(n)} {plural}'
+    if 11 <= last2 <= 99:
+        return f'{_ar(n)} {accusative}'
+    if last2 in (1, 2):                      # 101, 1,002: the head takes the singular, the tail keeps its own form
+        return f'{_ar_counted(n - last2, singular, dual, plural, accusative)} و{_ar_counted(last2, singular, dual, plural, accusative)}'
+    return f'{_ar_construct(n)} {singular}'
+
+
 def currency_words(amount):
     amount = Decimal(amount)
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Exact nonnegative currency amount required.')
     pounds, cents = divmod(int(amount * 100), 100)
-    ar = _ar(pounds) + ' جنيه مصري'
+    ar = _ar_counted(pounds, 'جنيه', 'جنيهان', 'جنيهات', 'جنيهًا') or 'صفر جنيه'
     if cents:
-        ar += ' و' + _ar(cents) + ' قرش'
+        ar += ' و' + _ar_counted(cents, 'قرش', 'قرشان', 'قروش', 'قرشًا')
     ar += ' لا غير'
     zh = _zh(pounds) + '埃及镑'
     if cents:
@@ -99,7 +130,8 @@ def currency_words_en(amount):
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Exact nonnegative currency amount required.')
     pounds, cents = divmod(int(amount * 100), 100)
-    words = _en(pounds) + ' Egyptian Pounds'
+    # One pound is a pound, two are pounds: the words follow the figure that is printed (review of 8 Dec 2026).
+    words = _en(pounds) + (' Egyptian Pound' if pounds == 1 else ' Egyptian Pounds')
     if cents:
-        words += ' and ' + _en(cents) + ' Piastres'
+        words += ' and ' + _en(cents) + (' Piastre' if cents == 1 else ' Piastres')
     return words

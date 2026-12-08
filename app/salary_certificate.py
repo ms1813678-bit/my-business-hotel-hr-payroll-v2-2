@@ -51,29 +51,36 @@ def certificate_source(db, employee_id):
                 return item, run
         return None
 
-    current = _latest_at_or_before('draft', 'reopened', 'approved', 'closed')
+    # The salary in force on the first day of the issued month, read from the same history snapshot payroll and the
+    # clearance prefill use (CERT-1, Mo through Main, 8 Dec 2026): a raise effective before that day is printed, a
+    # later one is not. Only when the history holds no salary does the certificate fall back, first to the last closed
+    # month and then to the employee file, exactly as the docstring says.
+    from app.payroll_workflow import _employee_snapshot_on_date
     basic = Decimal('0.00')
     basic_field, salary_source, item_id, run_id, salary_month = 'Employee.basic_salary', 'employee_file', None, None, None
-    if current is not None:
-        current_item, current_run = current
-        item_id, run_id = current_item.id, current_run.id
-        if Decimal(str(current_item.salary_basis or 0)) > 0:
-            basic = Decimal(str(current_item.salary_basis))
-            basic_field, salary_source = 'PayrollItem.salary_basis', 'payroll_month'
-            salary_month = current_run.period_start.isoformat()
-    if basic <= 0:
-        basic_from_file = Decimal(str(employee.basic_salary or 0))
-        if basic_from_file > 0:
-            basic = basic_from_file
-            basic_field, salary_source = 'Employee.basic_salary', 'employee_file'
-        else:
-            closed = _latest_at_or_before('closed')
-            if closed is None:
-                raise CertificateRefused(
-                    "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول.")
+    try:
+        snapshot, _changes = _employee_snapshot_on_date(db, employee, issued_month)
+        basic = Decimal(str(snapshot.get('basic_salary') or 0))
+    except ValueError as exc:
+        raise CertificateRefused(
+            "لا يمكن إصدار الشهادة: سجل تغييرات الراتب غير متسق، راجعه قبل الإصدار.") from exc
+    if basic > 0:
+        basic_field, salary_source = 'Employee.basic_salary', 'salary_history'
+        salary_month = issued_month.isoformat()
+    else:
+        closed = _latest_at_or_before('closed')
+        if closed is not None and Decimal(str(closed[0].salary_basis or 0)) > 0:
             basic = Decimal(str(closed[0].salary_basis))
             basic_field, salary_source = 'PayrollItem.salary_basis', 'last_closed_month'
             salary_month = closed[1].period_start.isoformat()
+            item_id, run_id = closed[0].id, closed[1].id
+        else:
+            basic_from_file = Decimal(str(employee.basic_salary or 0))
+            if basic_from_file <= 0:
+                raise CertificateRefused(
+                    "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول.")
+            basic = basic_from_file
+            basic_field, salary_source = 'Employee.basic_salary', 'employee_file'
     # The allowances come from the issued month when it has any recorded, otherwise from the last month that did;
     # they are the same rows payroll adds to the gross.
     allowances, allowance_period = Decimal('0.00'), None

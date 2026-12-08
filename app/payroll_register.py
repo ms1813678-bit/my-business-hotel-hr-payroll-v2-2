@@ -169,6 +169,25 @@ def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
             - printed_pounds(_dec(item.carried_out_amount)))
 
 
+def _with_rounding_gap_line(items, earn_cols, ded_cols):
+    """The rounding gap as a printed line inside the group it belongs to, the way the payslip prints it.
+
+    The register used to keep the gap in a column of its own beside the two groups, so a month that printed 1,986 of
+    deductions on the payslip printed 1,985 here with a -1 beside it, and the same month read two ways on two documents
+    (review of 8 Dec 2026, item 8). The gap is now a row inside the deductions when the row is short and inside the
+    earnings when it is long, so the printed lines still sum to the printed total, the sign matches the payslip, and the
+    net does not move.
+    """
+    gaps = {item.id: _rounding_gap(item, earn_cols, ded_cols) for item in items}
+    if any(gap < 0 for gap in gaps.values()):
+        ded_cols = ded_cols + [("rounding_gap", "فرق التقريب",
+                                lambda item: max(Decimal(0), -gaps[item.id]))]
+    if any(gap > 0 for gap in gaps.values()):
+        earn_cols = earn_cols + [("rounding_gap", "فرق التقريب",
+                                  lambda item: max(Decimal(0), gaps[item.id]))]
+    return earn_cols, ded_cols
+
+
 def _money(value: Decimal) -> str:
     """Printed money on the register: whole pounds (Mo, 6 Dec 2026, restated 7 Dec 2026 through Main).
 
@@ -239,16 +258,18 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
 
     earn_cols, ded_cols = register_columns(items)
+    earn_cols, ded_cols = _with_rounding_gap_line(items, earn_cols, ded_cols)
     # Variant A, the owner's pick (Mo, 7 Dec 2026 through Main): a column that is zero for every employee stays off
     # the page, the two structural totals included. The note that used to promise this went with the panel; the page
     # now shows it.
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
-    broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
+    # Measured on the columns before the gap line is added, so the gap never counts itself.
+    base_earn, base_ded = register_columns(items)
+    broken = _gap_is_rounding_only(items, base_earn, base_ded)
     if broken:
         raise PayrollRegisterNotReadable(broken)
-    has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
 
     base = getSampleStyleSheet()["BodyText"]
     cell_style = ParagraphStyle("RGCell", parent=base, fontName=font_name, fontSize=8, leading=10.5, alignment=TA_CENTER, wordWrap=None)
@@ -310,8 +331,6 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # Decision 10: what the month could not deduct. Its own column, never added to the deduction total.
     if has_carry:
         columns += [("carried_out", L("مرحَّل إلى الشهر التالي"))]
-    if has_gap:
-        columns += [("gap", L("فرق التقريب"))]
     columns += [("net", L("صافي المستحق"))]
     # Leave cash prints after the net, in its own column and outside both groups (Mo, 8 Dec 2026, through Main).
     if has_leave_cash:
@@ -320,7 +339,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     def num(value, zero_dash=True):
         value = _dec(value)
-        if value == 0 and zero_dash:
+        # The dash is for a cell that prints nothing: a figure under half a pound prints as 0, so the test is on the
+        # printed value, not on the stored one (review of 8 Dec 2026, REG-7).
+        if printed_pounds(value) == 0 and zero_dash:
             return Paragraph('<font color="%s">–</font>' % MUTED, num_style)
         return Paragraph(_money(value), num_style)
 
@@ -346,8 +367,6 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
             row += [num(d_total)]
         if has_carry:
             row += [num(item.carried_out_amount)]
-        if has_gap:
-            row += [num(_rounding_gap(item, earn_cols, ded_cols))]
         # The net is the sheet's most important figure: a zero net means the employee has nothing due, which is a
         # figure, not a blank. Only the rounding gap keeps the dash (Main, 8 Dec 2026).
         row += [num(_net_column(item), False)]
@@ -366,8 +385,6 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         total_row += [num(printed_total([_printed_ded(i, ded_cols) for i in items]), False)]
     if has_carry:
         total_row += [num(printed_total([_dec(i.carried_out_amount) for i in items]), False)]
-    if has_gap:
-        total_row += [num(printed_total([_rounding_gap(i, earn_cols, ded_cols) for i in items]), False)]
     total_row += [num(printed_total([_net_column(i) for i in items]), False)]
     if has_leave_cash:
         total_row += [num(printed_total([c[2](i) for i in items]), False) for c in OUTSIDE_COLUMNS]
@@ -494,7 +511,10 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     paid_by_item = {}
     for item_id, paid_at in db.execute(
         select(PayrollPayment.payroll_item_id, PayrollPayment.paid_at).where(
-            PayrollPayment.payroll_item_id.in_([i.id for i in items] or [-1])
+            PayrollPayment.payroll_item_id.in_([i.id for i in items] or [-1]),
+            # A corrected payment is superseded by its replacement; only the row that still stands prints, so a
+            # correction dated in another month cannot print two pay dates (review of 8 Dec 2026, REG-6).
+            PayrollPayment.superseded_by_payment_id.is_(None),
         ).order_by(PayrollPayment.paid_at)
     ).all():
         paid_by_item.setdefault(item_id, set()).add(paid_at.strftime("%d/%m/%Y"))
@@ -511,6 +531,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         return _L(text, language)
 
     earn_cols, ded_cols = register_columns(items)
+    earn_cols, ded_cols = _with_rounding_gap_line(items, earn_cols, ded_cols)
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = T("title")
@@ -546,18 +567,17 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
-    broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
+    # Measured on the columns before the gap line is added, so the gap never counts itself.
+    base_earn, base_ded = register_columns(items)
+    broken = _gap_is_rounding_only(items, base_earn, base_ded)
     if broken:
         raise PayrollRegisterNotReadable(broken)
-    has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
     headers += [L(c[1]) for c in ded_cols]
     if has_ded:
         headers += [L("إجمالي الخصومات")]
     if has_carry:
         headers += [L("مرحَّل إلى الشهر التالي")]
-    if has_gap:
-        headers += [L("فرق التقريب")]
     headers += [L("صافي المستحق")]
     if has_leave_cash:
         headers += [L(c[1]) for c in OUTSIDE_COLUMNS]
@@ -588,8 +608,6 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
             values.append(float(printed_pounds(sum((printed_cell(item, c[2]) for c in ded_cols), Decimal(0)))))
         if has_carry:
             values.append(float(printed_pounds(_dec(item.carried_out_amount))))
-        if has_gap:
-            values.append(float(_rounding_gap(item, earn_cols, ded_cols)))
         values.append(float(printed_pounds(_net_column(item))))
         if has_leave_cash:
             values += [float(printed_pounds(_dec(c[2](item)))) for c in OUTSIDE_COLUMNS]
@@ -609,8 +627,6 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         totals.append(float(totals_ded))
     if has_carry:
         totals.append(float(sum((printed_pounds(_dec(i.carried_out_amount)) for i in items), Decimal(0))))
-    if has_gap:
-        totals.append(float(printed_total([_rounding_gap(i, earn_cols, ded_cols) for i in items])))
     totals.append(float(totals_net))
     if has_leave_cash:
         totals.append(float(totals_leave))

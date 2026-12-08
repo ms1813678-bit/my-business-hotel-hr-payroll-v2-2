@@ -216,3 +216,43 @@ hotel installation. The first one is to be closed defensively in the first later
 - `test_the_recompute_paths_never_record_the_screen` reads the source text of four functions, so a rename or a move
   into a helper breaks it without any behaviour changing. Replacing it with a runtime check (call the path and assert
   no review row was written) is the durable form; until then a failure there means read the function, not the figures.
+
+## The reviewer's confirmed defects on 77967f0 (8 Dec 2026)
+
+Fixed in this commit, each with a test that uses the reviewer's own figures:
+
+- The salary certificate reads the salary in force on the first day of the month it is issued in, from the same
+  history snapshot payroll and the clearance prefill read (`_employee_snapshot_on_date`). It used to take the last
+  payroll run's basis, so a raise effective on 1 December was ignored, and its fallback order was the employee file
+  before the last closed month, the opposite of what its own docstring promised. `salary_source` now says
+  `salary_history` with the issued month; `last_closed_month` and `employee_file` remain the fallbacks, in that order.
+- The English words on the certificate are built from the figure that is printed, and `currency_words_en` agrees in
+  number (One Egyptian Pound, Two Egyptian Pounds, One Piastre). 5,000.50 printed 5,001 beside words that said
+  "and Fifty Piastres".
+- The Arabic words follow the counted noun (Mo through Main, 8 Dec 2026): جنيه واحد، جنيهان، ثلاثة جنيهات، أحد عشر
+  جنيهًا، مائتا جنيه، ألف جنيه، ألفا جنيه، مليونا جنيه، and 12,345 reads «اثنا عشر ألف وثلاثمائة وخمسة وأربعون جنيهًا».
+  Two deviations from the message that asked for this, both approved by Main on 9 Dec 2026 00:00: 1,000 prints
+  «ألف جنيه» and 2,000 prints «ألفا جنيه» (the construct dual of thousand is two thousand, so the example's pairing
+  would have printed 2,000 for 1,000), and the words carry no «مصري» because the sentence already says «جنيه مصري».
+- The certificate form compares the amounts it prints, so a computed 8,000.75 beside a typed 8,001 no longer warns on
+  first open.
+- A payslip whose net stopped at zero with money carried forward prints no «فرق التقريب» line: 1,000 earned against a
+  1,001 deduction is one pound carried, not a pound of rounding. PDF and Excel both.
+- A register cell that prints zero pounds prints the dash, whether it stores zero or 0.40.
+- The register's actual pay date ignores a superseded payment, so a correction dated in another month cannot print two
+  dates.
+- The register prints the rounding gap the way the payslip prints it: a line inside the deductions when the row is
+  short, inside the earnings when it is long. The same month printed 1,985 of deductions on the register and 1,986 on
+  the payslip; both now print the same figure and the net does not move.
+
+Two rules recorded from this batch:
+
+- **Renders and screenshots never touch the suite's database.** A synthetic employee seeded for a screenshot landed in
+  the shared test database and failed a language-purity test on an unrelated page; the run had to be thrown away and
+  repeated on a fresh database. Renders get their own database, always.
+- **Rows written before the whole-pound rule need no migration.** A payroll payment or item stored with piastres keeps
+  its stored value and prints whole pounds; there is no real hotel data in that state, and nothing rewrites money.
+
+Still to do from the same batch (next commit): the four settled decisions on leave (45-day disability and +7 hazard
+days removed, the 15/21/30 record only), a reversed installment that was already deducted, service outside the hotel
+counting only through insurance years, and a fingerprint more than 12 hours after a shift start.

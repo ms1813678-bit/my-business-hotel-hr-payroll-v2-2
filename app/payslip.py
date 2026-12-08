@@ -306,7 +306,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # The page has to add up (Mo, 7 Dec 2026 through Main): printed earnings minus printed deductions equals the
     # printed net, and the net stays the stored amount that was paid. Whole-pound rounding can leave a pound or two
     # over, so one short line carries the difference, in whichever panel makes the page add up.
-    if not blank and gross is not None and total_deductions is not None:
+    # A net that stopped at zero with money carried forward is explained by the carried line below, not by a
+    # rounding gap: 1,000 earned against a 1,001 deduction is a 1 carried forward, and a +1 gap line beside it
+    # would invent a pound that does not exist (review of 8 Dec 2026, PAY-5).
+    carried_out = Decimal(str(item.carried_out_amount or 0))
+    if not blank and gross is not None and total_deductions is not None and carried_out <= 0:
         rounding_gap = printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions)
         # Only a whole-pound rounding difference is absorbed: each printed row can be off by half a pound, so a larger
         # gap is a disagreement between the stored net and the lines, not rounding, and it stays visible (Main 12:19).
@@ -684,8 +688,9 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     deductions = deduction_lines(item, L, language)
     total_deductions = printed_total([amount for _, amount in deductions])
     # Same line as the PDF (Mo, 7 Dec 2026 through Main): the sheet adds up to the printed net, which stays the
-    # stored amount that was paid.
-    rounding_gap = printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions)
+    # stored amount that was paid. A carried-forward shortfall is never a rounding gap (review of 8 Dec 2026).
+    rounding_gap = (Decimal("0") if Decimal(str(item.carried_out_amount or 0)) > 0
+                    else printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions))
     if rounding_gap and abs(rounding_gap) <= Decimal(len(earnings) + len(deductions)) / 2:
         if rounding_gap > 0:
             earnings.append((L("فرق التقريب"), rounding_gap))
