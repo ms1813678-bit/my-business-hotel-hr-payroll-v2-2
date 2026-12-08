@@ -350,6 +350,12 @@ Two of these land on guide lines that exist today and will have to change in pla
 
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
 
+## State after 238802d (8 December 2026, the delivery head)
+
+The four items held back from d8e79d8 are now in code and written into the guide: the monthly overtime gate with the «سبب تجاوز زيادة الحضور» field, the paid-item deduction coming off the unpaid remainder, the register refusing a row it cannot read across (with the «فرق التقريب» column), and the close refusal when the advance deduction changed after the run was prepared. Also documented from this head: leave cash outside the gross and the net, the net stored in whole pounds, the register's «الأساسي المستحق» and «تاريخ الصرف الفعلي» columns, the signature labels on their own column blocks, the employees «غير مكتمل» filter, the archive refusing an open advance installment, and the transfer refusing a closed month.
+
+The three latent defects of the earlier review are fixed in this head: `d40edbe` reads both shapes of the seen-entry column, refuses the approval with the items named when any item has no review record, and the run screen returns a retry page instead of letting the approval continue; `238802d` replaced the source-reading test with a behavioural one.
+
 ## State after d8e79d8 (8 December 2026)
 
 Documented in the guide from the code on `d8e79d8`, each verified in the diff and the file:
