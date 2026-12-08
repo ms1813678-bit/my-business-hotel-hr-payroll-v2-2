@@ -350,7 +350,17 @@ Two of these land on guide lines that exist today and will have to change in pla
 
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
 
-## State after 238802d (8 December 2026, the delivery head)
+## State after 8733cba (8 December 2026, the head on origin/ui-overhaul)
+
+Two commits landed on top of 238802d, both marked "CI to confirm; not acceptance": `91fbd4a` and `8733cba`.
+
+- The register's «فرق التقريب» column and its net column now print a zero as the muted dash every other money column uses. The Excel copy keeps plain numbers because it is read and summed. Written into the guide's register item.
+- The close refusal for a changed advance deduction now says the deduction or the entry's effect changed after the run was prepared and needs a settlement, instead of telling HR to reopen the run: the run is approved at that point, and only a closed run can be reopened. Arabic, English and Chinese.
+- An approved entry on an item that already carries a payment is now linked and evaluated instead of skipped. The item takes the amount off its unpaid remainder, or the audit row names the employee, the amount and the entry ids and leaves the entry unapplied. The close marks an entry applied only when the item's figures absorbed it and names the ones that were not, so the record never says an amount moved when it did not.
+- Corrected in the guide and the business rules guide: the paid-item item said the approval stays refused until the month is reopened. No code path refuses the approval for that case; the audit row is the whole record. The item also called that row «سجل المراجعة»; it is the audit log.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 238802d (8 December 2026)
 
 The four items held back from d8e79d8 are now in code and written into the guide: the monthly overtime gate with the «سبب تجاوز زيادة الحضور» field, the paid-item deduction coming off the unpaid remainder, the register refusing a row it cannot read across (with the «فرق التقريب» column), and the close refusal when the advance deduction changed after the run was prepared. Also documented from this head: leave cash outside the gross and the net, the net stored in whole pounds, the register's «الأساسي المستحق» and «تاريخ الصرف الفعلي» columns, the signature labels on their own column blocks, the employees «غير مكتمل» filter, the archive refusing an open advance installment, and the transfer refusing a closed month.
 

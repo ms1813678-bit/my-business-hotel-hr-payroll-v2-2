@@ -1,3 +1,11 @@
+## Batch five on 8733cba: a zero prints as a dash in the register, and a paid item never reads as deducted (8 Dec 2026)
+
+- The register's «فرق التقريب» column and its net column now print through the same rule as every other money column, so a zero shows the muted dash instead of `0`. The Excel copy keeps plain numbers because it is read and summed.
+- The close refusal for a changed advance deduction no longer tells HR to reopen the run. The run is approved at that moment and only a closed run can be reopened, so the sentence now says the deduction or the entry's effect changed after the run was prepared and needs a settlement before closing, in Arabic, English and Chinese.
+- An approved entry on an item that already carries a payment is linked and evaluated instead of being skipped. The item takes the amount off its unpaid remainder, or an audit row names the employee, the amount and the entry ids and leaves the entry unapplied. The close marks an entry applied only when the item's figures actually absorbed it, and names the ones that were not, so the record never says an amount moved when it did not.
+- The register-flow fixtures clear the monthly overtime line these tests never meant to exercise, because the monthly overtime gate refuses hours with no recorded attendance surplus.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch four on 0c65975: the payslip's missing Chinese lines, one print order, a rounding-gap column, and whole-pound dues (8 Dec 2026)
 
 - The carried line and the leave-cash line were the two rows on the bilingual payslip with Arabic only. Both now print their Chinese line, and a test walks every Arabic label in `app/payslip.py` so a new row without one fails the suite.
