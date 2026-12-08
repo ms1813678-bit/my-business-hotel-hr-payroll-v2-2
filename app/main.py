@@ -3518,6 +3518,17 @@ def payroll_run_page(
         run = db.get(PayrollRun, run_id)
         if run is None:
             return RedirectResponse("/payroll?error=run", status_code=303)
+        if run.status in {"draft", "reopened"}:
+            # Decision 11 compares the approval with the figures this screen showed, so opening the screen records
+            # them. Nothing is recomputed here: a page view that recomputed overwrote the absence days HR typed by
+            # hand and ran the month's lateness limits a second time (CI run 47962370448 on 1159463, defects 3 and 5).
+            # The record is a select and one batch write, so it does not bring the statement count back either.
+            from app.payroll_workflow import capture_reviewed_figures
+            try:
+                capture_reviewed_figures(db, run, admin.username)
+                db.commit()
+            except Exception:
+                db.rollback()
         items = db.scalars(
             select(PayrollItem)
             .where(PayrollItem.payroll_run_id == run.id)
@@ -3992,8 +4003,16 @@ def approve_payroll_run_route(
             monthly_lock_scope(db)
             run = db.scalar(select(PayrollRun).where(PayrollRun.id == run_id).with_for_update())
             if run is not None:
-                refresh_draft_run_entries(db, run, admin.username)
-                refresh_payroll_figures(db, run)
+                try:
+                    refresh_draft_run_entries(db, run, admin.username)
+                    refresh_payroll_figures(db, run)
+                except ValueError:
+                    # The refreshed figures cannot be saved: the carried deduction would change while a later month
+                    # already exists, and payroll refuses that until the later month is recreated. The refusal that
+                    # brought us here still stands and the run stays unapproved, so this saves nothing and says
+                    # nothing new rather than turning a refusal into an error page
+                    # (CI 47973687200 on 0bb1083, tests/test_g4_payroll_carry_real_pg.py).
+                    db.rollback()
         return RedirectResponse(f"/payroll/runs/{run_id}?error=figures_changed", status_code=303)
     except MissingDepartmentFilesError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=missing_dept_files", status_code=303)
@@ -5832,12 +5851,13 @@ def export_backup_route(
     from urllib.parse import quote
 
     from app.backup_crypto import EncryptionRecordError, encrypted_archive_accepts_key, is_encrypted_archive, load_data_key
-    from app.backup_workflow import KEY_FILE_NAME
     older_key = False
     try:
         with SessionLocal.begin() as db:
             folder = export_backup_folder(db, backup_id, destination)
-            copied = next((path for path in folder.iterdir() if path.name != KEY_FILE_NAME), None)
+            run_row = db.get(BackupRun, backup_id)
+            archive_name = Path(run_row.archive_path).name if run_row is not None and run_row.archive_path else None
+            copied = folder / archive_name if archive_name else None
             if copied is not None and is_encrypted_archive(copied):
                 data_key = load_data_key(db)
                 older_key = data_key is None or not encrypted_archive_accepts_key(data_key, copied)

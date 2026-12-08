@@ -1193,29 +1193,15 @@ class PayrollFiguresChangedError(ValueError):
 
 
 def _seen_entry_keys(db: Session, run: PayrollRun) -> str:
-    """The financial entries that already existed for this month when the screen was recorded.
+    """The highest financial-entry ids that existed when the screen was recorded.
 
-    An approval refuses a change caused by an entry that is not in this set. Comparing clocks instead was wrong: the
-    record and the entry come from different columns and different drivers, and the two sides were not comparable.
+    An approval refuses a change caused by an entry numbered above this watermark. Ids are assigned in the order the
+    entries are created, so they order "before" and "after" the screen without comparing clocks across columns and
+    drivers, which was wrong when it was tried.
     """
-    action_ids = db.scalars(
-        select(StaffAction.id).where(
-            StaffAction.payroll_month == run.period_start,
-            StaffAction.status == "approved",
-            StaffAction.is_financial.is_(True),
-        )
-    ).all()
-    installment_ids = db.scalars(
-        select(AdvanceInstallment.id)
-        .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
-        .where(
-            AdvanceInstallment.payroll_month == run.period_start,
-            AdvanceInstallment.status.in_(("scheduled", "reversed")),
-            AdvanceInstallment.applied_payroll_run_id.is_(None),
-            AdvanceRequest.status == "paid",
-        )
-    ).all()
-    return json.dumps(sorted([f"sa:{i}" for i in action_ids] + [f"ai:{i}" for i in installment_ids]))
+    action_max = db.scalar(select(func.max(StaffAction.id))) or 0
+    installment_max = db.scalar(select(func.max(AdvanceInstallment.id))) or 0
+    return json.dumps({"sa": int(action_max), "ai": int(installment_max)})
 
 
 def _figures_as_json(figures: tuple) -> str:
@@ -1477,15 +1463,18 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         # change. An entry that was already approved when the screen was recorded is not: the reviewer looked at
         # figures that had not been linked yet, and the approval brings them into the draft, which is Mo's decision of
         # 28 Nov 2026 10:46:41. Only the first kind refuses.
-        recorded = {key for _figures, keys in snapshot.values() for key in json.loads(keys or "[]")}
+        marks = {"sa": 0, "ai": 0}
+        for _figures, keys in snapshot.values():
+            for kind, value in json.loads(keys or "{}").items():
+                marks[kind] = max(marks.get(kind, 0), int(value))
         by_code = {item.employee_code_snapshot: item.employee_id for item in items}
         fresh = []
         for code in changed:
             employee_id = by_code.get(code)
             entries = [key for employee, key in linked if employee == employee_id]
-            # No entry explains the change at all, or an entry the screen did not have does: both are changes the
-            # reviewer never saw.
-            if not entries or any(key not in recorded for key in entries):
+            # No entry explains the change at all, or an entry created after the screen was recorded does: both are
+            # changes the reviewer never saw.
+            if not entries or any(int(key.split(":")[1]) > marks.get(key.split(":")[0], 0) for key in entries):
                 fresh.append(code)
         if fresh:
             raise PayrollFiguresChangedError(fresh)

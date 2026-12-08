@@ -30,6 +30,7 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
     from alembic.script import ScriptDirectory
     scripts = ScriptDirectory.from_config(Config(str(ROOT / 'alembic.ini')))
     assert scripts.get_heads() == [HEAD]
+    assert scripts.get_revision('0129_review_seen_entries').down_revision == '0128_review_figures'
     assert scripts.get_revision('0128_review_figures').down_revision == '0127_absence_days_manual'
     assert scripts.get_revision('0127_absence_days_manual').down_revision == '0126_backup_deleted_status'
     assert scripts.get_revision('0126_backup_deleted_status').down_revision == '0125_item_overtime_divisor'

@@ -2,7 +2,7 @@
 
 Five migration tests each carried the head as its own literal, so adding `0128_review_figures` left all five asserting
 `0127_absence_days_manual` and none of them said so until the suite ran on a live database (Main, 8 Dec 2026). They
-read HEAD from here now, and tests/test_migration_head_single_source.py fails the moment a migration file in
+read HEAD from here now, and tests/test_migration_logging.py fails the moment a migration file in
 alembic/versions/ is missing from the chain, so the next migration fails in one place instead of five.
 """
 import re
@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
-HEAD = '0128_review_figures'
+HEAD = '0129_review_seen_entries'
 
 
 def script_directory():
