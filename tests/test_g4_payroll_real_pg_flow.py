@@ -160,7 +160,10 @@ def test_pg_full_flow_oracle_5100_close_reversal_and_payment_correction(pgapp):
         assert pays[0].superseded_by_payment_id == pays[1].id
 
 
-def test_pg_close_is_atomic_when_advance_changed_after_draft(pgapp):
+def test_pg_close_applies_a_late_reduced_installment_and_names_the_difference(pgapp):
+    """A scheduled installment lowered after approval is still consumed, and the amount the item holds above it is
+    named in the audit instead of refusing the lock (Mo, 8 Dec 2026, through Main: the lock never refuses for an
+    installment that is not applied)."""
     from app.models import AdvanceInstallment, AdvanceRequest, AuditLog, PayrollRun
     c = pgapp; _login(c)
     tok = _csrf(c.get("/payroll"))
@@ -170,18 +173,18 @@ def test_pg_close_is_atomic_when_advance_changed_after_draft(pgapp):
     with c.factory() as db:                         # late change to the scheduled installment
         db.execute(update(AdvanceInstallment).values(amount=D("900.00"))); db.commit()
     r = c.post(f"/payroll/runs/{run_id}/close", data={"csrf_token": tok}, follow_redirects=False)
-    # The run is approved; what moved is the advance deduction, so the page names that reason and not "approve first".
-    assert "error=advance_deduction_changed" in r.headers["location"]
-    with c.factory() as db:
-        assert db.get(PayrollRun, run_id).status == "approved"
-        assert db.scalar(select(AdvanceRequest.status)) == "paid"
-        assert db.scalar(select(AdvanceInstallment.applied_payroll_run_id)) is None
-        assert "payroll_run_closed" not in [a.action for a in db.scalars(select(AuditLog))]
-    with c.factory() as db:                         # restore, then close succeeds
-        db.execute(update(AdvanceInstallment).values(amount=D("1000.00"))); db.commit()
-    c.post(f"/payroll/runs/{run_id}/close", data={"csrf_token": tok})
     with c.factory() as db:
         assert db.get(PayrollRun, run_id).status == "closed"
+        assert db.scalar(select(AdvanceRequest.status)) == "deducted"
+        assert db.scalar(select(AdvanceInstallment.applied_payroll_run_id)) == run_id
+        assert "payroll_run_closed" in [a.action for a in db.scalars(select(AuditLog))]
+        # The 100 the pay took but the schedule no longer asks for comes back as money next month, not a log line.
+        from app.models import StaffAction
+        reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward",
+                                                  StaffAction.title.like("Carried from%")))
+        assert reward is not None and D(reward.amount) == D("100.00") and reward.status == "approved"
+        carried = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_difference_carried"))
+        assert carried is not None and f"#{reward.id}" in carried.reason
 
 
 def test_pg_financial_reward_http_create_approve_enters_payroll(pgapp, monkeypatch):

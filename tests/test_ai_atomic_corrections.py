@@ -237,8 +237,12 @@ def test_real_payroll_executor_uses_reviewed_figures_and_shared_transaction(synt
             status='approved',created_by='synthetic'))
         item=db.get(PayrollItem,1)
         item.performance_bonus=Decimal(200)
-        from app.payroll_workflow import recompute_payroll_item
-        recompute_payroll_item(item,db.get(PayrollRun,1))
+        from app.payroll_workflow import capture_reviewed_figures, recompute_payroll_item
+        run=db.get(PayrollRun,1)
+        recompute_payroll_item(item,run)
+        # The run screen records the figures the reviewer sees before an approval; the approval refuses a run whose
+        # item has no review record, so the fixture records them the way the screen does (Main, 8 Dec 2026).
+        capture_reviewed_figures(db,run,'synthetic')
     token=proposal(synthetic,{'action':'approve_payroll_run','payroll_run_id':1})
     result=gateway.approve_command(token,'synthetic',language='en')
     assert result=='Payroll run #1 was approved.'

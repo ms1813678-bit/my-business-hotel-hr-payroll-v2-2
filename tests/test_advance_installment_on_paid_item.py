@@ -1,25 +1,26 @@
-"""Edge: an item of the draft already holds a payment, and an advance installment or a sanction is placed in that
-month later.
+"""An entry placed in a month whose payroll item already holds a payment: deduct what the item takes, carry the rest.
 
-The month-charged entry still comes off the unpaid remainder and the item's figures change (Main's decision of
-2 Dec 2026: an advance is deducted in the payroll month it was paid in, even when the draft already exists), so the
-approval refuses the figures the reviewer never saw; the installment is consumed at close and never reaches the next
-month's draft. An item with nothing left unpaid refuses the entry instead of dropping it. Synthetic data only."""
+The owner decided on 8 Dec 2026 (relayed through Main): the part of an entry the item cannot absorb is never
+dropped and never stops the month from closing. A sanction is deducted as far as the item takes it and the rest
+carries to the next month as a named deduction; an advance installment is never split, so it moves whole and stays
+scheduled; the next month takes the carried amount once and records it applied. An installment of the month that
+nobody applied and nobody carried is still the one thing that stops the close. Synthetic data only."""
 from datetime import date, datetime
 from decimal import Decimal as D
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session
 
 import app.payroll_workflow as pw
 from app.db import Base
-from app.models import (AdvanceInstallment, AdvanceRequest, AttendanceMonth, Department, Employee,
-                        EmployeeServicePeriod, PayrollItem, PayrollPayment)
+from app.models import (AdvanceInstallment, AdvanceRequest, AttendanceMonth, AuditLog, Department, Employee,
+                        EmployeeServicePeriod, PayrollItem, PayrollPayment, StaffAction)
 
 pytestmark = pytest.mark.usefixtures("after_month_end")
 NOV = date(2026, 11, 1)
 DEC = date(2026, 12, 1)
+JAN = date(2027, 1, 1)
 
 
 @pytest.fixture
@@ -40,100 +41,262 @@ def db():
         yield s
 
 
-def _pay_and_schedule(db, run, paid):
-    """Record a payment of `paid` on the run's only item, then place a 1000 advance installment in November."""
-    item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
-    db.add(PayrollPayment(payroll_item_id=item.id, amount=D(paid), paid_at=datetime(2026, 12, 1, 12, 0),
+def _item(db, run):
+    return db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
+
+
+def _pay(db, run, amount):
+    """Record a payment of `amount` on the run's only item."""
+    item = _item(db, run)
+    db.add(PayrollPayment(payroll_item_id=item.id, amount=D(amount), paid_at=datetime(2026, 12, 1, 12, 0),
                           method="cash", created_by="t"))
-    db.flush()
-    adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("1000"),
-                         salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
-                         paid_at=datetime.utcnow())
-    db.add(adv)
-    db.flush()
-    db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=1, amount=D("1000"), payroll_month=NOV,
-                              scheduled_payment_date=date(2026, 12, 5), status="scheduled",
-                              created_at=datetime.utcnow()))
     db.flush()
     return item
 
 
-def test_installment_placed_in_the_month_of_an_item_that_already_holds_a_payment(db):
-    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
-    item = _pay_and_schedule(db, run, "100.00")
-    # The entry belongs to this month, so it comes off the unpaid remainder and the figures move.
-    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
-    assert D(item.advance_deduction) == D("1000.00")
-    assert D(item.net_pay) == D("5000.00")
-    # Figures the reviewer never saw: the approval refuses until the month is opened and reviewed again.
-    with pytest.raises(pw.PayrollFiguresChangedError):
-        pw.approve_payroll_run(db, run, "hr")
-    inst = db.scalar(select(AdvanceInstallment))
-    assert (inst.status, inst.applied_payroll_run_id) == ("scheduled", None)  # nothing consumed, nothing lost
+def _schedule_installment(db, amount="1000", month=NOV):
+    adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=month, amount=D(amount),
+                         salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
+                         paid_at=datetime.utcnow())
+    db.add(adv)
+    db.flush()
+    db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=1, amount=D(amount), payroll_month=month,
+                              scheduled_payment_date=date(2026, 12, 5), status="scheduled",
+                              created_at=datetime.utcnow()))
+    db.flush()
+    return adv
 
 
-def test_the_installment_is_consumed_at_close_and_not_carried_into_the_next_draft(db):
-    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
-    item = _pay_and_schedule(db, run, "100.00")
-    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
-    pw.capture_reviewed_figures(db, run, "hr")   # the reviewer opens the run screen and sees 5000
+def _month(db, start, end, batch):
+    db.add(AttendanceMonth(period_start=start, period_end=end, status="approved", created_by="hr",
+                           program_import_batch_id=batch, fingerprint_import_batch_id=batch))
+    db.flush()
+
+
+def _close_cleanly(db, run):
+    pw.capture_reviewed_figures(db, run, "hr")
     pw.approve_payroll_run(db, run, "hr")
     pw.close_payroll_run(db, run, "fin")
-    inst = db.scalar(select(AdvanceInstallment))
-    assert (inst.status, inst.applied_payroll_run_id) == ("applied", run.id)
-    assert D(item.advance_deduction) == D("1000.00")
-    # Next month's draft does not carry the installment again.
-    db.add(AttendanceMonth(period_start=DEC, period_end=date(2026, 12, 31), status="approved",
-                           created_by="hr", program_import_batch_id=2, fingerprint_import_batch_id=2))
-    db.flush()
-    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
-    december_item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == december.id))
-    assert D(december_item.advance_deduction) == D("0.00")
-    assert pw.refresh_draft_for_month(db, DEC, "hr") == 0
 
 
-def test_a_fully_paid_item_keeps_its_figures_and_the_close_refuses(db):
-    """Paid in full: no remainder can absorb the installment, so the item keeps its figures, an audit row names the
-    settlement, the installment stays scheduled, and the close refuses for that reason rather than as an unapproved run."""
-    from app.models import AuditLog
+def _audits(db, action):
+    return db.scalars(select(AuditLog).where(AuditLog.action == action)).all()
+
+
+def test_an_installment_the_remainder_cannot_take_moves_whole_and_the_month_closes(db):
     run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
-    item = _pay_and_schedule(db, run, "6000.00")   # the payment equals the item's net, so nothing is left unpaid
+    item = _pay(db, run, "6000.00")          # the payment equals the item's net: nothing is left unpaid
+    _schedule_installment(db, "1000")
     assert pw.refresh_draft_for_month(db, NOV, "hr") == 0
     assert D(item.advance_deduction) == D("0.00")
     assert D(item.net_pay) == D("6000.00")
-    audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_needs_settlement"))
-    assert audit is not None and "1000" in (audit.reason or "")
     inst = db.scalar(select(AdvanceInstallment))
+    assert inst.payroll_month == DEC                      # carried whole, in its own month
+    assert (inst.status, inst.applied_payroll_run_id) == ("scheduled", None)   # scheduled, not applied
+    assert D(inst.amount) == D("1000.00")                 # never split
+    moved = _audits(db, "advance_installment_month_moved")
+    assert moved and "moved to 2026-12-01" in (moved[0].reason or "")
+    _close_cleanly(db, run)                               # the carry does not stop the lock
+    assert run.status == "closed"
     assert (inst.status, inst.applied_payroll_run_id) == ("scheduled", None)
+
+
+def test_an_installment_placed_after_the_approval_is_carried_and_the_month_closes(db):
+    """The window between approval and close is not a dead end: the installment carries to the next month."""
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _pay(db, run, "6000.00")
+    pw.capture_reviewed_figures(db, run, "hr")
     pw.approve_payroll_run(db, run, "hr")
+    _schedule_installment(db, "1000")
+    assert D(item.advance_deduction) == D("0.00")
+    pw.close_payroll_run(db, run, "fin")                      # no refusal: the carry is the answer
+    assert run.status == "closed"
+    inst = db.scalar(select(AdvanceInstallment))
+    assert inst.payroll_month == DEC
+    assert (inst.status, inst.applied_payroll_run_id) == ("scheduled", None)
+    moved = [a for a in _audits(db, "advance_installment_month_moved")
+             if "placed after the payroll was approved" in (a.reason or "")]
+    assert moved and "moved to 2026-12-01" in moved[0].reason
+    # The next month takes it, once.
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    assert D(_item(db, december).advance_deduction) == D("1000.00")
+    _close_cleanly(db, december)
+    assert (inst.status, inst.applied_payroll_run_id) == ("applied", december.id)
+
+
+def test_the_only_refusal_left_is_a_carry_that_cannot_be_recorded(db):
+    """The next month already holds an applied installment of the same advance, so the carry has nowhere to go."""
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    _pay(db, run, "6000.00")
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    adv = _schedule_installment(db, "1000")
+    db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=2, amount=D("1000"),
+                              payroll_month=DEC, scheduled_payment_date=date(2027, 1, 5), status="applied",
+                              applied_payroll_run_id=999, applied_at=datetime.utcnow(),
+                              created_at=datetime.utcnow()))
+    db.flush()
     with pytest.raises(pw.AdvanceDeductionsChangedError):
         pw.close_payroll_run(db, run, "fin")
 
 
-def test_a_sanction_on_a_paid_item_is_linked_and_named_but_never_marked_applied(db):
-    """The entry is linked and evaluated so it always leaves a review row, the figures stay as they are because the
-    payment left nothing to take it from, and the close never records the amount as deducted (Main, 8 Dec 2026)."""
-    from app.models import AuditLog, StaffAction
+def test_the_installment_is_consumed_at_close_and_not_carried_into_the_next_draft(db):
     run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
-    item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
-    db.add(PayrollPayment(payroll_item_id=item.id, amount=D("6000.00"), paid_at=datetime(2026, 12, 1, 12, 0),
-                          method="cash", created_by="t"))
-    db.flush()
+    item = _pay(db, run, "100.00")
+    _schedule_installment(db, "1000")
+    # The remainder can take the installment whole, so it comes off it and the figures move.
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    assert D(item.advance_deduction) == D("1000.00")
+    assert D(item.net_pay) == D("5000.00")
+    _close_cleanly(db, run)
+    inst = db.scalar(select(AdvanceInstallment))
+    assert (inst.status, inst.applied_payroll_run_id) == ("applied", run.id)
+    # Next month's draft does not carry the installment again.
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    assert D(_item(db, december).advance_deduction) == D("0.00")
+    assert pw.refresh_draft_for_month(db, DEC, "hr") == 0
+
+
+def _carry_setup(db):
+    """A sanction of 250 on an item with 100 left unpaid: 100 taken, 150 carried to December by name."""
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _pay(db, run, "5900.00")          # 6000 net, 100 left unpaid
     action = StaffAction(employee_id=1, kind="sanction", category="synthetic", title="Synthetic sanction",
-                         is_financial=True, amount=D("500"), payroll_month=NOV, reason="synthetic",
+                         is_financial=True, amount=D("250"), payroll_month=NOV, reason="synthetic",
                          status="approved", created_by="t")
     db.add(action)
     db.flush()
-    pw.refresh_draft_for_month(db, NOV, "hr")
-    assert action.payroll_run_id == run.id                      # linked, so it cannot slip to next month unseen
-    assert D(item.staff_sanction_amount or 0) == D("0.00")      # nothing was taken
-    assert D(item.net_pay) == D("6000.00")
-    review = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_needs_settlement"))
-    assert review is not None and "E1" in review.reason and "500" in review.reason and f"#{action.id}" in review.reason
-    # The reviewer opens the run screen and sees the entry, then the month is approved and closed.
+    return run, item, action
+
+
+def test_a_sanction_bigger_than_the_remainder_is_deducted_as_far_as_the_item_takes_it(db):
+    run, item, action = _carry_setup(db)
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    assert D(item.staff_sanction_amount) == D("250.00")   # the month's charge stays whole on the item
+    assert D(item.net_pay) == D("5900.00")                # the net never prints below what was paid
+    assert D(item.carried_out_amount) == D("150.00")      # what the payment left undeducted, on the existing column
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_carried"))
+    assert audit is not None and "E1" in audit.reason and "150" in audit.reason and f"#{action.id}" in audit.reason
+    _close_cleanly(db, run)
+    assert run.status == "closed"                         # the carry does not stop the lock
+    # Only 100 of the 250 came off the pay, so the entry is not recorded as deducted.
+    assert action.payroll_applied_at is None
+    not_applied = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_entry_not_applied"))
+    assert not_applied is not None and f"#{action.id}" in not_applied.reason
+
+
+def test_the_next_month_takes_the_carried_amount_once_and_records_it_applied(db):
+    run, item, action = _carry_setup(db)
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    _close_cleanly(db, run)
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    dec_item = _item(db, december)
+    assert D(dec_item.carried_in_deduction) == D("150.00")    # taken once, in the next month, on its own line
+    assert D(dec_item.net_pay) == D("5850.00")
+    assert D(dec_item.carried_out_amount) == D("0.00")
+    _close_cleanly(db, december)
+    # The money was collected, so the record says so: the November entry is applied and the audit names the run.
+    assert action.payroll_applied_at is not None
+    collected = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_carried_sanction_collected"))
+    assert collected is not None and "E1" in collected.reason and "150" in collected.reason
+    assert f"#{december.id}" in collected.reason
+    # Reopen and close again: the carried amount is not deducted twice.
+    pw.reopen_payroll_run(db, december, "hr", "synthetic reopen")
+    assert pw.refresh_draft_for_month(db, DEC, "hr") == 0
+    _close_cleanly(db, december)
+    assert D(dec_item.carried_in_deduction) == D("150.00")
+    assert D(dec_item.net_pay) == D("5850.00")
+
+
+def test_a_carried_amount_does_not_vanish_when_the_next_month_is_skipped(db):
+    """November carries 150 and December never runs; the next item that does open still takes it, once."""
+    run, item, action = _carry_setup(db)
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    _close_cleanly(db, run)
+    assert D(item.carried_out_amount) == D("150.00")          # still named on the closed month
+    _month(db, JAN, date(2027, 1, 31), 3)
+    january = pw.create_payroll_run(db, year=2027, month=1, actor="hr")
+    jan_item = _item(db, january)
+    assert D(jan_item.carried_in_deduction) == D("150.00")
+    assert D(jan_item.net_pay) == D("5850.00")
+    # And it is not taken a second time by the month after that.
+    assert pw.refresh_draft_for_month(db, JAN, "hr") == 0
+    assert D(jan_item.carried_in_deduction) == D("150.00")
+
+
+def test_the_audit_numbers_come_from_the_live_figures_not_a_stale_net(db):
+    """A stored net behind the figures must not make the audit claim a different amount was carried."""
+    run, item, action = _carry_setup(db)
+    item.net_pay = D("6100.00")          # stale: the figures say 6000, the payment was 5900
+    db.flush()
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    assert D(item.carried_out_amount) == D("150.00")      # the real carry
+    assert D(item.net_pay) == D("5900.00")                # never below what was paid
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_carried"))
+    assert "100" in audit.reason and "150" in audit.reason
+    assert "250 is carried" not in audit.reason
+
+
+def _run_with_scheduled_installment(db, amount="1000"):
+    """A November run whose item holds the month's scheduled installment, then approved."""
+    adv = _schedule_installment(db, amount)
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _item(db, run)
+    assert D(item.advance_deduction) == D(amount)
     pw.capture_reviewed_figures(db, run, "hr")
     pw.approve_payroll_run(db, run, "hr")
+    return run, item, adv
+
+
+def test_a_late_reduced_installment_returns_the_difference_next_month(db):
+    """1000 held, 900 scheduled after the approval: the 100 comes back to the employee as money, not a log line."""
+    run, item, adv = _run_with_scheduled_installment(db)
+    db.execute(update(AdvanceInstallment).values(amount=D("900.00")))
+    db.flush()
     pw.close_payroll_run(db, run, "fin")
-    assert action.payroll_applied_at is None                    # the record does not claim the amount was deducted
-    not_applied = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_entry_not_applied"))
-    assert not_applied is not None and "E1" in not_applied.reason and f"#{action.id}" in not_applied.reason
+    assert run.status == "closed"
+    assert db.scalar(select(AdvanceInstallment)).status == "applied"
+    reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward"))
+    assert reward is not None
+    assert (D(reward.amount), reward.status, reward.payroll_month, reward.retroactive_for_month) == (
+        D("100.00"), "approved", DEC, NOV)
+    assert "2026-11" in reward.title
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_difference_carried"))
+    assert audit is not None and "100" in audit.reason and f"#{reward.id}" in audit.reason
+    # December pays it: the reward is linked and raises the net.
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    assert pw.refresh_draft_for_month(db, DEC, "hr") >= 0
+    dec_item = _item(db, december)
+    assert D(dec_item.staff_reward_amount) == D("100.00")
+    assert D(dec_item.net_pay) == D("6100.00")
+
+
+def test_a_late_increased_installment_waits_for_hr_approval_next_month(db):
+    """1000 held, 1100 scheduled: the 100 owed becomes a draft deduction next month, visible and unapproved."""
+    run, item, adv = _run_with_scheduled_installment(db)
+    db.execute(update(AdvanceInstallment).values(amount=D("1100.00")))
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
+    deduction = db.scalar(select(StaffAction).where(StaffAction.kind == "sanction"))
+    assert deduction is not None
+    assert (D(deduction.amount), deduction.status, deduction.payroll_month, deduction.retroactive_for_month) == (
+        D("100.00"), "draft", DEC, NOV)
+    assert deduction.approved_at is None and deduction.payroll_run_id is None
+    # December does not take it until HR approves it.
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    pw.refresh_draft_for_month(db, DEC, "hr")
+    assert D(_item(db, december).staff_sanction_amount or 0) == D("0.00")
+    assert deduction.status == "draft"                      # still waiting, never lost
+    deduction.status = "approved"
+    deduction.approved_by = "hr"
+    deduction.approved_at = datetime.utcnow()
+    db.flush()
+    pw.refresh_draft_for_month(db, DEC, "hr")
+    assert D(_item(db, december).staff_sanction_amount) == D("100.00")
+    assert D(_item(db, december).net_pay) == D("5900.00")
