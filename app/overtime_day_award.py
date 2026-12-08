@@ -347,7 +347,7 @@ def record_monthly_overtime_snapshot(db, run, items, actor):
                     reason='Monthly overtime figures accepted with this approval or closure.'))
 
 
-def check_monthly_overtime(db, run, items, *, actor, reason=None):
+def check_monthly_overtime(db, run, items, *, actor, reason=None, context='approve'):
     """The monthly overtime rule of question 14 (8 Dec 2026 list, answered 'اعمل الصح' at 9:02).
 
     Unchanged since the last approval or closure: no day-by-day review. New or changed: compared with the recorded
@@ -374,6 +374,11 @@ def check_monthly_overtime(db, run, items, *, actor, reason=None):
             continue
         written = (reason or '').strip()
         if not written:
+            if context == 'pay':
+                # At payment there is no reason box and no day review screen in front of HR, so the message names
+                # the two things that do exist (Main, 8 Dec 2026).
+                raise MonthlyOvertimeReasonRequired(
+                    'افتح الشهر تاني وعدّل الساعات الشهرية أو سجّل سبب مكتوب، وبعدين ادفع.')
             raise MonthlyOvertimeReasonRequired(
                 'ساعات الأوفرتايم الشهري أكبر من زيادة الحضور المسجلة للشهر. '
                 'سجّل الساعات يوم بيوم من شاشة مراجعة الأيام، أو اكتب سببًا مكتوبًا للموافقة على الشهر.')

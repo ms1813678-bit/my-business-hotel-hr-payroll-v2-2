@@ -1849,7 +1849,7 @@ def add_payroll_payment(
         # A monthly-only line is checked on its own figure, not on the run's daily flag (reviewer 3 through Main,
         # 8 Dec 2026): the flag alone let a reopened month pay a monthly number above the recorded attendance surplus.
         from app.overtime_day_award import check_monthly_overtime
-        check_monthly_overtime(db, run, [item], actor=actor)
+        check_monthly_overtime(db, run, [item], actor=actor, context='pay')
     if method not in PAYMENT_METHODS:
         raise ValueError("Invalid payment method.")
     if paid_date > datetime.now(CAIRO_TZ).date():

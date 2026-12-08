@@ -3534,9 +3534,9 @@ def payroll_run_page(
                 # Approving without a record of what this screen showed is not allowed (Main, 8 Dec 2026): the
                 # comparison would silently compare nothing, so the screen says so and asks for a retry instead.
                 db.rollback()
-                return HTMLResponse(
-                    "مقدرناش نسجل أرقام المراجعة، فالمسير مااتغيرش. جرّب تاني.", status_code=503
-                )
+                return _friendly_error_page(
+                    request, 503, "تعذّر تسجيل أرقام المراجعة",
+                    "المسير مااتغيرش. جرّب تاني.")
         items = db.scalars(
             select(PayrollItem)
             .where(PayrollItem.payroll_run_id == run.id)
