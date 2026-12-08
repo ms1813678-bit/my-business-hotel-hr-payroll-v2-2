@@ -350,7 +350,16 @@ Two of these land on guide lines that exist today and will have to change in pla
 
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
 
-## State after 4502c8b (8 December 2026, the head on origin/ui-overhaul)
+## State after 38dae5 (8 December 2026, the head on origin/ui-overhaul)
+
+Two commits on top of 4502c8b: `ffa3b91` and `38dae50`.
+
+- The row payroll writes into the staff-actions table when an advance difference is carried now reads in the page language: its title and reason are catalogue entries with English and Chinese, the phrase stays an exact catalogue key, and the month it came from prints beside the title from the row's retroactive month. The reason cell is its own element so it translates. Before this the row was English inside an Arabic-first table.
+- A zero net now prints `0` in the register instead of a dash. The «فرق التقريب» column keeps its dash. The Excel copy keeps plain numbers.
+- Checked on this head: no line in the guide, the business rules guide or OPEN_ITEMS still says the approval stays refused for a paid item. The correction of 8 December stands.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 4502c8b (8 December 2026)
 
 Five commits on top of 8733cba: `2e7ce85`, `87f7d60`, `63ad34a`, `3ffd84b`, `4502c8b`.
 
@@ -359,7 +368,7 @@ Five commits on top of 8733cba: `2e7ce85`, `87f7d60`, `63ad34a`, `3ffd84b`, `450
 - The close refusal now has one cause, a carry that cannot be recorded (the next month already holds an applied installment of the same advance), with the sentence «تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.» The 91fbd4a wording is superseded.
 - A difference between the advance the item holds and the month's installments after approval becomes an approved reward (the employee paid over) or a draft deduction waiting for HR's approval in the next month, carrying the source month as its retroactive month. It is no longer left in the audit alone.
 - A sanction carried out of an earlier month is marked applied by the month that collects it, with an audit row naming the employee, the amount and the run.
-- The carried-difference entry's title and reason are English strings at 4502c8b (`Carried from the YYYY-MM payroll`) printed as-is in the Arabic entries table (`app/templates/staff_actions.html` line 344). Main approved the replacement and sent it to the builder: title «فرق سلفة مرحّل من مسير {{الشهر}}», reason «فرق ناتج عن تعديل قسط السلفة بعد اعتماد مسير الشهر السابق.», with English and Chinese in the catalogue. The guide carries that approved text now, ahead of the code.
+- The carried-difference entry's title and reason were English strings at 4502c8b, printed as-is in the Arabic entries table. Fixed in `ffa3b91` on the next head: catalogue entries in three languages, with the source month beside the title.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
 ## State after 8733cba (8 December 2026)

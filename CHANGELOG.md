@@ -1,3 +1,9 @@
+## Batch seven on 38dae5: the carried row reads in the page language, and a zero net prints a figure (8 Dec 2026)
+
+- The row payroll writes into the staff-actions table when an advance difference is carried used to carry an English title and reason, so HR saw an English line inside an Arabic-first table. Both are now catalogue entries in Arabic, English and Chinese, the phrase is an exact catalogue key, and the month the difference came from prints beside the title from the row's retroactive month. The reason cell is its own element so the sentence translates like the title, and the audit row keeps the amounts and both runs.
+- A zero net now prints `0` in the register instead of a dash: the net is the sheet's most important figure, and a dash there reads as "nothing" rather than "nothing due". The «فرق التقريب» column keeps its dash, and the Excel copy keeps plain numbers.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch six on 4502c8b: the carry is money, an installment moves whole, and the month still closes (8 Dec 2026)
 
 - An item that already holds a payment now keeps the month's whole charge. Its net never prints below the amount already paid, the part the payment could not take sits on the item's carried amount, and the next month's item picks it up once as its own «خصم مرحّل من الشهر السابق» line, so nothing is deducted twice and nothing disappears when a month is skipped. The month approves and closes as usual; the audit row names the employee, the payment, the remainder, the part that came off the pay and the part carried.
