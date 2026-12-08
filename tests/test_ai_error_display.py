@@ -14,6 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 ENTRY = {
     "leave_balance_rules": ["validate_manual_balance_change"],
     "advance_workflow": ["approve_advance", "create_advance", "mark_advance_paid", "reject_advance"],
+    "payroll_allowances": ["save_allowances"],
     "leave_workflow": ["add_balance_entry", "cancel_leave", "confirm_leave", "leave_balance"],
     "attendance_workflow": ["add_manual_attendance", "approve_attendance_day", "approve_attendance_month"],
     "payroll_workflow": ["approve_payroll_run", "close_payroll_run", "reopen_payroll_run"],
@@ -56,6 +57,12 @@ def _static_raise_messages():
                     if isinstance(fn, ast.Name) and fn.id in {"LeaveDraftError", "AbsenceLeaveConflictError"}:
                         continue
                     arg = node.exc.args[0]
+                    # AdvanceError and AllowanceError carry the code first because it is the stable translation key;
+                    # the sentence that reaches the screen is the second argument, so that is the one checked here.
+                    if isinstance(fn, ast.Name) and fn.id in {"AdvanceError", "AllowanceError"}:
+                        if len(node.exc.args) < 2:
+                            continue
+                        arg = node.exc.args[1]
                     if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                         found[arg.value] = (module, name)
     return found

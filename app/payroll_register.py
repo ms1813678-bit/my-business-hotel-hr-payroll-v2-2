@@ -57,12 +57,17 @@ TEXT = {
         "对所有员工均为零的栏目不显示；个别员工为零时显示浅色横线。",
     ),
     "currency": ("ج.م", "EGP", "埃及镑"),
+    "allowance_gap": (
+        "تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر",
+        "Note: last month's allowances are not recorded for this month",
+        "提示：上月津贴未在本月记录",
+    ),
 }
 _LANG_INDEX = {"ar": 0, "en": 1, "zh": 2}
 
 # (key, authored label, getter) in print order.
 EARNING_COLUMNS = (
-    ("base", "الأساسي", lambda i: i.base_salary),
+    ("base", "الأساسي المستحق", lambda i: i.base_salary),
     ("attendance", "مكافأة حضور", lambda i: i.attendance_bonus),
     ("performance", "مكافأة أداء", lambda i: i.performance_bonus),
     ("occupancy", "مكافأة إشغال", lambda i: i.occupancy_bonus),
@@ -121,15 +126,47 @@ def _printed_ded(item, ded_cols) -> Decimal:
     return sum((printed_pounds(_dec(c[2](item))) for c in ded_cols), Decimal(0))
 
 
+class PayrollRegisterNotReadable(ValueError):
+    """The register refuses to print a row whose stored net disagrees with its own printed lines.
+
+    A payroll sheet is signed by three people, so printing it while it does not add up is worse than refusing it
+    (Main, 8 Dec 2026). The message is what the person reading the error page acts on.
+    """
+
+    def __init__(self, employees):
+        self.employees = list(employees)
+        super().__init__("كشف الرواتب مش مطابق للأرقام المخزّنة للبنود. راجع البنود دي قبل الطباعة. "
+                         "ولا بند اتطبع ولا اتغير.")
+
+
+def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
+    """The employees whose printed row cannot read across, so the sheet refuses instead of hiding it in a gap.
+
+    Each printed money line can be off by half a pound, so a difference up to half the number of lines is whole-pound
+    rounding. Anything larger is a disagreement between the stored net and the row's own lines, and the payslip already
+    refuses to absorb it (app/payslip.py, Main 12:19); the register must not print it under the name "فرق التقريب"
+    either, because a deduction that never reached the net would read as rounding (Main, 8 Dec 2026).
+    """
+    limit = Decimal(len(earn_cols) + len(ded_cols)) / 2
+    return [(item.employee_name_snapshot or item.employee_code_snapshot) for item in items
+            if abs(_rounding_gap(item, earn_cols, ded_cols)) > limit]
+
+
 def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
-    """The pounds whole-pound printing moves, so every row reads across: earnings - deductions + gap = printed net.
+    """The pounds whole-pound printing moves, so every row reads across: earnings - deductions + carried + gap = net.
 
     Main, 8 Dec 2026, from reviewer3: a row of 6,000.40 basic plus 100.30 attendance prints 6,000 and 100, so its
     earnings total prints 6,100, while the stored net it must show is 6,101. Without this column the net column stood
     a pound above the sum of its own row and the sheet could not be read across. The gap carries the rounding of every
     line plus the distance between the exact net and the stored net, and it prints only when a row needs it.
+
+    The carried amount is part of the row's own arithmetic, not rounding: on a shortfall row the net is held at zero and
+    the excess sits in the carried column, so subtracting it here leaves the gap at zero instead of printing the whole
+    carry a second time beside it (reviewer 3 through Main, 8 Dec 2026; the payslip already refused to absorb a gap
+    larger than half its lines, app/payslip.py).
     """
-    return printed_pounds(_dec(item.net_pay)) - _printed_earn(item, earn_cols) + _printed_ded(item, ded_cols)
+    return (printed_pounds(_dec(item.net_pay)) - _printed_earn(item, earn_cols) + _printed_ded(item, ded_cols)
+            - printed_pounds(_dec(item.carried_out_amount)))
 
 
 def _money(value: Decimal) -> str:
@@ -208,6 +245,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
+    broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
+    if broken:
+        raise PayrollRegisterNotReadable(broken)
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
 
     base = getSampleStyleSheet()["BodyText"]
@@ -446,6 +486,20 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     items = list(db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id).order_by(PayrollItem.employee_code_snapshot)
     ))
+    # REG-6 (Main, 8 Dec 2026): the sheet prints the date the money actually left, from the recorded payments, and an
+    # unpaid row prints a dash instead of the run's planned pay date. The run's pay date stays in the header.
+    from app.models import PayrollPayment
+    paid_by_item = {}
+    for item_id, paid_at in db.execute(
+        select(PayrollPayment.payroll_item_id, PayrollPayment.paid_at).where(
+            PayrollPayment.payroll_item_id.in_([i.id for i in items] or [-1])
+        ).order_by(PayrollPayment.paid_at)
+    ).all():
+        paid_by_item.setdefault(item_id, set()).add(paid_at.strftime("%d/%m/%Y"))
+
+    def paid_date_label(item):
+        dates = sorted(paid_by_item.get(item.id) or ())
+        return "، ".join(dates) if dates else "—"
     idx = _LANG_INDEX.get(language, 0)
 
     def T(key):
@@ -490,6 +544,9 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
+    broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
+    if broken:
+        raise PayrollRegisterNotReadable(broken)
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
     headers += [L(c[1]) for c in ded_cols]
@@ -502,6 +559,8 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     headers += [L("صافي المستحق")]
     if has_leave_cash:
         headers += [L(c[1]) for c in OUTSIDE_COLUMNS]
+    # The date the money actually left, not the run's planned pay date (REG-6, Main, 8 Dec 2026).
+    headers += [L("تاريخ الصرف الفعلي")]
     sheet.append(headers)
     header_row = sheet.max_row
     for cell in sheet[sheet.max_row]:
@@ -532,6 +591,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         values.append(float(printed_pounds(_net_column(item))))
         if has_leave_cash:
             values += [float(printed_pounds(_dec(c[2](item)))) for c in OUTSIDE_COLUMNS]
+        values.append(paid_date_label(item))
         return values
 
     for item in items:
@@ -562,8 +622,20 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([])
     sheet.append([T("note")])
     _full_width(sheet, sheet.max_row)
+    from app.payroll_allowances import employees_without_this_month_allowances
+    gap_names = employees_without_this_month_allowances(db, run, items)
+    if gap_names:
+        # Allowances are not carried automatically, so a month with none recorded must not look like a month of
+        # zeroes without anyone noticing (Main, 8 Dec 2026).
+        sheet.append([T("allowance_gap")])
+        _full_width(sheet, sheet.max_row)
+        sheet.append(["، ".join(gap_names)])
+        _full_width(sheet, sheet.max_row)
     sheet.append([])
-    sheet.append([T("sig_prepared"), "", T("sig_reviewed"), "", T("sig_approved")])
+    # The labels sit in the first cell of their own merged block (1, 4 and 7). Written at 1, 3 and 5 they fell inside
+    # the blocks that start before them, and a merged block keeps only its top-left value, so only the first label ever
+    # printed (reviewer 3, 8 Dec 2026; measured on the built file: A12 had the label, D12 and G12 were empty).
+    sheet.append([T("sig_prepared"), "", "", T("sig_reviewed"), "", "", T("sig_approved")])
     # Each signature label spans its own block of columns: at 14 units a label was cut to "General manager".
     for start, end in ((1, 3), (4, 6), (7, 9)):
         sheet.merge_cells(start_row=sheet.max_row, start_column=start, end_row=sheet.max_row, end_column=end)

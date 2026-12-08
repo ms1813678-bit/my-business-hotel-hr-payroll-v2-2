@@ -164,6 +164,17 @@ _REASONS: dict[str, tuple] = {
     "بيانات الإجازة غير صحيحة.": (None, "The leave details are invalid.", "请假信息无效。"),
 }
 
+# ---- allowances: the sentences the allowance page shows, reachable from the AI approval path ----
+_REASONS["قائمة البدلات غير مكتملة."] = ("قائمة البدلات غير مكتملة.", "The allowance list is incomplete.", "补贴列表不完整。")
+_REASONS["اسم وسبب البدل الآخر غير صحيح."] = ("اسم وسبب البدل الآخر غير صحيح.", "The name and reason for the other allowance are not valid.", "其他补贴的名称和原因无效。")
+_REASONS["اكتب اسم وسبب البدل الآخر."] = ("اكتب اسم وسبب البدل الآخر.", "Enter the name and reason for the other allowance.", "请填写其他补贴的名称和原因。")
+_REASONS["سجّل البدلات على الجهاز الرئيسي فقط."] = ("سجّل البدلات على الجهاز الرئيسي فقط.", "Record allowances on the main device only.", "只能在主设备上登记补贴。")
+_REASONS["تعديل البدلات متاح لمدير الموارد البشرية أو المدير المالي فقط."] = ("تعديل البدلات متاح لمدير الموارد البشرية أو المدير المالي فقط.", "Editing allowances is available to the HR manager or the finance manager only.", "只有人力资源经理或财务经理可以修改补贴。")
+_REASONS["بند الراتب غير موجود."] = ("بند الراتب غير موجود.", "The payroll item does not exist.", "工资项目不存在。")
+_REASONS["لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة."] = ("لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.", "Allowances cannot be edited on an approved or closed run, or one with a recorded payment.", "不能修改已批准、已关闭或已有付款记录的工资表的补贴。")
+_REASONS["لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً."] = ("لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً.", "The allowances cannot be edited: the month carries an amount into a later month that already exists. Approve the month as it is, or change the carry first.", "无法修改补贴：本月有金额结转到已存在的后续月份。请按现状批准本月，或先修改结转。")
+_REASONS["أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى."] = ("أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.", "Enter a valid allowance amount: not negative, at most two decimal places.", "请输入有效的补贴金额：不能为负数，最多两位小数。")
+
 _REASONS[ERROR_MESSAGE] = (
     None, "The national ID must be 14 digits: a century digit, a valid birth date and a known governorate code.",
     "国民身份证号必须为14位：世纪位、有效的出生日期和已知的省份代码。")

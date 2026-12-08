@@ -82,12 +82,53 @@ def test_employees_page_loads_without_the_server_date(client):
 
 
 def test_archive_ends_the_service_period_on_the_cairo_day(client):
+    from app.models import AuditLog
     response = client.post(f"/employees/{client.employee_id}/archive",
                            data={"reason": "synthetic", "csrf_token": _token(client)}, follow_redirects=False)
     assert response.status_code == 303
     with client.factory() as db:
         period = db.scalar(select(EmployeeServicePeriod))
         assert period.end_date == real_date(2026, 12, 1)
+        # The audit says which day service ended and that advances and debt were looked at (Main, 8 Dec 2026).
+        row = db.scalar(select(AuditLog).where(AuditLog.action == "employee_archived"))
+        assert "last_work_day=2026-12-01" in row.new_value
+        assert "open_advance_installments=none" in row.new_value and "debt=reviewed" in row.new_value
+
+
+def test_archive_is_refused_while_an_advance_installment_is_open(client):
+    """An open installment on an employee with no salary left to deduct it from would vanish, so archive refuses.
+
+    Main's decision, 8 Dec 2026: refuse only while an open advance installment exists, name the advance and the amount
+    left, and point at the debt/advance screens; debt on its own does not block archiving.
+    """
+    from decimal import Decimal
+
+    from app.models import AdvanceInstallment, AdvanceRequest, Employee
+
+    with client.factory() as db:
+        request = AdvanceRequest(
+            employee_id=client.employee_id, request_date=real_date(2026, 11, 20),
+            payroll_month=real_date(2026, 12, 1), amount=Decimal("1500"), advance_type="installment",
+            salary_basis=Decimal("5000"), reason="synthetic installment", status="paid", created_by="synthetic",
+        )
+        db.add(request)
+        db.flush()
+        db.add(AdvanceInstallment(
+            advance_request_id=request.id, installment_number=2, amount=Decimal("500"),
+            payroll_month=real_date(2026, 12, 1), scheduled_payment_date=real_date(2026, 12, 5), status="scheduled",
+            created_at=datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc),
+        ))
+        db.commit()
+        request_id = request.id
+
+    response = client.post(f"/employees/{client.employee_id}/archive",
+                           data={"reason": "synthetic", "csrf_token": _token(client)}, follow_redirects=False)
+    assert response.status_code == 409, response.status_code
+    detail = response.json()["detail"] if response.headers.get("content-type", "").startswith("application/json") else response.text
+    assert f"سلفة {request_id}" in detail and "500" in detail, detail
+    with client.factory() as db:
+        assert db.get(Employee, client.employee_id).status == "active"
+        assert db.scalar(select(EmployeeServicePeriod)).end_date is None
 
 
 def test_transfer_effective_today_in_cairo_is_accepted(client):

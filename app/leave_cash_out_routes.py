@@ -28,7 +28,7 @@ from app.write_guards import leave_write_guard
 from app.dependencies import require_staff_write
 from app.audit_display import STATUS_LABELS_AR
 from app.i18n import translate_text
-from app.article_125 import audit, drawn_year, warning_for
+from app.article_125 import audit, cash_out_year, drawn_year, warning_for
 from app.leave_cash_out import apply_cash_out, parse_cash_days, review_cash_out
 from app.leave_exact_amount import canonical_amount
 from app.models import AdminAccount, Employee, LeaveType, PayrollItem, PayrollRun
@@ -124,7 +124,9 @@ def cash_out_router(templates):
                         'identity': auth})
                     employee, types, items = choices(db, employee_id)
                     return render(request, actor, employee=employee, leave_types=types, payroll_items=items,
-                                  article=warning_for(db, employee_id, drawn_year(evaluated), on=today_cairo()),
+                                  article=warning_for(
+                                      db, employee_id,
+                                      cash_out_year(db, employee_id, leave_type_id, evaluated), on=today_cairo()),
                                   review=result, proof=proof, reason=reason,
                                   evaluated_on=evaluated.isoformat(), days=str(form['days']),
                                   selected_type=leave_type_id, selected_item=payroll_item_id)
@@ -163,9 +165,10 @@ def cash_out_router(templates):
                     # visible afterwards (Main, 8 Dec 2026). It is judged on the year the payment draws from, which is
                     # the year the clerk settled on, not today's year (reviewer 3 through Main, 8 Dec 2026).
                     settled_on = date.fromisoformat(proof['evaluated_on'])
-                    shown = warning_for(db, employee_id, drawn_year(settled_on), on=today_cairo())
+                    judged_year = cash_out_year(db, employee_id, proof['leave_type_id'], settled_on)
+                    shown = warning_for(db, employee_id, judged_year, on=today_cairo())
                     if shown is not None and shown.warn:
-                        audit(db, actor=actor, employee_id=employee_id, year=drawn_year(settled_on), warning=shown,
+                        audit(db, actor=actor, employee_id=employee_id, year=judged_year, warning=shown,
                               where="A cash payment went ahead with the article 125 warning shown.")
                     employee, types, items = choices(db, employee_id)
                     response = render(request, actor, employee=employee, leave_types=types,

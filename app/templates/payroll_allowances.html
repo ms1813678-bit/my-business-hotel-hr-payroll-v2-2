@@ -3,7 +3,16 @@
 {% block content %}
 <header class="topbar"><div><h1>جدول البدلات</h1><p>{{ item.employee_code_snapshot }} · {{ item.employee_name_snapshot }} · {{ run.period_start|fmt_d }}</p></div></header>
 <section class="notice"><p>البدلات خاصة بالموظف وهذا الشهر. منفصلة عن المكافآت، وتدخل في الإجمالي والصافي.</p></section>
-{% if error %}<section class="notice error"><p role="alert">تعذر حفظ البدلات. راجع المبالغ وحالة المسير ثم أعد المحاولة. لم يُحفظ أي تغيير.</p></section>{% endif %}
+{% if error %}<section class="notice error"><p role="alert">{% if error == "allowance_amount" %}أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.
+{% elif error == "allowance_list" %}قائمة البدلات غير مكتملة.
+{% elif error == "allowance_note" %}اسم وسبب البدل الآخر غير صحيح.
+{% elif error == "allowance_other_name" %}اكتب اسم وسبب البدل الآخر.
+{% elif error == "allowance_device" %}سجّل البدلات على الجهاز الرئيسي فقط.
+{% elif error == "allowance_role" %}تعديل البدلات متاح لمدير الموارد البشرية أو المدير المالي فقط.
+{% elif error == "allowance_missing" %}بند الراتب غير موجود.
+{% elif error == "allowance_locked" %}لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.
+{% elif error == "allowance_carry" %}لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً.
+{% else %}تعذر حفظ البدلات. راجع المبالغ وحالة المسير ثم أعد المحاولة.{% endif %} لم يُحفظ أي تغيير.</p></section>{% endif %}
 <section class="notice">
 <form method="post" action="/payroll/items/{{ item.id }}/allowances">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

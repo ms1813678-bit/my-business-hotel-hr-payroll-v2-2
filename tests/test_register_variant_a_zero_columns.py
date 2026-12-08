@@ -26,9 +26,9 @@ from app.payroll_workflow import recompute_payroll_item
 # The register's own labels, per language: the employee header, the deduction total, the carried-out column, the net
 # and one earnings column that stays on the page in both cases.
 LABELS = {
-    "ar": ("الموظف", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق", "الأساسي"),
-    "en": ("Employee", "Total Deductions", "Carried to next month", "Net Due", "Basic"),
-    "zh": ("员工", "扣款总额", "结转至下月", "应付净额", "基本工资"),
+    "ar": ("الموظف", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق", "الأساسي المستحق"),
+    "en": ("Employee", "Total Deductions", "Carried to next month", "Net Due", "Basic due"),
+    "zh": ("员工", "扣款总额", "结转至下月", "应付净额", "应得基本工资"),
 }
 EMPLOYEE_NAME = "سارة يوسف محمود"
 EMPLOYEE_NAME_LATIN = "Sara Youssef Mahmoud"
@@ -66,6 +66,11 @@ def _register(deduction=None, carry=None):
         item.absence_deduction = Decimal(deduction)
     if carry is not None:
         item.carried_out_amount = Decimal(carry)
+    if deduction is not None or carry is not None:
+        # The row must read across: the carried amount is a deduction deferred to next month, so it stays in the net.
+        # A stored net that ignores a recorded deduction is an unexplained difference, and the register refuses to
+        # print it as rounding (Main, 8 Dec 2026).
+        item.net_pay = (Decimal("7000") - Decimal(deduction or "0") + Decimal(carry or "0")).quantize(Decimal("1"))
     db.commit()
     return db, run, item
 
@@ -142,14 +147,14 @@ def test_one_employee_with_a_deduction_and_a_carry_brings_both_columns_back(lang
     assert float(row[headers.index(ded_label)]) == 250.0, row
     assert float(row[headers.index(carry_label)]) == 120.0, row
     # The net column prints the stored net_pay, not the net before the carry (Main, 8 Dec 2026).
-    assert float(row[headers.index(net_label)]) == 7000.0, row
+    assert float(row[headers.index(net_label)]) == 6870.0, row
 
     from app.payroll_register import build_payroll_register_pdf
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
     assert _bare(ded_label) in printed, f"the {language} page lost the deduction total"
     assert _bare(carry_label) in printed, f"the {language} page lost the carried-out column"
     # The page prints the same figures the sheet carries.
-    for figure in ("250", "120", "7,000"):
+    for figure in ("250", "120", "6,870"):
         assert figure in printed, (language, figure)
 
 
@@ -209,9 +214,9 @@ def test_register_row_reads_across_with_a_rounding_gap_column():
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
     header = next(row for row in rows if "صافي المستحق" in row)
-    at = {name: header.index(name) for name in ("الأساسي", "مكافأة حضور", "إجمالي المستحقات", "فرق التقريب", "صافي المستحق")}
+    at = {name: header.index(name) for name in ("الأساسي المستحق", "مكافأة حضور", "إجمالي المستحقات", "فرق التقريب", "صافي المستحق")}
     body = rows[rows.index(header) + 1]
-    assert _whole(body[at["الأساسي"]]) == 6000
+    assert _whole(body[at["الأساسي المستحق"]]) == 6000
     assert _whole(body[at["مكافأة حضور"]]) == 100
     earn = _whole(body[at["إجمالي المستحقات"]])
     gap = _whole(body[at["فرق التقريب"]])
@@ -238,3 +243,73 @@ def test_register_leaves_the_gap_column_out_when_nothing_needs_it():
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
     assert not any("فرق التقريب" in row for row in rows)
+
+
+def test_the_three_signature_labels_each_print_in_their_own_block():
+    """A merged block keeps only its top-left value, so the labels belong in columns 1, 4 and 7.
+
+    Written at 1, 3 and 5 the second and third fell inside blocks that start before them and were dropped by the merge:
+    the printed file carried «إعداد الموارد البشرية» alone (reviewer 3 through Main, 8 Dec 2026; measured on the built
+    workbook before the fix, A12 had the label and D12 and G12 were empty).
+    """
+    from app.payroll_register import build_payroll_register_xlsx
+
+    db, run, _item = _register()
+    data = build_payroll_register_xlsx(db, run, datetime(2026, 12, 8, 11, 0), "ar")
+    sheet = load_workbook(BytesIO(data)).active
+    row = next(c.row for c in sheet["A"] if isinstance(c.value, str) and c.value.startswith("إعداد"))
+    assert [sheet.cell(row=row, column=column).value for column in (1, 4, 7)] == [
+        "إعداد الموارد البشرية", "مراجعة الحسابات", "اعتماد المدير العام"]
+    assert sorted((m.min_col, m.max_col) for m in sheet.merged_cells.ranges if m.min_row == row) == [(1, 3), (4, 6), (7, 9)]
+
+
+def test_a_shortfall_row_prints_its_carry_once_and_no_rounding_gap():
+    """The carried amount is part of the row's own arithmetic, so the gap column must not print it a second time.
+
+    Basic 3,000 with a 3,606.78 deduction holds the net at zero and carries 606.78. The old gap formula read the whole
+    carry as a rounding difference: 607 printed in «فرق التقريب» beside the same 607 in «مرحَّل إلى الشهر التالي», and
+    the column total summed the carries (reviewer 3 through Main, 8 Dec 2026). The row must read across as
+    earnings - deductions + carried = net.
+    """
+    from app.payroll_register import build_payroll_register_xlsx
+
+    db, run, item = _register()
+    item.salary_basis = Decimal("3000")
+    item.base_salary = Decimal("3000")
+    item.absence_deduction = Decimal("3606.78")
+    item.net_pay = Decimal("0.00")
+    item.carried_out_amount = Decimal("606.78")
+    db.commit()
+    data = build_payroll_register_xlsx(db, run, datetime(2026, 12, 8, 11, 30), "ar")
+    rows = [list(row) for row in load_workbook(BytesIO(data)).active.iter_rows(values_only=True)]
+    header = next(row for row in rows if "الموظف" in row)
+    assert "فرق التقريب" not in header
+    wanted = ("إجمالي المستحقات", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق")
+    at = {label: header.index(label) for label in wanted}
+    body = next(row for row in rows if isinstance(row[0], str) and row[0].startswith(EMPLOYEE_NAME))
+    assert [body[at[label]] for label in wanted] == [3000, 3607, 607, 0]
+    total = next(row for row in rows if row[0] == "الإجمالي")
+    assert [total[at[label]] for label in wanted] == [3000, 3607, 607, 0]
+    # and the row reads across: earnings - deductions + carried = net
+    assert (body[at[wanted[0]]] - body[at[wanted[1]]] + body[at[wanted[2]]]) == body[at[wanted[3]]]
+
+
+def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_as_rounding():
+    """Main, 8 Dec 2026: the rounding column may only hold whole-pound rounding, less than half the row's lines.
+
+    The refused row printed 7,000 earnings, a 250 absence deduction, 120 carried and a 130 "rounding" gap, so a
+    deduction of 250 never reached the net and the sheet still read as if it added up. A gap larger than half the
+    number of printed money lines is a disagreement between the stored net and the row's own lines, and the register
+    refuses to print it (the payslip already refuses it, app/payslip.py).
+    """
+    import pytest
+    from app.payroll_register import PayrollRegisterNotReadable, build_payroll_register_pdf, build_payroll_register_xlsx
+
+    db, run, item = _register(deduction="250", carry="120")
+    item.net_pay = Decimal("7000")  # the deduction was recorded after the net was stored and never reached it
+    db.commit()
+
+    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق للأرقام"):
+        build_payroll_register_xlsx(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
+    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق للأرقام"):
+        build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")

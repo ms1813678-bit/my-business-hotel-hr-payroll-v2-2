@@ -22,6 +22,11 @@ def allowance_router(templates):
             if item is None:
                 raise HTTPException(404)
             run = db.get(PayrollRun, item.payroll_run_id)
+            # A closed, approved or paid item cannot take allowances, so the page does not open for one (Main, 8 Dec
+            # 2026): opening it invited an edit that the save path then refused.
+            from app.overtime_day_award import item_has_payment
+            if run is None or run.status not in {'draft', 'reopened'} or item_has_payment(db, item.id):
+                raise HTTPException(409, 'لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.')
             amounts = {row.kind: str(row.amount) for row in item.allowances}
             note = next((row.note for row in item.allowances if row.kind == 'other'), '')
             response = templates.TemplateResponse(request=request, name='payroll_allowances.html', context=dict(
@@ -43,8 +48,10 @@ def allowance_router(templates):
                     identity=dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
                                   session_version=request.session.get('admin_session_version'),
                                   expected_epoch=getattr(request.state, 'restore_epoch', None)))
-        except (ValueError, SQLAlchemyError):
-            return RedirectResponse(f'/payroll/items/{item_id}/allowances?error=save', status_code=303)
+        except (ValueError, SQLAlchemyError) as exc:
+            # Each failure carries its own code, so the page can say which field to fix instead of one generic line.
+            code = getattr(exc, 'code', 'save')
+            return RedirectResponse(f'/payroll/items/{item_id}/allowances?error={code}', status_code=303)
         return RedirectResponse(f'/payroll/runs/{run_id}', status_code=303)
 
     return router

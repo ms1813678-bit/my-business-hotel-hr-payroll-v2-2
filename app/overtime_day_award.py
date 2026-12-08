@@ -277,3 +277,110 @@ def verify_frozen_monthly_snapshot(db,item):
     digest=hash_value(dict(version='daily-aggregate-v1',awards=parts))
     from app.payroll_math import money
     if digest!=item.overtime_daily_digest or hours!=Decimal(item.overtime_daily_hours) or hours!=item.overtime_hours or money(amount)!=item.overtime_amount:raise ValueError('Frozen monthly overtime proof mismatch.')
+
+
+MONTHLY_OVERTIME_SNAPSHOT = 'payroll_monthly_overtime_snapshot'
+
+
+class MonthlyOvertimeReasonRequired(ValueError):
+    """Monthly overtime above the recorded attendance surplus, with no written reason."""
+
+
+def _write_monthly_overtime_audit(db, *, actor, action, run, item, hours, surplus, reason=None):
+    from app.models import AuditLog
+    body = dict(version='monthly-overtime-comparison-v1', payroll_run_id=run.id, item_id=item.id,
+                employee_id=item.employee_id, monthly_hours=str(hours), attendance_surplus_hours=str(surplus),
+                period_start=run.period_start.isoformat(), period_end=run.period_end.isoformat())
+    if reason is not None:
+        body['reason'] = reason
+    db.add(AuditLog(actor=actor, action=action, entity_type='payroll_item', entity_id=str(item.id),
+                    new_value=json.dumps(body, sort_keys=True, separators=(',', ':')), reason=reason))
+
+
+def month_attendance_surplus_hours(db, run, employee_id):
+    """Recorded attendance surplus for one employee inside the run period, in hours.
+
+    Summed day by day with the same function the day review screen reads, so the monthly comparison and the
+    day screen cannot disagree. A day whose evidence is incomplete contributes nothing: an unknown surplus must
+    never be counted as zero, and it must never be counted as surplus either.
+    """
+    from app.models import AttendanceDailyRecord
+    from app.overtime_day_source import attendance_duration_diagnostic
+    rows = db.scalars(select(AttendanceDailyRecord).where(
+        AttendanceDailyRecord.employee_id == employee_id,
+        AttendanceDailyRecord.work_date >= run.period_start,
+        AttendanceDailyRecord.work_date <= run.period_end).order_by(AttendanceDailyRecord.work_date)).all()
+    total = Decimal(0)
+    for row in rows:
+        _scheduled, surplus, issues = attendance_duration_diagnostic(row, row.work_date)
+        if issues or surplus is None:
+            continue
+        total += surplus
+    return total
+
+
+def previous_monthly_overtime_hours(db, run):
+    """Monthly overtime hours as last recorded at an approval or closure of this run, by item id."""
+    from app.models import AuditLog
+    row = db.scalars(select(AuditLog).where(
+        AuditLog.action == MONTHLY_OVERTIME_SNAPSHOT,
+        AuditLog.entity_type == 'payroll_run',
+        AuditLog.entity_id == str(run.id)).order_by(AuditLog.id.desc()).limit(1)).first()
+    if row is None or not row.new_value:
+        return {}
+    try:
+        body = json.loads(row.new_value)
+    except ValueError:
+        return {}
+    items = body.get('items') if isinstance(body, dict) else None
+    return items if isinstance(items, dict) else {}
+
+
+def record_monthly_overtime_snapshot(db, run, items, actor):
+    """Store the monthly overtime figures this approval or closure accepts, so a reopen can tell unchanged from new."""
+    from app.models import AuditLog
+    figures = {str(it.id): str(it.overtime_hours or 0) for it in items
+               if it.overtime_daily_digest is None and not current_awards(db, it.id)}
+    db.add(AuditLog(actor=actor, action=MONTHLY_OVERTIME_SNAPSHOT, entity_type='payroll_run',
+                    entity_id=str(run.id), new_value=json.dumps(dict(version='monthly-overtime-snapshot-v1',
+                    items=figures), sort_keys=True, separators=(',', ':')),
+                    reason='Monthly overtime figures accepted with this approval or closure.'))
+
+
+def check_monthly_overtime(db, run, items, *, actor, reason=None, context='approve'):
+    """The monthly overtime rule of question 14 (8 Dec 2026 list, answered 'اعمل الصح' at 9:02).
+
+    Unchanged since the last approval or closure: no day-by-day review. New or changed: compared with the recorded
+    attendance surplus for the month. Inside it, the comparison is recorded and the line passes. Above it, a written
+    reason is mandatory; without one the approval is refused and HR is told the two options.
+    """
+    previous = previous_monthly_overtime_hours(db, run)
+    for item in items:
+        if item.overtime_daily_digest is not None or current_awards(db, item.id):
+            continue
+        hours = Decimal(item.overtime_hours or 0)
+        if not item.overtime_approved and hours == 0:
+            continue
+        was = previous.get(str(item.id))
+        if was is not None and Decimal(str(was)) == hours:
+            surplus = month_attendance_surplus_hours(db, run, item.employee_id)
+            _write_monthly_overtime_audit(db, actor=actor, action='payroll_monthly_overtime_unchanged',
+                                          run=run, item=item, hours=hours, surplus=surplus)
+            continue
+        surplus = month_attendance_surplus_hours(db, run, item.employee_id)
+        if hours <= surplus:
+            _write_monthly_overtime_audit(db, actor=actor, action='payroll_monthly_overtime_within_attendance',
+                                          run=run, item=item, hours=hours, surplus=surplus)
+            continue
+        written = (reason or '').strip()
+        if not written:
+            if context == 'pay':
+                # At payment there is no reason box and no day review screen in front of HR, so the message names
+                # the two things that do exist (Main, 8 Dec 2026).
+                raise MonthlyOvertimeReasonRequired(
+                    'افتح الشهر تاني وعدّل الساعات الشهرية أو سجّل سبب مكتوب، وبعدين ادفع.')
+            raise MonthlyOvertimeReasonRequired(
+                'ساعات الأوفرتايم الشهري أكبر من زيادة الحضور المسجلة للشهر. '
+                'سجّل الساعات يوم بيوم من شاشة مراجعة الأيام، أو اكتب سببًا مكتوبًا للموافقة على الشهر.')
+        _write_monthly_overtime_audit(db, actor=actor, action='payroll_monthly_overtime_reason_recorded',
+                                      run=run, item=item, hours=hours, surplus=surplus, reason=written)

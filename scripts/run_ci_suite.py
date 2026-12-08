@@ -114,6 +114,8 @@ WINDOWS_SECONDS_8E1={
     'tests/test_manual_opening_fullpath.py':13,
     'tests/test_manual_opening_identity_migration.py':12,
     'tests/test_month_earning_http_pg.py':35,
+    # Measured 7 s on the dev box, 8 Dec 2026: six DB cases on the reviewer's overtime fixture.
+    'tests/test_monthly_overtime_gate.py':10,
     'tests/test_opening_apply_http_pg.py':24,
     'tests/test_opening_rebind_http_pg.py':22,
     'tests/test_overtime_day_award.py':10,

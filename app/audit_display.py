@@ -11,6 +11,7 @@ STATUS_LABELS_AR = {
     "empty_month_sheet_exported": "تصدير جدول الأمن الشهري",   # new_value of schedule_security_month_exported
     "active": "نشط",
     "archived": "مؤرشف",
+    "incomplete": "غير مكتمل",
     "approved": "معتمد",
     "applied": "مطبق",
     "cancelled": "ملغى",

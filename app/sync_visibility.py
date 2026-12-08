@@ -55,6 +55,10 @@ DENIED_ALL = {
        for c in ("hr_seen_at", "hr_seen_by", "finance_seen_at", "finance_seen_by")},
     ("employees", "branch_id"): "no stable UID for branches in the foundation (sync_uid.OUT_OF_SCOPE_REFS)",
     ("employees", "photo_path"): "local filesystem path; the photo file is not a synced object here",
+    ("employees", "disability_category"): "leave-law classification of the employee; not an attendance field",
+    ("employees", "hazardous_work"): "leave-law classification of the employee; not an attendance field",
+    ("employees", "previous_service_as_of"): "prior service history behind leave accrual; not an attendance field",
+    ("employees", "previous_service_years"): "prior service history behind leave accrual; not an attendance field",
 }
 
 # Source: Mo's voice note, 2026-11-26 19:12:40 EET (WhatsApp wamid ...QTVBNjVDRERBMTRGRUJEOERBMkI1NzBGNjVGOTk3MEUA).

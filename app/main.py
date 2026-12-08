@@ -177,6 +177,9 @@ from app.backup_workflow import (
 from app.backup_alert import days_since_success, is_stale, notify_if_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_blockers import PayrollBlocked, refusal_message
+from app.overtime_day_award import MonthlyOvertimeReasonRequired
+from app.payroll_workflow import PayrollReviewRecordMissingError
+from app.payroll_register import PayrollRegisterNotReadable
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -185,6 +188,7 @@ from app.payroll_workflow import (
     add_payroll_payment,
     correct_payroll_payment,
     approve_payroll_run,
+    AdvanceDeductionsChangedError,
     close_payroll_run,
     create_payroll_run,
     approve_overtime,
@@ -773,7 +777,14 @@ def _same_site_back_path(request: Request) -> str | None:
     return path + (f"?{parts.query}" if parts.query else "")
 
 
-def _friendly_error_page(request: Request, status_code: int, heading: str, body: str) -> HTMLResponse:
+def _allowance_gap_names(db, run, items):
+    """Employees who had allowances last month and none this month: a warning on the run screen."""
+    from app.payroll_allowances import employees_without_this_month_allowances
+    return employees_without_this_month_allowances(db, run, items)
+
+
+def _friendly_error_page(request: Request, status_code: int, heading: str, body: str,
+                         details: str = "") -> HTMLResponse:
     """Standalone trilingual error page. Strings are Arabic source, translated here."""
     import html as _html
     from app.i18n import translate_text
@@ -818,6 +829,8 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "</style></head><body>"
         f"<div class=\"card\">{picker}<p class=\"code\">{status_code}</p>"
         f"<h1>{heading}</h1><p>{body}</p>"
+        # Names and codes are not interface text: they print as data, in the page's own direction.
+        + (f"<p class=\"detail\" dir=\"auto\">{_html.escape(details)}</p>" if details else "")
         + back_link
         + "<a href=\"/\">" + home + "</a></div></body></html>"
     )
@@ -3122,8 +3135,10 @@ def create_advance_request(
         return RedirectResponse("/advances?error=cap_exception", status_code=303)
     except WindowExceptionError:
         return RedirectResponse("/advances?error=window_exception", status_code=303)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/advances?error=request", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        # Each refusal carries its own code instead of one code for every failure, and no message text is matched
+        # (Main, 8 Dec 2026).
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "request"), status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 
@@ -3144,8 +3159,8 @@ def approve_advance_request(
                 return RedirectResponse("/advances?error=record", status_code=303)
             approval_installment_count = 1 if request.advance_type == "regular" else installment_count
             approve_advance(db, request, admin.username, installment_count=approval_installment_count)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/advances?error=approve", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "approve"), status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 
@@ -3165,8 +3180,8 @@ def reject_advance_request(
             if request is None:
                 return RedirectResponse("/advances?error=record", status_code=303)
             reject_advance(db, request, admin.username, reason)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/advances?error=reject", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "reject"), status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 
@@ -3195,16 +3210,9 @@ def mark_advance_request_paid(
                 db, request, admin.username, paid_on=paid_on, reason=reason, start_delay_months=start_delay)
             retro = request.retroactive_for_month
     except ValueError as exc:
-        code = {
-            "The monthly advance limit would be exceeded in the deduction month.": "paid_blocked",
-            "The installment schedule was already used by payroll.": "paid_blocked",
-            "A reason is required when the payment month is already closed.": "paid_reason",
-            "The payment date cannot be in the future.": "paid_date",
-            "The payment date cannot be before the request date.": "paid_date",
-            "The deduction start delay must be between 0 and 2 months.": "paid_date",
-            "Only an installment advance can start deducting later.": "paid_date",
-        }.get(str(exc), "paid")
-        return RedirectResponse("/advances?error=" + code, status_code=303)
+        # The refusal carries its code; matching the English message text meant a wording change silently changed
+        # the page (Main, 8 Dec 2026).
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "paid"), status_code=303)
     except SQLAlchemyError:
         return RedirectResponse("/advances?error=paid", status_code=303)
     done = first_month.strftime("%Y-%m") + (("&retro=" + retro.strftime("%Y-%m")) if retro else "")
@@ -3528,7 +3536,12 @@ def payroll_run_page(
                 capture_reviewed_figures(db, run, admin.username)
                 db.commit()
             except Exception:
+                # Approving without a record of what this screen showed is not allowed (Main, 8 Dec 2026): the
+                # comparison would silently compare nothing, so the screen says so and asks for a retry instead.
                 db.rollback()
+                return _friendly_error_page(
+                    request, 503, "تعذّر تسجيل أرقام المراجعة",
+                    "المسير مااتغيرش. جرّب تاني.")
         items = db.scalars(
             select(PayrollItem)
             .where(PayrollItem.payroll_run_id == run.id)
@@ -3553,12 +3566,15 @@ def payroll_run_page(
                 + Decimal(item.overtime_amount)
                 + Decimal(item.other_bonus)
                 + Decimal(item.staff_reward_amount)
-                + Decimal(item.leave_cash_amount or 0)
+                # Leave cash is not salary: it prints on its own line and is in neither the earnings nor the net
+                # (Mo, 8 Dec 2026, through Main). Added to the earnings, the card read earnings minus deductions above
+                # the net with no line to explain the gap (reviewer 3, 8 Dec 2026).
             )
             from app.payroll_workflow import deduction_line_amounts
             # Cancelled lines read zero here, as they do on the payslip and in the net.
             deductions = sum(deduction_line_amounts(item).values(), Decimal("0.00"))
-            financials[item.id] = {"gross": gross, "deductions": deductions, "allowances": allowance_total(item)}
+            financials[item.id] = {"gross": gross, "deductions": deductions, "allowances": allowance_total(item),
+                                   "leave_cash": Decimal(item.leave_cash_amount or 0)}
         payments = db.scalars(
             select(PayrollPayment)
             .where(PayrollPayment.payroll_item_id.in_([item.id for item in items] or {-1}))
@@ -3632,6 +3648,7 @@ def payroll_run_page(
             "gross": money(sum(financials[item.id]["gross"] for item in items)) if items else zero,
             "deductions": money(sum(financials[item.id]["deductions"] for item in items)) if items else zero,
             "net": money(sum(Decimal(item.net_pay) for item in items)) if items else zero,
+            "leave_cash": money(sum(financials[item.id]["leave_cash"] for item in items)) if items else zero,
             "paid": money(sum(summaries[item.id][0] for item in items)) if items else zero,
             "due": money(sum(summaries[item.id][1] for item in items)) if items else zero,
         }
@@ -3684,12 +3701,24 @@ def payroll_run_page(
                     "by": decision.get("by"), "at": decision.get("at"),
                 })
             deduction_cards[item.id] = rows
+        # The reason box appears only for a monthly line that grew past the recorded attendance surplus
+        # (question 14, 8 Dec 2026): an unchanged figure needs nothing from HR.
+        from app.overtime_day_award import month_attendance_surplus_hours, previous_monthly_overtime_hours
+        _previous_monthly = previous_monthly_overtime_hours(db, run)
+        monthly_overtime_reason_needed = any(
+            it.overtime_daily_digest is None
+            and Decimal(it.overtime_hours or 0) > 0
+            and _previous_monthly.get(str(it.id)) != str(it.overtime_hours or 0)
+            and Decimal(it.overtime_hours or 0) > month_attendance_surplus_hours(db, run, it.employee_id)
+            for it in items
+        )
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
             context={
                 "run": run,
                 "items": items,
+                "monthly_overtime_reason_needed": monthly_overtime_reason_needed,
                 "employee_names": employee_names,
                 "employee_codes": employee_codes,
                 "summaries": summaries,
@@ -3698,6 +3727,9 @@ def payroll_run_page(
                 "payments_by_item": payments_by_item,
                 "conflict_map": conflict_map,
                 "stale_codes": stale_codes,
+                # Allowances are not carried automatically, so a month where they were simply not recorded looks
+                # like a month of zeroes. The screen names those employees before HR approves (Main, 8 Dec 2026).
+                "allowance_gap_names": _allowance_gap_names(db, run, items),
                 "missing_employees": missing_employees,
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
@@ -3847,12 +3879,18 @@ def payroll_register_pdf(
             raise HTTPException(status_code=404, detail="مسير الرواتب غير موجود.")
         if not register_ready(run):
             raise HTTPException(status_code=403, detail="الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.")
-        pdf = build_payroll_register_pdf(db, run, datetime.now(timezone.utc), language=request.state.language)
+        try:
+            pdf = build_payroll_register_pdf(db, run, datetime.now(timezone.utc), language=request.state.language)
+        except PayrollRegisterNotReadable as broken:
+            # Nothing was printed and nothing was changed: the sheet must add up before three people sign it
+            # (Main, 8 Dec 2026).
+            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
+                                        details="، ".join(broken.employees))
         filename = f"payroll-register-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        headers={"Content-Disposition": f'inline; filename="{filename}"', "Cache-Control": "no-store"},
     )
 
 
@@ -3871,12 +3909,16 @@ def payroll_register_xlsx(
             raise HTTPException(status_code=404, detail="مسير الرواتب غير موجود.")
         if not register_ready(run):
             raise HTTPException(status_code=403, detail="الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.")
-        content = build_payroll_register_xlsx(db, run, datetime.now(timezone.utc), language=request.state.language)
+        try:
+            content = build_payroll_register_xlsx(db, run, datetime.now(timezone.utc), language=request.state.language)
+        except PayrollRegisterNotReadable as broken:
+            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
+                                        details="، ".join(broken.employees))
         filename = f"payroll-register-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )
 
 
@@ -3973,6 +4015,8 @@ def employee_card_xlsx_route(
 @app.post("/payroll/runs/{run_id}/approve", dependencies=[Depends(csrf_protect)])
 def approve_payroll_run_route(
     run_id: int,
+    request: Request,
+    reason: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
@@ -3984,7 +4028,7 @@ def approve_payroll_run_route(
             )
             if run is None:
                 return RedirectResponse("/payroll?error=run", status_code=303)
-            approve_payroll_run(db, run, admin.username)
+            approve_payroll_run(db, run, admin.username, reason=reason)
     except PayrollMonthNotEndedError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=approve_early", status_code=303)
     except AbsenceLeaveConflictError:
@@ -4016,6 +4060,14 @@ def approve_payroll_run_route(
         return RedirectResponse(f"/payroll/runs/{run_id}?error=figures_changed", status_code=303)
     except MissingDepartmentFilesError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=missing_dept_files", status_code=303)
+    except MonthlyOvertimeReasonRequired:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime_reason", status_code=303)
+    except PayrollReviewRecordMissingError as missing:
+        # The message names the items that have no review record, so HR knows which line to open and save.
+        return _friendly_error_page(
+            request, 409, "الاعتماد محتاج سجل مراجعة",
+            "مفيش سجل مراجعة لأرقام البنود دي. افتح شاشة المسير عشان تتسجل الأرقام، وبعدين اعتمد.",
+            details="، ".join(missing.employees))
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=approve", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
@@ -4044,6 +4096,7 @@ def absence_leave_review_route(
 @app.post("/payroll/runs/{run_id}/close", dependencies=[Depends(csrf_protect)])
 def close_payroll_run_route(
     run_id: int,
+    reason: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
@@ -4055,7 +4108,12 @@ def close_payroll_run_route(
             )
             if run is None:
                 return RedirectResponse("/payroll?error=run", status_code=303)
-            close_payroll_run(db, run, admin.username)
+            close_payroll_run(db, run, admin.username, reason=reason)
+    except MonthlyOvertimeReasonRequired:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime_reason", status_code=303)
+    except AdvanceDeductionsChangedError:
+        # The run is approved; what moved is the advance deduction. Saying "approve it first" would send HR to a wall.
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=advance_deduction_changed", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=close", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
@@ -6016,7 +6074,9 @@ def employees_page(
             stmt = stmt.where(Employee.department_id == department_id)
         if branch_id:
             stmt = stmt.where(Employee.branch_id == branch_id)
-        if status in ("active", "archived"):
+        # "incomplete" is a filter choice of its own (Main, 8 Dec 2026): the default list stays unfiltered and shows
+        # everyone, but an incomplete record can be found on purpose instead of only by scanning the whole list.
+        if status in ("active", "archived", "incomplete"):
             stmt = stmt.where(Employee.status == status)
         total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         per_page = EMPLOYEES_PER_PAGE
@@ -6121,7 +6181,7 @@ def employees_page(
 
         return templates.TemplateResponse(
             request=request, name="employees.html",
-            context={"departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "submission_key": uuid4().hex, "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url},
+            context={"departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "submission_key": uuid4().hex, "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url, "today": today_cairo().isoformat()},
         )
 
 
@@ -6193,6 +6253,11 @@ def create_employee(
             raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
     if not full_name or not position:
         raise HTTPException(status_code=400, detail="اسم الموظف والمسمى الوظيفي مطلوبان.")
+    # The same length checks the edit form runs (reviewer 3 through Main, 8 Dec 2026): the create path stored a value
+    # longer than its column and failed at the database instead of at the form.
+    for _name, _value in (("full_name", full_name), ("position", position), ("national_id", national_id),
+                          ("phone", phone.strip()), ("address", address.strip())):
+        _check_value_length(_name, _value or "")
     submission_key = submission_key.strip()
     if submission_key and not 32 <= len(submission_key) <= 80:
         raise HTTPException(status_code=400, detail="مفتاح إرسال غير صالح.")
@@ -6222,7 +6287,6 @@ def create_employee(
                 raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR[field_name]} مستخدمة لموظف آخر.")
         if fingerprint_clash(db, fingerprint_id) is not None:
             raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR['fingerprint_id']} مستخدمة لموظف آخر.")
-        photo_path = _store_employee_photo(photo)
         employee = Employee(
             code=allocate_employee_code(db), full_name=full_name, full_name_latin=full_name_latin.strip(),
             national_id=national_id, nationality=nationality, passport_number=passport_number,
@@ -6233,10 +6297,14 @@ def create_employee(
             previous_service_years=previous_years, previous_service_as_of=previous_as_of,
             disability_category=_flag(disability_category), hazardous_work=_flag(hazardous_work),
             basic_salary=basic_salary, daily_hours=daily_hours,
-            fingerprint_id=fingerprint_id, photo_path=photo_path, status="active",
+            fingerprint_id=fingerprint_id, photo_path=None, status="active",
         )
         db.add(employee)
+        # The photo file is written only after the row exists: a create that failed on a duplicate or a bad value used
+        # to leave the uploaded image behind with no employee pointing at it (reviewer 3 through Main, 8 Dec 2026).
         db.flush()
+        if photo is not None:
+            employee.photo_path = _store_employee_photo(photo)
         db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=hire_date, start_reason="Initial employment"))
         db.add(AuditLog(
             actor=admin.username, action="employee_created",
@@ -6432,9 +6500,12 @@ def _flag(value: str) -> bool:
     return (value or "").strip().lower() in {"1", "on", "true", "yes"}
 
 
-_PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنين كاملة، صفر أو أكتر."
-_PREVIOUS_SERVICE_DATE_REQUIRED = "لازم تسجّل تاريخ سنوات الخدمة السابقة مع عدد السنين."
+_PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنوات كاملة، صفر أو أكتر."
+_PREVIOUS_SERVICE_DATE_REQUIRED = "لازم تسجّل تاريخ سنوات الخدمة السابقة مع عدد السنوات."
 _PREVIOUS_SERVICE_DATE_INVALID = "تاريخ سنوات الخدمة السابقة غير صالح."
+# New sentence, flagged to Main for Mo's approval: the archive now asks for the real last working day, and a future one
+# would date the end of service before it happened.
+LAST_WORK_DAY_FUTURE = "تاريخ آخر يوم عمل لا يمكن أن يكون في المستقبل."
 
 
 def _previous_service(years_text: str, date_text: str) -> tuple[int | None, date | None]:
@@ -6540,6 +6611,10 @@ def review_employee_data_change_request(
             if effective_date < employee.hire_date:
                 # Same rule as the edit form and the transfer: no effect before the hire date.
                 raise HTTPException(status_code=400, detail="تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.")
+            if effective_date > today_cairo():
+                # Same rule as the edit form and the transfer (reviewer 3 through Main, 8 Dec 2026): this review path
+                # accepted a future effective date while the other two refused it.
+                raise HTTPException(status_code=400, detail="تاريخ سريان تعديل بيانات الموظف لا يمكن أن يكون في المستقبل.")
             if change_request.field_name not in EMPLOYEE_PHOTO_FIELDS:
                 raise HTTPException(status_code=400, detail="حقل التعديل غير مسموح.")
             old_value = getattr(employee, change_request.field_name)
@@ -6642,6 +6717,20 @@ def transfer_employee(
             raise HTTPException(status_code=409, detail="الموظف موجود بالفعل في القسم والفرع المحددين.")
         if effective_date < employee.hire_date:
             raise HTTPException(status_code=400, detail="تاريخ النقل لا يمكن أن يسبق تاريخ تعيين الموظف.")
+        # A month whose payroll is approved or closed is history: a transfer dated inside it would re-price days that
+        # were already paid (reviewer 3 through Main, 8 Dec 2026).
+        closed_month = db.scalar(
+            select(PayrollRun.period_start).where(
+                PayrollRun.period_start <= effective_date,
+                PayrollRun.period_end >= effective_date,
+                PayrollRun.status.in_(("approved", "closed")),
+            ).limit(1)
+        )
+        if closed_month is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="لا يمكن نقل الموظف بتاريخ سريان داخل شهر رواتب معتمد أو مغلق.",
+            )
         changes = [
             ("department_id", old_department_id, department_id),
             ("branch_id", old_branch_id, branch_id),
@@ -6663,6 +6752,25 @@ def transfer_employee(
             new_value=f"department_id={department_id}; branch_id={branch_id}",
             reason=reason,
         ))
+        # The overtime rate divides by the department's divisor, taken from the department on the 1st. A month that
+        # starts on or after the transfer date follows the new department; a month already running keeps the divisor
+        # it was priced with, and a closed one never changes (Mo's rule, 5 Dec 2026 through Main).
+        from app.overtime_divisor import nine_hour_department_ids
+        from app.payroll_workflow import recompute_payroll_item
+        divisor = 9 if department_id in set(nine_hour_department_ids(db)) else 8
+        month_start = effective_date.replace(day=1)
+        open_items = db.scalars(
+            select(PayrollItem).join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id).where(
+                PayrollItem.employee_id == employee.id,
+                PayrollRun.status.in_(("draft", "reopened")),
+                PayrollRun.period_start >= month_start,
+            )
+        ).all()
+        for item in open_items:
+            if item.overtime_divisor_hours == divisor:
+                continue
+            item.overtime_divisor_hours = divisor
+            recompute_payroll_item(item, db.get(PayrollRun, item.payroll_run_id))
     return RedirectResponse("/employees", status_code=303)
 
 
@@ -6670,8 +6778,16 @@ def transfer_employee(
 def archive_employee(
     employee_id: int,
     reason: str = Form(...),
+    last_work_day: date | None = Form(None),
     admin: AdminAccount = Depends(require_staff_write),
 ):
+    """Archive an employee on the day the service actually ended.
+
+    The recorded rule is that service runs from the hire date to the last working day, and the clearance, the payroll
+    days and the leave balance all read that end date. Archiving used to close the period on the day the clerk pressed
+    the button, so a resignation recorded a week later moved the end of service, the final month's pay and the leave
+    balance with it (reviewer 3 through Main, 8 Dec 2026). Blank keeps today, which is the common case.
+    """
     reason = reason.strip()
     if not reason:
         raise HTTPException(status_code=400, detail="سبب الأرشفة مطلوب.")
@@ -6690,15 +6806,45 @@ def archive_employee(
         if period is None:
             raise HTTPException(status_code=409, detail="لا توجد فترة خدمة مفتوحة لهذا الموظف.")
         today = today_cairo()
-        if today < period.start_date:
+        end = last_work_day or today
+        if end < period.start_date:
             raise HTTPException(status_code=400, detail="لا يمكن إنهاء فترة خدمة قبل تاريخ بدايتها.")
-        period.end_date = today
+        if end > today:
+            raise HTTPException(status_code=400, detail=LAST_WORK_DAY_FUTURE)
+        # EMP-1 (Main's decision, 8 Dec 2026): an open advance installment on an employee who has no salary left to
+        # deduct it from disappears silently, so archiving is refused while one exists. Debt does not block: the hotel
+        # never writes off a departed employee's debt, it stays on the record. Leave settlement belongs to the
+        # clearance screens (item 9), which are not built yet.
+        open_installments = db.execute(
+            select(AdvanceInstallment.installment_number, AdvanceInstallment.amount,
+                   AdvanceInstallment.payroll_month, AdvanceRequest.id)
+            .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
+            .where(
+                AdvanceRequest.employee_id == employee.id,
+                AdvanceInstallment.status.in_(("scheduled", "reversed")),
+                AdvanceInstallment.applied_payroll_run_id.is_(None),
+            )
+            .order_by(AdvanceInstallment.payroll_month)
+        ).all()
+        if open_installments:
+            details = "، ".join(
+                f"سلفة {request_id}: قسط {amount} لشهر {month.strftime('%m/%Y')}"
+                for _number, amount, month, request_id in open_installments
+            )
+            raise HTTPException(
+                status_code=409,
+                detail="لا يمكن أرشفة الموظف وعليه أقساط سلفة مفتوحة: " + details
+                       + ". سدّدها أو حوّلها إلى دين على الموظف أولًا.",
+            )
+        period.end_date = end
         period.end_reason = reason
         employee.status = "archived"
         db.add(AuditLog(
             actor=admin.username, action="employee_archived",
             entity_type="employee", entity_id=str(employee.id),
-            old_value="active", new_value="archived", reason=reason,
+            old_value="active",
+            new_value=f"archived; last_work_day={end.isoformat()}; open_advance_installments=none; debt=reviewed",
+            reason=reason,
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -6737,6 +6883,16 @@ def rehire_employee(
         except HireDateInFuture as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         employee.status = "active"
+        # The original hire date is kept in the change log before it is overwritten: a rehire starts a new service
+        # period and the old one keeps its own dates, but the employee file no longer shows where service began
+        # (reviewer 3 through Main, 8 Dec 2026).
+        original_hire_date = employee.hire_date
+        db.add(EmployeeChange(
+            employee_id=employee.id, field_name="hire_date",
+            old_value=original_hire_date.isoformat() if original_hire_date else None,
+            new_value=new_hire_date.isoformat(), effective_date=new_hire_date,
+            reason=f"Rehire: {reason}",
+        ))
         employee.hire_date = new_hire_date
         db.add(EmployeeServicePeriod(
             employee_id=employee.id, start_date=new_hire_date, start_reason=reason,
@@ -6744,7 +6900,8 @@ def rehire_employee(
         db.add(AuditLog(
             actor=admin.username, action="employee_rehired",
             entity_type="employee", entity_id=str(employee.id),
-            old_value="archived", new_value="active", reason=reason,
+            old_value=f"archived; hire_date={original_hire_date.isoformat() if original_hire_date else ''}",
+            new_value=f"active; hire_date={new_hire_date.isoformat()}", reason=reason,
         ))
     return RedirectResponse("/employees", status_code=303)
 

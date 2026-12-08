@@ -1,4 +1,7 @@
 """Actual source-year boundary tests, not authority from arbitrary ledger tags."""
+
+# Released annual rows written before 4 Dec 2026 20:55 are handled defensively in carry expiry and cash-out;
+# the product no longer produces that state, so no test builds it here (Main, 8 Dec 2026).
 from datetime import date
 from decimal import Decimal
 import json
@@ -90,102 +93,3 @@ def test_future_review_date_cannot_imply_closed_year(monthly):
         review_carry_source(db, employee_id=employee.id, leave_type_id=kinds['W'],
             source_year=2026, reviewed_on=date(2026, 12, 31), **auth)
 
-
-@pytest.mark.skip(reason='Release-only rows need a first-month coverage attestation that starts unresolved and is resolved later; since Mo 4 Dec 2026 20:55 the first monthly receipt after the release date releases the days itself, so this fixture cannot build that state. Flagged to Main.')
-def test_released_annual_rows_are_verified_carry_source(monthly):
-    """Released annual rows are proven by their own release audit; carry source
-    must not refuse them as a year tag without a monthly receipt."""
-    from app.leave_month_earning import apply_annual_release, review_annual_release
-    from app.models import LeaveMonthEarning, LeaveRegisterEntry
-    db, employee, kinds, args = monthly
-    usage = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == employee.id,
-                                                       LeaveRegisterEntry.work_date == date(2026, 2, 28)))
-    usage.code = ''
-    db.flush()
-    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
-    post(db, args(date(2026, 3, 1), date(2026, 3, 31)), 'b' * 64)
-    selection = args(date(2026, 3, 1), date(2026, 4, 1))
-    review = review_annual_release(db, **selection)
-    released = apply_annual_release(db, operation_id='d' * 64, reviewed_digest=review['reviewed_digest'],
-                                    human_confirmed=True, reason='Synthetic release', **selection)
-    identity = {k: selection[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')}
-    result = review_carry_source(db, employee_id=employee.id, leave_type_id=kinds['A'],
-                                 source_year=2026, reviewed_on=date(2026, 11, 25), **identity)
-    released_ids = {item['id'] for item in released['ledger']}
-    assert released_ids <= set(result['source']['selected_ids'])
-    earned = sum(Fraction(json.loads(row.source_json)['earned']['A']) for row in db.scalars(
-        select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id)).all())
-    assert result['amount'] == earned
-    assert result['source']['held_annual'] == []
-
-
-@pytest.mark.skip(reason='Release-only rows need a first-month coverage attestation that starts unresolved and is resolved later; since Mo 4 Dec 2026 20:55 the first monthly receipt after the release date releases the days itself, so this fixture cannot build that state. Flagged to Main.')
-def test_a_standalone_release_row_is_proven_by_its_audit_not_a_monthly_receipt(monthly):
-    """H5: carry consumption must accept a release written by apply_annual_release.
-
-    That release records its rows only in its leave_annual_released audit, so the monthly receipts cannot
-    prove them. This pins the evidence the consumption fix relies on: the audit proves the row, and no month
-    receipt carries it.
-    """
-    from app.leave_month_earning import (_verify_receipt, apply_annual_release, review_annual_release,
-                                        verified_annual_release_ledger_ids)
-    from app.models import LeaveMonthEarning, LeaveRegisterEntry
-    db, employee, kinds, args = monthly
-    usage = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == employee.id,
-                                                       LeaveRegisterEntry.work_date == date(2026, 2, 28)))
-    usage.code = ''
-    db.flush()
-    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
-    post(db, args(date(2026, 3, 1), date(2026, 3, 31)), 'b' * 64)
-    selection = args(date(2026, 3, 1), date(2026, 4, 1))
-    review = review_annual_release(db, **selection)
-    released = apply_annual_release(db, operation_id='e' * 64, reviewed_digest=review['reviewed_digest'],
-                                    human_confirmed=True, reason='Synthetic release', **selection)
-    released_ids = {item['id'] for item in released['ledger']}
-    assert released_ids
-    assert released_ids <= verified_annual_release_ledger_ids(db, employee.id)
-    in_receipts = set()
-    for receipt in db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id)).all():
-        in_receipts |= {item['id'] for item in _verify_receipt(db, receipt)['ledger']}
-    assert not (released_ids & in_receipts)     # the audit is the only proof these rows have
-
-
-
-@pytest.mark.skip(reason='Release-only rows need a first-month coverage attestation that starts unresolved and is resolved later; since Mo 4 Dec 2026 20:55 the first monthly receipt after the release date releases the days itself, so this fixture cannot build that state. Flagged to Main.')
-def test_a_released_grant_whose_audit_names_another_earning_year_is_refused(monthly):
-    """H5: the audit must prove the whole released row, not only its amount (Main, 4 Dec 2026).
-
-    The check compared employee, ledger id, key and amount only. A ledger row cannot be edited (the database
-    refuses a source-bound history change), so the attack is a forged audit that names the same row under another
-    earning year; that used to pass as released source. Type, leave type, earning year, release day and digest are
-    now compared as well.
-    """
-    from app.leave_month_earning import (apply_annual_release, review_annual_release,
-                                        verified_annual_release_ledger_ids)
-    from app.models import AuditLog, LeaveRegisterEntry
-    db, employee, kinds, args = monthly
-    usage = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == employee.id,
-                                                       LeaveRegisterEntry.work_date == date(2026, 2, 28)))
-    usage.code = ''
-    db.flush()
-    post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
-    post(db, args(date(2026, 3, 1), date(2026, 3, 31)), 'b' * 64)
-    selection = args(date(2026, 3, 1), date(2026, 4, 1))
-    review = review_annual_release(db, **selection)
-    released = apply_annual_release(db, operation_id='f' * 64, reviewed_digest=review['reviewed_digest'],
-                                    human_confirmed=True, reason='Synthetic release', **selection)
-    released_ids = {item['id'] for item in released['ledger']}
-    assert released_ids <= verified_annual_release_ledger_ids(db, employee.id)
-
-    genuine = db.scalar(select(AuditLog).where(AuditLog.action == 'leave_annual_released',
-                                               AuditLog.entity_type == 'leave_annual_release',
-                                               AuditLog.entity_id == 'f' * 64))
-    forged = json.loads(genuine.new_value)
-    forged['ledger'][0]['earning_month'] = '2027-02-01'      # the row is in 2026
-    db.add(AuditLog(actor='forger', action='leave_annual_released', entity_type='leave_annual_release',
-                    entity_id='0' * 64, old_value='0' * 64,
-                    new_value=json.dumps(forged, sort_keys=True, separators=(',', ':'), ensure_ascii=False),
-                    reason='forged'))
-    db.flush()
-    with pytest.raises(ValueError, match='Release ledger result changed.'):
-        verified_annual_release_ledger_ids(db, employee.id)

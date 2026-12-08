@@ -1000,8 +1000,10 @@ def update_payroll_item(
 
 
 def _sync_leave_cash_amount(db: Session, item: PayrollItem) -> None:
-    """Writer default (Nov 26; Mo approved the push at 19:00:57, not this choice specifically): leave cash is its own payslip line, added to net in the month
-    of the payroll item the verified cash-out receipts point to. One receipt table, read once."""
+    """Writer default (Nov 26; Mo approved the push at 19:00:57, not this choice specifically): leave cash is its own
+    payslip line for the month of the payroll item the verified cash-out receipts point to. It is not salary: since Mo's
+    decision of 8 Dec 2026 it is in neither the gross nor the net, and this comment used to say "added to net".
+    One receipt table, read once."""
     from app.leave_cash_payroll_view import verified_cash_liabilities
     total = Decimal(verified_cash_liabilities(db, payroll_item_id=item.id)['total_cash_egp'])
     item.leave_cash_amount = money(total)
@@ -1013,7 +1015,12 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
     Only a draft or reopened run changes. Staff actions of the run's month are linked to the run and each
     item's reward and sanction totals are rebuilt from the linked actions. An item's advance deduction is set
     to the sum of its unapplied scheduled installments for the month, which is the same figure the close step
-    checks. Items that already hold a payment are never touched. Idempotent. Returns the number of items changed.
+    checks. An item that already holds a payment still takes a month-charged entry: the amount comes off the unpaid
+    remainder and the item's figures change (Main's decision of 2 Dec 2026: an advance is deducted in the payroll month
+    it was paid in, even when the draft already exists), so the approval refuses until the month is opened and reviewed
+    again. When nothing is left unpaid the item keeps its figures and an audit row names the settlement instead, and the
+    close refuses because the deduction no longer matches the scheduled installments. Idempotent. Returns the number of
+    items changed.
     """
     if run.status not in {"draft", "reopened"}:
         return 0
@@ -1059,8 +1066,6 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         if linked_out is not None:
             linked_out.append((advance.employee_id, f"ai:{installment.id}"))
     for employee_id, item in items.items():
-        if item_has_payment(db, item.id):
-            continue
         linked = db.scalars(select(StaffAction).where(
             StaffAction.payroll_run_id == run.id,
             StaffAction.employee_id == employee_id,
@@ -1070,10 +1075,41 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         reward = money(sum((Decimal(a.amount) for a in linked if a.kind == "reward"), Decimal("0.00")))
         sanction = money(sum((Decimal(a.amount) for a in linked if a.kind != "reward"), Decimal("0.00")))
         advance = money(due.get(employee_id, Decimal("0.00")))
-        if tuple(money(Decimal(str(v or 0))) for v in (item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction)) == (reward, sanction, advance):
+        current = tuple(money(Decimal(str(v or 0)))
+                        for v in (item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction))
+        if current == (reward, sanction, advance):
             continue
-        item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction = reward, sanction, advance
-        changed.add(employee_id)
+        paid_total, _due, _status = payment_totals(db, item)
+        if paid_total <= 0:
+            item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction = reward, sanction, advance
+            changed.add(employee_id)
+            continue
+        # A recorded payment freezes the item's figures, so an entry approved afterwards must still have an explicit
+        # fate: it comes off the unpaid remainder when the remainder can absorb it, and it is named in the audit
+        # either way. Skipping the item silently left the sanction at zero, undeducted, uncarried and unmentioned
+        # (reviewer3 through Main, 8 Dec 2026).
+        delta = money((sanction - current[1]) + (advance - current[2]) - (reward - current[0]))
+        remaining = money(max(Decimal("0.00"), Decimal(item.net_pay) - paid_total))
+        before = money(Decimal(item.net_pay))
+        if delta <= 0 or remaining >= delta:
+            item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction = reward, sanction, advance
+            item.net_pay = money(before - delta)
+            _record_decision_amounts(db, items[employee_id], actor)
+            _audit(
+                db, actor=actor, action="payroll_paid_item_deduction_applied", entity_type="payroll_item",
+                entity_id=str(item.id), old_value=str(before), new_value=str(money(Decimal(item.net_pay))),
+                reason=(f"The item already carries a recorded payment of {paid_total}, so the figures are frozen; "
+                        f"the {delta} approved afterwards came off the unpaid remainder of {remaining} instead."),
+            )
+            changed.add(employee_id)
+            continue
+        _audit(
+            db, actor=actor, action="payroll_paid_item_deduction_needs_settlement", entity_type="payroll_item",
+            entity_id=str(item.id), old_value=str(before), new_value=str(money(Decimal(item.net_pay))),
+            reason=(f"The item already carries a recorded payment of {paid_total} and only {remaining} remains, "
+                    f"which cannot absorb the {delta} approved afterwards. The item was not changed; record a "
+                    f"settlement or carry the amount to next month explicitly."),
+        )
     for employee_id in changed:
         recompute_payroll_item(items[employee_id], run)
         _record_decision_amounts(db, items[employee_id], actor)
@@ -1191,6 +1227,36 @@ FIGURE_FIELDS = (
 def _item_figures(item) -> tuple:
     """Every money figure a reviewer sees on the run screen, to the piastre."""
     return tuple(money(Decimal(str(getattr(item, field, 0) or 0))) for field in FIGURE_FIELDS)
+
+
+def _seen_marks(keys) -> dict:
+    """The seen-entry marks of one review row, in either shape it was stored in.
+
+    Rows written by ec9bcd3 hold a JSON list; later rows hold a JSON object of kind to count. The old shape is a
+    record of the same thing, not a corrupt row: reading it as an empty mark set lets the approval compare figures
+    instead of failing with an AttributeError and a 500 page (RF-1, 8 Dec 2026).
+    """
+    if not keys:
+        return {}
+    try:
+        body = json.loads(keys)
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+class PayrollReviewRecordMissingError(ValueError):
+    """The approval has no review record for at least one item, so there is nothing to compare that item against."""
+
+    def __init__(self, employees):
+        self.employees = list(employees)
+        super().__init__(
+            "مفيش سجل مراجعة لأرقام البند: " + "، ".join(self.employees) + ". افتح شاشة المسير عشان تتسجل الأرقام ثم اعتمد."
+        )
+
+
+class AdvanceDeductionsChangedError(ValueError):
+    """Close refuses because the advance deduction moved after the draft was prepared (not because the run is unapproved)."""
 
 
 class PayrollFiguresChangedError(ValueError):
@@ -1403,14 +1469,19 @@ def _daily_overtime_evidence(db: Session, items) -> bool:
 
     The run is created with the daily requirement on, before any item or day exists, so the flag has to follow the
     evidence: a month whose overtime is monthly only must not be sent back for day-by-day review, on approval or on
-    reopen (decision of 8 Dec 2026, item 3 of Main's list).
+    reopen (Mo's answer "اعمل الصح" at 9:02 to question 14 of the 8 Dec 2026 list: monthly overtime already approved
+    does not need a day-by-day review when the month is reopened to fix something).
+
+    This flag is not the monthly overtime rule and never decides it alone: an unchanged monthly figure passes, a new or
+    changed one is compared with the recorded attendance surplus (see overtime_day_award.check_monthly_overtime).
     """
     from app.overtime_day_award import current_awards
 
     return any(it.overtime_daily_digest is not None or current_awards(db, it.id) for it in items)
 
 
-def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None) -> None:
+def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None, *,
+                        reason: str | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
         raise ValueError("Only a draft or reopened payroll run can be approved.")
     today = today or _approval_today()
@@ -1434,36 +1505,28 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     if not items:
         raise ValueError("A payroll run without employee items cannot be approved.")
     run.overtime_daily_required = _daily_overtime_evidence(db, items)
+    # The monthly overtime rule is checked on the figures themselves (question 14, 8 Dec 2026): the flag above only
+    # says whether a day-by-day ledger exists, and on a reopened month it is False even for a monthly line that grew.
+    from app.overtime_day_award import check_monthly_overtime, record_monthly_overtime_snapshot
+    check_monthly_overtime(db, run, items, actor=actor, reason=reason)
     # Decision 11 compares against the figures the reviewer actually saw, recorded when they were saved for the screen.
     # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
     # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
     snapshot = reviewed_snapshot(db, run)
-    if any(item.id not in snapshot for item in items):
-        # No record exists for this run, so there is no screen to compare against: the run was built by something other
-        # than the run screen (a service call, a fixture, a run created before this record was kept). Answer (b) of
-        # Main's question of 8 Dec 2026, written down instead of left implicit: nothing is compared for this approval
-        # and it is not refused, because a refusal here would close the service-level approval path that
-        # tests/test_overtime_day_award.py pins and Main ruled its expectation stands. The refresh below records the
-        # figures it saves, so the record exists from here on and every later comparison uses it. The gap is exactly
-        # this one case: an approval for a run that never rendered a screen.
-        before = None
-        # Skipping the comparison is deliberate, so it is written in the audit trail instead of staying implicit
-        # (reviewer3 LOW 5, 8 Dec 2026).
-        _audit(
-            db, actor=actor, action="payroll_approval_without_review_record", entity_type="payroll_run",
-            entity_id=str(run.id), old_value=None, new_value="comparison_skipped",
-            reason="No record of a review screen existed for this run, so the approval compared nothing; the figures "
-                   "it saves are recorded for every later approval.",
-        )
-    else:
-        # The stored figures moved since the screen was recorded, and no linking is involved yet: something changed
-        # the run outside the screen the reviewer looked at, so the approval refuses on exactly the figures that moved.
-        drifted = sorted(
-            item.employee_code_snapshot for item in items if _item_figures(item) != snapshot[item.id][0]
-        )
-        if drifted:
-            raise PayrollFiguresChangedError(drifted)
-        before = {item.id: snapshot[item.id][0] for item in items}
+    # Compared item by item (Main's decision, 8 Dec 2026): one item with no review row used to drop the comparison
+    # for the whole run, so a late item could carry every other item past a comparison nobody made. A missing record
+    # now refuses the approval and names the item.
+    missing = sorted(item.employee_code_snapshot for item in items if item.id not in snapshot)
+    if missing:
+        raise PayrollReviewRecordMissingError(missing)
+    # The stored figures moved since the screen was recorded, and no linking is involved yet: something changed
+    # the run outside the screen the reviewer looked at, so the approval refuses on exactly the figures that moved.
+    drifted = sorted(
+        item.employee_code_snapshot for item in items if _item_figures(item) != snapshot[item.id][0]
+    )
+    if drifted:
+        raise PayrollFiguresChangedError(drifted)
+    before = {item.id: snapshot[item.id][0] for item in items}
     linked: list = []
     refresh_draft_run_entries(db, run, actor, linked_out=linked)
     move_left_out_entries_to_next_month(db, run, actor)
@@ -1487,7 +1550,7 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         # 28 Nov 2026 10:46:41. Only the first kind refuses.
         marks = {"sa": 0, "ai": 0}
         for _figures, keys in snapshot.values():
-            for kind, value in json.loads(keys or "{}").items():
+            for kind, value in _seen_marks(keys).items():
                 marks[kind] = max(marks.get(kind, 0), int(value))
         by_code = {item.employee_code_snapshot: item.employee_id for item in items}
         fresh = []
@@ -1507,6 +1570,8 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     run.status = "approved"
     run.approved_by = actor
     run.approved_at = utcnow()
+    # What this approval accepts, so a later reopen can tell an unchanged monthly figure from a new one.
+    record_monthly_overtime_snapshot(db, run, items, actor)
     _audit(
         db, actor=actor, action="payroll_run_approved", entity_type="payroll_run",
         entity_id=str(run.id), old_value=old, new_value="approved",
@@ -1515,12 +1580,16 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     )
 
 
-def close_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
+def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str | None = None) -> None:
     if run.status != "approved":
         raise ValueError("Only approved payroll can be closed.")
     items = db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)
     ).all()
+    # Closing is the last door before payment, so the monthly rule is checked here too, never by the daily flag alone.
+    from app.overtime_day_award import check_monthly_overtime, record_monthly_overtime_snapshot
+    check_monthly_overtime(db, run, items, actor=actor, reason=reason)
+    record_monthly_overtime_snapshot(db, run, items, actor)
     for item in items:
         from app.overtime_day_award import item_has_payment
         if item_has_payment(db,item.id):continue # Existing paid snapshot remains frozen.
@@ -1558,7 +1627,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
         expected = money(Decimal(item.advance_deduction))
         actual = money(scheduled_by_employee.get(employee_id, Decimal("0.00")))
         if expected != actual:
-            raise ValueError(
+            raise AdvanceDeductionsChangedError(
                 f"Advance deductions changed after payroll draft for employee #{employee_id}; reopen/recreate payroll before closing."
             )
 
@@ -1710,6 +1779,16 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
                    old_value=json.dumps({kind: decision}, sort_keys=True, separators=(",", ":")),
                    new_value=None, reason=reason)
         it.deduction_decisions = None
+    from app.overtime_day_award import previous_monthly_overtime_hours, record_monthly_overtime_snapshot
+    if not previous_monthly_overtime_hours(db, run):
+        # A month approved or closed before the monthly snapshot existed has no baseline, so a reopen treated every
+        # figure as new and demanded a reason for a figure the month had already accepted, which is the opposite of
+        # decision 14 in the case it was written for. The figures the month holds now are the baseline, recorded as
+        # recovered (Main, 8 Dec 2026).
+        record_monthly_overtime_snapshot(db, run, items, actor)
+        _audit(db, actor=actor, action="payroll_monthly_overtime_baseline_recovered", entity_type="payroll_run",
+               entity_id=str(run.id), old_value=None, new_value=str(len(items)),
+               reason="Recovered the monthly overtime baseline from the figures this month was approved with.")
     run.status = "reopened"
     run.overtime_daily_required = _daily_overtime_evidence(db, items)
     run.reopened_by = actor
@@ -1775,6 +1854,11 @@ def add_payroll_payment(
     if run.overtime_daily_required or item.overtime_daily_digest is not None:
         from app.overtime_day_award import verify_frozen_monthly_snapshot
         verify_frozen_monthly_snapshot(db,item)
+    else:
+        # A monthly-only line is checked on its own figure, not on the run's daily flag (reviewer 3 through Main,
+        # 8 Dec 2026): the flag alone let a reopened month pay a monthly number above the recorded attendance surplus.
+        from app.overtime_day_award import check_monthly_overtime
+        check_monthly_overtime(db, run, [item], actor=actor, context='pay')
     if method not in PAYMENT_METHODS:
         raise ValueError("Invalid payment method.")
     if paid_date > datetime.now(CAIRO_TZ).date():

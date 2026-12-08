@@ -236,7 +236,8 @@ def test_linux_plan_fits_the_session_cap_and_the_job_ceiling():
     assert runner.LINUX_JOB_CEILING==160*60
     assert 'timeout-minutes: 160' in WORKFLOW.read_text(encoding='utf-8').split('  test:',1)[1].split('  windows:',1)[0]
     # Measured basis, 6 Dec 2026: the map sums to 4,938 s over 728 files, so the balanced plan is about 1,000 s a
-    # session and stays well inside the 1,260 s (0.7 of the cap) the dispatcher enforces.
+    # session and stays well inside the 1,260 s (0.7 of the cap) the dispatcher enforces. Added 8 Dec 2026:
+    # tests/test_monthly_overtime_gate.py, measured 7 s on the dev box, joins the overtime shard.
     assert max(planned)<=runner.SESSION_TIMEOUT*runner.LINUX_PLAN_HEADROOM
     assert max(planned)<=1.05*min(planned)
 
@@ -341,7 +342,9 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # so the bound moves to 565 s (62.8% of the cap); 13 chunks stays refused.
     # 8 Dec 2026, queue items 4 and 5: tests/test_article_125.py and tests/test_unpaid_accruals.py joined the
     # inventory and the 12-chunk optimum measures 566 s, so the bound moves to 566 s; 13 chunks stays refused.
-    assert max(weights)<=566 and max(weights)<=1.45*min(weights)
+    # 8 Dec 2026, monthly overtime gate: tests/test_monthly_overtime_gate.py joined the inventory and the 12-chunk
+    # optimum measures 567 s, so the bound moves to 567 s (63% of the cap); 13 chunks stays refused.
+    assert max(weights)<=567 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():

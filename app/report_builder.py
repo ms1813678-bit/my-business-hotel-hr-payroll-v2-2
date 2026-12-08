@@ -788,7 +788,6 @@ PAYROLL_BREAKDOWN_DEFS = [
     ("overtime_amount", "الوقت الإضافي", False),
     ("other_bonus", "مكافآت أخرى", False),
     ("staff_reward_amount", "مكافأة مالية", False),
-    ("leave_cash_amount", "البدل النقدي للإجازات", False),
     ("carried_in_deduction", "خصم مرحّل من الشهر السابق", True),
     ("absence_deduction", "خصم غياب", True),
     ("lateness_deduction", "خصم تأخير", True),
@@ -900,6 +899,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     attendance = _attendance_stats(db, list(employee_map), start, end, approved_only=selection.approved_only)
     columns = _ordered_columns(selection, ["employee", "payroll", "attendance"])
     rows = []
+    leave_cash_total = Decimal(0)
     for employee_id, employee_items in sorted(items_by_employee.items(), key=lambda pair: employee_map[pair[0]].code):
         employee = employee_map[employee_id]
         row = {"employee_id": employee_id}
@@ -914,7 +914,9 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["pay_allowances"] = sum(
             (
                 item.attendance_bonus + item.performance_bonus + item.occupancy_bonus
-                + item.overtime_amount + item.other_bonus + item.staff_reward_amount + item.leave_cash_amount
+                + item.overtime_amount + item.other_bonus + item.staff_reward_amount
+                # Leave cash stays out of the earnings: it is not salary, it is in neither the gross nor the net, and
+                # inside this total the report's net came out 500 above the stored one (reviewer 3, 8 Dec 2026).
                 + allowance_total(item)
                 for item in employee_items
             ),
@@ -923,6 +925,8 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["pay_deductions"] = sum((_item_deductions(item, include_advances=False) for item in employee_items), Decimal(0))
         row["pay_advances"] = _sum_items(employee_items, "advance_deduction")
         row["pay_net"] = _sum_items(employee_items, "net_pay")
+        row["pay_leave_cash"] = _sum_items(employee_items, "leave_cash_amount")
+        leave_cash_total += row["pay_leave_cash"]
         row["pay_work_days"] = attendance[employee_id]["present"]
         row["att_present"] = attendance[employee_id]["present"]
         row["att_absent"] = _sum_items(employee_items, "absence_days")
@@ -971,6 +975,11 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         ("صافي الرواتب", f"{fmt_pounds(printed_net)} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
+    # Leave cash is not salary: it prints as its own line outside the net, the way the payslip and the register print
+    # it, so the report's net is the stored net and no reader has to subtract a figure that is not in it
+    # (reviewer 3, 8 Dec 2026).
+    if leave_cash_total:
+        summary.append(("بدل رصيد الإجازات", f"{fmt_pounds(leave_cash_total)} ج.م"))
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
     if printed_carried:
         summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(printed_carried)} ج.م"))

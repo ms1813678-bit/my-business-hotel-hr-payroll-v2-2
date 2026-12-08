@@ -34,7 +34,7 @@ def test_existing_draft_and_frozen_values_preserved():
             with Session(bind=conn) as db:
                 run=db.get(PayrollRun,1)
                 db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
-                with pytest.raises(ValueError,match='daily review'):
+                with pytest.raises(ValueError,match='ساعات الأوفرتايم الشهري أكبر من زيادة الحضور'):
                     approve_payroll_run(db,run,actor='synthetic')
             with pytest.raises(RuntimeError,match='Refusing to downgrade: removing sync_uid'):command.downgrade(cfg,'0064_reconciliation_approval')
             discard_sync_uid_for_older_downgrade(conn)

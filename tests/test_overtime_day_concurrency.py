@@ -104,7 +104,13 @@ def test_fresh_session_decimal_scale_and_frozen_payment_after_source_change(comm
         assert item.overtime_amount==Decimal('50.00')
 
 
-def test_mixed_paid_unpaid_reopened_run_requires_daily_for_unpaid(committed_day):
+def test_reopened_run_with_monthly_only_overtime_is_not_sent_back_for_daily_review(committed_day):
+    """5cbcd55 made the daily requirement follow the month's evidence, so this run keeps the flag off on reopen.
+
+    The old rule (a reopened run with an unpaid item carrying monthly overtime must go back for day-by-day review) was
+    replaced on 8 Dec 2026, item 3 of Main's list: a month whose overtime is monthly only is not sent back. The paid
+    item's figures stay frozen across the reopen, which is the part of this test that still holds.
+    """
     from app.models import AttendanceMonth,PayrollPayment
     from app.payroll_workflow import approve_payroll_run,reopen_payroll_run
     Session,auth,item_id,attendance_id=committed_day
@@ -116,8 +122,8 @@ def test_mixed_paid_unpaid_reopened_run_requires_daily_for_unpaid(committed_day)
         item=PayrollItem(payroll_run_id=run.id,employee_id=emp.id,employee_code_snapshot=emp.code,employee_name_snapshot=emp.full_name,department_name_snapshot='Synthetic',position_snapshot='Synthetic',salary_basis=6000,base_salary=6000,daily_hours=8,overtime_hours=2,overtime_amount=50,overtime_approved=True);db.add(item)
         db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
         reopen_payroll_run(db,run,actor='synthetic',reason='Synthetic correction')
-        assert run.overtime_daily_required
-        with pytest.raises(ValueError,match='daily review'):approve_payroll_run(db,run,actor='synthetic')
+        assert run.overtime_daily_required is False          # no daily ledger in the month: monthly overtime only
+        assert item.overtime_hours==2                        # the unpaid item keeps its monthly overtime
         assert paid.overtime_hours==2 and paid.overtime_amount==50 and paid.net_pay==6050
 
 
@@ -159,7 +165,13 @@ def test_daily_simulation_keeps_amount_and_refuses_basis_hypothesis(committed_da
         assert before==(item.overtime_amount,item.overtime_hours,item.overtime_daily_digest,item.net_pay)
 
 
-def test_ai_actual_approve_cannot_bypass_daily_and_snapshot_binds_awards(committed_day):
+def test_ai_approval_preview_snapshot_binds_the_confirmed_day_awards(committed_day):
+    """The preview a person confirms is bound to the day awards confirmed so far.
+
+    This used to assert that an AI approval is refused for daily review; since 5cbcd55 that refusal follows the month's
+    daily evidence, which this run does not have until a day award is confirmed. What still holds, and is what the
+    confirmation screen depends on, is that the snapshot the person saw changes once an award is confirmed.
+    """
     from app.models import AttendanceMonth
     from app.ai_gateway import build_confirmation_preview
     from app.ai_agent import execute_plan
@@ -171,7 +183,6 @@ def test_ai_actual_approve_cannot_bypass_daily_and_snapshot_binds_awards(committ
     plan=dict(action='approve_payroll_run',payroll_run_id=run_id,reason='Synthetic qualification')
     with Session.begin() as db:
         before=build_confirmation_preview(plan,session=db)['snapshot']
-        with pytest.raises(ValueError,match='daily review'):execute_plan(plan,actor='synthetic',db=db)
     receipt=prepared(Session,auth,item_id,'1')
     with Session.begin() as db:confirm_day_award(db,receipt_id=receipt,human_confirmed=True,**auth)
     with Session.begin() as db:
@@ -209,7 +220,7 @@ def test_ai_business_lock_order_refuses_busy_without_table_cycle(committed_day):
 
 def test_legacy_paid_monthly_snapshot_can_finish_after_reopen_reclose(committed_day):
     from app.models import AttendanceMonth,PayrollPayment
-    from app.payroll_workflow import add_payroll_payment,reopen_payroll_run,approve_payroll_run,close_payroll_run
+    from app.payroll_workflow import add_payroll_payment,reopen_payroll_run,approve_payroll_run,close_payroll_run,capture_reviewed_figures
     Session,auth,item_id,attendance_id=committed_day
     with Session.begin() as db:
         item=db.get(PayrollItem,item_id);run=db.get(PayrollRun,item.payroll_run_id)
@@ -218,7 +229,8 @@ def test_legacy_paid_monthly_snapshot_can_finish_after_reopen_reclose(committed_
         db.add(PayrollPayment(payroll_item_id=item.id,amount=1,paid_at=datetime(2026,3,5),method='cash',created_by='synthetic'))
         db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
         reopen_payroll_run(db,run,actor='synthetic',reason='Synthetic legacy partial payment')
-        assert run.overtime_daily_required
+        assert run.overtime_daily_required is False   # monthly-only overtime: no daily evidence to send back
+        capture_reviewed_figures(db,run,'synthetic')
         approve_payroll_run(db,run,actor='synthetic');close_payroll_run(db,run,actor='synthetic')
         add_payroll_payment(db,item,amount=Decimal(1),paid_date=date(2026,3,6),method='cash',reference='Synthetic legacy remaining installment',actor='synthetic')
         assert (item.overtime_hours,item.overtime_amount,item.net_pay)==(2,50,6050)
@@ -228,7 +240,7 @@ def test_legacy_paid_monthly_snapshot_can_finish_after_reopen_reclose(committed_
 def test_legacy_payment_correction_chain_stays_historical_paid(committed_day):
     from app.models import AttendanceMonth,PayrollPayment
     from app.overtime_day_award import item_has_payment
-    from app.payroll_workflow import add_payroll_payment,correct_payroll_payment,reopen_payroll_run,approve_payroll_run,close_payroll_run,payment_totals
+    from app.payroll_workflow import add_payroll_payment,correct_payroll_payment,reopen_payroll_run,approve_payroll_run,close_payroll_run,payment_totals,capture_reviewed_figures
     Session,auth,item_id,attendance_id=committed_day
     with Session.begin() as db:
         item=db.get(PayrollItem,item_id);run=db.get(PayrollRun,item.payroll_run_id)
@@ -241,6 +253,7 @@ def test_legacy_payment_correction_chain_stays_historical_paid(committed_day):
         assert item_has_payment(db,item.id) and payment_totals(db,item)[0]==Decimal(1)
         db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
         reopen_payroll_run(db,run,actor='synthetic',reason='Synthetic corrected historical payment')
+        capture_reviewed_figures(db,run,'synthetic')
         approve_payroll_run(db,run,actor='synthetic');close_payroll_run(db,run,actor='synthetic')
         add_payroll_payment(db,item,amount=Decimal(1),paid_date=date(2026,3,6),method='cash',reference='Synthetic next installment',actor='synthetic')
         assert payment_totals(db,item)[0]==Decimal(2)

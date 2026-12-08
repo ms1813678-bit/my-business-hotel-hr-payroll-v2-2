@@ -161,6 +161,7 @@ def _load_recompute():
     from the same source as well: a stub here would stop the pin from testing what the app actually runs."""
     import json
     from app.payroll_math import absence_deduction, money, overtime_hourly_rate
+    from app.print_amounts import printed_pounds
     tree = ast.parse(_read('app/payroll_workflow.py'))
     wanted = ('DEDUCTION_LINES', 'DEDUCTION_LINE_COLUMNS', 'deduction_decisions', 'cancelled_deduction_columns',
               'deduction_line_amounts', 'deduction_line_amount', 'overtime_divisor_hours',
@@ -170,7 +171,8 @@ def _load_recompute():
              or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in wanted for t in n.targets))]
     assert {getattr(n, 'name', None) or n.targets[0].id for n in nodes} == set(wanted), 'helper set changed'
     ns = dict(PayrollItem=object, PayrollRun=object, Decimal=Decimal, absence_deduction=absence_deduction,
-              money=money, overtime_hourly_rate=overtime_hourly_rate, json=json)
+              money=money, overtime_hourly_rate=overtime_hourly_rate, json=json,
+              printed_pounds=printed_pounds)
     exec(compile(ast.Module(nodes, []), 'payroll_workflow.recompute_payroll_item', 'exec'), ns)
     return ns['recompute_payroll_item']
 
@@ -220,7 +222,8 @@ class OldMonthlyOvertimeSource(unittest.TestCase):
         f = _load_recompute()
         it = _item(overtime_daily_digest='a' * 64, overtime_amount=Decimal('77.77')); f(it, RUN)
         self.assertEqual(it.overtime_amount, Decimal('77.77'))
-        self.assertEqual(it.net_pay, Decimal('6077.77'))
+        # The stored net is the printed figure: whole pounds, so 6077.77 stores as 6078.
+        self.assertEqual(it.net_pay, Decimal('6078'))
 
     def test_hours_rounding_half_up_to_cents(self):
         f = _load_recompute()
