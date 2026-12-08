@@ -3534,7 +3534,7 @@ def payroll_run_page(
                 # comparison would silently compare nothing, so the screen says so and asks for a retry instead.
                 db.rollback()
                 return HTMLResponse(
-                    "مقدرناش نسجل أرقام المراجعة، جرّب تاني.", status_code=503
+                    "مقدرناش نسجل أرقام المراجعة، فالمسير مااتغيرش. جرّب تاني.", status_code=503
                 )
         items = db.scalars(
             select(PayrollItem)
