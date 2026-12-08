@@ -26,7 +26,7 @@ def test_net_has_cash_line_once_with_advance_deducted_in_the_same_month(monthly)
     cash(db, auth, e, kinds["W"], item, "2/7", operation="7" * 64)
     _sync_leave_cash_amount(db, item); recompute_payroll_item(item, run)
     assert item.leave_cash_amount == D("28.57")
-    assert item.net_pay == D("2928.57")
+    assert item.net_pay == D("2900.00")          # the cash line is outside the net (Mo, 8 Dec 2026, through Main)
     assert item.advance_deduction == D("700.00") and item.performance_bonus == D("600.00")
     _sync_leave_cash_amount(db, item); recompute_payroll_item(item, db.get(PayrollRun, item.payroll_run_id))
-    assert item.net_pay == D("2928.57")                                       # no double count
+    assert item.net_pay == D("2900.00") and item.leave_cash_amount == D("28.57")   # no double count

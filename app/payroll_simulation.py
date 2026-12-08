@@ -194,10 +194,10 @@ def simulate_run_adjustment(
                     "field": field,
                     "stored_value": str(current),
                     "hypothetical_value": str(hypothetical.__getattribute__(field)),
-                    "net_before": str(baseline.net_pay),
-                    "net_after": str(new_net) if feasible else None,
+                    "net_before": str(money(baseline.net_pay)),
+                    "net_after": str(money(new_net)) if feasible else None,
                     "net_delta": str(money(new_net - baseline.net_pay)) if feasible else None,
-                    "carried_out_after": str(carried_after) if feasible else None,
+                    "carried_out_after": str(money(carried_after)) if feasible else None,
                     "feasible": feasible,
                     "infeasible_reason": reason,
                 }

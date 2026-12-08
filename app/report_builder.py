@@ -451,7 +451,8 @@ def _item_earnings(item: PayrollItem) -> Decimal:
         + item.overtime_amount
         + item.other_bonus
         + item.staff_reward_amount
-        + item.leave_cash_amount
+        # Leave cash is not salary (Mo, 8 Dec 2026, through Main): it is not in the net, so it is not in the earnings
+        # this figure adds up to.
     )
 
 

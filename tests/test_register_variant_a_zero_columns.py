@@ -141,14 +141,15 @@ def test_one_employee_with_a_deduction_and_a_carry_brings_both_columns_back(lang
     row = rows[header_index + 1]
     assert float(row[headers.index(ded_label)]) == 250.0, row
     assert float(row[headers.index(carry_label)]) == 120.0, row
-    assert float(row[headers.index(net_label)]) == 6880.0, row
+    # The net column prints the stored net_pay, not the net before the carry (Main, 8 Dec 2026).
+    assert float(row[headers.index(net_label)]) == 7000.0, row
 
     from app.payroll_register import build_payroll_register_pdf
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
     assert _bare(ded_label) in printed, f"the {language} page lost the deduction total"
     assert _bare(carry_label) in printed, f"the {language} page lost the carried-out column"
     # The page prints the same figures the sheet carries.
-    for figure in ("250", "120", "6,880"):
+    for figure in ("250", "120", "7,000"):
         assert figure in printed, (language, figure)
 
 

@@ -542,8 +542,9 @@ def build_payroll_report(question: str) -> dict[str, Any]:
                 "base_salary": str(item.base_salary), "bonuses": str(
                     item.attendance_bonus + item.performance_bonus + item.occupancy_bonus
                     + item.overtime_amount + item.other_bonus + item.staff_reward_amount
-                    + item.leave_cash_amount
                 ),
+                # Leave cash is not salary (Mo, 8 Dec 2026, through Main): reported on its own, outside the net.
+                "leave_cash": str(item.leave_cash_amount),
                 "deductions": str(sum(deduction_line_amounts(item).values(), Decimal("0.00"))),
                 "net_pay": str(item.net_pay), "paid": str(paid or 0),
                 "status": run.status,

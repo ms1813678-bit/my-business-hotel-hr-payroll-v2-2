@@ -5,10 +5,10 @@ October 2026 has 31 days. Hand arithmetic (all amounts in EGP):
 E1 basic 6000, paid advance 1000, reward 300, sanction 200            -> 6000+300-1000-200 = 5100.00
 E2 basic 4500, attendance 200, performance 600, occupancy 150, other 50,
    absence 2 days = 4500/31*2 = 290.32, insurance 180, tax 75, other deduction 25
-   gross 4500+200+600+150+50 = 5500; deductions 290.32+180+75+25 = 570.32 -> 4929.68
+   gross 4500+200+600+150+50 = 5500; deductions 290.32+180+75+25 = 570.32 -> 4930.00
 E3 basic 1000, other deduction 1400: 1000-1400 = -400 -> net 0.00, 400.00 carried to November
 E4 hired 21 Oct, basic 3100: 11 days of 31 = 3100/31*11 = 1100.00
-Run total 5100.00 + 4929.68 + 0.00 + 1100.00 = 11129.68.
+Run total 5100.00 + 4930.00 + 0.00 + 1100.00 = 11130.00.
 November: E3 starts with 400.00 carried in deduction, basic 1000 -> net 600.00.
 """
 from datetime import date, datetime
@@ -73,7 +73,7 @@ def test_full_october_month_matches_hand_calculation_then_locks_and_carries(pgap
     assert "error" not in r.headers["location"]
     with c.factory() as db:
         e2 = db.get(PayrollItem, item["E2"]); e3 = db.get(PayrollItem, item["E3"])
-        assert (e2.absence_deduction, e2.net_pay) == (D("290.32"), D("4929.68"))
+        assert (e2.absence_deduction, e2.net_pay) == (D("290.32"), D("4930.00"))
         assert (e3.net_pay, e3.carried_out_amount) == (D("0.00"), D("400.00"))
     # a negative or unknown field never changes a number
     assert "error" in _post(c, f"/payroll/items/{item['E2']}/update", tok, taxes="-1").headers["location"]
@@ -88,21 +88,22 @@ def test_full_october_month_matches_hand_calculation_then_locks_and_carries(pgap
         run = db.get(PayrollRun, run_id)
         assert run.status == "closed"
         nets = {k: db.get(PayrollItem, item[k]).net_pay for k in item}
-        assert nets == {"E1": D("5100.00"), "E2": D("4929.68"), "E3": D("0.00"), "E4": D("1100.00")}
-        assert sum(nets.values()) == D("11129.68")
+        assert nets == {"E1": D("5100.00"), "E2": D("4930.00"), "E3": D("0.00"), "E4": D("1100.00")}
+        assert sum(nets.values()) == D("11130.00")
     assert "error" in _post(c, f"/payroll/items/{item['E2']}/update", tok, taxes="1").headers["location"]
     assert _post(c, f"/payroll/runs/{run_id}/reopen", tok, reason="x").status_code in (404, 405)
-    # payments: split, over-payment refused, correction keeps the original record
+    # payments: split, over-payment refused, correction keeps the original record. The net is a whole pound,
+    # so the second payment that exactly clears it is 930.00 and one piastre more is refused.
     assert "error" not in _post(c, f"/payroll/items/{item['E2']}/payments", tok, amount="4000.00",
                                 paid_date="2026-11-05", method="cash", reference="a").headers["location"]
-    assert "error" in _post(c, f"/payroll/items/{item['E2']}/payments", tok, amount="929.69",
+    assert "error" in _post(c, f"/payroll/items/{item['E2']}/payments", tok, amount="930.01",
                             paid_date="2026-11-05", method="cash", reference="b").headers["location"]
-    assert "error" not in _post(c, f"/payroll/items/{item['E2']}/payments", tok, amount="929.68",
+    assert "error" not in _post(c, f"/payroll/items/{item['E2']}/payments", tok, amount="930.00",
                                 paid_date="2026-11-06", method="bank_transfer", reference="c").headers["location"]
     with c.factory() as db:
         pays = db.scalars(select(PayrollPayment).where(PayrollPayment.payroll_item_id == item["E2"])
                           .order_by(PayrollPayment.id)).all()
-        assert [p.amount for p in pays] == [D("4000.00"), D("929.68")]
+        assert [p.amount for p in pays] == [D("4000.00"), D("930.00")]
         first = pays[0].id
     assert "error" not in _post(c, f"/payroll/payments/{first}/correct", tok, corrected_amount="3900.00",
                                 reason="typo").headers["location"]
@@ -112,8 +113,8 @@ def test_full_october_month_matches_hand_calculation_then_locks_and_carries(pgap
         assert len(pays) == 3 and pays[0].superseded_by_payment_id == pays[2].id
         assert pays[2].correction_of_id == pays[0].id and pays[2].correction_reason == "typo"
         active = sum(p.amount for p in pays if p.superseded_by_payment_id is None)
-        assert active == D("4829.68")
-        assert db.get(PayrollItem, item["E2"]).net_pay == D("4929.68")  # the closed month is unchanged
+        assert active == D("4830.00")
+        assert db.get(PayrollItem, item["E2"]).net_pay == D("4930.00")  # the closed month is unchanged
     # November: the 400.00 carried deduction appears and the hand figure is 1000-400 = 600.00
     tok = _csrf(c.get("/payroll"))
     r = _post(c, "/payroll", tok, year="2026", month="11")

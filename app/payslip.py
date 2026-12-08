@@ -281,7 +281,6 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ("مكافأة إشغال", item.occupancy_bonus),
         ("مكافآت أخرى", item.other_bonus),
         ("مكافآت الإجراءات", item.staff_reward_amount),
-        ("بدل رصيد الإجازات", item.leave_cash_amount),
     ]:
         if not _zero(amount):
             earnings.append((L(key), zh_of(key), amount))
@@ -472,6 +471,24 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(Spacer(1, 4 * mm))
     story.append(net_table)
 
+    # Leave cash is not salary (Mo, 8 Dec 2026, through Main): its own line below the net, never inside it. The label
+    # is the one the app already uses for this amount, so no new wording is introduced here.
+    if Decimal(str(item.leave_cash_amount or 0)):
+        leave_line = LongTable(
+            [_row(Paragraph(_fmt(item.leave_cash_amount), net_value_style),
+                  Paragraph(cell_(L("بدل رصيد الإجازات")), carried_label_style))],
+            colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
+        )
+        leave_line.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F3EDE0")),
+            ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(GOLD_DARK)),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ]))
+        story.append(Spacer(1, 2 * mm))
+        story.append(leave_line)
+
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
     paid_total, _stored_remaining, _payment_status = payment_totals
     # Mo, 5 Dec 2026 (through Main): each printed total equals the sum of the printed lines. Paid prints in whole
@@ -645,7 +662,6 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         ("مكافأة إشغال", item.occupancy_bonus),
         ("مكافآت أخرى", item.other_bonus),
         ("مكافآت الإجراءات", item.staff_reward_amount),
-        ("بدل رصيد الإجازات", item.leave_cash_amount),
     ]:
         if not _zero(amount):
             earnings.append((L(label), amount))
@@ -683,6 +699,10 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         cell.font = Font(bold=True, size=12)
         cell.fill = PatternFill("solid", fgColor="B79A5B")
     sheet.cell(row=sheet.max_row, column=2).number_format = money
+    # Leave cash is not salary (Mo, 8 Dec 2026, through Main): its own line below the net, never inside it.
+    if not _zero(item.leave_cash_amount):
+        sheet.append([L("بدل رصيد الإجازات"), float(printed_pounds(item.leave_cash_amount))])
+        sheet.cell(row=sheet.max_row, column=2).number_format = money
     if Decimal(str(item.carried_out_amount or 0)):
         sheet.append([L("مرحَّل إلى الشهر التالي"), float(printed_pounds(item.carried_out_amount))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money

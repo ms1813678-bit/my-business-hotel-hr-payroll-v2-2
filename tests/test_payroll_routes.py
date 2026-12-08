@@ -488,7 +488,7 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
         item = db.get(PayrollItem, item_id)
         assert item.overtime_amount == Decimal("0.00")
         assert item.absence_deduction == Decimal("290.32")
-        assert item.net_pay == Decimal("8355.93")
+        assert item.net_pay == Decimal("8356.00")
 
     approved_overtime = client.post(
         f"/payroll/items/{item_id}/overtime-approve",
@@ -501,7 +501,7 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
         item = db.get(PayrollItem, item_id)
         assert item.overtime_approved is True
         assert item.overtime_amount == Decimal("75.00")  # basic only 9000/30/8*2 (Mo 9:06:51 AM 29 Nov 2026)
-        assert item.net_pay == Decimal("8430.93")
+        assert item.net_pay == Decimal("8431.00")   # stored in whole pounds
 
     approved = client.post(
         f"/payroll/runs/{run_id}/approve",
@@ -536,7 +536,7 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
         assert all(action.payroll_applied_at is not None for action in actions[:2])
         assert actions[2].payroll_run_id == run_id
         assert actions[2].payroll_applied_at is not None
-        assert db.scalar(select(PayrollItem.net_pay)) == Decimal("8450.93")  # 8430.93 + the late 20.00 reward
+        assert db.scalar(select(PayrollItem.net_pay)) == Decimal("8451.00")  # 8431.00 + the late 20.00 reward
 
     partial = client.post(
         f"/payroll/items/{item_id}/payments",

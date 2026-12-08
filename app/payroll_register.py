@@ -69,7 +69,6 @@ EARNING_COLUMNS = (
     ("other_bonus", "مكافآت أخرى", lambda i: i.other_bonus),
     ("staff_reward", "مكافآت الإجراءات", lambda i: i.staff_reward_amount),
     ("overtime", "قيمة الوقت الإضافي", lambda i: i.overtime_amount),
-    ("leave_cash", "بدل رصيد الإجازات", lambda i: i.leave_cash_amount),
     ("allowances", "البدلات", lambda i: _allowances(i)),
 )
 # The amount getters read the effective line (payroll_workflow.deduction_line_amount), so a cancelled line
@@ -84,6 +83,12 @@ DEDUCTION_COLUMNS = (
     ("carried", "مرحّل من الشهر السابق", lambda i: deduction_line_amount(i, "carried_in_deduction")),
     ("other_ded", "خصومات أخرى", lambda i: deduction_line_amount(i, "other_deductions")),
 )
+# Leave cash is not salary (Mo, 8 Dec 2026, through Main). It keeps its own column, outside the earnings group and
+# outside the net column, so the earnings total stays the sum of the salary lines and every row still reads
+# earnings minus deductions equals the stored net.
+OUTSIDE_COLUMNS = (
+    ("leave_cash", "بدل رصيد الإجازات", lambda i: i.leave_cash_amount),
+)
 
 
 def _allowances(item) -> Decimal:
@@ -96,14 +101,14 @@ def _dec(value) -> Decimal:
     return Decimal(str(value or 0))
 
 
-def _net_before_carry(item) -> Decimal:
-    """The net the row prints: earnings minus deductions, before the amount carried to next month.
+def _net_column(item) -> Decimal:
+    """The net the row prints: the stored net_pay, the same figure the payslip prints and the payment is checked against.
 
-    Mo through Main, 7 Dec 2026: the net column prints the net before the carry, with the carry column beside
-    it, so a row reads earnings minus deductions equals net. A carried row therefore prints a negative net.
-    This supersedes the 6 Dec 2026 rule that printed net zero there and put the excess outside the net.
+    Main, 8 Dec 2026: the net column prints the stored net. It used to print the net before the amount carried to the
+    next month, so a carried row printed a figure that was neither stored nor paid. The carry keeps its own column
+    beside it, and what the month could not deduct is never inside the net.
     """
-    return _dec(item.net_pay) - _dec(item.carried_out_amount)
+    return _dec(item.net_pay)
 
 
 def _money(value: Decimal) -> str:
@@ -181,6 +186,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # now shows it.
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
+    has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
 
     base = getSampleStyleSheet()["BodyText"]
     cell_style = ParagraphStyle("RGCell", parent=base, fontName=font_name, fontSize=8, leading=10.5, alignment=TA_CENTER, wordWrap=None)
@@ -207,7 +213,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
     totals_earn = printed_total([sum(_dec(c[2](i)) for c in earn_cols) for i in items])
     totals_ded = printed_total([sum(_dec(c[2](i)) for c in ded_cols) for i in items])
-    totals_net = printed_total([_net_before_carry(i) for i in items])
+    totals_net = printed_total([_net_column(i) for i in items])
 
     # Header: the hotel name and the title block beside the logo, one row (Main, 7 Dec 2026: the logo used to sit
     # above the name here).
@@ -243,6 +249,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     if has_carry:
         columns += [("carried_out", L("مرحَّل إلى الشهر التالي"))]
     columns += [("net", L("صافي المستحق"))]
+    # Leave cash prints after the net, in its own column and outside both groups (Mo, 8 Dec 2026, through Main).
+    if has_leave_cash:
+        columns += [(c[0], L(c[1])) for c in OUTSIDE_COLUMNS]
     n_cols = len(columns)
 
     def num(value, zero_dash=True):
@@ -273,7 +282,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
             row += [num(d_total)]
         if has_carry:
             row += [num(item.carried_out_amount)]
-        row += [num(_net_before_carry(item), zero_dash=False)]
+        row += [num(_net_column(item), zero_dash=False)]
+        if has_leave_cash:
+            row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
         return row
 
     rows = [row_for(n, i) for n, i in enumerate(items, 1)]
@@ -287,7 +298,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         total_row += [num(printed_total([sum(_dec(g(i)) for g in ded_getters.values()) for i in items]), False)]
     if has_carry:
         total_row += [num(printed_total([_dec(i.carried_out_amount) for i in items]), False)]
-    total_row += [num(printed_total([_net_before_carry(i) for i in items]), False)]
+    total_row += [num(printed_total([_net_column(i) for i in items]), False)]
+    if has_leave_cash:
+        total_row += [num(printed_total([c[2](i) for i in items]), False) for c in OUTSIDE_COLUMNS]
 
     # Two header rows: group bands over earnings and deductions.
     n_earn, n_ded = len(earn_cols) + 1, len(ded_cols) + 1
@@ -306,7 +319,8 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     from reportlab.pdfbase.pdfmetrics import stringWidth
     amounts = [_money(_dec(getter(item))) for getter in list(earn_getters.values()) + list(ded_getters.values())
                for item in items]
-    amounts += [_money(_net_before_carry(item)) for item in items]
+    amounts += [_money(_net_column(item)) for item in items]
+    amounts += [_money(c[2](item)) for c in OUTSIDE_COLUMNS for item in items]
     amounts += [_money(_dec(item.carried_out_amount)) for item in items]
     amounts += [_money(totals_net), _money(totals_earn), _money(totals_ded)]
     numeric_columns = n_cols - 2
@@ -439,13 +453,15 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
     totals_earn = printed_total([sum(printed_pounds(_dec(c[2](i))) for c in earn_cols) for i in items])
     totals_ded = printed_total([sum(printed_pounds(_dec(c[2](i))) for c in ded_cols) for i in items])
-    totals_net = printed_total([_net_before_carry(i) for i in items])
+    totals_net = printed_total([_net_column(i) for i in items])
+    totals_leave = printed_total([c[2](i) for c in OUTSIDE_COLUMNS for i in items])
     sheet.append([])
 
     # The sheet carries the page's columns: an all-zero column stays out here too (variant A), and the note below
     # still says so, because a hidden column is invisible in a sheet that can be sorted.
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
+    has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
     headers += [L(c[1]) for c in ded_cols]
     if has_ded:
@@ -453,6 +469,8 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     if has_carry:
         headers += [L("مرحَّل إلى الشهر التالي")]
     headers += [L("صافي المستحق")]
+    if has_leave_cash:
+        headers += [L(c[1]) for c in OUTSIDE_COLUMNS]
     sheet.append(headers)
     header_row = sheet.max_row
     for cell in sheet[sheet.max_row]:
@@ -478,7 +496,9 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
             values.append(float(printed_pounds(sum((printed_cell(item, c[2]) for c in ded_cols), Decimal(0)))))
         if has_carry:
             values.append(float(printed_pounds(_dec(item.carried_out_amount))))
-        values.append(float(printed_pounds(_net_before_carry(item))))
+        values.append(float(printed_pounds(_net_column(item))))
+        if has_leave_cash:
+            values += [float(printed_pounds(_dec(c[2](item)))) for c in OUTSIDE_COLUMNS]
         return values
 
     for item in items:
@@ -495,6 +515,8 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     if has_carry:
         totals.append(float(sum((printed_pounds(_dec(i.carried_out_amount)) for i in items), Decimal(0))))
     totals.append(float(totals_net))
+    if has_leave_cash:
+        totals.append(float(totals_leave))
     sheet.append(totals)
     for cell in sheet[sheet.max_row]:
         cell.font = bold

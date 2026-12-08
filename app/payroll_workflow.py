@@ -9,6 +9,7 @@ from sqlalchemy import bindparam, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.payment_methods import PAYMENT_METHODS
+from app.print_amounts import printed_pounds
 from app.models import CAIRO_TZ, PayrollReviewFigure, utcnow
 from app.models import (
     AdvanceInstallment,
@@ -571,7 +572,8 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         + Decimal(item.overtime_amount)
         + Decimal(item.other_bonus)
         + Decimal(item.staff_reward_amount)
-        + Decimal(getattr(item, 'leave_cash_amount', 0) or 0)
+        # Leave cash is not salary: it prints on its own line and is in neither the gross nor the net
+        # (Mo, 8 Dec 2026, through Main: leave money stays outside the salary).
     )
     # A cancelled line keeps its amount on the item and leaves the total: the same helper every payslip,
     # register and report total reads, so no summation can disagree with the net.
@@ -584,7 +586,10 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         net = Decimal("0.00")
     else:
         item.carried_out_amount = Decimal("0.00")
-    item.net_pay = net
+    # The net is stored in whole pounds, so the printed net, the stored net and the amount paid are one figure
+    # (Mo, 8 Dec 2026, through Main). What the payslip's printed lines cannot reach prints on its own
+    # «فرق التقريب» line instead of living in a half pound nobody was paid.
+    item.net_pay = printed_pounds(net)
 
 
 def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:

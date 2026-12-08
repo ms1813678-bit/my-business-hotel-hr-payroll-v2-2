@@ -7,6 +7,7 @@ from sqlalchemy import select, text
 from app.allowance_catalog import KINDS, total
 from app.models import AuditLog, PayrollItem
 from app.payroll_allowances import save_allowances
+from app.print_amounts import printed_pounds
 from tests.test_overtime_day_concurrency import committed_day  # noqa: F401
 
 
@@ -36,7 +37,7 @@ def test_parallel_allowance_saves_atomic_last_write_not_sum(committed_day):  # n
     with factory() as db:
         item = db.get(PayrollItem, item_id)
         assert total(item) in {Decimal('100.25'), Decimal('200.50')}
-        assert item.net_pay == item.base_salary + total(item)
+        assert item.net_pay == printed_pounds(item.base_salary + total(item))
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action == 'payroll_allowances_updated')))) == 2
 
 
@@ -63,4 +64,4 @@ def test_parallel_month_freeze_waits_until_allowance_and_net_commit(committed_da
     with factory() as db:
         item = db.get(PayrollItem, item_id)
         assert total(item) == Decimal('100.25')
-        assert item.net_pay == item.base_salary + total(item)
+        assert item.net_pay == printed_pounds(item.base_salary + total(item))

@@ -48,9 +48,9 @@ def test_pg_two_employee_month_hand_oracle_and_edit_flow(pgapp):
         items = {i.employee_id: i for i in db.scalars(select(PayrollItem))}
         a, b = items[e1], items[e2]
         assert (a.late_minutes, a.early_minutes, a.lateness_deduction) == (40, 15, D("22.92"))
-        assert a.net_pay == D("5077.08")
+        assert a.net_pay == D("5077.00")      # stored in whole pounds
         assert (b.base_salary, b.advance_deduction, b.staff_reward_amount) == (D("1645.16"), D("0.00"), D("0.00"))
-        assert b.net_pay == D("1645.16")
+        assert b.net_pay == D("1645.00")
         b_id = b.id
     r = c.post(f"/payroll/items/{b_id}/update", data={
         "csrf_token": tok, "absence_days": "1", "insurance_share": "100", "taxes": "50",
@@ -63,9 +63,9 @@ def test_pg_two_employee_month_hand_oracle_and_edit_flow(pgapp):
         assert db.get(PayrollRun, run_id).status == "closed"
         items = {i.employee_id: i for i in db.scalars(select(PayrollItem))}
         assert items[e2].absence_deduction == D("96.77")
-        assert items[e2].net_pay == D("1398.39")
-        assert items[e1].net_pay == D("5077.08")
-        assert sum((i.net_pay for i in items.values()), D("0")) == D("6475.47")
+        assert items[e2].net_pay == D("1398.00")
+        assert items[e1].net_pay == D("5077.00")
+        assert sum((i.net_pay for i in items.values()), D("0")) == D("6475.00")
 
 
 def test_pg_mid_month_salary_change_blocks_run_creation(pgapp):
