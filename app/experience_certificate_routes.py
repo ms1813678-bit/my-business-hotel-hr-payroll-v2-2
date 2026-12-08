@@ -115,7 +115,9 @@ def certificate_router(templates):
                                 new_value=json.dumps(dict(start=record['start_date'].isoformat(),
                                                           end=record['end_date'].isoformat(),
                                                           months=str(record['months'])), sort_keys=True),
-                                reason='HR Manager reviewed and confirmed certificate issue.'))
+                                # The line records the role that issued it; it used to say the HR manager for
+                                # every issuer (review of 8 Dec 2026, CERT-3, same as the salary certificate).
+                                reason=f'{admin.role} reviewed and confirmed certificate issue.'))
             response.headers['Cache-Control'] = 'no-store'
             return response
         except ValueError as exc:
