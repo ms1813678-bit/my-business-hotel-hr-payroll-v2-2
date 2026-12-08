@@ -65,6 +65,7 @@
     "tests/test_app_window.py": 8,
     "tests/test_approval_fraction_display.py": 1,
     "tests/test_ar_translit.py": 1,
+    "tests/test_article_125.py": 1,
     "tests/test_attendance_blank_day_decision.py": 1,
     "tests/test_attendance_calendar_edges.py": 1,
     "tests/test_attendance_code_mapping_extra.py": 1,
