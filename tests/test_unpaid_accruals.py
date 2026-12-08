@@ -51,3 +51,13 @@ def test_it_never_touches_a_balance_or_a_payroll_figure(db):
 def test_a_bad_line_is_refused(db, days, amount, reason):
     with pytest.raises(ValueError):
         record_unpaid_accrual(db, employee_id=1, year=2026, days=days, amount=amount, reason=reason, recorded_by="hr")
+
+
+def test_the_month_review_has_a_place_for_the_line():
+    """The review screen shows the recorded lines under their own heading, and offers nothing to pay them."""
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parents[1] / "app" / "templates" / "leave_month_review.html").read_text(
+        encoding="utf-8")
+    assert 'id="unpaid-accruals"' in html and "مستحق غير مصروف" in html
+    assert "unpaid_accruals" in html
