@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 from sqlalchemy import create_engine, text
 from app.db import engine
+from tests.migration_head import HEAD
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,7 +47,7 @@ def test_0081_down_up_and_refusal_with_nonzero_line():
         assert bad.returncode != 0 and 'Refusing downgrade' in bad.stdout + bad.stderr
         with eng.connect() as c:
             assert has_col(c) == 1
-            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0127_absence_days_manual'  # head after the schedule-weeks migration (all-or-nothing downgrade)
+            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == HEAD  # head after the schedule-weeks migration (all-or-nothing downgrade)
         eng.dispose()
     finally:
         with admin.connect() as c:

@@ -61,7 +61,7 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         row.updated_by = actor.username
     db.flush()
     db.expire(item, ['allowances'])
-    from app.payroll_workflow import _record_decision_amounts, recompute_payroll_item
+    from app.payroll_workflow import _record_decision_amounts, capture_reviewed_figures, recompute_payroll_item
     recompute_payroll_item(item, run)
     _record_decision_amounts(db, item, actor.username)
     after = {r.kind: {'amount': str(r.amount), 'note': r.note} for r in item.allowances}
@@ -69,4 +69,7 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         db.add(AuditLog(actor=actor.username, action='payroll_allowances_updated', entity_type='payroll_item',
                         entity_id=str(item.id), old_value=json.dumps(before, sort_keys=True),
                         new_value=json.dumps(after, sort_keys=True), reason='Monthly allowance review.'))
+    # The screen the clerk returns to shows these figures, so the approval compares against them (CI run 47962370448
+    # on 1159463: the allowance path recorded nothing and every approval after an allowance edit was refused).
+    capture_reviewed_figures(db, run)
     return item.payroll_run_id

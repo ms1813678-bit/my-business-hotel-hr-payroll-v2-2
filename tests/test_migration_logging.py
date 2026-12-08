@@ -29,3 +29,35 @@ def test_inprocess_migration_does_not_disable_existing_application_warning():
     finally:
         cfg._log.disabled=previous
         with engine.begin() as db:db.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+
+
+# The expected migration head lives in tests/migration_head.py, and these three checks are what make a new migration
+# fail once, here, instead of leaving five stale literals behind (Main, 8 Dec 2026: adding 0128_review_figures left
+# five migration tests asserting 0127).
+def test_the_expected_migration_head_is_the_single_head():
+    from tests.migration_head import HEAD, heads
+
+    assert heads() == [HEAD]
+
+
+def test_every_migration_file_is_in_the_chain():
+    from tests.migration_head import chain, declared_revisions
+
+    missing = declared_revisions() - set(chain())
+    assert missing == set(), f"migration files not reachable from the head: {sorted(missing)}"
+
+
+def test_every_down_revision_points_at_a_real_migration():
+    from tests.migration_head import chain, script_directory
+
+    scripts = script_directory()
+    known = set(chain())
+    broken = {}
+    for revision in chain():
+        parents = scripts.get_revision(revision).down_revision
+        if parents is None:
+            continue
+        for parent in (parents if isinstance(parents, tuple) else (parents,)):
+            if parent not in known:
+                broken[revision] = parent
+    assert broken == {}, f"down_revision pointing at a migration that is not in the chain: {broken}"

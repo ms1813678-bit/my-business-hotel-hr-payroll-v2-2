@@ -572,3 +572,57 @@ def test_the_restore_warning_separates_a_normal_restore_from_a_new_device():
     assert 'بعد الاستعادة العادية سجّل الدخول بكلمة مرورك الحالية.' in page
     assert 'عند الاستعادة على جهاز جديد سجّل الدخول ببيانات مدير النظام المحفوظة في النسخة.' in page
     assert 'بعد نجاحها ستحتاج إلى تسجيل الدخول مرة أخرى باستخدام بيانات المسؤول الموجودة في النسخة المستعادة.' not in page
+
+
+def test_the_export_page_says_when_the_archive_was_made_with_an_older_key(backup_client, tmp_path, monkeypatch):
+    """The folder still leaves the machine, and the page says the key inside is older (Main, 8 Dec 2026).
+
+    Refusing this export took away the only copy that survives a lost machine; the preserved key records travel with
+    the archive, and the restore path tries them, so the clerk needs to know which passphrase the archive wants.
+    """
+    import os
+    from datetime import datetime, timezone
+
+    from app import backup_workflow
+    from app.backup_crypto import encrypt_file
+
+    root = tmp_path / "backups"
+    root.mkdir()
+    monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: root)
+    client = backup_client
+    login(client)
+    with client.test_session_factory() as db:
+        from app.models import SystemSetting
+
+        db.add(SystemSetting(key=backup_workflow.BACKUP_SETTING_KEY, value=str(root), updated_by="test"))
+        set_passphrase(db, "synthetic-backup-passphrase", actor="test")
+        db.commit()
+        backup_workflow.export_key_file(db)
+        db.commit()
+
+    other_key = bytes.fromhex(os.urandom(32).hex())
+    plain = tmp_path / "payload.zip"
+    plain.write_bytes(b"an archive from a previous installation")
+    archive = root / "older_backup.zip.enc"
+    encrypt_file(other_key, plain, archive)
+    with client.test_session_factory() as db:
+        run = BackupRun(backup_type="manual", status="success", archive_path=str(archive), sha256="b" * 64,
+                        size_bytes=archive.stat().st_size, created_at=datetime.now(timezone.utc),
+                        verified_at=datetime.now(timezone.utc), initiated_by="test")
+        db.add(run)
+        db.commit()
+        run_id = run.id
+
+    destination = tmp_path / "flash"
+    destination.mkdir()
+    token = csrf(client.get("/settings/backup"))
+    response = client.post(
+        "/settings/backup/export",
+        data={"csrf_token": token, "backup_id": str(run_id), "destination": str(destination)},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert "success=export" in location and "older_key=1" in location
+    page = client.get(location).text
+    assert "هذه النسخة اتعملت بمفتاح تشفير أقدم" in page

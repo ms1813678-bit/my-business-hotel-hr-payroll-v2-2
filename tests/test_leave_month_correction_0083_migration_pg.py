@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 from sqlalchemy import create_engine, text
 from app.db import engine
+from tests.migration_head import HEAD
 
 ROOT = Path(__file__).resolve().parents[1]
 PREV = '0082_payroll_carry_deduction'          # payroll carry lane; its own down_revision is 0081_payroll_leave_cash_line
@@ -31,7 +32,7 @@ def test_0083_down_up_and_populated_downgrade_refuses():
         scripts = ScriptDirectory.from_config(Config(str(ROOT / 'alembic.ini')))
         assert scripts.get_revision('0083_leave_month_correction').down_revision == PREV
         assert scripts.get_revision(PREV).down_revision == '0081_payroll_leave_cash_line'
-        assert scripts.get_current_head() == '0127_absence_days_manual'
+        assert scripts.get_current_head() == HEAD
         eng = create_engine(url)
         with eng.connect() as c:
             assert has_table(c) == 1

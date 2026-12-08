@@ -502,24 +502,16 @@ def export_backup_folder(db: Session, backup_id: int, destination: str) -> Path:
     if not os.access(target, os.W_OK):
         raise ValueError("destination_not_writable")
     root = effective_backup_root(db)
-    key_file = root / KEY_FILE_NAME
     encrypted = is_encrypted_archive(archive)
-    if encrypted and not key_file.is_file():
-        # Half an export is worse than none: refuse rather than hand him a folder that cannot be restored.
+    key_files = _recovery_key_files(root)
+    if encrypted and not key_files:
+        # Half an export is worse than none: with no key record in the folder at all there is nothing a restore could
+        # try, so refuse rather than hand him a folder that cannot be restored.
         raise ValueError("key_file_missing")
-    if encrypted:
-        # The folder is only worth handing over when the key inside it opens this archive. A key that does not
-        # (the data key changed after this archive was written, or this install never had it) makes a folder that
-        # looks like a backup and opens nowhere, so refuse instead of copying it (reviewer3 on 438ce82).
-        try:
-            data_key = load_data_key(db)
-        except ValueError:
-            data_key = None
-        if data_key is None or not encrypted_archive_accepts_key(data_key, archive):
-            raise ValueError("key_does_not_open_archive")
-        key_files = _recovery_key_files(root)
-        if not key_files:
-            raise ValueError("key_file_missing")
+    # A current key that does not open this archive is not a reason to refuse. The records kept in the folder are what
+    # the restore path tries, and one of them opens an archive written before the data key changed; refusing took away
+    # his only off-site copy, and restoring in place is no replacement for a machine that is lost (Main, 8 Dec 2026,
+    # correcting the refusal reviewer3 reported). The page says the archive was made with an older key.
     stamp = (run.created_at or datetime.now(timezone.utc)).strftime("%Y-%m-%d-%H%M")
     folder = target / f"backup-{stamp}"
     suffix = 2

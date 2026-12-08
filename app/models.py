@@ -1280,6 +1280,10 @@ class PayrollReviewFigure(Base):
     payroll_run_id: Mapped[int] = mapped_column(ForeignKey('payroll_runs.id', ondelete='CASCADE'), nullable=False, index=True)
     item_id: Mapped[int] = mapped_column(ForeignKey('payroll_items.id', ondelete='CASCADE'), nullable=False, index=True)
     figures: Mapped[str] = mapped_column(Text, nullable=False)
+    # The entries that already existed when the screen was recorded, as `sa:<id>` and `ai:<id>`. An approval refuses a
+    # change caused by an entry that is not in this set, which is Main's rule of 8 Dec 2026 without comparing clocks:
+    # the two sides of a clock comparison come from different columns and different drivers.
+    seen_entries: Mapped[str] = mapped_column(Text, nullable=False, default='[]')
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 

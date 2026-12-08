@@ -6,6 +6,7 @@ from uuid import uuid4
 from sqlalchemy import create_engine, text
 
 from app.db import engine
+from tests.migration_head import HEAD
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +32,7 @@ def test_0097_down_up_and_populated_refusal():
         eng = create_engine(url)
         with eng.connect() as c:
             assert has_col(c) == 1
-            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0127_absence_days_manual'
+            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == HEAD
         d = alembic(env, 'downgrade', '0096_leave_policy_year_2026'); assert d.returncode == 0, d.stdout + d.stderr
         with eng.connect() as c:
             assert has_col(c) == 0

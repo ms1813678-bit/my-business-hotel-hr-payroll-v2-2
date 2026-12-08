@@ -7221,6 +7221,10 @@ EN.update({
         "Export failed: the current encryption key does not open this backup, so it cannot be opened from the export folder. Create a new backup and export that one.",
     "نسخك الأقدم تفضل في مجلد النسخ ويمكن استعادتها من هناك.":
         "Your older backups are still in the backup folder and can be restored from there.",
+    "هذه النسخة اتعملت بمفتاح تشفير أقدم. ملفات المفاتيح المحفوظة اتنقلت معاها في نفس المجلد، ومسار الاستعادة بيجرّبها كلها، فقد تحتاج كلمة سر التشفير القديمة لفتحها.":
+        "This backup was made with an older encryption key. The saved key files travelled with it in the same folder, and the restore path tries them all, so you may need the older encryption passphrase to open it.",
+    "تعذر التصدير: سجل تشفير النسخ تالف ولا يمكن قراءته. لا يمكن التصدير قبل إصلاحه، والنسخ لا تُكتب بدون تشفير.":
+        "Export failed: the backup encryption record is damaged and cannot be read. Nothing can be exported until it is repaired, and backups are never written unencrypted.",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "The backup could not be copied to that folder. Check that the flash drive is connected and has enough space.",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
@@ -7288,6 +7292,10 @@ ZH.update({
         "导出失败：当前的加密密钥无法打开此备份，因此从导出文件夹中也无法打开。请先创建新的备份后再导出。",
     "نسخك الأقدم تفضل في مجلد النسخ ويمكن استعادتها من هناك.":
         "较早的备份仍保存在备份文件夹中，可从那里还原。",
+    "هذه النسخة اتعملت بمفتاح تشفير أقدم. ملفات المفاتيح المحفوظة اتنقلت معاها في نفس المجلد، ومسار الاستعادة بيجرّبها كلها، فقد تحتاج كلمة سر التشفير القديمة لفتحها.":
+        "此备份是用较早的加密密钥创建的。已保存的密钥文件已随备份放在同一文件夹中，还原时会逐一尝试它们，因此打开时可能需要旧的加密密码。",
+    "تعذر التصدير: سجل تشفير النسخ تالف ولا يمكن قراءته. لا يمكن التصدير قبل إصلاحه، والنسخ لا تُكتب بدون تشفير.":
+        "导出失败：备份加密记录已损坏且无法读取。在修复之前无法导出，备份也不会以未加密方式写入。",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "无法将备份复制到该文件夹。请确认 U 盘已连接且有足够空间。",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":

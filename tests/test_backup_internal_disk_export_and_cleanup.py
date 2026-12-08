@@ -154,8 +154,13 @@ def test_export_copies_the_archive_and_every_key_record_into_one_dated_folder(db
     assert encrypted_archive_accepts_key(data_key, folder / archive.name)
 
 
-def test_export_refuses_when_the_current_key_does_not_open_the_archive(db, tmp_path, monkeypatch):
-    """A folder holding a key that opens nothing is a false promise: it is refused, and nothing is copied."""
+def test_export_copies_every_key_record_when_the_current_key_does_not_open_the_archive(db, tmp_path, monkeypatch):
+    """An archive from a previous installation still travels, with every record a restore would try.
+
+    The refusal this test used to pin took away the only copy that leaves the machine, and restoring in place is no
+    replacement for a machine that is lost: the preserved record inside the folder may open the archive, and the page
+    says it was made with an older key (Main, 8 Dec 2026, correcting that refusal).
+    """
     import os
 
     from app.backup_crypto import encrypt_file
@@ -164,6 +169,8 @@ def test_export_refuses_when_the_current_key_does_not_open_the_archive(db, tmp_p
     monkeypatch.setattr(bw, "default_backup_root", lambda: root)
     _data_key, archive = _encrypted_install(db, tmp_path, root)
     bw.export_key_file(db)
+    preserved = root / f"{bw.PRESERVED_KEY_FILE_PREFIX}2026-12-01.json"
+    preserved.write_text('{"version": 1, "wrapped_key": "synthetic-preserved"}', encoding="utf-8")
     # The archive was written under a data key this install no longer holds.
     other_key = bytes.fromhex(os.urandom(32).hex())
     plain = tmp_path / "older.zip"
@@ -174,9 +181,10 @@ def test_export_refuses_when_the_current_key_does_not_open_the_archive(db, tmp_p
     destination = tmp_path / "flash"
     destination.mkdir()
 
-    with pytest.raises(ValueError, match="key_does_not_open_archive"):
-        bw.export_backup_folder(db, run.id, str(destination))
-    assert list(destination.iterdir()) == []
+    folder = bw.export_backup_folder(db, run.id, str(destination))
+    assert (folder / older.name).read_bytes() == older.read_bytes()
+    assert (folder / bw.KEY_FILE_NAME).is_file()
+    assert (folder / preserved.name).read_text(encoding="utf-8") == preserved.read_text(encoding="utf-8")
     assert archive.is_file()
 
 

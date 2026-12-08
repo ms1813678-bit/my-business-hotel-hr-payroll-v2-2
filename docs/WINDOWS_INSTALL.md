@@ -85,6 +85,8 @@ After a total loss the new installation's database is empty, so the web page has
 
 Upgrading to a newer build is supported: the program applies the new migrations when it starts. Going back to a migration older than `0063` is not supported, and `alembic downgrade` refuses it by name instead of reporting a step back that did not happen. The supported way back is restoring the backup taken before the change, from the Backup & Restore page (enter the reason and type `RESTORE`), which is the approved and tested route.
 
+The installer never reuses a previous installation folder (`UsePreviousAppDir=no`). A machine that already has an older copy must have that copy uninstalled first; the data and the backups in `C:\HotelHR` stay where they are. Moving from a per-user install to an administrator install over an existing installation needs that uninstall too, because the elevated installer cannot see the older per-user copy. A copy installed per user keeps its backups in `%LOCALAPPDATA%\M.Y. Business Hotel Backups`, and the uninstall does not delete them: the backup page still lists them from that folder, and they can be restored from there.
+
 ## Backup and restore acceptance
 Before production use, verify backup creation, SHA-256/integrity validation, that no backup is ever deleted automatically, restore confirmation and audit, automatic pre-restore backup, successful restore verification, and rollback after an intentionally failed restore in a disposable test database.
 
