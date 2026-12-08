@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal as D
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session
 
 import app.payroll_workflow as pw
@@ -238,3 +238,65 @@ def test_the_audit_numbers_come_from_the_live_figures_not_a_stale_net(db):
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_carried"))
     assert "100" in audit.reason and "150" in audit.reason
     assert "250 is carried" not in audit.reason
+
+
+def _run_with_scheduled_installment(db, amount="1000"):
+    """A November run whose item holds the month's scheduled installment, then approved."""
+    adv = _schedule_installment(db, amount)
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _item(db, run)
+    assert D(item.advance_deduction) == D(amount)
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    return run, item, adv
+
+
+def test_a_late_reduced_installment_returns_the_difference_next_month(db):
+    """1000 held, 900 scheduled after the approval: the 100 comes back to the employee as money, not a log line."""
+    run, item, adv = _run_with_scheduled_installment(db)
+    db.execute(update(AdvanceInstallment).values(amount=D("900.00")))
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
+    assert db.scalar(select(AdvanceInstallment)).status == "applied"
+    reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward"))
+    assert reward is not None
+    assert (D(reward.amount), reward.status, reward.payroll_month, reward.retroactive_for_month) == (
+        D("100.00"), "approved", DEC, NOV)
+    assert "2026-11" in reward.title
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_difference_carried"))
+    assert audit is not None and "100" in audit.reason and f"#{reward.id}" in audit.reason
+    # December pays it: the reward is linked and raises the net.
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    assert pw.refresh_draft_for_month(db, DEC, "hr") >= 0
+    dec_item = _item(db, december)
+    assert D(dec_item.staff_reward_amount) == D("100.00")
+    assert D(dec_item.net_pay) == D("6100.00")
+
+
+def test_a_late_increased_installment_waits_for_hr_approval_next_month(db):
+    """1000 held, 1100 scheduled: the 100 owed becomes a draft deduction next month, visible and unapproved."""
+    run, item, adv = _run_with_scheduled_installment(db)
+    db.execute(update(AdvanceInstallment).values(amount=D("1100.00")))
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
+    deduction = db.scalar(select(StaffAction).where(StaffAction.kind == "sanction"))
+    assert deduction is not None
+    assert (D(deduction.amount), deduction.status, deduction.payroll_month, deduction.retroactive_for_month) == (
+        D("100.00"), "draft", DEC, NOV)
+    assert deduction.approved_at is None and deduction.payroll_run_id is None
+    # December does not take it until HR approves it.
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    pw.refresh_draft_for_month(db, DEC, "hr")
+    assert D(_item(db, december).staff_sanction_amount or 0) == D("0.00")
+    assert deduction.status == "draft"                      # still waiting, never lost
+    deduction.status = "approved"
+    deduction.approved_by = "hr"
+    deduction.approved_at = datetime.utcnow()
+    db.flush()
+    pw.refresh_draft_for_month(db, DEC, "hr")
+    assert D(_item(db, december).staff_sanction_amount) == D("100.00")
+    assert D(_item(db, december).net_pay) == D("5900.00")
