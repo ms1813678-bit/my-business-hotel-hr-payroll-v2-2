@@ -582,6 +582,10 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     if net < 0:
         # Net pay never goes below zero; the excess is carried to the employee's next month as a separate
         # deduction line (design relayed via Main; this comment is not an approval record).
+        # Leave cash must never be added back here to shrink this excess. The cash-out receipts are recorded, not paid:
+        # nothing has left the hotel's account for them, so they cannot settle a debt the month could not deduct. Doing
+        # that would write off a real debt with money nobody received (Mo, 8 Dec 2026, through Main: the +606.78 on the
+        # carried amount in the leave-cash cases is correct, not a defect to be repaired).
         item.carried_out_amount = -net
         net = Decimal("0.00")
     else:
