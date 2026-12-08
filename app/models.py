@@ -1264,6 +1264,25 @@ class PayrollItemAllowance(Base):
     item: Mapped['PayrollItem'] = relationship(back_populates='allowances')
 
 
+class PayrollReviewFigure(Base):
+    """The money figures the reviewer actually saw on the run screen, one row per item.
+
+    Decision 11 refuses an approval that would change figures the reviewer looked at, so the comparison needs what was
+    on the screen, not what can be inferred at approval time. Every recompute that saves figures for the reviewer also
+    records them here; approval compares against the last recorded set (reviewer3 M4, and Main's rule of 8 Dec 2026
+    that inference at approval is what got this wrong in the first place).
+    """
+    __tablename__ = "payroll_review_figures"
+    __table_args__ = (
+        UniqueConstraint('payroll_run_id', 'item_id', name='uq_payroll_review_figures_item'),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payroll_run_id: Mapped[int] = mapped_column(ForeignKey('payroll_runs.id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey('payroll_items.id', ondelete='CASCADE'), nullable=False, index=True)
+    figures: Mapped[str] = mapped_column(Text, nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class PayrollPayment(Base):
     __tablename__ = "payroll_payments"
     __table_args__ = (

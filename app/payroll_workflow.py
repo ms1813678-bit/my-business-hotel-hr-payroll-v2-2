@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.payment_methods import PAYMENT_METHODS
-from app.models import CAIRO_TZ, utcnow
+from app.models import CAIRO_TZ, PayrollReviewFigure, utcnow
 from app.models import (
     AdvanceInstallment,
     AdvanceRequest,
@@ -893,6 +893,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             reason="HR administrator acknowledged the open three-source review items for this month before creating "
                    "the run.",
         )
+    capture_reviewed_figures(db, run)
     return run
 
 
@@ -914,6 +915,7 @@ def approve_overtime(db: Session, item: PayrollItem, actor: str) -> None:
         entity_id=str(item.id), old_value="false", new_value="true",
         reason="HR administrator approved overtime.",
     )
+    capture_reviewed_figures(db, db.get(PayrollRun, item.payroll_run_id))
 
 
 def update_payroll_item(
@@ -985,6 +987,7 @@ def update_payroll_item(
         entity_id=str(item.id), old_value=str(old), new_value=str(new),
         reason="HR administrator edited payroll values.",
     )
+    capture_reviewed_figures(db, db.get(PayrollRun, item.payroll_run_id))
 
 
 def _sync_leave_cash_amount(db: Session, item: PayrollItem) -> None:
@@ -1182,6 +1185,74 @@ class PayrollFiguresChangedError(ValueError):
         super().__init__('The figures changed since the review. Approval was not done.')
 
 
+def _figures_as_json(figures: tuple) -> str:
+    return json.dumps([str(value) for value in figures])
+
+
+def _figures_from_json(raw: str) -> tuple:
+    return tuple(Decimal(str(value)) for value in json.loads(raw))
+
+
+_CAPTURING_REVIEW = False
+
+
+def capture_reviewed_figures(db: Session, run: PayrollRun | None, actor: str | None = None) -> None:
+    """Record the figures the reviewer sees on the run screen, which is what decision 11 compares against.
+
+    The screen shows the run as approval will compute it, so the entries approved so far are linked and the items
+    recomputed for the figures recorded here, and then that work is rolled back: the linking itself still happens at
+    approval, as Mo decided on 28 Nov 2026 10:46:41, and an item that holds a payment is never touched early. Taking
+    the snapshot at approval instead was wrong in both directions - after the linking it already carried the late
+    reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360 on
+    7d59c54). Only the comparison figures come from the screen; nothing else about the run changes here.
+    """
+    global _CAPTURING_REVIEW
+    if run is None or run.status not in {"draft", "reopened"} or _CAPTURING_REVIEW:
+        return
+    _CAPTURING_REVIEW = True
+    figures: dict[int, tuple] = {}
+    try:
+        savepoint = db.begin_nested()
+        try:
+            refresh_draft_run_entries(db, run, actor or getattr(run, "created_by", None) or "system")
+            refresh_payroll_figures(db, run)
+            items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
+            figures = {item.id: _item_figures(item) for item in items}
+        finally:
+            savepoint.rollback()
+    except Exception:  # a screen that cannot be computed is no record of what a reviewer saw
+        figures = {}
+    finally:
+        _CAPTURING_REVIEW = False
+    if not figures:
+        return
+    existing = {
+        row.item_id: row
+        for row in db.scalars(
+            select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run.id)
+        ).all()
+    }
+    for item_id, values in figures.items():
+        raw = _figures_as_json(values)
+        row = existing.get(item_id)
+        if row is None:
+            db.add(PayrollReviewFigure(payroll_run_id=run.id, item_id=item_id, figures=raw, captured_at=utcnow()))
+        elif row.figures != raw:
+            row.figures = raw
+            row.captured_at = utcnow()
+    db.flush()
+
+
+def reviewed_snapshot(db: Session, run: PayrollRun) -> dict:
+    """The figures the reviewer actually saw, as last recorded for this run."""
+    return {
+        row.item_id: _figures_from_json(row.figures)
+        for row in db.scalars(
+            select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run.id)
+        ).all()
+    }
+
+
 def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
     """Re-run the month's lateness rules for every item whose figure is not HR's own.
 
@@ -1297,6 +1368,9 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None, before=Non
                 f"Carried deduction changed for employee #{item.employee_id} but a later month already exists; "
                 "the later month must be recreated first."
             )
+    if before is None:
+        # Nothing is being approved here, so this refresh is saving figures for a screen: that is the review.
+        capture_reviewed_figures(db, run)
     return changed
 
 
@@ -1323,10 +1397,10 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     ).all()
     if not items:
         raise ValueError("A payroll run without employee items cannot be approved.")
-    # The snapshot of what the reviewer saw, taken before this approval changes anything: refresh_draft_run_entries
-    # below links the rewards, sanctions and advances approved after the draft and recomputes those items, so a
-    # snapshot taken later would already carry them and decision 11 could never fire (reviewer3 M4 on 438ce82).
-    before = {item.id: _item_figures(item) for item in items}
+    # Decision 11 compares against the figures the reviewer actually saw, recorded when they were saved for the screen.
+    # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
+    # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
+    before = reviewed_snapshot(db, run)
     refresh_draft_run_entries(db, run, actor)
     move_left_out_entries_to_next_month(db, run, actor)
     conflicted = []
@@ -1522,6 +1596,7 @@ def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve:
         recompute_payroll_item(item, run)
     _record_decision_amounts(db, item, actor)
     db.flush()
+    capture_reviewed_figures(db, db.get(PayrollRun, item.payroll_run_id))
 
 
 def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) -> None:
