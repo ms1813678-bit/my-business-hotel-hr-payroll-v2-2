@@ -1018,16 +1018,15 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
     checks.
 
     An item that already holds a payment still takes a month-charged entry (Main's decision of 2 Dec 2026: an advance is
-    deducted in the payroll month it was paid in, even when the draft already exists), and the two branches behave
-    differently:
-      - The unpaid remainder covers the entry. The amount comes off the remainder and the item's figures change, so the
-        approval refuses (PayrollFiguresChangedError) until the month is opened and reviewed again.
-      - The unpaid remainder does not cover it. The item keeps its figures, the entry is linked and a review row names
-        the employee, the amount and the entries, and nothing forces a review: the run can still be approved and closed
-        with the amount neither deducted nor carried. Linking alone changes no figure, so the figures comparison has
-        nothing to refuse (Main, 8 Dec 2026). For a scheduled advance installment the close does refuse, because the
-        item's advance deduction no longer matches the installments the close finds.
-    The second case is open until the owner decides between an explicit carry and a settlement screen.
+    deducted in the payroll month it was paid in, even when the draft already exists). The owner's carry decision of
+    8 Dec 2026 settles what happens to the part it cannot take, and it is never dropped or refused:
+      - The month's whole charge stays on the item, its net never prints below the amount already paid, and the
+        difference sits on the item's carried amount. The next month's item takes it once as its own deduction line.
+      - An advance installment is never split: when the unpaid remainder cannot collect it whole it moves to the next
+        month whole, stays scheduled, and is not recorded as applied.
+      - The month approves and closes as usual. A carried amount is named in the audit, on the «مرحَّل» column of the
+        run screen and the register, and the entry it came from is not recorded as applied until the whole amount has
+        been deducted (Mo, 8 Dec 2026, through Main).
     Idempotent. Returns the number of items changed.
     """
     if run.status not in {"draft", "reopened"}:
@@ -1101,6 +1100,10 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         # explicit fate. The month's charge stays whole on the item, the recorded payment covers what it covered, and
         # whatever it left undeducted is carried to the next month by name instead of being dropped or refusing the
         # close (Mo, 8 Dec 2026, through Main: deduct what the item takes, carry the rest, the month still closes).
+        # The stored net can be behind the figures (a lateness rule re-run, an absence day added), so the numbers
+        # this branch reports are taken from the figures as they stand now, not from the stale column
+        # (reviewer3 through Main, 8 Dec 2026).
+        recompute_payroll_item(item, run)
         before = money(Decimal(item.net_pay))
         remaining = money(max(Decimal("0.00"), before - paid_total))
         reward_added = money(reward - current[0])
@@ -1265,6 +1268,61 @@ def _move_installments_forward(db: Session, run: PayrollRun, rows, actor: str, w
         )
         moved += 1
     return moved
+
+
+def _record_carried_sanction_collection(db: Session, run: PayrollRun, items, actor: str, now) -> int:
+    """A sanction carried out of an earlier month is collected here, so record that it was.
+
+    The carried amount arrives on the item's carried-in deduction. When this month closes, the sanction that stayed
+    unapplied in the month it came from is marked applied once the two months together have deducted the whole amount,
+    and an audit row names the employee, the amount and the run that collected it (Mo, 8 Dec 2026, through Main).
+    Idempotent: an action already marked applied is never counted twice.
+    """
+    marked = 0
+    for item in items:
+        if money(Decimal(item.carried_in_deduction or 0)) <= 0:
+            continue
+        previous = db.scalar(
+            select(PayrollItem)
+            .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
+            .where(PayrollItem.employee_id == item.employee_id, PayrollRun.period_start < run.period_start)
+            .order_by(PayrollRun.period_start.desc())
+            .limit(1)
+        )
+        if previous is None:
+            continue
+        previous_run = db.get(PayrollRun, previous.payroll_run_id)
+        previous_carried = money(Decimal(previous.carried_out_amount or 0))
+        collected_now = money(previous_carried - money(Decimal(item.carried_out_amount or 0)))
+        if previous_run is None or previous_carried <= 0 or collected_now <= 0:
+            continue
+        # What the month it came from already took off the pay, plus what this month collected.
+        available = money(max(Decimal("0.00"), Decimal(previous.staff_sanction_amount or 0) - previous_carried)
+                          + collected_now)
+        actions = db.scalars(select(StaffAction).where(
+            StaffAction.employee_id == item.employee_id,
+            StaffAction.payroll_month == previous_run.period_start,
+            StaffAction.status == "approved",
+            StaffAction.is_financial.is_(True),
+            StaffAction.kind != "reward",
+            StaffAction.payroll_applied_at.is_(None),
+        ).order_by(StaffAction.id)).all()
+        for action in actions:
+            amount = money(Decimal(action.amount or 0))
+            if available < amount:
+                break
+            available = money(available - amount)
+            action.payroll_applied_at = now
+            marked += 1
+            _audit(
+                db, actor=actor, action="payroll_carried_sanction_collected", entity_type="staff_action",
+                entity_id=str(action.id), old_value=str(amount), new_value=str(run.id),
+                reason=(f"{item.employee_code_snapshot}: the {amount} sanction from {previous_run.period_start:%Y-%m} "
+                        f"was collected by payroll run #{run.id} for {run.period_start:%Y-%m}; {collected_now} of it "
+                        f"arrived as the carried deduction and the rest came off the pay of "
+                        f"{previous_run.period_start:%Y-%m}."),
+            )
+    return marked
 
 
 def _approval_today() -> date:
@@ -1672,37 +1730,51 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
     ).all()
     run_installments = list(run_installments) + [i for i, _a in _leaver_later_installments(db, run, employee_ids, lock=True)]
 
-    # Payroll items are the approved snapshot. A late payment/status change
-    # after draft creation must never silently alter the amount consumed at close.
-    scheduled_by_employee: dict[int, Decimal] = {}
-    for installment in run_installments:
-        advance = db.get(AdvanceRequest, installment.advance_request_id)
-        if advance is not None:
-            scheduled_by_employee[advance.employee_id] = (
-                scheduled_by_employee.get(advance.employee_id, Decimal("0.00"))
-                + Decimal(installment.amount)
-            )
+    # Payroll items are the approved snapshot. A late payment/status change after draft creation must never silently
+    # alter the amount consumed at close: an installment the item holds is consumed here, and an installment that
+    # arrived after the approval is carried to the next month instead. A carry never stops the lock, because the
+    # owner's rule for the month's entries is the rule for an installment too (Mo, 8 Dec 2026, through Main).
     item_by_employee = {item.employee_id: item for item in items}
-    for employee_id, item in item_by_employee.items():
-        expected = money(Decimal(item.advance_deduction))
-        actual = money(scheduled_by_employee.get(employee_id, Decimal("0.00")))
-        if expected < actual:
-            # A carry never stops the lock: an installment the item cannot take has already moved to its own month
-            # and stays scheduled there. The only refusal left is a scheduled installment of this month that the
-            # item neither holds nor carried (Mo, 8 Dec 2026, through Main).
-            raise AdvanceDeductionsChangedError(
-                f"Advance installment not settled for employee #{employee_id}: the item holds {expected} of {actual} "
-                f"scheduled this month and the rest was not carried; reopen/recreate payroll before closing."
-            )
-        if expected > actual:
+    month_rows = [row for row in run_installments if row.payroll_month == run.period_start]
+    later_rows = [row for row in run_installments if row.payroll_month != run.period_start]  # a leaver's own months
+    rows_by_employee: dict[int, list] = {}
+    for row in month_rows:
+        advance = db.get(AdvanceRequest, row.advance_request_id)
+        if advance is not None:
+            rows_by_employee.setdefault(advance.employee_id, []).append(row)
+    to_apply = list(later_rows)
+    to_carry = []
+    for employee_id, rows in rows_by_employee.items():
+        item = item_by_employee.get(employee_id)
+        budget = money(Decimal(item.advance_deduction)) if item is not None else money(Decimal("0.00"))
+        for row in sorted(rows, key=lambda r: r.id):
+            amount = money(Decimal(row.amount))
+            if item is not None and budget >= amount:
+                budget = money(budget - amount)
+                to_apply.append(row)
+            else:
+                to_carry.append(row)
+        if item is not None and budget > 0:
             _audit(
                 db, actor=actor, action="payroll_advance_deduction_ahead_of_schedule", entity_type="payroll_item",
-                entity_id=str(item.id), old_value=str(actual), new_value=str(expected),
+                entity_id=str(item.id), old_value=str(money(budget)), new_value=str(money(Decimal(item.advance_deduction))),
                 reason=("The item holds more advance deduction than this month's scheduled installments; the lock is "
                         "not refused for it, and the difference is named here."),
             )
-
-    for installment in run_installments:
+    if to_carry:
+        carried = _move_installments_forward(
+            db, run, to_carry, actor,
+            "The installment was placed after the payroll was approved and the item does not hold it")
+        if carried != len(to_carry):
+            # The only refusal left: the carry itself could not be recorded, because the next month already has an
+            # applied installment for the same advance. That is a real inconsistency, not a carry.
+            raise AdvanceDeductionsChangedError(
+                "Advance installment not settled: "
+                + ", ".join(f"#{row.id} ({row.amount})" for row in to_carry)
+                + " could not be carried to the next month because an installment of the same advance is already "
+                  "applied there; reopen/recreate payroll before closing."
+            )
+    for installment in to_apply:
         installment.status = "applied"
         installment.applied_payroll_run_id = run.id
         installment.applied_at = now
@@ -1713,7 +1785,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
     # a single-installment advance can transition from paid to deducted.
     db.flush()
 
-    advance_ids = {item.advance_request_id for item in run_installments}
+    advance_ids = {row.advance_request_id for row in to_apply}
     for advance in db.scalars(
         select(AdvanceRequest).where(AdvanceRequest.id.in_(advance_ids or {-1}))
     ).all():
@@ -1775,6 +1847,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
     run.closed_at = now
     from app.employee_debts import create_debts_for_closed_run
     create_debts_for_closed_run(db, run, items, _leaver_ids_in_run(db, run, employee_ids), actor)
+    _record_carried_sanction_collection(db, run, items, actor, now)
     _audit(
         db, actor=actor, action="payroll_run_closed", entity_type="payroll_run",
         entity_id=str(run.id), old_value="approved", new_value="closed",
