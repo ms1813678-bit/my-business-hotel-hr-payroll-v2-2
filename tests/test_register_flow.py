@@ -1,5 +1,7 @@
 """Register workflow: HR notice, finance approval closes the run, payslip gate, receipt at print."""
+from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
@@ -13,12 +15,31 @@ from app.payroll_workflow import payment_totals, reopen_payroll_run
 from tests.test_payslip import factory, client, login, load_run_item  # noqa: F401
 
 
+@contextmanager
+def without_monthly_overtime(factory):
+    """The payslip fixture's run with the monthly overtime line cleared.
+
+    These tests exercise the register flow, not overtime. The monthly overtime gate (question 14, 8 Dec 2026) refuses
+    hours that no recorded attendance surplus justifies, and the fixture carries four hours with no surplus, so the
+    line is cleared and the net moves with it.
+    """
+    with factory() as db:
+        for item in db.scalars(select(PayrollItem)).all():
+            overtime = Decimal(str(item.overtime_amount or 0))
+            item.overtime_hours = Decimal("0.00")
+            item.overtime_amount = Decimal("0.00")
+            item.overtime_approved = False
+            item.net_pay = (Decimal(str(item.net_pay or 0)) - overtime).quantize(Decimal("1"))
+        db.flush()
+        yield db
+
+
 def objs(db):
     return db.scalar(select(PayrollRun)), db.scalar(select(PayrollItem))
 
 
 def test_roles_and_order(factory):
-    with factory() as db:
+    with without_monthly_overtime(factory) as db:
         run, _ = objs(db)
         with pytest.raises(RegisterFlowError):
             approve_register(db, run, "fin", ROLE_FINANCE)  # not sent yet
@@ -33,7 +54,7 @@ def test_roles_and_order(factory):
 
 
 def test_receipt_records_once_then_nothing_due(factory):
-    with factory() as db:
+    with without_monthly_overtime(factory) as db:
         run, item = objs(db)
         send_to_finance(db, run, "hr", ROLE_SYSTEM_ADMIN)
         with pytest.raises(RegisterFlowError):
@@ -55,7 +76,7 @@ def test_receipt_takes_all_four_system_methods(factory):
 
     assert RECEIPT_METHODS == PAYMENT_METHODS == ("cash", "bank_transfer", "wallet", "wechat")
     for method in ("wallet", "wechat"):
-        with factory() as db:
+        with without_monthly_overtime(factory) as db:
             run, item = objs(db)
             send_to_finance(db, run, "hr", ROLE_SYSTEM_ADMIN)
             approve_register(db, run, "fin", ROLE_FINANCE)

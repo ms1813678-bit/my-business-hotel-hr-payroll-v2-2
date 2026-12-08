@@ -1,4 +1,5 @@
-"""Edge: an item of the draft already holds a payment, and an advance installment is placed in that month later.
+"""Edge: an item of the draft already holds a payment, and an advance installment or a sanction is placed in that
+month later.
 
 The month-charged entry still comes off the unpaid remainder and the item's figures change (Main's decision of
 2 Dec 2026: an advance is deducted in the payroll month it was paid in, even when the draft already exists), so the
@@ -107,3 +108,32 @@ def test_a_fully_paid_item_keeps_its_figures_and_the_close_refuses(db):
     pw.approve_payroll_run(db, run, "hr")
     with pytest.raises(pw.AdvanceDeductionsChangedError):
         pw.close_payroll_run(db, run, "fin")
+
+
+def test_a_sanction_on_a_paid_item_is_linked_and_named_but_never_marked_applied(db):
+    """The entry is linked and evaluated so it always leaves a review row, the figures stay as they are because the
+    payment left nothing to take it from, and the close never records the amount as deducted (Main, 8 Dec 2026)."""
+    from app.models import AuditLog, StaffAction
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
+    db.add(PayrollPayment(payroll_item_id=item.id, amount=D("6000.00"), paid_at=datetime(2026, 12, 1, 12, 0),
+                          method="cash", created_by="t"))
+    db.flush()
+    action = StaffAction(employee_id=1, kind="sanction", category="synthetic", title="Synthetic sanction",
+                         is_financial=True, amount=D("500"), payroll_month=NOV, reason="synthetic",
+                         status="approved", created_by="t")
+    db.add(action)
+    db.flush()
+    pw.refresh_draft_for_month(db, NOV, "hr")
+    assert action.payroll_run_id == run.id                      # linked, so it cannot slip to next month unseen
+    assert D(item.staff_sanction_amount or 0) == D("0.00")      # nothing was taken
+    assert D(item.net_pay) == D("6000.00")
+    review = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_needs_settlement"))
+    assert review is not None and "E1" in review.reason and "500" in review.reason and f"#{action.id}" in review.reason
+    # The reviewer opens the run screen and sees the entry, then the month is approved and closed.
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    pw.close_payroll_run(db, run, "fin")
+    assert action.payroll_applied_at is None                    # the record does not claim the amount was deducted
+    not_applied = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_entry_not_applied"))
+    assert not_applied is not None and "E1" in not_applied.reason and f"#{action.id}" in not_applied.reason
