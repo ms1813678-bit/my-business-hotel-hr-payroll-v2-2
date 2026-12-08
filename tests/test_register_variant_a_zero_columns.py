@@ -313,3 +313,34 @@ def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_a
         build_payroll_register_xlsx(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
     with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق للأرقام"):
         build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
+
+
+def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
+    """A zero net means the employee has nothing due: the sheet prints 0. The rounding gap stays a dash."""
+    from app.models import Employee, PayrollItem
+    from app.payroll_register import build_payroll_register_pdf
+    from app.payroll_workflow import recompute_payroll_item
+    db, run, item = _register(deduction="7000")          # net 0, gap 0
+    assert Decimal(item.net_pay) == 0
+    other = Employee(code="MY-PIN-0002", full_name="موظف ثانٍ", full_name_latin="Second Employee",
+                     department_id=1, position="فني صيانة", position_en="Maintenance Technician",
+                     hire_date=date(2025, 1, 1), status="active", basic_salary=Decimal("7000"), daily_hours=Decimal("8"))
+    db.add(other)
+    db.flush()
+    second = PayrollItem(payroll_run_id=run.id, employee_id=other.id, employee_name_snapshot=other.full_name,
+                         employee_name_latin_snapshot=other.full_name_latin, employee_code_snapshot=other.code,
+                         department_name_snapshot="الصيانة", department_name_en_snapshot=DEPARTMENT_LATIN,
+                         position_snapshot=other.position, position_en_snapshot=other.position_en,
+                         salary_basis=Decimal("7000"), base_salary=Decimal("7000.50"),
+                         attendance_bonus=Decimal("0.50"), daily_hours=Decimal("8"))
+    db.add(second)
+    db.flush()
+    recompute_payroll_item(second, run)
+    db.commit()
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
+    # The gap column is present because the second employee needs it.
+    assert _bare("فرق التقريب") in printed
+    tokens = printed.split()
+    assert "0" in tokens, f"the zero net did not print a figure: {printed!r}"
+    # The cell before it is the rounding gap of the same row, which keeps its dash.
+    assert tokens[tokens.index("0") - 1] == "–", f"the zero gap lost its dash: {printed!r}"
