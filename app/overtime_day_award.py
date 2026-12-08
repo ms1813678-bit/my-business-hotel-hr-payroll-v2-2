@@ -363,6 +363,9 @@ def check_monthly_overtime(db, run, items, *, actor, reason=None):
             continue
         was = previous.get(str(item.id))
         if was is not None and Decimal(str(was)) == hours:
+            surplus = month_attendance_surplus_hours(db, run, item.employee_id)
+            _write_monthly_overtime_audit(db, actor=actor, action='payroll_monthly_overtime_within_attendance',
+                                          run=run, item=item, hours=hours, surplus=surplus)
             continue
         surplus = month_attendance_surplus_hours(db, run, item.employee_id)
         if hours <= surplus:

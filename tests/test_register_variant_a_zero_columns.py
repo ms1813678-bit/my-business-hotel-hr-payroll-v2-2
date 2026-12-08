@@ -303,13 +303,13 @@ def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_a
     refuses to print it (the payslip already refuses it, app/payslip.py).
     """
     import pytest
-    from app.payroll_register import build_payroll_register_pdf, build_payroll_register_xlsx
+    from app.payroll_register import PayrollRegisterNotReadable, build_payroll_register_pdf, build_payroll_register_xlsx
 
     db, run, item = _register(deduction="250", carry="120")
     item.net_pay = Decimal("7000")  # the deduction was recorded after the net was stored and never reached it
     db.commit()
 
-    with pytest.raises(ValueError, match="does not agree"):
+    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق"):
         build_payroll_register_xlsx(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
-    with pytest.raises(ValueError, match="does not agree"):
+    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق"):
         build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")

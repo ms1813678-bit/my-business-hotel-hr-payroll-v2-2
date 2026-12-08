@@ -248,3 +248,30 @@ def test_a_sanction_approved_after_a_partial_payment_comes_off_the_unpaid_remain
         db.flush()   # the session does not autoflush, and the audit row is still pending
         audit = db.scalars(select(AuditLog).where(AuditLog.action == 'payroll_paid_item_deduction_applied')).all()
         assert len(audit) == 1 and '3000' in audit[0].reason
+
+
+def test_a_month_closed_before_the_snapshot_existed_reopens_without_demanding_a_reason(committed_day):
+    """Main, 8 Dec 2026: a month approved or closed before this batch carries no monthly snapshot.
+
+    Without a baseline the reopen compared the figure with the attendance surplus as if it were new and demanded a
+    written reason for a figure the month had already accepted. The figure it holds is the baseline, recorded as
+    recovered, so the unchanged month passes.
+    """
+    from app.models import AuditLog
+    from app.payroll_workflow import approve_payroll_run, capture_reviewed_figures
+
+    Session, auth, item_id, attendance_id = committed_day
+    run_id = _closed_month(Session, item_id, hours=3, amount=150, net=6150)
+    with Session.begin() as db:
+        assert not [row for row in db.scalars(select(AuditLog)).all()
+                    if row.action == 'payroll_monthly_overtime_snapshot']
+    _reopen(Session, run_id)
+    with Session.begin() as db:
+        recovered = [row for row in db.scalars(select(AuditLog)).all()
+                     if row.action == 'payroll_monthly_overtime_baseline_recovered']
+        assert len(recovered) == 1
+    with Session.begin() as db:
+        run = db.get(PayrollRun, run_id)
+        capture_reviewed_figures(db, run, 'synthetic')
+        approve_payroll_run(db, run, actor='synthetic')   # no reason: the figure is unchanged since the baseline
+        assert run.status == 'approved'

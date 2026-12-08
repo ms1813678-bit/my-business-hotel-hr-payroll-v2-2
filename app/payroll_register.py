@@ -121,6 +121,14 @@ def _printed_ded(item, ded_cols) -> Decimal:
     return sum((printed_pounds(_dec(c[2](item))) for c in ded_cols), Decimal(0))
 
 
+class PayrollRegisterNotReadable(ValueError):
+    """The register refuses to print a row whose stored net disagrees with its own printed lines.
+
+    A payroll sheet is signed by three people, so printing it while it does not add up is worse than refusing it
+    (Main, 8 Dec 2026). The message is what the person reading the error page acts on.
+    """
+
+
 def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
     """The employees whose printed row cannot read across, so the sheet refuses instead of hiding it in a gap.
 
@@ -130,7 +138,7 @@ def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
     either, because a deduction that never reached the net would read as rounding (Main, 8 Dec 2026).
     """
     limit = Decimal(len(earn_cols) + len(ded_cols)) / 2
-    return [item.employee_code_snapshot for item in items
+    return [(item.employee_name_snapshot or item.employee_code_snapshot) for item in items
             if abs(_rounding_gap(item, earn_cols, ded_cols)) > limit]
 
 
@@ -229,9 +237,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
     broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
     if broken:
-        raise ValueError(
-            "The stored net does not agree with the row's own earnings and deductions for: "
-            + "\u060c ".join(broken) + ". The register does not print a row that cannot read across."
+        raise PayrollRegisterNotReadable(
+            "كشف الرواتب مش مطابق للأرقام المخزّنة للبنود: " + "، ".join(broken)
+            + ". راجع البنود دي قبل الطباعة. ولا بند اتطبع ولا اتغير."
         )
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
 
@@ -531,9 +539,9 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
     broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
     if broken:
-        raise ValueError(
-            "The stored net does not agree with the row's own earnings and deductions for: "
-            + "\u060c ".join(broken) + ". The register does not print a row that cannot read across."
+        raise PayrollRegisterNotReadable(
+            "كشف الرواتب مش مطابق للأرقام المخزّنة للبنود: " + "، ".join(broken)
+            + ". راجع البنود دي قبل الطباعة. ولا بند اتطبع ولا اتغير."
         )
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]

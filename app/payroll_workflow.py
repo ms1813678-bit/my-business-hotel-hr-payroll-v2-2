@@ -1770,6 +1770,16 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
                    old_value=json.dumps({kind: decision}, sort_keys=True, separators=(",", ":")),
                    new_value=None, reason=reason)
         it.deduction_decisions = None
+    from app.overtime_day_award import previous_monthly_overtime_hours, record_monthly_overtime_snapshot
+    if not previous_monthly_overtime_hours(db, run):
+        # A month approved or closed before the monthly snapshot existed has no baseline, so a reopen treated every
+        # figure as new and demanded a reason for a figure the month had already accepted, which is the opposite of
+        # decision 14 in the case it was written for. The figures the month holds now are the baseline, recorded as
+        # recovered (Main, 8 Dec 2026).
+        record_monthly_overtime_snapshot(db, run, items, actor)
+        _audit(db, actor=actor, action="payroll_monthly_overtime_baseline_recovered", entity_type="payroll_run",
+               entity_id=str(run.id), old_value=None, new_value=str(len(items)),
+               reason="Recovered the monthly overtime baseline from the figures this month was approved with.")
     run.status = "reopened"
     run.overtime_daily_required = _daily_overtime_evidence(db, items)
     run.reopened_by = actor

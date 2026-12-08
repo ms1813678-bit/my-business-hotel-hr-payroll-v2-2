@@ -179,6 +179,7 @@ from app.department_file_requirement import MissingDepartmentFilesError, missing
 from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.overtime_day_award import MonthlyOvertimeReasonRequired
 from app.payroll_workflow import PayrollReviewRecordMissingError
+from app.payroll_register import PayrollRegisterNotReadable
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -3870,7 +3871,12 @@ def payroll_register_pdf(
             raise HTTPException(status_code=404, detail="مسير الرواتب غير موجود.")
         if not register_ready(run):
             raise HTTPException(status_code=403, detail="الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.")
-        pdf = build_payroll_register_pdf(db, run, datetime.now(timezone.utc), language=request.state.language)
+        try:
+            pdf = build_payroll_register_pdf(db, run, datetime.now(timezone.utc), language=request.state.language)
+        except PayrollRegisterNotReadable as broken:
+            # Nothing was printed and nothing was changed: the sheet must add up before three people sign it
+            # (Main, 8 Dec 2026).
+            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken))
         filename = f"payroll-register-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -3894,7 +3900,10 @@ def payroll_register_xlsx(
             raise HTTPException(status_code=404, detail="مسير الرواتب غير موجود.")
         if not register_ready(run):
             raise HTTPException(status_code=403, detail="الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.")
-        content = build_payroll_register_xlsx(db, run, datetime.now(timezone.utc), language=request.state.language)
+        try:
+            content = build_payroll_register_xlsx(db, run, datetime.now(timezone.utc), language=request.state.language)
+        except PayrollRegisterNotReadable as broken:
+            return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken))
         filename = f"payroll-register-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,
