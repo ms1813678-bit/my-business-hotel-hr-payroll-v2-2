@@ -333,3 +333,17 @@ Batch three (`29f4517` to `0c65975`), 8 December 2026, supersedes the export lin
 - Two migration tests that walked a downgrade below `0063` now assert the refusal instead, and the chain test still covers `0129` to `0125`.
 
 Open: Mo's wording for the new refusal sentences is still not decided. The remaining 128 of the 170 Arabic failure messages still have no English or Chinese entry. `LOW 2` and `LOW 6` of reviewer3's list are untouched because they are Mo's decisions.
+
+## Decisions of 8 December 2026 (Mo's «اعمل الصح») that the code does not carry yet
+
+Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:47-8:48, relayed by Main at 9:03:14. The notebook holds the item-by-item record with the code evidence; this is the work list on head `0c65975`.
+
+- Certificate permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المالية أو مدير النظام فقط.» is not in `app/i18n.py` or the certificate templates; the route is guarded by `require_staff_write`.
+- The salary certificate must print the salary on the employee's file today, falling back to the last closed month. `certificate_source` reads only the last closed month and refuses when there is none.
+- Prior service at any employer as the basis of the ten years needs a new optional field; no such field exists, and the 30-day tier keys off hotel service plus the insurance counter.
+- The 45-day category for persons with disability and the +7 days for hazardous or remote work need two optional flags, default off; neither exists in `app/`. The question of whether the 45-day tier counts against the total balance or the remaining balance is unanswered in the relay.
+- The Article 125 warning before any cash payout or annual settlement (15 days actually taken, or 6 of them consecutive) does not exist in `app/`. Its start date is not stated in the relay; it is recorded as applying from the decision.
+- Leave cash must stay outside the salary: it is inside the gross and the net today (`leave_cash_amount` at `app/payroll_workflow.py:574`), though it prints as its own line.
+- The net must round to a whole pound and be stored that way: `money()` quantises to two places and `net_pay` stores piastres.
+- Monthly overtime after reopening a closed month must stay as it is; not verified either way in the reopen path.
+- Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
