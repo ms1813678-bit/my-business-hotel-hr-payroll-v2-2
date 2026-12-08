@@ -78,3 +78,16 @@ def test_every_arabic_failure_message_raised_in_the_app_translates():
             if translate_text(message, "en") == message or translate_text(message, "zh") == message:
                 missing.append((path.name, message))
     assert missing == [], missing
+
+
+def test_every_template_compiles():
+    """A template that will not compile 500s every page that renders it, and only the pages some test happens to render
+    would notice. leave_cash_out.html carried an unclosed {% if %} around the article 125 block and nothing caught it
+    until a PostgreSQL cash-out test rendered the page (reviewer 3 through Main, 8 Dec 2026)."""
+    broken = []
+    for tpl in sorted(TEMPLATES.glob('*.html')):
+        try:
+            app.main.templates.env.get_template(tpl.name)
+        except Exception as exc:                      # any template that cannot even be loaded is a broken page
+            broken.append(f'{tpl.name}: {type(exc).__name__}: {exc}')
+    assert broken == []

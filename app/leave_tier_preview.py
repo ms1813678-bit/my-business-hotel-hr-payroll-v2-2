@@ -36,6 +36,8 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     A30-day qualifying fact is enough even when the alternative is unknown.
     Returned provisional tier must not be posted while unresolved evidence
     remains. No birth date/insurance value is derived from national ID/tenure.
+    previous_service_years is the finished number HR enters and is added to the hotel's own completed years; the
+    date it was recorded (previous_service_as_of) documents the entry and is never part of this sum (Main, 8 Dec 2026).
     """
     if isinstance(service_year, bool) or not isinstance(service_year, int) or service_year < 1:
         raise ValueError('Explicit positive service year required.')

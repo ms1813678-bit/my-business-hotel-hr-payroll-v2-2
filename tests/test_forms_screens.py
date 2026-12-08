@@ -313,6 +313,75 @@ def _seed_leaver(client):
         db.commit()
 
 
+def _seed_leaver_ending(client, end):
+    from datetime import date
+    from decimal import Decimal
+    from app.models import Department, Employee, EmployeeServicePeriod
+    with client.factory() as db:
+        dep = Department(name="Reception"); db.add(dep); db.flush()
+        db.add(Employee(code="E1", full_name="Dummy Leaver", department_id=dep.id, position="Receptionist",
+                        national_id="00000000000001", hire_date=date(2025, 1, 1), basic_salary=Decimal("3000"),
+                        daily_hours=Decimal("8"), sync_uid="22222222-2222-4222-8222-222222222222"))
+        db.flush()
+        db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1), end_date=end, start_reason="s"))
+        db.commit()
+
+
+def _seed_annual_leave(client, days, year=2026):
+    from datetime import date, timedelta
+    from app.models import LeaveRegisterEntry
+    with client.factory() as db:
+        for offset in days:
+            db.add(LeaveRegisterEntry(employee_id=1, work_date=date(year, 5, 1) + timedelta(days=offset), code="A",
+                                      source="test", recorded_by="forms-admin"))
+        db.commit()
+
+
+def _article_125_audits(client):
+    from app.models import AuditLog
+    with client.factory() as db:
+        return db.scalars(select(AuditLog).where(AuditLog.action == "article_125_warning").order_by(AuditLog.id)).all()
+
+
+def test_article_125_judges_the_leave_year_that_ended_not_the_month_the_sheet_prints_in(forms_client, monkeypatch):
+    """A clearance printed in January for someone who left in December must not read January's empty year.
+
+    Sixteen days are recorded in 2026, six of them consecutive, so the settled year meets article 125 and no warning
+    is raised; January 2027 has nothing recorded, and judging today's year would raise a false warning (reviewer 3
+    through Main, 8 Dec 2026).
+    """
+    from datetime import date
+    login(forms_client); _seed_leaver_ending(forms_client, date(2026, 12, 31)); _complete(monkeypatch)
+    _seed_annual_leave(forms_client, list(range(6)) + list(range(20, 30)))
+    monkeypatch.setattr("app.forms_routes.today_cairo", lambda: date(2027, 1, 10))
+    page = forms_client.get("/forms/clearance?employee_id=1").text
+    assert "تحذير المادة 125" not in page
+    csrf = token(forms_client.get("/forms/clearance?employee_id=1"))
+    r = forms_client.post("/forms/clearance/print",
+                          data={**GOOD, "employee_id": "1", "amount_received": "1451.61", "csrf_token": csrf})
+    assert r.status_code == 200
+    assert _article_125_audits(forms_client) == []
+
+
+def test_a_shown_article_125_warning_is_audited_against_the_settled_year(forms_client, monkeypatch):
+    """The warning is shown and the printed or Word sheet writes one line, carrying the year it was judged on."""
+    from datetime import date
+    login(forms_client); _seed_leaver_ending(forms_client, date(2026, 12, 31)); _complete(monkeypatch)
+    monkeypatch.setattr("app.forms_routes.today_cairo", lambda: date(2027, 1, 10))
+    page = forms_client.get("/forms/clearance?employee_id=1").text
+    assert "تحذير المادة 125" in page and "أقل من 15 يومًا" in page and "6 أيام إجازة متصلة" in page
+    csrf = token(forms_client.get("/forms/clearance?employee_id=1"))
+    posted = {**GOOD, "employee_id": "1", "amount_received": "1451.61", "csrf_token": csrf}
+    assert forms_client.post("/forms/clearance/print", data=posted).status_code == 200
+    assert forms_client.post("/forms/clearance/docx", data=posted).status_code == 200
+    rows = _article_125_audits(forms_client)
+    assert len(rows) == 2
+    for row in rows:
+        assert row.old_value == "leave_year=2026" and row.entity_id == "1"
+        assert row.new_value == "fewer_than_15_days,no_6_consecutive_days"
+    assert "printed" in rows[0].reason and "Word" in rows[1].reason
+
+
 def test_prefill_without_leave_decision_shows_reason_and_no_amounts(forms_client):
     login(forms_client); _seed_leaver(forms_client)
     html = forms_client.get("/forms/clearance?employee_id=1").text
@@ -328,7 +397,9 @@ def test_prefill_complete_fills_amounts_and_print_path_is_unchanged(forms_client
     monkeypatch.setattr("app.clearance_prefill.latest_decision", lambda db, e, end: payload)
     monkeypatch.setattr("app.clearance_prefill.check_leave_fresh", lambda db, e, ident: True)
     html = forms_client.get("/forms/clearance?employee_id=1").text
-    assert 'name="basic_salary" value="3000.00"' in html and 'name="amount_received" value="1451.61"' in html
+    # Whole pounds: the dues are stored and printed as 1,452 (Main, 8 Dec 2026, item 6), and the printed sheet says
+    # the same figure the payroll net is checked against.
+    assert 'name="basic_salary" value="3000.00"' in html and 'name="amount_received" value="1452.00"' in html
     assert 'name="date" value="2026-03-15"' in html
     # nothing is stored or posted by the screen
     assert post(forms_client, "/forms/clearance/print", GOOD).status_code == 200

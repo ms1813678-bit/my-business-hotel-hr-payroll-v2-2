@@ -1,8 +1,14 @@
 """Article 125 as a warning, never a block (Main's queue item 4, 8 Dec 2026).
 
 The employee's annual leave must reach fifteen days in the leave year, six of them consecutive. The program warns when
-the recorded year falls short of either; it does not refuse a clearance and it does not refuse a cash payment. Every
-warning it shows is written to the audit log, so the decision to go ahead is visible afterwards instead of silent.
+the recorded year falls short of either; it does not refuse a clearance and it does not refuse a cash payment. The
+warning is written to the audit log at the point the paper or the payment goes out, so the decision to go ahead is
+visible afterwards instead of silent: a cash-out writes its line when the payment is confirmed, and a clearance writes
+its line when the sheet is printed or issued as Word. A screen that only displays the warning records nothing.
+
+The year judged is the leave year being settled, never the year the paper happens to be printed in: a clearance printed
+in January for someone who left in December is about that December's leave year, so January's empty year never raises a
+false "fewer than 15 days" (reviewer 3 through Main, 8 Dec 2026).
 
 The rule runs from 8 December 2026 (Main). Before that date nothing is shown or logged, so a payment made earlier is
 never rewritten by a rule that did not exist.
@@ -19,6 +25,8 @@ from sqlalchemy.orm import Session
 MIN_DAYS = 15
 MIN_CONSECUTIVE = 6
 EFFECTIVE_FROM = date(2026, 12, 8)
+
+ACTION = "article_125_warning"
 
 SHORT_DAYS_AR = "تحذير المادة 125: أيام الإجازة الفعلية أقل من 15 يومًا في السنة."
 NO_LONG_RUN_AR = "تحذير المادة 125: مفيش 6 أيام إجازة متصلة في السنة."
@@ -82,3 +90,25 @@ def warning_for(db: Session, employee_id: int, year: int, *, on: date) -> Articl
     if on < EFFECTIVE_FROM:
         return None
     return article_125(annual_leave_dates(db, employee_id, year))
+
+
+def settled_year(service_end: date | None, *, today: date) -> int:
+    """The leave year a clearance settles: the year the service ended, or this year while it has not ended."""
+    return (service_end or today).year
+
+
+def drawn_year(evaluated_on: date, source_year: int | None = None) -> int:
+    """The leave year a cash-out draws from: the completed source year when one was chosen, else the settlement year."""
+    return source_year if source_year is not None else evaluated_on.year
+
+
+def audit(db: Session, *, actor: str, employee_id: int, year: int, warning: Article125Warning, where: str) -> None:
+    """The one line that keeps a warning which was shown visible afterwards.
+
+    The warning never blocks, so this line is the whole record that the clerk went ahead knowing. It carries the leave
+year the warning was judged on, so a later reader can tell a real short year from a year nobody had reached yet.
+    """
+    from app.models import AuditLog
+
+    db.add(AuditLog(actor=actor, action=ACTION, entity_type="employee", entity_id=str(employee_id),
+                    old_value=f"leave_year={year}", new_value=",".join(warning.reasons), reason=where))

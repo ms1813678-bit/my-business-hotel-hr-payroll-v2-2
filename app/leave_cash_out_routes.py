@@ -28,10 +28,10 @@ from app.write_guards import leave_write_guard
 from app.dependencies import require_staff_write
 from app.audit_display import STATUS_LABELS_AR
 from app.i18n import translate_text
-from app.article_125 import warning_for
+from app.article_125 import audit, drawn_year, warning_for
 from app.leave_cash_out import apply_cash_out, parse_cash_days, review_cash_out
 from app.leave_exact_amount import canonical_amount
-from app.models import AdminAccount, AuditLog, Employee, LeaveType, PayrollItem, PayrollRun
+from app.models import AdminAccount, Employee, LeaveType, PayrollItem, PayrollRun
 from app.open_month import today_cairo
 
 
@@ -88,7 +88,7 @@ def cash_out_router(templates):
                 employee, types, items = choices(db, employee_id)
                 return render(request, admin.username, employee=employee,
                               leave_types=types, payroll_items=items,
-                              article=warning_for(db, employee_id, today_cairo().year, on=today_cairo()))
+                              article=warning_for(db, employee_id, drawn_year(today_cairo()), on=today_cairo()))
         except (ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
 
@@ -124,7 +124,7 @@ def cash_out_router(templates):
                         'identity': auth})
                     employee, types, items = choices(db, employee_id)
                     return render(request, actor, employee=employee, leave_types=types, payroll_items=items,
-                                  article=warning_for(db, employee_id, today_cairo().year, on=today_cairo()),
+                                  article=warning_for(db, employee_id, drawn_year(evaluated), on=today_cairo()),
                                   review=result, proof=proof, reason=reason,
                                   evaluated_on=evaluated.isoformat(), days=str(form['days']),
                                   selected_type=leave_type_id, selected_item=payroll_item_id)
@@ -160,12 +160,13 @@ def cash_out_router(templates):
                         days=Fraction(proof['days']), payroll_item_id=proof['payroll_item_id'],
                         evaluated_on=date.fromisoformat(proof['evaluated_on']), **auth)
                     # The warning never stops a payment, so the record of it being shown is what keeps the decision
-                    # visible afterwards (Main, 8 Dec 2026).
-                    shown = warning_for(db, employee_id, today_cairo().year, on=today_cairo())
+                    # visible afterwards (Main, 8 Dec 2026). It is judged on the year the payment draws from, which is
+                    # the year the clerk settled on, not today's year (reviewer 3 through Main, 8 Dec 2026).
+                    settled_on = date.fromisoformat(proof['evaluated_on'])
+                    shown = warning_for(db, employee_id, drawn_year(settled_on), on=today_cairo())
                     if shown is not None and shown.warn:
-                        db.add(AuditLog(actor=actor, action="article_125_warning", entity_type="employee",
-                                        entity_id=str(employee_id), new_value=",".join(shown.reasons),
-                                        reason="A cash payment went ahead with the article 125 warning shown."))
+                        audit(db, actor=actor, employee_id=employee_id, year=drawn_year(settled_on), warning=shown,
+                              where="A cash payment went ahead with the article 125 warning shown.")
                     employee, types, items = choices(db, employee_id)
                     response = render(request, actor, employee=employee, leave_types=types,
                                       payroll_items=items, saved=result, article=shown)

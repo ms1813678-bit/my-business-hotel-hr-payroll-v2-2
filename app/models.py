@@ -70,6 +70,9 @@ class Employee(SyncUidMixin, Base):
     # date they were recorded; NULL means none recorded and changes no calculation. It counts towards the ten years
     # that qualify for the 30-day tier, added to the hotel's own service, and nothing else.
     previous_service_years: Mapped[int | None] = mapped_column(Integer)
+    # Documentation only, on purpose: the years above are the whole number HR enters, and the hotel's own service
+    # counter grows by itself from the hire date. This date is never added to that counter, counted from, or used to
+    # grow the previous years, so a reader must not treat it as a missing calculation (Main, 8 Dec 2026).
     previous_service_as_of: Mapped[date | None] = mapped_column(Date)
     # The two annual-entitlement facts, off unless HR records them (Main, 8 Dec 2026): the disability category takes
     # the year's annual leave to 45 days, and hazardous or remote work adds seven days to whatever the tier gives.
