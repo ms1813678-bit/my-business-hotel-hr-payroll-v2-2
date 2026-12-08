@@ -66,9 +66,16 @@ class Employee(SyncUidMixin, Base):
     prior_insurance_years: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
     # Date HR entered the whole insurance years above; the years then grow by one per completed year (Mo, 30 Nov 2026 12:45:45 AM).
     insurance_years_entered_on: Mapped[date | None] = mapped_column(Date)
+    # Service completed outside the hotel before hiring, as HR records it (Main, 8 Dec 2026). Whole years plus the
+    # date they were recorded; NULL means none recorded and changes no calculation. It counts towards the ten years
+    # that qualify for the 30-day tier, added to the hotel's own service, and nothing else.
+    previous_service_years: Mapped[int | None] = mapped_column(Integer)
+    previous_service_as_of: Mapped[date | None] = mapped_column(Date)
     __table_args__ = (
         CheckConstraint("prior_insurance_years IS NULL OR prior_insurance_years >= 0",
                         name="ck_employee_prior_insurance_nonnegative"),
+        CheckConstraint("previous_service_years IS NULL OR previous_service_years >= 0",
+                        name="ck_employee_previous_service_nonnegative"),
         *sync_uid_constraints("employees"),
     )
     probation_start_date: Mapped[date | None] = mapped_column(Date)

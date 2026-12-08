@@ -47,3 +47,35 @@ def test_insurance_sum_near_tier_threshold_is_not_rounded_by_ambient_context():
         assert total == Decimal('9.9999999999999999999999999991')
         assert annual_tier_preview(service_year=2, age_years=28,
             insured_years=total, policy=explicit_policy()).tier == 21
+
+
+def test_previous_service_outside_the_hotel_counts_towards_the_ten_years():
+    """Main's queue item 1 (8 Dec 2026): ten years of service, hotel plus elsewhere, qualify for the 30-day tier."""
+    from app.leave_tier_preview import annual_tier_preview
+
+    policy = explicit_policy()
+    # service_year counts the year in progress, so 4 means three completed years in the hotel
+    assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy).tier == 21
+    assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy,
+                               previous_service_years=7).tier == 30
+    # nine completed years in total is still short
+    assert annual_tier_preview(service_year=5, age_years=30, insured_years=Decimal(2), policy=policy,
+                               previous_service_years=5).tier == 21
+    # a blank field is zero and changes nothing
+    assert annual_tier_preview(service_year=11, age_years=30, insured_years=None, policy=policy).tier == 30
+    assert annual_tier_preview(service_year=10, age_years=30, insured_years=Decimal(0), policy=policy,
+                               previous_service_years=0).tier == 21
+
+
+def test_previous_service_is_a_third_route_not_a_replacement():
+    """The age and insurance routes still work alone, and previous service never becomes a required condition."""
+    from app.leave_tier_preview import annual_tier_preview
+
+    policy = explicit_policy()
+    assert annual_tier_preview(service_year=1, age_years=50, insured_years=None, policy=policy,
+                               previous_service_years=0).tier == 30
+    assert annual_tier_preview(service_year=1, age_years=29, insured_years=Decimal(10), policy=policy,
+                               previous_service_years=0).tier == 30
+    with pytest.raises(ValueError):
+        annual_tier_preview(service_year=2, age_years=29, insured_years=Decimal(0), policy=policy,
+                            previous_service_years=-1)

@@ -114,7 +114,8 @@ def late_year_router(templates):
                                                 (cursor.month, 1) < (b.month, b.day))
                                         tier = annual_tier_preview(service_year=service_year,
                                             age_years=age, insured_years=employee.prior_insurance_years,
-                                            policy=year_policies.for_year(cursor.year))
+                                            policy=year_policies.for_year(cursor.year),
+                                            previous_service_years=employee.previous_service_years or 0)
                                     else:
                                         tier = SimpleNamespace(tier=shown.segments[0][0])
                                     result = preview_month_balances(evidence=evidence,
