@@ -127,10 +127,10 @@ def test_certificate_refuses_when_neither_the_file_nor_a_closed_month_has_a_sala
         db.get(PayrollRun,run_id).status='draft'
     with c.factory() as db:
         employee_id=db.get(PayrollItem,item_id).employee_id
-        with pytest.raises(ValueError,match='لا يوجد شهر'):
+        with pytest.raises(ValueError,match='لا يوجد راتب'):
             certificate_source(db,employee_id)
     r=c.get(f'/forms/salary-certificate?employee_id={employee_id}')
-    assert r.status_code==200 and 'لا يوجد شهر' in r.text
+    assert r.status_code==200 and 'لا يوجد راتب' in r.text
     with c.factory() as db:
         assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
 

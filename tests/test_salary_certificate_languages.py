@@ -53,3 +53,22 @@ def test_the_arabic_word_file_carries_the_complex_script_size_and_direction():
     arabic = document('ar')
     assert '<w:szCs w:val="20"/>' in arabic and '<w:rtl/>' in arabic
     assert '<w:rtl/>' not in document('en')
+
+
+def test_the_certificate_refusal_sentence_is_the_approved_one_in_all_three_languages():
+    """The sentence Mo approved on 8 Dec 2026, verbatim, in the file the pages read it from.
+
+    Compared character for character: a translation that drifts from the approved wording is a wording change nobody
+    approved, and the old closed-month sentence must not survive beside the new one.
+    """
+    from pathlib import Path
+    source = Path('app/i18n.py').read_text(encoding='utf-8')
+    ar = "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول."
+    en = "The certificate can't be issued: there is no salary recorded in the employee's file and no closed payroll month."
+    zh = "无法出具证明：员工档案中没有登记工资，也没有已关闭的工资月份。"
+    assert source.count(ar) == 2, source.count(ar)
+    assert source.count('"' + ar + '": "' + en + '"') == 1
+    assert source.count('"' + ar + '": "' + zh + '"') == 1
+    assert "لا يوجد شهر رواتب مقفول لهذا الموظف" not in source
+    certificate = Path('app/salary_certificate.py').read_text(encoding='utf-8')
+    assert '"' + ar + '"' in certificate

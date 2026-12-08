@@ -44,7 +44,7 @@ def certificate_source(db, employee_id):
         basic = Decimal(str(closed[0].salary_basis))
         basic_field, salary_source = 'PayrollItem.salary_basis', 'last_closed_month'
     else:
-        raise CertificateRefused('لا يوجد شهر رواتب مقفول لهذا الموظف. لا يمكن إصدار الشهادة من غير مصدر مقفول.')
+        raise CertificateRefused("لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول.")
     # The employee card has no allowance editor: the recorded current monthly allowances are the rows on the
     # employee's latest payroll item, and they are the same rows payroll adds to the gross.
     allowances, allowance_period, item_id, run_id = Decimal('0.00'), None, None, None
