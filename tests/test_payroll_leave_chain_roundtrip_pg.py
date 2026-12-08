@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 from sqlalchemy import create_engine, text
 from app.db import engine
+from tests.migration_head import HEAD
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +29,8 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     scripts = ScriptDirectory.from_config(Config(str(ROOT / 'alembic.ini')))
-    assert scripts.get_heads() == ['0127_absence_days_manual']
+    assert scripts.get_heads() == [HEAD]
+    assert scripts.get_revision('0128_review_figures').down_revision == '0127_absence_days_manual'
     assert scripts.get_revision('0127_absence_days_manual').down_revision == '0126_backup_deleted_status'
     assert scripts.get_revision('0126_backup_deleted_status').down_revision == '0125_item_overtime_divisor'
     assert scripts.get_revision('0125_item_overtime_divisor').down_revision == '0124_overtime_divisor_depts'
@@ -71,11 +73,11 @@ def test_chain_single_head_and_roundtrip_0083_0082_0081_0080():
                 assert ('leave_cash_amount' in got) is leave_cash
                 assert ({'carried_in_deduction', 'carried_out_amount'} <= got) is carry
                 assert bool(table(c)) is corr
-        step('upgrade', 'head', '0127_absence_days_manual', True, True, True)
+        step('upgrade', 'head', HEAD, True, True, True)
         step('downgrade', chain[1], chain[1], True, True, False)
         step('downgrade', chain[2], chain[2], True, False, False)
         step('downgrade', chain[3], chain[3], False, False, False)
-        step('upgrade', 'head', '0127_absence_days_manual', True, True, True)
+        step('upgrade', 'head', HEAD, True, True, True)
         eng.dispose()
     finally:
         with admin.connect() as c:

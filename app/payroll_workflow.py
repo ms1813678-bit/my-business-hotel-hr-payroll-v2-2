@@ -1,4 +1,5 @@
 """Payroll lifecycle and calculations using the approved HR policy."""
+import contextvars
 import json
 from calendar import monthrange
 from dataclasses import dataclass
@@ -1193,7 +1194,9 @@ def _figures_from_json(raw: str) -> tuple:
     return tuple(Decimal(str(value)) for value in json.loads(raw))
 
 
-_CAPTURING_REVIEW = False
+# Per-request, not per-process: two requests in the same process must not share the flag, or the second one would
+# return without recording and leave its run with no record at all (reviewer3 LOW 4, 8 Dec 2026).
+_CAPTURING_REVIEW: contextvars.ContextVar[bool] = contextvars.ContextVar("capturing_review_figures", default=False)
 
 
 def capture_reviewed_figures(db: Session, run: PayrollRun | None, actor: str | None = None) -> None:
@@ -1206,10 +1209,9 @@ def capture_reviewed_figures(db: Session, run: PayrollRun | None, actor: str | N
     reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360 on
     7d59c54). Only the comparison figures come from the screen; nothing else about the run changes here.
     """
-    global _CAPTURING_REVIEW
-    if run is None or run.status not in {"draft", "reopened"} or _CAPTURING_REVIEW:
+    if run is None or run.status not in {"draft", "reopened"} or _CAPTURING_REVIEW.get():
         return
-    _CAPTURING_REVIEW = True
+    token = _CAPTURING_REVIEW.set(True)
     figures: dict[int, tuple] = {}
     try:
         savepoint = db.begin_nested()
@@ -1223,7 +1225,7 @@ def capture_reviewed_figures(db: Session, run: PayrollRun | None, actor: str | N
     except Exception:  # a screen that cannot be computed is no record of what a reviewer saw
         figures = {}
     finally:
-        _CAPTURING_REVIEW = False
+        _CAPTURING_REVIEW.reset(token)
     if not figures:
         return
     existing = {
@@ -1410,6 +1412,14 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         # figures it saves, so the record exists from here on and every later comparison uses it. The gap is exactly
         # this one case: an approval for a run that never rendered a screen.
         before = None
+        # Skipping the comparison is deliberate, so it is written in the audit trail instead of staying implicit
+        # (reviewer3 LOW 5, 8 Dec 2026).
+        _audit(
+            db, actor=actor, action="payroll_approval_without_review_record", entity_type="payroll_run",
+            entity_id=str(run.id), old_value=None, new_value="comparison_skipped",
+            reason="No record of a review screen existed for this run, so the approval compared nothing; the figures "
+                   "it saves are recorded for every later approval.",
+        )
     refresh_draft_run_entries(db, run, actor)
     move_left_out_entries_to_next_month(db, run, actor)
     conflicted = []

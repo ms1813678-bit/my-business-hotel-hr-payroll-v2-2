@@ -3524,11 +3524,10 @@ def payroll_run_page(
             # figures are recorded as the reviewer's. A refresh after a late entry therefore shows the new figure and
             # the approval that follows it is not refused; a run nobody opened keeps its earlier record, and an entry
             # that arrives after that record still refuses. Failure to refresh leaves the page readable as it was.
-            from app.payroll_workflow import capture_reviewed_figures, refresh_draft_run_entries, refresh_payroll_figures
+            from app.payroll_workflow import refresh_draft_run_entries, refresh_payroll_figures
             try:
                 refresh_draft_run_entries(db, run, admin.username)
-                refresh_payroll_figures(db, run)
-                capture_reviewed_figures(db, run, admin.username)
+                refresh_payroll_figures(db, run)   # records the figures it saves; a second call would recompute again
                 db.commit()
             except Exception:
                 db.rollback()
@@ -5844,9 +5843,21 @@ def export_backup_route(
 ):
     """Copy one archive and its key file into one dated folder on the path the user points at."""
     from urllib.parse import quote
+
+    from app.backup_crypto import EncryptionRecordError, encrypted_archive_accepts_key, is_encrypted_archive, load_data_key
+    from app.backup_workflow import KEY_FILE_NAME
+    older_key = False
     try:
         with SessionLocal.begin() as db:
             folder = export_backup_folder(db, backup_id, destination)
+            copied = next((path for path in folder.iterdir() if path.name != KEY_FILE_NAME), None)
+            if copied is not None and is_encrypted_archive(copied):
+                data_key = load_data_key(db)
+                older_key = data_key is None or not encrypted_archive_accepts_key(data_key, copied)
+    except EncryptionRecordError:
+        # A damaged encryption record is not a generic failure: the export refuses until it is repaired, and saying so
+        # by name is the difference between a dead end and a fix (reviewer3 LOW 1, 8 Dec 2026).
+        return RedirectResponse("/settings/backup?error=encryption_record", status_code=303)
     except ValueError as exc:
         code = str(exc)
         if code in {"destination_not_absolute", "destination_missing", "destination_not_writable"}:
@@ -5858,7 +5869,8 @@ def export_backup_route(
         return RedirectResponse("/settings/backup?error=archive", status_code=303)
     except (OSError, RuntimeError):
         return RedirectResponse("/settings/backup?error=export", status_code=303)
-    return RedirectResponse(f"/settings/backup?success=export&folder={quote(str(folder))}", status_code=303)
+    notice = "&older_key=1" if older_key else ""
+    return RedirectResponse(f"/settings/backup?success=export&folder={quote(str(folder))}{notice}", status_code=303)
 
 
 @app.post("/settings/backup/delete", dependencies=[Depends(csrf_protect)])

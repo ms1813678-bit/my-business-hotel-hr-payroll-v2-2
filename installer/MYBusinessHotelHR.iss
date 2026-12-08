@@ -20,6 +20,10 @@ DisableProgramGroupPage=yes
 ; admin may change that folder from Windows. Writing under C:\ needs elevation, which is expected: the installer
 ; runs once on the hotel device. The backups folder is created here so its permissions exist from day one.
 PrivilegesRequired=admin
+; A previous installation folder is never reused: the old copy must be uninstalled first, which is also what moving
+; from a per-user install to an administrator install needs (reviewer3 MEDIUM 2, 8 Dec 2026). The data and the backups
+; in C:\HotelHR are not touched by that uninstall.
+UsePreviousAppDir=no
 OutputDir=..\dist
 OutputBaseFilename=MYBusinessHotelHR-Setup-2.2.0
 Compression=lzma2
