@@ -124,8 +124,8 @@ def test_identical_monthly_overtime_passes_after_reopen(committed_day):
     _approve(Session, run_id)
     _close(Session, run_id)
     _pay(Session, item_id)
-    rows = _audit(Session, 'payroll_monthly_overtime_within_attendance')
-    assert rows, 'the comparison against the recorded surplus was not recorded'
+    rows = _audit(Session, 'payroll_monthly_overtime_unchanged')
+    assert rows, 'the unchanged comparison against the recorded surplus was not recorded'
     assert '"monthly_hours":"2' in rows[-1][2] and '"attendance_surplus_hours":"2"' in rows[-1][2]
 
 
