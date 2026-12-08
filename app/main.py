@@ -188,6 +188,7 @@ from app.payroll_workflow import (
     add_payroll_payment,
     correct_payroll_payment,
     approve_payroll_run,
+    AdvanceDeductionsChangedError,
     close_payroll_run,
     create_payroll_run,
     approve_overtime,
@@ -4110,6 +4111,9 @@ def close_payroll_run_route(
             close_payroll_run(db, run, admin.username, reason=reason)
     except MonthlyOvertimeReasonRequired:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime_reason", status_code=303)
+    except AdvanceDeductionsChangedError:
+        # The run is approved; what moved is the advance deduction. Saying "approve it first" would send HR to a wall.
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=advance_deduction_changed", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=close", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)

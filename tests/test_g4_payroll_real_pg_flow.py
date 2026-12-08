@@ -170,7 +170,8 @@ def test_pg_close_is_atomic_when_advance_changed_after_draft(pgapp):
     with c.factory() as db:                         # late change to the scheduled installment
         db.execute(update(AdvanceInstallment).values(amount=D("900.00"))); db.commit()
     r = c.post(f"/payroll/runs/{run_id}/close", data={"csrf_token": tok}, follow_redirects=False)
-    assert "error=close" in r.headers["location"]
+    # The run is approved; what moved is the advance deduction, so the page names that reason and not "approve first".
+    assert "error=advance_deduction_changed" in r.headers["location"]
     with c.factory() as db:
         assert db.get(PayrollRun, run_id).status == "approved"
         assert db.scalar(select(AdvanceRequest.status)) == "paid"

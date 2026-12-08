@@ -1015,7 +1015,12 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
     Only a draft or reopened run changes. Staff actions of the run's month are linked to the run and each
     item's reward and sanction totals are rebuilt from the linked actions. An item's advance deduction is set
     to the sum of its unapplied scheduled installments for the month, which is the same figure the close step
-    checks. Items that already hold a payment are never touched. Idempotent. Returns the number of items changed.
+    checks. An item that already holds a payment still takes a month-charged entry: the amount comes off the unpaid
+    remainder and the item's figures change (Main's decision of 2 Dec 2026: an advance is deducted in the payroll month
+    it was paid in, even when the draft already exists), so the approval refuses until the month is opened and reviewed
+    again. When nothing is left unpaid the item keeps its figures and an audit row names the settlement instead, and the
+    close refuses because the deduction no longer matches the scheduled installments. Idempotent. Returns the number of
+    items changed.
     """
     if run.status not in {"draft", "reopened"}:
         return 0
@@ -1248,6 +1253,10 @@ class PayrollReviewRecordMissingError(ValueError):
         super().__init__(
             "مفيش سجل مراجعة لأرقام البند: " + "، ".join(self.employees) + ". افتح شاشة المسير عشان تتسجل الأرقام ثم اعتمد."
         )
+
+
+class AdvanceDeductionsChangedError(ValueError):
+    """Close refuses because the advance deduction moved after the draft was prepared (not because the run is unapproved)."""
 
 
 class PayrollFiguresChangedError(ValueError):
@@ -1618,7 +1627,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         expected = money(Decimal(item.advance_deduction))
         actual = money(scheduled_by_employee.get(employee_id, Decimal("0.00")))
         if expected != actual:
-            raise ValueError(
+            raise AdvanceDeductionsChangedError(
                 f"Advance deductions changed after payroll draft for employee #{employee_id}; reopen/recreate payroll before closing."
             )
 
