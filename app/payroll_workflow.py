@@ -1289,7 +1289,10 @@ def _carry_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, d
         employee_id=item.employee_id,
         kind="reward" if credit else "sanction",
         category="financial_reward" if credit else "salary_deduction",
-        title=f"Carried from the {run.period_start:%Y-%m} payroll",
+        # The row is shown in an Arabic-first table, so its title and reason are catalog entries: the phrase is a
+        # catalog key and the month it came from rides the retroactive month, which the screen prints beside it
+        # (Main, 8 Dec 2026, under the wording decision of 5 Dec 2026).
+        title=CARRIED_ADVANCE_TITLE,
         is_financial=True,
         amount=amount,
         payroll_month=target,
@@ -1298,14 +1301,7 @@ def _carry_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, d
         approved_by=actor if credit else None,
         approved_at=utcnow() if credit else None,
         created_by=actor,
-        reason=(
-            f"The advance deduction of {run.period_start:%Y-%m} changed after the payroll was approved: the item "
-            f"holds {money(Decimal(item.advance_deduction))} while the installments scheduled for that month come to "
-            f"{money(Decimal(item.advance_deduction) - difference)}. "
-            + (f"{amount} was taken off the pay but is not due, so it goes back to the employee in {target:%Y-%m}."
-               if credit else
-               f"{amount} is still owed, so it is carried to {target:%Y-%m} as a deduction waiting for approval.")
-        ),
+        reason=CARRIED_ADVANCE_REASON,
     )
     db.add(action)
     db.flush()
@@ -1315,7 +1311,9 @@ def _carry_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, d
         reason=(f"{item.employee_code_snapshot}: the advance difference of {money(difference)} from "
                 f"{run.period_start:%Y-%m} (run #{run.id}) is carried to {target:%Y-%m} as "
                 + ("an approved reward" if credit else "a deduction waiting for approval")
-                + f" (entry #{action.id})."),
+                + f" (entry #{action.id}). The item holds {money(Decimal(item.advance_deduction))} while the "
+                  f"installments scheduled for that month come to "
+                  f"{money(Decimal(item.advance_deduction) - difference)}."),
     )
     return action
 
@@ -1421,6 +1419,12 @@ class PayrollReviewRecordMissingError(ValueError):
         super().__init__(
             "مفيش سجل مراجعة لأرقام البند: " + "، ".join(self.employees) + ". افتح شاشة المسير عشان تتسجل الأرقام ثم اعتمد."
         )
+
+
+# The carried-advance row is shown in an Arabic-first table, so its title and reason are catalog entries
+# (Main, 8 Dec 2026, under the wording decision of 5 Dec 2026).
+CARRIED_ADVANCE_TITLE = "فرق سلفة مرحّل من مسير"
+CARRIED_ADVANCE_REASON = "فرق ناتج عن تعديل قسط السلفة بعد اعتماد مسير الشهر السابق."
 
 
 class AdvanceDeductionsChangedError(ValueError):

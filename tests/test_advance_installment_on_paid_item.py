@@ -263,7 +263,9 @@ def test_a_late_reduced_installment_returns_the_difference_next_month(db):
     assert reward is not None
     assert (D(reward.amount), reward.status, reward.payroll_month, reward.retroactive_for_month) == (
         D("100.00"), "approved", DEC, NOV)
-    assert "2026-11" in reward.title
+    assert reward.title == pw.CARRIED_ADVANCE_TITLE
+    assert reward.reason == pw.CARRIED_ADVANCE_REASON
+    assert reward.retroactive_for_month == NOV
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_difference_carried"))
     assert audit is not None and "100" in audit.reason and f"#{reward.id}" in audit.reason
     # December pays it: the reward is linked and raises the net.
@@ -287,6 +289,8 @@ def test_a_late_increased_installment_waits_for_hr_approval_next_month(db):
     assert (D(deduction.amount), deduction.status, deduction.payroll_month, deduction.retroactive_for_month) == (
         D("100.00"), "draft", DEC, NOV)
     assert deduction.approved_at is None and deduction.payroll_run_id is None
+    assert deduction.title == pw.CARRIED_ADVANCE_TITLE
+    assert deduction.reason == pw.CARRIED_ADVANCE_REASON
     # December does not take it until HR approves it.
     _month(db, DEC, date(2026, 12, 31), 2)
     december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
@@ -300,3 +304,11 @@ def test_a_late_increased_installment_waits_for_hr_approval_next_month(db):
     pw.refresh_draft_for_month(db, DEC, "hr")
     assert D(_item(db, december).staff_sanction_amount) == D("100.00")
     assert D(_item(db, december).net_pay) == D("5900.00")
+
+
+def test_the_carried_advance_row_is_in_the_catalog_in_three_languages(db):
+    """The row shows in an Arabic-first table, so its title and reason are catalog entries, not code sentences."""
+    from app.i18n import EN, ZH
+    assert pw.CARRIED_ADVANCE_TITLE in EN and pw.CARRIED_ADVANCE_TITLE in ZH
+    assert pw.CARRIED_ADVANCE_REASON in EN and pw.CARRIED_ADVANCE_REASON in ZH
+    assert EN[pw.CARRIED_ADVANCE_TITLE] != pw.CARRIED_ADVANCE_TITLE

@@ -180,8 +180,9 @@ def test_pg_close_applies_a_late_reduced_installment_and_names_the_difference(pg
         assert "payroll_run_closed" in [a.action for a in db.scalars(select(AuditLog))]
         # The 100 the pay took but the schedule no longer asks for comes back as money next month, not a log line.
         from app.models import StaffAction
+        from app.payroll_workflow import CARRIED_ADVANCE_TITLE
         reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward",
-                                                  StaffAction.title.like("Carried from%")))
+                                                  StaffAction.title == CARRIED_ADVANCE_TITLE))
         assert reward is not None and D(reward.amount) == D("100.00") and reward.status == "approved"
         carried = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_difference_carried"))
         assert carried is not None and f"#{reward.id}" in carried.reason

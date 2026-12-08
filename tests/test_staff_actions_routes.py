@@ -384,3 +384,26 @@ def test_attendance_adjustment_form_shows_a_row_per_day_and_keeps_the_count_for_
     assert "+ إضافة يوم آخر" in page.text
     assert 'id="adj-day-count"' in page.text and 'id="adj-day-total"' in page.text
     assert 'id="adj-count-mode"' in page.text and 'name="days"' in page.text
+
+
+def test_a_carried_advance_row_reads_in_the_page_language(staff_action_client):
+    """The row is written by payroll, not typed by HR, so its title and reason come from the catalog."""
+    from app.payroll_workflow import CARRIED_ADVANCE_REASON, CARRIED_ADVANCE_TITLE
+    client = staff_action_client
+    login(client)
+    with client.test_session_factory() as db:
+        db.add(StaffAction(employee_id=client.test_employee_id, kind="reward", category="financial_reward",
+                           title=CARRIED_ADVANCE_TITLE, is_financial=True, amount=Decimal("100.00"),
+                           payroll_month=date(2026, 12, 1), retroactive_for_month=date(2026, 11, 1),
+                           reason=CARRIED_ADVANCE_REASON, status="approved", created_by="synthetic",
+                           approved_by="synthetic"))
+        db.commit()
+    arabic = client.get("/staff-actions").text
+    assert CARRIED_ADVANCE_TITLE in arabic
+    assert "11/2026" in arabic
+    assert CARRIED_ADVANCE_REASON in arabic
+    client.get("/language/en")
+    english = client.get("/staff-actions").text
+    assert "Carried advance difference from the payroll of" in english
+    assert CARRIED_ADVANCE_TITLE not in english
+    assert CARRIED_ADVANCE_REASON not in english

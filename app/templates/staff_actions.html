@@ -341,7 +341,7 @@
       <td>{{ employee_codes.get(a.employee_id, "—") }} — {{ employee_names.get(a.employee_id, "—") }}</td>
       <td>{{ "جزاء" if a.kind == "sanction" else "مكافأة" }}</td>
       <td>{{ category_labels.get(a.category, a.category) }}</td>
-      <td>{{ a.title }}</td>
+      <td>{% if a.title == "فرق سلفة مرحّل من مسير" %}<span>{{ a.title }}</span> <span>{{ (a.retroactive_for_month|fmt_m) if a.retroactive_for_month else "" }}</span>{% else %}{{ a.title }}{% endif %}</td>
       <td>{% if a.is_financial %}{{ "%.2f"|format(a.amount) }} <span>ج</span>{% else %}—{% endif %}</td>
       <td>{% if a.payroll_month %}{{ a.payroll_month|fmt_m }}{% if a.retroactive_for_month %}<br><span class="muted small">بأثر رجعي عن شهر</span> <span class="muted small">{{ a.retroactive_for_month|fmt_m }}</span>{% endif %}{% else %}—{% endif %}</td>
       <td>{{ a.status|status_label }}</td>
@@ -373,7 +373,7 @@
         {% endif %}
       </td>
     </tr>
-    <tr><td colspan="9"><span class="muted"><span>السبب</span>: {{ a.reason }}{% if a.acknowledgement_note %} · <span>إفادة الموظف</span>: {{ a.acknowledgement_note }}{% endif %}{% if a.cancellation_reason %} · <span>سبب الإلغاء</span>: {{ a.cancellation_reason }}{% endif %}</span></td></tr>
+    <tr><td colspan="9"><span class="muted"><span>السبب</span>: <span>{{ a.reason }}</span>{% if a.acknowledgement_note %} · <span>إفادة الموظف</span>: {{ a.acknowledgement_note }}{% endif %}{% if a.cancellation_reason %} · <span>سبب الإلغاء</span>: {{ a.cancellation_reason }}{% endif %}</span></td></tr>
     {% else %}<tr><td colspan="9">لا توجد جزاءات أو مكافآت مسجلة.</td></tr>{% endfor %}
     </tbody></table></div>
   </section>

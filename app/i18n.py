@@ -7520,3 +7520,14 @@ ZH.update({
     'بند الراتب غير موجود.': '工资项目不存在。',
     'لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.': '已批准、已锁定或已有付款记录的工资单，其津贴不能修改。',
 })
+
+EN.update({
+    "فرق سلفة مرحّل من مسير": "Carried advance difference from the payroll of",
+    "فرق ناتج عن تعديل قسط السلفة بعد اعتماد مسير الشهر السابق.":
+        "A difference caused by changing the advance installment after the previous month's payroll was approved.",
+})
+ZH.update({
+    "فرق سلفة مرحّل من مسير": "预支差额结转自工资单",
+    "فرق ناتج عن تعديل قسط السلفة بعد اعتماد مسير الشهر السابق.":
+        "上个月工资单批准后修改预支分期所产生的差额。",
+})

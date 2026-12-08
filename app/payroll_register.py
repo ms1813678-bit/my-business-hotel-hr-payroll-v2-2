@@ -348,7 +348,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
             row += [num(item.carried_out_amount)]
         if has_gap:
             row += [num(_rounding_gap(item, earn_cols, ded_cols))]
-        row += [num(_net_column(item))]
+        # The net is the sheet's most important figure: a zero net means the employee has nothing due, which is a
+        # figure, not a blank. Only the rounding gap keeps the dash (Main, 8 Dec 2026).
+        row += [num(_net_column(item), False)]
         if has_leave_cash:
             row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
         return row
