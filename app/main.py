@@ -776,6 +776,12 @@ def _same_site_back_path(request: Request) -> str | None:
     return path + (f"?{parts.query}" if parts.query else "")
 
 
+def _allowance_gap_names(db, run, items):
+    """Employees who had allowances last month and none this month: a warning on the run screen."""
+    from app.payroll_allowances import employees_without_this_month_allowances
+    return employees_without_this_month_allowances(db, run, items)
+
+
 def _friendly_error_page(request: Request, status_code: int, heading: str, body: str,
                          details: str = "") -> HTMLResponse:
     """Standalone trilingual error page. Strings are Arabic source, translated here."""
@@ -3725,6 +3731,9 @@ def payroll_run_page(
                 "payments_by_item": payments_by_item,
                 "conflict_map": conflict_map,
                 "stale_codes": stale_codes,
+                # Allowances are not carried automatically, so a month where they were simply not recorded looks
+                # like a month of zeroes. The screen names those employees before HR approves (Main, 8 Dec 2026).
+                "allowance_gap_names": _allowance_gap_names(db, run, items),
                 "missing_employees": missing_employees,
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
@@ -3885,7 +3894,7 @@ def payroll_register_pdf(
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        headers={"Content-Disposition": f'inline; filename="{filename}"', "Cache-Control": "no-store"},
     )
 
 
@@ -3913,7 +3922,7 @@ def payroll_register_xlsx(
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )
 
 

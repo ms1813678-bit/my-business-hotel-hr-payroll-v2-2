@@ -33,6 +33,11 @@
     </details>
     {% if run.status in ["draft", "reopened"] %}
     <span id="review-unsaved-warning" hidden>لديك تعديلات غير محفوظة في بند الراتب. تأكيد المراجعة الآن سيتجاهلها ويراجع القيم المحفوظة فقط. احفظ التعديلات أولًا أو أكّد للمتابعة.</span>
+  {% if allowance_gap_names %}
+  <section class="notice">
+    <p><span>تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر:</span> {{ allowance_gap_names|join("، ") }}</p>
+  </section>
+  {% endif %}
   {% if stale_codes %}
   <section class="notice error">
     <p><span>تنبيه: تغيّرت بيانات الراتب أو ساعات العمل بعد تجهيز هذا الكشف للموظفين:</span> {{ stale_codes|join("، ") }}. <span>الكشف مبني على اللقطة القديمة. راجع بنودهم قبل الاعتماد.</span></p>

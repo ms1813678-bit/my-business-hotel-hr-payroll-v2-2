@@ -1,6 +1,7 @@
 """Monthly allowance writes. Caller commits the transaction, never this module."""
 import json
 import re
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import select, text
@@ -33,7 +34,7 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         raise ValueError('سجّل البدلات على الجهاز الرئيسي فقط.')
     actor = authority(db, identity)
     if actor.role not in ('system_admin', 'finance'):
-        raise ValueError('تعديل البدلات متاح لمدير الموارد البشرية فقط.')
+        raise ValueError('تعديل البدلات متاح لمدير الموارد البشرية أو المدير المالي فقط.')
     # Existing approval/payment paths may not take row locks. A shared table
     # write lock serializes against their UPDATE/INSERT as well as this writer.
     # Only PostgreSQL has LOCK TABLE; SQLite writes are serialized already.
@@ -45,6 +46,19 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
     run = db.get(PayrollRun, item.payroll_run_id, populate_existing=True)
     if run is None or run.status not in {'draft', 'reopened'} or item_has_payment(db, item.id):
         raise ValueError('لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.')
+    # An allowance edit changes this month's net, and with it the amount this month carries into a later month. A
+    # later month that already exists depends on that figure, so the edit is refused here instead of surfacing at
+    # approval (Main, 8 Dec 2026).
+    if Decimal(item.carried_out_amount or 0) > 0:
+        later_month = db.scalar(
+            select(PayrollItem.id)
+            .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
+            .where(PayrollItem.employee_id == item.employee_id, PayrollRun.period_start > run.period_start)
+            .limit(1)
+        )
+        if later_month is not None:
+            raise ValueError('لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، '
+                             'أو عدّل الترحيل أولاً.')
     rows = {r.kind: r for r in db.scalars(select(PayrollItemAllowance).where(PayrollItemAllowance.payroll_item_id == item.id))}
     before = {k: {'amount': str(v.amount), 'note': v.note} for k, v in rows.items()}
     for kind in KINDS:
@@ -73,3 +87,27 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
     # on 1159463: the allowance path recorded nothing and every approval after an allowance edit was refused).
     capture_reviewed_figures(db, run)
     return item.payroll_run_id
+
+
+def employees_without_this_month_allowances(db, run, items):
+    """Names of employees who had allowances last month and none this month.
+
+    Allowances are not carried automatically, so a month where they were simply not recorded looks exactly like a
+    month where they are zero. The sheet and the run screen name those employees as a warning, not a refusal
+    (Main, 8 Dec 2026).
+    """
+    from app.allowance_catalog import total as allowance_total
+    previous_start = (run.period_start.replace(day=1) - timedelta(days=1)).replace(day=1)
+    names = []
+    for item in items:
+        if allowance_total(item):
+            continue
+        previous = db.scalar(
+            select(PayrollItem)
+            .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
+            .where(PayrollItem.employee_id == item.employee_id, PayrollRun.period_start == previous_start)
+            .limit(1)
+        )
+        if previous is not None and allowance_total(previous):
+            names.append(item.employee_name_snapshot or item.employee_code_snapshot)
+    return names

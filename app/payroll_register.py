@@ -57,6 +57,11 @@ TEXT = {
         "对所有员工均为零的栏目不显示；个别员工为零时显示浅色横线。",
     ),
     "currency": ("ج.م", "EGP", "埃及镑"),
+    "allowance_gap": (
+        "تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر",
+        "Note: last month's allowances are not recorded for this month",
+        "提示：上月津贴未在本月记录",
+    ),
 }
 _LANG_INDEX = {"ar": 0, "en": 1, "zh": 2}
 
@@ -617,6 +622,15 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([])
     sheet.append([T("note")])
     _full_width(sheet, sheet.max_row)
+    from app.payroll_allowances import employees_without_this_month_allowances
+    gap_names = employees_without_this_month_allowances(db, run, items)
+    if gap_names:
+        # Allowances are not carried automatically, so a month with none recorded must not look like a month of
+        # zeroes without anyone noticing (Main, 8 Dec 2026).
+        sheet.append([T("allowance_gap")])
+        _full_width(sheet, sheet.max_row)
+        sheet.append(["، ".join(gap_names)])
+        _full_width(sheet, sheet.max_row)
     sheet.append([])
     # The labels sit in the first cell of their own merged block (1, 4 and 7). Written at 1, 3 and 5 they fell inside
     # the blocks that start before them, and a merged block keeps only its top-left value, so only the first label ever
