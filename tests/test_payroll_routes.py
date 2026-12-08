@@ -571,7 +571,7 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
         f"/payroll/items/{item_id}/payments",
         data={
             "csrf_token": token,
-            "amount": "4450.93",
+            "amount": "4451",
             "paid_date": "2026-11-06",
             "method": "bank_transfer",
             "reference": "Synthetic final transfer",
@@ -584,7 +584,7 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
         item = db.get(PayrollItem, item_id)
         payments = db.scalars(select(PayrollPayment)).all()
         assert len(payments) == 2
-        assert sum((p.amount for p in payments), Decimal("0.00")) == Decimal("8450.93")
+        assert sum((p.amount for p in payments), Decimal("0.00")) == Decimal("8451.00")
 
     from app.payroll_workflow import reopen_payroll_run  # internal helper only; the route and button are gone
     with client.test_session_factory.begin() as db:

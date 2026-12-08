@@ -183,6 +183,7 @@ from app.payroll_register import PayrollRegisterNotReadable
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
+    PayrollPaymentNotWholePoundsError,
     PayrollMonthNotEndedError,
     absence_leave_conflicts,
     add_payroll_payment,
@@ -4274,6 +4275,8 @@ def add_payroll_payment_route(
                 reference=reference,
                 actor=admin.username,
             )
+    except PayrollPaymentNotWholePoundsError:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=payment_not_whole", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
