@@ -102,7 +102,7 @@ def test_clearance_salary_line_equals_payroll_net_with_no_run_yet(month):
     item = _run_and_net(db)
     # The payroll net is stored in whole pounds (Mo, 8 Dec 2026, through Main); the clearance line keeps its own
     # exact arithmetic and the two agree where HR reads them.
-    assert printed_pounds(before.salary.amount) == item.net_pay
+    assert before.salary.amount == item.net_pay
 
 
 def test_clearance_salary_line_equals_payroll_net_with_the_run(month):
@@ -111,7 +111,7 @@ def test_clearance_salary_line_equals_payroll_net_with_the_run(month):
     after = prefill(db, employee.id)
     assert after.payroll_item_id == item.id
     assert after.salary.reason == "payroll_item_net_of_absence_and_lateness"
-    assert printed_pounds(after.salary.amount) == item.net_pay
+    assert after.salary.amount == item.net_pay
 
 
 def test_both_paths_give_the_same_figure(month):
@@ -140,7 +140,7 @@ def test_printed_net_dues_are_the_salary_line_plus_leave_cash_with_the_run(month
     _decide(db, employee)
     item = _run_and_net(db)
     _check_net_dues(db, employee)
-    assert printed_pounds(prefill(db, employee.id, leave_fresh=True).net.net) == item.net_pay + LEAVE_CASH
+    assert prefill(db, employee.id, leave_fresh=True).net.net == item.net_pay + LEAVE_CASH
 
 
 def test_deductions_larger_than_the_pay_are_never_guessed(month):
