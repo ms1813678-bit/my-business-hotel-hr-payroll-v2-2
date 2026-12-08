@@ -346,4 +346,6 @@ Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:
 - Leave cash must stay outside the salary: it is inside the gross and the net today (`leave_cash_amount` at `app/payroll_workflow.py:574`), though it prints as its own line.
 - The net must round to a whole pound and be stored that way: `money()` quantises to two places and `net_pay` stores piastres.
 - Monthly overtime after reopening a closed month must stay as it is; not verified either way in the reopen path.
+Two of these land on guide lines that exist today and will have to change in place when the code lands, with the supersession dated in the notebook: USER_GUIDE item 17 of the payroll chapter says every printed amount rounds to the whole pound while the calculation keeps its fractions, which is exactly what the whole-pound stored net replaces; and item 3 of the forms chapter says the salary certificate takes the amount you type and only warns when it differs from the closed payrolls, which the today's-salary-with-closed-month-fallback rule replaces.
+
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
