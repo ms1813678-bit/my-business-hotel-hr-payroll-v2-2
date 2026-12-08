@@ -339,7 +339,9 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 13 chunks stays refused.
     # 6 Dec 2026, batch 45: tests/test_payslip_printed_text.py joined the inventory and the 12-chunk optimum measures 561 s,
     # so the bound moves to 565 s (62.8% of the cap); 13 chunks stays refused.
-    assert max(weights)<=565 and max(weights)<=1.45*min(weights)
+    # 8 Dec 2026, queue items 4 and 5: tests/test_article_125.py and tests/test_unpaid_accruals.py joined the
+    # inventory and the 12-chunk optimum measures 566 s, so the bound moves to 566 s; 13 chunks stays refused.
+    assert max(weights)<=566 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():

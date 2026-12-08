@@ -707,6 +707,7 @@
     "tests/test_triage_fixes_v4.py": 8,
     "tests/test_uid_discard_checkpoint_protection.py": 1,
     "tests/test_unhandled_error_page.py": 3,
+    "tests/test_unpaid_accruals.py": 1,
     "tests/test_usage_guide.py": 1,
     "tests/test_utf8_read_guard.py": 1,
     "tests/test_vocabulary_2026_11_30.py": 1,

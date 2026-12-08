@@ -755,6 +755,31 @@ class LeaveMonthNote(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class EmployeeUnpaidAccrual(Base):
+    """A recorded leave amount owed to an employee and not paid yet: information, never a calculation.
+
+    Main's queue item 5 (8 Dec 2026): it is a fact for the owner to decide on, shown in the year review as a
+    «مستحق غير مصروف» line. Nothing pays it, nothing deducts it, and no balance, payroll run or clearance reads it
+    as money: the row is written by hand and read as a note with numbers.
+    """
+    __tablename__ = "employee_unpaid_accruals"
+    __table_args__ = (
+        CheckConstraint("leave_year BETWEEN 1 AND 9999", name="ck_unpaid_accrual_year"),
+        CheckConstraint("days_numerator > 0 AND days_denominator > 0", name="ck_unpaid_accrual_days_positive"),
+        CheckConstraint("amount >= 0", name="ck_unpaid_accrual_amount_nonnegative"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_unpaid_accrual_reason"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), nullable=False, index=True)
+    leave_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    days_numerator: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    days_denominator: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class LeaveMonthClose(Base):
     """Closure fact, never set merely because a calendar date arrived.
 
