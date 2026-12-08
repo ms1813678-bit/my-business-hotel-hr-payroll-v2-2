@@ -178,6 +178,7 @@ from app.backup_alert import days_since_success, is_stale, notify_if_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.overtime_day_award import MonthlyOvertimeReasonRequired
+from app.payroll_workflow import PayrollReviewRecordMissingError
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -3529,7 +3530,12 @@ def payroll_run_page(
                 capture_reviewed_figures(db, run, admin.username)
                 db.commit()
             except Exception:
+                # Approving without a record of what this screen showed is not allowed (Main, 8 Dec 2026): the
+                # comparison would silently compare nothing, so the screen says so and asks for a retry instead.
                 db.rollback()
+                return HTMLResponse(
+                    "مقدرناش نسجل أرقام المراجعة، جرّب تاني.", status_code=503
+                )
         items = db.scalars(
             select(PayrollItem)
             .where(PayrollItem.payroll_run_id == run.id)
@@ -4036,6 +4042,9 @@ def approve_payroll_run_route(
         return RedirectResponse(f"/payroll/runs/{run_id}?error=missing_dept_files", status_code=303)
     except MonthlyOvertimeReasonRequired:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime_reason", status_code=303)
+    except PayrollReviewRecordMissingError as missing:
+        # The message names the items that have no review record, so HR knows which line to open and save.
+        return HTMLResponse(str(missing), status_code=409)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=approve", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)

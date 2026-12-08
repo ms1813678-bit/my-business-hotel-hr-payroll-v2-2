@@ -86,7 +86,10 @@ def test_approve_computes_net_and_audits_then_close_is_separate_step(db):
     assert run.closed_at is None                      # approve does not close
     pw.close_payroll_run(db, run, "fin")
     assert (run.status, run.closed_by) == ("closed", "fin")
-    assert audit_actions(db) == ["payroll_run_approved", "payroll_run_closed"]
+    # The monthly overtime figures accepted by each step are recorded beside the lifecycle row (question 14,
+    # 8 Dec 2026), so the lifecycle sequence is read with those rows filtered out.
+    assert [a for a in audit_actions(db) if a.startswith("payroll_run_")] == [
+        "payroll_run_approved", "payroll_run_closed"]
 
 
 def test_cannot_approve_twice_or_without_attendance_approval(db):
@@ -138,7 +141,8 @@ def test_reopen_needs_closed_run_and_reason_and_keeps_audit_trail(db):
     assert (run.status, run.reopen_reason, run.reopened_by) == ("reopened", "wrong tax", "hr")
     assert audit_actions(db)[-1] == "payroll_run_reopened"
     # earlier approval/close rows are still there (nothing rewritten)
-    assert audit_actions(db)[:2] == ["payroll_run_approved", "payroll_run_closed"]
+    assert [a for a in audit_actions(db) if a.startswith("payroll_run_")][:2] == [
+        "payroll_run_approved", "payroll_run_closed"]
 
 
 def test_reopened_run_can_be_edited_and_reapproved(db):

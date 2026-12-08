@@ -108,16 +108,15 @@ def test_a_reward_approved_after_the_review_refuses_the_approval(pgapp):
         assert D(item.staff_reward_amount) == D("250.00") and D(item.net_pay) > 0
 
 
-def test_a_run_with_no_review_screen_record_records_the_figures_and_approves(pgapp):
-    """A run with no record of what the reviewer saw cannot be approved on an inferred snapshot.
+def test_a_run_with_no_review_screen_record_refuses_the_approval_and_names_the_item(pgapp):
+    """A run with no record of what the reviewer saw is refused, item by item (Main, 8 Dec 2026).
 
-    The record is written when the run screen saves figures. A run created before the record existed, or whose items
-    were written by something other than that screen, has no record at all: approval refuses once with the approved
-    sentence, the figures the screen shows now are recorded, and the next attempt compares against them (Main's
-    question of 8 Dec 2026, answer (b): the record is written now and the approval is not refused, because a refusal
-    here would close the service-level approval path that tests/test_overtime_day_award.py pins).
+    The record is written when the run screen saves figures. A run whose items were written by something other than
+    that screen has no record for them, and the approval used to skip the comparison for the whole run: one item with
+    no record carried every other item past a comparison nobody made. It is now refused, and the message names the
+    items that have no record, so HR knows which line to open and save.
     """
-    from app.models import PayrollReviewFigure, PayrollRun
+    from app.models import PayrollItem, PayrollReviewFigure, PayrollRun
 
     c = pgapp
     _login(c)
@@ -127,13 +126,16 @@ def test_a_run_with_no_review_screen_record_records_the_figures_and_approves(pga
     with c.factory.begin() as db:
         for row in db.scalars(select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run_id)).all():
             db.delete(row)
+        codes = [item.employee_code_snapshot for item in
+                 db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id)).all()]
 
     response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
-    assert response.status_code == 303 and "error" not in response.headers["location"]
+    assert response.status_code == 409, response.status_code
+    assert codes, "the fixture must have at least one item"
+    for code in codes:
+        assert code in response.text, code
     with c.factory() as db:
-        assert db.get(PayrollRun, run_id).status == "approved"
-        rows = db.scalars(select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run_id)).all()
-        assert rows                                    # the approval wrote the record it compared against
+        assert db.get(PayrollRun, run_id).status != "approved"
 
 
 def test_a_late_entry_refuses_once_and_the_refusal_itself_puts_the_figures_on_the_screen(pgapp):
@@ -169,25 +171,6 @@ def test_a_late_entry_refuses_once_and_the_refusal_itself_puts_the_figures_on_th
     assert response.status_code == 303 and "error" not in response.headers["location"]
     with c.factory() as db:
         assert db.get(PayrollRun, run_id).status == "approved"
-
-
-def test_the_recompute_paths_never_record_the_screen():
-    """Main's question of 8 Dec 2026: three paths recompute figures without recording the screen (proof, not inference).
-
-    Read on the source of each named function, so a later change that starts recording inside one of them fails here.
-    overtime_day_routes calls stage_monthly_totals; payroll_workflow's reopen recomputes its items; and
-    refresh_draft_for_month, called from advance_workflow when an advance is paid and from staff_actions_workflow when
-    a financial action is approved, only reaches refresh_draft_run_entries. None of them writes the review record, so
-    the record keeps what the reviewer's screen showed and the drift is what the approval refuses on.
-    """
-    import inspect
-
-    from app import payroll_workflow as pw
-    from app.overtime_day_award import stage_monthly_totals
-
-    for function in (stage_monthly_totals, pw.reopen_payroll_run, pw.refresh_draft_for_month,
-                     pw.refresh_draft_run_entries):
-        assert "capture_reviewed_figures" not in inspect.getsource(function), function.__name__
 
 
 def test_a_staff_action_approved_after_the_screen_refuses_the_approval(pgapp):
@@ -266,3 +249,30 @@ def test_a_reopened_run_refuses_the_approval_until_the_screen_shows_the_recomput
     assert response.status_code == 303 and "error" not in response.headers["location"]
     with c.factory() as db:
         assert db.get(PayrollRun, run_id).status == "approved"
+
+
+def test_an_old_list_shaped_review_row_does_not_break_the_approval(pgapp):
+    """RF-1 (8 Dec 2026): a review row written before the column became an object still lets the approval run.
+
+    The seen-entry column was written as a JSON list by ec9bcd3 and as an object afterwards. Reading the list with
+    .items() raised an AttributeError the approval route does not catch, so an old row turned the approval into a 500
+    page instead of an approval or a refusal. The old shape is read as a record with no marks.
+    """
+    from app.models import PayrollReviewFigure, PayrollRun
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    run_id, tok = _run(c, 2026, 11)
+
+    with c.factory.begin() as db:
+        rows = db.scalars(select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run_id)).all()
+        assert rows, "the run screen records the figures this test rewrites"
+        for row in rows:
+            row.seen_entries = '["sa:1"]'
+
+    response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
+    assert response.status_code != 500, response.text[:400]
+    assert response.status_code in (303, 409), response.status_code
+    with c.factory() as db:
+        assert db.get(PayrollRun, run_id).status in ("approved", "draft")

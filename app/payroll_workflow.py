@@ -1195,6 +1195,32 @@ def _item_figures(item) -> tuple:
     return tuple(money(Decimal(str(getattr(item, field, 0) or 0))) for field in FIGURE_FIELDS)
 
 
+def _seen_marks(keys) -> dict:
+    """The seen-entry marks of one review row, in either shape it was stored in.
+
+    Rows written by ec9bcd3 hold a JSON list; later rows hold a JSON object of kind to count. The old shape is a
+    record of the same thing, not a corrupt row: reading it as an empty mark set lets the approval compare figures
+    instead of failing with an AttributeError and a 500 page (RF-1, 8 Dec 2026).
+    """
+    if not keys:
+        return {}
+    try:
+        body = json.loads(keys)
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+class PayrollReviewRecordMissingError(ValueError):
+    """The approval has no review record for at least one item, so there is nothing to compare that item against."""
+
+    def __init__(self, employees):
+        self.employees = list(employees)
+        super().__init__(
+            "مفيش سجل مراجعة لأرقام البند: " + "، ".join(self.employees) + ". افتح شاشة المسير عشان تتسجل الأرقام ثم اعتمد."
+        )
+
+
 class PayrollFiguresChangedError(ValueError):
     """Decision 11: recomputing would change figures the reviewer already looked at."""
 
@@ -1449,32 +1475,20 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
     # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
     snapshot = reviewed_snapshot(db, run)
-    if any(item.id not in snapshot for item in items):
-        # No record exists for this run, so there is no screen to compare against: the run was built by something other
-        # than the run screen (a service call, a fixture, a run created before this record was kept). Answer (b) of
-        # Main's question of 8 Dec 2026, written down instead of left implicit: nothing is compared for this approval
-        # and it is not refused, because a refusal here would close the service-level approval path that
-        # tests/test_overtime_day_award.py pins and Main ruled its expectation stands. The refresh below records the
-        # figures it saves, so the record exists from here on and every later comparison uses it. The gap is exactly
-        # this one case: an approval for a run that never rendered a screen.
-        before = None
-        # Skipping the comparison is deliberate, so it is written in the audit trail instead of staying implicit
-        # (reviewer3 LOW 5, 8 Dec 2026).
-        _audit(
-            db, actor=actor, action="payroll_approval_without_review_record", entity_type="payroll_run",
-            entity_id=str(run.id), old_value=None, new_value="comparison_skipped",
-            reason="No record of a review screen existed for this run, so the approval compared nothing; the figures "
-                   "it saves are recorded for every later approval.",
-        )
-    else:
-        # The stored figures moved since the screen was recorded, and no linking is involved yet: something changed
-        # the run outside the screen the reviewer looked at, so the approval refuses on exactly the figures that moved.
-        drifted = sorted(
-            item.employee_code_snapshot for item in items if _item_figures(item) != snapshot[item.id][0]
-        )
-        if drifted:
-            raise PayrollFiguresChangedError(drifted)
-        before = {item.id: snapshot[item.id][0] for item in items}
+    # Compared item by item (Main's decision, 8 Dec 2026): one item with no review row used to drop the comparison
+    # for the whole run, so a late item could carry every other item past a comparison nobody made. A missing record
+    # now refuses the approval and names the item.
+    missing = sorted(item.employee_code_snapshot for item in items if item.id not in snapshot)
+    if missing:
+        raise PayrollReviewRecordMissingError(missing)
+    # The stored figures moved since the screen was recorded, and no linking is involved yet: something changed
+    # the run outside the screen the reviewer looked at, so the approval refuses on exactly the figures that moved.
+    drifted = sorted(
+        item.employee_code_snapshot for item in items if _item_figures(item) != snapshot[item.id][0]
+    )
+    if drifted:
+        raise PayrollFiguresChangedError(drifted)
+    before = {item.id: snapshot[item.id][0] for item in items}
     linked: list = []
     refresh_draft_run_entries(db, run, actor, linked_out=linked)
     move_left_out_entries_to_next_month(db, run, actor)
@@ -1498,7 +1512,7 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         # 28 Nov 2026 10:46:41. Only the first kind refuses.
         marks = {"sa": 0, "ai": 0}
         for _figures, keys in snapshot.values():
-            for kind, value in json.loads(keys or "{}").items():
+            for kind, value in _seen_marks(keys).items():
                 marks[kind] = max(marks.get(kind, 0), int(value))
         by_code = {item.employee_code_snapshot: item.employee_id for item in items}
         fresh = []

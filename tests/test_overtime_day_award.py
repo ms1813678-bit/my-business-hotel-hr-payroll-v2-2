@@ -274,6 +274,13 @@ def test_daily_review_replacement_monthly_approve_close_pay(history_context):
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush()
     assert item.overtime_amount==Decimal('50.00') and item.overtime_hours==2  # 6000/30/8*2: the divisor is 8 for every case (Mo, 5 Dec 2026)
     db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
+    # The approval compares item by item against the review screen record (Main, 8 Dec 2026), so the screen is
+    # recorded first, exactly as opening the run page does.
+    # The approval compares item by item against the review screen record (Main, 8 Dec 2026). The draft is linked
+    # first, the way the run page refreshes it after a refusal, so the record describes the figures being approved.
+    from app.payroll_workflow import capture_reviewed_figures, refresh_draft_run_entries
+    refresh_draft_run_entries(db, run, 'synthetic')
+    capture_reviewed_figures(db, run, 'synthetic')
     approve_payroll_run(db,run,'synthetic');db.flush();assert run.status=='approved'
     close_payroll_run(db,run,'synthetic');db.flush();assert run.status=='closed'
     payment=add_payroll_payment(db,item,amount=Decimal(1),paid_date=date(2026,3,5),method='cash',reference='synthetic lifecycle',actor='synthetic');db.flush()
@@ -309,7 +316,12 @@ def test_a_monthly_only_month_approves_and_keeps_its_figure_through_a_reopen(his
     db.add(AttendanceMonth(period_start=run.period_start, period_end=run.period_end, status='approved',
                            created_by='synthetic'))
     db.flush()
-    approve_payroll_run(db, run, 'synthetic')
+    from app.payroll_workflow import capture_reviewed_figures, refresh_draft_run_entries
+    refresh_draft_run_entries(db, run, 'synthetic')
+    capture_reviewed_figures(db, run, 'synthetic')
+    # This month records no attendance surplus, so a monthly figure above zero needs the written reason the rule
+    # requires (question 14, 8 Dec 2026); with it the approval and the flag behave as before.
+    approve_payroll_run(db, run, 'synthetic', reason='synthetic: monthly overtime approved in writing')
     db.flush()
     assert run.status == 'approved' and run.overtime_daily_required is False
     close_payroll_run(db, run, 'synthetic')
@@ -318,3 +330,33 @@ def test_a_monthly_only_month_approves_and_keeps_its_figure_through_a_reopen(his
     db.flush()
     assert run.status == 'reopened' and run.overtime_daily_required is False
     assert item.overtime_amount == amount and item.overtime_approved
+
+
+def test_the_recompute_paths_never_record_the_screen(history_context, monkeypatch):
+    """Behaviour, not source text: the recompute paths must not write the review record.
+
+    Main's question of 8 Dec 2026: three paths recompute figures without recording the screen, so the record keeps
+    what the reviewer's screen showed and the drift is what the approval refuses on. Each path is called here with a
+    spy in place of capture_reviewed_figures; a path that started recording would call it and fail the test. Reading
+    the functions' source would break on a rename without any behaviour changing.
+    """
+    from app import payroll_workflow as pw
+    from app.overtime_day_award import stage_monthly_totals
+
+    calls = []
+
+    def spy(*args, **kwargs):
+        calls.append(args[1:2])
+        raise AssertionError('this path recorded the review screen')
+
+    monkeypatch.setattr(pw, 'capture_reviewed_figures', spy)
+
+    db, auth, item, run, a = make(history_context)
+    row = prepare_day_award(db, **args(auth, item))
+    confirm_day_award(db, receipt_id=row.id, human_confirmed=True, **auth)
+    stage_monthly_totals(db, item.id, rounding_contract='existing-monthly-half-up')
+    pw.refresh_draft_run_entries(db, run, 'synthetic')
+    pw.refresh_draft_for_month(db, run.period_start, 'synthetic')
+    with pytest.raises(ValueError):
+        pw.reopen_payroll_run(db, run, actor='synthetic', reason='not approved yet')
+    assert calls == [], calls

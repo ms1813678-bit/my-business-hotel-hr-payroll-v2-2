@@ -79,7 +79,11 @@ def _set_hours(Session, item_id, hours):
 
 
 def _approve(Session, run_id, reason=None):
-    from app.payroll_workflow import approve_payroll_run
+    """Approve the way the run page does: the screen record is written first, then the approval compares against it."""
+    from app.payroll_workflow import approve_payroll_run, capture_reviewed_figures
+    with Session.begin() as db:
+        run = db.get(PayrollRun, run_id)
+        capture_reviewed_figures(db, run, 'synthetic')
     with Session.begin() as db:
         approve_payroll_run(db, db.get(PayrollRun, run_id), 'synthetic', reason=reason)
 
