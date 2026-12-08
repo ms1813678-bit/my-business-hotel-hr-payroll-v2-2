@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal as D
 
 import pytest
-from sqlalchemy import create_engine, select, update
+from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import Session
 
 import app.payroll_workflow as pw
@@ -251,30 +251,54 @@ def _run_with_scheduled_installment(db, amount="1000"):
     return run, item, adv
 
 
-def test_a_late_reduced_installment_returns_the_difference_next_month(db):
-    """1000 held, 900 scheduled after the approval: the 100 comes back to the employee as money, not a log line."""
+def test_a_late_reduced_installment_returns_the_difference_to_the_advance_balance(db):
+    """1000 held, 900 scheduled after the approval: the 100 goes back onto the advance's own balance.
+
+    Mo, 8 Dec 2026, through Main: the installment records what the payroll actually took, the balance left on the
+    advance falls by the difference, and no reward is approved automatically.
+    """
     run, item, adv = _run_with_scheduled_installment(db)
     db.execute(update(AdvanceInstallment).values(amount=D("900.00")))
     db.flush()
     pw.close_payroll_run(db, run, "fin")
     assert run.status == "closed"
-    assert db.scalar(select(AdvanceInstallment)).status == "applied"
+    row = db.scalar(select(AdvanceInstallment))
+    assert row.status == "applied"
+    assert D(row.amount) == D("1000.00")                    # the row records what the payroll took
+    assert db.scalar(select(StaffAction)) is None           # no automatic reward anywhere
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
+    assert audit is not None and "100" in audit.reason and f"#{row.id}" in audit.reason
+    # December takes nothing and pays nothing extra: the advance is settled.
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    pw.refresh_draft_for_month(db, DEC, "hr")
+    dec_item = _item(db, december)
+    assert D(dec_item.staff_reward_amount or 0) == D("0.00")
+    assert D(dec_item.advance_deduction or 0) == D("0.00")
+
+
+def test_a_difference_bigger_than_the_whole_balance_waits_as_a_draft_reward(db):
+    """The close never stops for it: the balance goes to zero and the rest waits as a draft reward for HR."""
+    run, item, adv = _run_with_scheduled_installment(db)
+    item.advance_deduction = D("1300.00")                   # the pay took 300 more than the whole advance
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
     reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward"))
     assert reward is not None
     assert (D(reward.amount), reward.status, reward.payroll_month, reward.retroactive_for_month) == (
-        D("100.00"), "approved", DEC, NOV)
-    assert reward.title == pw.CARRIED_ADVANCE_TITLE
-    assert reward.reason == pw.CARRIED_ADVANCE_REASON
-    assert reward.retroactive_for_month == NOV
-    audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_difference_carried"))
-    assert audit is not None and "100" in audit.reason and f"#{reward.id}" in audit.reason
-    # December pays it: the reward is linked and raises the net.
+        D("300.00"), "draft", DEC, NOV)                     # a draft: HR decides, never automatic
+    assert reward.approved_at is None and reward.approved_by is None
+    assert reward.title == pw.EXCESS_ADVANCE_TITLE
+    assert reward.reason == pw.EXCESS_ADVANCE_REASON
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_excess_reward_drafted"))
+    assert audit is not None and "300" in audit.reason and f"#{reward.id}" in audit.reason
+    # December does not pay it until HR approves.
     _month(db, DEC, date(2026, 12, 31), 2)
     december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
-    assert pw.refresh_draft_for_month(db, DEC, "hr") >= 0
-    dec_item = _item(db, december)
-    assert D(dec_item.staff_reward_amount) == D("100.00")
-    assert D(dec_item.net_pay) == D("6100.00")
+    pw.refresh_draft_for_month(db, DEC, "hr")
+    assert D(_item(db, december).staff_reward_amount or 0) == D("0.00")
+    assert reward.status == "draft"
 
 
 def test_a_late_increased_installment_waits_for_hr_approval_next_month(db):
@@ -304,6 +328,42 @@ def test_a_late_increased_installment_waits_for_hr_approval_next_month(db):
     pw.refresh_draft_for_month(db, DEC, "hr")
     assert D(_item(db, december).staff_sanction_amount) == D("100.00")
     assert D(_item(db, december).net_pay) == D("5900.00")
+
+
+def test_the_owner_example_a_thousand_reduced_to_eight_hundred_lowers_the_balance_by_two_hundred(db):
+    """The example Mo gave (8 Dec 2026, through Main): an installment of 1,000 deducted and adjusted to 800 leaves
+    the advance balance 200 lower, the coming installments equal to it, and no reward paid back."""
+    adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("3000"),
+                         salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
+                         paid_at=datetime.utcnow())
+    db.add(adv)
+    db.flush()
+    for number, month in enumerate((NOV, DEC, JAN), start=1):
+        db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=number, amount=D("1000.00"),
+                                  payroll_month=month, scheduled_payment_date=date(2026, 12, 5),
+                                  status="scheduled", created_at=datetime.utcnow()))
+    db.flush()
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _item(db, run)
+    assert D(item.advance_deduction) == D("1000.00")
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    db.execute(update(AdvanceInstallment).where(AdvanceInstallment.payroll_month == NOV).values(amount=D("800.00")))
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
+    nov = db.scalar(select(AdvanceInstallment).where(AdvanceInstallment.payroll_month == NOV))
+    assert nov.status == "applied" and D(nov.amount) == D("1000.00")   # records what the payroll took
+    applied = D(str(db.scalar(select(func.coalesce(func.sum(AdvanceInstallment.amount), 0)).where(
+        AdvanceInstallment.advance_request_id == adv.id, AdvanceInstallment.status == "applied"))))
+    assert applied == D("1000.00")
+    assert D(adv.amount) - applied == D("2000.00")                      # the balance fell by the 200
+    coming = db.scalars(select(AdvanceInstallment).where(AdvanceInstallment.status == "scheduled")
+                        .order_by(AdvanceInstallment.installment_number)).all()
+    assert [D(row.amount) for row in coming] == [D("1000.00"), D("1000.00")]   # equal to the balance
+    assert db.scalar(select(StaffAction)) is None
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
+    assert audit is not None and "200" in audit.reason
 
 
 def test_the_carried_advance_row_is_in_the_catalog_in_three_languages(db):

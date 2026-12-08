@@ -112,6 +112,8 @@ ACTION_LABELS = {
     "payroll_item_updated": "تعديل بند راتب",
     "payroll_payment_corrected": "تصحيح دفعة راتب",
     "payroll_payment_recorded": "تسجيل دفعة راتب",
+    "advance_difference_credited_to_balance": "فرق قسط السلفة رجع على رصيد السلفة",
+    "payroll_advance_excess_reward_drafted": "زيادة سداد سلفة اتحولت لمكافأة مسودة",
     "absence_leave_conflict_reviewed": "مراجعة تعارض غياب مع إجازة مدفوعة",
     "account_activated": "إعادة تفعيل حساب دخول",
     "account_created": "إنشاء حساب دخول",

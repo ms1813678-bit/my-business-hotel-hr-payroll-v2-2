@@ -7533,6 +7533,22 @@ ZH.update({
 })
 
 EN.update({
+    "زيادة سداد سلفة مستنية موافقة": "Advance overpayment waiting for approval",
+    "زيادة ناتجة عن تعديل قسط السلفة بعد اعتماد المسير، وأكبر من الرصيد الباقي على السلفة.":
+        "An excess caused by changing the advance installment after the payroll was approved, and larger than the "
+        "balance left on the advance.",
+    "فرق قسط السلفة رجع على رصيد السلفة": "The advance installment difference was credited back to the advance balance.",
+    "زيادة سداد سلفة اتحولت لمكافأة مسودة": "An advance overpayment was turned into a draft reward.",
+})
+ZH.update({
+    "زيادة سداد سلفة مستنية موافقة": "预支多付款等待批准",
+    "زيادة ناتجة عن تعديل قسط السلفة بعد اعتماد المسير، وأكبر من الرصيد الباقي على السلفة.":
+        "工资单批准后修改预支分期所产生的多出金额，且超过预支剩余余额。",
+    "فرق قسط السلفة رجع على رصيد السلفة": "预支分期差额已退回预支余额。",
+    "زيادة سداد سلفة اتحولت لمكافأة مسودة": "预支多付款已转为草稿奖励。",
+})
+
+EN.update({
     "الدفعة لازم تكون جنيه صحيح.": "The payment must be a whole number of pounds.",
 })
 ZH.update({

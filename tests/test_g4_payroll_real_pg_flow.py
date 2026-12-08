@@ -178,14 +178,16 @@ def test_pg_close_applies_a_late_reduced_installment_and_names_the_difference(pg
         assert db.scalar(select(AdvanceRequest.status)) == "deducted"
         assert db.scalar(select(AdvanceInstallment.applied_payroll_run_id)) == run_id
         assert "payroll_run_closed" in [a.action for a in db.scalars(select(AuditLog))]
-        # The 100 the pay took but the schedule no longer asks for comes back as money next month, not a log line.
+        # The 100 the pay took above the schedule goes back onto the advance's own balance (Mo, 8 Dec 2026,
+        # through Main), so the installment records what was taken and no reward is approved automatically.
         from app.models import StaffAction
-        from app.payroll_workflow import CARRIED_ADVANCE_TITLE
-        reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward",
-                                                  StaffAction.title == CARRIED_ADVANCE_TITLE))
-        assert reward is not None and D(reward.amount) == D("100.00") and reward.status == "approved"
-        carried = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_difference_carried"))
-        assert carried is not None and f"#{reward.id}" in carried.reason
+        from app.payroll_workflow import CARRIED_ADVANCE_TITLE, EXCESS_ADVANCE_TITLE
+        carried = db.scalars(select(StaffAction).where(
+            StaffAction.title.in_((CARRIED_ADVANCE_TITLE, EXCESS_ADVANCE_TITLE)))).all()
+        assert carried == []          # the seeded reward and sanction stay the only entries
+        assert D(db.scalar(select(AdvanceInstallment.amount))) == D("1000.00")
+        credited = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
+        assert credited is not None and "100" in credited.reason
 
 
 def test_pg_financial_reward_http_create_approve_enters_payroll(pgapp, monkeypatch):

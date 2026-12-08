@@ -1271,20 +1271,24 @@ def _move_installments_forward(db: Session, run: PayrollRun, rows, actor: str, w
 
 
 def _carry_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, difference: Decimal,
-                              actor: str) -> StaffAction | None:
+                              actor: str, rows=()) -> StaffAction | None:
     """A difference between the advance the item holds and the installments this month scheduled becomes money.
 
     An installment changed after the payroll was approved leaves a difference behind, and a pound never lives in the
-    audit log alone: money the employee paid over goes back to him as an approved reward in the next month, and money
-    still owed to the hotel becomes a draft deduction there that waits for HR's approval, so it stays visible until
-    someone decides (Mo, 8 Dec 2026, through Main).
+    audit log alone. Money the employee paid over goes back onto the advance's own balance: the month's installment
+    records what the payroll actually deducted, the remaining balance falls by the difference, and the coming
+    installments are reduced when they would collect more than that balance (Mo, 8 Dec 2026, through Main). Money
+    still owed to the hotel becomes a draft deduction in the next month that waits for HR's approval, so it stays
+    visible until someone decides.
     """
     from app.open_month import next_month
     amount = money(abs(difference))
     if amount <= 0:
         return None
+    if difference > 0:          # the item holds more than this month scheduled, so the employee paid over
+        return _credit_advance_difference(db, run, item, amount, actor, rows)
     target = next_month(run.period_start)
-    credit = difference > 0     # the item holds more than this month scheduled, so the employee paid over
+    credit = False
     action = StaffAction(
         employee_id=item.employee_id,
         kind="reward" if credit else "sanction",
@@ -1316,6 +1320,123 @@ def _carry_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, d
                   f"{money(Decimal(item.advance_deduction) - difference)}."),
     )
     return action
+
+
+def _advance_outstanding(db: Session, advance) -> Decimal:
+    """What is left on one advance: its amount less every installment the payroll has applied."""
+    applied = db.scalar(select(func.coalesce(func.sum(AdvanceInstallment.amount), 0)).where(
+        AdvanceInstallment.advance_request_id == advance.id,
+        AdvanceInstallment.status == "applied")) or 0
+    return max(Decimal("0.00"), money(Decimal(advance.amount) - Decimal(str(applied))))
+
+
+def _reconcile_future_installments(db: Session, advance, run: PayrollRun) -> list:
+    """Keep the coming installments equal to what is left on the advance, never above it.
+
+    After a difference is credited the plan can collect more than the balance; the earliest coming installments are
+    reduced by the excess, and a row that would fall to nothing is cancelled instead of carrying a zero amount.
+    """
+    balance = _advance_outstanding(db, advance)
+    future = db.scalars(
+        select(AdvanceInstallment).where(
+            AdvanceInstallment.advance_request_id == advance.id,
+            AdvanceInstallment.status.in_(("scheduled", "reversed")),
+            AdvanceInstallment.applied_payroll_run_id.is_(None),
+            AdvanceInstallment.payroll_month > run.period_start,
+        ).order_by(AdvanceInstallment.payroll_month, AdvanceInstallment.installment_number).with_for_update()
+    ).all()
+    excess = money(sum((Decimal(row.amount) for row in future), Decimal("0.00")) - balance)
+    reduced = []
+    for row in future:
+        if excess <= 0:
+            break
+        amount = money(Decimal(row.amount))
+        if amount <= excess:
+            row.status = "cancelled"
+            row.cancelled_at = utcnow()
+            excess = money(excess - amount)
+            reduced.append(f"#{row.id} cancelled ({amount})")
+        else:
+            row.amount = money(amount - excess)
+            reduced.append(f"#{row.id} {amount} -> {money(Decimal(row.amount))}")
+            excess = money(Decimal("0.00"))
+    return reduced
+
+
+def _draft_excess_advance_reward(db: Session, run: PayrollRun, item: PayrollItem, amount: Decimal,
+                                 actor: str) -> StaffAction:
+    """The part of the difference that is more than the whole remaining balance waits for HR, never auto-approved."""
+    from app.open_month import next_month
+    target = next_month(run.period_start)
+    action = StaffAction(
+        employee_id=item.employee_id,
+        kind="reward",
+        category="financial_reward",
+        title=EXCESS_ADVANCE_TITLE,
+        is_financial=True,
+        amount=money(amount),
+        payroll_month=target,
+        retroactive_for_month=run.period_start,
+        status="draft",
+        created_by=actor,
+        reason=EXCESS_ADVANCE_REASON,
+    )
+    db.add(action)
+    db.flush()
+    _audit(
+        db, actor=actor, action="payroll_advance_excess_reward_drafted", entity_type="staff_action",
+        entity_id=str(action.id), old_value=str(money(amount)), new_value=str(target),
+        reason=(f"{item.employee_code_snapshot}: {money(amount)} of the advance difference from "
+                f"{run.period_start:%Y-%m} (run #{run.id}) is more than the balance left on the advance, so it waits "
+                f"as a draft reward for HR's approval (entry #{action.id})."),
+    )
+    return action
+
+
+def _credit_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, amount: Decimal, actor: str,
+                               rows) -> StaffAction | None:
+    """Money the payroll took above the schedule goes back onto the advance's own balance.
+
+    The month's installment records what the payroll actually deducted, so the advance's remaining balance falls by
+    the difference and the coming installments are reduced when they would collect more than that balance. A
+    difference bigger than the whole remaining balance does not stop the close: the balance is taken to zero and the
+    rest waits as a draft reward for HR (Mo, 8 Dec 2026, through Main).
+    """
+    remaining = money(amount)
+    credited = money(Decimal("0.00"))
+    touched = []
+    for row in sorted(rows, key=lambda r: (r.payroll_month, r.installment_number)):
+        if remaining <= 0:
+            break
+        advance = db.get(AdvanceRequest, row.advance_request_id)
+        if advance is None:
+            continue
+        room = min(remaining, _advance_outstanding(db, advance))
+        if room <= 0:
+            continue
+        row.amount = money(Decimal(row.amount) + room)
+        remaining = money(remaining - room)
+        credited = money(credited + room)
+        touched.append((advance, row))
+    reduced = []
+    for advance, _row in touched:
+        reduced.extend(_reconcile_future_installments(db, advance, run))
+    drafted = _draft_excess_advance_reward(db, run, item, remaining, actor) if remaining > 0 else None
+    if credited > 0:
+        _audit(
+            db, actor=actor, action="advance_difference_credited_to_balance",
+            entity_type="advance_request",
+            entity_id=str(touched[0][0].id) if touched else None,
+            old_value=str(money(amount)), new_value=str(credited),
+            reason=(f"{item.employee_code_snapshot}: the advance difference of {money(amount)} from "
+                    f"{run.period_start:%Y-%m} (run #{run.id}) went back to the advance balance; "
+                    + ", ".join(f"installment #{row.id} now records {money(Decimal(row.amount))}" for _a, row in touched)
+                    + (f"; coming installments reduced: {', '.join(reduced)}" if reduced else "")
+                    + (f"; {money(remaining)} is more than the balance left and waits as a draft reward for HR "
+                       f"(entry #{drafted.id})" if drafted is not None else "")
+                    + "."),
+        )
+    return drafted
 
 
 def _record_carried_sanction_collection(db: Session, run: PayrollRun, items, actor: str, now) -> int:
@@ -1437,6 +1558,9 @@ class PayrollPaymentNotWholePoundsError(ValueError):
 # (Main, 8 Dec 2026, under the wording decision of 5 Dec 2026).
 CARRIED_ADVANCE_TITLE = "فرق سلفة مرحّل من مسير"
 CARRIED_ADVANCE_REASON = "فرق ناتج عن تعديل قسط السلفة بعد اعتماد مسير الشهر السابق."
+# The excess above the whole remaining balance is not an approved reward any more: it waits as a draft for HR.
+EXCESS_ADVANCE_TITLE = "زيادة سداد سلفة مستنية موافقة"
+EXCESS_ADVANCE_REASON = "زيادة ناتجة عن تعديل قسط السلفة بعد اعتماد المسير، وأكبر من الرصيد الباقي على السلفة."
 
 
 class AdvanceDeductionsChangedError(ValueError):
@@ -1824,7 +1948,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         if held != scheduled:
             # The installment changed after the approval. The item still holds what it holds, and the difference is
             # carried as money rather than left in the audit log (Mo, 8 Dec 2026, through Main).
-            differences.append((item, money(held - scheduled)))
+            differences.append((item, money(held - scheduled), rows))
     if to_carry:
         carried = _move_installments_forward(
             db, run, to_carry, actor,
@@ -1843,8 +1967,8 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         installment.applied_payroll_run_id = run.id
         installment.applied_at = now
         installment.reversal_reference = None
-    for item, difference in differences:
-        _carry_advance_difference(db, run, item, difference, actor)
+    for item, difference, rows in differences:
+        _carry_advance_difference(db, run, item, difference, actor, rows)
 
     # Some test/runtime sessions intentionally disable autoflush. Flush the
     # installment status changes before counting remaining scheduled rows so
