@@ -1015,12 +1015,20 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
     Only a draft or reopened run changes. Staff actions of the run's month are linked to the run and each
     item's reward and sanction totals are rebuilt from the linked actions. An item's advance deduction is set
     to the sum of its unapplied scheduled installments for the month, which is the same figure the close step
-    checks. An item that already holds a payment still takes a month-charged entry: the amount comes off the unpaid
-    remainder and the item's figures change (Main's decision of 2 Dec 2026: an advance is deducted in the payroll month
-    it was paid in, even when the draft already exists), so the approval refuses until the month is opened and reviewed
-    again. When nothing is left unpaid the item keeps its figures and an audit row names the settlement instead, and the
-    close refuses because the deduction no longer matches the scheduled installments. Idempotent. Returns the number of
-    items changed.
+    checks.
+
+    An item that already holds a payment still takes a month-charged entry (Main's decision of 2 Dec 2026: an advance is
+    deducted in the payroll month it was paid in, even when the draft already exists), and the two branches behave
+    differently:
+      - The unpaid remainder covers the entry. The amount comes off the remainder and the item's figures change, so the
+        approval refuses (PayrollFiguresChangedError) until the month is opened and reviewed again.
+      - The unpaid remainder does not cover it. The item keeps its figures, the entry is linked and a review row names
+        the employee, the amount and the entries, and nothing forces a review: the run can still be approved and closed
+        with the amount neither deducted nor carried. Linking alone changes no figure, so the figures comparison has
+        nothing to refuse (Main, 8 Dec 2026). For a scheduled advance installment the close does refuse, because the
+        item's advance deduction no longer matches the installments the close finds.
+    The second case is open until the owner decides between an explicit carry and a settlement screen.
+    Idempotent. Returns the number of items changed.
     """
     if run.status not in {"draft", "reopened"}:
         return 0
