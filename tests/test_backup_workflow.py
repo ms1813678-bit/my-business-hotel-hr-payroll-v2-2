@@ -73,18 +73,59 @@ def test_backup_location_requires_an_absolute_path(tmp_path):
     assert valid.is_dir()
 
 
-def test_backup_without_a_chosen_folder_uses_the_default_one(tmp_path, monkeypatch):
-    """Mo, 7 Dec 2026 through Main: the machine's own disk is the target; no chosen folder means the default folder.
+def test_backup_without_a_chosen_folder_reaches_the_default_folder_and_succeeds(tmp_path, monkeypatch):
+    """Mo, 7 Dec 2026 through Main: the machine's own disk is the target, so no chosen folder means the default one.
 
-    The run fails here because this test has no PostgreSQL tools, and the point of the pin is that it no longer
-    refuses for want of a drive: it reaches the default folder and tries to write there.
+    The PostgreSQL tools are stubbed here so the run finishes on purpose. CI proved the run really does succeed where
+    pg_dump exists, and this test used to be written as a failure pin, so the two outcomes are now two tests (Main,
+    8 Dec 2026): this one is the success the hotel device gets, the next one is the message a machine without the
+    PostgreSQL tools gets.
     """
-    from app import backup_workflow
+    import subprocess
+    import sys
 
+    from app import backup_workflow
     from app.backup_crypto import set_passphrase
 
     default_root = tmp_path / "default-backups"
     monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: default_root)
+    monkeypatch.setattr(backup_workflow, "_find_pg_tool", lambda name: sys.executable)
+
+    def fake_run(command, env, *, cwd=None):
+        if "--file" in command:
+            Path(command[command.index("--file") + 1]).write_bytes(b"synthetic pg_dump archive")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(backup_workflow, "_run", fake_run)
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            set_passphrase(db, "synthetic-backup-passphrase", actor="test")
+            run = create_backup(db, "manual", "synthetic-admin")
+            assert run.status == "success", run.error_message
+            archive = Path(run.archive_path)
+            assert archive.is_file() and archive.parent.parent == default_root
+            db.commit()
+            saved = db.scalar(select(BackupRun))
+            assert saved.status == "success" and saved.archive_path == str(archive)
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_backup_without_a_chosen_folder_says_why_when_the_postgresql_tools_are_missing(tmp_path, monkeypatch):
+    """The other half of the same pin: no drive is ever the reason, and a missing pg_dump says so in its own words."""
+    from app import backup_workflow
+    from app.backup_crypto import set_passphrase
+
+    default_root = tmp_path / "default-backups"
+    monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: default_root)
+
+    def no_tools(name):
+        raise FileNotFoundError(f"{name} was not found. Install PostgreSQL client tools and add them to PATH.")
+
+    monkeypatch.setattr(backup_workflow, "_find_pg_tool", no_tools)
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     try:
@@ -92,6 +133,7 @@ def test_backup_without_a_chosen_folder_uses_the_default_one(tmp_path, monkeypat
             set_passphrase(db, "synthetic-backup-passphrase", actor="test")
             run = create_backup(db, "manual", "synthetic-admin")
             assert run.status == "failed"
+            assert "pg_dump was not found" in (run.error_message or "")
             assert "external backup drive" not in (run.error_message or "")
             db.commit()
             saved = db.scalar(select(BackupRun))
@@ -100,6 +142,7 @@ def test_backup_without_a_chosen_folder_uses_the_default_one(tmp_path, monkeypat
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+    # The run reached the default folder and tried to write there, which is what "no drive configured" used to block.
     assert default_root.is_dir()
 
 

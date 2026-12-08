@@ -159,7 +159,9 @@ from app.backup_workflow import (
     KEY_FILE_NAME,
     backup_usage,
     create_backup,
+    database_outside_hotel_folder,
     default_backup_root,
+    default_backup_root_fell_back,
     delete_backup_archive,
     effective_backup_root,
     export_backup_folder,
@@ -1176,6 +1178,23 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                     "pre": "لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز.",
                     "value": None, "post": "",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                })
+            # Mo, 22 Nov 2026 19:27 through Main, 8 Dec 2026: the program, the database and the backups live in
+            # C:\HotelHR. Neither condition stops the program, and neither is a refusal: each says plainly that the
+            # folder rule is not met, at startup, so nobody assumes it holds when it does not.
+            if backup_root is None and default_backup_root_fell_back():
+                alerts.append({
+                    "pre": "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا.",
+                    "value": None, "post": "",
+                    "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                    "danger": True,
+                })
+            if database_outside_hotel_folder(db):
+                alerts.append({
+                    "pre": "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل عادي، لكن صلاحيات ويندوز اللي بتحمي المجلد مش شاملة قاعدة البيانات.",
+                    "value": None, "post": "",
+                    "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                    "danger": True,
                 })
             last_success_days = days_since_success(db)
             if last_success_days is None:
@@ -3499,6 +3518,20 @@ def payroll_run_page(
         run = db.get(PayrollRun, run_id)
         if run is None:
             return RedirectResponse("/payroll?error=run", status_code=303)
+        if run.status in {"draft", "reopened"}:
+            # Decision 11 compares the approval with the figures this screen showed, so the screen shows the run as
+            # approval will compute it: the entries approved so far are linked and the items recomputed here, and the
+            # figures are recorded as the reviewer's. A refresh after a late entry therefore shows the new figure and
+            # the approval that follows it is not refused; a run nobody opened keeps its earlier record, and an entry
+            # that arrives after that record still refuses. Failure to refresh leaves the page readable as it was.
+            from app.payroll_workflow import capture_reviewed_figures, refresh_draft_run_entries, refresh_payroll_figures
+            try:
+                refresh_draft_run_entries(db, run, admin.username)
+                refresh_payroll_figures(db, run)
+                capture_reviewed_figures(db, run, admin.username)
+                db.commit()
+            except Exception:
+                db.rollback()
         items = db.scalars(
             select(PayrollItem)
             .where(PayrollItem.payroll_run_id == run.id)
@@ -3963,13 +3996,17 @@ def approve_payroll_run_route(
         )
     except PayrollFiguresChangedError:
         # Decision 11: approval was refused because the figures moved. Save the refreshed figures so the run screen
-        # shows exactly what would be approved now; nothing is approved here.
-        from app.payroll_workflow import refresh_payroll_figures
+        # shows exactly what would be approved now; nothing is approved here. The entries approved after the draft are
+        # linked here too, in the same order approval does it: without that step the saved figures would still carry
+        # the old reward, the next attempt would move them again, and the run could never be approved at all
+        # (reviewer3 M4 on 438ce82).
+        from app.payroll_workflow import refresh_draft_run_entries, refresh_payroll_figures
         with SessionLocal.begin() as db:
             from app.overtime_day_award import monthly_lock_scope
             monthly_lock_scope(db)
             run = db.scalar(select(PayrollRun).where(PayrollRun.id == run_id).with_for_update())
             if run is not None:
+                refresh_draft_run_entries(db, run, admin.username)
                 refresh_payroll_figures(db, run)
         return RedirectResponse(f"/payroll/runs/{run_id}?error=figures_changed", status_code=303)
     except MissingDepartmentFilesError:
@@ -5719,6 +5756,8 @@ def backup_settings_page(
             context={
                 "backup_root": str(root) if root else "",
                 "default_backup_root": str(default_backup_root()),
+                "backup_root_fallback": root is None and default_backup_root_fell_back(),
+                "database_outside_hotel_folder": database_outside_hotel_folder(db),
                 "target_root": str(target),
                 "free_space": free_bytes,
                 "low_space": is_low_space(free_bytes),
@@ -5814,6 +5853,8 @@ def export_backup_route(
             return RedirectResponse("/settings/backup?error=export_path", status_code=303)
         if code == "key_file_missing":
             return RedirectResponse("/settings/backup?error=export_key", status_code=303)
+        if code == "key_does_not_open_archive":
+            return RedirectResponse("/settings/backup?error=export_key_archive", status_code=303)
         return RedirectResponse("/settings/backup?error=archive", status_code=303)
     except (OSError, RuntimeError):
         return RedirectResponse("/settings/backup?error=export", status_code=303)
@@ -5834,6 +5875,8 @@ def delete_backup_route(
         code = str(exc)
         if code == "newest_backup":
             return RedirectResponse("/settings/backup?error=delete_newest", status_code=303)
+        if code == "newest_restore_copy":
+            return RedirectResponse("/settings/backup?error=delete_newest_restore", status_code=303)
         if code == "confirmation_mismatch":
             return RedirectResponse("/settings/backup?error=delete_confirm", status_code=303)
         return RedirectResponse("/settings/backup?error=archive", status_code=303)

@@ -7204,6 +7204,11 @@ ZH.update({
 EN.update({
     "تعذر حفظ المسار. اختر مجلدًا موجودًا أو قابلًا للإنشاء ويكون قابلًا للكتابة.":
         "Could not save the path. Choose a folder that exists or can be created, and that is writable.",
+    "تحذير:": "Warning:",
+    "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا.":
+        "C:\\HotelHR\\backups cannot be written, so backups are being saved in the user's local data folder. Check the permissions on C:\\HotelHR, or set the backup folder yourself.",
+    "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل عادي، لكن صلاحيات ويندوز اللي بتحمي المجلد مش شاملة قاعدة البيانات.":
+        "The PostgreSQL data directory is not inside C:\\HotelHR. The program runs normally, but the Windows permissions that protect that folder do not cover the database.",
     "فشل إنشاء النسخة الاحتياطية. راجع سجل المحاولات وتأكد من توفر مساحة كافية على الوجهة ومن أدوات PostgreSQL.":
         "The backup failed. Check the attempt log, the free space on the target and the PostgreSQL tools.",
     "عيّن كلمة سر لحماية النسخ على قرص الجهاز.":
@@ -7212,10 +7217,16 @@ EN.update({
         "Export failed: type the path of an existing folder you can write to, such as E:\\ or D:\\Backups.",
     "تعذر التصدير: ملف مفتاح التشفير غير موجود في مجلد النسخ، والنسخة بدونه لا تُفتح. أنشئ نسخة جديدة أولًا.":
         "Export failed: the encryption key file is not in the backup folder, and the archive cannot be opened without it. Create a new backup first.",
+    "تعذر التصدير: مفتاح التشفير الحالي لا يفتح هذه النسخة، فلن تُفتح من مجلد التصدير. أنشئ نسخة جديدة ثم صدّرها.":
+        "Export failed: the current encryption key does not open this backup, so it cannot be opened from the export folder. Create a new backup and export that one.",
+    "نسخك الأقدم تفضل في مجلد النسخ ويمكن استعادتها من هناك.":
+        "Your older backups are still in the backup folder and can be restored from there.",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "The backup could not be copied to that folder. Check that the flash drive is connected and has enough space.",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
         "The newest successful backup cannot be deleted. Create a newer backup first.",
+    "لا يمكن الحذف: أحدث ملف نسخة موجود هو نسخة ما قبل الاستعادة. أنشئ نسخة جديدة أولًا.":
+        "Nothing was deleted: the newest backup file still on disk is the pre-restore copy. Create a new backup first.",
     "لم يُحذف شيء: اكتب اسم ملف النسخة كما هو للتأكيد.":
         "Nothing was deleted: type the archive's file name exactly to confirm.",
     "تعذر حذف ملف النسخة. تحقق من الملف ثم حاول مرة أخرى.":
@@ -7260,6 +7271,11 @@ EN.update({
 ZH.update({
     "تعذر حفظ المسار. اختر مجلدًا موجودًا أو قابلًا للإنشاء ويكون قابلًا للكتابة.":
         "无法保存路径。请选择一个存在或可创建且可写入的文件夹。",
+    "تحذير:": "警告：",
+    "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا.":
+        "C:\\HotelHR\\backups 不可写入，备份现保存在用户本地数据文件夹中。请检查 C:\\HotelHR 的权限，或自行设置备份文件夹。",
+    "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل عادي، لكن صلاحيات ويندوز اللي بتحمي المجلد مش شاملة قاعدة البيانات.":
+        "PostgreSQL 的数据目录不在 C:\\HotelHR 内。程序运行正常，但保护该文件夹的 Windows 权限不包含数据库。",
     "فشل إنشاء النسخة الاحتياطية. راجع سجل المحاولات وتأكد من توفر مساحة كافية على الوجهة ومن أدوات PostgreSQL.":
         "备份失败。请查看尝试记录，并确认目标位置有足够空间且 PostgreSQL 工具可用。",
     "عيّن كلمة سر لحماية النسخ على قرص الجهاز.":
@@ -7268,10 +7284,16 @@ ZH.update({
         "导出失败：请输入一个存在且可写入的文件夹路径，例如 E:\\ 或 D:\\备份。",
     "تعذر التصدير: ملف مفتاح التشفير غير موجود في مجلد النسخ، والنسخة بدونه لا تُفتح. أنشئ نسخة جديدة أولًا.":
         "导出失败：备份文件夹中没有加密密钥文件，没有它无法打开备份。请先创建新的备份。",
+    "تعذر التصدير: مفتاح التشفير الحالي لا يفتح هذه النسخة، فلن تُفتح من مجلد التصدير. أنشئ نسخة جديدة ثم صدّرها.":
+        "导出失败：当前的加密密钥无法打开此备份，因此从导出文件夹中也无法打开。请先创建新的备份后再导出。",
+    "نسخك الأقدم تفضل في مجلد النسخ ويمكن استعادتها من هناك.":
+        "较早的备份仍保存在备份文件夹中，可从那里还原。",
     "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
         "无法将备份复制到该文件夹。请确认 U 盘已连接且有足够空间。",
     "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
         "无法删除最新的成功备份。请先创建更新的备份。",
+    "لا يمكن الحذف: أحدث ملف نسخة موجود هو نسخة ما قبل الاستعادة. أنشئ نسخة جديدة أولًا.":
+        "未删除任何内容：磁盘上最新的备份文件是还原前副本。请先创建新的备份。",
     "لم يُحذف شيء: اكتب اسم ملف النسخة كما هو للتأكيد.":
         "未删除任何内容：请原样输入备份文件名以确认。",
     "تعذر حذف ملف النسخة. تحقق من الملف ثم حاول مرة أخرى.":
@@ -7321,3 +7343,95 @@ EN.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة ا
            "Encryption is required: no backup can be created until the backup passphrase is set."})
 ZH.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة احتياطية قبل تعيين كلمة سر التشفير.":
            "加密为必需项：在设置备份密码之前无法创建任何备份。"})
+
+# User-facing failure messages raised in app/ modules: the AI command path, the allowances screen and two small
+# modules had no English or Chinese entry, so an EN or ZH page showed them in Arabic (reviewer3, M12).
+# Arabic is unchanged; only the two translations are new.
+EN.update({
+    'الأمر غير مسموح.': 'This command is not allowed.',
+    'يجب إدخال وقت الدخول والخروج بصيغة تاريخ ووقت صحيحة.': 'Enter the clock-in and clock-out times as a valid date and time.',
+    'بيانات الموظف الأساسية غير صحيحة.': 'The employee\'s basic details are not valid.',
+    'القسم غير متاح.': 'The department is not available.',
+    'الفرع غير تابع للقسم.': 'The branch does not belong to the department.',
+    'اسم الموظف لا يمكن أن يكون فارغًا.': 'The employee name cannot be empty.',
+    'المسمى الوظيفي لا يمكن أن يكون فارغًا.': 'The job title cannot be empty.',
+    'الفرع المحدد غير تابع للقسم.': 'The chosen branch does not belong to the department.',
+    'الموظف غير موجود أو غير نشط.': 'The employee does not exist or is not active.',
+    'الفرع الجديد غير صالح.': 'The new branch is not valid.',
+    'لا توجد فترة خدمة مفتوحة.': 'There is no open service period.',
+    'الموظف غير مؤرشف.': 'The employee is not archived.',
+    'تاريخ إعادة التعيين غير صالح.': 'The rehire date is not valid.',
+    'سجل الإجازة غير موجود.': 'The leave record does not exist.',
+    'الحذف مسموح لمسودة الإجازة فقط؛ استخدم الإلغاء للسجلات الأخرى.': 'Only a draft leave can be deleted; use cancel for any other record.',
+    'لا يمكن حذف إجازة لها حركة رصيد مرتبطة.': 'A leave with a linked balance movement cannot be deleted.',
+    'الموظف أو نوع الإجازة غير موجود.': 'The employee or the leave type does not exist.',
+    'تغير رصيد الإجازة بعد عرض المعاينة. أعد تجهيز الأمر وراجع القيم الجديدة.': 'The leave balance changed after the preview. Prepare the command again and check the new values.',
+    'إجراء الموظف غير موجود.': 'The staff action does not exist.',
+    'سجل الحضور غير موجود.': 'The attendance record does not exist.',
+    'لم يتم تنفيذ الأمر.': 'The command was not executed.',
+    'الموظف المستهدف غير موجود عند تجهيز المعاينة.': 'The target employee did not exist when the preview was prepared.',
+    'سجل الإجازة المستهدف غير موجود.': 'The target leave record does not exist.',
+    'الموظف أو نوع الإجازة المستهدف غير موجود.': 'The target employee or leave type does not exist.',
+    'نوع الإجازة المحدد لا يستخدم رصيدًا.': 'The chosen leave type does not use a balance.',
+    'تم تسجيل الرصيد الافتتاحي من قبل؛ استخدم تعديلًا بدلًا منه.': 'The opening balance is already recorded; use an adjustment instead.',
+    'طلب السلفة المستهدف غير موجود.': 'The target advance request does not exist.',
+    'إجراء الموظف المستهدف غير موجود.': 'The target staff action does not exist.',
+    'الموظف المستهدف غير موجود.': 'The target employee does not exist.',
+    'سجل الحضور المستهدف غير موجود.': 'The target attendance record does not exist.',
+    'شهر الحضور المستهدف غير موجود.': 'The target attendance month does not exist.',
+    'مسير الرواتب المستهدف غير موجود.': 'The target payroll run does not exist.',
+    'اختيار لغة التقرير غير صالح.': 'The chosen report language is not valid.',
+    'بيانات إيصال استلام العمل ناقصة:': 'The work-handover receipt data is incomplete:',
+    'أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.': 'Enter a valid allowance amount, not negative, with at most two decimals.',
+    'قائمة البدلات غير مكتملة.': 'The allowances list is incomplete.',
+    'اسم وسبب البدل الآخر غير صحيح.': 'The name and reason of the other allowance are not valid.',
+    'اكتب اسم وسبب البدل الآخر.': 'Write the name and reason of the other allowance.',
+    'سجّل البدلات على الجهاز الرئيسي فقط.': 'Record allowances on the main device only.',
+    'تعديل البدلات متاح لمدير الموارد البشرية فقط.': 'Editing allowances is available to the HR manager only.',
+    'بند الراتب غير موجود.': 'The payroll line does not exist.',
+    'لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.': 'The allowances of an approved or closed run, or one with a recorded payment, cannot be edited.',
+})
+ZH.update({
+    'الأمر غير مسموح.': '该命令不被允许。',
+    'يجب إدخال وقت الدخول والخروج بصيغة تاريخ ووقت صحيحة.': '请以正确的日期和时间格式输入上班和下班时间。',
+    'بيانات الموظف الأساسية غير صحيحة.': '员工基本信息不正确。',
+    'القسم غير متاح.': '部门不可用。',
+    'الفرع غير تابع للقسم.': '该分支不属于该部门。',
+    'اسم الموظف لا يمكن أن يكون فارغًا.': '员工姓名不能为空。',
+    'المسمى الوظيفي لا يمكن أن يكون فارغًا.': '职位不能为空。',
+    'الفرع المحدد غير تابع للقسم.': '所选分支不属于该部门。',
+    'الموظف غير موجود أو غير نشط.': '员工不存在或未处于在职状态。',
+    'الفرع الجديد غير صالح.': '新分支无效。',
+    'لا توجد فترة خدمة مفتوحة.': '没有未结束的服务期。',
+    'الموظف غير مؤرشف.': '该员工未被归档。',
+    'تاريخ إعادة التعيين غير صالح.': '重新入职日期无效。',
+    'سجل الإجازة غير موجود.': '休假记录不存在。',
+    'الحذف مسموح لمسودة الإجازة فقط؛ استخدم الإلغاء للسجلات الأخرى.': '只能删除草稿休假；其他记录请使用取消。',
+    'لا يمكن حذف إجازة لها حركة رصيد مرتبطة.': '存在关联余额变动的休假不能删除。',
+    'الموظف أو نوع الإجازة غير موجود.': '员工或休假类型不存在。',
+    'تغير رصيد الإجازة بعد عرض المعاينة. أعد تجهيز الأمر وراجع القيم الجديدة.': '预览后休假余额发生变化。请重新准备该命令并核对新的数值。',
+    'إجراء الموظف غير موجود.': '员工操作记录不存在。',
+    'سجل الحضور غير موجود.': '考勤记录不存在。',
+    'لم يتم تنفيذ الأمر.': '该命令未执行。',
+    'الموظف المستهدف غير موجود عند تجهيز المعاينة.': '准备预览时目标员工不存在。',
+    'سجل الإجازة المستهدف غير موجود.': '目标休假记录不存在。',
+    'الموظف أو نوع الإجازة المستهدف غير موجود.': '目标员工或休假类型不存在。',
+    'نوع الإجازة المحدد لا يستخدم رصيدًا.': '所选休假类型不使用余额。',
+    'تم تسجيل الرصيد الافتتاحي من قبل؛ استخدم تعديلًا بدلًا منه.': '期初余额已登记；请改用调整。',
+    'طلب السلفة المستهدف غير موجود.': '目标预支申请不存在。',
+    'إجراء الموظف المستهدف غير موجود.': '目标员工操作记录不存在。',
+    'الموظف المستهدف غير موجود.': '目标员工不存在。',
+    'سجل الحضور المستهدف غير موجود.': '目标考勤记录不存在。',
+    'شهر الحضور المستهدف غير موجود.': '目标考勤月份不存在。',
+    'مسير الرواتب المستهدف غير موجود.': '目标工资单不存在。',
+    'اختيار لغة التقرير غير صالح.': '所选报表语言无效。',
+    'بيانات إيصال استلام العمل ناقصة:': '工作交接收据数据不完整：',
+    'أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.': '请输入正确的津贴金额，不能为负数，最多两位小数。',
+    'قائمة البدلات غير مكتملة.': '津贴列表不完整。',
+    'اسم وسبب البدل الآخر غير صحيح.': '其他津贴的名称和原因不正确。',
+    'اكتب اسم وسبب البدل الآخر.': '请填写其他津贴的名称和原因。',
+    'سجّل البدلات على الجهاز الرئيسي فقط.': '请仅在主设备上登记津贴。',
+    'تعديل البدلات متاح لمدير الموارد البشرية فقط.': '仅人力资源经理可以修改津贴。',
+    'بند الراتب غير موجود.': '工资项目不存在。',
+    'لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.': '已批准、已锁定或已有付款记录的工资单，其津贴不能修改。',
+})

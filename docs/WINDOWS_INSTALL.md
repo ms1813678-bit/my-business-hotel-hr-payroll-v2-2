@@ -13,6 +13,19 @@ This is the initial setup path for the local M.Y. Business Hotel HR application.
 
 Do not use a production database until the complete application, security, backup, and restore tests are approved.
 
+## Where the program, the database and the backups live (C:\HotelHR)
+
+The program, the database and the backups live under one folder, `C:\HotelHR`, and only the system administrator on the main laptop may change that folder from Windows (Mo, 22 Nov 2026 19:27):
+
+- Program: `C:\HotelHR\program`. The Windows installer defaults to this folder and needs administrator rights, because writing under `C:\` requires elevation. The installer also creates `C:\HotelHR\backups`.
+- Database: `C:\HotelHR\pgdata`. **When PostgreSQL is installed, set its data directory to `C:\HotelHR\pgdata`.** The application cannot move an existing database cluster; if PostgreSQL already has its data directory elsewhere, the change is a re-install or a `pg_dump`/restore into a new cluster, not a setting.
+- Backups: `C:\HotelHR\backups` is the default backup folder on a fresh installation.
+
+The installer asks Windows for administrator rights before it copies anything, because `C:\HotelHR` is a protected folder. The Windows prompt (UAC) is shown in the language of Windows itself, and the setup wizard follows the Windows display language too, Arabic or English. If elevation is refused, setup stops before it changes anything and says so; it does not fail halfway through a copy.
+
+The application does not block startup when a path is outside `C:\HotelHR`; it shows a visible warning instead. The Backup & Restore page warns when the database data directory reported by PostgreSQL is outside `C:\HotelHR`, and when the backup folder had to fall back to the per-user application data folder because `C:\HotelHR\backups` was not writable.
+
+
 ## First installation
 1. Open the project folder.
 2. Open PowerShell in the project folder.
@@ -67,6 +80,10 @@ After a total loss the new installation's database is empty, so the web page has
    The standard setup script does not provision an accountless recovery target; this command does not create one. The interface language defaults to Arabic; add `--lang en` or `--lang zh` to switch (or set MYHOTEL_LANG).
    The command applies schema migrations, saves the backup location when it is not configured yet, asks for the encryption passphrase (it unlocks the archive through the backup_encryption_key.json file beside the backups), and asks you to type RESTORE before replacing the database - with the same verified pre-restore snapshot and automatic rollback as the web page.
 4. For the normal setup path, sign in with the target administrator credentials created before restore. Archive-only accounts remain locked. The current system administrator opens each one with "Reset password" next to the account (it asks for a written reason and the administrator's own password). That one action issues a one-time password, activates the account and closes its old sessions, and the account owner sets a personal password at first sign-in. Plain "Activate" is refused for these accounts, so an old archive password can never sign in. Each step is recorded in the audit log. The owner chose this one-step, administrator-only way over splitting it in two or requiring a second administrator. You do not need the archive-era backup phrase merely to sign in on that path. The active backup-encryption record still returns to archive time, so a forgotten archive-era phrase remains a separate limitation for changing backup encryption; no reset command is supplied. Do not delete accounts to try to reach the accountless path. For a separately provisioned accountless target only, sign in with the archive account password and the phrase for the exact recovery record used to open the archive. This possession check is one-use; it does not skip password changes or recovery-code regeneration. Legacy restores without this proof still require the archive-era phrase. Verify employees, attendance, and payroll data.
+
+## Upgrades, and going back
+
+Upgrading to a newer build is supported: the program applies the new migrations when it starts. Going back to a migration older than `0063` is not supported, and `alembic downgrade` refuses it by name instead of reporting a step back that did not happen. The supported way back is restoring the backup taken before the change, from the Backup & Restore page (enter the reason and type `RESTORE`), which is the approved and tested route.
 
 ## Backup and restore acceptance
 Before production use, verify backup creation, SHA-256/integrity validation, that no backup is ever deleted automatically, restore confirmation and audit, automatic pre-restore backup, successful restore verification, and rollback after an intentionally failed restore in a disposable test database.

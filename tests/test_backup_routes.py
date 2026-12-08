@@ -1,6 +1,7 @@
 """Backup administration routes require the single HR administrator and CSRF."""
 import re
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -81,16 +82,58 @@ def test_backup_page_and_mutations_are_admin_and_csrf_protected(backup_client):
     assert "لا تُحذف أي نسخة تلقائيًا" in page.text
 
 
-def test_manual_backup_without_a_chosen_folder_uses_the_default_one(backup_client, tmp_path, monkeypatch):
-    """Mo, 7 Dec 2026 through Main: the machine's own disk is the target, so no chosen folder means the default one.
+def test_manual_backup_without_a_chosen_folder_succeeds_into_the_default_one(backup_client, tmp_path, monkeypatch):
+    """Mo, 7 Dec 2026 through Main: no chosen folder means the default folder, and the run finishes there.
 
-    The run still fails here (no PostgreSQL tools in this test), and what it must no longer say is that a drive is
-    missing: the old refusal told HR to plug in a drive the owner said will not be there.
+    The PostgreSQL tools are stubbed so this run reaches the end on purpose: CI showed it succeeding where pg_dump
+    exists, and a test that only passes on a machine without those tools proves nothing (Main, 8 Dec 2026).
     """
+    import subprocess
+    import sys
+
     from app import backup_workflow
 
     default_root = tmp_path / "default-backups"
     monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: default_root)
+    monkeypatch.setattr(backup_workflow, "_find_pg_tool", lambda name: sys.executable)
+
+    def fake_run(command, env, *, cwd=None):
+        if "--file" in command:
+            Path(command[command.index("--file") + 1]).write_bytes(b"synthetic pg_dump archive")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(backup_workflow, "_run", fake_run)
+    client = backup_client
+    login(client)
+    with client.test_session_factory() as db:
+        set_passphrase(db, "synthetic-backup-passphrase", actor="test")
+        db.commit()
+    token = csrf(client.get("/settings/backup"))
+    response = client.post(
+        "/settings/backup/create",
+        data={"csrf_token": token, "backup_type": "manual"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert "success=backup" in response.headers["location"]
+    with client.test_session_factory() as db:
+        run = db.scalar(select(BackupRun))
+        assert run.status == "success", run.error_message
+        assert Path(run.archive_path).is_file() and default_root in Path(run.archive_path).parents
+
+
+def test_manual_backup_without_a_chosen_folder_says_why_when_the_postgresql_tools_are_missing(
+        backup_client, tmp_path, monkeypatch):
+    """The other half: a machine without the PostgreSQL tools gets its own sentence, never a missing-drive one."""
+    from app import backup_workflow
+
+    default_root = tmp_path / "default-backups"
+    monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: default_root)
+
+    def no_tools(name):
+        raise FileNotFoundError(f"{name} was not found. Install PostgreSQL client tools and add them to PATH.")
+
+    monkeypatch.setattr(backup_workflow, "_find_pg_tool", no_tools)
     client = backup_client
     login(client)
     with client.test_session_factory() as db:
@@ -107,9 +150,12 @@ def test_manual_backup_without_a_chosen_folder_uses_the_default_one(backup_clien
     with client.test_session_factory() as db:
         run = db.scalar(select(BackupRun))
         assert run.status == "failed"
+        assert "pg_dump was not found" in (run.error_message or "")
         assert "external backup drive" not in (run.error_message or "")
     # The run reached the default folder and tried to write there, which is what "no drive configured" used to block.
     assert default_root.is_dir()
+    page = client.get("/settings/backup?error=backup")
+    assert "فشل إنشاء النسخة الاحتياطية" in page.text
 
 
 def test_the_page_names_the_target_shows_the_room_left_and_offers_export_and_cleanup(

@@ -278,3 +278,18 @@ def test_encrypted_archive_accepts_key_probe(tmp_path):
     assert not encrypted_archive_accepts_key(key_b, big_enc)
 
     assert not encrypted_archive_accepts_key(key_a, tmp_path / "missing.enc")
+
+
+def test_setting_a_passphrase_refuses_a_damaged_record_instead_of_replacing_it(db_factory):
+    """A damaged record used to read as None, so this path generated a new data key without asking for the old
+    passphrase and orphaned every archive the damaged record still opens (reviewer3 M9 on 438ce82)."""
+    from app.models import SystemSetting
+
+    with db_factory.begin() as db:
+        db.add(SystemSetting(key="backup_encryption", value="{not json", updated_by="synthetic-admin"))
+        db.flush()
+    with db_factory.begin() as db:
+        with pytest.raises(backup_crypto.EncryptionRecordError):
+            set_passphrase(db, PASSPHRASE, "admin")
+    with db_factory() as db:
+        assert db.get(SystemSetting, "backup_encryption").value == "{not json"   # the record was not replaced

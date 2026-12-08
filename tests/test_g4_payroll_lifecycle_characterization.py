@@ -29,7 +29,12 @@ pytestmark = pytest.mark.usefixtures("after_month_end")
 
 def _approve(db, run, actor, *args, **kwargs):
     """Decision 11: approval refuses when the recompute would change stored figures, and saves the refreshed figures.
-    These fixtures build items by hand, so show the reviewer the refreshed figures first, then approve."""
+
+    These fixtures build items by hand, so this shows the reviewer the refreshed figures first, then approves. The
+    review step links the entries approved after the draft before it refreshes, exactly as approval does: since
+    reviewer3 M4 the snapshot approval compares against is taken before that linking, so an entry added after the
+    review refuses the first attempt instead of slipping in."""
+    pw.refresh_draft_run_entries(db, run, actor)
     pw.refresh_payroll_figures(db, run)
     return pw.approve_payroll_run(db, run, actor, *args, **kwargs)
 

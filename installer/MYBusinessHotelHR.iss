@@ -13,11 +13,13 @@ AppId={{A6D9A82B-3D1F-4C90-9E6C-2C9B6D5A22F2}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
-DefaultDirName={localappdata}\Programs\MYBusinessHotelHR
+DefaultDirName=C:\HotelHR\program
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-; Writer default (not Mo decision): per-user install, matching {localappdata} and the per-user desktop icons.
-PrivilegesRequired=lowest
+; Mo, 22 Nov 2026 19:27: the program, the database and the backups live in C:\HotelHR, and only the system
+; admin may change that folder from Windows. Writing under C:\ needs elevation, which is expected: the installer
+; runs once on the hotel device. The backups folder is created here so its permissions exist from day one.
+PrivilegesRequired=admin
 OutputDir=..\dist
 OutputBaseFilename=MYBusinessHotelHR-Setup-2.2.0
 Compression=lzma2
@@ -27,10 +29,17 @@ UninstallDisplayName={#AppName} {#AppVersion}
 Uninstallable=yes
 
 [Languages]
+; Inno Setup 6.5.0 and later ship the official Arabic translation, and the hotel laptop runs Arabic Windows: the
+; wizard, its error boxes and the message a declined elevation leaves behind are Arabic there. Setup picks the
+; language from the Windows display language and falls back to English, so English stays first. The UAC prompt
+; itself is drawn by Windows in the Windows display language; no installer can change that.
+; Building this file therefore needs Inno Setup 6.5.0 or later.
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 
 [Dirs]
 Name: "{app}"
+Name: "C:\HotelHR\backups"
 
 [Files]
 Source: "{#SourceRoot}\app\*"; DestDir: "{app}\app"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -122,5 +122,9 @@ def upgrade():
 
 
 def downgrade():
-    # Payroll and payment records are financial history; never erase them on downgrade.
-    pass
+    # This revision claimed a downgrade with a bare pass, so `alembic downgrade` reported success and left the
+    # schema exactly as it was (reviewer3, L16). A silent no-op is worse than a refusal: it says the step back
+    # happened when nothing happened. Restoring the backup taken before this migration is the supported way back.
+    raise NotImplementedError(
+        "Revision 0019_payroll_runs has no downgrade. Restore the backup taken before this migration instead."
+    )
