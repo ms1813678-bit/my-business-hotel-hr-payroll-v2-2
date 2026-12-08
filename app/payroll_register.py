@@ -121,6 +121,19 @@ def _printed_ded(item, ded_cols) -> Decimal:
     return sum((printed_pounds(_dec(c[2](item))) for c in ded_cols), Decimal(0))
 
 
+def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
+    """The employees whose printed row cannot read across, so the sheet refuses instead of hiding it in a gap.
+
+    Each printed money line can be off by half a pound, so a difference up to half the number of lines is whole-pound
+    rounding. Anything larger is a disagreement between the stored net and the row's own lines, and the payslip already
+    refuses to absorb it (app/payslip.py, Main 12:19); the register must not print it under the name "فرق التقريب"
+    either, because a deduction that never reached the net would read as rounding (Main, 8 Dec 2026).
+    """
+    limit = Decimal(len(earn_cols) + len(ded_cols)) / 2
+    return [item.employee_code_snapshot for item in items
+            if abs(_rounding_gap(item, earn_cols, ded_cols)) > limit]
+
+
 def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
     """The pounds whole-pound printing moves, so every row reads across: earnings - deductions + carried + gap = net.
 
@@ -214,6 +227,12 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
+    broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
+    if broken:
+        raise ValueError(
+            "The stored net does not agree with the row's own earnings and deductions for: "
+            + "\u060c ".join(broken) + ". The register does not print a row that cannot read across."
+        )
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
 
     base = getSampleStyleSheet()["BodyText"]
@@ -510,6 +529,12 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     has_ded = any(_dec(c[2](i)) != 0 for c in ded_cols for i in items)
     has_carry = any(_dec(i.carried_out_amount) != 0 for i in items)
     has_leave_cash = any(_dec(c[2](i)) != 0 for c in OUTSIDE_COLUMNS for i in items)
+    broken = _gap_is_rounding_only(items, earn_cols, ded_cols)
+    if broken:
+        raise ValueError(
+            "The stored net does not agree with the row's own earnings and deductions for: "
+            + "\u060c ".join(broken) + ". The register does not print a row that cannot read across."
+        )
     has_gap = any(_rounding_gap(i, earn_cols, ded_cols) != 0 for i in items)
     headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
     headers += [L(c[1]) for c in ded_cols]

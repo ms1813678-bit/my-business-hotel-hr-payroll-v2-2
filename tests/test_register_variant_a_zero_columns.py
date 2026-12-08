@@ -66,6 +66,11 @@ def _register(deduction=None, carry=None):
         item.absence_deduction = Decimal(deduction)
     if carry is not None:
         item.carried_out_amount = Decimal(carry)
+    if deduction is not None or carry is not None:
+        # The row must read across: the carried amount is a deduction deferred to next month, so it stays in the net.
+        # A stored net that ignores a recorded deduction is an unexplained difference, and the register refuses to
+        # print it as rounding (Main, 8 Dec 2026).
+        item.net_pay = (Decimal("7000") - Decimal(deduction or "0") + Decimal(carry or "0")).quantize(Decimal("1"))
     db.commit()
     return db, run, item
 
@@ -142,14 +147,14 @@ def test_one_employee_with_a_deduction_and_a_carry_brings_both_columns_back(lang
     assert float(row[headers.index(ded_label)]) == 250.0, row
     assert float(row[headers.index(carry_label)]) == 120.0, row
     # The net column prints the stored net_pay, not the net before the carry (Main, 8 Dec 2026).
-    assert float(row[headers.index(net_label)]) == 7000.0, row
+    assert float(row[headers.index(net_label)]) == 6870.0, row
 
     from app.payroll_register import build_payroll_register_pdf
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
     assert _bare(ded_label) in printed, f"the {language} page lost the deduction total"
     assert _bare(carry_label) in printed, f"the {language} page lost the carried-out column"
     # The page prints the same figures the sheet carries.
-    for figure in ("250", "120", "7,000"):
+    for figure in ("250", "120", "6,870"):
         assert figure in printed, (language, figure)
 
 
@@ -287,3 +292,24 @@ def test_a_shortfall_row_prints_its_carry_once_and_no_rounding_gap():
     assert [total[at[label]] for label in wanted] == [3000, 3607, 607, 0]
     # and the row reads across: earnings - deductions + carried = net
     assert (body[at[wanted[0]]] - body[at[wanted[1]]] + body[at[wanted[2]]]) == body[at[wanted[3]]]
+
+
+def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_as_rounding():
+    """Main, 8 Dec 2026: the rounding column may only hold whole-pound rounding, less than half the row's lines.
+
+    The refused row printed 7,000 earnings, a 250 absence deduction, 120 carried and a 130 "rounding" gap, so a
+    deduction of 250 never reached the net and the sheet still read as if it added up. A gap larger than half the
+    number of printed money lines is a disagreement between the stored net and the row's own lines, and the register
+    refuses to print it (the payslip already refuses it, app/payslip.py).
+    """
+    import pytest
+    from app.payroll_register import build_payroll_register_pdf, build_payroll_register_xlsx
+
+    db, run, item = _register(deduction="250", carry="120")
+    item.net_pay = Decimal("7000")  # the deduction was recorded after the net was stored and never reached it
+    db.commit()
+
+    with pytest.raises(ValueError, match="does not agree"):
+        build_payroll_register_xlsx(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
+    with pytest.raises(ValueError, match="does not agree"):
+        build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
