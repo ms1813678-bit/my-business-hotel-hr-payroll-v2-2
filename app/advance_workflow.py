@@ -11,7 +11,6 @@ from app.models import utcnow, AdvanceInstallment, AdvanceRequest, AuditLog, Emp
 
 
 RESERVING_STATUSES = ("pending", "approved", "paid")
-ADVANCE_CAP_RATE = Decimal("0.25")
 # Mo (29 Nov 2026, 12:42:42 AM): the cap exception is for the HR manager (system_admin) and the finance manager only.
 CAP_EXCEPTION_ROLES = ("system_admin", "finance")
 # Window exception (item 4, letter j): the day 15-22 window stays the rule. Roles that may grant the exception: system admin and finance
@@ -19,7 +18,9 @@ CAP_EXCEPTION_ROLES = ("system_admin", "finance")
 WINDOW_EXCEPTION_ROLES = ("system_admin", "finance")
 # Mo (29 Nov 2026 1:22:48 AM, "توصيتك", reply to the question whether the exception has an upper limit): the exception HAS an upper limit.
 # The number is Mo's decision: Mo, 29 Nov 2026 1:57:32 AM, text "جوبتك 50%" (exact spelling), a native reply to the assistant's 1:27:49 AM mockup message that said the 50% was provisional (Mo wrote only the 50%; "of basic, twice the 25% cap" is the assistant's reading, as the cap is on basic per Mo 12:41:54 AM). The month's total of regular advances, exception included, may not
-# exceed 50% of the same basis the 25% cap uses (twice the cap).
+# exceed 100% of the same basis the 25% cap uses (four times the cap). Mo set it at 50% on 29 Nov 2026 and the ceiling
+# became 100% of basic on 5 Dec 2026 (migration 0123_advance_exception_100, "Move the stored default of the exception
+# ceiling to 100% of basic").
 # Mo's decision, 5 Dec 2026 through Main: the exception ceiling is 100% of the cap basis (it was 50%).
 # This replaces the 29 Nov figure above; the exception still needs a reason and one of the two roles above.
 CAP_EXCEPTION_MAX_RATE = Decimal("1.00")

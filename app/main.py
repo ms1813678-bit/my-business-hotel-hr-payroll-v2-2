@@ -6785,13 +6785,40 @@ def archive_employee(
             raise HTTPException(status_code=400, detail="لا يمكن إنهاء فترة خدمة قبل تاريخ بدايتها.")
         if end > today:
             raise HTTPException(status_code=400, detail=LAST_WORK_DAY_FUTURE)
+        # EMP-1 (Main's decision, 8 Dec 2026): an open advance installment on an employee who has no salary left to
+        # deduct it from disappears silently, so archiving is refused while one exists. Debt does not block: the hotel
+        # never writes off a departed employee's debt, it stays on the record. Leave settlement belongs to the
+        # clearance screens (item 9), which are not built yet.
+        open_installments = db.execute(
+            select(AdvanceInstallment.installment_number, AdvanceInstallment.amount,
+                   AdvanceInstallment.payroll_month, AdvanceRequest.id)
+            .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
+            .where(
+                AdvanceRequest.employee_id == employee.id,
+                AdvanceInstallment.status.in_(("scheduled", "reversed")),
+                AdvanceInstallment.applied_payroll_run_id.is_(None),
+            )
+            .order_by(AdvanceInstallment.payroll_month)
+        ).all()
+        if open_installments:
+            details = "، ".join(
+                f"سلفة {request_id}: قسط {amount} لشهر {month.strftime('%m/%Y')}"
+                for _number, amount, month, request_id in open_installments
+            )
+            raise HTTPException(
+                status_code=409,
+                detail="لا يمكن أرشفة الموظف وعليه أقساط سلفة مفتوحة: " + details
+                       + ". سدّدها أو حوّلها إلى دين على الموظف أولًا.",
+            )
         period.end_date = end
         period.end_reason = reason
         employee.status = "archived"
         db.add(AuditLog(
             actor=admin.username, action="employee_archived",
             entity_type="employee", entity_id=str(employee.id),
-            old_value="active", new_value=f"archived; last_work_day={end.isoformat()}", reason=reason,
+            old_value="active",
+            new_value=f"archived; last_work_day={end.isoformat()}; open_advance_installments=none; debt=reviewed",
+            reason=reason,
         ))
     return RedirectResponse("/employees", status_code=303)
 

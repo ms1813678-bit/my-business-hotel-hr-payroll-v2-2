@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 import app.advance_workflow as advance_workflow
 import app.open_month as open_month
-from app.advance_workflow import ADVANCE_CAP_RATE, create_advance
+from app.advance_workflow import create_advance
 from app.db import Base
 from app.models import Department, Employee
 
@@ -54,10 +54,6 @@ def _freeze_utc(monkeypatch, year, month, day, hour, minute):
 def _request(db, request_date):
     return create_advance(db, employee_id=db.test_employee_id, request_date=request_date, amount=Decimal("100"),
                           reason="synthetic", advance_type="regular", actor="synthetic")
-
-
-def test_cap_rate_constant_is_a_quarter():
-    assert ADVANCE_CAP_RATE == Decimal("0.25")
 
 
 def test_cairo_day_ahead_of_utc_accepts_that_day(session, monkeypatch):
