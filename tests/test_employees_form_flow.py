@@ -13,6 +13,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from datetime import date
+
 from app.db import Base, get_db
 from app.main import app
 from app.models import AdminAccount, Branch, Department, Employee, EmployeeCodeCounter, LeaveType
@@ -24,8 +26,8 @@ FINANCE_PW = "Emp-Modal-Finance-Pass-123!"
 ADD_FIELDS = {
     "full_name", "nationality", "national_id", "passport_number", "phone",
     "address", "department_id", "branch_id", "position", "hire_date",
-    "probation_start_date", "probation_end_date", "basic_salary",
-    "daily_hours", "fingerprint_id", "photo",
+    "probation_start_date", "probation_end_date", "previous_service_years",
+    "previous_service_as_of", "basic_salary", "daily_hours", "fingerprint_id", "photo",
 }
 
 
@@ -222,3 +224,39 @@ def test_basic_salary_limit_helper():
     assert not basic_salary_out_of_range(Decimal("0.01"))
     for bad in ("0", "-1", "1000000.01"):
         assert basic_salary_out_of_range(Decimal(bad))
+
+
+def _add_employee(client, form, **overrides):
+    payload = dict(form["inputs"])
+    payload.update({
+        "full_name": "موظف خدمة سابقة", "nationality": "egyptian", "department_id": "1", "branch_id": "1",
+        "position": "Reception", "hire_date": "2026-01-15", "basic_salary": "5500", "daily_hours": "8",
+        # the rendered form carries one submission key; a second employee needs its own, or the key dedupes the post
+        "submission_key": "",
+    })
+    payload.update(overrides)
+    return client.post(form["action"], data=payload, follow_redirects=False)
+
+
+def test_previous_service_is_optional_and_stored_with_its_date(emp_client):
+    """Main's queue item 1 (8 Dec 2026): the previous service is optional and carries the date it was recorded."""
+    client = emp_client
+    _login(client, "emp-admin", ADMIN_PW)
+    form = _add_form(client.get("/employees"))
+    assert _add_employee(client, form, previous_service_years="7", previous_service_as_of="2019-03-01").status_code == 303
+    assert _add_employee(client, form, full_name="موظف بلا خدمة سابقة").status_code == 303
+    with client.test_session_factory() as db:
+        stored = db.scalar(select(Employee).where(Employee.full_name == "موظف خدمة سابقة"))
+        assert (stored.previous_service_years, stored.previous_service_as_of) == (7, date(2019, 3, 1))
+        blank = db.scalar(select(Employee).where(Employee.full_name == "موظف بلا خدمة سابقة"))
+        assert (blank.previous_service_years, blank.previous_service_as_of) == (None, None)
+
+
+def test_previous_service_refuses_a_bad_year_or_a_year_without_its_date(emp_client):
+    client = emp_client
+    _login(client, "emp-admin", ADMIN_PW)
+    form = _add_form(client.get("/employees"))
+    assert _add_employee(client, form, previous_service_years="abc", previous_service_as_of="2019-03-01").status_code == 400
+    assert _add_employee(client, form, previous_service_years="-2", previous_service_as_of="2019-03-01").status_code == 400
+    assert _add_employee(client, form, previous_service_years="7").status_code == 400
+    assert _add_employee(client, form, previous_service_years="7", previous_service_as_of="not-a-date").status_code == 400
