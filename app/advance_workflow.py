@@ -38,6 +38,19 @@ class WindowExceptionError(ValueError):
     """The window exception was asked for by a role that may not, without a reason, or with a reason but no flag."""
 
 
+
+class AdvanceError(ValueError):
+    """A refusal that carries the code the route reports.
+
+    The routes used to pick a message by matching the English text, so any wording change silently changed the page
+    (Main, 8 Dec 2026). The code travels with the refusal instead.
+    """
+
+    def __init__(self, code, message):
+        self.code = code
+        super().__init__(message)
+
+
 def payroll_month_for_advance(request_date: date) -> date:
     """Provisional salary period stored when the advance is requested.
 
@@ -153,16 +166,16 @@ def create_advance(
         raise WindowExceptionError("A window exception reason was given without asking for the exception.")
     outside_window = request_date.day < 15 or request_date.day > 22
     if outside_window and not window_exception:
-        raise ValueError("Advance requests are allowed only from day 15 through day 22.")
+        raise AdvanceError("request_window", "Advance requests are allowed only from day 15 through day 22.")
     today = today_cairo()
     if request_date > today:
-        raise ValueError("An advance request date cannot be in the future.")
+        raise AdvanceError("request_future", "An advance request date cannot be in the future.")
     if (request_date.year, request_date.month) != (today.year, today.month):
-        raise ValueError("Advance requests must be recorded in the current month.")
+        raise AdvanceError("request_month", "Advance requests must be recorded in the current month.")
     if advance_type not in {"regular", "installment"}:
-        raise ValueError("Invalid advance type.")
+        raise AdvanceError("request_type", "Invalid advance type.")
     if amount <= 0 or not reason.strip():
-        raise ValueError("Enter a positive amount and a reason.")
+        raise AdvanceError("request_amount", "Enter a positive amount and a reason.")
 
     lock_policy(db)
     ordinary_percent, exceptional_percent, _policy_id = current_policy(db)
@@ -170,11 +183,11 @@ def create_advance(
         select(Employee).where(Employee.id == employee_id).with_for_update()
     )
     if employee is None or employee.status != "active":
-        raise ValueError("The employee is not active.")
+        raise AdvanceError("employee_inactive", "The employee is not active.")
     if submission_key is not None:
         submission_key = submission_key.strip()
         if len(submission_key) < 32 or len(submission_key) > 80:
-            raise ValueError("Invalid advance submission key.")
+            raise AdvanceError("request_key", "Invalid advance submission key.")
         previous_submission = db.scalar(
             select(AuditLog).where(
                 AuditLog.action == "advance_submission_accepted",
@@ -186,18 +199,18 @@ def create_advance(
             try:
                 previous_request_id = int(previous_submission.new_value or "")
             except ValueError as exc:
-                raise ValueError("The previous advance submission record is invalid.") from exc
+                raise AdvanceError("request_key", "The previous advance submission record is invalid.") from exc
             previous_request = db.get(AdvanceRequest, previous_request_id)
             if previous_request is None:
-                raise ValueError("The previous advance submission no longer exists.")
+                raise AdvanceError("request_key", "The previous advance submission no longer exists.")
             if (previous_request.employee_id != employee_id or previous_request.advance_type != advance_type
                     or Decimal(str(previous_request.amount)) != Decimal(str(amount))):
-                raise ValueError("This submission key was already used for a different advance request.")
+                raise AdvanceError("request_key", "This submission key was already used for a different advance request.")
             return previous_request
 
     salary = Decimal(str(employee.basic_salary))
     if salary <= 0:
-        raise ValueError("The employee must have a positive basic salary.")
+        raise AdvanceError("request_basic", "The employee must have a positive basic salary.")
 
     payroll_month = payroll_month_for_advance(request_date)
     exception_over = None
@@ -295,7 +308,7 @@ def create_installments(db: Session, request: AdvanceRequest, installment_count:
     ).all()
     if existing:
         if len(existing) != installment_count:
-            raise ValueError("Advance installment schedule already exists with a different count.")
+            raise AdvanceError("approve_schedule_conflict", "Advance installment schedule already exists with a different count.")
         return existing
 
     schedule = build_repayment_schedule(
@@ -325,19 +338,19 @@ def _lock_request(db: Session, request: AdvanceRequest) -> AdvanceRequest:
         .with_for_update().execution_options(populate_existing=True)
     )
     if locked is None:
-        raise ValueError("The advance request no longer exists.")
+        raise AdvanceError("request_missing", "The advance request no longer exists.")
     return locked
 
 
 def approve_advance(db: Session, request: AdvanceRequest, actor: str, installment_count: int = 1) -> None:
     request = _lock_request(db, request)
     if request.status != "pending":
-        raise ValueError("Only a pending advance can be approved.")
+        raise AdvanceError("approve_state", "Only a pending advance can be approved.")
     employee = db.scalar(
         select(Employee).where(Employee.id == request.employee_id).with_for_update()
     )
     if employee is None or employee.status != "active":
-        raise ValueError("The employee is not active.")
+        raise AdvanceError("employee_inactive", "The employee is not active.")
     if request.advance_type == "regular" and request.cap_exception:
         _recheck_cap_exception(db, request, request.payroll_month, actor, "The monthly advance limit would be exceeded.")
     elif request.advance_type == "regular":
@@ -346,12 +359,12 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
             db, request.employee_id, request.payroll_month, exclude_id=request.id
         )
         if already_reserved + Decimal(request.amount) > cap:
-            raise ValueError("The monthly advance limit would be exceeded.")
+            raise AdvanceError("approve_cap", "The monthly advance limit would be exceeded.")
     if request.advance_type == "regular":
         if installment_count != 1:
-            raise ValueError("Regular advances must be deducted as one monthly advance.")
+            raise AdvanceError("approve_regular_installments", "Regular advances must be deducted as one monthly advance.")
     elif installment_count < 1 or installment_count > 36:
-        raise ValueError("Installment count must be between 1 and 36.")
+        raise AdvanceError("approve_installments", "Installment count must be between 1 and 36.")
     create_installments(db, request, installment_count, actor)
     request.status = "approved"
     request.approved_by = actor
@@ -365,9 +378,9 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
 def reject_advance(db: Session, request: AdvanceRequest, actor: str, reason: str) -> None:
     request = _lock_request(db, request)
     if request.status != "pending":
-        raise ValueError("Only a pending advance can be rejected.")
+        raise AdvanceError("reject_state", "Only a pending advance can be rejected.")
     if not reason.strip():
-        raise ValueError("A rejection reason is required.")
+        raise AdvanceError("reject_reason", "A rejection reason is required.")
     request.status = "rejected"
     request.rejected_by = actor
     request.rejected_at = utcnow()
@@ -392,9 +405,9 @@ def _reschedule_unpaid_installments(db: Session, request: AdvanceRequest, first_
         .with_for_update()
     ).all()
     if not rows:
-        raise ValueError("The advance has no installment schedule.")
+        raise AdvanceError("paid_no_schedule", "The advance has no installment schedule.")
     if any(r.status != "scheduled" or r.applied_payroll_run_id is not None for r in rows):
-        raise ValueError("The installment schedule was already used by payroll.")
+        raise AdvanceError("paid_schedule_used", "The installment schedule was already used by payroll.")
     schedule = build_repayment_schedule(Decimal(request.amount), first_month, len(rows))
     for row, item in zip(reversed(rows), reversed(schedule)):  # latest first: no unique-month clash
         row.payroll_month = item["payroll_month"]
@@ -418,23 +431,23 @@ def mark_advance_paid(
     first deduction month."""
     request = _lock_request(db, request)
     if request.status != "approved":
-        raise ValueError("Only an approved advance can be marked as paid.")
+        raise AdvanceError("paid_state", "Only an approved advance can be marked as paid.")
     today = today or today_cairo()
     paid_on = paid_on or today
     if paid_on > today:
-        raise ValueError("The payment date cannot be in the future.")
+        raise AdvanceError("paid_date_future", "The payment date cannot be in the future.")
     if paid_on < request.request_date:
-        raise ValueError("The payment date cannot be before the request date.")
+        raise AdvanceError("paid_date_before_request", "The payment date cannot be before the request date.")
     first_month, retroactive_for = place_month(db, paid_on, today)
     if not isinstance(start_delay_months, int) or not 0 <= start_delay_months <= 2:
-        raise ValueError("The deduction start delay must be between 0 and 2 months.")
+        raise AdvanceError("paid_start_delay", "The deduction start delay must be between 0 and 2 months.")
     if start_delay_months and request.advance_type != "installment":
-        raise ValueError("Only an installment advance can start deducting later.")
+        raise AdvanceError("paid_installment_only", "Only an installment advance can start deducting later.")
     for _ in range(start_delay_months):
         first_month = next_month(first_month)
     reason = (reason or "").strip()
     if retroactive_for is not None and not reason:
-        raise ValueError("A reason is required when the payment month is already closed.")
+        raise AdvanceError("paid_reason", "A reason is required when the payment month is already closed.")
     # Mo, 2 Dec 2026 18:45 (relayed by Main; replaces the 28 Nov "next run" behavior): the first installment is deducted
     # in the payroll month of the payment date, even when that month's draft is already prepared (the draft is
     # refreshed below). Approved or closed months were already handled by place_month.
@@ -443,7 +456,7 @@ def mark_advance_paid(
     elif first_month != request.payroll_month and request.advance_type == "regular":
         cap = (advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * request_rates(request)[0]).quantize(Decimal("0.01"))
         if reserved_amount(db, request.employee_id, first_month, exclude_id=request.id) + Decimal(request.amount) > cap:
-            raise ValueError("The monthly advance limit would be exceeded in the deduction month.")
+            raise AdvanceError("paid_cap", "The monthly advance limit would be exceeded in the deduction month.")
     previous_month = request.payroll_month
     _reschedule_unpaid_installments(db, request, first_month)
     request.payroll_month = first_month

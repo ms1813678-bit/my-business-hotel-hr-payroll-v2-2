@@ -48,8 +48,10 @@ def allowance_router(templates):
                     identity=dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
                                   session_version=request.session.get('admin_session_version'),
                                   expected_epoch=getattr(request.state, 'restore_epoch', None)))
-        except (ValueError, SQLAlchemyError):
-            return RedirectResponse(f'/payroll/items/{item_id}/allowances?error=save', status_code=303)
+        except (ValueError, SQLAlchemyError) as exc:
+            # Each failure carries its own code, so the page can say which field to fix instead of one generic line.
+            code = getattr(exc, 'code', 'save')
+            return RedirectResponse(f'/payroll/items/{item_id}/allowances?error={code}', status_code=303)
         return RedirectResponse(f'/payroll/runs/{run_id}', status_code=303)
 
     return router

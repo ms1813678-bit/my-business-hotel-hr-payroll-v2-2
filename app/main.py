@@ -3134,8 +3134,10 @@ def create_advance_request(
         return RedirectResponse("/advances?error=cap_exception", status_code=303)
     except WindowExceptionError:
         return RedirectResponse("/advances?error=window_exception", status_code=303)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/advances?error=request", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        # Each refusal carries its own code instead of one code for every failure, and no message text is matched
+        # (Main, 8 Dec 2026).
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "request"), status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 
@@ -3156,8 +3158,8 @@ def approve_advance_request(
                 return RedirectResponse("/advances?error=record", status_code=303)
             approval_installment_count = 1 if request.advance_type == "regular" else installment_count
             approve_advance(db, request, admin.username, installment_count=approval_installment_count)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/advances?error=approve", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "approve"), status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 
@@ -3177,8 +3179,8 @@ def reject_advance_request(
             if request is None:
                 return RedirectResponse("/advances?error=record", status_code=303)
             reject_advance(db, request, admin.username, reason)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/advances?error=reject", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "reject"), status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 
@@ -3207,16 +3209,9 @@ def mark_advance_request_paid(
                 db, request, admin.username, paid_on=paid_on, reason=reason, start_delay_months=start_delay)
             retro = request.retroactive_for_month
     except ValueError as exc:
-        code = {
-            "The monthly advance limit would be exceeded in the deduction month.": "paid_blocked",
-            "The installment schedule was already used by payroll.": "paid_blocked",
-            "A reason is required when the payment month is already closed.": "paid_reason",
-            "The payment date cannot be in the future.": "paid_date",
-            "The payment date cannot be before the request date.": "paid_date",
-            "The deduction start delay must be between 0 and 2 months.": "paid_date",
-            "Only an installment advance can start deducting later.": "paid_date",
-        }.get(str(exc), "paid")
-        return RedirectResponse("/advances?error=" + code, status_code=303)
+        # The refusal carries its code; matching the English message text meant a wording change silently changed
+        # the page (Main, 8 Dec 2026).
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "paid"), status_code=303)
     except SQLAlchemyError:
         return RedirectResponse("/advances?error=paid", status_code=303)
     done = first_month.strftime("%Y-%m") + (("&retro=" + retro.strftime("%Y-%m")) if retro else "")
