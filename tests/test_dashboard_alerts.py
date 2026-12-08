@@ -243,3 +243,23 @@ def test_interrupted_restore_shows_a_red_banner(client, tmp_path, monkeypatch):
     backup_workflow.clear_restore_marker()
     page = client.get("/")
     assert "تعذرت الاستعادة" not in page.text
+
+
+def test_the_dashboard_says_when_the_hotel_folder_rule_is_not_met(client, monkeypatch):
+    r"""Mo, 22 Nov 2026 19:27: C:\HotelHR holds program, database and backups. The warning is visible at startup,
+    on the dashboard the administrator lands on, and it never stops the program."""
+    monkeypatch.setattr("app.main.default_backup_root_fell_back", lambda: True)
+    monkeypatch.setattr("app.main.database_outside_hotel_folder", lambda db: True)
+    login(client)
+    page = client.get("/")
+    assert "C:\\HotelHR\\backups غير قابل للكتابة" in page.text
+    assert "ليس داخل C:\\HotelHR" in page.text
+
+
+def test_the_dashboard_is_silent_when_the_hotel_folder_rule_holds(client, monkeypatch):
+    monkeypatch.setattr("app.main.default_backup_root_fell_back", lambda: False)
+    monkeypatch.setattr("app.main.database_outside_hotel_folder", lambda db: False)
+    login(client)
+    page = client.get("/")
+    assert "C:\\HotelHR\\backups غير قابل للكتابة" not in page.text
+    assert "ليس داخل C:\\HotelHR" not in page.text

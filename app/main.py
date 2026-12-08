@@ -159,7 +159,9 @@ from app.backup_workflow import (
     KEY_FILE_NAME,
     backup_usage,
     create_backup,
+    database_outside_hotel_folder,
     default_backup_root,
+    default_backup_root_fell_back,
     delete_backup_archive,
     effective_backup_root,
     export_backup_folder,
@@ -1176,6 +1178,23 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                     "pre": "لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز.",
                     "value": None, "post": "",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                })
+            # Mo, 22 Nov 2026 19:27 through Main, 8 Dec 2026: the program, the database and the backups live in
+            # C:\HotelHR. Neither condition stops the program, and neither is a refusal: each says plainly that the
+            # folder rule is not met, at startup, so nobody assumes it holds when it does not.
+            if backup_root is None and default_backup_root_fell_back():
+                alerts.append({
+                    "pre": "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا.",
+                    "value": None, "post": "",
+                    "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                    "danger": True,
+                })
+            if database_outside_hotel_folder(db):
+                alerts.append({
+                    "pre": "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل، لكن قرار 22 نوفمبر بأن كل شيء داخل C:\\HotelHR غير متحقق.",
+                    "value": None, "post": "",
+                    "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
+                    "danger": True,
                 })
             last_success_days = days_since_success(db)
             if last_success_days is None:
@@ -5723,6 +5742,8 @@ def backup_settings_page(
             context={
                 "backup_root": str(root) if root else "",
                 "default_backup_root": str(default_backup_root()),
+                "backup_root_fallback": root is None and default_backup_root_fell_back(),
+                "database_outside_hotel_folder": database_outside_hotel_folder(db),
                 "target_root": str(target),
                 "free_space": free_bytes,
                 "low_space": is_low_space(free_bytes),

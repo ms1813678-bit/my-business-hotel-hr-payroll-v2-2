@@ -428,7 +428,15 @@ def test_stop_script_closes_only_the_own_profile_window():
     assert "Stop-Process" in ps and "Remove-Item" not in ps
 
 
-def test_installer_is_per_user():
+def test_installer_puts_the_program_and_the_backups_under_the_hotel_folder():
+    # Mo, 22 Nov 2026 19:27: program, database and backups live in C:\HotelHR, admin-only from Windows. Writing
+    # under C:\ needs elevation, so the per-user install is gone on purpose (Main, 8 Dec 2026).
     root = Path(__file__).resolve().parents[1]
     iss = (root / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
-    assert "{localappdata}" in iss and "PrivilegesRequired=lowest" in iss and "PrivilegesRequired=admin" not in iss
+    assert "DefaultDirName=C:\\HotelHR\\program" in iss
+    assert "PrivilegesRequired=admin" in iss and "PrivilegesRequired=lowest" not in iss
+    assert 'Name: "C:\\HotelHR\\backups"' in iss
+    workflow = (root / ".github" / "workflows" / "windows-installer-compile.yml").read_text(encoding="utf-8")
+    assert '$app = "C:\\HotelHR\\program"' in workflow
+    guide = (root / "docs" / "WINDOWS_INSTALL.md").read_text(encoding="utf-8")
+    assert "C:\\HotelHR\\program" in guide and "C:\\HotelHR\\pgdata" in guide

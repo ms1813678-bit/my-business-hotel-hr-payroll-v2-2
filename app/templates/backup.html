@@ -58,6 +58,8 @@
     <p><strong>المساحة الحرة على الوجهة:</strong>
       {% if free_space is none %}غير معروفة{% else %}{{ "%.1f"|format(free_space / 1073741824) }} GB{% endif %}
       · <strong>عدد النسخ:</strong> {{ backup_count }} · <strong>الحجم الكلي:</strong> {{ "%.1f"|format(backup_bytes / 1048576) }} MB</p>
+    {% if backup_root_fallback %}<p class="error"><strong>تحذير:</strong> مجلد C:\HotelHR\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\HotelHR أو اضبط مجلد النسخ يدويًا.</p>{% endif %}
+    {% if database_outside_hotel_folder %}<p class="error"><strong>تحذير:</strong> مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\HotelHR. البرنامج يعمل، لكن قرار 22 نوفمبر بأن كل شيء داخل C:\HotelHR غير متحقق.</p>{% endif %}
     {% if low_space %}<p class="error"><strong>المساحة الحرة قليلة.</strong> انقل نسخة إلى فلاشة، أو احذف نسخة قديمة بعد تأكيدك من سجل النسخ بالأسفل. لا يُحذف أي شيء تلقائيًا.</p>{% endif %}
     <form method="post" action="/settings/backup/root">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

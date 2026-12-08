@@ -122,7 +122,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $app = Join-Path $env:LOCALAPPDATA "Programs\MYBusinessHotelHR"
+          $app = "C:\HotelHR\program"
           "HONY_INSTALL_DIR=$app" >> $env:GITHUB_ENV
           $log = Join-Path $env:RUNNER_TEMP "hony-install-first.log"
           $proc = Start-Process -FilePath $env:HONY_SETUP_FILE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log" -Wait -PassThru

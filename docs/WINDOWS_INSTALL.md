@@ -13,6 +13,17 @@ This is the initial setup path for the local M.Y. Business Hotel HR application.
 
 Do not use a production database until the complete application, security, backup, and restore tests are approved.
 
+## Where the program, the database and the backups live (C:\HotelHR)
+
+The program, the database and the backups live under one folder, `C:\HotelHR`, and only the system administrator on the main laptop may change that folder from Windows (Mo, 22 Nov 2026 19:27):
+
+- Program: `C:\HotelHR\program`. The Windows installer defaults to this folder and needs administrator rights, because writing under `C:\` requires elevation. The installer also creates `C:\HotelHR\backups`.
+- Database: `C:\HotelHR\pgdata`. **When PostgreSQL is installed, set its data directory to `C:\HotelHR\pgdata`.** The application cannot move an existing database cluster; if PostgreSQL already has its data directory elsewhere, the change is a re-install or a `pg_dump`/restore into a new cluster, not a setting.
+- Backups: `C:\HotelHR\backups` is the default backup folder on a fresh installation.
+
+The application does not block startup when a path is outside `C:\HotelHR`; it shows a visible warning instead. The Backup & Restore page warns when the database data directory reported by PostgreSQL is outside `C:\HotelHR`, and when the backup folder had to fall back to the per-user application data folder because `C:\HotelHR\backups` was not writable.
+
+
 ## First installation
 1. Open the project folder.
 2. Open PowerShell in the project folder.

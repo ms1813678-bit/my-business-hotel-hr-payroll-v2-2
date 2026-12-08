@@ -13,11 +13,13 @@ AppId={{A6D9A82B-3D1F-4C90-9E6C-2C9B6D5A22F2}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
-DefaultDirName={localappdata}\Programs\MYBusinessHotelHR
+DefaultDirName=C:\HotelHR\program
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-; Writer default (not Mo decision): per-user install, matching {localappdata} and the per-user desktop icons.
-PrivilegesRequired=lowest
+; Mo, 22 Nov 2026 19:27: the program, the database and the backups live in C:\HotelHR, and only the system
+; admin may change that folder from Windows. Writing under C:\ needs elevation, which is expected: the installer
+; runs once on the hotel device. The backups folder is created here so its permissions exist from day one.
+PrivilegesRequired=admin
 OutputDir=..\dist
 OutputBaseFilename=MYBusinessHotelHR-Setup-2.2.0
 Compression=lzma2
@@ -31,6 +33,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Dirs]
 Name: "{app}"
+Name: "C:\HotelHR\backups"
 
 [Files]
 Source: "{#SourceRoot}\app\*"; DestDir: "{app}\app"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs

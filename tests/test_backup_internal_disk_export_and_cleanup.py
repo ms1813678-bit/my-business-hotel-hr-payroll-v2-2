@@ -311,3 +311,58 @@ def test_startup_never_breaks_on_a_failing_alert(monkeypatch):
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+# ---- C:\HotelHR holds the program, the database and the backups (Mo, 22 Nov 2026 19:27, through Main 8 Dec 2026) ----
+
+def test_on_windows_the_default_folder_is_the_hotel_backup_folder(tmp_path, monkeypatch):
+    hotel = (tmp_path / "HotelHR").resolve()
+    monkeypatch.setattr(bw, "IS_WINDOWS", True)
+    monkeypatch.setattr(bw, "HOTEL_FOLDER", hotel)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    root = bw.default_backup_root()
+    assert root == hotel / "backups" and root.is_dir()
+    assert bw.default_backup_root_fell_back() is False
+
+
+def test_a_hotel_folder_that_cannot_be_written_falls_back_to_local_data_and_says_so(tmp_path, monkeypatch):
+    blocked = tmp_path / "HotelHR"
+    blocked.write_text("a file where the folder should be", encoding="utf-8")
+    monkeypatch.setattr(bw, "IS_WINDOWS", True)
+    monkeypatch.setattr(bw, "HOTEL_FOLDER", blocked)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert bw.default_backup_root() == tmp_path / "local" / bw.DEFAULT_BACKUP_FOLDER_NAME
+    assert bw.default_backup_root_fell_back() is True
+
+
+def test_a_database_outside_the_hotel_folder_is_reported_and_one_inside_is_not(tmp_path, monkeypatch):
+    hotel = (tmp_path / "HotelHR").resolve()
+    monkeypatch.setattr(bw, "IS_WINDOWS", True)
+    monkeypatch.setattr(bw, "HOTEL_FOLDER", hotel)
+    monkeypatch.setattr(bw, "database_data_directory", lambda db: tmp_path / "pgdata")
+    assert bw.database_outside_hotel_folder(None) is True
+    monkeypatch.setattr(bw, "database_data_directory", lambda db: hotel / "pgdata")
+    assert bw.database_outside_hotel_folder(None) is False
+    monkeypatch.setattr(bw, "database_data_directory", lambda db: None)
+    assert bw.database_outside_hotel_folder(None) is False
+
+
+def test_every_arabic_string_on_the_backup_page_translates_into_clean_english_and_chinese():
+    r"""Three-language purity: the two C:\HotelHR warnings and the "تحذير:" label included."""
+    import re
+    from app.i18n import translate_text
+
+    template = Path(bw.__file__).resolve().parent / "templates" / "backup.html"
+    source = re.sub(r"\{%.*?%\}|\{\{.*?\}\}", "|", template.read_text(encoding="utf-8"), flags=re.S)
+    arabic = re.compile("[\u0600-\u06FF]")
+    nodes = set()
+    for chunk in re.findall(r">([^<>]+)<", source):
+        for part in chunk.split("|"):
+            part = " ".join(part.split())
+            if arabic.search(part):
+                nodes.add(part)
+    assert "مجلد C:\\HotelHR\\backups غير قابل للكتابة، فالنسخ تُحفظ الآن في مجلد بيانات المستخدم. راجع صلاحيات C:\\HotelHR أو اضبط مجلد النسخ يدويًا." in nodes
+    assert "مجلد بيانات قاعدة البيانات (PostgreSQL) ليس داخل C:\\HotelHR. البرنامج يعمل، لكن قرار 22 نوفمبر بأن كل شيء داخل C:\\HotelHR غير متحقق." in nodes
+    missing = sorted(node for node in nodes if translate_text(node, "en") == node or translate_text(node, "zh") == node)
+    assert missing == [], missing
+    dirty = sorted(node for node in nodes if arabic.search(translate_text(node, "en")) or arabic.search(translate_text(node, "zh")))
+    assert dirty == [], dirty

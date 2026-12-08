@@ -71,6 +71,7 @@ KEY_FILE_NAME = "backup_encryption_key.json"
 # configuring a drive first. The folder sits under the user's local application data on Windows, and under the home
 # directory elsewhere, so it survives a reinstall of the program itself.
 DEFAULT_BACKUP_FOLDER_NAME = "M.Y. Business Hotel Backups"
+IS_WINDOWS = os.name == "nt"
 # Free space below this reads as low on the backup page. The page always prints the figure beside the warning, so the
 # threshold never hides how much room is actually left; the owner can move the number without touching anything else.
 FREE_SPACE_WARNING_BYTES = 5 * 1024 ** 3
@@ -386,13 +387,64 @@ def save_backup_root(db: Session, path_value: str, actor: str) -> Path:
     return path
 
 
+# Mo, 22 Nov 2026 19:27 (project decisions): the program, the database and the backups live in C:\HotelHR on the
+# laptop, and only the system admin may change that folder from Windows. The default used to sit under the user's
+# local data, which put the backups outside that folder and moved them with every Windows user.
+HOTEL_FOLDER = Path("C:/HotelHR")
+BACKUP_FOLDER_NAME_IN_HOTEL_FOLDER = "backups"
+
+
 def default_backup_root() -> Path:
-    """The folder an unconfigured install backs up into: on the machine's own disk, no external drive involved."""
-    if os.name == "nt":
+    r"""The folder an unconfigured install backs up into: C:\HotelHR\backups on Windows, no external drive involved.
+
+    The local-data folder is only a fallback for a machine where that folder cannot be written, and the page says so
+    plainly instead of backing up somewhere else in silence (Mo's C:\HotelHR decision, 22 Nov 2026 19:27, through
+    Main 8 Dec 2026).
+    """
+    if IS_WINDOWS:
+        preferred = HOTEL_FOLDER / BACKUP_FOLDER_NAME_IN_HOTEL_FOLDER
+        try:
+            preferred.mkdir(parents=True, exist_ok=True)
+            if os.access(preferred, os.W_OK):
+                return preferred
+        except OSError:
+            pass
         base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
-    else:
-        base = Path.home() / ".local" / "share"
-    return base / DEFAULT_BACKUP_FOLDER_NAME
+        return base / DEFAULT_BACKUP_FOLDER_NAME
+    return Path.home() / ".local" / "share" / DEFAULT_BACKUP_FOLDER_NAME
+
+
+def default_backup_root_fell_back() -> bool:
+    r"""True when the default folder is the local-data fallback instead of C:\HotelHR\backups."""
+    return IS_WINDOWS and default_backup_root() != HOTEL_FOLDER / BACKUP_FOLDER_NAME_IN_HOTEL_FOLDER
+
+
+def database_data_directory(db: Session) -> Path | None:
+    """The PostgreSQL server's own data directory, as it reports it. None when it cannot be read."""
+    try:
+        value = db.execute(text("SHOW data_directory")).scalar()
+    except Exception:
+        return None
+    return Path(str(value)) if value else None
+
+
+def database_outside_hotel_folder(db: Session) -> bool:
+    """True on Windows when PostgreSQL keeps its files outside C:\\HotelHR.
+
+    Mo's 22 Nov 2026 decision puts the program, the database and the backups in C:\\HotelHR. The program does not
+    install PostgreSQL, so this only reports: the install guide says where to put the data directory, and this check
+    shows plainly when a running install sits somewhere else (Main, 8 Dec 2026).
+    """
+    if not IS_WINDOWS:
+        return False
+    directory = database_data_directory(db)
+    if directory is None:
+        return False
+    try:
+        directory.resolve().relative_to(HOTEL_FOLDER)
+    except (ValueError, OSError):
+        return True
+    return False
 
 
 def effective_backup_root(db: Session) -> Path:
