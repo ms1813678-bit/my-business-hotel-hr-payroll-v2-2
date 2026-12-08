@@ -325,3 +325,37 @@ def test_payslip_xlsx_paid_and_remaining_use_the_printed_method(factory):
     assert Decimal(str(cells["المدفوع"])) == printed_pounds(paid_total) == Decimal("1001")
     assert Decimal(str(cells["المتبقي"])) == printed_remaining(net, paid_total)
     assert Decimal(str(cells["المتبقي"])) != stored_remaining
+
+
+def test_every_arabic_payslip_literal_has_a_chinese_line():
+    """Each Arabic label printed by the payslip must carry a Chinese line (Main, item 4)."""
+    import ast
+    import pathlib
+
+    from app.report_builder import _L
+
+    src = pathlib.Path(__file__).resolve().parents[1] / "app" / "payslip.py"
+    tree = ast.parse(src.read_text(encoding="utf-8"))
+    docstrings = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            doc = ast.get_docstring(node, clean=False)
+            if doc:
+                docstrings.add(doc)
+    labels = sorted(
+        {
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and any("\u0600" <= ch <= "\u06ff" for ch in node.value)
+            # a line that already carries its own Chinese text, or the amount-in-words prefix
+            # (whose Chinese words are built separately), is not a label needing a second line
+            and not any("\u4e00" <= ch <= "\u9fff" for ch in node.value)
+            and node.value.strip() != "\u0641\u0642\u0637"
+            and node.value not in docstrings
+        }
+    )
+    assert labels, "no Arabic literals found in payslip"
+    missing = [lab for lab in labels if _L(lab, "zh") == lab]
+    assert not missing, f"payslip lines without a Chinese version: {missing}"
