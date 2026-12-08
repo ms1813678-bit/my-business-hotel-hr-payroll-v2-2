@@ -1,4 +1,10 @@
-"""Verified local PostgreSQL backups. Archives are never deleted automatically."""
+"""Verified local PostgreSQL backups, on the machine's own disk.
+
+Mo, 7 Dec 2026 through Main: there is no always-connected external drive. Backups go to a folder on the internal
+disk, the page shows the free space and warns when it runs low, and he copies a backup onto a flash drive himself
+when he wants one. Nothing is deleted automatically: a cleanup happens only when he confirms it (Main, 7 Dec 2026
+2:50 PM).
+"""
 from __future__ import annotations
 
 import hashlib
@@ -60,6 +66,14 @@ logger = logging.getLogger(__name__)
 
 BACKUP_SETTING_KEY = "backup_root"
 KEY_FILE_NAME = "backup_encryption_key.json"
+
+# Mo, 7 Dec 2026 through Main: the internal disk is the target, so a fresh install can back up without anyone
+# configuring a drive first. The folder sits under the user's local application data on Windows, and under the home
+# directory elsewhere, so it survives a reinstall of the program itself.
+DEFAULT_BACKUP_FOLDER_NAME = "M.Y. Business Hotel Backups"
+# Free space below this reads as low on the backup page. The page always prints the figure beside the warning, so the
+# threshold never hides how much room is actually left; the owner can move the number without touching anything else.
+FREE_SPACE_WARNING_BYTES = 5 * 1024 ** 3
 PRESERVED_KEY_FILE_PREFIX = "backup_encryption_key.prev-"
 LAST_RESTORE_FAILURE_FILE = "last_restore_failure.json"
 
@@ -313,10 +327,17 @@ def _nearest_existing(path: Path) -> Path:
     return probe
 
 
-def validate_backup_root(path_value: str, *, require_external: bool = True) -> Path:
+def validate_backup_root(path_value: str, *, require_external: bool = False) -> Path:
+    """Check a backup folder and create it.
+
+    require_external defaults to False: the machine's own disk is a valid target, and that is the owner's answer today
+    (Mo, 7 Dec 2026 through Main). This supersedes the earlier rule that refused the application's or the system drive.
+    The refusal is kept behind require_external for the case where he does point the target at a separate drive, so
+    the option stays available; it is no longer the default and nothing waits on removable media being present.
+    """
     path = Path(path_value).expanduser()
     if not path.is_absolute():
-        raise ValueError("Backup location must be an absolute path on the external drive.")
+        raise ValueError("Backup location must be an absolute path.")
 
     # Every refusal happens BEFORE anything is created: a rejected path must
     # not leave a new folder behind on the system or application drive.
@@ -340,7 +361,7 @@ def validate_backup_root(path_value: str, *, require_external: bool = True) -> P
 
 
 def save_backup_root(db: Session, path_value: str, actor: str) -> Path:
-    path = validate_backup_root(path_value, require_external=True)
+    path = validate_backup_root(path_value, require_external=False)
     setting = db.get(SystemSetting, BACKUP_SETTING_KEY)
     if setting is None:
         setting = SystemSetting(
@@ -355,6 +376,118 @@ def save_backup_root(db: Session, path_value: str, actor: str) -> Path:
         setting.updated_at = utcnow()
     db.flush()
     return path
+
+
+def default_backup_root() -> Path:
+    """The folder an unconfigured install backs up into: on the machine's own disk, no external drive involved."""
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    else:
+        base = Path.home() / ".local" / "share"
+    return base / DEFAULT_BACKUP_FOLDER_NAME
+
+
+def effective_backup_root(db: Session) -> Path:
+    """The folder the next backup writes to: the one chosen on the page, or the default one when nobody chose."""
+    return get_backup_root(db) or default_backup_root()
+
+
+def free_space_bytes(path: Path) -> int | None:
+    """Free space on the volume that holds this folder, read from its nearest existing parent. None when unreadable."""
+    try:
+        return shutil.disk_usage(_nearest_existing(path.expanduser())).free
+    except OSError:
+        return None
+
+
+def backup_usage(db: Session) -> tuple[int, int]:
+    """Bytes the successful archives still on disk take, and how many there are."""
+    total = 0
+    count = 0
+    for run in db.scalars(select(BackupRun).where(BackupRun.status == "success")).all():
+        if not run.archive_path:
+            continue
+        archive = Path(run.archive_path)
+        try:
+            if archive.is_file():
+                total += archive.stat().st_size
+                count += 1
+        except OSError:
+            continue
+    return total, count
+
+
+def is_low_space(free_bytes: int | None) -> bool:
+    return free_bytes is not None and free_bytes < FREE_SPACE_WARNING_BYTES
+
+
+def export_backup_folder(db: Session, backup_id: int, destination: str) -> Path:
+    """Copy one verified archive, with its key file, into a dated folder on the path the user points at.
+
+    The archive on its own cannot be restored: the key file is what opens it, and a clerk who copies only the archive
+    finds that out at restore time. So both travel together into one folder, and the page then tells him plainly to
+    keep the folder and remember the passphrase (Mo, 7 Dec 2026 through Main).
+    """
+    run = db.get(BackupRun, backup_id)
+    if run is None or run.status != "success" or not run.archive_path:
+        raise ValueError("archive_not_found")
+    archive = Path(run.archive_path)
+    if not archive.is_file():
+        raise ValueError("archive_missing")
+    target = Path(destination).expanduser()
+    if not (destination or "").strip() or not target.is_absolute():
+        raise ValueError("destination_not_absolute")
+    if not target.is_dir():
+        raise ValueError("destination_missing")
+    if not os.access(target, os.W_OK):
+        raise ValueError("destination_not_writable")
+    key_file = effective_backup_root(db) / KEY_FILE_NAME
+    encrypted = has_passphrase(db)
+    if encrypted and not key_file.is_file():
+        # Half an export is worse than none: refuse rather than hand him a folder that cannot be restored.
+        raise ValueError("key_file_missing")
+    stamp = (run.created_at or datetime.now(timezone.utc)).strftime("%Y-%m-%d-%H%M")
+    folder = target / f"backup-{stamp}"
+    suffix = 2
+    while folder.exists():
+        folder = target / f"backup-{stamp}-{suffix}"
+        suffix += 1
+    folder.mkdir(parents=True)
+    copied = folder / archive.name
+    shutil.copy2(archive, copied)
+    if sha256_file(copied) != sha256_file(archive):
+        raise RuntimeError("The copied archive does not match the archive on disk.")
+    if encrypted:
+        shutil.copy2(key_file, folder / KEY_FILE_NAME)
+    return folder
+
+
+def delete_backup_archive(db: Session, backup_id: int, confirmation: str) -> Path:
+    """Delete one archive after the user types its file name. Never the newest verified backup.
+
+    Nothing deletes a backup automatically (Main, 7 Dec 2026 2:50 PM, on Mo's answer): the page warns when space runs
+    low and offers this cleanup, and it happens only on an explicit confirmation naming the exact file.
+    """
+    run = db.get(BackupRun, backup_id)
+    if run is None or run.status != "success" or not run.archive_path:
+        raise ValueError("archive_not_found")
+    archive = Path(run.archive_path)
+    newest = db.scalars(
+        select(BackupRun).where(BackupRun.status == "success", BackupRun.archive_path.isnot(None))
+        .order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(1)
+    ).first()
+    if newest is not None and newest.id == run.id:
+        raise ValueError("newest_backup")
+    if (confirmation or "").strip() != archive.name:
+        raise ValueError("confirmation_mismatch")
+    if archive.is_file():
+        archive.unlink()
+    # The run keeps its history: the archive is gone, so it no longer counts as a restorable copy and the page shows
+    # it as deleted rather than as a success with a missing file.
+    run.archive_path = None
+    run.status = "deleted"
+    db.flush()
+    return archive
 
 
 def _find_pg_tool(name: str) -> str:
@@ -597,19 +730,9 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
         db.add(run)
         db.flush()
         return run
-    backup_root = get_backup_root(db)
-    if backup_root is None:
-        run = BackupRun(
-            backup_type=backup_type,
-            status="failed",
-            size_bytes=0,
-            created_at=created_at,
-            initiated_by=actor,
-            error_message="No external backup drive has been configured.",
-        )
-        db.add(run)
-        db.flush()
-        return run
+    # Mo, 7 Dec 2026 through Main: the machine's own disk is the target, and an install nobody configured backs up
+    # into the default folder instead of refusing. Nothing here waits on a removable drive.
+    backup_root = effective_backup_root(db)
 
     # New backups are always encrypted: without a configured passphrase the
     # run is refused instead of writing a readable archive to the drive.
@@ -627,7 +750,7 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
         return run
 
     try:
-        backup_root = validate_backup_root(str(backup_root), require_external=True)
+        backup_root = validate_backup_root(str(backup_root), require_external=False)
         # Fail fast and fail closed: a damaged encryption record must stop the
         # run before any work begins, never degrade the archive to plaintext.
         data_key = load_data_key(db) if has_passphrase(db) else None

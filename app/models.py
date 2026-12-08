@@ -1304,7 +1304,9 @@ class BackupRun(Base):
             name="ck_backup_runs_type",
         ),
         CheckConstraint(
-            "status IN ('success', 'failed')",
+            # 'deleted' is an archive the user confirmed removing: the run keeps its history and stops counting as a
+            # restorable copy (Mo, 7 Dec 2026 through Main; nothing is deleted automatically).
+            "status IN ('success', 'failed', 'deleted')",
             name="ck_backup_runs_status",
         ),
         CheckConstraint("size_bytes >= 0", name="ck_backup_runs_size"),

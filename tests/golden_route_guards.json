@@ -868,6 +868,14 @@
     "csrf_protect",
     "require_system_admin"
   ],
+  "POST /settings/backup/delete": [
+    "csrf_protect",
+    "require_system_admin"
+  ],
+  "POST /settings/backup/export": [
+    "csrf_protect",
+    "require_system_admin"
+  ],
   "POST /settings/backup/passphrase": [
     "csrf_protect",
     "require_system_admin"

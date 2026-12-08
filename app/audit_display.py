@@ -35,6 +35,7 @@ STATUS_LABELS_AR = {
     "reopened": "معاد فتحه",
     "scheduled": "مجدول",
     "success": "ناجحة",
+    "deleted": "محذوفة",
     "unpaid": "غير مدفوع",
     "opening": "رصيد افتتاحي",
     "adjustment": "تسوية",

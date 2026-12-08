@@ -156,15 +156,23 @@ from app.backup_crypto import (
     set_passphrase as set_backup_passphrase,
 )
 from app.backup_workflow import (
+    KEY_FILE_NAME,
+    backup_usage,
     create_backup,
+    default_backup_root,
+    delete_backup_archive,
+    effective_backup_root,
+    export_backup_folder,
     export_key_file,
+    free_space_bytes,
     get_backup_root,
+    is_low_space,
     read_restore_failure_note,
     read_restore_marker,
     restore_backup,
     save_backup_root,
 )
-from app.backup_alert import days_since_success, is_stale
+from app.backup_alert import days_since_success, is_stale, notify_if_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.payroll_workflow import (
@@ -268,6 +276,22 @@ from app.sync_auto import SyncRunner
 SYNC_RUNNER = SyncRunner(settings, os.environ, SessionLocal)
 
 
+def _startup_backup_alert() -> None:
+    """Send the stale-backup Telegram notice at startup, when it is due. Never breaks startup.
+
+    Mo's 3-day rule (29 Nov 2026 18:25, option 3) already reached the dashboard banner. On an install whose Windows
+    scheduled task was never created, or was removed, that banner was the only sign, so the notice now also leaves
+    through the same notify_if_stale path at every start. Its own 20-hour floor stops a restart loop from sending one
+    message per start (Main, 7 Dec 2026 1:13 PM).
+    """
+    try:
+        with SessionLocal() as db:
+            notify_if_stale(db)
+            db.commit()
+    except Exception:  # alerting never breaks startup
+        logging.getLogger(__name__).warning("startup backup alert check failed", exc_info=True)
+
+
 @asynccontextmanager
 async def _app_lifespan(application):
     # A restore that did not finish leaves a marker behind. An empty or half-restored database must never
@@ -280,6 +304,8 @@ async def _app_lifespan(application):
         )
     from app.sync_journal_hook import install_if_enabled
     install_if_enabled(settings)  # registers nothing unless SYNC_ENABLED=true
+    # The stale-backup notice runs off the event loop: a slow or unreachable Telegram must not hold startup.
+    asyncio.create_task(asyncio.to_thread(_startup_backup_alert))
     cleanup_task = asyncio.create_task(_security_roster_cleanup_loop())
     from app.sync_auto import auto_loop, serves_auto_sync
     auto_task = asyncio.create_task(auto_loop(SYNC_RUNNER)) if serves_auto_sync(settings) else None
@@ -1142,15 +1168,17 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                     "danger": True,
                 })
+            # Mo, 7 Dec 2026 through Main: the machine's own disk is the target, so an install nobody configured is
+            # not broken; it backs up into the default folder, and the banner says which folder that is.
             backup_root = get_backup_root(db)
             if backup_root is None:
                 alerts.append({
-                    "pre": "لم يتم ضبط موقع النسخ الاحتياطي على قرص خارجي بعد.",
+                    "pre": "لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز.",
                     "value": None, "post": "",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                 })
             last_success_days = days_since_success(db)
-            if backup_root is not None and last_success_days is None:
+            if last_success_days is None:
                 alerts.append({
                     "pre": "لا توجد نسخة احتياطية ناجحة بعد.",
                     "value": None, "post": "",
@@ -5677,6 +5705,9 @@ def backup_settings_page(
 ):
     with SessionLocal() as db:
         root = get_backup_root(db)
+        target = effective_backup_root(db)
+        free_bytes = free_space_bytes(target)
+        used_bytes, backup_count = backup_usage(db)
         failure_note = read_restore_failure_note(root) if request.query_params.get("error") == "restore" else None
         runs = db.scalars(
             select(BackupRun).order_by(BackupRun.created_at.desc(), BackupRun.id.desc()).limit(50)
@@ -5687,6 +5718,14 @@ def backup_settings_page(
             name="backup.html",
             context={
                 "backup_root": str(root) if root else "",
+                "default_backup_root": str(default_backup_root()),
+                "target_root": str(target),
+                "free_space": free_bytes,
+                "low_space": is_low_space(free_bytes),
+                "backup_bytes": used_bytes,
+                "backup_count": backup_count,
+                "key_file_name": KEY_FILE_NAME,
+                "key_file_present": (target / KEY_FILE_NAME).is_file(),
                 "runs": runs,
                 "backup_days": backup_days,
                 "backup_stale": is_stale(backup_days),
@@ -5756,6 +5795,51 @@ def create_backup_route(
     if status != "success":
         return RedirectResponse(f"/settings/backup?error=backup&run={run_id}", status_code=303)
     return RedirectResponse(f"/settings/backup?success=backup&run={run_id}", status_code=303)
+
+
+@app.post("/settings/backup/export", dependencies=[Depends(csrf_protect)])
+def export_backup_route(
+    backup_id: int = Form(...),
+    destination: str = Form(...),
+    admin: AdminAccount = Depends(require_system_admin),
+):
+    """Copy one archive and its key file into one dated folder on the path the user points at."""
+    from urllib.parse import quote
+    try:
+        with SessionLocal.begin() as db:
+            folder = export_backup_folder(db, backup_id, destination)
+    except ValueError as exc:
+        code = str(exc)
+        if code in {"destination_not_absolute", "destination_missing", "destination_not_writable"}:
+            return RedirectResponse("/settings/backup?error=export_path", status_code=303)
+        if code == "key_file_missing":
+            return RedirectResponse("/settings/backup?error=export_key", status_code=303)
+        return RedirectResponse("/settings/backup?error=archive", status_code=303)
+    except (OSError, RuntimeError):
+        return RedirectResponse("/settings/backup?error=export", status_code=303)
+    return RedirectResponse(f"/settings/backup?success=export&folder={quote(str(folder))}", status_code=303)
+
+
+@app.post("/settings/backup/delete", dependencies=[Depends(csrf_protect)])
+def delete_backup_route(
+    backup_id: int = Form(...),
+    confirmation: str = Form(""),
+    admin: AdminAccount = Depends(require_system_admin),
+):
+    """Delete one archive, only on a confirmation naming the exact file, and never the newest verified one."""
+    try:
+        with SessionLocal.begin() as db:
+            delete_backup_archive(db, backup_id, confirmation)
+    except ValueError as exc:
+        code = str(exc)
+        if code == "newest_backup":
+            return RedirectResponse("/settings/backup?error=delete_newest", status_code=303)
+        if code == "confirmation_mismatch":
+            return RedirectResponse("/settings/backup?error=delete_confirm", status_code=303)
+        return RedirectResponse("/settings/backup?error=archive", status_code=303)
+    except OSError:
+        return RedirectResponse("/settings/backup?error=delete", status_code=303)
+    return RedirectResponse("/settings/backup?success=deleted", status_code=303)
 
 
 @app.get("/settings/backup/restore/preview", response_class=HTMLResponse)

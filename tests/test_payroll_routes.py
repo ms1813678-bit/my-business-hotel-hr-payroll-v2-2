@@ -279,10 +279,74 @@ def test_payroll_blocks_mid_month_hours_change_until_policy_is_defined(payroll_c
         follow_redirects=False,
     )
     assert response.status_code == 303
-    assert "error=create" in response.headers["location"]
+    # The refusal carries its own reason code and the facts its sentence prints (reviewer3 PAYROLL-2, 7 Dec 2026).
+    # This test used to pin the generic "error=create", which told HR the attendance was not approved or the month
+    # already existed. The refusal itself is unchanged: no run is created.
+    location = response.headers["location"]
+    assert "error=midmonth_hours" in location
+    assert "emp_code=MY-TEST-PAY-0001" in location and "date=16%2F10%2F2026" in location
+    page = client.get(location)
+    assert "MY-TEST-PAY-0001" in page.text
+    assert "لا يمكن إنشاء مسير الرواتب" in page.text or "cannot be created" in page.text
     with client.test_session_factory() as db:
         assert db.scalars(select(PayrollRun)).all() == []
 
+
+
+# The refusal sentence is built in the route and printed by the page (reviewer3 PAYROLL-2, 7 Dec 2026). The redirect
+# carrying the code is not enough on its own: without this test the page could print an empty notice and the suite
+# would still pass.
+MIDMONTH_REFUSAL_TEXT = {
+    "ar": ("لا يمكن إنشاء مسير الرواتب", "ساعات العمل اليومية ساري"),
+    "en": ("The payroll run cannot be created", "daily-hours change effective"),
+    "zh": ("无法创建工资批次", "每日工时变更自"),
+}
+
+
+def test_midmonth_hours_refusal_prints_the_employee_code_and_date_in_every_language(payroll_client):
+    client = payroll_client
+    login(client)
+    with client.test_session_factory.begin() as db:
+        employee = db.get(Employee, client.test_employee_id)
+        employee.daily_hours = Decimal("9")
+        db.add(EmployeeChange(
+            employee_id=employee.id, field_name="daily_hours",
+            old_value="8", new_value="9",
+            effective_date=date(2026, 10, 16),
+            reason="Mid-month hours change has no recorded policy",
+        ))
+
+    token = csrf(client.get("/payroll"))
+    response = client.post(
+        "/payroll",
+        data={"csrf_token": token, "year": "2026", "month": "10"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert "error=midmonth_hours" in location
+
+    printed = {}
+    for language, (opening, detail) in MIDMONTH_REFUSAL_TEXT.items():
+        client.cookies.set("my_hr_language", language)
+        page = client.get(location)
+        assert page.status_code == 200, language
+        printed[language] = page.text
+        for fact in ("Synthetic Payroll Employee", "MY-TEST-PAY-0001", "16/10/2026"):
+            assert fact in page.text, (language, fact)
+        assert opening in page.text, language
+        assert detail in page.text, language
+        assert "{employee}" not in page.text and "{emp_code}" not in page.text and "{date}" not in page.text
+
+    # One language per page: the other sentences are absent, not merely hidden.
+    assert MIDMONTH_REFUSAL_TEXT["en"][0] not in printed["ar"]
+    assert MIDMONTH_REFUSAL_TEXT["ar"][0] not in printed["en"]
+    assert MIDMONTH_REFUSAL_TEXT["zh"][0] not in printed["en"]
+    assert MIDMONTH_REFUSAL_TEXT["en"][0] not in printed["zh"]
+
+    client.cookies.set("my_hr_language", "ar")
+    with client.test_session_factory() as db:
+        assert db.scalars(select(PayrollRun)).all() == []
 
 
 def test_overtime_requires_explicit_approval(payroll_client):

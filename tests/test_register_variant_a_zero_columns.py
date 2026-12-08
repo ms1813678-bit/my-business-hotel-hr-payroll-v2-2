@@ -1,0 +1,185 @@
+"""Variant A: a register column that is zero for every employee stays off the page, and the employee cell is two paragraphs.
+
+The owner picked variant A (Mo, 7 Dec 2026 through Main). Nothing pinned the two parts of it that HR sees: the five
+register tests checked page size, figures, formulas and the logo, so the deduction total, the carried-out column and
+the old single-paragraph employee cell could all come back and CI would stay green. Synthetic data only.
+"""
+from datetime import date, datetime
+from decimal import Decimal
+from io import BytesIO
+import os
+import shutil
+import subprocess
+import tempfile
+import unicodedata
+
+import pytest
+from openpyxl import load_workbook
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base
+from app.models import Department, Employee, PayrollItem, PayrollRun
+from app.payroll_workflow import recompute_payroll_item
+
+# The register's own labels, per language: the employee header, the deduction total, the carried-out column, the net
+# and one earnings column that stays on the page in both cases.
+LABELS = {
+    "ar": ("الموظف", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق", "الأساسي"),
+    "en": ("Employee", "Total Deductions", "Carried to next month", "Net Due", "Basic"),
+    "zh": ("员工", "扣款总额", "结转至下月", "应付净额", "基本工资"),
+}
+EMPLOYEE_NAME = "سارة يوسف محمود"
+EMPLOYEE_NAME_LATIN = "Sara Youssef Mahmoud"
+EMPLOYEE_CODE = "MY-PIN-0001"
+DEPARTMENT_LATIN = "Maintenance"
+
+
+def _register(deduction=None, carry=None):
+    """A run with one employee. deduction/carry set that employee's absence deduction and carried-out amount."""
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(bind=engine, autoflush=False, autocommit=False)()
+    department = Department(name="الصيانة", name_en=DEPARTMENT_LATIN, active=True)
+    db.add(department)
+    db.flush()
+    run = PayrollRun(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30), pay_date=date(2026, 12, 1),
+                     status="approved", created_by="test")
+    db.add(run)
+    db.flush()
+    employee = Employee(code=EMPLOYEE_CODE, full_name=EMPLOYEE_NAME, full_name_latin=EMPLOYEE_NAME_LATIN,
+                        department_id=department.id, position="فني صيانة", position_en="Maintenance Technician",
+                        hire_date=date(2025, 1, 1), status="active", basic_salary=Decimal("7000"),
+                        daily_hours=Decimal("8"))
+    db.add(employee)
+    db.flush()
+    item = PayrollItem(payroll_run_id=run.id, employee_id=employee.id, employee_name_snapshot=employee.full_name,
+                       employee_name_latin_snapshot=employee.full_name_latin, employee_code_snapshot=employee.code,
+                       department_name_snapshot=department.name, department_name_en_snapshot=department.name_en,
+                       position_snapshot=employee.position, position_en_snapshot=employee.position_en,
+                       salary_basis=Decimal("7000"), base_salary=Decimal("7000"), daily_hours=Decimal("8"))
+    db.add(item)
+    db.flush()
+    recompute_payroll_item(item, run)
+    if deduction is not None:
+        item.absence_deduction = Decimal(deduction)
+    if carry is not None:
+        item.carried_out_amount = Decimal(carry)
+    db.commit()
+    return db, run, item
+
+
+def _bare(text: str) -> str:
+    """Text with the Arabic presentation forms and the bidi marks folded away, so a printed label can be compared.
+
+    pdftotext hands back the glyphs reportlab drew (U+FE70..) plus isolate marks, and the shadda of «مرحَّل» does not
+    survive the text layer, so both sides are compared without combining marks.
+    """
+    text = unicodedata.normalize("NFKC", text)
+    return "".join(ch for ch in text if unicodedata.category(ch) not in {"Mn", "Cf"})
+
+
+def _printed(pdf: bytes) -> str:
+    """The register's text layer, read with pdftotext (the tool the other print tests use)."""
+    if not shutil.which("pdftotext"):
+        pytest.skip("pdftotext is not available here")
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as handle:
+        handle.write(pdf)
+        path = handle.name
+    try:
+        return _bare(subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True,
+                                    encoding="utf-8").stdout)
+    finally:
+        os.unlink(path)
+
+
+def _sheet(db, run, language):
+    from app.payroll_register import build_payroll_register_xlsx
+    payload = build_payroll_register_xlsx(db, run, datetime(2026, 12, 7, 12, 0), language=language)
+    return load_workbook(BytesIO(payload)).active
+
+
+def _rows_with_header(sheet, employee_label):
+    rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
+    for index, row in enumerate(rows):
+        if employee_label in row:
+            return rows, index
+    raise AssertionError(f"no header row carrying {employee_label!r}: {rows[:6]}")
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_a_register_with_no_deduction_anywhere_leaves_both_columns_off(language):
+    db, run, _item = _register()
+    employee_label, ded_label, carry_label, net_label, base_label = LABELS[language]
+
+    rows, header_index = _rows_with_header(_sheet(db, run, language), employee_label)
+    headers = rows[header_index]
+    assert ded_label not in headers, f"the {language} sheet still carries the deduction total: {headers}"
+    assert carry_label not in headers, f"the {language} sheet still carries the carried-out column: {headers}"
+    # The rest of the table is untouched: dropping the two columns must not drop the page's own columns.
+    assert base_label in headers and net_label in headers, headers
+
+    from app.payroll_register import build_payroll_register_pdf
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
+    assert _bare(ded_label) not in printed, f"the {language} page still prints the deduction total"
+    assert _bare(carry_label) not in printed, f"the {language} page still prints the carried-out column"
+    assert _bare(net_label) in printed and _bare(base_label) in printed
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_one_employee_with_a_deduction_and_a_carry_brings_both_columns_back(language):
+    db, run, _item = _register(deduction="250", carry="120")
+    employee_label, ded_label, carry_label, net_label, _base_label = LABELS[language]
+
+    rows, header_index = _rows_with_header(_sheet(db, run, language), employee_label)
+    headers = rows[header_index]
+    assert ded_label in headers, f"the {language} sheet lost the deduction total: {headers}"
+    assert carry_label in headers, f"the {language} sheet lost the carried-out column: {headers}"
+    assert headers.index(ded_label) < headers.index(carry_label) < headers.index(net_label), headers
+
+    row = rows[header_index + 1]
+    assert float(row[headers.index(ded_label)]) == 250.0, row
+    assert float(row[headers.index(carry_label)]) == 120.0, row
+    assert float(row[headers.index(net_label)]) == 6880.0, row
+
+    from app.payroll_register import build_payroll_register_pdf
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
+    assert _bare(ded_label) in printed, f"the {language} page lost the deduction total"
+    assert _bare(carry_label) in printed, f"the {language} page lost the carried-out column"
+    # The page prints the same figures the sheet carries.
+    for figure in ("250", "120", "6,880"):
+        assert figure in printed, (language, figure)
+
+
+def test_the_employee_cell_prints_the_name_above_the_code_and_department():
+    """Two paragraphs, not one with a line break: a single Arabic paragraph is re-ordered as a whole and prints its
+    second line first, which is how the code and department ended up above the name in the mockup."""
+    from app.payroll_register import build_payroll_register_pdf
+    db, run, _item = _register()
+    lines = [line.strip() for line in
+             _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")).splitlines()
+             if line.strip()]
+    name_index = next(index for index, line in enumerate(lines) if EMPLOYEE_NAME in line)
+    code_index = next(index for index, line in enumerate(lines) if EMPLOYEE_CODE in line)
+    assert name_index < code_index, lines[max(0, min(name_index, code_index) - 2):max(name_index, code_index) + 3]
+    assert lines[name_index] == EMPLOYEE_NAME, lines[name_index]
+    assert lines[code_index] == f"{EMPLOYEE_CODE} · {DEPARTMENT_LATIN}", lines[code_index]
+
+
+def test_the_register_footer_names_the_document_in_the_pages_own_language():
+    """reviewer3, 8 Dec 2026: the footer called a label with no English or Chinese entry, so the English and Chinese
+    registers printed «كشف الرواتب» in Arabic at the foot of every page."""
+    import re
+
+    from app.payroll_register import build_payroll_register_pdf
+    db, run, _item = _register()
+    expected = {"ar": "كشف الرواتب", "en": "Payroll Register", "zh": "工资总表"}
+    for language, title in expected.items():
+        printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
+        footers = [line for line in printed.splitlines() if "M.Y. Business Hotel" in line and "07/12/2026" in line]
+        assert footers, f"no footer line on the {language} register"
+        footer = footers[-1]
+        assert title in footer, (language, footer)
+        if language != "ar":
+            assert not re.search(r"[\u0600-\u06FF]", footer), (language, footer)

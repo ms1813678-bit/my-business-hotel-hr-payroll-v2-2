@@ -73,14 +73,26 @@ def test_backup_location_requires_an_absolute_path(tmp_path):
     assert valid.is_dir()
 
 
-def test_backup_without_configured_external_drive_is_recorded_as_failed(tmp_path):
+def test_backup_without_a_chosen_folder_uses_the_default_one(tmp_path, monkeypatch):
+    """Mo, 7 Dec 2026 through Main: the machine's own disk is the target; no chosen folder means the default folder.
+
+    The run fails here because this test has no PostgreSQL tools, and the point of the pin is that it no longer
+    refuses for want of a drive: it reaches the default folder and tries to write there.
+    """
+    from app import backup_workflow
+
+    from app.backup_crypto import set_passphrase
+
+    default_root = tmp_path / "default-backups"
+    monkeypatch.setattr(backup_workflow, "default_backup_root", lambda: default_root)
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     try:
         with Session(engine) as db:
+            set_passphrase(db, "synthetic-backup-passphrase", actor="test")
             run = create_backup(db, "manual", "synthetic-admin")
             assert run.status == "failed"
-            assert "external backup drive" in run.error_message
+            assert "external backup drive" not in (run.error_message or "")
             db.commit()
             saved = db.scalar(select(BackupRun))
             assert saved.status == "failed"
@@ -88,6 +100,7 @@ def test_backup_without_configured_external_drive_is_recorded_as_failed(tmp_path
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+    assert default_root.is_dir()
 
 
 def test_backup_archive_rejects_unsafe_duplicate_and_unexpected_members(tmp_path):

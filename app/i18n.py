@@ -7197,3 +7197,127 @@ ZH.update({
     'الحضور: أيام بسجلات حضور معتمدة · الغياب: أيام غياب محتسبة في مسيرات رواتب معتمدة.':
         '出勤：有已批准考勤记录的天数 · 缺勤：在已批准工资表中计扣的缺勤天数。',
 })
+
+# The backup track on the machine's own disk: the default folder, the free-space figures and warning, the export that
+# carries the key file with the archive, and a cleanup the user confirms. Nothing here deletes a backup by itself
+# (Mo, 7 Dec 2026 through Main; Main 2:50 PM on the same day took automatic deletion out).
+EN.update({
+    "تعذر حفظ المسار. اختر مجلدًا موجودًا أو قابلًا للإنشاء ويكون قابلًا للكتابة.":
+        "Could not save the path. Choose a folder that exists or can be created, and that is writable.",
+    "فشل إنشاء النسخة الاحتياطية. راجع سجل المحاولات وتأكد من توفر مساحة كافية على الوجهة ومن أدوات PostgreSQL.":
+        "The backup failed. Check the attempt log, the free space on the target and the PostgreSQL tools.",
+    "عيّن كلمة سر لحماية النسخ على قرص الجهاز.":
+        "Set a passphrase to protect the backups on this machine's disk.",
+    "تعذر التصدير: اكتب مسار مجلد موجود وقابل للكتابة، مثل E:\\ أو D:\\نسخ.":
+        "Export failed: type the path of an existing folder you can write to, such as E:\\ or D:\\Backups.",
+    "تعذر التصدير: ملف مفتاح التشفير غير موجود في مجلد النسخ، والنسخة بدونه لا تُفتح. أنشئ نسخة جديدة أولًا.":
+        "Export failed: the encryption key file is not in the backup folder, and the archive cannot be opened without it. Create a new backup first.",
+    "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
+        "The backup could not be copied to that folder. Check that the flash drive is connected and has enough space.",
+    "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
+        "The newest successful backup cannot be deleted. Create a newer backup first.",
+    "لم يُحذف شيء: اكتب اسم ملف النسخة كما هو للتأكيد.":
+        "Nothing was deleted: type the archive's file name exactly to confirm.",
+    "تعذر حذف ملف النسخة. تحقق من الملف ثم حاول مرة أخرى.":
+        "The backup file could not be deleted. Check the file and try again.",
+    "تم التصدير إلى المجلد:": "Exported to the folder:",
+    "احتفظ بهذا المجلد وتذكّر كلمة سر التشفير.": "Keep this folder and remember the encryption passphrase.",
+    "الملف المضغوط وحده لا يُفتح بدون ملف المفتاح الذي نسخناه معه في نفس المجلد.":
+        "The archive cannot be opened on its own without the key file copied beside it in the same folder.",
+    "تم حذف ملف النسخة القديمة. سجل النسخ يبقى كما هو.":
+        "The old backup file was deleted. The backup log stays as it is.",
+    "النسخ تُحفظ على قرص الجهاز نفسه. القرص الخارجي أو الفلاشة اختيارية، وتُستخدم للتصدير فقط. المجلد الافتراضي جاهز ويعمل من غير أي إعداد.":
+        "Backups are saved on the machine's own disk. An external drive or flash drive is optional and is used for export only. The default folder is ready and works with no setup.",
+    "(المجلد الافتراضي)": "(default folder)",
+    "المساحة الحرة على الوجهة:": "Free space on the target:",
+    "غير معروفة": "unknown",
+    "عدد النسخ:": "Backups:",
+    "الحجم الكلي:": "Total size:",
+    "المساحة الحرة قليلة.": "Free space is low.",
+    "انقل نسخة إلى فلاشة، أو احذف نسخة قديمة بعد تأكيدك من سجل النسخ بالأسفل. لا يُحذف أي شيء تلقائيًا.":
+        "Copy a backup to a flash drive, or delete an old one from the log below after you confirm it. Nothing is deleted automatically.",
+    "مجلد النسخ (على قرص الجهاز أو على فلاشة موصولة)":
+        "Backup folder (on the machine's disk or on a connected flash drive)",
+    "تصدير نسخة إلى فلاشة أو مجلد آخر": "Export a backup to a flash drive or another folder",
+    "اختر نسخة واكتب مسار مجلد موجود على الفلاشة أو على أي قرص. يُنسخ الملف المضغوط مع ملف مفتاح التشفير في مجلد واحد بتاريخ النسخة.":
+        "Choose a backup and type the path of an existing folder on the flash drive or any disk. The archive is copied together with the encryption key file into one folder named for the backup's date.",
+    "اسم ملف المفتاح:": "Key file name:",
+    "ملف مفتاح التشفير غير موجود في مجلد النسخ؛ التصدير يتوقف حتى تُنشئ نسخة جديدة.":
+        "The encryption key file is not in the backup folder; export stops until you create a new backup.",
+    "النسخة": "Backup",
+    "مجلد الوجهة": "Destination folder",
+    "مسار مجلد موجود على الفلاشة، مثل E:\\ أو D:\\نسخ":
+        "Path of an existing folder on the flash drive, such as E:\\ or D:\\Backups",
+    "تصدير النسخة ومعها ملف المفتاح": "Export the backup with its key file",
+    "حذف هذه النسخة: اكتب اسم الملف التالي للتأكيد": "Delete this backup: type the following file name to confirm",
+    "حذف": "Delete",
+    "محذوفة": "Deleted",
+    "يثبت مسؤول النظام مهام Windows مرة واحدة باستخدام الملف التالي.":
+        "The system administrator installs the Windows tasks once, using the following file.",
+    "المجلد الافتراضي يعمل من غير أي إعداد مسبق، ولو لم تُنشأ المهمة فالتنبيه على الشاشة وعلى Telegram يظهر عند كل تشغيل بعد ثلاثة أيام بدون نسخة.":
+        "The default folder works with no setup at all, and if the task was never created, the on-screen and Telegram notice appears at every start once three days pass without a backup.",
+})
+ZH.update({
+    "تعذر حفظ المسار. اختر مجلدًا موجودًا أو قابلًا للإنشاء ويكون قابلًا للكتابة.":
+        "无法保存路径。请选择一个存在或可创建且可写入的文件夹。",
+    "فشل إنشاء النسخة الاحتياطية. راجع سجل المحاولات وتأكد من توفر مساحة كافية على الوجهة ومن أدوات PostgreSQL.":
+        "备份失败。请查看尝试记录，并确认目标位置有足够空间且 PostgreSQL 工具可用。",
+    "عيّن كلمة سر لحماية النسخ على قرص الجهاز.":
+        "请设置密码以保护本机磁盘上的备份。",
+    "تعذر التصدير: اكتب مسار مجلد موجود وقابل للكتابة، مثل E:\\ أو D:\\نسخ.":
+        "导出失败：请输入一个存在且可写入的文件夹路径，例如 E:\\ 或 D:\\备份。",
+    "تعذر التصدير: ملف مفتاح التشفير غير موجود في مجلد النسخ، والنسخة بدونه لا تُفتح. أنشئ نسخة جديدة أولًا.":
+        "导出失败：备份文件夹中没有加密密钥文件，没有它无法打开备份。请先创建新的备份。",
+    "تعذر نسخ النسخة إلى المجلد المطلوب. تأكد أن الفلاشة موصولة وفيها مساحة كافية.":
+        "无法将备份复制到该文件夹。请确认 U 盘已连接且有足够空间。",
+    "لا يمكن حذف أحدث نسخة ناجحة. أنشئ نسخة أحدث أولًا.":
+        "无法删除最新的成功备份。请先创建更新的备份。",
+    "لم يُحذف شيء: اكتب اسم ملف النسخة كما هو للتأكيد.":
+        "未删除任何内容：请原样输入备份文件名以确认。",
+    "تعذر حذف ملف النسخة. تحقق من الملف ثم حاول مرة أخرى.":
+        "无法删除备份文件。请检查文件后重试。",
+    "تم التصدير إلى المجلد:": "已导出到文件夹：",
+    "احتفظ بهذا المجلد وتذكّر كلمة سر التشفير.": "请保留此文件夹并记住加密密码。",
+    "الملف المضغوط وحده لا يُفتح بدون ملف المفتاح الذي نسخناه معه في نفس المجلد.":
+        "压缩文件无法单独打开，需要同一文件夹中一起复制的密钥文件。",
+    "تم حذف ملف النسخة القديمة. سجل النسخ يبقى كما هو.": "旧备份文件已删除。备份日志保持不变。",
+    "النسخ تُحفظ على قرص الجهاز نفسه. القرص الخارجي أو الفلاشة اختيارية، وتُستخدم للتصدير فقط. المجلد الافتراضي جاهز ويعمل من غير أي إعداد.":
+        "备份保存在本机磁盘上。外接硬盘或 U 盘是可选的，仅用于导出。默认文件夹已就绪，无需任何设置即可使用。",
+    "(المجلد الافتراضي)": "（默认文件夹）",
+    "المساحة الحرة على الوجهة:": "目标位置可用空间：",
+    "غير معروفة": "未知",
+    "عدد النسخ:": "备份数量：",
+    "الحجم الكلي:": "总大小：",
+    "المساحة الحرة قليلة.": "可用空间不足。",
+    "انقل نسخة إلى فلاشة، أو احذف نسخة قديمة بعد تأكيدك من سجل النسخ بالأسفل. لا يُحذف أي شيء تلقائيًا.":
+        "请将备份复制到 U 盘，或在下方日志中确认后删除旧备份。不会自动删除任何内容。",
+    "مجلد النسخ (على قرص الجهاز أو على فلاشة موصولة)": "备份文件夹（本机磁盘或已连接的 U 盘）",
+    "تصدير نسخة إلى فلاشة أو مجلد آخر": "将备份导出到 U 盘或其他文件夹",
+    "اختر نسخة واكتب مسار مجلد موجود على الفلاشة أو على أي قرص. يُنسخ الملف المضغوط مع ملف مفتاح التشفير في مجلد واحد بتاريخ النسخة.":
+        "选择一个备份，并输入 U 盘或任意磁盘上已有文件夹的路径。压缩文件会与加密密钥文件一起复制到以备份日期命名的文件夹中。",
+    "اسم ملف المفتاح:": "密钥文件名：",
+    "ملف مفتاح التشفير غير موجود في مجلد النسخ؛ التصدير يتوقف حتى تُنشئ نسخة جديدة.":
+        "备份文件夹中没有加密密钥文件；在创建新备份之前，导出将无法进行。",
+    "النسخة": "备份",
+    "مجلد الوجهة": "目标文件夹",
+    "مسار مجلد موجود على الفلاشة، مثل E:\\ أو D:\\نسخ":
+        "U 盘上已有文件夹的路径，例如 E:\\ 或 D:\\备份",
+    "تصدير النسخة ومعها ملف المفتاح": "导出备份及其密钥文件",
+    "حذف هذه النسخة: اكتب اسم الملف التالي للتأكيد": "删除此备份：请输入以下文件名以确认",
+    "حذف": "删除",
+    "محذوفة": "已删除",
+    "يثبت مسؤول النظام مهام Windows مرة واحدة باستخدام الملف التالي.":
+        "系统管理员使用以下文件一次性安装 Windows 任务。",
+    "المجلد الافتراضي يعمل من غير أي إعداد مسبق، ولو لم تُنشأ المهمة فالتنبيه على الشاشة وعلى Telegram يظهر عند كل تشغيل بعد ثلاثة أيام بدون نسخة.":
+        "默认文件夹无需任何设置即可使用；如果任务未创建，超过三天没有备份时，每次启动都会显示屏幕提醒并发送 Telegram 通知。",
+})
+EN.update({"لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز.":
+           "No backup folder has been chosen; backups will be saved in the default folder on this machine's disk."})
+ZH.update({"لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز.":
+           "尚未选择备份文件夹；备份将保存到本机磁盘上的默认文件夹。"})
+# The encryption line states the fact: create_backup refuses without a passphrase, so it is required, not a missing
+# step. The three sentences are Main's, 7 Dec 2026, and are used verbatim.
+EN.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة احتياطية قبل تعيين كلمة سر التشفير.":
+           "Encryption is required: no backup can be created until the backup passphrase is set."})
+ZH.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة احتياطية قبل تعيين كلمة سر التشفير.":
+           "加密为必需项：在设置备份密码之前无法创建任何备份。"})
