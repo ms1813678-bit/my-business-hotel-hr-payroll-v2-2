@@ -11,6 +11,7 @@ from app.allowance_catalog import KINDS, total
 from app.models import AdminAccount, AuditLog, PayrollItem
 from app.payroll_simulation import _transient_copy
 from app.report_builder import _item_earnings
+from app.print_amounts import printed_pounds
 from app.salary_certificate import certificate_source
 from app.salary_words import currency_words
 from tests.test_g4_payroll_real_pg_flow import pgapp, _csrf, _login  # noqa: F401
@@ -51,7 +52,8 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
         item=db.get(PayrollItem,item_id)
         delta=D('1500.25')+D('500.50')
         assert total(item)==delta
-        assert item.net_pay==original+delta
+        # The stored net is a whole pound (Mo, 8 Dec 2026, through Main).
+        assert item.net_pay==printed_pounds(original+delta)
         assert item.overtime_amount==ot
         assert total(_transient_copy(item))==delta
         assert _item_earnings(item)==sum((item.base_salary,item.attendance_bonus,item.performance_bonus,
@@ -64,12 +66,11 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
     assert 'error=save' in r.headers['location']
     with c.factory() as db:
         item=db.get(PayrollItem,item_id)
-        assert total(item)==delta and item.net_pay==original+delta
+        assert total(item)==delta and item.net_pay==printed_pounds(original+delta)
         source,values=certificate_source(db,item.employee_id)
         # Mo, 5 Dec 2026 (applied to the certificate on 6 Dec, item 2): the certificate prints whole pounds, so
         # the value it carries is the rounded figure and its words say that same figure. The recorded source
         # keeps the exact salary it was issued from.
-        from app.print_amounts import printed_pounds
         assert D(values['salary'])==printed_pounds(item.salary_basis+delta)
         assert D(source['total'])==item.salary_basis+delta
         assert source['month']=='2026-10-01'
@@ -100,8 +101,30 @@ def test_other_requires_name_and_finance_writes_like_hr(pgapp):
     assert c.get('/forms/salary-certificate').status_code==200
 
 
-def test_certificate_no_closed_month_refuses_and_get_never_issues(pgapp):
+def test_certificate_issues_from_the_employee_file_with_no_closed_month(pgapp):
+    """CERT-1 (Mo, 8 Dec 2026, through Main): today's salary comes from the employee file, so an open month no longer
+    blocks the certificate, and the source says which field it read."""
     c=pgapp;_,item_id,_=create(c)
+    with c.factory() as db:
+        employee_id=db.get(PayrollItem,item_id).employee_id
+        source,values=certificate_source(db,employee_id)
+        assert source['salary_source']=='employee_file'
+        assert source['basic_field']=='Employee.basic_salary'
+        assert D(source['total'])==D(source['basic'])+D(source['allowances'])
+        assert D(values['salary'])==printed_pounds(D(source['total']))
+    assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200
+    with c.factory() as db:
+        assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
+
+
+def test_certificate_refuses_when_neither_the_file_nor_a_closed_month_has_a_salary(pgapp):
+    from app.models import Employee, PayrollRun
+    c=pgapp;_,item_id,run_id=create(c)
+    with c.factory.begin() as db:
+        item=db.get(PayrollItem,item_id)
+        db.get(Employee,item.employee_id).basic_salary=D('0')
+        item.salary_basis=D('0')
+        db.get(PayrollRun,run_id).status='draft'
     with c.factory() as db:
         employee_id=db.get(PayrollItem,item_id).employee_id
         with pytest.raises(ValueError,match='لا يوجد شهر'):
@@ -110,6 +133,34 @@ def test_certificate_no_closed_month_refuses_and_get_never_issues(pgapp):
     assert r.status_code==200 and 'لا يوجد شهر' in r.text
     with c.factory() as db:
         assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
+
+
+def test_certificate_prints_todays_salary_not_the_closed_month(pgapp):
+    """CERT-1 with the two sources disagreeing: a raise after the last closed month must show in the certificate, and
+    the closed month must stay what the fallback prints."""
+    from app.models import Employee, PayrollRun
+    c=pgapp;tok,item_id,run_id=create(c)
+    r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,housing='1000'),follow_redirects=False)
+    assert 'error' not in r.headers['location']
+    with c.factory.begin() as db:
+        item=db.get(PayrollItem,item_id)
+        db.refresh(item,['allowances'])
+        db.get(PayrollRun,run_id).status='closed'
+        employee_id=item.employee_id
+        closed_total=D(item.salary_basis)+total(item)
+        db.get(Employee,employee_id).basic_salary=D(item.salary_basis)+D('2000')
+    with c.factory() as db:
+        source,values=certificate_source(db,employee_id)
+        assert source['salary_source']=='employee_file'
+        assert D(source['total'])==closed_total+D('2000')
+        assert D(values['salary'])==printed_pounds(D(source['total']))
+        assert source['allowances_source'].startswith('PayrollItemAllowance 2026-10')
+        db.get(Employee,employee_id).basic_salary=D('0')
+        db.flush()
+        fallback,_=certificate_source(db,employee_id)
+        assert fallback['salary_source']=='last_closed_month'
+        assert fallback['basic_field']=='PayrollItem.salary_basis'
+        assert D(fallback['total'])==closed_total
 
 
 def test_currency_words_exact_sample_and_fractional_suggestion():
