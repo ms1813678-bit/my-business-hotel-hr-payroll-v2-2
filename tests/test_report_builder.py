@@ -622,14 +622,22 @@ def test_breakdown_explains_the_net_with_allowances_leave_cash_and_carried_in():
             item.allowances.append(
                 PayrollItemAllowance(kind="housing", amount=Decimal("200"), note="", created_by="admin", updated_by="admin")
             )
-            item.net_pay = item.net_pay + Decimal("300") + Decimal("200") - Decimal("100")
+            # Leave cash is not salary: it is outside the stored net and outside the earnings (Mo, 8 Dec 2026, through
+            # Main), so the net moves only by the catalog allowance and the carried-in deduction.
+            item.net_pay = item.net_pay + Decimal("200") - Decimal("100")
+            stored_net = Decimal(item.net_pay)
             db.commit()
-            rows = [row for group in build_report(db, _november_selection()).groups for row in group["rows"]]
+            result = build_report(db, _november_selection())
+            rows = [row for group in result.groups for row in group["rows"]]
             ahmed = next(row for row in rows if row["emp_code"] == "MY-0001")
             labels = [label for label, _, _ in ahmed["breakdown"]]
             assert "بدلات الكتالوج" in labels
-            assert "البدل النقدي للإجازات" in labels
             assert "خصم مرحّل من الشهر السابق" in labels
+            # It is not a component of the net, and the report carries it as its own line outside the net instead.
+            assert "البدل النقدي للإجازات" not in labels and "بدل رصيد الإجازات" not in labels
+            # The report's net is the stored net, not earnings minus deductions recomputed without the leave cash.
+            assert ahmed["pay_net"] == stored_net
+            assert ("بدل رصيد الإجازات", "300 ج.م") in [(label, value) for label, value in result.summary]
             assert "أساس الاحتساب" not in labels
             earned = sum(value for _, value, is_deduction in ahmed["breakdown"] if not is_deduction and _ != "صافي الراتب")
             spent = sum(value for _, value, is_deduction in ahmed["breakdown"] if is_deduction)

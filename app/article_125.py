@@ -102,6 +102,16 @@ def drawn_year(evaluated_on: date, source_year: int | None = None) -> int:
     return source_year if source_year is not None else evaluated_on.year
 
 
+def cash_out_year(db: Session, employee_id: int, leave_type_id: int, evaluated_on: date) -> int:
+    """The leave year a cash-out is judged on: the year the released balance was earned, else the payment year.
+
+    One helper for the page, the review and the confirmation, so the three screens can never judge different years.
+    """
+    from app.leave_cash_out import drawn_source_year
+
+    return drawn_year(evaluated_on, drawn_source_year(db, employee_id=employee_id, leave_type_id=leave_type_id))
+
+
 def audit(db: Session, *, actor: str, employee_id: int, year: int, warning: Article125Warning, where: str) -> None:
     """The one line that keeps a warning which was shown visible afterwards.
 

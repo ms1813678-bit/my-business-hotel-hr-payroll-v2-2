@@ -3553,12 +3553,15 @@ def payroll_run_page(
                 + Decimal(item.overtime_amount)
                 + Decimal(item.other_bonus)
                 + Decimal(item.staff_reward_amount)
-                + Decimal(item.leave_cash_amount or 0)
+                # Leave cash is not salary: it prints on its own line and is in neither the earnings nor the net
+                # (Mo, 8 Dec 2026, through Main). Added to the earnings, the card read earnings minus deductions above
+                # the net with no line to explain the gap (reviewer 3, 8 Dec 2026).
             )
             from app.payroll_workflow import deduction_line_amounts
             # Cancelled lines read zero here, as they do on the payslip and in the net.
             deductions = sum(deduction_line_amounts(item).values(), Decimal("0.00"))
-            financials[item.id] = {"gross": gross, "deductions": deductions, "allowances": allowance_total(item)}
+            financials[item.id] = {"gross": gross, "deductions": deductions, "allowances": allowance_total(item),
+                                   "leave_cash": Decimal(item.leave_cash_amount or 0)}
         payments = db.scalars(
             select(PayrollPayment)
             .where(PayrollPayment.payroll_item_id.in_([item.id for item in items] or {-1}))
@@ -3632,6 +3635,7 @@ def payroll_run_page(
             "gross": money(sum(financials[item.id]["gross"] for item in items)) if items else zero,
             "deductions": money(sum(financials[item.id]["deductions"] for item in items)) if items else zero,
             "net": money(sum(Decimal(item.net_pay) for item in items)) if items else zero,
+            "leave_cash": money(sum(financials[item.id]["leave_cash"] for item in items)) if items else zero,
             "paid": money(sum(summaries[item.id][0] for item in items)) if items else zero,
             "due": money(sum(summaries[item.id][1] for item in items)) if items else zero,
         }
@@ -6121,7 +6125,7 @@ def employees_page(
 
         return templates.TemplateResponse(
             request=request, name="employees.html",
-            context={"departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "submission_key": uuid4().hex, "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url},
+            context={"departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "submission_key": uuid4().hex, "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url, "today": today_cairo().isoformat()},
         )
 
 
@@ -6193,6 +6197,11 @@ def create_employee(
             raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
     if not full_name or not position:
         raise HTTPException(status_code=400, detail="اسم الموظف والمسمى الوظيفي مطلوبان.")
+    # The same length checks the edit form runs (reviewer 3 through Main, 8 Dec 2026): the create path stored a value
+    # longer than its column and failed at the database instead of at the form.
+    for _name, _value in (("full_name", full_name), ("position", position), ("national_id", national_id),
+                          ("phone", phone.strip()), ("address", address.strip())):
+        _check_value_length(_name, _value or "")
     submission_key = submission_key.strip()
     if submission_key and not 32 <= len(submission_key) <= 80:
         raise HTTPException(status_code=400, detail="مفتاح إرسال غير صالح.")
@@ -6222,7 +6231,6 @@ def create_employee(
                 raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR[field_name]} مستخدمة لموظف آخر.")
         if fingerprint_clash(db, fingerprint_id) is not None:
             raise HTTPException(status_code=409, detail=f"القيمة المدخلة في {_DUPLICATE_FIELD_AR['fingerprint_id']} مستخدمة لموظف آخر.")
-        photo_path = _store_employee_photo(photo)
         employee = Employee(
             code=allocate_employee_code(db), full_name=full_name, full_name_latin=full_name_latin.strip(),
             national_id=national_id, nationality=nationality, passport_number=passport_number,
@@ -6233,10 +6241,14 @@ def create_employee(
             previous_service_years=previous_years, previous_service_as_of=previous_as_of,
             disability_category=_flag(disability_category), hazardous_work=_flag(hazardous_work),
             basic_salary=basic_salary, daily_hours=daily_hours,
-            fingerprint_id=fingerprint_id, photo_path=photo_path, status="active",
+            fingerprint_id=fingerprint_id, photo_path=None, status="active",
         )
         db.add(employee)
+        # The photo file is written only after the row exists: a create that failed on a duplicate or a bad value used
+        # to leave the uploaded image behind with no employee pointing at it (reviewer 3 through Main, 8 Dec 2026).
         db.flush()
+        if photo is not None:
+            employee.photo_path = _store_employee_photo(photo)
         db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=hire_date, start_reason="Initial employment"))
         db.add(AuditLog(
             actor=admin.username, action="employee_created",
@@ -6435,6 +6447,9 @@ def _flag(value: str) -> bool:
 _PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنين كاملة، صفر أو أكتر."
 _PREVIOUS_SERVICE_DATE_REQUIRED = "لازم تسجّل تاريخ سنوات الخدمة السابقة مع عدد السنين."
 _PREVIOUS_SERVICE_DATE_INVALID = "تاريخ سنوات الخدمة السابقة غير صالح."
+# New sentence, flagged to Main for Mo's approval: the archive now asks for the real last working day, and a future one
+# would date the end of service before it happened.
+LAST_WORK_DAY_FUTURE = "تاريخ آخر يوم عمل لا يمكن أن يكون في المستقبل."
 
 
 def _previous_service(years_text: str, date_text: str) -> tuple[int | None, date | None]:
@@ -6540,6 +6555,10 @@ def review_employee_data_change_request(
             if effective_date < employee.hire_date:
                 # Same rule as the edit form and the transfer: no effect before the hire date.
                 raise HTTPException(status_code=400, detail="تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.")
+            if effective_date > today_cairo():
+                # Same rule as the edit form and the transfer (reviewer 3 through Main, 8 Dec 2026): this review path
+                # accepted a future effective date while the other two refused it.
+                raise HTTPException(status_code=400, detail="تاريخ سريان تعديل بيانات الموظف لا يمكن أن يكون في المستقبل.")
             if change_request.field_name not in EMPLOYEE_PHOTO_FIELDS:
                 raise HTTPException(status_code=400, detail="حقل التعديل غير مسموح.")
             old_value = getattr(employee, change_request.field_name)
@@ -6670,8 +6689,16 @@ def transfer_employee(
 def archive_employee(
     employee_id: int,
     reason: str = Form(...),
+    last_work_day: date | None = Form(None),
     admin: AdminAccount = Depends(require_staff_write),
 ):
+    """Archive an employee on the day the service actually ended.
+
+    The recorded rule is that service runs from the hire date to the last working day, and the clearance, the payroll
+    days and the leave balance all read that end date. Archiving used to close the period on the day the clerk pressed
+    the button, so a resignation recorded a week later moved the end of service, the final month's pay and the leave
+    balance with it (reviewer 3 through Main, 8 Dec 2026). Blank keeps today, which is the common case.
+    """
     reason = reason.strip()
     if not reason:
         raise HTTPException(status_code=400, detail="سبب الأرشفة مطلوب.")
@@ -6690,15 +6717,18 @@ def archive_employee(
         if period is None:
             raise HTTPException(status_code=409, detail="لا توجد فترة خدمة مفتوحة لهذا الموظف.")
         today = today_cairo()
-        if today < period.start_date:
+        end = last_work_day or today
+        if end < period.start_date:
             raise HTTPException(status_code=400, detail="لا يمكن إنهاء فترة خدمة قبل تاريخ بدايتها.")
-        period.end_date = today
+        if end > today:
+            raise HTTPException(status_code=400, detail=LAST_WORK_DAY_FUTURE)
+        period.end_date = end
         period.end_reason = reason
         employee.status = "archived"
         db.add(AuditLog(
             actor=admin.username, action="employee_archived",
             entity_type="employee", entity_id=str(employee.id),
-            old_value="active", new_value="archived", reason=reason,
+            old_value="active", new_value=f"archived; last_work_day={end.isoformat()}", reason=reason,
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -6737,6 +6767,16 @@ def rehire_employee(
         except HireDateInFuture as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         employee.status = "active"
+        # The original hire date is kept in the change log before it is overwritten: a rehire starts a new service
+        # period and the old one keeps its own dates, but the employee file no longer shows where service began
+        # (reviewer 3 through Main, 8 Dec 2026).
+        original_hire_date = employee.hire_date
+        db.add(EmployeeChange(
+            employee_id=employee.id, field_name="hire_date",
+            old_value=original_hire_date.isoformat() if original_hire_date else None,
+            new_value=new_hire_date.isoformat(), effective_date=new_hire_date,
+            reason=f"Rehire: {reason}",
+        ))
         employee.hire_date = new_hire_date
         db.add(EmployeeServicePeriod(
             employee_id=employee.id, start_date=new_hire_date, start_reason=reason,
@@ -6744,7 +6784,8 @@ def rehire_employee(
         db.add(AuditLog(
             actor=admin.username, action="employee_rehired",
             entity_type="employee", entity_id=str(employee.id),
-            old_value="archived", new_value="active", reason=reason,
+            old_value=f"archived; hire_date={original_hire_date.isoformat() if original_hire_date else ''}",
+            new_value=f"active; hire_date={new_hire_date.isoformat()}", reason=reason,
         ))
     return RedirectResponse("/employees", status_code=303)
 

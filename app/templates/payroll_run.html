@@ -81,7 +81,7 @@
 
   <section class="notice">
     <h2>تفاصيل الرواتب</h2>
-    <p><span>عدد الموظفين</span>: {{ totals.count }} · <span>إجمالي المستحقات</span>: <bdi>{{ totals.gross|fmt_money }}</bdi> · <span>إجمالي الخصومات</span>: <bdi>{{ totals.deductions|fmt_money }}</bdi> · <span>إجمالي الصافي</span>: <strong><bdi>{{ totals.net|fmt_money }}</bdi></strong> · <span>إجمالي المدفوع</span>: <bdi>{{ totals.paid|fmt_money }}</bdi> · <span>إجمالي المتبقي</span>: <bdi>{{ totals.due|fmt_money }}</bdi></p>
+    <p><span>عدد الموظفين</span>: {{ totals.count }} · <span>إجمالي المستحقات</span>: <bdi>{{ totals.gross|fmt_money }}</bdi> · <span>إجمالي الخصومات</span>: <bdi>{{ totals.deductions|fmt_money }}</bdi>{% if totals.leave_cash %} · <span>بدل رصيد الإجازات</span>: <bdi>{{ totals.leave_cash|fmt_money }}</bdi>{% endif %} · <span>إجمالي الصافي</span>: <strong><bdi>{{ totals.net|fmt_money }}</bdi></strong> · <span>إجمالي المدفوع</span>: <bdi>{{ totals.paid|fmt_money }}</bdi> · <span>إجمالي المتبقي</span>: <bdi>{{ totals.due|fmt_money }}</bdi></p>
     <p><input type="search" id="employee-search" placeholder="ابحث بالاسم أو الكود" aria-label="ابحث بالاسم أو الكود"></p>
     <div class="payroll-cards">
     {% for item in items %}
@@ -100,6 +100,7 @@
           <div><dt>المستحقات</dt><dd><bdi>{{ f.gross|fmt_money }}</bdi></dd></div>
           <div><dt>البدلات</dt><dd><bdi>{{ f.allowances|fmt_money }}</bdi></dd></div>
           <div><dt>الخصومات</dt><dd class="payroll-neg"><bdi>{{ f.deductions|fmt_money }}</bdi></dd></div>
+          {% if f.leave_cash %}<div><dt>بدل رصيد الإجازات</dt><dd><bdi>{{ f.leave_cash|fmt_money }}</bdi></dd></div>{% endif %}
           <div><dt>الصافي</dt><dd><strong><bdi>{{ item.net_pay|fmt_money }}</bdi></strong></dd></div>
           <div><dt>الصرف</dt><dd>
             {% if p[2] == "unpaid" %}<span class="badge badge-danger">غير مدفوع</span>

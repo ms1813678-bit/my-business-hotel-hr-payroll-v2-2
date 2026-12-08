@@ -1000,8 +1000,10 @@ def update_payroll_item(
 
 
 def _sync_leave_cash_amount(db: Session, item: PayrollItem) -> None:
-    """Writer default (Nov 26; Mo approved the push at 19:00:57, not this choice specifically): leave cash is its own payslip line, added to net in the month
-    of the payroll item the verified cash-out receipts point to. One receipt table, read once."""
+    """Writer default (Nov 26; Mo approved the push at 19:00:57, not this choice specifically): leave cash is its own
+    payslip line for the month of the payroll item the verified cash-out receipts point to. It is not salary: since Mo's
+    decision of 8 Dec 2026 it is in neither the gross nor the net, and this comment used to say "added to net".
+    One receipt table, read once."""
     from app.leave_cash_payroll_view import verified_cash_liabilities
     total = Decimal(verified_cash_liabilities(db, payroll_item_id=item.id)['total_cash_egp'])
     item.leave_cash_amount = money(total)

@@ -122,14 +122,20 @@ def _printed_ded(item, ded_cols) -> Decimal:
 
 
 def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
-    """The pounds whole-pound printing moves, so every row reads across: earnings - deductions + gap = printed net.
+    """The pounds whole-pound printing moves, so every row reads across: earnings - deductions + carried + gap = net.
 
     Main, 8 Dec 2026, from reviewer3: a row of 6,000.40 basic plus 100.30 attendance prints 6,000 and 100, so its
     earnings total prints 6,100, while the stored net it must show is 6,101. Without this column the net column stood
     a pound above the sum of its own row and the sheet could not be read across. The gap carries the rounding of every
     line plus the distance between the exact net and the stored net, and it prints only when a row needs it.
+
+    The carried amount is part of the row's own arithmetic, not rounding: on a shortfall row the net is held at zero and
+    the excess sits in the carried column, so subtracting it here leaves the gap at zero instead of printing the whole
+    carry a second time beside it (reviewer 3 through Main, 8 Dec 2026; the payslip already refused to absorb a gap
+    larger than half its lines, app/payslip.py).
     """
-    return printed_pounds(_dec(item.net_pay)) - _printed_earn(item, earn_cols) + _printed_ded(item, ded_cols)
+    return (printed_pounds(_dec(item.net_pay)) - _printed_earn(item, earn_cols) + _printed_ded(item, ded_cols)
+            - printed_pounds(_dec(item.carried_out_amount)))
 
 
 def _money(value: Decimal) -> str:
@@ -563,7 +569,10 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([T("note")])
     _full_width(sheet, sheet.max_row)
     sheet.append([])
-    sheet.append([T("sig_prepared"), "", T("sig_reviewed"), "", T("sig_approved")])
+    # The labels sit in the first cell of their own merged block (1, 4 and 7). Written at 1, 3 and 5 they fell inside
+    # the blocks that start before them, and a merged block keeps only its top-left value, so only the first label ever
+    # printed (reviewer 3, 8 Dec 2026; measured on the built file: A12 had the label, D12 and G12 were empty).
+    sheet.append([T("sig_prepared"), "", "", T("sig_reviewed"), "", "", T("sig_approved")])
     # Each signature label spans its own block of columns: at 14 units a label was cut to "General manager".
     for start, end in ((1, 3), (4, 6), (7, 9)):
         sheet.merge_cells(start_row=sheet.max_row, start_column=start, end_row=sheet.max_row, end_column=end)

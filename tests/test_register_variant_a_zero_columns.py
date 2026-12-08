@@ -238,3 +238,52 @@ def test_register_leaves_the_gap_column_out_when_nothing_needs_it():
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
     assert not any("فرق التقريب" in row for row in rows)
+
+
+def test_the_three_signature_labels_each_print_in_their_own_block():
+    """A merged block keeps only its top-left value, so the labels belong in columns 1, 4 and 7.
+
+    Written at 1, 3 and 5 the second and third fell inside blocks that start before them and were dropped by the merge:
+    the printed file carried «إعداد الموارد البشرية» alone (reviewer 3 through Main, 8 Dec 2026; measured on the built
+    workbook before the fix, A12 had the label and D12 and G12 were empty).
+    """
+    from app.payroll_register import build_payroll_register_xlsx
+
+    db, run, _item = _register()
+    data = build_payroll_register_xlsx(db, run, datetime(2026, 12, 8, 11, 0), "ar")
+    sheet = load_workbook(BytesIO(data)).active
+    row = next(c.row for c in sheet["A"] if isinstance(c.value, str) and c.value.startswith("إعداد"))
+    assert [sheet.cell(row=row, column=column).value for column in (1, 4, 7)] == [
+        "إعداد الموارد البشرية", "مراجعة الحسابات", "اعتماد المدير العام"]
+    assert sorted((m.min_col, m.max_col) for m in sheet.merged_cells.ranges if m.min_row == row) == [(1, 3), (4, 6), (7, 9)]
+
+
+def test_a_shortfall_row_prints_its_carry_once_and_no_rounding_gap():
+    """The carried amount is part of the row's own arithmetic, so the gap column must not print it a second time.
+
+    Basic 3,000 with a 3,606.78 deduction holds the net at zero and carries 606.78. The old gap formula read the whole
+    carry as a rounding difference: 607 printed in «فرق التقريب» beside the same 607 in «مرحَّل إلى الشهر التالي», and
+    the column total summed the carries (reviewer 3 through Main, 8 Dec 2026). The row must read across as
+    earnings - deductions + carried = net.
+    """
+    from app.payroll_register import build_payroll_register_xlsx
+
+    db, run, item = _register()
+    item.salary_basis = Decimal("3000")
+    item.base_salary = Decimal("3000")
+    item.absence_deduction = Decimal("3606.78")
+    item.net_pay = Decimal("0.00")
+    item.carried_out_amount = Decimal("606.78")
+    db.commit()
+    data = build_payroll_register_xlsx(db, run, datetime(2026, 12, 8, 11, 30), "ar")
+    rows = [list(row) for row in load_workbook(BytesIO(data)).active.iter_rows(values_only=True)]
+    header = next(row for row in rows if "الموظف" in row)
+    assert "فرق التقريب" not in header
+    wanted = ("إجمالي المستحقات", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق")
+    at = {label: header.index(label) for label in wanted}
+    body = next(row for row in rows if isinstance(row[0], str) and row[0].startswith(EMPLOYEE_NAME))
+    assert [body[at[label]] for label in wanted] == [3000, 3607, 607, 0]
+    total = next(row for row in rows if row[0] == "الإجمالي")
+    assert [total[at[label]] for label in wanted] == [3000, 3607, 607, 0]
+    # and the row reads across: earnings - deductions + carried = net
+    assert (body[at[wanted[0]]] - body[at[wanted[1]]] + body[at[wanted[2]]]) == body[at[wanted[3]]]

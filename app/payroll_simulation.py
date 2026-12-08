@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.models import PayrollItem, PayrollRun
 from app.payroll_math import money
-from app.payroll_workflow import recompute_payroll_item
+from app.payroll_workflow import overtime_divisor_hours, recompute_payroll_item
 
 # Only these item fields may be adjusted hypothetically. They are the same
 # numeric inputs the payroll engine already consumes; no new business rules.
@@ -97,6 +97,11 @@ def _transient_copy(item: PayrollItem) -> PayrollItem:
     copy = PayrollItem(payroll_run_id=item.payroll_run_id)
     for field in _ITEM_FIELDS:
         setattr(copy, field, getattr(item, field))
+    # A detached copy has no session, so overtime_divisor_hours would fall back to the rule's default of 8 even for a
+    # nine-hour department, and the simulated overtime would be priced higher than the stored one. Resolve the divisor
+    # on the attached item and store it on the copy, so the simulation recomputes with the same number the run uses
+    # (reviewer 3, 8 Dec 2026: the simulated net did not match the stored net).
+    copy.overtime_divisor_hours = int(overtime_divisor_hours(item))
     from app.allowance_catalog import total as allowance_total
     copy._allowance_snapshot = allowance_total(item)
     return copy
@@ -174,11 +179,13 @@ def simulate_run_adjustment(
                 feasible = True
                 reason = None
             except ValueError as exc:
-                # Engine refuses: report the accurate reason, don't clamp.
+                # Engine refuses: report the accurate reason, don't clamp. The two branches below are the messages
+                # recompute_payroll_item actually raises (payroll_math); the old "Payroll deductions exceed earnings"
+                # branch could never fire, because the engine holds a negative net at zero and carries the excess
+                # instead of raising. That carry stays feasible and is shown on the row, which is Decision 15
+                # (reviewer 3, 8 Dec 2026: the dead branch is removed here; the carry behaviour is unchanged).
                 detail = str(exc)
-                if detail.startswith("Payroll deductions exceed earnings"):
-                    reason = "net_negative"
-                elif detail.startswith("Invalid salary or absence days"):
+                if detail.startswith("Invalid salary or absence days"):
                     reason = "absence_bounds"
                 else:
                     reason = "engine"

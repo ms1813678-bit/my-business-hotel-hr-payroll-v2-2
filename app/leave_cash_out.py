@@ -43,7 +43,7 @@ from decimal import Decimal
 from fractions import Fraction
 from hashlib import sha256
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from app.department_workbook_guard import bounded_workbook_operation
 from app.write_guards import leave_write_guard
@@ -56,6 +56,7 @@ from app.models import (
     Employee,
     LeaveBalanceTransaction,
     LeaveCashOut,
+    PayrollPayment,
     LeaveMonthEarning,
     LeaveRecord,
     LeaveType,
@@ -213,7 +214,10 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
             elif key is not None and key.startswith('month_earning:'):
                 if row.id not in month_ledger_ids and row.id not in release_ledger_ids:
                     raise ValueError('Monthly ledger is not verified released source.')
-            elif key is not None and key.startswith('month_correction:'):
+            elif key is not None and key.startswith(('month_correction:', 'month_adjustment:')):
+                # A correction of a closed month writes month_adjustment: rows with its own immutable receipt; the
+                # receipt check above (verified_correction_ledger_ids) proves every one of them. Without this branch the
+                # employee could not cash out at all after any closed-month correction (reviewer 3, 8 Dec 2026).
                 if row.id not in correction_ledger_ids:raise ValueError('Month correction ledger is not verified.')
             elif key is not None and key.startswith(('leave_zero:', 'leave_zero_reversal:')):
                 if row.id not in zero_ledger_ids:raise ValueError('Zero exclusion ledger is not verified.')
@@ -259,6 +263,19 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
     return {'balance': running, 'ledger_ids': [r.id for r in rows], 'held_excluded': held}
 
 
+def drawn_source_year(db, *, employee_id: int, leave_type_id: int) -> int | None:
+    """The leave year the released balance was earned in, when the ledger names exactly one.
+
+    A cash-out paid in January against days earned in the year that just ended is judged on that year, not on January's
+    empty one (reviewer 3 through Main, 8 Dec 2026). More than one earning year in the balance cannot be named, so the
+    caller falls back to the year of the payment.
+    """
+    years = {year for year in db.scalars(select(LeaveBalanceTransaction.earning_year).where(
+        LeaveBalanceTransaction.employee_id == employee_id,
+        LeaveBalanceTransaction.leave_type_id == leave_type_id)).all() if year is not None}
+    return years.pop() if len(years) == 1 else None
+
+
 def _basis(db, *, employee, payroll_item_id):
     if type(payroll_item_id) is not int or payroll_item_id < 1 or payroll_item_id > 2147483647:
         raise ValueError('Explicit payroll item source selection required.')
@@ -272,6 +289,13 @@ def _basis(db, *, employee, payroll_item_id):
         # Owner (Mo, Nov 26): leave cash is a payslip line of the month it is approved in; a new
         # cash-out cannot land on a payroll item that is already approved or closed.
         raise ValueError('Leave cash-out needs a draft or reopened payroll item; approved or closed payroll cannot take it.')
+    paid = db.scalar(select(func.coalesce(func.sum(PayrollPayment.amount), 0)).where(
+        PayrollPayment.payroll_item_id == item.id, PayrollPayment.superseded_by_payment_id.is_(None)))
+    if Decimal(str(paid or 0)) > 0:
+        # A paid item can never take a new line: the days would leave the balance and the money would never reach the
+        # payslip, so this is refused outright rather than warned about (reviewer 3, 8 Dec 2026; Main: forbidden from
+        # the start).
+        raise ValueError('Leave cash-out needs a payroll item that has no recorded payment.')
     if item.employee_code_snapshot != employee.code:
         raise ValueError('Payroll item identity snapshot does not match the employee.')
     amount = item.salary_basis

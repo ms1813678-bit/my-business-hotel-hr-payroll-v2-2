@@ -214,6 +214,7 @@
           {% if e.status == "active" %}
           <form method="post" action="/employees/{{ e.id }}/archive" class="inline-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input name="last_work_day" type="date" value="{{ today }}" max="{{ today }}" aria-label="آخر يوم عمل" title="آخر يوم عمل">
             <input name="reason" required placeholder="سبب الأرشفة">
             <button type="submit" class="btn-danger">أرشفة</button>
           </form>
