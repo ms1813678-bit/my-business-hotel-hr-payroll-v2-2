@@ -39,6 +39,7 @@
       <option value="">كل الحالات</option>
       <option value="active" {% if filter_status == "active" %}selected{% endif %}>نشط</option>
       <option value="archived" {% if filter_status == "archived" %}selected{% endif %}>مؤرشف</option>
+      <option value="incomplete" {% if filter_status == "incomplete" %}selected{% endif %}>{{ 'incomplete'|status_label }}</option>
     </select>
     <button type="submit">بحث</button>
     {% if filters_active %}<a class="button-link" href="/employees">مسح البحث والفلاتر</a>{% endif %}

@@ -16,6 +16,7 @@
     {% elif error == "item" %}تعذر تعديل بند الراتب. تأكد أن المسير في حالة مسودة أو معاد فتحه وأن الخصومات لا تتجاوز المستحق.
     {% elif error == "absence_over_limit" %}{{ blocker_message }}
     {% elif error == "figures_changed" %}<span>تغيّرت الأرقام منذ المراجعة. لم يتم الاعتماد، وهذه الأرقام المحدَّثة. راجعها ثم اعتمد.</span>
+    {% elif error == "overtime_reason" %}<span>ساعات الأوفرتايم الشهري أكبر من زيادة الحضور المسجلة للشهر. سجّل الساعات يوم بيوم من شاشة مراجعة الأيام، أو اكتب سببًا مكتوبًا للموافقة على الشهر.</span>
     {% elif error == "absence_leave_conflict" %}تعذر الاعتماد: يوجد خصم غياب قد يتعارض مع إجازة مدفوعة معتمدة ولم تتم مراجعته بعد. راجع البنود المعلَّمة بالأسفل.
     {% elif error == "send_finance" %}تعذر إرسال الكشف إلى المالية. يجب أن يكون المسير معتمدًا ولم يُعتمد كشفه بعد، وأن يكون الإرسال من مدير الموارد البشرية.
     {% elif error == "register_approve" %}تعذر اعتماد الكشف. يجب أن تكون الموارد البشرية قد أرسلت الكشف، وأن يكون الاعتماد من المدير المالي.
@@ -43,6 +44,7 @@
   </section>
   {% endif %}
   <form method="post" action="/payroll/runs/{{ run.id }}/approve" class="inline-form">
+      {% if monthly_overtime_reason_needed %}<label>سبب تجاوز زيادة الحضور<span class="field-hint">مثال: اشتغل يوم 12 فبراير 8 ساعات زيادة بموافقة المدير، والساعات مسجلة شهريًا.</span><textarea name="reason" maxlength="2000" required></textarea></label>{% endif %}
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">اعتماد المسير</button>
     </form>
     {% endif %}

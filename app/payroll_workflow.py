@@ -1416,7 +1416,8 @@ def _daily_overtime_evidence(db: Session, items) -> bool:
     return any(it.overtime_daily_digest is not None or current_awards(db, it.id) for it in items)
 
 
-def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None) -> None:
+def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None, *,
+                        reason: str | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
         raise ValueError("Only a draft or reopened payroll run can be approved.")
     today = today or _approval_today()
@@ -1440,6 +1441,10 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     if not items:
         raise ValueError("A payroll run without employee items cannot be approved.")
     run.overtime_daily_required = _daily_overtime_evidence(db, items)
+    # The monthly overtime rule is checked on the figures themselves (question 14, 8 Dec 2026): the flag above only
+    # says whether a day-by-day ledger exists, and on a reopened month it is False even for a monthly line that grew.
+    from app.overtime_day_award import check_monthly_overtime, record_monthly_overtime_snapshot
+    check_monthly_overtime(db, run, items, actor=actor, reason=reason)
     # Decision 11 compares against the figures the reviewer actually saw, recorded when they were saved for the screen.
     # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
     # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
@@ -1513,6 +1518,8 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     run.status = "approved"
     run.approved_by = actor
     run.approved_at = utcnow()
+    # What this approval accepts, so a later reopen can tell an unchanged monthly figure from a new one.
+    record_monthly_overtime_snapshot(db, run, items, actor)
     _audit(
         db, actor=actor, action="payroll_run_approved", entity_type="payroll_run",
         entity_id=str(run.id), old_value=old, new_value="approved",
@@ -1521,12 +1528,16 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     )
 
 
-def close_payroll_run(db: Session, run: PayrollRun, actor: str) -> None:
+def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str | None = None) -> None:
     if run.status != "approved":
         raise ValueError("Only approved payroll can be closed.")
     items = db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)
     ).all()
+    # Closing is the last door before payment, so the monthly rule is checked here too, never by the daily flag alone.
+    from app.overtime_day_award import check_monthly_overtime, record_monthly_overtime_snapshot
+    check_monthly_overtime(db, run, items, actor=actor, reason=reason)
+    record_monthly_overtime_snapshot(db, run, items, actor)
     for item in items:
         from app.overtime_day_award import item_has_payment
         if item_has_payment(db,item.id):continue # Existing paid snapshot remains frozen.

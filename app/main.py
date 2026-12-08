@@ -177,6 +177,7 @@ from app.backup_workflow import (
 from app.backup_alert import days_since_success, is_stale, notify_if_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_blockers import PayrollBlocked, refusal_message
+from app.overtime_day_award import MonthlyOvertimeReasonRequired
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -3688,12 +3689,24 @@ def payroll_run_page(
                     "by": decision.get("by"), "at": decision.get("at"),
                 })
             deduction_cards[item.id] = rows
+        # The reason box appears only for a monthly line that grew past the recorded attendance surplus
+        # (question 14, 8 Dec 2026): an unchanged figure needs nothing from HR.
+        from app.overtime_day_award import month_attendance_surplus_hours, previous_monthly_overtime_hours
+        _previous_monthly = previous_monthly_overtime_hours(db, run)
+        monthly_overtime_reason_needed = any(
+            it.overtime_daily_digest is None
+            and Decimal(it.overtime_hours or 0) > 0
+            and _previous_monthly.get(str(it.id)) != str(it.overtime_hours or 0)
+            and Decimal(it.overtime_hours or 0) > month_attendance_surplus_hours(db, run, it.employee_id)
+            for it in items
+        )
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
             context={
                 "run": run,
                 "items": items,
+                "monthly_overtime_reason_needed": monthly_overtime_reason_needed,
                 "employee_names": employee_names,
                 "employee_codes": employee_codes,
                 "summaries": summaries,
@@ -3977,6 +3990,7 @@ def employee_card_xlsx_route(
 @app.post("/payroll/runs/{run_id}/approve", dependencies=[Depends(csrf_protect)])
 def approve_payroll_run_route(
     run_id: int,
+    reason: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
@@ -3988,7 +4002,7 @@ def approve_payroll_run_route(
             )
             if run is None:
                 return RedirectResponse("/payroll?error=run", status_code=303)
-            approve_payroll_run(db, run, admin.username)
+            approve_payroll_run(db, run, admin.username, reason=reason)
     except PayrollMonthNotEndedError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=approve_early", status_code=303)
     except AbsenceLeaveConflictError:
@@ -4020,6 +4034,8 @@ def approve_payroll_run_route(
         return RedirectResponse(f"/payroll/runs/{run_id}?error=figures_changed", status_code=303)
     except MissingDepartmentFilesError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=missing_dept_files", status_code=303)
+    except MonthlyOvertimeReasonRequired:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime_reason", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=approve", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
@@ -4048,6 +4064,7 @@ def absence_leave_review_route(
 @app.post("/payroll/runs/{run_id}/close", dependencies=[Depends(csrf_protect)])
 def close_payroll_run_route(
     run_id: int,
+    reason: str = Form(""),
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     try:
@@ -4059,7 +4076,9 @@ def close_payroll_run_route(
             )
             if run is None:
                 return RedirectResponse("/payroll?error=run", status_code=303)
-            close_payroll_run(db, run, admin.username)
+            close_payroll_run(db, run, admin.username, reason=reason)
+    except MonthlyOvertimeReasonRequired:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime_reason", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=close", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
@@ -6020,7 +6039,9 @@ def employees_page(
             stmt = stmt.where(Employee.department_id == department_id)
         if branch_id:
             stmt = stmt.where(Employee.branch_id == branch_id)
-        if status in ("active", "archived"):
+        # "incomplete" is a filter choice of its own (Main, 8 Dec 2026): the default list stays unfiltered and shows
+        # everyone, but an incomplete record can be found on purpose instead of only by scanning the whole list.
+        if status in ("active", "archived", "incomplete"):
             stmt = stmt.where(Employee.status == status)
         total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         per_page = EMPLOYEES_PER_PAGE
