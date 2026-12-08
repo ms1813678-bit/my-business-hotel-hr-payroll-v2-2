@@ -1,0 +1,157 @@
+name: windows-elevation-path
+# The one setup path no CI job has ever run: setup.ps1 started from inside C:\HotelHR by a user who is NOT an
+# administrator. The existing install job runs setup.ps1 from C:\HotelHR\program too, but GitHub's Windows runners are
+# administrators, so the refusal branch (scripts/windows/setup.ps1:91-95) never executed anywhere, and the hotel device
+# is never used for testing (Mo's rule). This job installs the real installer on a temporary runner, runs setup.ps1
+# from inside C:\HotelHR as a restricted non-admin token, and checks the Arabic and English sentence and that nothing
+# was written; then it runs the same script as administrator against an isolated PostgreSQL cluster and checks the
+# install completes. Synthetic data only, no hotel device, no secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Windows runner image. Not a delivery gate: the default image is what every dispatch uses."
+        required: false
+        default: windows-2025
+        type: choice
+        options:
+          - windows-2025
+          - windows-2022
+permissions:
+  contents: read
+jobs:
+  elevation:
+    runs-on: ${{ inputs.runner || 'windows-2025' }}
+    timeout-minutes: 60
+    env:
+      MYHOTEL_SILENT_SETUP: "1"
+      MYHOTEL_SETUP_ADMIN_USER: ci-admin
+      MYHOTEL_SETUP_ADMIN_PASSWORD: Test-only-password-123
+      MYHOTEL_CI_PG_PORT: "55432"
+      MYHOTEL_SETUP_DATABASE_URL: postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:55432/hotel_test
+      MYHOTEL_SETUP_SESSION_SECRET: ci-test-only-session-secret-not-for-production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preflight - Python 3.11 and Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & py -3.11 --version
+          if ($LASTEXITCODE -ne 0) { throw "Python 3.11 is missing on this runner." }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 not found on this runner" }
+
+      - name: Initialize isolated PostgreSQL cluster
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pgRoot = Join-Path $env:ProgramFiles "PostgreSQL"
+          $installations = @(Get-ChildItem -LiteralPath $pgRoot -Directory |
+            Where-Object { Test-Path (Join-Path $_.FullName "bin\initdb.exe") } |
+            Where-Object { $_.Name -match '^[0-9]+$' } |
+            Sort-Object { [int]$_.Name } -Descending)
+          if ($installations.Count -eq 0) { throw "Runner PostgreSQL binaries are missing." }
+          $pgBin = Join-Path $installations[0].FullName "bin"
+          $cluster = Join-Path $env:RUNNER_TEMP "elevation-path-postgres"
+          $passwordFile = Join-Path $env:RUNNER_TEMP "elevation-path-postgres-password.txt"
+          if (Test-Path -LiteralPath $cluster) { throw "Refusing to reuse an existing CI cluster." }
+          try {
+            [IO.File]::WriteAllText($passwordFile, "test-only-password", [Text.UTF8Encoding]::new($false))
+            & "$pgBin\initdb.exe" -D $cluster -U hotel_test --encoding=UTF8 --locale=C --auth=scram-sha-256 --pwfile=$passwordFile
+            if ($LASTEXITCODE -ne 0) { throw "initdb failed." }
+          } finally {
+            Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
+          }
+          & "$pgBin\pg_ctl.exe" -D $cluster -l "$env:RUNNER_TEMP\elevation-path-postgres.log" -o "-h 127.0.0.1 -p $env:MYHOTEL_CI_PG_PORT" -w start
+          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL startup failed." }
+          $env:PGPASSWORD = "test-only-password"
+          & "$pgBin\createdb.exe" -h 127.0.0.1 -p $env:MYHOTEL_CI_PG_PORT -U hotel_test hotel_test
+          if ($LASTEXITCODE -ne 0) { throw "CI database creation failed." }
+
+      - name: Compile and install the real installer into C:\HotelHR
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\MYBusinessHotelHR.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+          $setup = Get-ChildItem dist\*.exe | Select-Object -First 1
+          if (-not $setup) { throw "The compile produced no setup file." }
+          $log = Join-Path $env:RUNNER_TEMP "elevation-path-install.log"
+          $proc = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "The installer exited with $($proc.ExitCode)." }
+          $script = "C:\HotelHR\program\scripts\windows\setup.ps1"
+          if (-not (Test-Path -LiteralPath $script)) { throw "The installer did not lay down $script." }
+          "ELEVATION_SETUP_SCRIPT=$script" >> $env:GITHUB_ENV
+          "ELEVATION_APP=C:\HotelHR\program" >> $env:GITHUB_ENV
+
+      # The refusal must happen before anything is written: the script checks administrator rights before it looks for
+      # Python, so a non-admin run leaves no virtual environment and no .env behind. The token is restricted with
+      # runas /trustlevel:0x20000, which is the closest thing to "the person double-clicked it without choosing Yes".
+      - name: setup.ps1 from inside C:\HotelHR without administrator rights
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = $env:ELEVATION_APP
+          $out = Join-Path $env:RUNNER_TEMP "elevation-out.txt"
+          $codeFile = Join-Path $env:RUNNER_TEMP "elevation-code.txt"
+          Remove-Item -LiteralPath $out, $codeFile -Force -ErrorAction SilentlyContinue
+          $cmd = Join-Path $env:RUNNER_TEMP "elevation-run.cmd"
+          $lines = @(
+            '@echo off',
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$($env:ELEVATION_SETUP_SCRIPT)`" -Silent > `"$out`" 2>&1",
+            "echo %ERRORLEVEL%> `"$codeFile`""
+          )
+          [IO.File]::WriteAllLines($cmd, $lines, [Text.UTF8Encoding]::new($false))
+          & runas.exe /trustlevel:0x20000 $cmd
+          # runas hands the command to another process and returns at once, so the result is waited for, not assumed.
+          $deadline = (Get-Date).AddSeconds(180)
+          while (-not (Test-Path -LiteralPath $codeFile)) {
+            if ((Get-Date) -gt $deadline) { throw "The non-admin setup.ps1 run did not finish within 180 s." }
+            Start-Sleep -Seconds 2
+          }
+          Start-Sleep -Seconds 2
+          $text = if (Test-Path -LiteralPath $out) { [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8) } else { "" }
+          $code = ([IO.File]::ReadAllText($codeFile, [Text.Encoding]::UTF8)).Trim()
+          Write-Host "---- non-admin setup.ps1 output ----"
+          Write-Host $text
+          Write-Host "---- exit code: $code ----"
+          if ($code -ne "1") { throw "A non-admin run from C:\HotelHR exited $code; the elevation refusal exits 1." }
+          $scriptText = [IO.File]::ReadAllText($env:ELEVATION_SETUP_SCRIPT, [Text.Encoding]::UTF8)
+          $arabic = [regex]::Match($scriptText, '"([^"]*صلاحيات المسؤول[^"]*)"').Groups[1].Value
+          $english = [regex]::Match($scriptText, '"([^"]*needs administrator rights[^"]*)"').Groups[1].Value
+          if (-not $arabic) { throw "The Arabic elevation sentence was not found in setup.ps1." }
+          if (-not $english) { throw "The English elevation sentence was not found in setup.ps1." }
+          if (-not $text.Contains($arabic)) { throw "The non-admin run did not print the Arabic elevation sentence." }
+          if (-not $text.Contains($english)) { throw "The non-admin run did not print the English elevation sentence." }
+          if (Test-Path -LiteralPath (Join-Path $app ".venv")) { throw "The refused run wrote a virtual environment: the refusal is not before the first write." }
+          if (Test-Path -LiteralPath (Join-Path $app ".env")) { throw "The refused run wrote .env: the refusal is not before the first write." }
+
+      - name: setup.ps1 from inside C:\HotelHR as administrator finishes the install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = $env:ELEVATION_APP
+          $out = Join-Path $env:RUNNER_TEMP "elevation-admin-out.txt"
+          $err = Join-Path $env:RUNNER_TEMP "elevation-admin-err.txt"
+          $proc = Start-Process -FilePath "powershell.exe" `
+            -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$($env:ELEVATION_SETUP_SCRIPT)`"",'-Silent' `
+            -WorkingDirectory $app -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+          if (-not $proc.WaitForExit(1500000)) {
+            $proc.Kill()
+            throw "setup.ps1 from C:\HotelHR did not finish within 1500 s as administrator."
+          }
+          Write-Host "---- administrator setup.ps1 output ----"
+          Get-Content -LiteralPath $out -Encoding utf8 | Write-Host
+          Get-Content -LiteralPath $err -Encoding utf8 | Write-Host
+          if ($proc.ExitCode -ne 0) { throw "setup.ps1 from C:\HotelHR exited $($proc.ExitCode) as administrator." }
+          if (-not (Test-Path -LiteralPath (Join-Path $app ".venv\Scripts\python.exe"))) { throw "The administrator run did not create the virtual environment." }
+          $envText = Get-Content -LiteralPath (Join-Path $app ".env") -Encoding utf8 -Raw
+          if (-not $envText.Contains("SESSION_SECRET=")) { throw "The install wrote a .env without SESSION_SECRET." }
+          # The refusal sentence must not appear on a run that has the rights: a message that prints either way would
+          # hide the failure it exists to report.
+          $adminText = Get-Content -LiteralPath $out -Encoding utf8 -Raw
+          if ($adminText -match 'needs administrator rights') { throw "The administrator run printed the elevation refusal." }
