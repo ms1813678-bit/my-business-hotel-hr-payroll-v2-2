@@ -2070,3 +2070,20 @@ Built: one sheet per request form (leave, permission, overtime, advance) with Ar
 **تصحيح في الدليل:** بند «خصم أو جزاء يوصل بعد دفع جزئي» كان يقول «ويبقى الاعتماد مرفوضًا حتى يُعاد فتح الشهر ويُراجع من جديد» وهذا غير موجود في الكود: `approve_payroll_run` لا يرفض بسبب هذه الحالة، والسجل الوحيد سطر التدقيق. وكان البند يسمّي «سجل المراجعة» والصواب «سجل التدقيق». عدّلت البند في مكانه، وصححت مثيله في BUSINESS_RULES_GUIDE.
 
 **حالة CI:** ليست عندي. pytest لم يُشغَّل هنا.
+
+## الهيد 4502c8b (8 ديسمبر 2026): خمسة كوميتات فوق 8733cba
+
+**المصدر:** رسالة Main 8 ديسمبر 2026 3:55 م: الهيد 4502c8ba1b9f9b4974a5e42326ee0679b822148a، خمسة كوميتات فوق 8733cba، وطلب كتابة ثلاثة أشياء في الدليل: الترحيل، وقسط السلفة، وفرق ما بعد الاعتماد.
+
+**ما قرأته في الكود (فروق 2e7ce85، 87f7d60، 63ad34a، 3ffd84b، 4502c8b، دون تشغيل):**
+- `refresh_draft_run_entries`: البند الذي عليه دفعة يحمل الخصم كاملًا (`staff_sanction_amount = sanction`)، ويُخصم من المتبقي غير المدفوع ما يستوعبه (`taken = min(sanction_added, capacity - carried_advance)`)، والباقي `carried_sanction`، والقسط الذي لا يستوعبه المتبقي ينتقل كله بـ`_move_installments_forward` ولا يُخصم جزئيًا. وبعد إعادة الحساب، لو `paid_total > net_pay` يصير `net_pay = paid_total` ويزيد `carried_out_amount` بالفرق. وسطر التدقيق `payroll_paid_item_deduction_carried` أو `payroll_paid_item_deduction_applied`.
+- `_carry_in_for`: بند الشهر الجديد يأخذ `carried_in_deduction` من `carried_out_amount` لأحدث بند سابق، وهو سطر خصم «خصم مرحّل من الشهر السابق» في `DEDUCTION_LINE_COLUMNS`، فيُحصَّل مرة واحدة.
+- `close_payroll_run`: ميزانية الخصم في القفل = `staff_sanction_amount - carried_out_amount`، فلا يُسجَّل الإجراء مطبَّقًا إلا بالجزء النازل؛ و`_record_carried_sanction_collection` يسجّله مطبَّقًا في الشهر الذي حصّل المرحَّل (`payroll_carried_sanction_collected`)؛ والرفض الوحيد الباقي `AdvanceDeductionsChangedError` لما يفشل الترحيل نفسه (`carried != len(to_carry)`).
+- `_carry_advance_difference`: الفرق بين `item.advance_deduction` وأقساط الشهر يصير `StaffAction` في الشهر التالي: `reward` بحالة `approved` لو الفرق موجب (البند حامل أكثر)، و`sanction` بحالة `draft` لو سالب، مع `retroactive_for_month` = شهر المصدر وسطر `payroll_advance_difference_carried` في التدقيق.
+- `app/i18n.py` و`app/templates/payroll_run.html` سطر 16: نص القفل بقى «تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.»، ويحل محل نص 91fbd4a.
+
+**تصحيح في الدليل:** بند 23 (خصم أو جزاء يوصل بعد دفع جزئي) وبند 24 (رسالة القفل) كانا مكتوبين على سلوك 8733cba (البند مايتغيرش، والرفض عند تغيّر خصم السلفة). الاتنين اتغيروا في 4502c8b، فاتكتبوا من الأول على السلوك الجديد، وزودت بند 28 (قسط السلفة مايتقسمش) وبند 29 (فرق خصم السلفة بعد الاعتماد) وسطرًا في بند 10 عن عمود المرحَّل.
+
+**فرق أبلغ عنه Main ولم أغيّر كودًا:** عنوان السطر الجديد إنجليزي «Carried from the YYYY-MM payroll» ويظهر كما هو في جدول الإجراءات العربي (app/templates/staff_actions.html سطر 344)، والسبب كذلك إنجليزي.
+
+**حالة CI:** ليست عندي. pytest لم يُشغَّل هنا.

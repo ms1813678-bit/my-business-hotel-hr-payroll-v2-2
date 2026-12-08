@@ -1,3 +1,13 @@
+## Batch six on 4502c8b: the carry is money, an installment moves whole, and the month still closes (8 Dec 2026)
+
+- An item that already holds a payment now keeps the month's whole charge. Its net never prints below the amount already paid, the part the payment could not take sits on the item's carried amount, and the next month's item picks it up once as its own «خصم مرحّل من الشهر السابق» line, so nothing is deducted twice and nothing disappears when a month is skipped. The month approves and closes as usual; the audit row names the employee, the payment, the remainder, the part that came off the pay and the part carried.
+- An advance installment is never split. When the unpaid remainder cannot collect it whole it moves to the next month whole through `_move_installments_forward`, stays scheduled and is not recorded as applied.
+- The close refuses for one reason only: a carry that cannot be recorded, because the next month already holds an applied installment of the same advance. The sentence is now «تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.» in all three languages, superseding the wording of 91fbd4a.
+- A difference between the advance the item holds and the month's scheduled installments becomes money in the next month rather than an audit line: an approved reward when the employee paid over, or a draft deduction waiting for HR's approval when money is still owed. The entry carries the month it came from as its retroactive month.
+- A sanction carried out of an earlier month is marked applied when the collecting month closes, once the two months together have deducted the whole amount, with an audit row naming the employee, the amount and the run that collected it.
+- The refresh docstring states the decided rule instead of an open question, and the AI payroll executor fixture records the reviewed figures the way the run screen does. No guard was widened and no other behaviour changed.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch five on 8733cba: a zero prints as a dash in the register, and a paid item never reads as deducted (8 Dec 2026)
 
 - The register's «فرق التقريب» column and its net column now print through the same rule as every other money column, so a zero shows the muted dash instead of `0`. The Excel copy keeps plain numbers because it is read and summed.

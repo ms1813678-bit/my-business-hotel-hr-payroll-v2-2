@@ -350,7 +350,19 @@ Two of these land on guide lines that exist today and will have to change in pla
 
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
 
-## State after 8733cba (8 December 2026, the head on origin/ui-overhaul)
+## State after 4502c8b (8 December 2026, the head on origin/ui-overhaul)
+
+Five commits on top of 8733cba: `2e7ce85`, `87f7d60`, `63ad34a`, `3ffd84b`, `4502c8b`.
+
+- A paid item keeps the month's whole charge and its net never prints below the amount already paid. The part the payment could not take sits on the «مرحَّل» column and the next month's item collects it once as its own «خصم مرحّل من الشهر السابق» line. The month approves and closes as usual.
+- An advance installment is never split: it moves to the next month whole and stays scheduled, never applied.
+- The close refusal now has one cause, a carry that cannot be recorded (the next month already holds an applied installment of the same advance), with the sentence «تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.» The 91fbd4a wording is superseded.
+- A difference between the advance the item holds and the month's installments after approval becomes an approved reward (the employee paid over) or a draft deduction waiting for HR's approval in the next month, carrying the source month as its retroactive month. It is no longer left in the audit alone.
+- A sanction carried out of an earlier month is marked applied by the month that collects it, with an audit row naming the employee, the amount and the run.
+- Open, reported not fixed: the carried-difference entry's title is an English string (`Carried from the YYYY-MM payroll`) printed as-is in the Arabic entries table (`app/templates/staff_actions.html` line 344).
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 8733cba (8 December 2026)
 
 Two commits landed on top of 238802d, both marked "CI to confirm; not acceptance": `91fbd4a` and `8733cba`.
 
