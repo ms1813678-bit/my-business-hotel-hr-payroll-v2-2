@@ -6496,8 +6496,8 @@ def _flag(value: str) -> bool:
     return (value or "").strip().lower() in {"1", "on", "true", "yes"}
 
 
-_PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنين كاملة، صفر أو أكتر."
-_PREVIOUS_SERVICE_DATE_REQUIRED = "لازم تسجّل تاريخ سنوات الخدمة السابقة مع عدد السنين."
+_PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنوات كاملة، صفر أو أكتر."
+_PREVIOUS_SERVICE_DATE_REQUIRED = "لازم تسجّل تاريخ سنوات الخدمة السابقة مع عدد السنوات."
 _PREVIOUS_SERVICE_DATE_INVALID = "تاريخ سنوات الخدمة السابقة غير صالح."
 # New sentence, flagged to Main for Mo's approval: the archive now asks for the real last working day, and a future one
 # would date the end of service before it happened.
