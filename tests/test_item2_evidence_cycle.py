@@ -46,4 +46,5 @@ def test_evidence_table_opening_earned_cash_into_net_once(monthly):
             pdf = build_payslip_pdf(run, item, payment_totals(db, item), datetime.now(timezone.utc), language=lang)
             open(os.path.join(os.environ["EVIDENCE_PAYSLIP_DIR"], f"payslip-{lang}.pdf"), "wb").write(pdf)
     assert receipt.cash_egp == Decimal("28.57") and item.leave_cash_amount == receipt.cash_egp
-    assert item.net_pay == net0 + Decimal("28.57")
+    # Leave cash is its own line outside the net (Mo, 8 Dec 2026, through Main).
+    assert item.net_pay == net0
