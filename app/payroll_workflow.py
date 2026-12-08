@@ -1061,8 +1061,6 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         if linked_out is not None:
             linked_out.append((advance.employee_id, f"ai:{installment.id}"))
     for employee_id, item in items.items():
-        if item_has_payment(db, item.id):
-            continue
         linked = db.scalars(select(StaffAction).where(
             StaffAction.payroll_run_id == run.id,
             StaffAction.employee_id == employee_id,
@@ -1072,10 +1070,41 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         reward = money(sum((Decimal(a.amount) for a in linked if a.kind == "reward"), Decimal("0.00")))
         sanction = money(sum((Decimal(a.amount) for a in linked if a.kind != "reward"), Decimal("0.00")))
         advance = money(due.get(employee_id, Decimal("0.00")))
-        if tuple(money(Decimal(str(v or 0))) for v in (item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction)) == (reward, sanction, advance):
+        current = tuple(money(Decimal(str(v or 0)))
+                        for v in (item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction))
+        if current == (reward, sanction, advance):
             continue
-        item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction = reward, sanction, advance
-        changed.add(employee_id)
+        paid_total, _due, _status = payment_totals(db, item)
+        if paid_total <= 0:
+            item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction = reward, sanction, advance
+            changed.add(employee_id)
+            continue
+        # A recorded payment freezes the item's figures, so an entry approved afterwards must still have an explicit
+        # fate: it comes off the unpaid remainder when the remainder can absorb it, and it is named in the audit
+        # either way. Skipping the item silently left the sanction at zero, undeducted, uncarried and unmentioned
+        # (reviewer3 through Main, 8 Dec 2026).
+        delta = money((sanction - current[1]) + (advance - current[2]) - (reward - current[0]))
+        remaining = money(max(Decimal("0.00"), Decimal(item.net_pay) - paid_total))
+        before = money(Decimal(item.net_pay))
+        if delta <= 0 or remaining >= delta:
+            item.staff_reward_amount, item.staff_sanction_amount, item.advance_deduction = reward, sanction, advance
+            item.net_pay = money(before - delta)
+            _record_decision_amounts(db, items[employee_id], actor)
+            _audit(
+                db, actor=actor, action="payroll_paid_item_deduction_applied", entity_type="payroll_item",
+                entity_id=str(item.id), old_value=str(before), new_value=str(money(Decimal(item.net_pay))),
+                reason=(f"The item already carries a recorded payment of {paid_total}, so the figures are frozen; "
+                        f"the {delta} approved afterwards came off the unpaid remainder of {remaining} instead."),
+            )
+            changed.add(employee_id)
+            continue
+        _audit(
+            db, actor=actor, action="payroll_paid_item_deduction_needs_settlement", entity_type="payroll_item",
+            entity_id=str(item.id), old_value=str(before), new_value=str(money(Decimal(item.net_pay))),
+            reason=(f"The item already carries a recorded payment of {paid_total} and only {remaining} remains, "
+                    f"which cannot absorb the {delta} approved afterwards. The item was not changed; record a "
+                    f"settlement or carry the amount to next month explicitly."),
+        )
     for employee_id in changed:
         recompute_payroll_item(items[employee_id], run)
         _record_decision_amounts(db, items[employee_id], actor)

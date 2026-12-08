@@ -203,3 +203,48 @@ def test_incomplete_day_is_neither_surplus_nor_zero(committed_day):
         assert issues and broken_surplus is None, (issues, broken_surplus)
         surplus_after = month_attendance_surplus_hours(db, db.get(PayrollRun, run_id), employee_id)
     assert surplus_after == Decimal(0), surplus_after
+
+
+def test_a_sanction_approved_after_a_partial_payment_comes_off_the_unpaid_remainder(committed_day):
+    """reviewer3 through Main, 8 Dec 2026: an item paid in part, closed, reopened, then a sanction approved.
+
+    The refresh used to skip every item that carried a payment, so the sanction stayed at zero, undeducted,
+    uncarried and unmentioned. It now comes off the unpaid remainder and the audit names the payment and the
+    remainder it was taken from.
+    """
+    from app.models import AuditLog, PayrollPayment, StaffAction
+    from app.payroll_workflow import payment_totals, refresh_draft_run_entries
+
+    Session, auth, item_id, attendance_id = committed_day
+    with Session.begin() as db:
+        item = db.get(PayrollItem, item_id); run = db.get(PayrollRun, item.payroll_run_id)
+        run.status = 'closed'; run.overtime_daily_required = False
+        item.overtime_hours = Decimal(0); item.overtime_amount = Decimal(0); item.overtime_approved = True
+        item.net_pay = Decimal(7000)
+        db.add(PayrollPayment(payroll_item_id=item.id, amount=Decimal(3000), paid_at=datetime(2026, 3, 5),
+                              method='cash', created_by='synthetic'))
+        db.flush()
+        run_id = run.id
+    _reopen(Session, run_id)
+    with Session.begin() as db:
+        item = db.get(PayrollItem, item_id)
+        if not item.net_pay:
+            item.net_pay = Decimal(7000)   # the stored net a closed month carries
+        before = Decimal(item.net_pay)
+        db.add(StaffAction(employee_id=item.employee_id, kind='sanction', category='synthetic',
+                           title='Synthetic sanction', is_financial=True, amount=Decimal(250),
+                           payroll_month=date(2026, 2, 1), reason='synthetic', status='approved',
+                           created_by='synthetic', payroll_run_id=item.payroll_run_id))
+        db.flush()
+        changed = refresh_draft_run_entries(db, db.get(PayrollRun, run_id), 'synthetic')
+        assert changed == 1
+        assert Decimal(item.staff_sanction_amount) == Decimal(250)
+        # The refresh recomputes the item as it does for every item, so the sanction shows up as 250 off the
+        # salary basis rather than off the stored figure it found.
+        assert Decimal(item.net_pay) == Decimal(item.salary_basis) - Decimal(250) < before
+        paid, due, status = payment_totals(db, item)
+        assert (paid, status) == (Decimal(3000), 'partially_paid')
+        assert due == Decimal(item.net_pay) - Decimal(3000)
+        db.flush()   # the session does not autoflush, and the audit row is still pending
+        audit = db.scalars(select(AuditLog).where(AuditLog.action == 'payroll_paid_item_deduction_applied')).all()
+        assert len(audit) == 1 and '3000' in audit[0].reason
