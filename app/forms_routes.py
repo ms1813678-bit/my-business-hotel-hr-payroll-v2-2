@@ -15,8 +15,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.open_month import today_cairo
 from app.print_amounts import fmt_pounds, printed_pounds
-from app import (clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance,
+from app import (article_125, clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance,
                  forms_print, forms_requests)
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
@@ -117,19 +118,48 @@ def forms_router(templates):
                     session_version=request.session.get("admin_session_version"),
                     expected_epoch=getattr(request.state, "restore_epoch", None))
 
+    def shortfall_of(result):
+        """The money the gate acts on: the exact dues, not the whole-pound figure the sheet prints.
+
+        A shortfall smaller than a pound survives the rounding, so a final clearance is never printed for someone who
+        still owes it (the one-cent block in tests/test_forms_screens.py).
+        """
+        money = result.exact_net if result.exact_net is not None else result.net
+        return None if money is None else money.debt_owed_by_employee
+
     def debt_open(result):
         """The gate is entered only on a computed shortfall (Mo, 30 Nov 12:31: a positive net with an open debt prints).
         Unknown net is not a shortfall here; the separate 'cannot confirm' check refuses it."""
-        return result.net is not None and result.net.debt_owed_by_employee > 0
+        shortfall = shortfall_of(result)
+        return shortfall is not None and shortfall > 0
 
     def plan_ok(db, employee_id, result):
-        shortfall = result.net.debt_owed_by_employee if result.net is not None else None
-        return debt_repayment_plan.plans_cover(db, employee_id, shortfall)
+        return debt_repayment_plan.plans_cover(db, employee_id, shortfall_of(result))
 
     def debts_view(db, employee_id):
         return [dict(id=d.id, amount=str(employee_debts.remaining(db, d)), plan=d.repayment_plan, note=d.repayment_note or "", by=d.repayment_plan_by,
                      at=d.repayment_plan_at.date().isoformat() if d.repayment_plan_at else "")
                 for d in debt_repayment_plan.open_debts(db, employee_id)]
+
+    def article_125_for(db, employee_id):
+        """(year, warning) for the leave year this clearance settles.
+
+        The settled year is the one the service ended in, so a sheet printed in January for someone who left in
+        December never reads January's empty year and warns falsely (reviewer 3 through Main, 8 Dec 2026).
+        """
+        today = today_cairo()
+        year = article_125.settled_year(clearance_prefill.last_service_end(db, employee_id), today=today)
+        return year, article_125.warning_for(db, employee_id, year, on=today)
+
+    def record_article_125(db, admin, employee_id, where):
+        """The audit line for a warning the issued sheet carried; a warning nobody logs is a silent decision."""
+        if employee_id is None:
+            return
+        year, shown = article_125_for(db, employee_id)
+        if shown is None or not shown.warn:
+            return
+        article_125.audit(db, actor=admin.username, employee_id=employee_id, year=year, warning=shown, where=where)
+        db.commit()
 
     def clearance_view(request, admin, db, employee_id, values=None, error=None, warning=None):
         values = dict(values) if values else dict(reason="resignation")
@@ -161,7 +191,10 @@ def forms_router(templates):
                              month_in_payroll=result.payroll_item_status in clearance_prefill.SETTLED_RUN_STATUSES,
                              # The figure on the screen is the printed one: whole pounds, the same figure the
                              # three-figure warning shows, so a clerk never compares 1451.61 with 1,452.
-                             calculated_net=None if result.net is None else fmt_pounds(result.net.net))
+                             calculated_net=None if result.net is None else fmt_pounds(result.net.net),
+                             # Article 125 is a warning here, never a refusal (Main, 8 Dec 2026). It is judged on the
+                             # leave year being settled, not on the year the sheet is printed in.
+                             article_125=article_125_for(db, employee.id)[1])
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")
         return page(request, admin, "forms_clearance.html", values=values, error=error, warning=warning,
@@ -350,6 +383,8 @@ def forms_router(templates):
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
+        record_article_125(db, admin, employee_id_of(form),
+                           "A clearance sheet was printed with the article 125 warning shown.")
         return single_sheet_page(request, forms_print.clearance_single_sheet(data), back="/forms/clearance", warning=warning)
 
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
@@ -374,6 +409,8 @@ def forms_router(templates):
             body = forms_clearance.render_clearance_docx(data)
         except (forms_print.FormInputError, TemplateFillError) as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
+        record_article_125(db, admin, employee_id_of(form),
+                           "A clearance sheet was issued as Word with the article 125 warning shown.")
         name = forms_clearance.clearance_filename(data)
         return Response(body, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(name),

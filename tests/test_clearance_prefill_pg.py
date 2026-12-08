@@ -76,25 +76,25 @@ def test_pg_leave_decision_read_and_freshness_gate(db):
     assert prefill(db, 1).reason == "leave_freshness_unchecked" and prefill(db, 1).net is None
     assert prefill(db, 1, leave_fresh=False).reason == "leave_decision_stale"
     r = prefill(db, 1, leave_fresh=True)
-    assert (r.status, r.net.net, r.leave.signed_amount) == ("complete", D("1651.61"), D("200.00"))   # 1451.61 + 200
+    assert (r.status, r.net.net, r.leave.signed_amount) == ("complete", D("1652"), D("200"))   # exact 1451.61 + 200, stored whole
     assert (r.paid_amount, r.received_declared, r.payment_source) == (None, False, "open")
 
 
 def test_pg_latest_decision_wins(db):
     decision(db)
     decision(db, operation_id="c" * 64, days="0", information_amount=None)
-    assert prefill(db, 1, leave_fresh=True).net.net == D("1451.61")
+    assert prefill(db, 1, leave_fresh=True).net.net == D("1452")        # exact 1451.61
 
 
 def test_pg_advance_in_full_and_debt_stays_visible(db):
     decision(db, days="0", information_amount=None)
     advance(db, date(2026, 3, 1))                       # 1300 of 1451.61: positive net
     r = prefill(db, 1, leave_fresh=True)
-    assert (r.net.net, r.net.settlement_open) == (D("151.61"), False)
+    assert (r.net.net, r.net.settlement_open) == (D("152"), False)        # exact 151.61
     advance(db, date(2026, 4, 1))                       # later month: payroll's leaver rule takes it too, 2600 total
     r = prefill(db, 1, leave_fresh=True)
     assert (r.advance_in_month, r.advance_after_month) == (D("1300.00"), D("1300.00"))
-    assert (r.net.net, r.net.debt_owed_by_employee, r.net.settlement_open) == (D("-1148.39"), D("1148.39"), True)
+    assert (r.net.net, r.net.debt_owed_by_employee, r.net.settlement_open) == (D("-1148"), D("1148"), True)
 
 
 def test_pg_payroll_item_status_only_and_recorded_debt_read(db):

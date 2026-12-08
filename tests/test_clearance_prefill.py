@@ -1,4 +1,9 @@
-"""Clearance prefill (read-only). Synthetic data, SQLite like the sibling leaver tests."""
+"""Clearance prefill (read-only). Synthetic data, SQLite like the sibling leaver tests.
+
+The amounts below are what the prefill stores, and every amount payable is stored in whole pounds (Main, 8 Dec 2026):
+the exact two-decimal figure the calculation reaches is still what the arithmetic tests pin, and the stored line is
+that figure printed. `printed_pounds` is the same rounding the printed pages use, so the two never drift apart.
+"""
 from datetime import date, datetime
 from decimal import Decimal as D
 
@@ -7,6 +12,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.clearance_prefill import prefill, unrecovered_advance
+from app.print_amounts import printed_pounds
 from app.db import Base
 from app.models import (AdvanceInstallment, AdvanceRequest, AuditLog, Department, Employee, EmployeeServicePeriod)
 
@@ -44,14 +50,14 @@ def advance(db, emp, amount, status="paid", inst="scheduled", months=(NOV,)):
 
 def test_calendar_days_and_no_decision_is_incomplete_not_zero(db):
     r = prefill(db, 1)
-    assert (r.days_in_month, r.days_worked, r.salary.amount) == (31, 15, D("1451.61"))
+    assert (r.days_in_month, r.days_worked, r.salary.amount) == (31, 15, D("1452"))        # exact 1451.61
     assert (r.status, r.reason, r.net) == ("incomplete", "leave_line_incomplete", None)
     assert r.paid_amount is None and r.received_declared is False and r.payment_source == "open"
 
 
 def test_hired_mid_month_counts_from_service_start(db):
     r = prefill(db, 3)
-    assert (r.days_worked, r.salary.amount) == (11, D("1064.52"))   # 10 to 20 March inclusive
+    assert (r.days_worked, r.salary.amount) == (11, D("1065"))   # 10 to 20 March inclusive, exact 1064.52
 
 
 def test_no_end_date_is_incomplete(db):
@@ -100,7 +106,7 @@ def test_mid_month_basic_change_uses_payroll_proration(db):
     db.flush()
     r = prefill(db, 1)
     # days 1-10 at 3000, days 11-15 at 3100, over 31: (30000 + 15500) / 31
-    assert r.basic_salary == D("3000.00") and r.salary.amount == D("1467.74")
+    assert r.basic_salary == D("3000.00") and r.salary.amount == D("1468")       # exact 1467.74
 
 
 def test_salary_is_as_of_month_start_not_latest_mirror(db):
@@ -108,7 +114,7 @@ def test_salary_is_as_of_month_start_not_latest_mirror(db):
     db.add(EmployeeChange(employee_id=1, field_name="basic_salary", old_value="3000", new_value="4000",
                           effective_date=date(2026, 6, 1), reason="r"))
     db.flush()
-    assert prefill(db, 1).salary.amount == D("1451.61")        # March is paid on 3000
+    assert prefill(db, 1).salary.amount == D("1452")        # March is paid on 3000, exact 1451.61
 
 
 def test_history_gap_and_daily_hours_change_are_refused(db):
@@ -184,7 +190,7 @@ def test_boundary_traps_against_exact_arithmetic(db, name, basic, ym, periods, d
     r = prefill(db, emp.id)
     if date(*last).year == ym[0] and date(*last).month == ym[1]:
         assert r.days_worked == days
-        assert r.salary.amount == _expected(basic, ym[0], ym[1], days)
+        assert r.salary.amount == printed_pounds(_expected(basic, ym[0], ym[1], days))
 
 
 def test_rounding_per_part_would_be_wrong():

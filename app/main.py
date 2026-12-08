@@ -6146,6 +6146,10 @@ def create_employee(
     hire_date: date = Form(...),
     probation_start_date: date | None = Form(None),
     probation_end_date: date | None = Form(None),
+    previous_service_years: str = Form(""),
+    previous_service_as_of: str = Form(""),
+    disability_category: str = Form(""),
+    hazardous_work: str = Form(""),
     basic_salary: Decimal = Form(...),
     daily_hours: Decimal = Form(...),
     fingerprint_id: str = Form(""),
@@ -6161,6 +6165,7 @@ def create_employee(
         check_hire_date(hire_date)
     except HireDateInFuture as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+    previous_years, previous_as_of = _previous_service(previous_service_years, previous_service_as_of)
     full_name = full_name.strip()
     position = position.strip()
     if not arabic_name_ok(full_name):
@@ -6225,6 +6230,8 @@ def create_employee(
             address=address.strip() or None, department_id=department_id,
             branch_id=branch_id, position=position, position_en=position_en, position_zh=position_zh, hire_date=hire_date,
             probation_start_date=probation_start_date, probation_end_date=probation_end_date,
+            previous_service_years=previous_years, previous_service_as_of=previous_as_of,
+            disability_category=_flag(disability_category), hazardous_work=_flag(hazardous_work),
             basic_salary=basic_salary, daily_hours=daily_hours,
             fingerprint_id=fingerprint_id, photo_path=photo_path, status="active",
         )
@@ -6267,6 +6274,10 @@ def edit_employee(
     fingerprint_id: str = Form(""),
     probation_start_date: date | None = Form(None),
     probation_end_date: date | None = Form(None),
+    previous_service_years: str = Form(""),
+    previous_service_as_of: str = Form(""),
+    disability_category: str = Form(""),
+    hazardous_work: str = Form(""),
     effective_date: date = Form(...),
     reason: str = Form(...),
     admin: AdminAccount = Depends(require_staff_write),
@@ -6285,6 +6296,7 @@ def edit_employee(
             status_code=400,
             detail="تاريخ سريان تعديل بيانات الموظف لا يمكن أن يكون في المستقبل.",
         )
+    previous_years, previous_as_of = _previous_service(previous_service_years, previous_service_as_of)
 
     with SessionLocal.begin() as db:
         employee = db.get(Employee, employee_id)
@@ -6357,6 +6369,10 @@ def edit_employee(
             "fingerprint_id": canonical_id(fingerprint_id) or None,
             "probation_start_date": probation_start_date,
             "probation_end_date": probation_end_date,
+            "previous_service_years": previous_years,
+            "previous_service_as_of": previous_as_of,
+            "disability_category": _flag(disability_category),
+            "hazardous_work": _flag(hazardous_work),
         }
         for field_name in ("national_id", "fingerprint_id", "passport_number"):
             value = normalized[field_name]
@@ -6409,6 +6425,41 @@ def edit_employee(
 
 
 
+
+
+def _flag(value: str) -> bool:
+    """A checkbox posts nothing when it is clear and its own value when it is ticked."""
+    return (value or "").strip().lower() in {"1", "on", "true", "yes"}
+
+
+_PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنين كاملة، صفر أو أكتر."
+_PREVIOUS_SERVICE_DATE_REQUIRED = "لازم تسجّل تاريخ سنوات الخدمة السابقة مع عدد السنين."
+_PREVIOUS_SERVICE_DATE_INVALID = "تاريخ سنوات الخدمة السابقة غير صالح."
+
+
+def _previous_service(years_text: str, date_text: str) -> tuple[int | None, date | None]:
+    """The optional previous-service record on the employee file (Main, 8 Dec 2026).
+
+    Blank means none recorded and stores nothing, which leaves every calculation as it was. Whole years only, never
+    negative, and the date they were recorded travels with the years because a bare number cannot be checked later.
+    """
+    years_text = (years_text or "").strip()
+    date_text = (date_text or "").strip()
+    if not years_text and not date_text:
+        return None, None
+    try:
+        years = int(years_text)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=_PREVIOUS_SERVICE_YEARS_REQUIRED) from None
+    if years < 0 or str(years) != years_text:
+        raise HTTPException(status_code=400, detail=_PREVIOUS_SERVICE_YEARS_REQUIRED)
+    if not date_text:
+        raise HTTPException(status_code=400, detail=_PREVIOUS_SERVICE_DATE_REQUIRED)
+    try:
+        as_of = date.fromisoformat(date_text)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=_PREVIOUS_SERVICE_DATE_INVALID) from None
+    return years, as_of
 
 
 _CORRECTION_MAX_LENGTH = {"phone": 30, "national_id": 20}

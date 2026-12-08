@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app import payroll_workflow as pw
 from app.models import AuditLog
+from app.print_amounts import printed_pounds
 from tests.test_lateness_after_draft_refresh import draft  # noqa: F401
 
 
@@ -21,7 +22,7 @@ def test_cancelling_a_line_takes_it_out_of_the_net_and_keeps_the_amount(draft): 
                              actor="hr")
     db.flush()
     assert item.lateness_deduction == amount          # the line keeps its figure for the record
-    assert item.net_pay == net_before + amount        # and leaves the net
+    assert item.net_pay == printed_pounds(net_before + amount)   # and leaves the net, in whole pounds
     assert pw.deduction_decisions(item)["lateness"]["status"] == "cancelled"
     audit = db.scalars(select(AuditLog).where(AuditLog.action == "payroll_deduction_cancelled",
                                               AuditLog.entity_id == str(item.id))).all()
@@ -94,12 +95,12 @@ def test_undoing_a_cancel_puts_the_money_back_and_the_lines_still_add_up(draft):
     net_before = item.net_pay
     pw.decide_deduction_line(db, item, kind="other", approve=False, reason="Waived", actor="hr")
     db.flush()
-    assert item.net_pay == net_before + Decimal("40.00")
+    assert item.net_pay == printed_pounds(net_before + Decimal("40.00"))
     pw.decide_deduction_line(db, item, kind="other", approve=True, reason=None, actor="hr")
     db.flush()
     assert item.net_pay == net_before
     listed = sum(pw.deduction_line_amounts(item).values(), Decimal("0"))
-    assert _item_earnings(item) - listed == item.net_pay
+    assert printed_pounds(_item_earnings(item) - listed) == item.net_pay   # the stored net is a whole pound
 
 
 def test_undoing_a_cancel_on_the_lateness_line_after_a_rule_rerun(draft):  # noqa: F811
@@ -111,12 +112,12 @@ def test_undoing_a_cancel_on_the_lateness_line_after_a_rule_rerun(draft):  # noq
     amount = Decimal(item.lateness_deduction)
     pw.decide_deduction_line(db, item, kind="lateness", approve=False, reason="Covered", actor="hr")
     db.flush()
-    assert item.net_pay == net_before + amount
+    assert item.net_pay == printed_pounds(net_before + amount)
     pw.refresh_payroll_figures(db, run)          # the rules own the figure again
     db.flush()
     pw.decide_deduction_line(db, item, kind="lateness", approve=True, reason=None, actor="hr")
     db.flush()
     assert item.net_pay == net_before
     listed = sum(pw.deduction_line_amounts(item).values(), Decimal("0"))
-    assert _item_earnings(item) - listed == item.net_pay
+    assert printed_pounds(_item_earnings(item) - listed) == item.net_pay   # the stored net is a whole pound
 

@@ -83,12 +83,6 @@ def test_an_unconfigured_install_backs_up_into_the_default_folder(db, tmp_path, 
     assert bw.effective_backup_root(db) == chosen
 
 
-def test_the_default_folder_is_named_for_the_hotel_and_sits_outside_the_program_folder():
-    default = bw.default_backup_root()
-    assert default.name == bw.DEFAULT_BACKUP_FOLDER_NAME
-    assert Path(bw.PROJECT_ROOT) not in default.parents
-
-
 def test_space_and_usage_are_reported(db, tmp_path):
     root = _root(tmp_path)
     _run(db, _archive(root, "one.zip.enc", b"x" * 1200, minutes_ago=30), minutes_ago=30)
@@ -340,6 +334,18 @@ def test_a_hotel_folder_that_cannot_be_written_falls_back_to_local_data_and_says
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     assert bw.default_backup_root() == tmp_path / "local" / bw.DEFAULT_BACKUP_FOLDER_NAME
     assert bw.default_backup_root_fell_back() is True
+
+
+def test_the_default_folder_sits_outside_the_program_folder():
+    """Windows backs up into C:\HotelHR\backups (pinned above, Mo 22 Nov 2026 19:27); elsewhere the hotel-named folder.
+
+    This used to assert the hotel-named folder on every platform, which stopped being true when the Windows default
+    became the hotel folder itself, and it only failed on a Windows runner (CI run 47981602705 on 0c65975).
+    """
+    default = bw.default_backup_root()
+    if not bw.IS_WINDOWS:
+        assert default.name == bw.DEFAULT_BACKUP_FOLDER_NAME
+    assert Path(bw.PROJECT_ROOT) not in default.parents
 
 
 def test_a_database_outside_the_hotel_folder_is_reported_and_one_inside_is_not(tmp_path, monkeypatch):

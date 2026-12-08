@@ -100,7 +100,8 @@ def month_preview_router(templates):
                                 b = employee.birth_date
                                 age = month_start.year - b.year - ((month_start.month, 1) < (b.month, b.day))
                             tier = annual_tier_preview(service_year=service_year, age_years=age,
-                                insured_years=employee.prior_insurance_years, policy=policy)
+                                insured_years=employee.prior_insurance_years, policy=policy,
+                                previous_service_years=employee.previous_service_years or 0)
                         else:
                             tier = SimpleNamespace(tier=shown.segments[0][0], unresolved_evidence=())
                         from fractions import Fraction
@@ -109,6 +110,8 @@ def month_preview_router(templates):
                         # Zero-opening preview keeps the pure Decimal module exact;
                         # the exact rational opening is added back linearly below.
                         result = preview_month_balances(evidence=evidence, annual_tier=tier.tier,
+                            disability_category=employee.disability_category,
+                            hazardous_work=employee.hazardous_work,
                             month_start=month_start, employed=employed, holidays=holidays,
                             sick_dates=sick, opening_weekly=Decimal(0),
                             opening_holiday=Decimal(0),

@@ -150,6 +150,7 @@ WINDOWS_SECONDS_8E1={
     'tests/test_test_db_guard.py':17,
     'tests/test_triage_fixes_v4.py':5,
     'tests/test_uid_discard_checkpoint_protection.py':7,
+    'tests/test_unpaid_accruals.py': 1,
     'tests/test_windows_dependency_probe_packet.py':13,
     'tests/test_windows_parse_equivalence_harness.py':6,
     'tests/test_windows_trace_packet.py':6,

@@ -66,9 +66,23 @@ class Employee(SyncUidMixin, Base):
     prior_insurance_years: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
     # Date HR entered the whole insurance years above; the years then grow by one per completed year (Mo, 30 Nov 2026 12:45:45 AM).
     insurance_years_entered_on: Mapped[date | None] = mapped_column(Date)
+    # Service completed outside the hotel before hiring, as HR records it (Main, 8 Dec 2026). Whole years plus the
+    # date they were recorded; NULL means none recorded and changes no calculation. It counts towards the ten years
+    # that qualify for the 30-day tier, added to the hotel's own service, and nothing else.
+    previous_service_years: Mapped[int | None] = mapped_column(Integer)
+    # Documentation only, on purpose: the years above are the whole number HR enters, and the hotel's own service
+    # counter grows by itself from the hire date. This date is never added to that counter, counted from, or used to
+    # grow the previous years, so a reader must not treat it as a missing calculation (Main, 8 Dec 2026).
+    previous_service_as_of: Mapped[date | None] = mapped_column(Date)
+    # The two annual-entitlement facts, off unless HR records them (Main, 8 Dec 2026): the disability category takes
+    # the year's annual leave to 45 days, and hazardous or remote work adds seven days to whatever the tier gives.
+    disability_category: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    hazardous_work: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     __table_args__ = (
         CheckConstraint("prior_insurance_years IS NULL OR prior_insurance_years >= 0",
                         name="ck_employee_prior_insurance_nonnegative"),
+        CheckConstraint("previous_service_years IS NULL OR previous_service_years >= 0",
+                        name="ck_employee_previous_service_nonnegative"),
         *sync_uid_constraints("employees"),
     )
     probation_start_date: Mapped[date | None] = mapped_column(Date)
@@ -740,6 +754,31 @@ class LeaveMonthNote(Base):
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     month: Mapped[int] = mapped_column(Integer, nullable=False)
     notes: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EmployeeUnpaidAccrual(Base):
+    """A recorded leave amount owed to an employee and not paid yet: information, never a calculation.
+
+    Main's queue item 5 (8 Dec 2026): it is a fact for the owner to decide on, shown in the year review as a
+    «مستحق غير مصروف» line. Nothing pays it, nothing deducts it, and no balance, payroll run or clearance reads it
+    as money: the row is written by hand and read as a note with numbers.
+    """
+    __tablename__ = "employee_unpaid_accruals"
+    __table_args__ = (
+        CheckConstraint("leave_year BETWEEN 1 AND 9999", name="ck_unpaid_accrual_year"),
+        CheckConstraint("days_numerator > 0 AND days_denominator > 0", name="ck_unpaid_accrual_days_positive"),
+        CheckConstraint("amount >= 0", name="ck_unpaid_accrual_amount_nonnegative"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_unpaid_accrual_reason"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), nullable=False, index=True)
+    leave_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    days_numerator: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    days_denominator: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
     recorded_by: Mapped[str] = mapped_column(String(80), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

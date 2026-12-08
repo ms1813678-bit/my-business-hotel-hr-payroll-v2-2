@@ -42,7 +42,7 @@ Still not built: year-end cash = half of what was earned (patch A in progress), 
 
 - No test run, no screen opened in a browser, no Windows check.
 - Owner quotes are the WhatsApp messages recorded in the channel, with Cairo times; not re-verified against a second source.
-- The build labels follow Main's 1:38 message and the code I could see at this base; a later commit could move them again.
+- The build labels follow Sanad's 1:38 message and the code I could see at this base; a later commit could move them again.
 
 ## 5. Follow-up at dc74f41 (labels and receipt mapping)
 

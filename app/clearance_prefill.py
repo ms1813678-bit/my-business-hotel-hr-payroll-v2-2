@@ -29,6 +29,7 @@ from app.clearance_dues import ClearanceLeaveLine, clearance_leave_line, leave_l
 from app.clearance_net_dues import COMPLETE, NetDues, SalaryDueLine, net_dues, salary_due_line
 from app.employee_debts import open_debt_total, settlement_can_finalize
 from app.leave_termination_decision import employee_of_selection, latest_decision, through_date_information
+from app.print_amounts import printed_pounds
 from app.models import (AdvanceInstallment, AdvanceRequest, Employee, EmployeeServicePeriod, PayrollItem,
                         PayrollRun)
 from app.payroll_workflow import (_active_day_set, _employee_snapshot_on_date, _prorated_base_by_calendar_days,
@@ -57,6 +58,9 @@ class ClearancePrefill:
     net: NetDues | None
     payroll_item_status: str | None  # status of that month's run, or None when no item exists
     payroll_item_id: int | None
+    # The same dues before they were rounded to whole pounds. The debt gate acts on this, so a shortfall smaller than
+    # a pound still blocks instead of disappearing behind the printed figure (reviewer 3 through Main, 8 Dec 2026).
+    exact_net: NetDues | None = None
     payment_source: str = PAYMENT_SOURCE_OPEN
     recorded_open_debt: Decimal = Decimal('0.00')  # EmployeeDebt rows (created when the last run closed), net of recorded payments
     settlement_finalizable: bool = False           # employee_debts.settlement_can_finalize: no open recorded debt
@@ -197,6 +201,14 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
     if salary is None:
         return _incomplete('deductions_exceed_salary', employee_id, end, basic_salary=basic, days_in_month=dim,
                            days_worked=worked)
+    # Every amount payable is stored in whole pounds (Main, 8 Dec 2026, item 6): the rule the printed pages already
+    # follow, applied where the amount is kept. So the dues a clearance states and the payroll net they are checked
+    # against are the same figure exactly, not merely equal once both are printed.
+    exact_net = net_dues(salary, leave, advance)
+    salary = replace(salary, amount=printed_pounds(salary.amount))
+    if leave.signed_amount is not None:
+        leave = replace(leave, signed_amount=printed_pounds(leave.signed_amount))
+    advance = printed_pounds(advance)
     net = net_dues(salary, leave, advance)
     if before > 0:
         reason = 'advance_installment_before_month_unapplied'
@@ -212,6 +224,7 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
     return ClearancePrefill(status, reason, employee_id, end, basic, dim, worked, salary, leave, leave_fresh,
         advance, before, inside, after, net if status == 'complete' else None,
         item[1] if item else None, item[0] if item else None,
+        exact_net if status == 'complete' else None,
         recorded_open_debt=open_debt_total(db, employee_id),
         settlement_finalizable=settlement_can_finalize(db, employee_id))
 

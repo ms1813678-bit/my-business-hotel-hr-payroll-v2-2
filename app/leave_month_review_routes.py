@@ -106,7 +106,24 @@ def monthly_review_router(templates):
                         department=manifest.department,previous=bool(previous),selection_id=selected.get(e.employee_id)))
                     if len(rows)>500:raise ValueError('Narrow monthly review scope required.')
         policy_read_guard(db,**auth)
-        return dict(month=month,rows=rows,truncated=truncated,global_count=global_count,closed=closed,review=None,saved=False)
+        # Recorded «مستحق غير مصروف» lines for the year being reviewed (Main, 8 Dec 2026): read here and shown as
+        # information. Nothing on this page pays, deducts or moves a balance with them.
+        unpaid = []
+        if month:
+            from decimal import Decimal as _Decimal
+
+            from app.models import EmployeeUnpaidAccrual
+
+            pairs = db.execute(select(EmployeeUnpaidAccrual, Employee).join(
+                Employee, Employee.id == EmployeeUnpaidAccrual.employee_id).where(
+                EmployeeUnpaidAccrual.leave_year == target.year).order_by(EmployeeUnpaidAccrual.id)).all()
+            for line, employee in pairs:
+                days = _Decimal(line.days_numerator) / _Decimal(line.days_denominator)
+                unpaid.append(dict(code=employee.code, name=employee.full_name,
+                                   days=format(days.normalize(), 'f'), amount=line.amount,
+                                   reason=line.reason, recorded_by=line.recorded_by))
+        return dict(month=month,rows=rows,truncated=truncated,global_count=global_count,closed=closed,review=None,saved=False,
+                    unpaid_accruals=unpaid)
     def failure(exc):
         if isinstance(exc,FingerprintPlatformUnavailable):
             raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'}) from exc

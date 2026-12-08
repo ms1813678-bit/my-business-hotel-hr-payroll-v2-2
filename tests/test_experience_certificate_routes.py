@@ -117,3 +117,13 @@ def test_every_ui_language_prints_arabic_and_chinese_only(people):
         # interface language (Main, 5 Dec 2026 19:16).
         assert '<html lang="ar" dir="rtl" data-no-translate data-fixed-direction>' in body
         assert {"ar": ">طباعة</button>", "zh": ">打印</button>", "en": ">Print</button>"}[lang] in body
+
+
+def test_the_audit_line_records_the_role_that_issued(people):
+    """It said the HR manager for every issuer, finance included (review of 8 Dec 2026, CERT-3)."""
+    client, ids = people
+    login(client, username="forms-finance")
+    assert _issue(client, ids["long"]).status_code == 200
+    with client.factory() as db:
+        row = db.query(AuditLog).filter_by(action="experience_certificate_issued").one()
+        assert row.reason == "finance reviewed and confirmed certificate issue."

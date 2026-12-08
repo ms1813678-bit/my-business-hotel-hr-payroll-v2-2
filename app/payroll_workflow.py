@@ -9,6 +9,7 @@ from sqlalchemy import bindparam, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.payment_methods import PAYMENT_METHODS
+from app.print_amounts import printed_pounds
 from app.models import CAIRO_TZ, PayrollReviewFigure, utcnow
 from app.models import (
     AdvanceInstallment,
@@ -571,7 +572,8 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         + Decimal(item.overtime_amount)
         + Decimal(item.other_bonus)
         + Decimal(item.staff_reward_amount)
-        + Decimal(getattr(item, 'leave_cash_amount', 0) or 0)
+        # Leave cash is not salary: it prints on its own line and is in neither the gross nor the net
+        # (Mo, 8 Dec 2026, through Main: leave money stays outside the salary).
     )
     # A cancelled line keeps its amount on the item and leaves the total: the same helper every payslip,
     # register and report total reads, so no summation can disagree with the net.
@@ -580,11 +582,18 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     if net < 0:
         # Net pay never goes below zero; the excess is carried to the employee's next month as a separate
         # deduction line (design relayed via Main; this comment is not an approval record).
+        # Leave cash must never be added back here to shrink this excess. The cash-out receipts are recorded, not paid:
+        # nothing has left the hotel's account for them, so they cannot settle a debt the month could not deduct. Doing
+        # that would write off a real debt with money nobody received (Mo, 8 Dec 2026, through Main: the +606.78 on the
+        # carried amount in the leave-cash cases is correct, not a defect to be repaired).
         item.carried_out_amount = -net
         net = Decimal("0.00")
     else:
         item.carried_out_amount = Decimal("0.00")
-    item.net_pay = net
+    # The net is stored in whole pounds, so the printed net, the stored net and the amount paid are one figure
+    # (Mo, 8 Dec 2026, through Main). What the payslip's printed lines cannot reach prints on its own
+    # «فرق التقريب» line instead of living in a half pound nobody was paid.
+    item.net_pay = printed_pounds(net)
 
 
 def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:
@@ -1389,6 +1398,18 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None, before=Non
     return changed
 
 
+def _daily_overtime_evidence(db: Session, items) -> bool:
+    """True when the month holds a daily overtime ledger for any of its items.
+
+    The run is created with the daily requirement on, before any item or day exists, so the flag has to follow the
+    evidence: a month whose overtime is monthly only must not be sent back for day-by-day review, on approval or on
+    reopen (decision of 8 Dec 2026, item 3 of Main's list).
+    """
+    from app.overtime_day_award import current_awards
+
+    return any(it.overtime_daily_digest is not None or current_awards(db, it.id) for it in items)
+
+
 def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
         raise ValueError("Only a draft or reopened payroll run can be approved.")
@@ -1412,6 +1433,7 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     ).all()
     if not items:
         raise ValueError("A payroll run without employee items cannot be approved.")
+    run.overtime_daily_required = _daily_overtime_evidence(db, items)
     # Decision 11 compares against the figures the reviewer actually saw, recorded when they were saved for the screen.
     # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
     # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
@@ -1689,7 +1711,7 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
                    new_value=None, reason=reason)
         it.deduction_decisions = None
     run.status = "reopened"
-    run.overtime_daily_required=True
+    run.overtime_daily_required = _daily_overtime_evidence(db, items)
     run.reopened_by = actor
     run.reopened_at = utcnow()
     run.reopen_reason = reason.strip()

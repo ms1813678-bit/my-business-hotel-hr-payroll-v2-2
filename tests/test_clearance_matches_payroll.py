@@ -19,6 +19,7 @@ from app.db import Base
 from app.leave_termination_decision import ACTION, ENTITY, entity_key
 from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceMonth, AuditLog, Department, Employee,
                         EmployeeServicePeriod, LeaveRegisterEntry, PayrollItem)
+from app.print_amounts import printed_pounds
 
 START, END = date(2026, 10, 1), date(2026, 10, 31)
 SALARY = Decimal("6200.00")
@@ -99,6 +100,8 @@ def test_clearance_salary_line_equals_payroll_net_with_no_run_yet(month):
     assert before.payroll_item_id is None
     assert before.salary.reason == "computed_net_of_absence_and_lateness"
     item = _run_and_net(db)
+    # The payroll net is stored in whole pounds (Mo, 8 Dec 2026, through Main); the clearance line keeps its own
+    # exact arithmetic and the two agree where HR reads them.
     assert before.salary.amount == item.net_pay
 
 

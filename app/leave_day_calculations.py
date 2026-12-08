@@ -39,7 +39,7 @@ def weekly_accrued(employed_days: int, unpaid_days: int, sick_days: int) -> Deci
 
 
 def annual_month_accrued(tier: int, days_in_month: int, employed_days: int,
-                         deductible_days: int) -> Decimal:
+                         deductible_days: int, *, annual_days: int | None = None) -> Decimal:
     """Tier/deductible selection is external, never inferred here.
 
     Period inputs are a single already-selected month. Service gaps and end of
@@ -47,6 +47,12 @@ def annual_month_accrued(tier: int, days_in_month: int, employed_days: int,
     """
     if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30):
         raise ValueError("Annual tier must be 15, 21 or 30 days.")
+    # The entitlement the year actually carries, when a recorded fact changes it: 45 days for the disability
+    # category, or the tier plus seven for hazardous or remote work (Main, 8 Dec 2026). The tier itself still
+    # decides the category, and nothing else about the arithmetic changes.
+    days = tier if annual_days is None else annual_days
+    if isinstance(days, bool) or not isinstance(days, int) or days not in (tier, tier + 7, 45):
+        raise ValueError("Annual days must be the tier, the tier plus seven, or 45.")
     if isinstance(days_in_month, bool) or days_in_month not in (28, 29, 30, 31):
         raise ValueError("Invalid calendar month length.")
     employed, deductible = map(_count, (employed_days, deductible_days))
@@ -54,7 +60,7 @@ def annual_month_accrued(tier: int, days_in_month: int, employed_days: int,
         raise ValueError("Invalid employed/deductible counts.")
     with localcontext() as context:
         context.prec = PRECISION
-        return Decimal(tier) * (employed - deductible) / (Decimal(12) * days_in_month)
+        return Decimal(days) * (employed - deductible) / (Decimal(12) * days_in_month)
 
 
 def day_balance(opening: Decimal, accrued: Decimal, used: Decimal) -> Decimal:

@@ -281,7 +281,6 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ("مكافأة إشغال", item.occupancy_bonus),
         ("مكافآت أخرى", item.other_bonus),
         ("مكافآت الإجراءات", item.staff_reward_amount),
-        ("بدل رصيد الإجازات", item.leave_cash_amount),
     ]:
         if not _zero(amount):
             earnings.append((L(key), zh_of(key), amount))
@@ -430,6 +429,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     net_label_cell = Paragraph(cell_(L("صافي المستحق")), net_label_style)
     if bilingual and _L("صافي المستحق", "zh") != "صافي المستحق":
         net_label_cell = [net_label_cell, Paragraph(zh_cell(_L("صافي المستحق", "zh")), zh_net_style)]
+
+    def line_label(text, style):
+        """Arabic label with its Chinese line underneath, as every other row on the Arabic page has."""
+        para = Paragraph(cell_(L(text)), style)
+        if bilingual and _L(text, "zh") != text:
+            return [para, Paragraph(zh_cell(_L(text, "zh")), zh_cell_style)]
+        return para
     # Net never prints below zero: the shortfall is carried on its own line (see the words below). A blank payslip
     # has no amounts at all (Mo's blank-printing decision, 5 Dec 2026), so the subtraction must not run on None
     # (Main, 6 Dec 2026: it raised TypeError and the blank payslip could not print at all).
@@ -456,7 +462,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if Decimal(str(item.carried_out_amount or 0)):
         carried_line = LongTable(
             [_row(Paragraph(_fmt(item.carried_out_amount), net_value_style),
-                  Paragraph(cell_(L("مرحَّل إلى الشهر التالي")), carried_label_style))],
+                  line_label("مرحَّل إلى الشهر التالي", carried_label_style))],
             colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
         )
         carried_line.setStyle(TableStyle([
@@ -471,6 +477,24 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     story.append(Spacer(1, 4 * mm))
     story.append(net_table)
+
+    # Leave cash is not salary (Mo, 8 Dec 2026, through Main): its own line below the net, never inside it. The label
+    # is the one the app already uses for this amount, so no new wording is introduced here.
+    if Decimal(str(item.leave_cash_amount or 0)):
+        leave_line = LongTable(
+            [_row(Paragraph(_fmt(item.leave_cash_amount), net_value_style),
+                  line_label("بدل رصيد الإجازات", carried_label_style))],
+            colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
+        )
+        leave_line.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F3EDE0")),
+            ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(GOLD_DARK)),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ]))
+        story.append(Spacer(1, 2 * mm))
+        story.append(leave_line)
 
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
     paid_total, _stored_remaining, _payment_status = payment_totals
@@ -645,7 +669,6 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         ("مكافأة إشغال", item.occupancy_bonus),
         ("مكافآت أخرى", item.other_bonus),
         ("مكافآت الإجراءات", item.staff_reward_amount),
-        ("بدل رصيد الإجازات", item.leave_cash_amount),
     ]:
         if not _zero(amount):
             earnings.append((L(label), amount))
@@ -677,14 +700,18 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # currency_words refuses a negative amount. The figure is the stored net_pay, printed in whole pounds exactly as
     # the PDF prints it: the cell used to carry the raw 6,500.50 under a whole-pound display format, so the sheet read
     # 6,501 while the words said "and fifty piastres" and Remaining came out 6,500.5 (reviewer3, 8 Dec 2026).
+    if Decimal(str(item.carried_out_amount or 0)):
+        sheet.append([L("مرحَّل إلى الشهر التالي"), float(printed_pounds(item.carried_out_amount))])
+        sheet.cell(row=sheet.max_row, column=2).number_format = money
     net = printed_pounds(max(_stored_net(item), Decimal("0")))
     sheet.append([L("صافي المستحق"), float(net)])
     for cell in sheet[sheet.max_row]:
         cell.font = Font(bold=True, size=12)
         cell.fill = PatternFill("solid", fgColor="B79A5B")
     sheet.cell(row=sheet.max_row, column=2).number_format = money
-    if Decimal(str(item.carried_out_amount or 0)):
-        sheet.append([L("مرحَّل إلى الشهر التالي"), float(printed_pounds(item.carried_out_amount))])
+    # Leave cash is not salary (Mo, 8 Dec 2026, through Main): its own line below the net, never inside it.
+    if not _zero(item.leave_cash_amount):
+        sheet.append([L("بدل رصيد الإجازات"), float(printed_pounds(item.leave_cash_amount))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
     paid_total, _stored_remaining, _payment_status = payment_totals
     # Same method as the PDF (Main, 7 Dec 2026): Remaining is the printed net minus the printed paid figure, never

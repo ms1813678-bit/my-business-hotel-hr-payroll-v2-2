@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from app.payroll_allowances import parse_amount
-from app.print_amounts import fmt_pounds
+from app.print_amounts import fmt_pounds, printed_pounds
 
 FIELDS = ('employee_name', 'national_id', 'start_date', 'date', 'salary', 'salary_words_ar',
           'salary_words_zh', 'latin_name', 'bank_ar', 'bank_zh')
@@ -28,6 +28,18 @@ def language_of(language):
     UIs, English in the English UI. The Latin name appears only in the English text (Mo, 5 Dec 15:12, "موافق علي اقتراحك").
     """
     return 'en' if language == 'en' else 'ar'
+
+
+def words_from_amount(salary):
+    """The words that describe the amount the certificate prints, generated from that amount.
+
+    They are never carried from the form: the issue route used to print the figure it was given beside the words it was
+    given, so a form whose number and words disagreed printed a certificate that contradicted itself. The English sheet
+    always built its words from the amount; the Arabic and Chinese sheets do now too (review of 8 Dec 2026, CERT-2).
+    """
+    from app.salary_words import currency_words
+
+    return currency_words(printed_pounds(Decimal(salary)))
 
 
 def validate(values):
@@ -65,19 +77,23 @@ def paragraphs(values, blank=False):
         start, issued = (date.fromisoformat(v[k]) for k in ('start_date', 'date'))
     ad = lambda d: BLANK if d is None else f'{d.day:02d} / {d.month:02d} / {d.year}'
     zd = lambda d: BLANK if d is None else f'{d.year}年{d.month}月{d.day}日'
-    amount = BLANK if blank else fmt_pounds(Decimal(v['salary']))
+    if blank:
+        amount = words_ar = words_zh = BLANK
+    else:
+        amount = fmt_pounds(Decimal(v['salary']))
+        words_ar, words_zh = words_from_amount(v['salary'])
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",
         'تحية طيبة وبعد،،',
         f"تشهد إدارة الفندق بأن السيد / {v['employee_name']} (رقم قومي: {v['national_id']}) يعمل لدينا بالفندق اعتبارًا من تاريخ {ad(start)}، ولا يزال يعمل لدينا حتى تاريخه.",
-        f"ويتقاضى المذكور راتبًا شهريًا قدره {amount} جنيه مصري فقط ({v['salary_words_ar']}) شاملًا جميع البدلات.",
+        f"ويتقاضى المذكور راتبًا شهريًا قدره {amount} جنيه مصري فقط ({words_ar}) شاملًا جميع البدلات.",
         f"وقد تم إصدار هذه الشهادة بناءً على طلبه لتقديمها إلى {v['bank_ar']}، دون أدنى مسؤولية أو التزام على الفندق تجاه أي استخدام أو إجراءات أو التزامات تترتب على تقديم هذه الشهادة، ويتحمل مقدم الطلب كامل المسؤولية عن استخدامها والجهة المقدمة إليها.",
     ]
     zh = [
         f"日期：{zd(issued)}", f"致：{v['bank_zh']}", '您好！',
         f"兹证明，{v['employee_name']}先生（国民身份证号码：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
-        f"该员工每月工资为 {amount}埃及镑（{v['salary_words_zh']}），含所有津贴。",
+        f"该员工每月工资为 {amount}埃及镑（{words_zh}），含所有津贴。",
         f"本证明应员工本人要求出具，仅供其提交至{v['bank_zh']}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
         '此致敬礼！',
     ]
@@ -192,8 +208,12 @@ def word_document(values, language='ar'):
         fonts = ('<w:rFonts w:ascii="Tahoma" w:hAnsi="Microsoft YaHei" w:cs="Tahoma"/>' if rtl
                  else '<w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:cs="Microsoft YaHei"/>')
         bold_xml = '<w:b/>' if bold else ''
+        # A complex-script size and the right-to-left run property travel with the Arabic: without them Word sizes the
+        # Arabic by its complex-script default and can lay the run out left to right (review of 8 Dec 2026, CERT-5).
+        rtl_xml = '<w:rtl/>' if rtl else ''
+        size_xml = '<w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>'
         return ('<w:p><w:pPr>' + props + '<w:spacing w:after="130" w:line="320" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'
-                + fonts + bold_xml + '<w:sz w:val="' + size + '"/></w:rPr><w:t xml:space="preserve">'
+                + fonts + bold_xml + size_xml + rtl_xml + '</w:rPr><w:t xml:space="preserve">'
                 + escape(text) + '</w:t></w:r></w:p>')
 
     content = ''

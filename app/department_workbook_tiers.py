@@ -133,7 +133,8 @@ def resolve_workbook_tiers(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
             # Tier change is in anniversary MONTH, not anniversary day.
             service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
             result = annual_tier_preview(service_year=service_year, age_years=age,
-                insured_years=counted if counted is not None else insurance_years(prior, current_insurance_years[i, month]), policy=policy)
+                insured_years=counted if counted is not None else insurance_years(prior, current_insurance_years[i, month]),
+                policy=policy, previous_service_years=int(employee.get('previous_service_years') or 0))
             if result.unresolved_evidence:
                 unresolved.extend((i, month, key) for key in result.unresolved_evidence)
             else:

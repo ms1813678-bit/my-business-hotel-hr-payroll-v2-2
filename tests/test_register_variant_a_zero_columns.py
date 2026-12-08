@@ -141,14 +141,15 @@ def test_one_employee_with_a_deduction_and_a_carry_brings_both_columns_back(lang
     row = rows[header_index + 1]
     assert float(row[headers.index(ded_label)]) == 250.0, row
     assert float(row[headers.index(carry_label)]) == 120.0, row
-    assert float(row[headers.index(net_label)]) == 6880.0, row
+    # The net column prints the stored net_pay, not the net before the carry (Main, 8 Dec 2026).
+    assert float(row[headers.index(net_label)]) == 7000.0, row
 
     from app.payroll_register import build_payroll_register_pdf
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
     assert _bare(ded_label) in printed, f"the {language} page lost the deduction total"
     assert _bare(carry_label) in printed, f"the {language} page lost the carried-out column"
     # The page prints the same figures the sheet carries.
-    for figure in ("250", "120", "6,880"):
+    for figure in ("250", "120", "7,000"):
         assert figure in printed, (language, figure)
 
 
@@ -183,3 +184,57 @@ def test_the_register_footer_names_the_document_in_the_pages_own_language():
         assert title in footer, (language, footer)
         if language != "ar":
             assert not re.search(r"[\u0600-\u06FF]", footer), (language, footer)
+
+
+def _whole(value) -> Decimal:
+    """A sheet cell as whole pounds, whatever float openpyxl hands back."""
+    return Decimal(str(int(round(float(value)))))
+
+
+def test_register_row_reads_across_with_a_rounding_gap_column():
+    """reviewer3's case (Main, 8 Dec 2026): 6,000.40 + 100.30 prints 6,000 and 100, so the row needs a gap column.
+
+    The printed earnings total is 6,100 while the stored net the row must show is 6,101, so without the column the net
+    stood a pound above the sum of its own row. The column prints only when a row needs it, and the total beneath it is
+    the sum of its printed cells.
+    """
+    db, run, item = _register()
+    item.base_salary = Decimal("6000.40")
+    item.salary_basis = Decimal("6000.40")
+    item.attendance_bonus = Decimal("100.30")
+    recompute_payroll_item(item, run)
+    db.commit()
+    assert item.net_pay == Decimal("6101")
+
+    sheet = _sheet(db, run, "ar")
+    rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
+    header = next(row for row in rows if "صافي المستحق" in row)
+    at = {name: header.index(name) for name in ("الأساسي", "مكافأة حضور", "إجمالي المستحقات", "فرق التقريب", "صافي المستحق")}
+    body = rows[rows.index(header) + 1]
+    assert _whole(body[at["الأساسي"]]) == 6000
+    assert _whole(body[at["مكافأة حضور"]]) == 100
+    earn = _whole(body[at["إجمالي المستحقات"]])
+    gap = _whole(body[at["فرق التقريب"]])
+    net = _whole(body[at["صافي المستحق"]])
+    assert earn == 6100 and gap == 1 and net == 6101
+    # no deduction column prints here, so the row reads across with the deductions side at zero
+    assert earn - 0 + gap == net
+    total = rows[rows.index(header) + 2]
+    assert _whole(total[at["فرق التقريب"]]) == gap
+    assert _whole(total[at["صافي المستحق"]]) == net
+
+    english = _sheet(db, run, "en")
+    english_rows = [["" if value is None else str(value) for value in row] for row in english.iter_rows(values_only=True)]
+    assert any("Rounding difference" in row for row in english_rows)
+
+    from app.payroll_register import build_payroll_register_pdf
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
+    assert "فرق التقريب" in printed
+
+
+def test_register_leaves_the_gap_column_out_when_nothing_needs_it():
+    """A register with no rounding gap keeps the column off the page, the same rule the cash column follows."""
+    db, run, _item = _register()
+    sheet = _sheet(db, run, "ar")
+    rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
+    assert not any("فرق التقريب" in row for row in rows)
