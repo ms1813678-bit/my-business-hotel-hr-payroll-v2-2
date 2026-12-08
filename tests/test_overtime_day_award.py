@@ -288,3 +288,33 @@ def test_monthly_staging_refuses_after_leave_month_closed(history_context):
     db.add(LeaveMonthClose(year=2026,month=2,backup_run_id=backup.id,closed_by='synthetic',closed_at=utcnow(),policy_snapshot_json='{}'));db.flush()
     with pytest.raises(ValueError,match='Closed leave month'):stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up')
     assert not item.overtime_approved and item.overtime_daily_digest is None
+
+
+def test_a_monthly_only_month_approves_and_keeps_its_figure_through_a_reopen(history_context):
+    """The run is created with the daily requirement on before any item exists, so the flag follows the evidence.
+
+    A month whose overtime is monthly only is not sent back for day-by-day review on approval or on reopen, and keeps
+    the figure it was closed with (decision of 8 Dec 2026, item 3 of Main's list).
+    """
+    from app.models import AttendanceMonth
+    from app.payroll_workflow import (approve_payroll_run, close_payroll_run, recompute_payroll_item,
+                                      reopen_payroll_run)
+    db, auth, item, run, a = make(history_context)
+    item.overtime_hours = Decimal(3)
+    item.overtime_approved = True
+    recompute_payroll_item(item, run)
+    db.flush()
+    amount = item.overtime_amount
+    assert amount > 0 and item.overtime_daily_digest is None
+    db.add(AttendanceMonth(period_start=run.period_start, period_end=run.period_end, status='approved',
+                           created_by='synthetic'))
+    db.flush()
+    approve_payroll_run(db, run, 'synthetic')
+    db.flush()
+    assert run.status == 'approved' and run.overtime_daily_required is False
+    close_payroll_run(db, run, 'synthetic')
+    db.flush()
+    reopen_payroll_run(db, run, 'synthetic', 'synthetic recheck')
+    db.flush()
+    assert run.status == 'reopened' and run.overtime_daily_required is False
+    assert item.overtime_amount == amount and item.overtime_approved

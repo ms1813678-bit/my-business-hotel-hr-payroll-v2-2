@@ -1389,6 +1389,18 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None, before=Non
     return changed
 
 
+def _daily_overtime_evidence(db: Session, items) -> bool:
+    """True when the month holds a daily overtime ledger for any of its items.
+
+    The run is created with the daily requirement on, before any item or day exists, so the flag has to follow the
+    evidence: a month whose overtime is monthly only must not be sent back for day-by-day review, on approval or on
+    reopen (decision of 8 Dec 2026, item 3 of Main's list).
+    """
+    from app.overtime_day_award import current_awards
+
+    return any(it.overtime_daily_digest is not None or current_awards(db, it.id) for it in items)
+
+
 def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
         raise ValueError("Only a draft or reopened payroll run can be approved.")
@@ -1412,6 +1424,7 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     ).all()
     if not items:
         raise ValueError("A payroll run without employee items cannot be approved.")
+    run.overtime_daily_required = _daily_overtime_evidence(db, items)
     # Decision 11 compares against the figures the reviewer actually saw, recorded when they were saved for the screen.
     # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
     # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
@@ -1689,7 +1702,7 @@ def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) ->
                    new_value=None, reason=reason)
         it.deduction_decisions = None
     run.status = "reopened"
-    run.overtime_daily_required=True
+    run.overtime_daily_required = _daily_overtime_evidence(db, items)
     run.reopened_by = actor
     run.reopened_at = utcnow()
     run.reopen_reason = reason.strip()
