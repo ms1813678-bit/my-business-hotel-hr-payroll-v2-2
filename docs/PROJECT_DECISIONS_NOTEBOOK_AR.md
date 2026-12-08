@@ -2104,3 +2104,17 @@ Built: one sheet per request form (leave, permission, overtime, advance) with Ar
 **تصحيح:** بند 25 في الدليل كان بيقول إن عمود الصافي يطبع شرطة عند الصفر (كان صح على 91fbd4a)، و38dae50 رجّعه لـ0، فعدّلت البند وكذلك بند شرطة الصفر في BRG.
 
 **حالة CI:** ليست عندي. pytest لم يُشغَّل هنا.
+
+## الهيد 77967f0 (8 ديسمبر 2026): الدفعة بالجنيه الصحيح
+
+**المصدر:** الفحص الدوري أظهر أن origin/ui-overhaul تحرّك من 38dae5 إلى 77967f0980311ba760218d755fa192237846213c بكوميتين: a6a2c45 ثم 77967f0.
+
+**ما قرأته في الكود (فروق a6a2c45 و77967f0، دون تشغيل):**
+- `add_payroll_payment`: حارس جديد بعد فحصي التاريخ والمبلغ: `money(amount) != printed_pounds(money(amount))` يرفع `PayrollPaymentNotWholePoundsError(PAYMENT_NOT_WHOLE_POUNDS)` بالنص «الدفعة لازم تكون جنيه صحيح.»، قبل أي حساب وقبل `payment_totals`.
+- `correct_payroll_payment`: نفس الحارس على `corrected_amount`، والتصحيح هو الطريق الوحيد لاستبدال دفعة.
+- `app/main.py`: المسارات التلاتة اللي توصل للحارس (تسجيل دفعة، تصحيح دفعة، تسجيل الاستلام) بترجّع `error=payment_not_whole` بدل صفحة خطأ.
+- `app/templates/payroll_run.html`: سطر جديد `payment_not_whole` بالجملة، و`app/templates/payslip_receipt.html`: حالة `payment_not_whole` بجملة مستقلة ولا يُسجَّل شيء.
+- `app/i18n.py`: ترجمة إنجليزية وصينية للجملة.
+- القيمة المرحَّلة تبقى دقيقة في المخزَّن (قرار Mo 8 ديسمبر: 606.78 في حالات فلوس الإجازات صح ومش عيب)، والمطبوعة تمر على `num()` أي جنيه كامل.
+
+**حالة CI:** ليست عندي. pytest لم يُشغَّل هنا.

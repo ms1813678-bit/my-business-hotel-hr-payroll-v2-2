@@ -350,7 +350,17 @@ Two of these land on guide lines that exist today and will have to change in pla
 
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
 
-## State after 38dae5 (8 December 2026, the head on origin/ui-overhaul)
+## State after 77967f0 (8 December 2026, the head on origin/ui-overhaul)
+
+Two commits on top of 38dae5: `a6a2c45` and `77967f0`.
+
+- A payroll payment must be a whole number of pounds. A fractional amount is refused inside `add_payroll_payment` before any arithmetic, and a fractional correction inside `correct_payroll_payment`, with one catalogue sentence «الدفعة لازم تكون جنيه صحيح.» in Arabic, English and Chinese. The run page and the receipt page show it instead of an error page, and nothing is recorded.
+- The receipt route can meet a row stored before the rule whose net still carries piastres. It shows the same sentence and records nothing rather than rounding, because rounding would change money actually paid.
+- Every path that writes a payroll payment goes through those two functions: there is no delete or void path, and no script, migration or AI path writes payroll payments.
+- The carried amount stays exact in storage where a month could not deduct what it owed; the printed carry goes through the whole-pound rule.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 38dae5 (8 December 2026)
 
 Two commits on top of 4502c8b: `ffa3b91` and `38dae50`.
 

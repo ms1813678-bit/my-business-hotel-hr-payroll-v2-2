@@ -1,3 +1,10 @@
+## Batch eight on 77967f0: a payment is a whole number of pounds (8 Dec 2026)
+
+- A recorded payroll payment must be a whole number of pounds. `add_payroll_payment` refuses a fractional amount before any arithmetic, and `correct_payroll_payment` refuses a fractional correction the same way, with one catalogue sentence «الدفعة لازم تكون جنيه صحيح.» in Arabic, English and Chinese. The run route and the correction route show it as a readable banner, and the payslip receipt route shows it on its own page and records nothing.
+- The receipt route can meet a row stored before this rule whose net still carries piastres. It shows the same sentence rather than rounding, because rounding would change money actually paid.
+- Every path that writes a payroll payment goes through those two functions: there is no delete or void path, and no script, migration or AI path writes payroll payments.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch seven on 38dae5: the carried row reads in the page language, and a zero net prints a figure (8 Dec 2026)
 
 - The row payroll writes into the staff-actions table when an advance difference is carried used to carry an English title and reason, so HR saw an English line inside an Arabic-first table. Both are now catalogue entries in Arabic, English and Chinese, the phrase is an exact catalogue key, and the month the difference came from prints beside the title from the row's retroactive month. The reason cell is its own element so the sentence translates like the title, and the audit row keeps the amounts and both runs.
