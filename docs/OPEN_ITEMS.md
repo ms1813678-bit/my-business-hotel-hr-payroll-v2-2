@@ -199,3 +199,20 @@ the fix belongs in the harness, not in the product.
   `10100.00`, `1000.00`, `2000.00`) now expect the one money format with separators.
 - Not run here: pytest (no PostgreSQL in this box). Read and checked in code.
 - Clearance salary line now carries the month's absence and lateness (Mo option 1, 4 Dec 2026), through payroll's own item lines or functions. Deductions above the pay stay incomplete (`deductions_exceed_salary`), no new wording: the generic message shows. CI to confirm; not acceptance.
+
+## The review of 0c65975 (8 Dec 2026)
+
+Recorded here, not fixed: the tree was held still for CI's verdict on 0c65975 and none of the three reaches a fresh
+hotel installation. The first one is to be closed defensively in the first later batch that goes up for any reason.
+
+- A review figure row written by 0bb1083 holds `seen_entries` as a list of strings, and `approve_payroll_run` reads it
+  with `json.loads(keys or "{}").items()`, which raises AttributeError on a list. A database that ran 0bb1083 can hold
+  such rows; the hotel's has never seen that head. The fix accepts both shapes: a dict as it is written now, and the
+  old list, whose entries are the `sa:<id>` / `ai:<id>` keys themselves.
+- The run screen records what it shows inside a `try` that rolls back on any error, so a failed record leaves the page
+  drawn without one and the approval then refuses with no explanation of why. It is the same class of gap as a run
+  built by something other than the screen, which the audit row `payroll_approval_without_review_record` already
+  names; what is missing is the screen saying so.
+- `test_the_recompute_paths_never_record_the_screen` reads the source text of four functions, so a rename or a move
+  into a helper breaks it without any behaviour changing. Replacing it with a runtime check (call the path and assert
+  no review row was written) is the durable form; until then a failure there means read the function, not the figures.
