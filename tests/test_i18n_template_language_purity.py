@@ -50,10 +50,31 @@ def test_new_gap_strings_render_without_arabic(language):
 def test_duplicate_employee_value_messages_translate():
     """main.py builds these 409 details from _DUPLICATE_FIELD_AR; each must localize."""
     import re
-    from app.i18n import translate_text
+    from app.i18n import EN, ZH, translate_text
     from app.main import _DUPLICATE_FIELD_AR
     assert set(_DUPLICATE_FIELD_AR) == {"national_id", "fingerprint_id", "passport_number"}
     for label in _DUPLICATE_FIELD_AR.values():
         message = f"القيمة المدخلة في {label} مستخدمة لموظف آخر."
         for lang in ("en", "zh"):
             assert not re.search("[\u0600-\u06ff]", translate_text(message, lang)), (lang, message)
+
+
+APP_RAISE = re.compile(
+    r'(?:detail=|raise ValueError\(|raise HTTPException\([^)]*detail=)\s*["\']([^"\']*[\u0600-\u06FF][^"\']*)["\']'
+)
+
+
+def test_every_arabic_failure_message_raised_in_the_app_translates():
+    """reviewer3, M12: a failure raised in code reaches the person using the screen, so it has to exist in all three
+    languages. The Arabic is unchanged; this only fails when one of them has no English or Chinese entry."""
+    from app.i18n import EN, ZH, translate_text
+
+    missing = []
+    for path in sorted((Path(__file__).resolve().parents[1] / "app").rglob("*.py")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for message in sorted(set(APP_RAISE.findall(text))):
+            if message in EN or message in ZH:
+                continue
+            if translate_text(message, "en") == message or translate_text(message, "zh") == message:
+                missing.append((path.name, message))
+    assert missing == [], missing
