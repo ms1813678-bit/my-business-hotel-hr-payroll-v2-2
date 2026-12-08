@@ -426,3 +426,36 @@ def test_linux_cap_must_fit_the_job_ceiling(monkeypatch):
     monkeypatch.setattr(runner,'LINUX_CHUNKS',6)
     with pytest.raises(RuntimeError,match='does not fit the Linux job ceiling'):
         runner.linux_chunks([f'tests/test_x_{i}.py' for i in range(40)])
+
+
+def test_every_migration_downgrade_does_real_work_or_refuses_by_name():
+    """reviewer3, L16: a bare `pass` downgrade reports success and changes nothing, so `alembic downgrade` says the
+    step back happened when it did not. Every revision either writes a real downgrade or raises NotImplementedError
+    whose message names its own revision id, so the refusal is unambiguous."""
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    offenders = []
+    for path in sorted((root / "alembic" / "versions").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        revision = None
+        downgrade = None
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "revision" for t in node.targets):
+                revision = ast.literal_eval(node.value)
+            if isinstance(node, ast.FunctionDef) and node.name == "downgrade":
+                downgrade = node
+        if downgrade is None:
+            offenders.append((path.name, "no downgrade function"))
+            continue
+        body = [n for n in downgrade.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
+                                                  and isinstance(n.value.value, str))]
+        if len(body) == 1 and isinstance(body[0], ast.Pass):
+            offenders.append((path.name, "bare pass"))
+        elif body and isinstance(body[0], ast.Raise) and isinstance(body[0].exc, ast.Call) \
+                and getattr(body[0].exc.func, "id", "") == "NotImplementedError":
+            message = body[0].exc.args[0].value if body[0].exc.args and isinstance(body[0].exc.args[0], ast.Constant) else ""
+            if not revision or revision not in message:
+                offenders.append((path.name, "the refusal does not name the revision"))
+    assert offenders == [], offenders

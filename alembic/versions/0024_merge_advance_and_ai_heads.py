@@ -25,6 +25,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Empty merge: nothing to undo at this node.
-    # Parent revisions retain their own (also non-destructive) downgrades.
-    pass
+    # This revision claimed a downgrade with a bare pass, so `alembic downgrade` reported success and left the
+    # schema exactly as it was (reviewer3, L16). A silent no-op is worse than a refusal: it says the step back
+    # happened when nothing happened. Restoring the backup taken before this migration is the supported way back.
+    raise NotImplementedError(
+        "Revision 0024_merge_advance_and_ai_heads has no downgrade. Restore the backup taken before this migration instead."
+    )

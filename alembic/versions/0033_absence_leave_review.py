@@ -41,4 +41,9 @@ def upgrade():
 
 
 def downgrade():
-    pass
+    # This revision claimed a downgrade with a bare pass, so `alembic downgrade` reported success and left the
+    # schema exactly as it was (reviewer3, L16). A silent no-op is worse than a refusal: it says the step back
+    # happened when nothing happened. Restoring the backup taken before this migration is the supported way back.
+    raise NotImplementedError(
+        "Revision 0033_absence_leave_review has no downgrade. Restore the backup taken before this migration instead."
+    )
