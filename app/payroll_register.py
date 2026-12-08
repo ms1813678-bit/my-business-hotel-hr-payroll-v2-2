@@ -62,7 +62,7 @@ _LANG_INDEX = {"ar": 0, "en": 1, "zh": 2}
 
 # (key, authored label, getter) in print order.
 EARNING_COLUMNS = (
-    ("base", "الأساسي", lambda i: i.base_salary),
+    ("base", "الأساسي المستحق", lambda i: i.base_salary),
     ("attendance", "مكافأة حضور", lambda i: i.attendance_bonus),
     ("performance", "مكافأة أداء", lambda i: i.performance_bonus),
     ("occupancy", "مكافأة إشغال", lambda i: i.occupancy_bonus),
@@ -452,6 +452,20 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     items = list(db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id).order_by(PayrollItem.employee_code_snapshot)
     ))
+    # REG-6 (Main, 8 Dec 2026): the sheet prints the date the money actually left, from the recorded payments, and an
+    # unpaid row prints a dash instead of the run's planned pay date. The run's pay date stays in the header.
+    from app.models import PayrollPayment
+    paid_by_item = {}
+    for item_id, paid_at in db.execute(
+        select(PayrollPayment.payroll_item_id, PayrollPayment.paid_at).where(
+            PayrollPayment.payroll_item_id.in_([i.id for i in items] or [-1])
+        ).order_by(PayrollPayment.paid_at)
+    ).all():
+        paid_by_item.setdefault(item_id, set()).add(paid_at.strftime("%d/%m/%Y"))
+
+    def paid_date_label(item):
+        dates = sorted(paid_by_item.get(item.id) or ())
+        return "، ".join(dates) if dates else "—"
     idx = _LANG_INDEX.get(language, 0)
 
     def T(key):
@@ -508,6 +522,8 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     headers += [L("صافي المستحق")]
     if has_leave_cash:
         headers += [L(c[1]) for c in OUTSIDE_COLUMNS]
+    # The date the money actually left, not the run's planned pay date (REG-6, Main, 8 Dec 2026).
+    headers += [L("تاريخ الصرف الفعلي")]
     sheet.append(headers)
     header_row = sheet.max_row
     for cell in sheet[sheet.max_row]:
@@ -538,6 +554,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         values.append(float(printed_pounds(_net_column(item))))
         if has_leave_cash:
             values += [float(printed_pounds(_dec(c[2](item)))) for c in OUTSIDE_COLUMNS]
+        values.append(paid_date_label(item))
         return values
 
     for item in items:

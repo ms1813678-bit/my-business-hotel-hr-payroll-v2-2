@@ -26,9 +26,9 @@ from app.payroll_workflow import recompute_payroll_item
 # The register's own labels, per language: the employee header, the deduction total, the carried-out column, the net
 # and one earnings column that stays on the page in both cases.
 LABELS = {
-    "ar": ("الموظف", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق", "الأساسي"),
-    "en": ("Employee", "Total Deductions", "Carried to next month", "Net Due", "Basic"),
-    "zh": ("员工", "扣款总额", "结转至下月", "应付净额", "基本工资"),
+    "ar": ("الموظف", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق", "الأساسي المستحق"),
+    "en": ("Employee", "Total Deductions", "Carried to next month", "Net Due", "Basic due"),
+    "zh": ("员工", "扣款总额", "结转至下月", "应付净额", "应得基本工资"),
 }
 EMPLOYEE_NAME = "سارة يوسف محمود"
 EMPLOYEE_NAME_LATIN = "Sara Youssef Mahmoud"
@@ -209,9 +209,9 @@ def test_register_row_reads_across_with_a_rounding_gap_column():
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
     header = next(row for row in rows if "صافي المستحق" in row)
-    at = {name: header.index(name) for name in ("الأساسي", "مكافأة حضور", "إجمالي المستحقات", "فرق التقريب", "صافي المستحق")}
+    at = {name: header.index(name) for name in ("الأساسي المستحق", "مكافأة حضور", "إجمالي المستحقات", "فرق التقريب", "صافي المستحق")}
     body = rows[rows.index(header) + 1]
-    assert _whole(body[at["الأساسي"]]) == 6000
+    assert _whole(body[at["الأساسي المستحق"]]) == 6000
     assert _whole(body[at["مكافأة حضور"]]) == 100
     earn = _whole(body[at["إجمالي المستحقات"]])
     gap = _whole(body[at["فرق التقريب"]])
