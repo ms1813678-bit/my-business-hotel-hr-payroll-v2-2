@@ -347,8 +347,8 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if has_carry:
             row += [num(item.carried_out_amount)]
         if has_gap:
-            row += [num(_rounding_gap(item, earn_cols, ded_cols), zero_dash=False)]
-        row += [num(_net_column(item), zero_dash=False)]
+            row += [num(_rounding_gap(item, earn_cols, ded_cols))]
+        row += [num(_net_column(item))]
         if has_leave_cash:
             row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
         return row

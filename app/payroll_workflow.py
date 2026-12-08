@@ -1025,10 +1025,10 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
     if run.status not in {"draft", "reopened"}:
         return 0
     db.flush()  # the session does not autoflush; pending approvals must be visible to the queries below
-    from app.overtime_day_award import item_has_payment
     items = {i.employee_id: i for i in db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()}
     changed: set[int] = set()
+    linked_actions: dict[int, list] = {}
     loose = db.scalars(select(StaffAction).where(
         StaffAction.payroll_month == run.period_start,
         StaffAction.status == "approved",
@@ -1038,10 +1038,11 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         StaffAction.employee_id.in_(list(items) or [-1]),
     ).with_for_update()).all()
     for action in loose:
-        if item_has_payment(db, items[action.employee_id].id):
-            continue
+        # A paid item is linked too: the entry has to be evaluated and leave a review row either way, instead of
+        # sitting approved and unlinked while the month closes (Main, 8 Dec 2026).
         action.payroll_run_id = run.id
         changed.add(action.employee_id)
+        linked_actions.setdefault(action.employee_id, []).append(action)
         if linked_out is not None:
             linked_out.append((action.employee_id, f"sa:{action.id}"))
     db.flush()
@@ -1103,12 +1104,15 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
             )
             changed.add(employee_id)
             continue
+        entries = ", ".join(f"#{a.id} ({a.kind} {money(Decimal(a.amount or 0))})"
+                            for a in linked_actions.get(employee_id, [])) or "none linked in this pass"
         _audit(
             db, actor=actor, action="payroll_paid_item_deduction_needs_settlement", entity_type="payroll_item",
             entity_id=str(item.id), old_value=str(before), new_value=str(money(Decimal(item.net_pay))),
-            reason=(f"The item already carries a recorded payment of {paid_total} and only {remaining} remains, "
-                    f"which cannot absorb the {delta} approved afterwards. The item was not changed; record a "
-                    f"settlement or carry the amount to next month explicitly."),
+            reason=(f"{item.employee_code_snapshot}: the item already carries a recorded payment of {paid_total} and "
+                    f"only {remaining} remains, which cannot absorb the {delta} approved afterwards from {entries}. "
+                    f"The item was not changed and nothing was deducted; the entries stay unapplied until a "
+                    f"settlement is recorded or the amount is carried to a later month explicitly."),
         )
     for employee_id in changed:
         recompute_payroll_item(items[employee_id], run)
@@ -1661,7 +1665,10 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
     # in the run does, so an approved entry is never refused or lost (Mo, 27 Nov 2026 23:41:38; Muse's review of
     # 5 Dec 2026 found the approval-to-close window was the one gap left).
     move_left_out_entries_to_next_month(db, run, actor)
-    for action in db.scalars(
+    # An entry counts as applied only when the item's figures absorbed its amount. A paid item that could not take the
+    # entry keeps it unapplied and named, so the record never says an amount was deducted when it was not (Main, 8 Dec
+    # 2026). The budget is the reward and sanction figure the item actually holds.
+    pending_actions = db.scalars(
         select(StaffAction).where(
             StaffAction.employee_id.in_(employee_ids or {-1}),
             StaffAction.payroll_month == run.period_start,
@@ -1669,9 +1676,30 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
             StaffAction.is_financial.is_(True),
             StaffAction.payroll_run_id == run.id,
             StaffAction.payroll_applied_at.is_(None),
+        ).order_by(StaffAction.id)
+    ).all()
+    budget_by_employee: dict[int, dict[str, Decimal]] = {}
+    for action in pending_actions:
+        item = item_by_employee.get(action.employee_id)
+        if item is None:
+            continue
+        budget = budget_by_employee.setdefault(action.employee_id, {
+            "reward": money(Decimal(item.staff_reward_amount or 0)),
+            "sanction": money(Decimal(item.staff_sanction_amount or 0)),
+        })
+        side = "reward" if action.kind == "reward" else "sanction"
+        amount = money(Decimal(action.amount or 0))
+        if budget[side] >= amount:
+            budget[side] = money(budget[side] - amount)
+            action.payroll_applied_at = now
+            continue
+        _audit(
+            db, actor=actor, action="payroll_entry_not_applied", entity_type="payroll_item",
+            entity_id=str(item.id), old_value=str(amount), new_value=str(budget[side]),
+            reason=(f"{item.employee_code_snapshot}: entry #{action.id} ({action.kind} {amount}) was not deducted; "
+                    f"the item holds only {budget[side]} of that side after the recorded payment. The entry stays "
+                    f"unapplied and needs a settlement or an explicit carry."),
         )
-    ).all():
-        action.payroll_applied_at = now
     run.status = "closed"
     run.closed_by = actor
     run.closed_at = now
