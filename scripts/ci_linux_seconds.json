@@ -746,6 +746,7 @@
     "tests/test_zero_independent_review.py": 11,
     "tests/test_zero_ui_owner_adversarial.py": 1,
     "tests/test_zh_pdf_font_embedded.py": 5,
-    "tests/test_absence_weight_reaches_draft_run.py": 8
+    "tests/test_absence_weight_reaches_draft_run.py": 8,
+    "tests/test_monthly_overtime_gate.py": 7
   }
 }
