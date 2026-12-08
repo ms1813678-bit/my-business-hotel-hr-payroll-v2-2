@@ -179,8 +179,13 @@ def test_payment_above_the_surplus_is_refused(committed_day):
     from app.overtime_day_award import MonthlyOvertimeReasonRequired
     Session, auth, item_id, attendance_id = committed_day
     run_id = _closed_month(Session, item_id, 8, 200, 6200)
-    with pytest.raises(MonthlyOvertimeReasonRequired):
+    with pytest.raises(MonthlyOvertimeReasonRequired) as refused:
         _pay(Session, item_id)
+    # At payment there is no reason box and no day review screen, so the message names what exists there
+    # (Main, 8 Dec 2026).
+    message = str(refused.value)
+    assert 'افتح الشهر تاني' in message and 'وبعدين ادفع' in message, message
+    assert 'يوم بيوم' not in message, message
 
 
 def test_incomplete_day_is_neither_surplus_nor_zero(committed_day):
