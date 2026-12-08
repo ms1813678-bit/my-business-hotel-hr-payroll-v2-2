@@ -6691,6 +6691,20 @@ def transfer_employee(
             raise HTTPException(status_code=409, detail="الموظف موجود بالفعل في القسم والفرع المحددين.")
         if effective_date < employee.hire_date:
             raise HTTPException(status_code=400, detail="تاريخ النقل لا يمكن أن يسبق تاريخ تعيين الموظف.")
+        # A month whose payroll is approved or closed is history: a transfer dated inside it would re-price days that
+        # were already paid (reviewer 3 through Main, 8 Dec 2026).
+        closed_month = db.scalar(
+            select(PayrollRun.period_start).where(
+                PayrollRun.period_start <= effective_date,
+                PayrollRun.period_end >= effective_date,
+                PayrollRun.status.in_(("approved", "closed")),
+            ).limit(1)
+        )
+        if closed_month is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="لا يمكن نقل الموظف بتاريخ سريان داخل شهر رواتب معتمد أو مغلق.",
+            )
         changes = [
             ("department_id", old_department_id, department_id),
             ("branch_id", old_branch_id, branch_id),
@@ -6712,6 +6726,25 @@ def transfer_employee(
             new_value=f"department_id={department_id}; branch_id={branch_id}",
             reason=reason,
         ))
+        # The overtime rate divides by the department's divisor, taken from the department on the 1st. A month that
+        # starts on or after the transfer date follows the new department; a month already running keeps the divisor
+        # it was priced with, and a closed one never changes (Mo's rule, 5 Dec 2026 through Main).
+        from app.overtime_divisor import nine_hour_department_ids
+        from app.payroll_workflow import recompute_payroll_item
+        divisor = 9 if department_id in set(nine_hour_department_ids(db)) else 8
+        month_start = effective_date.replace(day=1)
+        open_items = db.scalars(
+            select(PayrollItem).join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id).where(
+                PayrollItem.employee_id == employee.id,
+                PayrollRun.status.in_(("draft", "reopened")),
+                PayrollRun.period_start >= month_start,
+            )
+        ).all()
+        for item in open_items:
+            if item.overtime_divisor_hours == divisor:
+                continue
+            item.overtime_divisor_hours = divisor
+            recompute_payroll_item(item, db.get(PayrollRun, item.payroll_run_id))
     return RedirectResponse("/employees", status_code=303)
 
 
