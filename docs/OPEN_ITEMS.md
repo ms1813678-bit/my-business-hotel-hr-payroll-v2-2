@@ -367,3 +367,11 @@ Held back on Main's instruction of 8 December 2026 12:09, because a local batch 
 - Leave cash outside the gross and the net: `d8e79d8` still counts it inside the gross, and the next batch moves it to its own line.
 - The register's rounding-gap column and the signature labels (columns 1/4/7): changing, so the old and the new are both unwritten.
 - Employees: archive taking a last working day, rehire keeping the old hire date, and the «غير مكتمل» filter are not in `d8e79d8`.
+
+## Latent defects recorded on d8e79d8, not fixed (read in the code, 8 December 2026)
+
+The builder recorded three items in its own copy of this file and left them unfixed because the tree was held for CI. I checked each in the code here:
+
+- `app/payroll_workflow.py:1490` parses a review row's `seen_entries` with `json.loads(keys or "{}").items()`. A row written by `0bb1083` stored that column as a list of strings, so the parse raises `AttributeError` on a database that ran that head. The hotel's database never ran it, so no user meets it today; the durable fix accepts both shapes.
+- The run screen records its figures inside a `try` that rolls back on any error (`app/main.py`, the run-page block that calls `capture_reviewed_figures`), so a failed record leaves the page drawn with no record and the next approval refuses without the screen saying why. The audit row `payroll_approval_without_review_record` covers a run with no record at all; what is missing is the page naming the failure.
+- `test_the_recompute_paths_never_record_the_screen` reads the source text of four functions, so a rename breaks it with no behaviour change. A runtime check would be durable; until then a failure there means reading the function, not the figures.
