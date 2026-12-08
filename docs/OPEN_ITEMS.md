@@ -349,3 +349,21 @@ Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:
 Two of these land on guide lines that exist today and will have to change in place when the code lands, with the supersession dated in the notebook: USER_GUIDE item 17 of the payroll chapter says every printed amount rounds to the whole pound while the calculation keeps its fractions, which is exactly what the whole-pound stored net replaces; and item 3 of the forms chapter says the salary certificate takes the amount you type and only warns when it differs from the closed payrolls, which the today's-salary-with-closed-month-fallback rule replaces.
 
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
+
+## State after d8e79d8 (8 December 2026)
+
+Documented in the guide from the code on `d8e79d8`, each verified in the diff and the file:
+
+- Previous service: `0130_previous_service`, the optional whole-years field with the date it was recorded, read by `annual_tier_preview`, a year without its date refused, blank adds nothing. The ten-year tier is hotel years plus previous years; age and insurance stay alternatives.
+- The 45-day annual entitlement for the disability category and the +7 days for hazardous or remote work: `0131`, both flags off by default, `annual_entitlement_days` turning the tier and the two flags into the year's days, the same daily accrual, the balance still entitlement minus what was used.
+- The Article 125 warning: `app/article_125.py`, 15 days or 6 consecutive in the leave year being settled, from 8 December 2026, a warning and not a block, written to the audit log when the sheet is printed or issued as Word and when the cash payment is confirmed, never on a screen view alone.
+- The recorded «مستحق غير مصروف» line: `0132`, exact days and amount with the reason and the recorder, read only in the month review, and nothing reads it as money.
+- The salary certificate printing today's salary from the employee file with the last closed month as the fallback for the basic salary, and refusing only when neither source has one.
+- The certificate's shipped permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المدير المالي فقط.», matching `require_staff_write` (system_admin and finance). Mo's approved text named three roles; the shipped sentence names two because the HR manager is the system_admin role.
+
+Held back on Main's instruction of 8 December 2026 12:09, because a local batch is changing them and `d8e79d8` is not the delivery head:
+
+- Monthly overtime: the new rule adds the field «سبب تجاوز زيادة الحضور» on the run screen, and the approval and the payment refuse without it when the monthly overtime exceeds the recorded attendance increase day by day.
+- Leave cash outside the gross and the net: `d8e79d8` still counts it inside the gross, and the next batch moves it to its own line.
+- The register's rounding-gap column and the signature labels (columns 1/4/7): changing, so the old and the new are both unwritten.
+- Employees: archive taking a last working day, rehire keeping the old hire date, and the «غير مكتمل» filter are not in `d8e79d8`.
