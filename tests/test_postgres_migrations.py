@@ -238,8 +238,13 @@ def test_fresh_postgres_install_repeated_upgrade_rollback_and_admin_guards(postg
         connection.execute(text("DELETE FROM admin_accounts WHERE username = 'migration-finance'"))
         connection.execute(text("ALTER TABLE admin_accounts ENABLE TRIGGER trg_prevent_admin_account_deletion"))
 
-    # Downgrade and re-upgrade retain employee data, history, counter, and sequence state.
-    downgrade(test_engine, "base")
+    # Going back below the last revision that has a real downgrade refuses by name instead of pretending, and the
+    # supported way back is restoring a backup taken before the change (decision of 8 Dec 2026, relayed by Main).
+    # tests/test_payroll_leave_chain_roundtrip_pg.py walks the revisions that do have a downgrade; what matters here
+    # is that the refusal is loud and leaves every row alone.
+    with pytest.raises(NotImplementedError) as refused:
+        downgrade(test_engine, "base")
+    assert "has no downgrade" in str(refused.value) and "Restore the backup" in str(refused.value)
     with test_engine.connect() as connection:
         assert connection.execute(
             text("SELECT COUNT(*) FROM employee_service_periods")
@@ -456,8 +461,11 @@ def test_shift_matching_margins_migration_backfills_and_reupgrades(postgres_sche
                     """)
                 )
 
-    # The downgrade policy retains HR settings; re-upgrade must be idempotent.
-    downgrade(test_engine, "base")
+    # The way back is a restore, not a downgrade: going below the last revision with a real downgrade refuses by
+    # name, and the settings the migrations wrote are still there afterwards. Re-upgrade stays idempotent.
+    with pytest.raises(NotImplementedError) as refused:
+        downgrade(test_engine, "base")
+    assert "has no downgrade" in str(refused.value) and "Restore the backup" in str(refused.value)
     migrate(test_engine, "head")
     with test_engine.connect() as connection:
         assert connection.execute(
