@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-## Docs for ui-overhaul 6e07515 to 438ce82 (8 December 2026)
-=======
 ## Batch two on 7d59c54: downgrades refuse by name, the way back is a restore, and 42 failure messages speak all three languages (8 Dec 2026)
 
 - Migration downgrades below `0063` now refuse by name instead of pretending. 27 early revisions carried a bare `pass` downgrade, so `alembic downgrade` reported success and changed nothing; each now raises `NotImplementedError` naming its own revision and pointing at the backup taken before it. Decision (Main, 8 Dec 2026): this is a single-laptop desktop application, no downgrade runs in normal operation, and the supported way back is restoring a backup, which is already an approved and tested route; writing 27 untested downgrades would ship code that claims to work without proof. A static test holds the rule so a bare `pass` cannot return.
@@ -19,8 +16,7 @@
 - Test repairs, not product changes: five migration pins named `0125_item_overtime_divisor` as the head, so the chain test never walked `0126_backup_deleted_status` and its downgrade was never run; they now name the head and assert the whole new tail. The two default-folder backup tests assumed the machine has no PostgreSQL tools and passed on CI only by accident; each is now two tests, one success with the tools stubbed and one failure with the tool lookup raising.
 - Written by Instinct; CI to confirm, not acceptance.
 
-## Two provisional decisions of 5 December 2026, 01:40 (Main decided for Mo overnight; Mo confirms in the morning)
->>>>>>> 1159463
+## Docs for ui-overhaul 6e07515 to 438ce82 (8 December 2026)
 
 Read in the diffs of 8d97347, 7c624b9, 7aa6853, b5bb796, 12deab8, 1d60cb5, ae07ece, c7e9fae, de28301, 5371f7f, 6edf429, d1ce0c2, 4c9c19a, f46a910, 7e70aa6, 48f6c8d, 8f41757, bf06ad7, e7734a4 and 438ce82; pytest and CI were not run for this entry.
 
