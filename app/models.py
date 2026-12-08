@@ -71,6 +71,10 @@ class Employee(SyncUidMixin, Base):
     # that qualify for the 30-day tier, added to the hotel's own service, and nothing else.
     previous_service_years: Mapped[int | None] = mapped_column(Integer)
     previous_service_as_of: Mapped[date | None] = mapped_column(Date)
+    # The two annual-entitlement facts, off unless HR records them (Main, 8 Dec 2026): the disability category takes
+    # the year's annual leave to 45 days, and hazardous or remote work adds seven days to whatever the tier gives.
+    disability_category: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    hazardous_work: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     __table_args__ = (
         CheckConstraint("prior_insurance_years IS NULL OR prior_insurance_years >= 0",
                         name="ck_employee_prior_insurance_nonnegative"),

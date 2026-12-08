@@ -11,6 +11,22 @@ class AnnualTierPreview:
     unresolved_evidence: tuple[str, ...]
 
 
+def annual_entitlement_days(*, tier: int, disability_category: bool = False, hazardous_work: bool = False) -> int:
+    """The year's annual entitlement in days, from the tier and the two recorded facts (Main, 8 Dec 2026).
+
+    The disability category carries 45 days whatever the tier is; hazardous or remote work adds seven days to the
+    tier. Both are annual entitlements accrued by the same daily rule as 15/21/30, and neither touches the balance
+    rules or the cash settlement: the year's balance stays entitlement minus what was used.
+    """
+    if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30):
+        raise ValueError('Annual tier must be 15, 21 or 30 days.')
+    if not isinstance(disability_category, bool) or not isinstance(hazardous_work, bool):
+        raise TypeError('The disability and hazardous-work facts must be explicit booleans.')
+    if disability_category:
+        return 45
+    return tier + (7 if hazardous_work else 0)
+
+
 def annual_tier_preview(*, service_year: int, age_years: int | None,
                         insured_years: Decimal | None,
                         policy: LeavePolicy, previous_service_years: int = 0) -> AnnualTierPreview:

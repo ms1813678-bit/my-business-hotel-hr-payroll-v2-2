@@ -260,3 +260,19 @@ def test_previous_service_refuses_a_bad_year_or_a_year_without_its_date(emp_clie
     assert _add_employee(client, form, previous_service_years="-2", previous_service_as_of="2019-03-01").status_code == 400
     assert _add_employee(client, form, previous_service_years="7").status_code == 400
     assert _add_employee(client, form, previous_service_years="7", previous_service_as_of="not-a-date").status_code == 400
+
+
+def test_the_two_entitlement_flags_are_off_until_hr_ticks_them(emp_client):
+    """Main's queue item 3 (8 Dec 2026): the disability category and hazardous work are off by default."""
+    client = emp_client
+    _login(client, "emp-admin", ADMIN_PW)
+    form = _add_form(client.get("/employees"))
+    assert {"disability_category", "hazardous_work"} <= set(form["inputs"])
+    assert _add_employee(client, form, full_name="موظف بلا علم").status_code == 303
+    assert _add_employee(client, form, full_name="موظف بعلمين", disability_category="on",
+                         hazardous_work="on").status_code == 303
+    with client.test_session_factory() as db:
+        plain = db.scalar(select(Employee).where(Employee.full_name == "موظف بلا علم"))
+        assert (plain.disability_category, plain.hazardous_work) == (False, False)
+        flagged = db.scalar(select(Employee).where(Employee.full_name == "موظف بعلمين"))
+        assert (flagged.disability_category, flagged.hazardous_work) == (True, True)

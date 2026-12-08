@@ -79,3 +79,34 @@ def test_previous_service_is_a_third_route_not_a_replacement():
     with pytest.raises(ValueError):
         annual_tier_preview(service_year=2, age_years=29, insured_years=Decimal(0), policy=policy,
                             previous_service_years=-1)
+
+
+def test_annual_entitlement_from_the_two_recorded_facts():
+    """Main's queue item 3 (8 Dec 2026): 45 days for the disability category, seven more for hazardous work."""
+    from app.leave_tier_preview import annual_entitlement_days
+
+    assert annual_entitlement_days(tier=21) == 21
+    assert annual_entitlement_days(tier=21, hazardous_work=True) == 28
+    assert annual_entitlement_days(tier=15, disability_category=True) == 45
+    assert annual_entitlement_days(tier=30, disability_category=True, hazardous_work=True) == 45
+    with pytest.raises(ValueError):
+        annual_entitlement_days(tier=45)
+    with pytest.raises(TypeError):
+        annual_entitlement_days(tier=21, disability_category=1)
+
+
+def test_the_extra_entitlement_accrues_by_the_same_daily_rule():
+    """The year accrues entitlement / 12 / days_in_month per employed day, exactly as 15/21/30 already do."""
+    from app.leave_day_calculations import annual_month_accrued
+
+    plain = annual_month_accrued(21, 30, 30, 0)
+    hazard = annual_month_accrued(21, 30, 30, 0, annual_days=28)
+    disability = annual_month_accrued(21, 30, 30, 0, annual_days=45)
+    # the accrual carries more precision than the ambient context, so both sides are compared at six places
+    sixth = Decimal('0.000001')
+    assert plain.quantize(sixth) == (Decimal(21) / Decimal(12)).quantize(sixth)
+    assert hazard.quantize(sixth) == (Decimal(28) / Decimal(12)).quantize(sixth)
+    assert disability.quantize(sixth) == (Decimal(45) / Decimal(12)).quantize(sixth)
+    assert plain < hazard < disability
+    with pytest.raises(ValueError):
+        annual_month_accrued(21, 30, 30, 0, annual_days=22)

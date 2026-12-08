@@ -6148,6 +6148,8 @@ def create_employee(
     probation_end_date: date | None = Form(None),
     previous_service_years: str = Form(""),
     previous_service_as_of: str = Form(""),
+    disability_category: str = Form(""),
+    hazardous_work: str = Form(""),
     basic_salary: Decimal = Form(...),
     daily_hours: Decimal = Form(...),
     fingerprint_id: str = Form(""),
@@ -6229,6 +6231,7 @@ def create_employee(
             branch_id=branch_id, position=position, position_en=position_en, position_zh=position_zh, hire_date=hire_date,
             probation_start_date=probation_start_date, probation_end_date=probation_end_date,
             previous_service_years=previous_years, previous_service_as_of=previous_as_of,
+            disability_category=_flag(disability_category), hazardous_work=_flag(hazardous_work),
             basic_salary=basic_salary, daily_hours=daily_hours,
             fingerprint_id=fingerprint_id, photo_path=photo_path, status="active",
         )
@@ -6273,6 +6276,8 @@ def edit_employee(
     probation_end_date: date | None = Form(None),
     previous_service_years: str = Form(""),
     previous_service_as_of: str = Form(""),
+    disability_category: str = Form(""),
+    hazardous_work: str = Form(""),
     effective_date: date = Form(...),
     reason: str = Form(...),
     admin: AdminAccount = Depends(require_staff_write),
@@ -6366,6 +6371,8 @@ def edit_employee(
             "probation_end_date": probation_end_date,
             "previous_service_years": previous_years,
             "previous_service_as_of": previous_as_of,
+            "disability_category": _flag(disability_category),
+            "hazardous_work": _flag(hazardous_work),
         }
         for field_name in ("national_id", "fingerprint_id", "passport_number"):
             value = normalized[field_name]
@@ -6418,6 +6425,11 @@ def edit_employee(
 
 
 
+
+
+def _flag(value: str) -> bool:
+    """A checkbox posts nothing when it is clear and its own value when it is ticked."""
+    return (value or "").strip().lower() in {"1", "on", "true", "yes"}
 
 
 _PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنين كاملة، صفر أو أكتر."

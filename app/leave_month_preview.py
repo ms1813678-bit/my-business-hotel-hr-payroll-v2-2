@@ -18,6 +18,7 @@ from app.leave_day_calculations import (
     weekly_accrued,
 )
 from app.leave_policy_preview import LeavePolicy, annual_deductible_count
+from app.leave_tier_preview import annual_entitlement_days
 from app.leave_read_model import RegisterEvidenceSummary
 
 
@@ -54,7 +55,9 @@ def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: in
                            opening_annual: Decimal, policy: LeavePolicy,
                            annual_segments: tuple[tuple[int, int, int], ...] | None = None,
                            unpaid_dates: set[date] | None = None,
-                           heavy_dates: frozenset[date] = frozenset()) -> MonthBalancePreview:
+                           heavy_dates: frozenset[date] = frozenset(),
+                           disability_category: bool = False,
+                           hazardous_work: bool = False) -> MonthBalancePreview:
     """Opening balances are supplied once, not guessed from another ledger.
 
     W and A accrual here are for this explicitly supplied month, not cumulative
@@ -91,7 +94,9 @@ def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: in
     weekly = weekly_accrued(evidence.employed_days, evidence.codes['U'] + extra, evidence.codes['S'])
     if annual_segments is None:
         annual = annual_month_accrued(annual_tier, days_in_month, evidence.employed_days,
-            annual_deductible_count(evidence.codes['U'] + extra, evidence.codes['S'], policy))
+            annual_deductible_count(evidence.codes['U'] + extra, evidence.codes['S'], policy),
+            annual_days=annual_entitlement_days(tier=annual_tier, disability_category=disability_category,
+                                                hazardous_work=hazardous_work))
     else:
         # Same day-exact shape as the month earning: tier * (employed - deductible) / (12 * days_in_month) per run.
         if unpaid_dates is None or not unpaid_dates <= employed or len(unpaid_dates) != evidence.codes['U']:
@@ -102,7 +107,9 @@ def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: in
         for tier, first_day, last_day in annual_segments:
             run = {d for d in employed if first_day <= d.day <= last_day}
             annual += annual_month_accrued(tier, days_in_month, len(run), annual_deductible_count(
-                len(run & unpaid_dates) + extra_unpaid(heavy_dates, run & unpaid_dates), len(run & sick_dates), policy))
+                len(run & unpaid_dates) + extra_unpaid(heavy_dates, run & unpaid_dates), len(run & sick_dates), policy),
+                annual_days=annual_entitlement_days(tier=tier, disability_category=disability_category,
+                                                    hazardous_work=hazardous_work))
     holiday = holiday_credit(holidays, employed, sick_dates,
                             credit_during_sick=policy.holiday_credit_during_sick)
     return MonthBalancePreview(weekly, holiday, annual,
