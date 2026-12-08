@@ -143,8 +143,22 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
             LeaveCashOut.leave_type_id==leave_type_id)).all():
         _verify_cash_receipt(db,cash);proven.add(cash.ledger_id)
     proven.update(verified_exact_adjustment_ledger_ids(db,employee_id,leave_type_id))
+    # An annual release written after the grant and a manual opening balance applied after it are proven source, not
+    # an unknown late debit: the month-earning path already accepts both, and without them any employee holding either
+    # row could never exclude expired days at all (Grok through Main, 8 Dec 2026). Each is verified before it counts.
+    from app.leave_month_earning import verified_annual_release_ledger_ids
+    from app.leave_opening_receipt import verified_receipt_ledger_ids
+    proven.update(verified_annual_release_ledger_ids(db,employee_id))
     ledger=db.scalars(select(LeaveBalanceTransaction).where(LeaveBalanceTransaction.employee_id==employee_id,
         LeaveBalanceTransaction.leave_type_id==leave_type_id).limit(10001)).all()
+    for entry in ledger:
+        key=entry.source_operation_key
+        if entry.id in proven or key is None or not key.startswith('manual_opening:'):
+            continue
+        parts=key.split(':')
+        if len(parts)!=3:continue
+        bound,_unverified=verified_receipt_ledger_ids(db,ledger_rows={entry.id:key},selection_ids={parts[1]},**identity)
+        proven.update(bound)
     if len(ledger)>10000 or any(entry.id not in proven for entry in ledger):
         raise ValueError('Unallocated later ledger may consume this grant; separate reviewed reconciliation required.')
     remainder=Fraction(grant['ceiling'])-used
