@@ -1401,6 +1401,15 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
     # Taking the snapshot here instead was wrong in both directions: after the linking below it already carried the late
     # reward (reviewer3 M4 on 438ce82), and before it the linking's own recompute read as a change (CI 47952364360).
     before = reviewed_snapshot(db, run)
+    if any(item.id not in before for item in items):
+        # No record exists for this run, so there is no screen to compare against: the run was built by something other
+        # than the run screen (a service call, a fixture, a run created before this record was kept). Answer (b) of
+        # Main's question of 8 Dec 2026, written down instead of left implicit: nothing is compared for this approval
+        # and it is not refused, because a refusal here would close the service-level approval path that
+        # tests/test_overtime_day_award.py pins and Main ruled its expectation stands. The refresh below records the
+        # figures it saves, so the record exists from here on and every later comparison uses it. The gap is exactly
+        # this one case: an approval for a run that never rendered a screen.
+        before = None
     refresh_draft_run_entries(db, run, actor)
     move_left_out_entries_to_next_month(db, run, actor)
     conflicted = []
