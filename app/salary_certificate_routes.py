@@ -73,7 +73,9 @@ def certificate_router(templates):
             with SessionLocal.begin() as db:
                 actor = authority(db, identity(request, admin))
                 if actor.role not in ('system_admin', 'finance'):
-                    raise ValueError('إصدار الشهادة متاح لمدير الموارد البشرية فقط.')
+                    # The sentence names the roles the guard actually lets through. It used to say the HR manager
+                    # alone, which the code never did (review of 8 Dec 2026, CERT-3).
+                    raise ValueError('إصدار الشهادة متاح لمدير الموارد البشرية أو المالية أو مدير النظام فقط.')
                 from sqlalchemy import text
                 db.execute(text('LOCK TABLE employees, employee_service_periods, payroll_runs, payroll_items, payroll_item_allowances IN SHARE MODE'))
                 source, initial = certificate_source(db, employee_id)
@@ -92,7 +94,7 @@ def certificate_router(templates):
                 db.add(AuditLog(actor=actor.username, action='salary_certificate_issued', entity_type='employee',
                     entity_id=str(employee_id), old_value=json.dumps(source, ensure_ascii=True, sort_keys=True),
                     new_value=json.dumps(dict(values=values, output=output), ensure_ascii=True, sort_keys=True),
-                    reason='HR Manager reviewed and confirmed certificate issue.'))
+                    reason=f'{actor.role} reviewed and confirmed certificate issue.'))
             response.headers['Cache-Control'] = 'no-store'
             return response
         except ValueError as exc:

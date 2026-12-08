@@ -1,6 +1,7 @@
 """Salary certificate: Arabic and Chinese UIs print the same one Arabic + Chinese sheet, English UI the English one.
 The Latin name is only in the English text. Synthetic values."""
-from app.salary_certificate_text import SIGNATURES, TITLES, blank_sheets, language_of, sheets, word_document
+from app.salary_certificate_text import (SIGNATURES, TITLES, blank_sheets, language_of, paragraphs, sheets,
+                                         word_document)
 
 VALUES = dict(employee_name="موظف تجريبي", national_id="29001010101010", start_date="2024-01-01", date="2026-12-05",
               salary="6000.00", salary_words_ar="ستة آلاف", salary_words_zh="六千", latin_name="Test Employee",
@@ -24,3 +25,31 @@ def test_word_file_matches_the_sheet():
     for ui in ("ar", "zh"):
         assert word_document(VALUES, ui) is not None
     assert TITLES[language_of("zh")] == TITLES["ar"] and SIGNATURES[language_of("zh")] == SIGNATURES["ar"]
+
+
+def test_the_words_always_describe_the_amount_that_is_printed():
+    """A submitted figure that disagrees with the words it arrived with cannot print a certificate contradicting itself.
+
+    The issue route used to print the number it was given beside the words it was given, so HR could change the figure
+    and leave the sentence (review of 8 Dec 2026, CERT-2). The words are generated from the amount now.
+    """
+    stale = dict(VALUES, salary="7000.00", salary_words_ar="ستة آلاف", salary_words_zh="六千")
+    ar, zh, _en = paragraphs(stale)
+    arabic = " ".join(ar)
+    assert "7,000" in arabic
+    assert "سبعة آلاف جنيه مصري لا غير" in arabic
+    assert "ستة آلاف" not in arabic
+    assert "柒仟埃及镑整" in " ".join(zh)
+
+
+def test_the_arabic_word_file_carries_the_complex_script_size_and_direction():
+    """Word sizes Arabic by its complex-script size, and a right-to-left run keeps the paragraph's direction (CERT-5)."""
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    def document(ui):
+        return ZipFile(BytesIO(word_document(VALUES, ui))).read('word/document.xml').decode()
+
+    arabic = document('ar')
+    assert '<w:szCs w:val="20"/>' in arabic and '<w:rtl/>' in arabic
+    assert '<w:rtl/>' not in document('en')
