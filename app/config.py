@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     # administrator explicitly enables them for troubleshooting.
     app_expose_docs: bool = False
     attendance_synthetic_review_enabled: bool = False
+    # SEC-2 (9 Dec 2026, decision through Main): when a guard's shift ends at or shortly before the next one starts
+    # (a double shift or a handover), the punches in the minutes after that end belong to the shift that ended. This is
+    # how many minutes that handover window lasts; a punch inside it is the previous shift's exit, never the next
+    # shift's clock-in.
+    security_handover_minutes: int = 30
     leave_synthetic_transition_enabled: bool = False
     leave_synthetic_month_close_enabled: bool = False
     leave_synthetic_register_enabled: bool = False

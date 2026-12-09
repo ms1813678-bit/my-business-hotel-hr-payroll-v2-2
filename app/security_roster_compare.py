@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.security_department import resolve_security_department
 from app.attendance_reconciliation import shift_window, work_date_for_punch
 from app.db import SessionLocal
+from app.config import settings
 from app.open_month import today_cairo
 from app.models import (
     AttendancePunch,
@@ -61,6 +62,41 @@ def _minutes_between(first: datetime, second: datetime) -> int:
     return int((second - first).total_seconds() // 60)
 
 
+def _handover_minutes(value: int | None) -> int:
+    """The handover window in minutes: the caller's value, else the configured setting (30 by default)."""
+    if value is None:
+        value = getattr(settings, "security_handover_minutes", 30)
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return 30
+
+
+def _handover_window(work_date: date, shift_start: time, shift_end: time,
+                     other_assignments, handover_minutes: int) -> tuple[datetime, datetime] | None:
+    """The window after another of this employee's shifts ends that belongs to that shift (SEC-2, 9 Dec 2026).
+
+    A shift that ends at this one's start, or within handover_minutes before it, hands over in that window. Returns None
+    when the employee has no such shift that day, and then nothing about the comparison changes.
+    """
+    if handover_minutes <= 0 or not other_assignments:
+        return None
+    start_at = datetime.combine(work_date, shift_start)
+    previous_end = None
+    for other_start, other_end in other_assignments:
+        if (other_start, other_end) == (shift_start, shift_end):
+            continue
+        end_at = datetime.combine(work_date, other_end)
+        if end_at > start_at:
+            continue  # a later shift is not the one handing over
+        gap = (start_at - end_at).total_seconds() / 60
+        if 0 <= gap <= handover_minutes and (previous_end is None or end_at > previous_end):
+            previous_end = end_at
+    if previous_end is None:
+        return None
+    return previous_end, previous_end + timedelta(minutes=handover_minutes)
+
+
 def compare_one_assignment(
     *,
     employee_id: int,
@@ -72,6 +108,8 @@ def compare_one_assignment(
     shift_pattern_id: int | None,
     fingerprint_punches: list[datetime],
     margin_minutes: int = 120,
+    other_assignments: list[tuple[time, time]] | None = None,
+    handover_minutes: int | None = None,
 ) -> dict[str, Any]:
     """Compare one assigned security shift with fingerprint evidence for that day."""
     pattern = {"id": shift_pattern_id, "start_time": shift_start, "end_time": shift_end}
@@ -96,6 +134,15 @@ def compare_one_assignment(
         if evidence_start_minute <= _to_minute(punch) <= evidence_end_minute
     )
     unique_relevant = sorted({_to_minute(punch) for punch in relevant})
+
+    # SEC-2 (9 Dec 2026, decision through Main): when this employee's other shift that day ends at the same moment this
+    # one starts, or within handover_minutes of it, the minutes after that end are a handover window. A punch inside it
+    # is the previous shift's exit, not this shift's clock-in. margin_minutes stays 120: it decides which punches have
+    # anything to do with the shift at all, and lowering it would change other cases.
+    handover = _handover_window(work_date, shift_start, shift_end, other_assignments or (),
+                                _handover_minutes(handover_minutes))
+    handover_punches = [punch for punch in unique_relevant
+                        if handover is not None and handover[0] <= punch <= handover[1]]
     mismatches: list[dict[str, Any]] = []
 
     base = {
@@ -109,6 +156,11 @@ def compare_one_assignment(
         "actual_punches": [item.isoformat(sep=" ", timespec="minutes") for item in unique_relevant],
     }
 
+    if handover_punches:
+        # The handover punches stay in actual_punches as the evidence they are, and are taken out of the set the shift
+        # is judged on: the next shift cannot borrow the previous shift's clock-out as its arrival.
+        unique_relevant = [punch for punch in unique_relevant if punch not in handover_punches]
+
     if len(relevant) != len(set(relevant)):
         mismatches.append({
             **base,
@@ -118,6 +170,27 @@ def compare_one_assignment(
         })
 
     if not unique_relevant:
+        if handover_punches:
+            # Main's rule (9 Dec 2026): a visible mark is better than a silent wrong punch. The shift says it has no
+            # arrival punch instead of taking the handover punch as one.
+            mismatches.append({
+                **base,
+                "mismatch_type": "missing_arrival_punch",
+                "difference_minutes": None,
+                "detail": (
+                    "لا توجد بصمة حضور بعد نافذة التسليم؛ البصمات الموجودة داخل النافذة تخص الوردية السابقة."
+                ),
+            })
+            return {
+                "employee_id": employee_id,
+                "employee_code": employee_code,
+                "employee_name": employee_name,
+                "work_date": work_date,
+                "status": "needs_review",
+                "mismatches": mismatches,
+                "first_punch": None,
+                "last_punch": None,
+            }
         mismatches.append({
             **base,
             "mismatch_type": "absence_despite_assigned_shift",
@@ -255,6 +328,10 @@ def build_security_fingerprint_comparison_report(
     mismatches: list[dict[str, Any]] = []
     matched_count = 0
     assigned_ids = {item["employee_id"] for item in assignments}
+    # Every shift this employee has that day, so compare_one_assignment can see the one that hands over to this shift.
+    windows_by_employee: dict[int, list[tuple[time, time]]] = {}
+    for item in assignments:
+        windows_by_employee.setdefault(item["employee_id"], []).append((item["start_time"], item["end_time"]))
 
     for item in assignments:
         employee_id = item["employee_id"]
@@ -268,6 +345,8 @@ def build_security_fingerprint_comparison_report(
             shift_pattern_id=item.get("shift_pattern_id"),
             fingerprint_punches=fingerprint_punches_by_employee.get(employee_id, []),
             margin_minutes=margin_minutes,
+            other_assignments=[window for window in windows_by_employee.get(employee_id, [])
+                               if window != (item["start_time"], item["end_time"])],
         )
         if result["status"] == "matched":
             matched_count += 1
@@ -422,6 +501,7 @@ _TYPE_LABELS = {
     "unexpected_duration": ("مدة غير متوقعة", "Unexpected duration", "时长异常"),
     "wrong_shift_association": ("ارتباط وردية غير متوقع", "Unexpected shift association", "班次关联异常"),
     "punch_on_off_day": ("بصمة في يوم OFF", "Punch on an OFF day", "休息日打卡"),
+    "missing_arrival_punch": ("نقص بصمة حضور", "Missing arrival punch", "缺少上班打卡"),
 }
 
 

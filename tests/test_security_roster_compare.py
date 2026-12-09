@@ -238,3 +238,81 @@ def test_punches_with_seconds_are_compared_at_minute_precision():
     )
     assert result["status"] == "matched"
     assert result["mismatches"] == []
+
+
+# --- SEC-2: the previous shift's clock-out is not the next shift's clock-in (Main's decision, 9 Dec 2026) -----------
+
+def _evening_shift(**overrides):
+    kwargs = dict(
+        employee_id=7,
+        employee_code="MY-0007",
+        employee_name="حارس 7",
+        work_date=date(2026, 11, 2),
+        shift_start=time(14, 0),
+        shift_end=time(22, 0),
+        shift_pattern_id=2,
+        fingerprint_punches=[datetime(2026, 11, 2, 14, 5)],
+        other_assignments=[(time(6, 0), time(14, 0))],
+    )
+    kwargs.update(overrides)
+    return compare_one_assignment(**kwargs)
+
+
+def test_the_previous_shifts_exit_is_not_the_next_shifts_arrival():
+    """A 06:00-14:00 hands over to B 14:00-22:00. A's exit at 14:05 is inside the handover window, so B reports that it
+    has no arrival punch instead of taking A's exit as one."""
+    result = _evening_shift()
+    types = [item["mismatch_type"] for item in result["mismatches"]]
+    assert "missing_arrival_punch" in types
+    assert result["first_punch"] is None and result["last_punch"] is None
+    assert "late_arrival" not in types, "the handover punch is not judged as B's arrival"
+
+
+def test_a_punch_after_the_handover_window_is_the_next_shifts_arrival():
+    result = _evening_shift(fingerprint_punches=[datetime(2026, 11, 2, 14, 5), datetime(2026, 11, 2, 14, 40),
+                                                 datetime(2026, 11, 2, 22, 0)])
+    assert result["first_punch"] == datetime(2026, 11, 2, 14, 40)
+    assert result["last_punch"] == datetime(2026, 11, 2, 22, 0)
+    late = next(item for item in result["mismatches"] if item["mismatch_type"] == "late_arrival")
+    assert late["difference_minutes"] == 40, "lateness counts from the shift's own arrival, not from the handover"
+
+
+def test_without_a_previous_shift_the_same_punch_is_still_the_arrival():
+    """Nothing changes for an employee with one shift that day: 14:05 is a five-minute late arrival, as before."""
+    result = _evening_shift(other_assignments=[])
+    assert result["first_punch"] == datetime(2026, 11, 2, 14, 5)
+    late = next(item for item in result["mismatches"] if item["mismatch_type"] == "late_arrival")
+    assert late["difference_minutes"] == 5
+
+
+def test_the_handover_window_length_comes_from_the_setting(monkeypatch):
+    """The 30 minutes is a setting, not a number buried in the comparison."""
+    from app.config import settings
+
+    punches = [datetime(2026, 11, 2, 14, 10), datetime(2026, 11, 2, 22, 0)]
+    monkeypatch.setattr(settings, "security_handover_minutes", 5, raising=False)
+    assert _evening_shift(fingerprint_punches=punches)["first_punch"] == datetime(2026, 11, 2, 14, 10)
+    monkeypatch.setattr(settings, "security_handover_minutes", 30, raising=False)
+    assert _evening_shift(fingerprint_punches=punches)["first_punch"] == datetime(2026, 11, 2, 22, 0), \
+        "with a 30-minute window the 14:10 punch is the previous shift's exit"
+
+
+def test_the_day_report_hands_each_shift_its_own_handover():
+    """The report builds the day's shifts per employee and passes the other ones in, so a double shift is judged the
+    same way the single comparison is."""
+    report = build_security_fingerprint_comparison_report(
+        work_date=date(2026, 11, 2),
+        assignments=[
+            {"employee_id": 1, "employee_code": "MY-0001", "employee_name": "حارس 1",
+             "start_time": time(6, 0), "end_time": time(14, 0), "shift_pattern_id": 1},
+            {"employee_id": 1, "employee_code": "MY-0001", "employee_name": "حارس 1",
+             "start_time": time(14, 0), "end_time": time(22, 0), "shift_pattern_id": 2},
+        ],
+        security_employees=[{"id": 1, "code": "MY-0001", "full_name": "حارس 1"}],
+        fingerprint_punches_by_employee={1: [datetime(2026, 11, 2, 6, 0), datetime(2026, 11, 2, 14, 5),
+                                             datetime(2026, 11, 2, 22, 0)]},
+    )
+    evening = [item for item in report["mismatches"] if item["scheduled_start"].startswith("2026-11-02 14:00")]
+    late = next(item for item in evening if item["mismatch_type"] == "late_arrival")
+    assert late["difference_minutes"] == 480, "the evening shift's arrival is 22:00; 14:05 was the morning shift's exit"
+    assert "missing_arrival_punch" not in [item["mismatch_type"] for item in evening]
