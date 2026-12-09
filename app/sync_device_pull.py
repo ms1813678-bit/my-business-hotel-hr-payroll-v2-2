@@ -35,6 +35,7 @@ Rules kept here (writer defaults unless marked):
 """
 from __future__ import annotations
 
+import logging
 import urllib.error
 import uuid
 from dataclasses import dataclass
@@ -52,6 +53,8 @@ from app.sync_device_client import (APPLIED, BLOCKED, NETWORK, PROTOCOL_VERSION,
 from app.sync_journal_hook import SUPPRESS_KEY
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
+
+log = logging.getLogger(__name__)
 
 # Reference data this app can make on both sides with the same natural key main uses: the six default leave types (code)
 # and the eight standard departments scripts/seed_departments.py writes (name, unique). A device that has them under its
@@ -205,12 +208,33 @@ def _apply_row(db, row, pending=None):
         raise _Refused(exc.reason) from None
     except UnknownParent:
         raise _Refused("parent_not_found") from None
+    if obj is not None and _NATURAL_KEY.get(entity) == column and getattr(obj, column) != value:
+        # The same name (or code) already belongs to another row on this device: main's record cannot take the value
+        # without overwriting a record the hotel made, and the database would refuse the update as a bare error. Name
+        # both sides instead, so a person decides (Main, 9 Dec 2026: anything that cannot be fixed automatically must be
+        # named and shown).
+        model = _model(entity)
+        holder = db.scalar(select(model).where(getattr(model, column) == value, model.id != obj.id))
+        if holder is not None:
+            raise _Refused("local_duplicate_in_use",
+                           sides=(column, getattr(holder, column), holder.sync_uid, value))
     if obj is None:   # a record this device does not have yet: collect its fields, insert when complete
         entry = pending.setdefault(key, {"values": {}, "seqs": []})
         entry["values"][column] = value
         seq = row.get("main_seq")
         entry["seqs"].append(seq if type(seq) is int else None)
-        adopted = _adopt_local_reference(db, entity, uid, entry["values"]) if _ready(entity, entry["values"]) else None
+        adopted = None
+        if _ready(entity, entry["values"]):
+            try:
+                adopted = _adopt_local_reference(db, entity, uid, entry["values"])
+            except _Refused:
+                raise
+            except Exception:
+                # The row's own savepoint is undone by the caller, so the device's row and every reference to it are
+                # exactly as they were before this page. The record is named as a conflict instead of the failure
+                # escaping and refusing the whole page for good (Main, 9 Dec 2026).
+                log.warning("reference adoption failed for %s %s", entity, uid, exc_info=True)
+                raise _Refused("reference_adoption_incomplete") from None
         if adopted is not None:
             del pending[key]
             return False
@@ -376,9 +400,17 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                             raise
                         _forget_row(db, row, pending, before_new)
                         refused.append((row, exc.reason))
+                        if exc.reason == "reference_adoption_incomplete":
+                            # A record that could not take its place on this device is a decision for the manager, not
+                            # only an audit line: it goes on the conflicts list under the record's own name, while the
+                            # audit keeps why the device refused it (Main, 9 Dec 2026).
+                            skipped.append(row)
                         if exc.reason == "local_duplicate_in_use" and exc.sides is not None:
                             # Both sides, for the one conflict row this record gets. Written after the savepoint.
                             duplicates.append((row, exc.sides))
+                            # The rest of this record's rows go with it: the record must stay exactly as the hotel left
+                            # it, not end up half main's and half the device's while a person is still deciding.
+                            refused_records.add(key)
                         if building:
                             # A row of a record this device does not have was refused: the record cannot be built at
                             # all, so its remaining rows go with it instead of reopening a half-built record that keeps
