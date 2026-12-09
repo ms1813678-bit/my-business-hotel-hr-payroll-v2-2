@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app import sync_pairing as pairing
@@ -44,6 +44,7 @@ class RedeemBody(BaseModel):
     device_id: str
     code: str
     token_hash: str | None = None   # only a RE-pairing needs it: sha256 hex of a token the device made
+    last_counter: int = Field(default=0, ge=0, le=10 ** 15)   # the counter this device would push next (0: empty log)
 
 
 class StatusBody(BaseModel):
@@ -109,7 +110,15 @@ def sync_pairing_router(*, main_device_id: str, templates=None):
             check_device_id(body.device_id, reserved=(main_device_id,))
             result, token = redeem_with_credential(
                 db, slot=body.slot, device_id=body.device_id, typed=body.code, now=_now(),
-                max_failures=PAIRING_MAX_FAILURES, reserved=(main_device_id,), credential_hash=body.token_hash)
+                max_failures=PAIRING_MAX_FAILURES, reserved=(main_device_id,), credential_hash=body.token_hash,
+                device_counter=body.last_counter)
+        except store.DeviceIdInUse:
+            # Not parked and not activated: the id is spent. Said plainly so the person knows to pick a new one.
+            db.rollback()
+            db.add(AuditLog(actor=("device:" + body.device_id)[:80], action="sync_device_id_in_use",
+                            entity_type="sync_device", entity_id=body.device_id[:80]))
+            db.commit()
+            return _json({"status": store.ID_IN_USE, "detail": store.ID_IN_USE_SENTENCE}, 409)
         except (SyncLogError, pairing.PairingError):
             db.rollback()
             return failed

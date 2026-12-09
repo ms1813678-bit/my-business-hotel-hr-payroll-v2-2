@@ -35,11 +35,12 @@ def check_device_id(device_id, *, reserved=()):
         raise SyncLogError("device id is reserved")  # e.g. "main": the main device's own journal name
 
 
-def redeem_with_credential(db, *, slot, device_id, typed, now, max_failures, reserved=(), credential_hash=None):
+def redeem_with_credential(db, *, slot, device_id, typed, now, max_failures, reserved=(), credential_hash=None,
+                           device_counter=0):
     """Returns (result, token | None). Caller commits. A non-ok result still must be committed (failure count)."""
     check_device_id(device_id, reserved=reserved)
     result, dev = store.redeem(db, slot=slot, device_id=device_id, typed=typed, now=now, max_failures=max_failures,
-                              credential_hash=credential_hash)
+                              credential_hash=credential_hash, device_counter=device_counter)
     if dev is None:
         return result, None
     token = secrets.token_urlsafe(32)

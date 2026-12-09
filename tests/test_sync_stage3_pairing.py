@@ -306,8 +306,11 @@ def test_every_pairing_failure_runs_one_scrypt(env, monkeypatch):
 HASH = hashlib.sha256(b"dev-own-token").hexdigest()
 
 
-def _repair(dev, code, slot="s1", device="fin-pc", token_hash=HASH):
-    return dev.post("/sync/pairing/redeem", json={"slot": slot, "device_id": device, "code": code, "token_hash": token_hash})
+def _repair(dev, code, slot="s1", device="fin-pc", token_hash=HASH, last_counter=None):
+    body = {"slot": slot, "device_id": device, "code": code, "token_hash": token_hash}
+    if last_counter is not None:
+        body["last_counter"] = last_counter
+    return dev.post("/sync/pairing/redeem", json=body)
 
 
 def _status(dev, token="dev-own-token", slot="s1", device="fin-pc"):
@@ -357,6 +360,37 @@ def test_a_revoked_device_waits_for_the_administrator_and_only_the_approve_butto
                             ("device:fin-pc", "sync_device_repaired", "finance>assistant_manager")]
             blob = " ".join(str(v) for r in rows for v in (r.old_value, r.new_value, r.reason, r.actor))
             assert old not in blob and "dev-own-token" not in blob and HASH not in blob and code not in blob and fp not in blob
+
+
+ID_IN_USE = "المعرّف ده مستخدم على جهاز قديم. استخدم معرّف جديد للجهاز الجديد."
+
+
+def test_a_formatted_laptop_reusing_an_id_that_already_pushed_is_refused_not_parked(env):
+    """Main, 9 Dec 2026: a replacement PC with an empty log that reuses the old id restarts at counter 1 while main holds
+    rows 1..N, so the first push becomes a conflict row and the device still says it succeeded. SYNC_DESIGN 249-251 says
+    such a pairing is refused for good; before this test the code parked it as a repair and the admin approved it."""
+    from app.models import AuditLog, SyncDeviceState
+    with TestClient(app) as admin, TestClient(app) as dev:
+        csrf = _login(admin, "s3-admin")
+        old = _revoked_pair(admin, dev, csrf)                    # fin-pc paired, then revoked
+        with env() as db:
+            db.get(SyncDeviceState, "fin-pc").last_counter_received = 5   # main applied rows 1..5 from this id
+            db.commit()
+        code = _issue(admin, csrf, role="assistant_manager")
+        r = _repair(dev, code, last_counter=0)                   # a formatted laptop: its own log is empty
+        assert r.status_code == 409
+        assert r.json() == {"status": "device_id_in_use", "detail": ID_IN_USE}
+        assert _status(dev).status_code == 403                   # nothing parked, so nothing for the admin to approve
+        assert admin.post("/sync/pairing/s1/approve", data={"csrf_token": csrf}).status_code == 404
+        with env() as db:
+            state = db.get(SyncDeviceState, "fin-pc")
+            assert state.status == "revoked" and state.last_counter_received == 5   # untouched
+            assert dev.get("/sync/device/ping", headers=_auth("fin-pc", old)).status_code == 401
+            last = db.scalars(select(AuditLog).where(AuditLog.entity_type == "sync_device").order_by(AuditLog.id.desc())).first()
+            assert (last.actor, last.action, last.entity_id) == ("device:fin-pc", "sync_device_id_in_use", "fin-pc")
+        # The same machine re-pairing with its own counter is the recovery path and still parks for the admin.
+        code2 = _issue(admin, csrf, role="assistant_manager")
+        assert _repair(dev, code2, last_counter=5).status_code == 202
 
 
 def test_a_rejected_re_pairing_activates_nothing_and_the_device_gets_the_generic_refusal(env):

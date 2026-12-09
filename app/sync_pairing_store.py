@@ -30,11 +30,24 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 from app import sync_pairing as pairing
-from app.models import SyncDeviceState, SyncPairingSlot
+from sqlalchemy import func, select
+
+from app.models import SyncChangeLog, SyncDeviceState, SyncPairingSlot
 from app.sync_change_log import SyncLogError
 
 
 PENDING = "pending"          # redeem() result: a re-pairing waits for the administrator
+ID_IN_USE = "device_id_in_use"
+# Main, 9 Dec 2026, verbatim. The device id was already used by a device that pushed to main, so a device starting at
+# counter 1 would replay counters main has applied: its pushes become conflict rows while the device says "applied".
+ID_IN_USE_SENTENCE = "المعرّف ده مستخدم على جهاز قديم. استخدم معرّف جديد للجهاز الجديد."
+
+
+class DeviceIdInUse(SyncLogError):
+    """The id is spent: main holds rows from an older device under it. A replacement device needs a new id."""
+
+    code = ID_IN_USE
+    sentence = ID_IN_USE_SENTENCE
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -76,7 +89,16 @@ def issue_slot(db, *, slot, intended_role, now, lifetime_minutes, scrypt_n=2 ** 
     return shown
 
 
-def redeem(db, *, slot, device_id, typed, now, max_failures, credential_hash=None):
+def main_counter(db, device_id):
+    """The highest counter main has applied from this device id: the state row's counter, or the log's rows when the
+    state row was rebuilt or restored and its counter is behind what was actually applied."""
+    state_counter = db.scalar(select(SyncDeviceState.last_counter_received).where(SyncDeviceState.device_id == device_id)) or 0
+    log_counter = db.scalar(select(func.max(SyncChangeLog.origin_counter)).where(
+        SyncChangeLog.origin_device_id == device_id)) or 0
+    return max(int(state_counter), int(log_counter))
+
+
+def redeem(db, *, slot, device_id, typed, now, max_failures, credential_hash=None, device_counter=0):
     """Returns (result, device_id | None). Caller owns the transaction.
 
     A REVOKED device that redeems a correct code is not activated: the request is parked as pending (result PENDING,
@@ -97,6 +119,10 @@ def redeem(db, *, slot, device_id, typed, now, max_failures, credential_hash=Non
     if result != pairing.OK:
         return result, None
     existing = db.get(SyncDeviceState, device_id, with_for_update=True)
+    if existing is not None and int(device_counter or 0) < main_counter(db, device_id):
+        # Refused for good, before anything is parked: SYNC_DESIGN 249-251. The code was already checked above, so a
+        # wrong code never reaches this answer and the slot's lockout still counts every guess.
+        raise DeviceIdInUse(device_id)
     if existing is not None:
         # Mo, 29 Nov (Q1, as relayed): the administrator picks the role at each re-pairing, when the code is issued
         # (intended_role). Mo Q18/Q19: a fingerprint shown on both screens and an approve button, for re-pairing only.

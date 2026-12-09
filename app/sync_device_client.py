@@ -204,7 +204,15 @@ class PendingPairing:
         return f"PendingPairing(slot={self.slot!r}, device_id={self.device_id!r})"
 
 
-def start_pairing(transport, *, slot: str, code: str, device_id: str):
+class DeviceIdInUse(DeviceClientError):
+    """Main refused the id because an older device already pushed under it. The sentence is main's own wording."""
+
+    def __init__(self, sentence):
+        super().__init__("pairing refused: device id in use")
+        self.sentence = sentence
+
+
+def start_pairing(transport, *, slot: str, code: str, device_id: str, last_counter: int = 0):
     """Redeem the code. Returns a DeviceState (first pairing: main made the token) or a PendingPairing (a re-pairing waits
     for the administrator). The device always sends the hash of its own fresh token; main uses it only for a re-pairing."""
     from app.sync_pairing import fingerprint
@@ -212,7 +220,9 @@ def start_pairing(transport, *, slot: str, code: str, device_id: str):
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     status, body = transport("POST", "/sync/pairing/redeem", json_body={
         "slot": slot, "code": code, "device_id": device_id,
-        "token_hash": token_hash})
+        "token_hash": token_hash, "last_counter": int(last_counter or 0)})
+    if status == 409 and isinstance(body, dict) and body.get("status") == "device_id_in_use":
+        raise DeviceIdInUse(str(body.get("detail") or ""))
     if status == 202 and isinstance(body, dict) and body.get("status") == "pending":
         return PendingPairing(slot=slot, device_id=device_id, token=token, fingerprint=fingerprint(slot, device_id, code, token_hash))
     if status != 200 or not isinstance(body, dict) or not body.get("token") or body.get("device_id") != device_id:

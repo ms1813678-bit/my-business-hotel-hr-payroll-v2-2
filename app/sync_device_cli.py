@@ -47,8 +47,8 @@ from dataclasses import asdict, replace
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.sync_device_client import (APPLIED, DeviceClientError, DeviceState, PendingPairing, finish_pairing, note_push, push_once,
-                                    start_pairing, urllib_transport)
+from app.sync_device_client import (APPLIED, DeviceClientError, DeviceIdInUse, DeviceState, PendingPairing, finish_pairing,
+                                    note_push, push_once, start_pairing, urllib_transport)
 from app.sync_device_pull import pull_once
 from app.sync_tls import normalize_pin
 from app.sync_device_rebaseline import REBASELINED, NOT_NEEDED, rebaseline_once
@@ -225,7 +225,12 @@ def _pair(args, path, settings, transport_factory, stdin, out):
     if not code:
         raise Setup("code_required")
     try:
-        result = start_pairing(transport, slot=args.slot, code=code, device_id=settings.sync_device_id)
+        result = start_pairing(transport, slot=args.slot, code=code, device_id=settings.sync_device_id,
+                               last_counter=(old.last_synced_counter if old else 0))
+    except DeviceIdInUse as refusal:
+        # The id is spent on main: a device that starts at counter 1 would replay rows main has applied. Pick a new id.
+        _say(out, cmd="pair", kind="refused", reason="device_id_in_use", message=refusal.sentence)
+        return 1
     except DeviceClientError:
         _say(out, cmd="pair", kind="refused", reason="pairing_failed")
         return 1
