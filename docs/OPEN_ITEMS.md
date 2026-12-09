@@ -527,3 +527,10 @@ runs on a supported database.
   https://dspace.id.com.eg/items/f32b4a07-6598-4ed8-a170-60d631a57221 and the text at
   https://lexporta.com/law/3050622/. Hotels, and Cairo, are not in it, so the seven days stay a manual decision and
   never arrive as a tier.
+
+## Not reproducible, verified by measurement (9 Dec 2026)
+
+- **CERT-G — the salary certificate's difference warning showing as soon as the page opens.** The reviewer measured the
+  nine pairs the server actually produces (6,000.40 / 6,000.50 / 6,000.75 / 6,100.70 / 8,000.75 / 9,999.99 / 6,000 /
+  1,000 / 0): in all nine the warning stays hidden on open, and no figure differs between `printed_pounds` and the
+  page's `Math.round`. Recorded here rather than changed, so no code moves on a report that does not reproduce.

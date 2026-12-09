@@ -71,37 +71,76 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
             except ValueError:
                 pass
         return None
+    def sheet_rows(ws):
+        """Every row of one sheet, read in a single pass, with the bound enforced on what the sheet holds.
+
+        Two defects of 9 Dec 2026 live here. A read_only workbook with no <dimension> element reports max_row None, so
+        the old bound compared None with 2000 and the import died on a file Excel opens happily (LEGACY-1). And every
+        ws.cell(row, column) call on a read_only sheet walks the sheet from its first row: a 1,000-row month sheet cost
+        4,990 calls and 107 seconds, times twelve months (LEGACY-2). One pass gives the values, the coordinates and the
+        cell types together.
+        """
+        rows = []
+        for index, row in enumerate(ws.iter_rows()):
+            if index >= 2000 or len(row) > 60:
+                raise ValueError('Legacy source dimensions exceed bound.')
+            rows.append(list(row))
+        return rows
+
+    def at(rows, row_number, column):
+        """The cell at a 1-based position, or None when the sheet is narrower or shorter than that."""
+        row = rows[row_number - 1] if 0 < row_number <= len(rows) else []
+        return row[column - 1] if 0 < column <= len(row) else None
+
+    def coordinate(row_number, column):
+        return f'{get_column_letter(column)}{row_number}'
+
+    def cell_at(cell, row_number, column):
+        """A cell's own coordinate, or the computed one: a read-only sheet yields EmptyCell for a blank, which carries
+        neither a coordinate nor a cell type."""
+        return getattr(cell, 'coordinate', None) or coordinate(row_number, column)
+
     try:
         if 'Employee_List' not in wb.sheetnames:
             raise ValueError('Employee_List source sheet required.')
         for ws in wb:
-            if ws.max_row > 2000 or ws.max_column > 60:
+            # Cheap when the writer stored a <dimension>; the pass below is the authority either way.
+            if (ws.max_row or 0) > 2000 or (ws.max_column or 0) > 60:
                 raise ValueError('Legacy source dimensions exceed bound.')
         ws = wb['Employee_List']
-        headers = {str(c.value).strip(): c.column for c in ws[2] if c.value is not None}
+        employee_rows = sheet_rows(ws)
+        headers = {str(cell.value).strip(): index for index, cell in enumerate(employee_rows[1], start=1) if cell.value is not None}
         if any(h not in headers for h in ('ID', 'Name', 'Hiring Date')):
             raise ValueError('Recognized employee source headers required.')
         seen = {}; names = {}
-        for row in range(3, ws.max_row + 1):
-            id_cell = ws.cell(row, headers['ID']); name_cell = ws.cell(row, headers['Name'])
-            if id_cell.value is None and name_cell.value is None: continue
-            code = identity(id_cell.value)
-            name = name_cell.value.strip() if isinstance(name_cell.value, str) else None
-            hire_cell = ws.cell(row, headers['Hiring Date'])
-            hire = parsed_date(hire_cell)
-            end_cell = ws.cell(row, headers['End Work']) if 'End Work' in headers else None
-            end = parsed_date(end_cell) if end_cell else None
-            if code is None: issue('missing_employee_code', ws.title, id_cell.coordinate)
-            elif code in seen: issue('duplicate_employee_code', ws.title, id_cell.coordinate)
-            if name is None: issue('missing_employee_name', ws.title, name_cell.coordinate)
-            elif name in names: issue('duplicate_employee_name', ws.title, name_cell.coordinate)
-            if hire is None: issue('missing_or_invalid_hire_date', ws.title, hire_cell.coordinate)
-            if end_cell and end_cell.value is not None and end is None:
-                issue('invalid_end_work_date', ws.title, end_cell.coordinate)
-            if hire and end and end < hire: issue('end_before_hire', ws.title, end_cell.coordinate)
+        for row in range(3, len(employee_rows) + 1):
+            id_cell = at(employee_rows, row, headers['ID']); name_cell = at(employee_rows, row, headers['Name'])
+            id_value = id_cell.value if id_cell is not None else None
+            name_value = name_cell.value if name_cell is not None else None
+            if id_value is None and name_value is None: continue
+            code = identity(id_value)
+            name = name_value.strip() if isinstance(name_value, str) else None
+            hire_cell = at(employee_rows, row, headers['Hiring Date'])
+            hire = parsed_date(hire_cell) if hire_cell is not None else None
+            end_cell = at(employee_rows, row, headers['End Work']) if 'End Work' in headers else None
+            end = parsed_date(end_cell) if end_cell is not None else None
+            id_at = cell_at(id_cell, row, headers['ID'])
+            name_at = cell_at(name_cell, row, headers['Name'])
+            hire_at = cell_at(hire_cell, row, headers['Hiring Date'])
+            end_at = cell_at(end_cell, row, headers['End Work'])
+            if code is None: issue('missing_employee_code', ws.title, id_at)
+            elif code in seen: issue('duplicate_employee_code', ws.title, id_at)
+            if name is None: issue('missing_employee_name', ws.title, name_at)
+            elif name in names: issue('duplicate_employee_name', ws.title, name_at)
+            if hire is None: issue('missing_or_invalid_hire_date', ws.title, hire_at)
+            if end_cell is not None and end_cell.value is not None and end is None:
+                issue('invalid_end_work_date', ws.title, end_at)
+            if hire and end and end < hire: issue('end_before_hire', ws.title, end_at)
             entry = {'source_code': code, 'source_name': name, 'hire_date': hire, 'end_work_date': end,
-                     'sheet': ws.title, 'row': row, 'raw_id': raw(id_cell), 'raw_name': raw(name_cell),
-                     'raw_hire_date': raw(hire_cell), 'raw_end_work_date': raw(end_cell) if end_cell else None}
+                     'sheet': ws.title, 'row': row, 'raw_id': raw(id_cell) if id_cell is not None else None,
+                     'raw_name': raw(name_cell) if name_cell is not None else None,
+                     'raw_hire_date': raw(hire_cell) if hire_cell is not None else None,
+                     'raw_end_work_date': raw(end_cell) if end_cell is not None else None}
             employees.append(entry)
             if code is not None: seen.setdefault(code, entry)
             if name is not None: names[name] = row
@@ -109,37 +148,50 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
             if sheet not in wb.sheetnames:
                 issue('missing_month_sheet', sheet, 'A1'); continue
             ws = wb[sheet]
-            title = str(ws.cell(1, 1).value or '')
+            month_rows = sheet_rows(ws)
+            title_cell = at(month_rows, 1, 1)
+            title = str(title_cell.value if title_cell is not None else '')
             if str(year) not in title: issue('source_year_not_confirmed_by_title', sheet, 'A1')
             n = monthrange(year, month)[1]
-            if ws.cell(2, 1).value != 'ID' or ws.cell(2, 2).value != 'Name' or any(ws.cell(2, d+2).value != d for d in range(1, n+1)):
+            head = month_rows[1] if len(month_rows) > 1 else []
+            head_at = lambda column: head[column - 1].value if column <= len(head) else None
+            if head_at(1) != 'ID' or head_at(2) != 'Name' or any(head_at(d + 2) != d for d in range(1, n + 1)):
                 raise ValueError('Recognized explicit month day headers required.')
             monthly_ids = set()
-            for row in range(3, ws.max_row+1):
-                id_cell = ws.cell(row, 1); name_cell = ws.cell(row, 2)
-                if str(id_cell.value).strip().upper() == 'TOTAL': break
-                if id_cell.value is None and name_cell.value is None: continue
-                code = identity(id_cell.value)
-                if code is None: issue('missing_month_employee_code', sheet, id_cell.coordinate); continue
-                if code in monthly_ids: issue('duplicate_month_employee_code', sheet, id_cell.coordinate)
+            for row in range(3, len(month_rows) + 1):
+                id_cell = at(month_rows, row, 1); name_cell = at(month_rows, row, 2)
+                id_value = id_cell.value if id_cell is not None else None
+                name_value = name_cell.value if name_cell is not None else None
+                if str(id_value).strip().upper() == 'TOTAL': break
+                if id_value is None and name_value is None: continue
+                id_at = cell_at(id_cell, row, 1)
+                name_at = cell_at(name_cell, row, 2)
+                code = identity(id_value)
+                if code is None: issue('missing_month_employee_code', sheet, id_at); continue
+                if code in monthly_ids: issue('duplicate_month_employee_code', sheet, id_at)
                 monthly_ids.add(code)
                 employee = seen.get(code)
-                if employee is None: issue('month_identity_not_in_employee_list', sheet, id_cell.coordinate)
-                elif name_cell.value != employee['source_name']: issue('month_employee_name_mismatch', sheet, name_cell.coordinate)
+                if employee is None: issue('month_identity_not_in_employee_list', sheet, id_at)
+                elif name_value != employee['source_name']: issue('month_employee_name_mismatch', sheet, name_at)
                 for d in range(1, n+1):
-                    cell = ws.cell(row, d+2); value = cell.value; day = date(year, month, d)
-                    coordinate = f'{get_column_letter(d+2)}{row}'
+                    cell = at(month_rows, row, d + 2)
+                    value = cell.value if cell is not None else None
+                    day = date(year, month, d)
+                    day_at = cell_at(cell, row, d + 2)
                     normalized = value.strip().upper() if isinstance(value, str) else value
                     recognized = normalized if normalized in ('P', 'A', 'S', 'U', 'H', 'W', '—') else None
-                    if cell.data_type == 'f': issue('formula_in_day_cell', sheet, coordinate); recognized = None
-                    elif value is not None and recognized is None and normalized != '': issue('unknown_day_code', sheet, coordinate)
+                    if getattr(cell, 'data_type', None) == 'f':
+                        issue('formula_in_day_cell', sheet, day_at); recognized = None
+                    elif value is not None and recognized is None and normalized != '':
+                        issue('unknown_day_code', sheet, day_at)
                     # Blanks remain unknown, not presence or absence.
                     if employee and employee['hire_date']:
                         outside = day < employee['hire_date'] or (employee['end_work_date'] and day > employee['end_work_date'])
-                        if outside and recognized not in (None, '—'): issue('day_code_outside_service', sheet, coordinate)
-                        if not outside and recognized == '—': issue('outside_marker_during_service', sheet, coordinate)
-                    days.append({'source_code': code, 'work_date': day, 'raw_value': raw(cell),
-                                 'code': recognized, 'sheet': sheet, 'cell': coordinate})
+                        if outside and recognized not in (None, '—'): issue('day_code_outside_service', sheet, day_at)
+                        if not outside and recognized == '—': issue('outside_marker_during_service', sheet, day_at)
+                    days.append({'source_code': code, 'work_date': day,
+                                 'raw_value': raw(cell) if cell is not None else None,
+                                 'code': recognized, 'sheet': sheet, 'cell': day_at})
         return LegacyDepartmentEvidence(source_identity, sha256(payload).hexdigest(), payload,
                                         tuple(employees), tuple(days), tuple(issues))
     finally:
