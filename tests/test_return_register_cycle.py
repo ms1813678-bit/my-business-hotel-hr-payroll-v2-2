@@ -33,7 +33,9 @@ def _synthetic_bridge_available():
             and (engine.url.database or '').startswith('synthetic_cycle_'))
 
 
-pytestmark = pytest.mark.skipif(
+# Only the tests that CONSUME the bridge need the gate open. A module-wide skip would take the tests that read it without
+# the bridge with them and leave the consumer with no coverage at all in an ordinary run (Main, 9 Dec 2026).
+needs_bridge = pytest.mark.skipif(
     not _synthetic_bridge_available(),
     reason='needs LEAVE_SYNTHETIC_REGISTER_ENABLED=true, APP_ENV=test and a synthetic_cycle_* database')
 
@@ -91,6 +93,7 @@ def setup_return_chain(history_context,*,returned_code='P',punches=True,multi=Fa
 
 
 @pytest.mark.skipif(__import__('os').environ.get('MANUAL_RETURN_REGISTER_CYCLE')!='1',reason='Dedicated synthetic_cycle DB, real compatible clients')
+@needs_bridge
 def test_actual_return_attendance_register_close_next_export(history_context,monkeypatch,tmp_path):
     from app.config import settings
     from app import backup_workflow as b
@@ -175,6 +178,7 @@ def test_actual_return_attendance_register_close_next_export(history_context,mon
 
 
 @pytest.mark.parametrize('change',['disabled','existing','epoch','holiday','missingattendance'])
+@needs_bridge
 def test_material_register_refusals_no_partial_rows(history_context,monkeypatch,change):
     from app.config import settings
     from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
@@ -198,6 +202,7 @@ def test_material_register_refusals_no_partial_rows(history_context,monkeypatch,
     assert db.scalar(select(func.count()).select_from(LeaveSyntheticRegisterConsumption))==0
 
 
+@needs_bridge
 def test_finance_saves_the_month_review_registration(history_context,monkeypatch):
     """Mo's rule, 3 Dec 2026 22:58:13: a leave screen finance can open, finance can save on.
 
@@ -227,6 +232,7 @@ def test_finance_saves_the_month_review_registration(history_context,monkeypatch
     assert db.scalar(select(func.count()).select_from(LeaveSyntheticRegisterConsumption))==1
 
 
+@needs_bridge
 def test_explicit_leave_with_punches_lists_review_row_not_absence_inference(history_context,monkeypatch):
     from app.config import settings
     from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
@@ -250,6 +256,7 @@ def test_explicit_leave_with_punches_lists_review_row_not_absence_inference(hist
     assert notes['punches']==['2026-05-31T08:00:00','2026-05-31T08:00:00','2026-05-31T16:00:00']
 
 
+@needs_bridge
 def test_explicit_leave_without_same_day_punch_registers_no_fake_attendance(history_context,monkeypatch):
     from app.config import settings
     from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
@@ -267,6 +274,7 @@ def test_explicit_leave_without_same_day_punch_registers_no_fake_attendance(hist
     assert db.scalar(select(func.count()).select_from(AttendanceDailyRecord))==before
 
 
+@needs_bridge
 def test_replay_binds_reason_and_registered_revision(history_context,monkeypatch):
     from app.config import settings
     from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
@@ -286,6 +294,7 @@ def test_replay_binds_reason_and_registered_revision(history_context,monkeypatch
 
 
 @pytest.mark.parametrize('second_code',['A',None,'S'])
+@needs_bridge
 def test_multi_employed_days_explicit_presence_leave_unknown_conflicts(history_context,monkeypatch,second_code):
     from app.config import settings
     from app.leave_synthetic_register import preview_synthetic_register,consume_synthetic_register
