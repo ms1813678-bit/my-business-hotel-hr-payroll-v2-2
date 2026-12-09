@@ -18,6 +18,11 @@ Rules kept here (writer defaults unless marked):
   insert dropped the half-built record and the next field row for the same uid opened a new half-built record that could
   never complete, so the last page always ended `new_record_incomplete` and the device never applied anything again
   (Main, 9 Dec 2026: first pull after pairing refused with 0 rows, every pull after it the same).
+- A record this device already has under a different uid, with the same natural key main uses (leave_types.code), is
+  replaced by main's record: the row this app made for itself is removed and main's is inserted with main's uid, so one
+  row per code and main's references resolve. The uid is write-once (guard and trigger), so it cannot be adopted in
+  place. When something local still points at the row, the database refuses the delete, the record is named once in the
+  audit, and the page continues (Main, 9 Dec 2026).
 - A row for a record this device does not have creates it (Mo, 30 Nov 2026, Q-A option 1: new employees reach devices on
   every sync). The record is built from the field rows main sent, and inserted once its required columns are all there
   (employees: code, full name, department, hire date; the columns this role may not read get the same never-real
@@ -47,6 +52,16 @@ from app.sync_journal_hook import SUPPRESS_KEY
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
 
+# Reference data this app can make on both sides with the same natural key main uses: the six default leave types (code)
+# and the eight standard departments scripts/seed_departments.py writes (name, unique). A device that has them under its
+# own uids would otherwise collide on every first pairing, so the row it made for itself is replaced by main's record and
+# main's uid is the one that survives (Main, 9 Dec 2026).
+# NOT here on purpose: employees. Two devices that each typed employees before pairing hold real, conflicting records, not
+# two copies of the same reference row; merging them automatically would show a person twice or change a code with a
+# salary and leave history behind it. That decision stays with a person, and a secondary device must not create employees
+# before it is paired (docs/WINDOWS_INSTALL.md). leave_records and salary_change_notices have no natural key at all.
+_NATURAL_KEY = {"leave_types": "code", "departments": "name"}
+
 DEFAULT_LIMIT = 500
 MAX_PAGES = 100   # writer default: one pull_once never loops forever
 
@@ -63,6 +78,31 @@ class _Refused(Exception):
     def __init__(self, reason):
         super().__init__(reason)
         self.reason = reason
+
+
+def _drop_local_duplicate(db, entity, uid, values):
+    """Remove the row this device made for itself when main sends the same record under its own uid.
+
+    A fresh install makes its own six leave types before it is ever paired, so main's copy carries the same `code`. The
+    uid is write-once (ORM guard and a database trigger), so the row cannot take main's identity: the row is removed and
+    main's record is inserted in its place, which leaves one row per code and lets a leave record that names main's
+    leave-type uid resolve. The delete runs inside the row's own savepoint and the database refuses it when something
+    local still points at the row (a leave record typed before pairing): that is a real decision for a person, so it
+    comes back as a refusal, is named in the audit, and the page continues (Main, 9 Dec 2026).
+    """
+    column = _NATURAL_KEY.get(entity)
+    if column is None or values.get(column) is None:
+        return False
+    model = _model(entity)
+    row = db.scalar(select(model).where(getattr(model, column) == values[column], model.sync_uid != uid))
+    if row is None:
+        return False
+    db.delete(row)
+    try:
+        db.flush()
+    except SQLAlchemyError:
+        raise _Refused("local_duplicate_in_use") from None
+    return True
 
 
 def _build_pending(db, entity, uid, values):
@@ -117,6 +157,7 @@ def _apply_row(db, row, pending=None):
         entry["values"][column] = value
         seq = row.get("main_seq")
         entry["seqs"].append(seq if type(seq) is int else None)
+        _drop_local_duplicate(db, entity, uid, entry["values"])
         if _build_pending(db, entity, uid, entry["values"]):
             del pending[key]
         return True
@@ -243,6 +284,8 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                             raise
                         _forget_row(db, row, pending, before_new)
                         refused.append((row, exc.reason))
+                        if exc.reason == "local_duplicate_in_use":
+                            refused_records.add(key)   # do not retry the same delete on every later field row
                     except SQLAlchemyError:
                         nested.rollback()
                         _forget_row(db, row, pending, before_new)

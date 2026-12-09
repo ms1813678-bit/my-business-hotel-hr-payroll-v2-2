@@ -184,6 +184,14 @@ On the new device:
 2. Enter the main device's address and the pairing code.
 3. Check that a record written on one device appears on the other before the device is used for real work.
 
+A secondary device does not make its own reference data or its own staff. The departments, the leave types, the employees
+and the leave records all come from the main device when the new one pairs. Do not run `scripts/seed_departments.py` on a
+device that will be paired: the eight standard departments would exist twice under two identities, and the program would
+have to match them by name. That matching exists as a safety net for a device that already ran the script, not as the
+intended setup. A secondary device must not create employees before it is paired either: two devices that each typed staff
+before pairing hold real, conflicting records, and merging those automatically would show a person twice or change a code
+with a salary and leave history behind it. That decision belongs to a person on the main device.
+
 ### A device that was reformatted, or whose state file was deleted
 
 A wiped laptop cannot pair on its own: the main device must revoke the old device first. The order, verified step by step:

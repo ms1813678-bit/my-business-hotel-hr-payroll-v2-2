@@ -7,7 +7,7 @@ import uuid
 import pytest
 from sqlalchemy import func, select, update
 
-from app.models import Employee, LeaveRecord, LeaveType, SyncChangeLog, SyncConflict
+from app.models import AuditLog, Department, Employee, LeaveRecord, LeaveType, SyncChangeLog, SyncConflict
 from app.sync_change_log import _encode
 from app.sync_device_client import APPLIED, BLOCKED, NETWORK, REFUSED, UNAUTHORIZED, DeviceState
 from app.sync_device_pull import apply_pull_page, pull_once
@@ -666,3 +666,43 @@ def test_a_refused_delete_leaves_the_local_row_exactly_as_it_was(env):
         named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
         assert len(named) == 1 and named[0].reason == "local_duplicate_in_use", "named once, with its reason"
         assert db.scalar(select(func.count()).select_from(LeaveRecord).where(LeaveRecord.leave_type_id == local.id)) == 1
+
+
+def test_a_refused_delete_of_a_duplicate_department_changes_nothing(env):
+    """The same guarantee as for leave types, on its own natural key: an employee points at this device's department, so
+    the database refuses the delete and the department must survive untouched (Main, 9 Dec 2026)."""
+    with env.factory() as db:
+        dep = db.scalar(select(Department).where(Department.sync_uid == env.dept_uid))
+        dep_id, dep_uid, dep_name = dep.id, dep.sync_uid, dep.name
+    main_uid = str(uuid.uuid4())
+    rows = _rows("departments", main_uid,
+                 [("name", dep_name), ("name_en", "Front Office"), ("name_zh", "前"), ("active", True)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows)
+    with env.factory() as db:
+        dep = db.scalar(select(Department).where(Department.sync_uid == dep_uid))
+        assert dep is not None and (dep.id, dep.name) == (dep_id, dep_name), "untouched: same id, same name, same uid"
+        assert db.scalar(select(func.count()).select_from(Department).where(Department.sync_uid == main_uid)) == 0
+        named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
+        assert len(named) == 1 and named[0].reason == "local_duplicate_in_use"
+        assert db.scalar(select(func.count()).select_from(Employee).where(Employee.department_id == dep.id)) == 1
+
+
+def test_a_duplicate_department_nothing_points_at_is_replaced_by_main_s(env):
+    """The eight standard departments are the same eight on both sides. With no local row pointing at it, main's record
+    takes its place, so the device ends with one department per name carrying main's uid."""
+    with env.factory() as db:
+        db.add(Department(name="dup-" + env.tag, name_en="Dup"))
+        db.commit()
+    main_uid = str(uuid.uuid4())
+    rows = _rows("departments", main_uid,
+                 [("name", "dup-" + env.tag), ("name_en", "Dup"), ("name_zh", None), ("active", True)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    with env.factory() as db:
+        deps = db.scalars(select(Department).where(Department.name == "dup-" + env.tag)).all()
+        assert len(deps) == 1 and deps[0].sync_uid == main_uid
+        assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.entity_id == main_uid)) == 0
