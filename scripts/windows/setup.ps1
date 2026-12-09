@@ -52,6 +52,28 @@ function Test-PortListening($TargetHost, $PortNumber) {
     finally { $Client.Close() }
 }
 
+# The port a database URL points at, and whether anything answers there. One helper for all three install paths:
+# the silent path used to skip the probe entirely, so a cluster started by pg_ctl (not a Windows service) ended in
+# "the PostgreSQL service is not running" while its own log said it was ready to accept connections (Main, 9 Dec 2026).
+function Get-DatabasePortState($DatabaseUrl) {
+    $Port = $null
+    if ($DatabaseUrl -match '@\[?([^\]:/]+)\]?:(\d+)/') { $Port = [int]$Matches[2] }
+    if ($null -eq $Port) { return @($null, $null) }
+    foreach ($ProbeHost in @('127.0.0.1', '::1', 'localhost')) {
+        if (Test-PortListening -TargetHost $ProbeHost -PortNumber $Port) { return @($Port, $true) }
+    }
+    return @($Port, $false)
+}
+
+# Every step of this installer shows what it printed, on the console and in the log. A step that fails and says
+# nothing leaves the person with a guess, and a guess sends them to fix something that was never broken
+# (Main, 9 Dec 2026: initialize_database exited non-zero with no output and the script blamed the Windows service).
+function Invoke-PythonStep($StepArguments) {
+    $Output = & $VenvPython @StepArguments 2>&1 | Out-String
+    if ($Output -and $Output.Trim()) { Write-Host $Output.TrimEnd() }
+    return $LASTEXITCODE
+}
+
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $ProjectRoot
 # A second copy beside the project, at a path that exists on the hotel device too: if setup fails there, the person
@@ -150,6 +172,8 @@ $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 if ($LASTEXITCODE -ne 0) { throw "Could not install the pinned dependencies." }
 
 Write-Stage "env-write"
+$ParsedPort = $null
+$PortListening = $null
 if (-not (Test-Path ".env") -and $Silent) {
     if (-not $env:MYHOTEL_SETUP_DATABASE_URL) {
         Write-SetupFailure "credentials"
@@ -181,6 +205,7 @@ if (-not (Test-Path ".env") -and $Silent) {
         'SYNC_DEVICE_ID=' + $SyncDeviceId
     )
     [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), (($EnvLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+    $ParsedPort, $PortListening = Get-DatabasePortState $env:MYHOTEL_SETUP_DATABASE_URL
     Write-Host "Created .env from the silent-install environment."
 }
 elseif (-not (Test-Path ".env")) {
@@ -204,7 +229,7 @@ elseif (-not (Test-Path ".env")) {
     foreach ($ProbeHost in $ProbeHosts) {
         if (Test-PortListening -TargetHost $ProbeHost -PortNumber $ParsedPort) { $PortListening = $true; break }
     }
-    if (-not $PortListening) { Write-SetupFailure "port" $ParsedPort }
+    if (-not $PortListening) { Write-SetupFailure "port" $ParsedPort }   # nothing answers: the port sentence is true here
     $DbName = Read-Answer "name" "Database name"
     $DbUser = Read-Answer "user" "Database username"
     if ($null -ne $Answers) {
@@ -262,10 +287,14 @@ SYNC_DEVICE_ID=$SyncDeviceId
 }
 else {
     Write-Host "Existing .env found; preserving it." -ForegroundColor Yellow
+    $ExistingUrl = (Select-String -LiteralPath ".env" -Pattern '^DATABASE_URL="?([^"\r\n]+)"?' | Select-Object -First 1)
+    if ($null -ne $ExistingUrl) { $ParsedPort, $PortListening = Get-DatabasePortState $ExistingUrl.Matches[0].Groups[1].Value }
 }
 
-& $VenvPython -m scripts.initialize_database
-if ($LASTEXITCODE -ne 0) {
+Write-Stage "initialize-database"
+$DbExit = Invoke-PythonStep @('-m', 'scripts.initialize_database')
+if ($DbExit -ne 0) {
+    Write-Host ("initialize_database exit code: " + $DbExit)
     if ($null -ne $PortListening) {
         # The port was probed and something answered on it. A server started any other way than
         # a Windows service - pg_ctl, a container, a portable install - still answers, so the
@@ -281,10 +310,9 @@ if ($LASTEXITCODE -ne 0) {
     }
     Write-SetupFailure "credentials"
 }
-& $VenvPython -m scripts.seed_departments
-if ($LASTEXITCODE -ne 0) { throw "Department initialization failed." }
-& $VenvPython -m scripts.seed_shifts
-if ($LASTEXITCODE -ne 0) { throw "Shift initialization failed." }
+Write-Stage "seed"
+if ((Invoke-PythonStep @('-m', 'scripts.seed_departments')) -ne 0) { throw "Department initialization failed (its output is above)." }
+if ((Invoke-PythonStep @('-m', 'scripts.seed_shifts')) -ne 0) { throw "Shift initialization failed (its output is above)." }
 
 if ($Silent) {
     # A silent install has nobody at the console, so the credentials have to arrive in the environment. Checking them
@@ -296,7 +324,9 @@ if ($Silent) {
         throw "A silent install needs MYHOTEL_SETUP_ADMIN_USER and MYHOTEL_SETUP_ADMIN_PASSWORD. Set both before running setup.ps1 -Silent; no administrator was created."
     }
     Write-Host "Creating the first administrator from the silent-install environment (skipped if one already exists)."
-    & $VenvPython -m scripts.create_admin --skip-if-exists --silent
+    if ((Invoke-PythonStep @('-m', 'scripts.create_admin', '--skip-if-exists', '--silent')) -ne 0) {
+        throw "Creating the first administrator failed (its output is above)."
+    }
 } else {
     Write-Host "Create the first administrator (skipped automatically if one already exists); password input is hidden and requires 12 characters."
     & $VenvPython -m scripts.create_admin --skip-if-exists

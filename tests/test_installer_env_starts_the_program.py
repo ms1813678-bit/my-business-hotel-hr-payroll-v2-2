@@ -132,3 +132,32 @@ def unknown_env_keys_for(values, tmp_path):
     env_file = tmp_path / "known.env"
     env_file.write_text("\n".join(f"{k}={v}" for k, v in values.items()) + "\n", encoding="utf-8")
     return unknown_env_keys(str(env_file))
+
+
+def test_every_installer_step_shows_what_it_printed():
+    """Main, 9 Dec 2026: initialize_database exited non-zero with no output and the script answered with a guess about
+    the Windows service. A step's own output is the only evidence of the real cause, so every step shows it."""
+    assert "& $VenvPython -m scripts.initialize_database" not in SOURCE
+    for step in ("scripts.initialize_database", "scripts.seed_departments", "scripts.seed_shifts"):
+        assert f"Invoke-PythonStep @('-m', '{step}')" in SOURCE, step
+    assert "Invoke-PythonStep @('-m', 'scripts.create_admin', '--skip-if-exists', '--silent')" in SOURCE
+    # The helper keeps stdout and stderr and prints them before any sentence is chosen.
+    helper = SOURCE.split("function Invoke-PythonStep", 1)[1].split("\n}", 1)[0]
+    assert "2>&1" in helper and "Write-Host $Output" in helper
+    assert "initialize_database exit code: " in SOURCE
+
+
+def test_the_silent_install_probes_the_port_like_the_interactive_one():
+    """The silent path skipped the probe, so a cluster started by pg_ctl (not a Windows service) got "the PostgreSQL
+    service is not running" while its own log said it was ready. One helper answers for all three install paths."""
+    silent = SOURCE.split("if (-not (Test-Path \".env\") -and $Silent) {", 1)[1].split("elseif (-not (Test-Path \".env\"))", 1)[0]
+    assert "$ParsedPort, $PortListening = Get-DatabasePortState $env:MYHOTEL_SETUP_DATABASE_URL" in silent
+    assert "$ParsedPort, $PortListening = Get-DatabasePortState $ExistingUrl.Matches[0].Groups[1].Value" in SOURCE
+    # "the service is not running" is only reachable when nothing answered on the port; when something answered, the
+    # sentence is about credentials, because a server started any other way still answers.
+    tail = SOURCE.split("$DbExit = Invoke-PythonStep @('-m', 'scripts.initialize_database')", 1)[1]
+    guard = tail.split("$Service = Get-Service", 1)[0]
+    assert "if (-not $PortListening) { Write-SetupFailure \"port\" $ParsedPort }" in guard
+    assert 'Write-SetupFailure "credentials"' in guard
+    service_check = tail.split("$Service = Get-Service", 1)[1].split("Write-SetupFailure \"credentials\"", 1)[0]
+    assert 'Write-SetupFailure "postgresql"' in service_check
