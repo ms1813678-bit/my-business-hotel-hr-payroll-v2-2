@@ -18,11 +18,18 @@ from tests.test_department_workbook import make_sample
 def context():
     with SessionLocal() as db:
         try:
-            account = AdminAccount(username='synthetic-workbook-store', password_hash='not-a-real-login',
-                                   role='system_admin', active=True)
-            db.add(account); db.flush()
-            session = AdminSession(id='synthetic-workbook-store-session', admin_account_id=account.id)
-            db.add(session); db.flush()
+            # Reused when it already exists: a module that imports this fixture and another one that also signs a
+            # synthetic admin in would otherwise create the same account twice and fail on the unique username
+            # (review of D7/D8, 9 Dec 2026). The session is reused the same way.
+            account = db.scalar(select(AdminAccount).where(AdminAccount.username == 'synthetic-workbook-store'))
+            if account is None:
+                account = AdminAccount(username='synthetic-workbook-store', password_hash='not-a-real-login',
+                                       role='system_admin', active=True)
+                db.add(account); db.flush()
+            session = db.get(AdminSession, 'synthetic-workbook-store-session')
+            if session is None:
+                session = AdminSession(id='synthetic-workbook-store-session', admin_account_id=account.id)
+                db.add(session); db.flush()
             auth = {'actor_id': account.id, 'session_id': session.id, 'session_version': account.session_version,
                         'expected_epoch': read_restore_epoch(db)}
             payload, manifest = make_sample()
