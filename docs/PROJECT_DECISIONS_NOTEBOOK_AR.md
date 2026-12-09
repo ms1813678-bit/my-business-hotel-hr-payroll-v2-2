@@ -2163,3 +2163,11 @@ Built: one sheet per request form (leave, permission, overtime, advance) with Ar
 **تحققت منه في الكود:** المسارات الاتنين موجودين (`app/sync_pairing_routes.py:200` و`:151`)، وصفحة `/sync/pairing/pending` موجودة، وتعليق الـCLI بيوصف نفس الترتيب (`app/sync_device_cli.py:20-23`).
 
 **معلّق:** بند التعارض في المزامنة لسه هيتكتب لما يخلص.
+
+## بند إضافي (9 ديسمبر 2026): بصمة مفتاح الجهاز الرئيسي قبل الاقتران
+
+**المصدر:** Main، 3:04 م، متحقق بالتنفيذ. الدليل كان بيقول «اكتب عنوان الجهاز الرئيسي وكود الاقتران» وناقص خطوة كاملة على مسار الشبكة.
+
+**اللي اتكتب:** بند 8 في قسم المزامنة في دليل المستخدم، وقسم جديد في دليل التثبيت قبل خطوات الجهاز التاني: أمر `python -m app.sync_lan_server fingerprint` بعد تفعيل `SYNC_LAN_ENABLED`، والـ`--key-fingerprint` على أمر `pair`، ورفض الاقتران بـ`key_fingerprint_required` من غيره، وحفظ البصمة في ملف الحالة ورفض أي شهادة ببصمة مختلفة، وفشل `ensure_certificate` لو ملف واحد من الاتنين موجود، وإن بورت الشبكة بيخدم ستة مسارات بس ومابيعرضش شاشة الدخول.
+
+**تحققت منه في الكود:** `app/sync_lan_server.py` بيطبع `address:` و`key fingerprint:` وبيرجع `lan_access_is_off`؛ `app/sync_device_cli.py:172` بيرمي `key_fingerprint_required`؛ `app/sync_tls.py:54-62` بيرفض لو ملف واحد موجود؛ `app/sync_lan_gate.py` فيه ستة مسارات بالظبط.

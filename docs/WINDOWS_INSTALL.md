@@ -165,6 +165,18 @@ When the second device is added, on the main device:
    LAN address in `SYNC_LAN_HOST`), restart, and confirm the other device can reach it on the hotel network.
 3. Note the main device's id (`SYNC_DEVICE_ID`) and the pairing code the program shows.
 
+### The main device's key fingerprint, before the second device pairs
+
+Trust on the network path is manual, by fingerprint. Without it the pairing is refused at once.
+
+1. On the main device, after `SYNC_LAN_ENABLED=true` is in `.env` (the command refuses with `lan_access_is_off` when it is not): `python -m app.sync_lan_server fingerprint`. It prints the address, for example `address: https://192.168.1.50:8443`, and `key fingerprint: C66C-8A6A-...`.
+2. On the second device, at pairing time: `pair --url https://<main address>:8443 --key-fingerprint C66C-...`. Without the fingerprint the pairing is refused: `{"kind":"setup","reason":"key_fingerprint_required"}`.
+3. The fingerprint is kept in the device's state file, and any later certificate with a different fingerprint is refused.
+
+If only one of the two certificate files is present, the listener refuses to start on purpose - "sync TLS key and certificate must both exist or both be absent" - rather than make a new key, because a new key would end every pairing.
+
+The network port does not serve the application: `/login`, `/` and `/employees` all answer 404 there. Six routes are allowed and nothing else: `pairing/redeem`, `pairing/status`, `device/ping`, `pull`, `push`, `rebaseline`. Opening the port to the hotel network does not open the program.
+
 On the new device:
 
 1. Install with the same installer, setting `MYHOTEL_SETUP_SYNC_ROLE=secondary` and a unique
