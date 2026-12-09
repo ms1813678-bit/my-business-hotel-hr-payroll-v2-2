@@ -101,7 +101,9 @@ def month_preview_router(templates):
                                 age = month_start.year - b.year - ((month_start.month, 1) < (b.month, b.day))
                             tier = annual_tier_preview(service_year=service_year, age_years=age,
                                 insured_years=employee.prior_insurance_years, policy=policy,
-                                previous_service_years=employee.previous_service_years or 0)
+                                previous_service_years=employee.previous_service_years or 0,
+                                # Law 14/2025, article 124: 45 days for a person with a disability, as its own category.
+                                disability=bool(employee.disability_category))
                         else:
                             tier = SimpleNamespace(tier=shown.segments[0][0], unresolved_evidence=())
                         from fractions import Fraction
