@@ -163,6 +163,7 @@ def department_workflow_router(templates):
                     issue_count=len(data['source_issues']),unmatched_count=len(data['unmatched_occurrences']),
                     issues=data['source_issues'][issue_page*50:(issue_page+1)*50],unmatched=data['unmatched_occurrences'][unmatched_page*50:(unmatched_page+1)*50])
         export_reason=request.query_params.get('reason') if request.query_params.get('error')=='export' else None
+        export_basis=request.query_params.get('basis') or None
         export_employees=[]; export_more=0
         if export_reason in ('tier','service','register'):
             raw=[v for v in (request.query_params.get('unresolved') or '').split(',') if v.isdigit()][:40]
@@ -177,7 +178,7 @@ def department_workflow_router(templates):
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
-            export_reason=export_reason,export_employees=export_employees,export_more=export_more))
+            export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis=export_basis))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):
@@ -224,8 +225,10 @@ def department_workflow_router(templates):
             reason='service' if isinstance(exc,ServicePeriodMissing) else 'register'
             missing='service_period' if reason=='service' else 'leave_register'
             logger.warning('department export refused: %s for %s', type(exc).__name__, list(exc.employees))
+            basis=getattr(exc,'basis',None)
             return RedirectResponse('/leave/departments?error=export&reason='+reason+'&unresolved='
                 +','.join(str(i) for i in exc.employees[:40])+'&missing='+missing+'&more=0'
+                +('&basis='+basis.isoformat() if basis else '')
                 +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:
             # Keep the reason instead of discarding it: the log holds the cause, the page says the export was

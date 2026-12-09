@@ -21,6 +21,23 @@ from tests.test_department_workbook_store import context  # noqa: F401
 from tests.test_leave_historical_evidence import history_context  # noqa: F401
 
 
+def _synthetic_bridge_available():
+    """The bridge that consumes a synthetic register refuses unless the database name, APP_ENV and the flag all allow it
+    (app/leave_synthetic_register.py:129-131). Without all three the refusal is a configuration answer, not a product
+    failure, so these tests skip with the reason instead of showing red on a clean run - a red that is not a defect
+    teaches everyone to ignore red (Main, 9 Dec 2026)."""
+    from app.config import settings
+    from app.db import engine
+    return (bool(settings.leave_synthetic_register_enabled)
+            and settings.app_env.strip().lower() in {'test', 'synthetic'}
+            and (engine.url.database or '').startswith('synthetic_cycle_'))
+
+
+pytestmark = pytest.mark.skipif(
+    not _synthetic_bridge_available(),
+    reason='needs LEAVE_SYNTHETIC_REGISTER_ENABLED=true, APP_ENV=test and a synthetic_cycle_* database')
+
+
 
 def setup_return_chain(history_context,*,returned_code='P',punches=True,multi=False,second_code='A',consume_attendance=True):
     from app.department_preparation_workflow import prepare_confirmed_source_department_export
