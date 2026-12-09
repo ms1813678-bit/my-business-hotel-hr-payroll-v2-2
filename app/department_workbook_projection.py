@@ -80,6 +80,9 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
     # still counted once, so clipping adds no accrual.
     if basis_start > date(target.year, target.month, monthrange(target.year, target.month)[1]):
         raise ValueError('Opening basis must not be after the selected month.')
+    # The date the opening actually claims, kept for the usage rule below: the accrual basis is clipped to the window
+    # start, but usage between the claimed basis and the window start still counts.
+    basis_claimed = basis_start
     basis_start = max(basis_start, first)
     ids = {e['id'] for e in source['employees']}
     expected = {(i, c) for i in ids for c in ('A', 'H', 'W')}
@@ -100,6 +103,16 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
         heavy = {date.fromisoformat(r['work_date']) for r in source.get('absence_weights', []) if r['employee_id'] == i}
         earned = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
         used_before = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
+        # Usage on a day between the opening basis and the window start. The accrual is clipped at the window start, but
+        # usage never is: an opening recorded in November must still carry the usage of the rest of that year, or the
+        # employee gains those days back (Main, 9 Dec 2026). Counted once, and only on a day the employee served.
+        for row in source.get('pre_window_usage', ()):
+            if row['employee_id'] != i or row['code'] not in used_before:
+                continue
+            day = date.fromisoformat(row['work_date'])
+            if basis_claimed <= day < first and any(start <= day and (_end is None or day <= _end)
+                                                  for start, _end in periods):
+                used_before[row['code']] += Decimal(1)
         target_service = frozenset()
         with localcontext() as context:
             context.prec = 50

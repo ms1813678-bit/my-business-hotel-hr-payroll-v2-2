@@ -59,9 +59,11 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
     if len(ids)!=len(group_ids):
         raise ValueError('Exactly one explicit selected group per employee required.')
     policy_digest=sha256(json.dumps(asdict(policy),sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    # The opening basis is the earliest selected effective start: usage between it and the window start still counts.
     facts=read_workbook_source(db,department_id=department_id,employee_ids=ids,
         window_start=date(month_start.year,1,1),month_start=month_start,
-        policy_digest=policy_digest,expected_epoch=identity['expected_epoch'])
+        policy_digest=policy_digest,expected_epoch=identity['expected_epoch'],
+        prior_usage_from=min(r['effective_start'] for r in reviews))
     tiers=resolve_workbook_tiers(facts=facts,policy=policy,
         current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates)
     if tiers.unresolved:

@@ -39,7 +39,7 @@ class WorkbookSourceFacts:
 
 @bounded_workbook_operation
 def read_workbook_source(db, *, department_id, employee_ids, window_start,
-                         month_start, policy_digest, expected_epoch):
+                         month_start, policy_digest, expected_epoch, prior_usage_from=None):
     """Hold restore and SHARE table locks until caller transaction ends.
 
     SHARE blocks normal DML, including inserts absent from earlier row sets.
@@ -126,6 +126,17 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
         weights = rows(select(AbsenceDayWeight.employee_id, AbsenceDayWeight.work_date)
             .where(AbsenceDayWeight.employee_id.in_(ids), AbsenceDayWeight.work_date >= window_start,
                    AbsenceDayWeight.work_date <= end).order_by(AbsenceDayWeight.employee_id, AbsenceDayWeight.work_date))
+        # Usage between an opening basis and the window start is NOT clipped away: only the accrual is clipped there.
+        # The register read above starts at the window, so a basis recorded in November or December would otherwise
+        # lose every usage of the rest of that year and the employee would gain those days back (Main, 9 Dec 2026).
+        # Read only when the caller names the basis, and carry the key only when there is something to carry, so every
+        # source built without it keeps its exact shape and digest.
+        pre_window_usage = []
+        if type(prior_usage_from) is date and prior_usage_from < window_start:
+            pre_window_usage = rows(select(LeaveRegisterEntry.id, LeaveRegisterEntry.employee_id,
+                LeaveRegisterEntry.work_date, LeaveRegisterEntry.code, LeaveRegisterEntry.revision)
+                .where(LeaveRegisterEntry.employee_id.in_(ids), LeaveRegisterEntry.work_date >= prior_usage_from,
+                       LeaveRegisterEntry.work_date < window_start).order_by(LeaveRegisterEntry.id))
         ledger = rows(select(LeaveBalanceTransaction.id, LeaveBalanceTransaction.employee_id,
             LeaveBalanceTransaction.leave_type_id, LeaveBalanceTransaction.transaction_type,
             cast(LeaveBalanceTransaction.days_delta, String).label('days_delta'),
@@ -168,6 +179,8 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
         source['absence_weights'] = weights  # only when a weight exists, so older digests stay byte-identical
     if entries_key:
         source['insurance_entries'] = entries_key  # only when an HR entry exists, so older digests stay byte-identical
+    if pre_window_usage:
+        source['pre_window_usage'] = pre_window_usage  # only when the caller named a basis before the window
     canonical = json.dumps(source, sort_keys=True, ensure_ascii=False, separators=(',', ':'),
                            default=lambda value: value.isoformat() if type(value) is date else (_ for _ in ()).throw(TypeError()))
     return WorkbookSourceFacts(canonical, sha256(canonical.encode()).hexdigest(), employed, missing)

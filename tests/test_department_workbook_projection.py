@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from decimal import Decimal
 
@@ -144,3 +145,36 @@ def test_an_opening_basis_before_the_window_is_shown_from_the_window_start(proje
     with pytest.raises(ValueError):
         project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers,
                                 opening_effective_start=date(2026, 3, 1))
+
+
+def test_usage_before_the_window_start_still_counts_and_before_the_basis_does_not(source_context):  # noqa: F811
+    """Main, 9 Dec 2026: an opening basis recorded in November lost every usage of the rest of that year, so the employee
+    gained those days back. Accrual is clipped at the window start; usage never is. Both directions here: with a basis
+    before the two usage days they are deducted, and with a basis after them they are not."""
+    from datetime import timedelta
+    from app.models import EmployeeServicePeriod, LeaveRegisterEntry
+    db, employee, args = source_context
+    args = {**args, 'month_start': date(2026, 6, 1), 'window_start': date(2026, 1, 1)}
+    db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=date(2025, 1, 1)))
+    usage_days = {date(2025, 12, 26), date(2025, 12, 29)}
+    day = date(2025, 11, 25)
+    while day <= date(2026, 6, 30):
+        db.add(LeaveRegisterEntry(employee_id=employee.id, work_date=day,
+            code='A' if day in usage_days else 'W', source='synthetic', recorded_by='synthetic', revision=1))
+        day += timedelta(days=1)
+    db.flush()
+    facts = read_workbook_source(db, **{**args, 'prior_usage_from': date(2025, 11, 25)})
+    carried = json.loads(facts.canonical_json)['pre_window_usage']
+    assert [r['work_date'] for r in carried if r['code'] == 'A'] == ['2025-12-26', '2025-12-29']
+    assert max(r['work_date'] for r in carried) < '2026-01-01'   # the window itself is read by the register query
+    policy = LeavePolicy(True, True, True, False, 'calendar', 'prorated', False, (90, 180))
+    opening = {(employee.id, 'A'): Decimal(10), (employee.id, 'H'): Decimal(0), (employee.id, 'W'): Decimal(0)}
+    tiers = {(employee.id, date(2026, m, 1)): 15 for m in range(1, 7)}
+
+    before = project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers,
+                                     opening_effective_start=date(2025, 11, 25))
+    assert before.employees[0].annual.used_before_month == Decimal(2)   # both December days deducted
+
+    after = project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers,
+                                    opening_effective_start=date(2026, 1, 1))
+    assert after.employees[0].annual.used_before_month == Decimal(0)    # both precede the basis, so neither counts
