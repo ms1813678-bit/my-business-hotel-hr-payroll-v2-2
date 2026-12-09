@@ -259,8 +259,10 @@ counting only through insurance years, and a fingerprint more than 12 hours afte
 
 ## The four settled decisions (9 Dec 2026)
 
-Main's four settled decisions of 9 Dec 2026, relayed by Main; the owner was not consulted on any of them. Each one
-is implemented here with the test that proves it.
+Main's four settled decisions of 9 Dec 2026, relayed by Main. The owner asked on 9 Dec 2026 (00:19, voice message,
+relayed by Main) not to be brought any more questions, so these four were settled by our recommendation on his
+instruction: the decisions are ours, taken under that instruction, not his. Each one is implemented here with the test
+that proves it.
 
 1. **The 45 days for the disability category and the seven days for hazardous work are removed.** Not the owner's
    decision, and the register carries 15, 21 and 30 days only.
@@ -314,3 +316,22 @@ is implemented here with the test that proves it.
      under `test_work_date_for_punch_keeps_twelve_hours_before_the_start_and_fourteen_after`.
 
 Change written by Instinct. CI to confirm; not acceptance.
+
+
+## D32 from the muse list: gcd() in migration 0070 (9 Dec 2026)
+
+Muse's highest-risk item said the CHECK in `alembic/versions/0070_exact_leave_amount.py` uses `gcd()`, which it
+called not a PostgreSQL function. It does not reproduce on the supported release.
+
+Checked by running, not by reading. On a fresh empty database `d32_gcd_check` on the local server (PostgreSQL 16.2),
+`alembic upgrade head` completed with no error and reached `0132_employee_unpaid_accruals`; the constraint
+`ck_leave_ledger_exact_amount` is present on `leave_balance_transactions`, `select gcd(4::numeric, 6::numeric)`
+returns `2`, and a scratch table carrying the same predicate rejects 4/6 and 10/4 while accepting 2/3 and -2/3.
+
+`gcd(numeric_type, numeric_type)` is documented in the PostgreSQL 16 manual, appears in the 13 manual too, and is
+absent from the 12 manual: the function exists from PostgreSQL 13 onwards. PostgreSQL 16 is the only supported
+database (`README.md`, `docs/WINDOWS_INSTALL.md`, `docs/PROJECT_DECISIONS_NOTEBOOK_AR.md`), so the migration runs
+where it is meant to run.
+
+Closed as not reproducible on the supported release. No early version check was added: it would be code that never
+runs on a supported database.
