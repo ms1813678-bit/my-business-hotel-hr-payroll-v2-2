@@ -876,6 +876,23 @@ def _group_rows(rows: list[dict], employees: dict[int, Employee], department_nam
 
 
 def _fmt_number(value) -> str:
+    """A count, a number of days, a headcount: printed plain, with no thousands separator (reviewer, 9 Dec 2026,
+    REP-2). The separator made a headcount read as an amount beside figures that were money: a row with
+    worked_minutes 1235 printed "1,235" next to Basic 6,000."""
+    if value is None:
+        return "—"
+    if isinstance(value, Decimal):
+        value = float(value)
+    if isinstance(value, float):
+        rounded = round(value, 2)
+        if rounded == int(rounded):
+            return str(int(rounded))
+        return f"{rounded:.2f}"
+    return str(value)
+
+
+def _fmt_money_number(value) -> str:
+    """The same figure with thousands separators, for money printed outside fmt_pounds."""
     if value is None:
         return "—"
     if isinstance(value, Decimal):

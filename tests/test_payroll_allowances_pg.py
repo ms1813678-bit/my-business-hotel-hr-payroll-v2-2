@@ -238,6 +238,10 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         issues=list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
         assert len(issues)==2
     assert c.post('/forms/salary-certificate/issue',data={**data,'digest':'0'*64}).status_code==400
+    # CERT-H on the route itself, not only in the validator (reviewer, 9 Dec 2026): a POST that never went through the
+    # form's max attribute carried a two-million salary and came back 200 with the figure printed on the sheet.
+    over=c.post('/forms/salary-certificate/issue',data={**data,'salary':'2000000'})
+    assert over.status_code==400 and over.json()['detail']=='الراتب أكبر من الحد المسموح'
     with c.factory() as db:
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
     # English UI: the certificate is English only, same letterhead (the payslip rule, 1 Dec 2026 01:13).

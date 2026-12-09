@@ -994,9 +994,11 @@ def build_hr_pdf(
         # separator made a headcount read as an amount (reviewer, 9 Dec 2026, REP-2).
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             if is_money:
-                from app.report_builder import _fmt_number
-                return _fmt_number(value)
-            return f"{value:,}" if isinstance(value, int) else f"{value:g}"
+                from app.report_builder import _fmt_money_number
+                return _fmt_money_number(value)
+            # A number that is not money prints plain: the separator is for amounts only (reviewer, 9 Dec 2026,
+            # REP-2). An attendance row printed "Worked minutes 1,235" beside Basic 6,000.
+            return str(value) if isinstance(value, int) else f"{value:g}"
         return value
 
     story = pdf_logo() + [

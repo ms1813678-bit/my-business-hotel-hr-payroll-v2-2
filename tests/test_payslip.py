@@ -410,7 +410,14 @@ def test_the_card_fits_one_page_without_rendering_itself_seven_times(factory, mo
         db.commit()
         pdf = build_employee_card_pdf(db, employee, datetime.now(timezone.utc), language="ar", include_payroll=True)
     assert pdf.startswith(b"%PDF")
-    assert calls["n"] <= 5, calls["n"]
+    # The bound is the ladder's own arithmetic, not a number that happened to match one log limit: bisection over
+    # 1.._LOG_LIMIT-1 takes ceil(log2(_LOG_LIMIT-1)) steps, plus the overflow render and the fitting one
+    # (reviewer, 9 Dec 2026).
+    from math import ceil, log2
+
+    from app.employee_card_pdf import _LOG_LIMIT
+    bound = 1 + ceil(log2(_LOG_LIMIT - 1)) + 1
+    assert calls["n"] <= bound, (calls["n"], bound)
 
 
 def test_the_card_change_log_names_the_service_and_disability_fields(factory):

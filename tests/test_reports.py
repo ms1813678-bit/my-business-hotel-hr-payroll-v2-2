@@ -478,3 +478,58 @@ def test_pdf_layout_refusal_is_a_clear_400_not_a_server_error(monkeypatch):
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_a_count_prints_plain_and_money_keeps_its_separator():
+    """REP-2 (reviewer, 9 Dec 2026): the separator was applied to numbers that are not money. A real render of the
+    attendance page with worked_minutes 1235 printed "Worked minutes 1,235" beside Basic 6,000, so a count read as an
+    amount. The count prints plain now, and money keeps the separator it always had."""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from app.report_builder import _fmt_money_number, _fmt_number
+
+    assert _fmt_number(1235) == "1235"
+    assert _fmt_number(Decimal("1235.00")) == "1235"
+    assert _fmt_money_number(6000) == "6,000"
+    assert _fmt_money_number(Decimal("6000.00")) == "6,000"
+    if shutil.which("pdftotext") is None:  # pragma: no cover - the tool is in the image the suite runs in
+        pytest.skip("pdftotext is not installed")
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            department = Department(name="Synthetic REP-2 Department", active=True)
+            db.add(department)
+            db.flush()
+            employee = Employee(
+                code="MY-REP2-0001",
+                full_name="Synthetic REP2 Employee",
+                department_id=department.id,
+                position="Receptionist",
+                hire_date=date(2026, 1, 1),
+                status="active",
+                basic_salary=Decimal("6000.00"),
+                daily_hours=Decimal("8"),
+            )
+            db.add(employee)
+            db.flush()
+            db.add(AttendanceDailyRecord(
+                employee_id=employee.id,
+                work_date=date(2026, 10, 5),
+                status="approved",
+                worked_minutes=1235,
+            ))
+            db.commit()
+            content = build_hr_pdf(db, date(2026, 10, 1), date(2026, 10, 31), language="en")
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "report.pdf"
+        path.write_bytes(content)
+        text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout
+    assert "1235" in text
+    assert "1,235" not in text
