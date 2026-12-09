@@ -340,9 +340,9 @@ def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_a
     item.net_pay = Decimal("7000")  # the deduction was recorded after the net was stored and never reached it
     db.commit()
 
-    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق للأرقام"):
+    with pytest.raises(PayrollRegisterNotReadable, match="غير مطابق للأرقام"):
         build_payroll_register_xlsx(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
-    with pytest.raises(PayrollRegisterNotReadable, match="مش مطابق للأرقام"):
+    with pytest.raises(PayrollRegisterNotReadable, match="غير مطابق للأرقام"):
         build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
 
 
@@ -422,3 +422,24 @@ def test_only_the_payment_that_stands_prints_its_date():
     column = header.index("تاريخ الصرف الفعلي")
     body = next(row for row in rows if isinstance(row[0], str) and row[0].startswith(EMPLOYEE_NAME))
     assert body[column] == "07/01/2027", body[column]
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_printed_register_carries_the_workbook_notes(language):
+    """REG-B (review of 9 Dec 2026): the printed register says it carries the workbook's columns and figures but
+    carried neither of its two notes."""
+    from app.payroll_register import TEXT, build_payroll_register_pdf
+    db, run, _item = _register()
+    idx = {"ar": 0, "en": 1, "zh": 2}[language]
+    printed = " ".join(_bare(_printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0),
+                                                                 language=language))).split())
+    # The Arabic sentence comes back re-ordered by the right-to-left text layer, with punctuation as its own token,
+    # so every word is checked bare of punctuation rather than the whole sentence as one string.
+    def missing_words(text):
+        words = (word.strip("،.:؛") for word in _bare(text).split())
+        return [word for word in words if word and word not in printed]
+
+    assert not missing_words(TEXT["note"][idx]), (language, missing_words(TEXT["note"][idx]))
+    cells = [str(c.value) for row in _sheet(db, run, language).iter_rows() for c in row if c.value]
+    if TEXT["allowance_gap"][idx] in cells:
+        assert not missing_words(TEXT["allowance_gap"][idx]), (language, missing_words(TEXT["allowance_gap"][idx]))

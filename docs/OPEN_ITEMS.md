@@ -375,11 +375,28 @@ runs on a supported database.
   source can be the salary history, the last closed month or the employee file. The three computed source fields
   (`basic_field`, `salary_source`, `allowances_source`) are deliberately not shown: that is an addition to the review
   page, and it waits to be gathered with every other new Arabic label into one list for the owner.
-- **CERT-D needs a decision.** A foreign employee cannot be certified: the form requires a 14-digit national ID, while
-  the system stores a passport for a foreign employee and allows no national ID. Printing a passport in the line the
-  sheet calls "national ID" would mislabel an official paper, so the fix needs the owner's wording for that line.
+- **CERT-D fixed (Main, 9 Dec 2026, under the owner's delegated authority).** A foreign employee could not be certified
+  at all: the form required a 14-digit national ID while the system stores a passport and no national ID for a foreign
+  employee. The passport is now accepted, and the line is named after the document it holds: «رقم جواز السفر» /
+  "Passport No." / «护照号», never "national ID" over a passport number. The wording is new Arabic and sits in the
+  batch-three list for the owner; the Egyptian path is unchanged.
 - **CERT-F fixed (Mo through Main, 9 Dec 2026).** The sentence named the currency twice: «5,001 جنيه مصري فقط (خمسة
   آلاف جنيه وجنيه واحد لا غير)». The words inside the parenthesis now carry no currency name, so it reads «5,001 جنيه
   مصري فقط (خمسة آلاف وجنيه واحد لا غير)». The same rule went to the English and Chinese sheets, which had the same
   repetition: "(Five Thousand and One)" and «伍仟零壹整». A piastre amount keeps the names, because they are what tells
   pounds from piastres inside one parenthesis.
+
+## Batch three, the payroll register (9 Dec 2026)
+
+- **REG-A not reproducible.** The workbook's «تاريخ الصرف الفعلي» column already filters
+  `PayrollPayment.superseded_by_payment_id IS NULL` (the same filter `payment_totals` uses), with the REG-6 comment
+  from the 8 Dec batch, so a corrected payment cannot print both dates. The review's line numbers predate that fix.
+- **REG-D not reproducible.** The printed register already tests the *printed* figure before it writes the dash, so a
+  column of values under half a pound prints dashes, not "0" (REG-7 of the 8 Dec batch, in `num()`).
+- **REG-B, the notes fixed; the column needs a decision.** The printed register now carries the workbook's two notes
+  (the zero-column note, and the missing-allowances note with the names), in all three languages. The pay-date *column*
+  is still workbook-only: adding an eighth column takes its width from the figure columns, and the English headers then
+  wrap ("Carried to next / month"), which the layout tests read as a lost column. The choice is the owner's: a wider
+  sheet, a two-line pay-date header on the printed page, or the pay date inside the employee cell.
+- **REG-C fixed.** The refusal message was Egyptian colloquial inside the code; it is now formal Arabic, and its two
+  translation keys in `app/i18n.py` were moved with it, so the English and Chinese pages get their own sentence.
