@@ -52,6 +52,31 @@ _POLICY = {
         'confirm', 'الاعتماد محتاج مراجعة صريحة: افتح المسودة، راجعها، وبعدين اضغط تأكيد.'),
     'Saved policy mismatch.': (
         'mismatch', 'اللي اتحفظ مش مطابق للمعاينة، فما اتعتمدش حاجة. راجع النسخة المحفوظة.'),
+    'Complete impact fields required.': (
+        'fields', 'البيانات الجاية من شاشة الأثر مش كاملة. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact unique impact evidence required.': (
+        'fields', 'البيانات الجاية من شاشة الأثر مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Unknown employed days prevent earned impact preview.': (
+        'impact', 'فيه أيام عمل مش معروفة، فمش ممكن نحسب أثر السياسة. راجع أيام العمل الأول.'),
+
+    'failed': ('failed', 'المعاينة مش اتعملت بسبب مشكلة في البيانات المحفوظة. أعد تحميل الصفحة، ولو تكرر راجع الأدمن.'),
+    'Bounded explicit insurance required.': ('fields', 'البيانات الجاية من الشاشة مش كاملة أو فيها خانة زيادة. أعد تحميل الصفحة وحاول تاني.'),
+    'Explicit bounded unique selections required.': ('fields', 'البيانات الجاية من الشاشة مش كاملة أو فيها خانة زيادة. أعد تحميل الصفحة وحاول تاني.'),
+    'Bounded ledger evidence exceeded.': ('too_big', 'المراجعة أكبر من حد المعاينة. قلّل الفترة أو عدد الموظفين وحاول تاني.'),
+    'Bounded service evidence exceeded.': ('too_big', 'المراجعة أكبر من حد المعاينة. قلّل الفترة أو عدد الموظفين وحاول تاني.'),
+    'Canonical calendar date required.': ('date', 'التاريخ مش مظبوط. اختر تاريخ صحيح وحاول تاني.'),
+    'Canonical month required.': ('month', 'الشهر مش مظبوط. اختر شهر صحيح وحاول تاني.'),
+    'Canonical positive department required.': ('department', 'القسم المختار مش موجود. اختر قسم من القائمة.'),
+    'Clean read-only transaction required.': ('busy', 'الشاشة مشغولة بتغيير تاني. استنى لحظة وحاول تاني.'),
+    'Exact reviewed draft required.': ('draft', 'المسودة اللي بتراجعها مش موجودة أو اتغيّرت. افتح المسودة من جديد.'),
+    'Exact selected sources required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Identical opening basis required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Identical policy-independent source evidence required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Identical selected employees required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Narrow source selection required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Selected baseline must equal draft base policy.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Selected employee source unavailable.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Resolved employee/department selection no longer matches.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
 }
 
 # The overtime day screen. Its blanket sentence named three reasons in one line ("the source changed, the review expired,
@@ -115,6 +140,8 @@ _OPENING = {
     'Confirmed source must share employee, basis date and reason.': (
         'source', 'المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.'),
     'Manual opening must be finite and nonnegative.': ('value', 'الرصيد الافتتاحي لازم يكون رقم موجب.'),
+    'Exact nonnegative decimal text required.': (
+        'value', 'الرصيد الافتتاحي لازم يتكتب رقم عادي من غير رموز ولا حروف.'),
     'Reviewed apply digest required.': ('confirm', 'الاعتماد محتاج بصمة المراجعة. أعد فتح المراجعة وحاول تاني.'),
     'Confirmed selection id required.': ('reference', 'الاختيار المعتمد مش محدد. افتح الصفحة من جديد.'),
     'Selection was already applied with different reviewed evidence.': (
@@ -129,6 +156,8 @@ _OPENING = {
     'Unknown opening operation.': ('operation', 'العملية المطلوبة مش معروفة للنظام. أعد تحميل الصفحة وحاول تاني.'),
     'Exact identity required.': ('identity', 'جلستك اتغيّرت. سجّل الدخول من جديد.'),
     'Current payroll operator session required.': ('identity', 'جلستك اتغيّرت. سجّل الدخول من جديد.'),
+    'Exact confirmed selection required.': (
+        'stale', 'المجموعة اللي بتراجعها اتغيّرت أو مش موجودة. افتح الشاشة من جديد.'),
 }
 
 # The department-file comparison. Its line named three checks in one sentence ("check the export reference, the department
@@ -141,6 +170,12 @@ _COMPARE = {
         'identity', 'ملف البصمة فيه تعارض هوية محتاج مراجعة. راجع الموظفين المتعارضين قبل المقارنة.'),
     'Comparison exceeds bounded stored review size.': (
         'size', 'المقارنة أكبر من الحد المسموح للمراجعة المحفوظة. راجع شهر أقصر أو قسم الملف.'),
+    'Invalid original fingerprint workbook.': (
+        'original', 'الملف اللي رفعته مش نسخة أصلية من الملف اللي نزّلته. نزّل الملف من الشاشة تاني وارفعه زي ما هو.'),
+    'Required fingerprint workbook parts missing.': (
+        'parts', 'الملف ناقص أجزاء. ارفع الملف الكامل اللي نزّلته من الشاشة من غير ما تقصّه.'),
+    'invalid_fingerprint_workbook_decode': (
+        'decode', 'الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.'),
 }
 
 # The late-year balance screen blocks a row per employee when its evidence does not reconcile. The row used to show one

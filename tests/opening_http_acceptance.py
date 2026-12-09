@@ -46,7 +46,8 @@ def test_actual_http_review_apply_csrf_role_replay(lang,monkeypatch):
             replacement=confirmed(db,SimpleNamespace(employee_id=eid),auth,a='8.250000000000000000000001',w='3',h='0')
             data.update(group_id=replacement.group_id,policy_id=replacement.policy_id,selection_id=replacement.id)
         csrf=token(client.get('/leave/opening'))
-        assert client.post('/leave/opening/confirm-source',data={**old_data,'csrf_token':csrf},follow_redirects=False).headers['location']=='/leave/opening?error=1'
+        _stale=client.post('/leave/opening/confirm-source',data={**old_data,'csrf_token':csrf},follow_redirects=False)
+        assert _stale.status_code==303 and _stale.headers['location']=='/leave/opening?error=changed'
         assert client.post('/leave/opening/confirm-source',data=data).status_code==403
         preview=client.post('/leave/opening/confirm-source',data={**data,'csrf_token':csrf});assert preview.status_code==200,preview.text
         digest=preview.json()['apply_sha256']
@@ -58,12 +59,18 @@ def test_actual_http_review_apply_csrf_role_replay(lang,monkeypatch):
 
         apply={**data,'operation_stage':'apply','reviewed_apply_sha256':digest,'human_confirmed':'confirmed','csrf_token':csrf}
         bad=client.post('/leave/opening/confirm-source',data={**apply,'human_confirmed':''},follow_redirects=False);assert bad.status_code==303
+        altered_codes=[]
         for altered in ({**apply,'reviewed_apply_sha256':'a'*64},{**apply,'selection_id':'b'*64},
                         {**apply,'unexpected':'extra'}):
-            assert client.post('/leave/opening/confirm-source',data=altered,follow_redirects=False).headers['location']=='/leave/opening?error=1'
+            _r=client.post('/leave/opening/confirm-source',data=altered,follow_redirects=False)
+            assert _r.status_code==303
+            altered_codes.append(_r.headers['location'].split('error=',1)[1])
+        # wrong apply hash and a selection that is no longer the stored one are both "stale"; an extra field is "fields"
+        assert altered_codes==['stale','stale','fields'], altered_codes
         from urllib.parse import urlencode
         doubled=urlencode(apply)+'&selection_id='+apply['selection_id']
-        assert client.post('/leave/opening/confirm-source',content=doubled,headers={'content-type':'application/x-www-form-urlencoded'},follow_redirects=False).headers['location']=='/leave/opening?error=1'
+        _doubled=client.post('/leave/opening/confirm-source',content=doubled,headers={'content-type':'application/x-www-form-urlencoded'},follow_redirects=False)
+        assert _doubled.status_code==303 and _doubled.headers['location']=='/leave/opening?error=fields'
         if lang == 'ar':
             from concurrent.futures import ThreadPoolExecutor
             from time import monotonic,sleep

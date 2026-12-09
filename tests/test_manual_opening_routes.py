@@ -164,4 +164,6 @@ def test_exempt_invalid_post_redirects_without_opening_database(monkeypatch, fai
             'employee_id':1,'effective_start':'2026-05-17','annual':'-1' if failure=='invalid_input' else '1',
             'weekly':'2','holiday':'0','reason':'Synthetic'}, follow_redirects=False)
         assert response.status_code == 303
-        assert response.headers['location'] == '/leave/opening?error=1'
+        # used to pin the blanket error=1 for both cases; now pins the code the route sends for a bad amount,
+        # and for a bare database error the fallback code, because no owner sentence matches it
+        assert response.headers['location'] == '/leave/opening?error=' + ('value' if failure == 'invalid_input' else '1')
