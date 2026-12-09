@@ -25,7 +25,7 @@ from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_exact_amount import display_days
 from app.leave_carry_expiry import review_carry_expiry, apply_carry_expiry
 from app.models import (CAIRO_TZ, AdminAccount, Employee, LeaveType, LeaveCarryAllocation,
-    LeaveAnnualSettlement)
+    LeaveAnnualSettlement, LeaveCarryExpiryDue)
 
 
 def carry_expiry_router(templates):
@@ -42,6 +42,10 @@ def carry_expiry_router(templates):
         # Every type a stored grant or ledger row can point at, so a type that stopped tracking a balance cannot
         # break the page with a missing key.
         kinds = {k.id:k for k in db.scalars(select(LeaveType)).all()}
+        # The automatic pass marks a proven grant as due; the mark is what tells the manager which grant is waiting,
+        # and the date it became due. Reading it here is a read: nothing on this page records an exclusion by itself.
+        marks = {f'{m.grant_kind}:{m.grant_id}': m.due_on.isoformat() for m in db.scalars(
+            select(LeaveCarryExpiryDue).where(LeaveCarryExpiryDue.employee_id==employee_id)).all()}
         grants = []
         for kind,model in [('carry',LeaveCarryAllocation),('annual',LeaveAnnualSettlement)]:
             rows=db.scalars(select(model).where(model.employee_id==employee_id).order_by(model.source_year.desc(),model.id).limit(501)).all()
@@ -59,7 +63,8 @@ def carry_expiry_router(templates):
                 if kind=='annual' and source['annual']['late_year_preservation']:
                     start=date(row.source_year+1,1,1).isoformat();end=date(row.source_year+1,12,31).isoformat()
                 grants.append(dict(value=kind+':'+row.id,kind=kind,id=row.id,type_id=row.leave_type_id,
-                    leave_type=kinds[row.leave_type_id],year=row.source_year,amount=amount,start=start,end=end))
+                    leave_type=kinds[row.leave_type_id],year=row.source_year,amount=amount,start=start,end=end,
+                    due_on=marks.get(kind+':'+row.id)))
         return employee,grants
     def selection(values,employee_id,grants):
         grant=next((v for v in grants if v['value']==values['grant']),None)

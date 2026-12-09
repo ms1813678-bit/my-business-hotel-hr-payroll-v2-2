@@ -70,9 +70,10 @@ def annual_balance_basis(db, employee_id):
     (they will be spent at month release; this includes A days placed earlier in the same import).
     """
     annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
-    # The raw ledger, read after the automatic expiry pass has run (app.leave_carry_expiry_auto runs at startup), so
-    # an expired grant is already excluded by the time an import is checked. Running the pass here as well changed the
-    # import decisions of six existing cases, so this path keeps its own read until that change is reviewed on its own.
+    # The raw ledger, read as it stands. The automatic pass marks the grants that are due and records nothing
+    # (app.leave_carry_expiry_auto, Main 9 Dec 2026), so an expired grant is still in the ledger here until a manager
+    # records its exclusion. Running the pass on this path as well changed the import decisions of six existing cases,
+    # so this path keeps its own read until that change is reviewed on its own.
     ledger = Fraction(ledger_balance(db, employee_id, annual.id)) if annual else Fraction(0)
     posted_months = {r for r in db.scalars(select(LeaveMonthEarning.month_start).where(
         LeaveMonthEarning.employee_id == employee_id)).all()}

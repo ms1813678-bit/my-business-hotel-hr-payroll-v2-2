@@ -2268,3 +2268,22 @@ class SystemPrincipal(Base):
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default='true')
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class LeaveCarryExpiryDue(Base):
+    """A grant the automatic pass proved due for exclusion, waiting for HR's reviewed exclusion.
+
+    Main's decision (9 Dec 2026): the automatic pass shows, it does not record. The carry window is HR's own decision
+    for each employee, so the pass marks the grant and the day it became due, and the reviewed manual screen records
+    the exclusion once. `due_on` is the first day after the grant's window closed.
+    """
+    __tablename__ = 'leave_carry_expiry_due'
+    __table_args__ = (UniqueConstraint('grant_kind','grant_id',name='uq_carry_expiry_due_grant'),
+        CheckConstraint("grant_kind IN ('carry','annual')",name='ck_carry_expiry_due_kind'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey('employees.id',ondelete='RESTRICT'),nullable=False)
+    leave_type_id: Mapped[int] = mapped_column(ForeignKey('leave_types.id',ondelete='RESTRICT'),nullable=False)
+    grant_kind: Mapped[str] = mapped_column(String(16),nullable=False)
+    grant_id: Mapped[str] = mapped_column(String(64),nullable=False)
+    due_on: Mapped[date] = mapped_column(Date,nullable=False)
+    marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=utcnow,nullable=False)

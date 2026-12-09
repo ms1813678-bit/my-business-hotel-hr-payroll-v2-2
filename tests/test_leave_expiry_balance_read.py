@@ -1,9 +1,9 @@
-"""The balance a screen shows is read after the expiry engine has run, and the ledger stays raw.
+"""The balance a screen shows is the raw ledger, read after the pass that marks what is due.
 
-Item 15 (Main, 9 Dec 2026): the number the employee sees must not count days whose window has closed, and
-posting the exclusion must not wait for someone to press a button. One entry point runs the same engine the
-manual route uses, then reads the raw ledger. A grant the engine cannot prove is reported for HR instead of
-quietly lowering the number.
+Main's decision (9 Dec 2026): the automatic pass shows, it does not record. This file used to pin the opposite - one
+read posted the due exclusion and the number dropped by exactly that amount. It now pins: the number the screen shows
+is the raw ledger, the grant comes back as due with the day it became due, the exclusion table stays empty, and a second
+read adds no second mark. A grant the engine cannot prove is still reported for HR.
 """
 from datetime import date
 from fractions import Fraction
@@ -24,20 +24,22 @@ AS_OF = date(2026, 5, 1)
 
 
 @pytest.mark.parametrize('prior_year', [{'hire_date': FULL, 'used_annual': 6}], indirect=True)
-def test_the_read_posts_the_due_exclusion_and_the_balance_stops_counting_it(prior_year):
+def test_the_read_marks_the_due_grant_and_the_balance_stays_the_raw_ledger(prior_year):
     db, call, _usage, review = prepared_expiry(prior_year, 'W')
     employee_id, leave_type_id = call['employee_id'], call['leave_type_id']
     raw = Fraction(ledger_balance(db, employee_id, leave_type_id))
     view = expiry_aware_balance(db, employee_id=employee_id, leave_type_id=leave_type_id, as_of=AS_OF, commit=False)
     assert view['needs_review'] == [] and view['pass_failed'] is None
-    # The number the screen shows is the raw ledger minus exactly the proven exclusion, nothing else.
-    assert Fraction(view['balance']) == raw - Fraction(review['plan']['excluded'])
-    recorded = db.scalar(select(LeaveCarryExpiry).where(LeaveCarryExpiry.grant_id == call['grant_id']))
-    assert recorded is not None and recorded.excluded_canonical == review['plan']['excluded']
-    # Reading again posts nothing and returns the same number: no double deduction, no second row.
+    # The number the screen shows is the raw ledger: no machine deducted a day behind the manager's back.
+    assert Fraction(view['balance']) == raw
+    due = [d for d in view['due'] if d['grant_id'] == call['grant_id']]
+    assert len(due) == 1 and due[0]['excluded_if_recorded'] == review['plan']['excluded']
+    # Nothing was recorded, so the exclusion table is still empty for this grant.
+    assert db.scalar(select(LeaveCarryExpiry).where(LeaveCarryExpiry.grant_id == call['grant_id'])) is None
+    # Reading again returns the same number and marks the same grant once, not twice.
     again = expiry_aware_balance(db, employee_id=employee_id, leave_type_id=leave_type_id, as_of=AS_OF, commit=False)
     assert Fraction(again['balance']) == Fraction(view['balance'])
-    assert [p for p in again['posted'] if p['grant_id'] == call['grant_id']] == []
+    assert len([d for d in again['due'] if d['grant_id'] == call['grant_id']]) == 1
 
 
 @pytest.mark.parametrize('prior_year', [{'hire_date': FULL, 'used_annual': 6}], indirect=True)
@@ -71,7 +73,7 @@ def test_a_busy_pass_shows_no_number_at_all_and_never_the_raw_ledger(monkeypatch
     def busy(*_a, **_k):
         raise LockNotAvailable('canceling statement due to lock timeout')
 
-    monkeypatch.setattr(module, 'expire_due_grants', busy)
+    monkeypatch.setattr(module, 'mark_due_grants', busy)
     monkeypatch.setattr(module, 'LOCK_WAIT_SECONDS', 0.0)
     try:
         view = expiry_aware_balance(db, employee_id=1, leave_type_id=1, as_of='2026-05-01', commit=False)

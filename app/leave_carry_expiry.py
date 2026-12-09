@@ -176,7 +176,8 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     remainder=Fraction(grant['ceiling'])-used
     if remainder<=0:raise ValueError('No positive unconsumed expired grant remains to exclude.')
     return dict(grant_kind=grant_kind,grant_id=grant_id,employee_id=employee_id,leave_type_id=leave_type_id,
-        grant_receipt_binding=[row.request_digest,row.result_digest],source_year=row.source_year,evaluated_on=evaluated_on.isoformat(),grant=grant,
+        grant_receipt_binding=[row.request_digest,row.result_digest],source_year=row.source_year,
+        window_end=end.isoformat(),evaluated_on=evaluated_on.isoformat(),grant=grant,
         verified_consumption=bindings,verified_window_allocations=window_allocations,verified_window_months=monthly_bindings,consumed=canonical_amount(used),excluded=canonical_amount(remainder),
         proposed_ledger_delta=canonical_amount(-remainder),reason=reason.strip(),
         cash_amount='0/1',automatic_expiry=False)

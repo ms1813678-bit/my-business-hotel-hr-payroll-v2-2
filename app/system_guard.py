@@ -34,6 +34,23 @@ def system_write_guard(db, *, principal_name, purpose, expected_epoch=_NO_EPOCH_
     return SimpleNamespace(id=principal.id, username=principal.name, role='system', principal=principal)
 
 
+def ensure_system_principal(db, *, name, purpose):
+    """Create the named principal the first time a system pass has something to do.
+
+    A fresh database holds no rows but the three the schema itself needs (Mo, 27 Nov 2026), so the principal is not
+    written by a migration: it appears at first use, inside the pass's own transaction.
+    """
+    principal = db.scalar(select(SystemPrincipal).where(SystemPrincipal.name == name)
+        .execution_options(populate_existing=True))
+    if principal is None:
+        principal = SystemPrincipal(name=name, purpose=purpose, active=True)
+        db.add(principal)
+        db.flush()
+    elif not principal.active or principal.purpose != purpose:
+        raise ValueError('Active system principal required for this action.')
+    return principal
+
+
 def resolve_system_actor_id(db, principal_name):
     """The principal's own id, for the read paths that record who read.
 

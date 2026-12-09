@@ -312,9 +312,6 @@ def reason_label(action: str, reason: str, language: str) -> str:
 # Constant prefixes localize; record numbers and user/technical suffixes stay.
 _SYSTEM_REASON_EXACT = {
     "Initial employment": "التعيين المبدئي",
-    # The automatic expired-grant posting stores this code, never a sentence, so the ledger and the audit
-    # read the same in every language and the wording lives in the translation catalog.
-    "carry_expiry_auto": "استبعاد تلقائي لانتهاء مدة المنحة",
 }
 
 _SYSTEM_REASON_PATTERNS = [

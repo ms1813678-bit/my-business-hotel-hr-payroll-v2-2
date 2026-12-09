@@ -303,8 +303,8 @@ def _startup_backup_alert() -> None:
 def _startup_expiry_posting():
     """Post every proven expired-grant exclusion, once, in its own transaction. Never raises into boot."""
     try:
-        from app.leave_carry_expiry_auto import run_due_exclusions
-        result = run_due_exclusions()
+        from app.leave_carry_expiry_auto import run_due_marks
+        result = run_due_marks()
     except Exception:  # noqa: BLE001 - a failed pass must not stop the application from starting
         logging.getLogger(__name__).exception("Automatic expired-grant exclusion pass failed; the ledger is unchanged.")
         return None
