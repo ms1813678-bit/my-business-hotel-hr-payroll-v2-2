@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
-HEAD = '0138_staff_settled_by_debt'
+HEAD = '0139_staff_debt_partial'
 
 
 def script_directory():

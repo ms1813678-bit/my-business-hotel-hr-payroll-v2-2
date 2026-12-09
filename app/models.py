@@ -1054,6 +1054,10 @@ class StaffAction(Base):
     # An entry whose money moved into a recorded debt is settled by that debt, not deducted from a pay: the ledger
     # says so here and names the debt, so it never reads as an entry that simply vanished (review D10, 9 Dec 2026).
     settled_by_debt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How much of this entry's amount a debt holds. A debt can cover part of an entry; that part is money the
+    # employee no longer owes on the entry, and it is recorded here instead of being rounded away (review D11,
+    # 9 Dec 2026). The entry counts as settled only when this equals its amount.
+    settled_by_debt_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     debt_id: Mapped[int | None] = mapped_column(ForeignKey("employee_debts.id", ondelete="RESTRICT"))
 
 

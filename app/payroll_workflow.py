@@ -1208,6 +1208,10 @@ def move_left_out_entries_to_next_month(db: Session, run: PayrollRun, actor: str
     retroactive label and an audit row (Mo, 23:41:38 on 27 Nov 2026, read in meaning: never refused or lost).
     """
     from app.open_month import next_month
+    # Do not remove this flush. The query below asks which approved entries are still detached from a run, and the
+    # entries this same request just applied are only pending on a session with autoflush off. Without it an applied
+    # entry still looks loose, gets carried to the next month a second time, and the month pays it twice (review of
+    # D10, 9 Dec 2026). The carry safety depends on this line.
     db.flush()
     loose = db.scalars(select(StaffAction).where(
         StaffAction.payroll_month == run.period_start,
@@ -2040,6 +2044,9 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         installment.reversal_reference = None
     # The installment status changes above are still pending on a session with autoflush off, and the carry reads the
     # balance of every advance it touches (Main, 9 Dec 2026).
+    # Do not remove: `_move_installments_forward` runs twice in one close (the approved-snapshot pass and this one),
+    # and this flush is what stops the second pass from seeing a stale status and carrying the same installment
+    # twice or dropping it. Either way money is repeated or lost (review of D10, 9 Dec 2026).
     db.flush()
     for item, difference, rows in differences:
         _carry_advance_difference(db, run, item, difference, actor, rows)
@@ -2047,6 +2054,8 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
     # Some test/runtime sessions intentionally disable autoflush. Flush the
     # installment status changes before counting remaining scheduled rows so
     # a single-installment advance can transition from paid to deducted.
+    # Also load-bearing for the carry: this count decides whether an advance reads as fully deducted, and a stale
+    # count either leaves an advance open that is paid or closes one that is not (review of D10, 9 Dec 2026).
     db.flush()
 
     advance_ids = {row.advance_request_id for row in to_apply}
