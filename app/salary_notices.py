@@ -26,6 +26,7 @@ PROBLEM_MESSAGES = {
     "date_invalid": "تاريخ سريان التعديل مطلوب.",
     "date_before_hire": "تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.",
     "month_closed": SALARY_CHANGE_CLOSED_MONTH_MESSAGE,
+    "date_older_than_later_change": "فيه تغيير راتب أحدث بالفعل. لو محتاج تعدّل تاريخ قديم، ده تصحيح مراجَع من شاشة الرواتب.",
     "employee_incomplete": "بيانات هذا الموظف لم تكتمل بعد.",
     "no_change": "الراتب الجديد يساوي الراتب الحالي.",
 }
@@ -50,6 +51,14 @@ def salary_change_problem(db, emp, new, reason, when):
         return "date_before_hire"
     if salary_change_blocked(db, when):
         return "month_closed"
+    # An effective date older than a change main already applied is a stale edit arriving late, not a second opinion to
+    # decide between. Measured on 9 Dec 2026: main applied 5400 on 2026-12-08, an offline laptop sent 5200 on 2026-12-02,
+    # the answer was applied with zero conflicts and the salary dropped 200 a month with nothing on any screen. Refused,
+    # and a reviewed correction on the payroll screen is the legitimate route (Main, 9 Dec 2026).
+    later = db.scalar(select(func.max(EmployeeChange.effective_date)).where(
+        EmployeeChange.employee_id == emp.id, EmployeeChange.field_name == "basic_salary"))
+    if later is not None and when < later:
+        return "date_older_than_later_change"
     if emp.status == "incomplete":
         return "employee_incomplete"
     if emp.basic_salary == new:

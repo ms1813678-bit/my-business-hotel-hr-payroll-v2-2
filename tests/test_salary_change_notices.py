@@ -222,3 +222,22 @@ def test_a_missing_effective_date_or_hire_date_is_named_not_crashed():
     employee = SimpleNamespace(hire_date=None, status="active", basic_salary=Decimal("6000"))
     assert salary_change_problem(None, employee, Decimal("6100"), "raise", None) == "date_invalid"
     assert salary_change_problem(None, employee, Decimal("6100"), "raise", date(2026, 12, 1)) == "employee_incomplete"
+
+
+def test_a_salary_notice_older_than_an_applied_change_is_refused_and_the_salary_stays(env):
+    """Main, 9 Dec 2026, measured: main applied 5400 effective 2026-12-08; an offline laptop sent 5200 effective
+    2026-12-02, the answer was applied with zero conflicts, and the salary dropped 200 a month with nothing on any
+    screen. An older effective date arriving late is not a second opinion to decide between: it is a stale edit, so it
+    is refused, and a reviewed correction on the payroll screen is the legitimate route."""
+    with env.factory() as db:
+        e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        db.add(EmployeeChange(employee_id=e.id, field_name="basic_salary", old_value="5000.00",
+                              new_value="5400.00", effective_date=date(2026, 12, 8), reason="newer change on main"))
+        e.basic_salary = Decimal("5400.00")
+        db.commit()
+    _, u, rows = notice_session(env, env.fin, salary="5200.00", when=date(2026, 12, 2))
+    r = push(env, env.fin, rows)
+    assert r.status_code in (409, 422), r.text
+    assert r.json().get("outcome") == "refused"
+    with env.factory() as db:
+        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5400.00")
