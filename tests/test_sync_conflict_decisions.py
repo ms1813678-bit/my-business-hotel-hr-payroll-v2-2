@@ -68,8 +68,12 @@ def test_reject_applies_nothing_and_records_rejected():
     assert out.status == "rejected" and seen == []
 
 
-def test_accept_of_edit_on_deleted_is_refused_until_an_undelete_rule_exists_D4():
-    row = Row(reason="edit_on_deleted")
+def test_accept_of_edit_on_deleted_without_a_snapshot_is_refused_and_does_not_consume_the_conflict():
+    """It used to pin that accept is refused because no undelete rule existed (plan v3, D4). Accept now undeletes from
+    the device's snapshot (Mo, 27 Nov 2026 (2); Main, 9 Dec 2026, (ج)), so what this pins is the one case that still
+    cannot be accepted: a conflict with no stored snapshot. The refusal must not consume the conflict, and reject still
+    works on it."""
+    row = Row(reason="edit_on_deleted", record_snapshot=None)
     db = FakeDB(row)
     with pytest.raises(SyncLogError):
         apply_decision(db, 5, decision="accept", decided_by="system_admin",
@@ -78,6 +82,18 @@ def test_accept_of_edit_on_deleted_is_refused_until_an_undelete_rule_exists_D4()
     out = apply_decision(db, 5, decision="reject", decided_by="system_admin",
                          apply_op=lambda d, op, as_decided=False: None, now=T0)
     assert out.status == "rejected"
+
+
+def test_accept_of_edit_on_deleted_applies_the_undelete_ops_in_order():
+    from app.snapshot_codec import encode_snapshot
+    uid = "12345678-1234-4234-8234-123456789012"
+    snapshot = encode_snapshot("employees", uid, {"full_name": "A", "nationality": "Egyptian"}).decode("utf-8")
+    row = Row(reason="edit_on_deleted", uid=uid, record_snapshot=snapshot)
+    db, seen = FakeDB(row), []
+    out = apply_decision(db, 5, decision="accept", decided_by="system_admin",
+                         apply_op=lambda d, op, as_decided=False: seen.append(op), now=T0)
+    assert [o.kind for o in seen] == ["create", "set", "set"] and out.status == "accepted"
+    assert seen[0].field == "*" and seen[-1].new_value == "B"
 
 
 def test_delete_against_edit_accept_produces_the_delete_op():

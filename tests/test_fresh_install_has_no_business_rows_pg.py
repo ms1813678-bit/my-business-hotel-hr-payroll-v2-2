@@ -1,6 +1,7 @@
 """A freshly initialised database must hold no business data (Mo, 27 Nov 2026 17:29).
 
-Only three tables may be non-empty after `python -m scripts.initialize_database`:
+Only three tables may be non-empty after `python -m scripts.initialize_database`, and `sync_device_tombstones` must
+exist and be empty (a device's memory of a delete is device state, never data a new install starts with):
 alembic_version (which schema version the database is at), employee_code_counters
 (the next-employee-code counter, one row at zero) and leave_types (the six leave
 kinds the system needs: annual, sick, casual, unpaid, official holiday, weekly rest). Anything else is data and fails here.
@@ -45,6 +46,10 @@ def test_fresh_database_has_only_the_required_system_rows():
         assert found == ALLOWED_NON_EMPTY, f"A fresh database must not contain business data; unexpected non-empty tables: {found}"
         with fresh.connect() as db:
             assert db.execute(text("SELECT last_number FROM employee_code_counters WHERE id = 1")).scalar_one() == 0
+            # A device's memory of a delete (sync_device_tombstones) is device state, not business data: a fresh install
+            # must carry the table and no rows in it, the same way alembic_version carries one row and leave_types six.
+            assert db.execute(text("SELECT count(*) FROM sync_device_tombstones")).scalar_one() == 0, (
+                "sync_device_tombstones must be empty on a fresh install")
     finally:
         with admin.connect() as c:
             c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))

@@ -633,6 +633,9 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                 f"charged_days={record.charged_days}; status={record.status}"
             )
             record_id = record.id
+            # ORM delete, not a Core bulk statement: `sync_journal_hook._after_flush` sees it in `session.deleted` and
+            # writes the delete marker for leave_records, so the delete travels to the other devices like any other.
+            # A `delete(LeaveRecord).where(...)` here would bypass the hook and the delete would stay on this machine.
             db.delete(record)
             db.add(AuditLog(
                 actor=actor, action="ai_draft_leave_deleted", entity_type="leave_record",

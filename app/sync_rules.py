@@ -61,12 +61,55 @@ ACCEPT, REJECT = "accept", "reject"
 _ACCEPTABLE = {"same_field_changed": "set", "delete_against_edit": "delete"}
 
 
+def _undelete_ops(conflict):
+    """Accepting an edit on a deleted record: bring the record back, then write the device's edit on top.
+
+    Mo, 27 Nov 2026 (2): the manager decides, so accept has to work. Main deleted the row and keeps no values for it, so
+    the record is rebuilt from the device's own copy, which travelled with the session and is stored on the conflict
+    (Main, 9 Dec 2026, decision (ج)). The first op is a marked create, so every device is told the record came back and
+    drops its tombstone before the record's rows arrive.
+
+    No snapshot means no accept: the button stays closed with a reason instead of rebuilding half a record. That is a
+    refusal, never a silent partial undelete.
+    """
+    from app.snapshot_codec import SnapshotCodecError, decode_snapshot, encode_snapshot
+    fields = ("kind", "entity", "uid", "field", "old_value", "new_value", "origin_device_id", "origin_counter")
+    if any(k not in conflict for k in fields) or conflict["kind"] != "set":
+        raise SyncLogError("conflict is malformed or does not match its reason")
+    if not all(isinstance(conflict[k], str) for k in ("entity", "uid", "field", "origin_device_id")) or (
+            type(conflict["origin_counter"]) is not int or conflict["origin_counter"] < 1):
+        raise SyncLogError("conflict is malformed")
+    snapshot = conflict.get("record_snapshot")
+    if not isinstance(snapshot, str) or not snapshot:
+        raise SyncLogError("record_snapshot_missing")
+    try:
+        decoded = decode_snapshot(snapshot.encode("utf-8"))
+    except (SnapshotCodecError, ValueError):
+        raise SyncLogError("record_snapshot_malformed") from None
+    if decoded.entity != conflict["entity"] or decoded.uid != conflict["uid"] or not decoded.values:
+        raise SyncLogError("record_snapshot_malformed")
+    identity = {"entity": conflict["entity"], "uid": conflict["uid"],
+                "origin_device_id": conflict["origin_device_id"], "origin_counter": conflict["origin_counter"]}
+    ops = [Op(kind="create", field="*", old_value=None, new_value=None, **identity)]
+    for name, value in decoded.values.items():
+        if name == conflict["field"]:
+            continue   # the device's edit is applied last, from the conflict itself
+        try:
+            encoded = encode_snapshot(conflict["entity"], conflict["uid"], {name: value}).decode("utf-8")
+        except SnapshotCodecError:
+            raise SyncLogError("record_snapshot_malformed") from None
+        ops.append(Op(kind="set", field=name, old_value=None, new_value=encoded, **identity))
+    ops.append(Op(**{k: conflict[k] for k in fields}))
+    return tuple(ops)
+
+
 def resolve_conflict(conflict, decision):
     """conflict: one dict from SessionOps.conflicts. Returns a tuple of Ops to apply (empty for reject).
 
     accept of same_field_changed -> the device's set (its new value replaces main's); accept of delete_against_edit ->
-    the delete. reject -> nothing, the main value stays. accept of edit_on_deleted or create_on_deleted is REFUSED:
-    SYNC_DESIGN rule 4 says nothing is deleted silently but defines no undelete, so that needs a rule first.
+    the delete; accept of edit_on_deleted -> an explicit undelete (marked create, the record's values from the device's
+    snapshot, then the edit). reject -> nothing, the main value stays. accept of create_on_deleted is still REFUSED:
+    it needs its own rule.
     "Confirm both" (finance salary with effective dates) is not implemented here.
     A malformed conflict raises SyncLogError, never KeyError or AttributeError.
     Executor note: the accepted set still carries the device's old_value while main holds another value; the executor
@@ -85,6 +128,8 @@ def resolve_conflict(conflict, decision):
         raise SyncLogError("unknown conflict reason")
     if decision == REJECT:
         return ()
+    if reason == "edit_on_deleted":
+        return _undelete_ops(conflict)
     kind = _ACCEPTABLE.get(reason)
     if kind is None:
         raise SyncLogError("accepting this conflict needs a rule that does not exist yet")

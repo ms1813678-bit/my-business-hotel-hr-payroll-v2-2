@@ -63,6 +63,10 @@ class PushBody(BaseModel):
     device_epoch: str | None = Field(default=None, max_length=128)
     device_last_synced_counter: int = Field(ge=0, le=2 ** 62)
     rows: list[PushRow] = Field(max_length=MAX_ROWS)
+    # uid -> the device's full copy of that record (JSON of encoded values). Sent for every record the session touches,
+    # because the device cannot know which row main will refuse as an edit on a deleted record. An accepted undelete
+    # rebuilds the record from it (Main, 9 Dec 2026, decision (ج)).
+    record_snapshots: dict[str, str] = Field(default_factory=dict)
 
 
 def epoch_number(value):
@@ -140,6 +144,7 @@ def sync_push_router(main_device_id="main"):
                 db, device_id=state.device_id, role=state.role, rows=rows, applied=applied,
                 main_values=main_values, main_deleted=main_deleted, main_touched=main_touched,
                 may_edit=may_edit, apply_op=apply_op, main_epoch=main_epoch, device_epoch=device_epoch,
+                record_snapshots=body.record_snapshots,
                 device_last_synced_counter=body.device_last_synced_counter,
                 protocol_version=body.protocol_version, now=datetime.now(timezone.utc))
             if result.outcome == APPLIED:

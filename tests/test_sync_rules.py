@@ -50,13 +50,36 @@ def test_accept_delete_against_edit_gives_the_delete():
     assert [o.kind for o in resolve_conflict(c, ACCEPT)] == ["delete"]
 
 
-def test_accept_edit_on_deleted_or_create_on_deleted_is_refused_reject_is_fine():
-    e = conflicts_for(mk([("set", "employees", EMP, "full_name", "A", "B")]), deleted={("employees", EMP)})[0]
+def test_accept_create_on_deleted_is_refused_reject_is_fine():
     c = conflicts_for(mk([("create", "employees", EMP, "*", None, None)]), deleted={("employees", EMP)})[0]
-    for x in (e, c):
-        with pytest.raises(SyncLogError):
-            resolve_conflict(x, ACCEPT)
-        assert resolve_conflict(x, REJECT) == ()
+    with pytest.raises(SyncLogError):
+        resolve_conflict(c, ACCEPT)
+    assert resolve_conflict(c, REJECT) == ()
+
+
+def _with_snapshot(conflict, values):
+    """The conflict as main stores it when the device sent its whole copy of the record."""
+    from app.snapshot_codec import encode_snapshot
+    return {**conflict, "record_snapshot": encode_snapshot(conflict["entity"], conflict["uid"], values).decode("utf-8")}
+
+
+def test_accept_of_edit_on_deleted_is_an_explicit_undelete():
+    """Mo, 27 Nov 2026 (2): the manager decides, so accept has to work. Main deleted the row and keeps no values, so the
+    record comes back from the device's own copy, and the marked create is what tells every device to drop its
+    tombstone (Main, 9 Dec 2026, decision (ج))."""
+    e = conflicts_for(mk([("set", "employees", EMP, "full_name", "A", "B")]), deleted={("employees", EMP)})[0]
+    ops = resolve_conflict(_with_snapshot(e, {"full_name": "A", "nationality": "Egyptian"}), ACCEPT)
+    assert [o.kind for o in ops] == ["create", "set", "set"]
+    assert ops[0].field == "*" and ops[0].entity == "employees" and ops[0].uid == EMP
+    assert [o.field for o in ops[1:]] == ["nationality", "full_name"], "the device's edit is applied last"
+    assert ops[-1].new_value == "B"
+
+
+def test_accept_of_edit_on_deleted_without_a_snapshot_is_refused_not_half_applied():
+    e = conflicts_for(mk([("set", "employees", EMP, "full_name", "A", "B")]), deleted={("employees", EMP)})[0]
+    with pytest.raises(SyncLogError) as caught:
+        resolve_conflict(e, ACCEPT)
+    assert "record_snapshot_missing" in str(caught.value)
 
 
 def test_bad_decision_reason_or_mismatched_kind():
