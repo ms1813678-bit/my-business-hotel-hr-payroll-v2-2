@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.leave_expiry_balance import expiry_aware_balance, review_count
 from app.open_month import today_cairo
 from app.print_amounts import fmt_pounds, printed_pounds
 from app import (article_125, clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance,
@@ -323,7 +324,6 @@ def forms_router(templates):
         """Blank, prefilled from the employee, or filled from a draft leave record (balance before and after)."""
         from datetime import datetime
         from sqlalchemy import select
-        from app.leave_expiry_balance import expiry_aware_balance, review_count
         from app.models import CAIRO_TZ, LeaveRecord, LeaveType
         types = db.scalars(select(LeaveType).where(LeaveType.active.is_(True)).order_by(LeaveType.id)).all()
         today = datetime.now(CAIRO_TZ).date().isoformat()
@@ -337,6 +337,9 @@ def forms_router(templates):
             raise HTTPException(404, "سجل الإجازة غير موجود أو ليس مسودة.")
         employee = db.get(Employee, record.employee_id)
         leave_type = db.get(LeaveType, record.leave_type_id)
+        if leave_type is None:
+            # A draft whose leave type is gone cannot be filled: say so instead of failing on an attribute.
+            raise HTTPException(404, "نوع الإجازة في المسودة مش موجود. راجع نوع الإجازة قبل الطباعة.")
         # The balance on the sheet is read after the expiry engine has run for this employee, so an expired grant
         # is not shown as spendable, and a grant it cannot prove is named instead of quietly lowering the number
         # (item 15, Main 9 Dec 2026).
