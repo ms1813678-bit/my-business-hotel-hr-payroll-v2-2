@@ -19,6 +19,7 @@
 #   KEEP=1 scripts/run_full_suite.sh          # keep both databases to inspect them afterwards
 #   scripts/run_full_suite.sh tests/test_x.py # same, for a subset
 #   PYTHON=/path/to/venv/bin/python scripts/run_full_suite.sh   # a virtualenv interpreter
+#   PLAN_ONLY=1 scripts/run_full_suite.sh     # create and migrate both databases, print their URLs, stop; nothing run or dropped
 set -euo pipefail
 
 HOST="${PGHOST:-127.0.0.1}"
