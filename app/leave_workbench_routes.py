@@ -18,6 +18,7 @@ from app.leave_register_receipts import (
 )
 from app.leave_register_review import RegisterEdit
 from app.models import AdminAccount, Employee, LeaveRegisterEntry, LeaveType, LeaveOpeningSelection, LeaveMonthEarning
+from app.leave_entitlement_guard import NOTICE, needs_manual_confirmation
 
 
 def leave_workbench_router(templates):
@@ -40,7 +41,8 @@ def leave_workbench_router(templates):
                             and period_start <= period_end
                             and (period_end - period_start).days <= 365)
             if employee_id is not None:
-                employee = db.execute(select(Employee.id, Employee.code, Employee.full_name)
+                employee = db.execute(select(Employee.id, Employee.code, Employee.full_name,
+                    Employee.disability_category, Employee.hazardous_work)
                     .where(Employee.id == employee_id)).first()
                 if employee is not None:
                     if admin.role in {'system_admin', 'finance'}:
@@ -71,7 +73,10 @@ def leave_workbench_router(templates):
                 'admin': admin.display_name or admin.username, 'role': admin.role,
                 'employees': employees, 'employee': employee, 'rows': rows,
                 'balances': balances, 'annual_selections': annual_selections, 'latest_selection': latest_selection, 'period_start': period_start, 'period_end': period_end,
-                'valid_period': valid_period, 'csrf_token': get_csrf_token(request)})
+                'valid_period': valid_period, 'csrf_token': get_csrf_token(request),
+                # A leave-law flag means the entitlement waits for a manual confirmation (Main, 9 Dec 2026).
+                'entitlement_needs_confirmation': needs_manual_confirmation(employee) if employee else False,
+                'entitlement_notice': NOTICE})
 
     def identity(request, admin):
         return {'actor_id': admin.id, 'session_id': request.session.get('admin_session_id'),

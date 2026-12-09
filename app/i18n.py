@@ -1020,6 +1020,9 @@ EN = _Catalog('EN', {
 "إغلاق مسير رواتب": "Payroll run closed",
 "إنشاء مسير رواتب": "Payroll run created",
 "إقرار مراجعة المصادر الثلاثة": "Three-source review acknowledged",
+# A leave-law flag on the employee file: the entitlement needs a manual confirmation before it is used
+# (Main, 9 Dec 2026, while the statutory review is open).
+"استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "This employee's leave entitlement needs a manual confirmation before it is used.",
 # The salary certificate's neutral heading, its passport line and its two refusals (CERT-B/D, 9 Dec 2026).
 "بيان الراتب": "Salary statement",
 "رقم جواز السفر": "Passport No.",
@@ -2142,6 +2145,8 @@ ZH = _Catalog('ZH', {
 "إغلاق مسير رواتب": "工资表已关闭",
 "إنشاء مسير رواتب": "工资表已创建",
 "إقرار مراجعة المصادر الثلاثة": "已确认三来源审核",
+# 员工档案中的休假法分类：使用前需人工确认该员工的休假额度（2026年12月9日）。
+"استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "该员工的休假额度在使用前需要人工确认。",
 # 工资证明的中性标题、护照号一行及其两条拒绝提示（2026年12月9日）。
 "بيان الراتب": "薪资证明",
 "رقم جواز السفر": "护照号",

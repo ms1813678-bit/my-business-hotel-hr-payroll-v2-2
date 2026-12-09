@@ -436,3 +436,16 @@ runs on a supported database.
   strings as having no English entry, but adding them raises `app.i18n.TranslationConflict`: the file holds more than
   one catalog and the key already exists with a different value (ZH «三源审核»). The audit reads one catalog, so its
   list is a false positive here; the rendered page is what decides.
+
+## Annual-leave entitlement and the leave-law flags (9 Dec 2026)
+
+- **Reserved for legal review (Main, 9 Dec 2026).** The two leave-law flags on the employee file
+  (`disability_category`, `hazardous_work`) may raise or change the statutory annual-leave entitlement. Egyptian law
+  12/2003 was replaced by a law in force from 31 August 2025, and the earlier text counted ten years "with one employer
+  or more", so previous service may count. The 9 Dec decisions (dropping the 45-day tier and the +7 days, and counting
+  the ten years at this hotel only) may therefore sit below the statutory minimum. A legal review is under way, and
+  the entitlement figures are frozen until it lands: nothing in the code changed them.
+- **What the system does meanwhile.** Both flags stay recorded on the employee file exactly as they were, and an
+  employee carrying either one shows «استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام» on the leave file
+  screen (`/leave/workbench`), in Arabic, English and Chinese. The system neither grants nor refuses silently; the
+  notice is the only change and no number moved.

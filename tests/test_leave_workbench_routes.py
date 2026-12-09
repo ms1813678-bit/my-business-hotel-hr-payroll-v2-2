@@ -65,3 +65,28 @@ def test_corrected_scope_has_no_manual_request_or_day_write_endpoint(workbench_c
     page = client.get('/leave/workbench', params={'employee_id': employee_id})
     assert 'action="/leave/workbench/review"' not in page.text
     assert 'لا توجد دورة تقديم طلب إجازة جديدة.' in page.text
+
+
+@pytest.mark.parametrize('flag', ['disability_category', 'hazardous_work'])
+def test_a_leave_law_flag_shows_the_manual_confirmation_notice(workbench_client, adjustment_store, flag):
+    """Main, 9 Dec 2026: an employee carrying a leave-law flag must never be granted or refused silently.
+
+    The statutory review is open (Egyptian law 12/2003 was replaced by a law in force from 31 August 2025), so the
+    entitlement screen says the entitlement needs a manual confirmation before it is used, in the reader's language.
+    The entitlement numbers themselves are untouched.
+    """
+    from app.models import Employee
+
+    engine, proposal, _kwargs = adjustment_store
+    client, employee_id, _identity = workbench_client
+    query = {'employee_id': employee_id, 'period_start': '2026-01-01', 'period_end': '2026-01-31'}
+    assert 'استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام' not in client.get('/leave/workbench', params=query).text
+    with Session(engine) as db, db.begin():
+        setattr(db.get(Employee, employee_id), flag, True)
+    assert 'استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام' in client.get('/leave/workbench', params=query).text
+    client.cookies.set('my_hr_language', 'en')
+    english = client.get('/leave/workbench', params=query).text
+    assert "needs a manual confirmation before it is used" in english
+    assert 'استحقاق الإجازة لهذا الموظف' not in english
+    client.cookies.set('my_hr_language', 'zh')
+    assert '该员工的休假额度在使用前需要人工确认。' in client.get('/leave/workbench', params=query).text
