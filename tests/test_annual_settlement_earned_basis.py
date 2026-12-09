@@ -282,3 +282,9 @@ def test_a_standalone_release_counts_in_the_earned_year_and_its_cap(history_cont
     settlement = review_annual_settlement(db, source_selection=selection, full_annual_entitlement=None,
                                           other_half_action='carry')['plan']
     assert settlement['earned_year_days'] == canonical_amount(released)
+
+
+def test_the_settlement_accepts_the_45_day_category():
+    """Article 124 of law 14/2025 (reviewer, 9 Dec 2026): an employee on the 45-day category settles from 45 days."""
+    result = split(full_annual_entitlement=45, remaining=Fraction(20))
+    assert result is not None

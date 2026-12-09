@@ -466,6 +466,13 @@ runs on a supported database.
   flag, which stays non-automatic.
 - **Ten years count previous service.** Service finished outside the hotel now adds to the hotel's completed years for
   the 30-day category; the insurance years stay a separate qualifying route. Tested, same wiring note as above.
+- **45 now reaches the arithmetic (9 Dec 2026).** The category was resolved on the screens and refused by every
+  calculation under them: `annual_month_accrued`, `calculate_exact_month`, `calculate_exact_month_segments` and
+  `annual_settlement_split` accepted only 15/21/30, and `day_tier`/`month_segments` had no disability parameter, so a
+  flagged employee's month was earned on 21/30 while the workbook printed 45. All four checks accept 45 as its own
+  category now, the day tier and the month's runs carry the flag, and the workbook projection earns from the same runs
+  it prints. Tested on each path: the workbook evidence (tier and segments), the month preview, the exact month and the
+  annual settlement.
 - **The seven days stay non-automatic.** The flag stays recorded, and the notice on the leave file and the annual
   settlement keeps saying the entitlement needs a manual confirmation. The system never grants the seven by itself.
 - **Base 15/21/30 unchanged.**
@@ -512,3 +519,11 @@ runs on a supported database.
 - **M16 — two tests pin opposite outcomes for the same mid-month salary change.** One expects a success at 10,548.39
   and the other a refusal. Which one is right depends on how run creation treats a mid-month change, and that is a
   rules question about which behaviour the owner wants, so neither test was moved.
+
+## Decree 49/2026 on the hazardous, harmful and remote sectors (9 Dec 2026)
+
+- **The source, so it does not rest on anyone's word.** Minister of Labour decree 49/2026 listing the establishments and
+  sectors where the seven-day increase applies, as filed in the Official Gazette record:
+  https://dspace.id.com.eg/items/f32b4a07-6598-4ed8-a170-60d631a57221 and the text at
+  https://lexporta.com/law/3050622/. Hotels, and Cairo, are not in it, so the seven days stay a manual decision and
+  never arrive as a tier.

@@ -32,7 +32,7 @@ def annual_settlement_split(*, full_annual_entitlement=None, remaining, hire_dat
             raise ValueError('Earned-year basis needs the exact nonnegative earned annual days.')
     elif earned_year_days is not None:
         raise ValueError('One settlement basis only: entitlement or earned year.')
-    if ((not earned_basis and (type(full_annual_entitlement) is not int or full_annual_entitlement not in (15, 21, 30)))
+    if ((not earned_basis and (type(full_annual_entitlement) is not int or full_annual_entitlement not in (15, 21, 30, 45)))
             or type(source_year) is not int or not 1 <= source_year <= 9998
             or type(hire_date) is not date or hire_date > date(source_year, 12, 31)
             or type(annual_release_proven) is not bool):

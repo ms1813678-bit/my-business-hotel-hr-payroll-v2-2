@@ -56,10 +56,11 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     # Mo, 30 Nov 2026: ten completed service years in the hotel give the 30-day tier on their own, independent of
     # the age and insurance switches and even when that evidence is unknown. Same rule as day_tier; the service
     # year here is the anniversary-month classification, so ten completed years is service year 11 and up (H1/H2).
-    # Main's queue item 1 (9 Dec 2026): the ten years that qualify are the hotel's own completed years ONLY. Service
-    # completed outside the hotel never opens the 30-day tier; it enters through the insurance years below and nothing
-    # else. service_year counts the year in progress, so completed hotel years is service_year - 1, and a blank field
-    # adds nothing.
+    # service_year counts the year in progress, so the hotel's own completed years is service_year - 1, and a blank
+    # previous-service field adds nothing. The ten years that open the 30-day tier are the hotel's own completed years
+    # PLUS the finished years HR records as previous service: article 124 counts them "with one employer or more", so
+    # service finished elsewhere is not a separate route - it adds to the same count (Main, 9 Dec 2026, on the legal
+    # review). This comment used to say the opposite of the code below it, which is a trap for the next reader.
     if disability:
         return AnnualTierPreview(45, ())
     if service_year - 1 + previous_service_years >= 10:

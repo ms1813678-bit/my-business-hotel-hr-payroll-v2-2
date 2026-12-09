@@ -63,4 +63,6 @@ def preview_month_segments(*, employee: dict, entries, month: date, policy: Leav
     if check.unresolved_evidence:
         return PreviewSegments(None, 'unresolved_evidence:' + ','.join(check.unresolved_evidence))
     return PreviewSegments(month_segments(policy=policy, hired=hired, born=born,
-        insured=insurance_years(prior, current_insurance), month=month, prior=prior, entered_on=entered_on, hold_before=hold), None)
+        insured=insurance_years(prior, current_insurance), month=month, prior=prior, entered_on=entered_on, hold_before=hold,
+        # The preview resolved 45 above and then threw it away by rebuilding the runs without the flag (reviewer, 9 Dec 2026).
+        disability=bool(row.get('disability_category'))), None)

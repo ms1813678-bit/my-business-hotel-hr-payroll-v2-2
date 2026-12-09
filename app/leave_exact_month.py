@@ -28,7 +28,7 @@ def exact_decimal(value: Decimal) -> Fraction:
 def calculate_exact_month(*,tier,days_in_month,employed_days,unpaid_days,sick_days,
                           annual_deduct_unpaid,annual_deduct_sick,holiday_days):
     """Counts must come from disjoint complete authoritative month evidence."""
-    if type(tier) is not int or tier not in (15,21,30):
+    if type(tier) is not int or tier not in (15,21,30,45):
         raise ValueError('Resolved annual tier required.')
     if type(days_in_month) is not int or days_in_month not in (28,29,30,31):
         raise ValueError('Explicit calendar month length required.')
@@ -61,7 +61,7 @@ def calculate_exact_month_segments(*,segments,days_in_month,holiday_days,weekly_
     annual=Fraction(0)
     total=0
     for tier,employed,unpaid,sick in segments:
-        if type(tier) is not int or tier not in (15,21,30):
+        if type(tier) is not int or tier not in (15,21,30,45):
             raise ValueError('Resolved annual tier required.')
         for n in (employed,unpaid,sick):
             if type(n) is not int or not 0<=n<=days_in_month:

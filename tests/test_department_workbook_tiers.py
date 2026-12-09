@@ -68,8 +68,11 @@ def test_a_disability_flag_in_the_source_grants_45_and_a_version_1_source_reads_
     db.flush()
     flagged = read_workbook_source(db, **args)
     assert json.loads(flagged.canonical_json)['version'] == 2
-    assert resolve_workbook_tiers(facts=flagged, **inputs,
-        current_insurance_years=insurance).tiers[employee.id, date(2026, 1, 1)] == 45
+    flagged_evidence = resolve_workbook_tiers(facts=flagged, **inputs, current_insurance_years=insurance)
+    assert flagged_evidence.tiers[employee.id, date(2026, 1, 1)] == 45
+    # The month is earned from these runs, not from the resolved tier alone: without the flag here the workbook printed
+    # 45 and accrued 21 (reviewer, 9 Dec 2026).
+    assert flagged_evidence.segments[employee.id, date(2026, 1, 1)] == ((45, 1, 31),)
     # the same source as a version 1 would have stored it: no flag, and the tier it always had
     legacy_source = json.loads(flagged.canonical_json)
     legacy_source['version'] = 1

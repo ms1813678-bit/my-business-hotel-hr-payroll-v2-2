@@ -84,3 +84,26 @@ def test_the_screen_refuses_the_annual_figure_under_six_months():
     route = (root / 'app' / 'leave_month_preview_routes.py').read_text(encoding='utf-8')
     assert 'annual_refusal=' in route
     assert 'لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية' in route
+
+
+def test_a_month_of_the_45_day_category_earns_from_45():
+    """Article 124 of law 14/2025: 45 days is the disability category, and the month accrues from it.
+
+    Before the fix the tier was resolved as 45 and the month's runs were rebuilt without the flag, so the accrual used
+    21 and the screens showed 45 (reviewer, 9 Dec 2026).
+    """
+    from app.department_workbook_tiers import day_tier, month_segments
+    from app.leave_policy_preview import LeavePolicy as _Policy
+
+    policy = _Policy(False, False, True, False, 'calendar', 'prorated', False, (90, 180))
+    assert day_tier(policy=policy, hired=date(2025, 1, 1), born=date(1990, 1, 1), insured=Decimal(0),
+                    day=date(2026, 1, 1), disability=True) == 45
+    assert month_segments(policy=policy, hired=date(2025, 1, 1), born=date(1990, 1, 1), insured=Decimal(0),
+                          month=date(2026, 1, 1), disability=True) == ((45, 1, 31),)
+    args = arguments()
+    args['annual_tier'] = 45
+    result = preview_month_balances(**args)
+    with localcontext() as context:
+        context.prec = 50
+        assert result.annual_accrued == Decimal(45) * 31 / (12 * 31)
+    assert result.annual_accrued == Decimal('3.75')
