@@ -800,3 +800,36 @@ def test_clearance_difference_warning_prints_in_the_page_language(forms_client, 
     en = forms_client.post("/forms/clearance/print", data={**posted, "ui_language": "en"},
                            headers={"Accept-Language": "en"}).text
     assert CLEARANCE_WARNING["en"].split("{")[0].strip() in en or CLEARANCE_WARNING["ar"].split("{")[0].strip() in en
+
+
+def test_a_sheet_that_fails_to_render_writes_no_printed_audit_row(forms_client, monkeypatch):
+    """FORMS-1 (reviewer, 9 Dec 2026): the clearance audit rows were committed before the sheet rendered.
+
+    Both rows - the confirmed written-amount difference naming the clerk and the article 125 warning - were written
+    before the sheet was built, so a render that failed left the audit saying a sheet was printed with a difference
+    that nobody ever saw, and an article 125 warning recorded against a print that never happened. The sheet now
+    renders first and the rows are written after it; the same submit still records both once it prints.
+    """
+    from datetime import date
+
+    login(forms_client); _seed_leaver_ending(forms_client, date(2026, 12, 31)); _complete(monkeypatch)
+    monkeypatch.setattr("app.forms_routes.today_cairo", lambda: date(2027, 1, 10))
+    csrf = token(forms_client.get("/forms/clearance?employee_id=1"))
+    posted = {**GOOD, "employee_id": "1", "csrf_token": csrf, "confirm_amount": "1"}
+
+    def refuse(_data):
+        raise forms_print.FormInputError("الورقة لم تُرسم")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(forms_print, "clearance_single_sheet", refuse)
+        with pytest.raises(forms_print.FormInputError):
+            forms_client.post("/forms/clearance/print", data=posted)
+    with forms_client.factory() as db:
+        assert db.query(AuditLog).filter_by(action="clearance_printed_with_difference").count() == 0
+    assert _article_125_audits(forms_client) == []
+
+    printed = forms_client.post("/forms/clearance/print", data=posted)
+    assert '<section class="sheet' in printed.text
+    with forms_client.factory() as db:
+        assert db.query(AuditLog).filter_by(action="clearance_printed_with_difference").count() == 1
+    assert len(_article_125_audits(forms_client)) == 1

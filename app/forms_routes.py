@@ -336,26 +336,35 @@ def forms_router(templates):
         return page(request, admin, "forms_receipt.html")
 
     def clearance_confirmed(db, form, admin, language, ident):
-        """(blocked, warning, form) with the difference detail, and the confirmation rule applied.
+        """(blocked, warning, form, detail) with the difference detail, and the confirmation rule applied.
 
         Mo's decision through Main, 7 Dec 2026: a sheet whose written amount differs from the computed dues prints
         only after the clerk confirms, and the difference is recorded in the audit with the confirming user's name.
         The first submit shows the three figures on the page; the page then carries the confirmation, so the second
-        submit prints. Nothing is recorded until the sheet is actually printed.
+        submit prints. Nothing is recorded until the sheet is actually printed: the line itself is written by
+        record_clearance_difference once the sheet rendered, so a render that fails leaves no row claiming a print
+        (reviewer, 9 Dec 2026).
         """
         blocked, warning, form = connected_form(db, form, ident, language)
         detail = None if blocked else difference_detail_of(db, form, ident)
         if warning and detail is not None:
-            written, computed, difference = detail["written"], detail["computed"], detail["difference"]
             if str(form.get("confirm_amount", "")).strip() != "1":
                 return blocked, warning, form, None
-            db.add(AuditLog(actor=admin.username, action="clearance_printed_with_difference",
-                            entity_type="employee", entity_id=str(employee_id_of(form) or ""),
-                            old_value=f"computed={fmt_pounds(computed)}",
-                            new_value=f"written={fmt_pounds(written)}; difference={fmt_pounds(difference)}",
-                            reason="printed after explicit confirmation of a written amount that differs from the computed dues"))
-            db.commit()
+        else:
+            detail = None
         return blocked, warning, form, detail
+
+    def record_clearance_difference(db, admin, form, detail):
+        """The audit line for a written amount the clerk confirmed, written only after the sheet rendered."""
+        if detail is None:
+            return
+        written, computed, difference = detail["written"], detail["computed"], detail["difference"]
+        db.add(AuditLog(actor=admin.username, action="clearance_printed_with_difference",
+                        entity_type="employee", entity_id=str(employee_id_of(form) or ""),
+                        old_value=f"computed={fmt_pounds(computed)}",
+                        new_value=f"written={fmt_pounds(written)}; difference={fmt_pounds(difference)}",
+                        reason="printed after explicit confirmation of a written amount that differs from the computed dues"))
+        db.commit()
 
     def difference_detail_of(db, form, ident):
         """The three figures for the posted form, or None when there is no connected employee to compare against."""
@@ -373,7 +382,7 @@ def forms_router(templates):
     async def clearance_print(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         language = getattr(request.state, "language", None) or "ar"
-        blocked, warning, form, _detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
+        blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         if warning and str(form.get("confirm_amount", "")).strip() != "1":
@@ -383,15 +392,19 @@ def forms_router(templates):
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
+        # Render first: no "printed" audit row for a sheet that failed to render (reviewer, 9 Dec 2026).
+        sheet = single_sheet_page(request, forms_print.clearance_single_sheet(data), back="/forms/clearance",
+                                  warning=warning)
+        record_clearance_difference(db, admin, form, detail)
         record_article_125(db, admin, employee_id_of(form),
                            "A clearance sheet was printed with the article 125 warning shown.")
-        return single_sheet_page(request, forms_print.clearance_single_sheet(data), back="/forms/clearance", warning=warning)
+        return sheet
 
     @router.post("/forms/clearance/docx", dependencies=[Depends(csrf_protect)])
     async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         language = getattr(request.state, "language", None) or "ar"
-        blocked, warning, form, _detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
+        blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
         if warning and str(form.get("confirm_amount", "")).strip() != "1":
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
                                   warning=warning)
@@ -409,6 +422,8 @@ def forms_router(templates):
             body = forms_clearance.render_clearance_docx(data)
         except (forms_print.FormInputError, TemplateFillError) as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
+        # Render first: no "issued" audit row for a Word file that failed to render (reviewer, 9 Dec 2026).
+        record_clearance_difference(db, admin, form, detail)
         record_article_125(db, admin, employee_id_of(form),
                            "A clearance sheet was issued as Word with the article 125 warning shown.")
         name = forms_clearance.clearance_filename(data)

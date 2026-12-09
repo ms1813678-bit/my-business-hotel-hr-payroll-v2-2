@@ -146,3 +146,26 @@ def test_carry_and_leave_cash_labels_have_english_and_chinese_entries():
     for ar in ("مرحّل من الشهر السابق", "بدل رصيد الإجازات"):
         assert EN[ar] and ZH[ar] and EN[ar] != ar and ZH[ar] != ar
         assert not any("\u0600" <= ch <= "\u06ff" for ch in EN[ar] + ZH[ar])
+
+
+def test_the_english_workbook_prints_the_run_state_and_the_period_in_english(pgapp):
+    """Reviewer, 9 Dec 2026: the Payroll sheet of the English workbook wrote the stored run key ("closed") while the
+    rest of the row was English, and the period cell was reported as Arabic. The state now prints the approved English
+    label the audit screens use, and the period joins its two dates with the catalog's English word."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.reports import build_hr_workbook
+    c = pgapp; _login(c)
+    oct_id, nov_id, tok = _chain(c)
+    _step(c, nov_id, tok, "approve", "close")
+    _run(c, 2026, 12)
+    with c.factory() as db:
+        wb = load_workbook(BytesIO(build_hr_workbook(db, date(2026, 10, 1), date(2026, 12, 31))), data_only=True)
+    sheet = wb["Payroll"]
+    h = [x.value for x in sheet[4]]
+    rows = [dict(zip(h, [x.value for x in r])) for r in sheet.iter_rows(min_row=5)]
+    assert [r["Run status"] for r in rows] == ["Closed", "Closed", "Draft"]
+    for r in rows:
+        period = str(r["Period"])
+        assert " to " in period and not any("\u0600" <= ch <= "\u06ff" for ch in period), period
+    assert not any("\u0600" <= ch <= "\u06ff" for r in rows for key in ("Run status", "Period") for ch in str(r[key]))
