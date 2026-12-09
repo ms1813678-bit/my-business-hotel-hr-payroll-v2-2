@@ -149,6 +149,7 @@ when no administrator was created, and it is deleted when the configuration step
 - **قرار التعارض:** لو نفس الحقل اتعدّل على جهازين، التعارض بيتحفظ للمراجعة، لكن **مفيش شاشة قرار لسه** — بيتحفظ بقيمة الجهاز الرئيسي. الشاشة بند مطلوب قبل اقتران الجهاز التاني.
 - **تعديل الجهاز الخاسر:** تعديلك على الجهاز اللي خسر التعارض بيرجع لقيمة الجهاز الرئيسي، ومحتاج رسالة واضحة للمستخدم — بند مطلوب قبل اقتران الجهاز التاني.
 - **صلاحيات:** جهاز بدور مساعد المدير مش بيقدر يعدّل قسم. ده صح ومقصود.
+- **تعديل بيانات الموظف الأساسية من الجهاز الرئيسي بس:** الوظيفة والقسم وساعات العمل اليومية (وكذلك سنوات التأمينات وتاريخ التعيين وتاريخ الميلاد) بتتعدّل من الجهاز الرئيسي فقط. أي جهاز تاني بيقدر يعدّل الإجازات وبيانات الموظف العادية، لكن الحقول اللي بتأثر على الرواتب محجوزة للرئيسي عشان جهازين مايتعارضوش على رقم بيطلع فلوس.
 
 ## Adding the second and third device (sync)
 
@@ -170,6 +171,10 @@ On the new device:
    `MYHOTEL_SETUP_SYNC_DEVICE_ID` (for example `hotel-front-desk`) before running setup.
 2. Enter the main device's address and the pairing code.
 3. Check that a record written on one device appears on the other before the device is used for real work.
+
+Editing an employee's structural fields - job title, department, daily work hours, insurance years,
+hire date and birth date - is reserved to the main device. Another device can edit leave and ordinary
+employee data, but those fields feed payroll, so two devices are not allowed to disagree about them.
 
 A device that is installed without those two values becomes a second main device. That is not a cosmetic
 mistake: it holds its own database and the two never share data.
