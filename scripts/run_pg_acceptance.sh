@@ -82,6 +82,14 @@ run "manual opening overtime day" synthetic_fullpath_ot "MANUAL_FULLPATH_ACCEPTA
 run "report presets" synth "PRESET_QUALIFICATION=1 EXPECT=patched" tests/test_report_preset_pg_qualified.py
 # The test that guards migration 0133 has to run in the gate that guards the migrations (Main, 9 Dec 2026).
 run "reopened installment migration" synthetic_reopened_migration "" tests/test_reopened_installment_migration_pg.py
+# Migrations 0134-0143. Any migration that changes the head must also update tests/migration_head.py in the same
+# commit, or every migration test below fails on the chain and the whole gate run is wasted (Main, 9 Dec 2026).
+run "overtime divisor migration" synthetic_ovt_divisor_migration "" tests/test_overtime_divisor_migration_pg.py
+run "schedule export number migration" synthetic_sched_export_number "" tests/test_schedule_export_number_pg.py
+run "schedule export issues migration" synthetic_sched_export_issues "" tests/test_schedule_export_issues_pg.py
+run "migration chain and logging" synthetic_migration_chain "" tests/test_migration_logging.py
+run "postgres migrations" synthetic_postgres_migrations "" tests/test_postgres_migrations.py
+run "system principal guard" synthetic_system_principal "" tests/test_system_principal_guard.py
 
 echo; echo "=== summary"; printf '%s\n' "${summary[@]}"
 exit $fail
