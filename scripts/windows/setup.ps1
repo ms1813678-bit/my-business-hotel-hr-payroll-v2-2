@@ -138,6 +138,12 @@ if (-not (Test-Path ".env") -and $Silent) {
     # The same seven lines the interactive branch writes. Before this, the silent install wrote only DATABASE_URL and
     # SESSION_SECRET, so APP_ENV fell back to development: session cookies were not Secure on the hotel device, and
     # the CI install job, which writes its own .env, never exercised the branch the hotel actually runs.
+    # The hotel laptop is the main device: it is installed first and alone, and the other two devices pair with
+    # it months later. So sync is switched on here, with a named device id, instead of leaving a line the owner
+    # has to remember. A secondary device is installed with MYHOTEL_SETUP_SYNC_ROLE=secondary and its own
+    # MYHOTEL_SETUP_SYNC_DEVICE_ID (docs/WINDOWS_INSTALL.md lists the steps).
+    $SyncRole = if ($env:MYHOTEL_SETUP_SYNC_ROLE) { $env:MYHOTEL_SETUP_SYNC_ROLE } else { 'main' }
+    $SyncDeviceId = if ($env:MYHOTEL_SETUP_SYNC_DEVICE_ID) { $env:MYHOTEL_SETUP_SYNC_DEVICE_ID } else { 'hotel-main' }
     $EnvLines = @(
         'APP_NAME="M.Y. Business Hotel HR"',
         'APP_ENV=production',
@@ -145,7 +151,10 @@ if (-not (Test-Path ".env") -and $Silent) {
         'APP_HOST=127.0.0.1',
         'APP_PORT=8000',
         'DATABASE_URL="' + $env:MYHOTEL_SETUP_DATABASE_URL + '"',
-        'SESSION_SECRET="' + $env:MYHOTEL_SETUP_SESSION_SECRET + '"'
+        'SESSION_SECRET="' + $env:MYHOTEL_SETUP_SESSION_SECRET + '"',
+        'SYNC_ENABLED=true',
+        'SYNC_DEVICE_ROLE=' + $SyncRole,
+        'SYNC_DEVICE_ID=' + $SyncDeviceId
     )
     [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), (($EnvLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
     Write-Host "Created .env from the silent-install environment."

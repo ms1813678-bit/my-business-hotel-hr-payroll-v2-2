@@ -113,3 +113,27 @@ If they are not set, the installer writes `C:\HotelHR\program\SETUP-NOT-RUN.txt`
 non-zero code: a silent install with no administrator is a failed install, not a finished one. Run
 `scripts\windows\setup.ps1` once, signed in as an administrator, before the program is used. The note is written only
 when no administrator was created, and it is deleted when the configuration step succeeds.
+
+## Adding the second and third device (sync)
+
+The hotel laptop is installed first and alone. It is the main device: the installer writes
+`SYNC_ENABLED=true`, `SYNC_DEVICE_ROLE=main` and `SYNC_DEVICE_ID=hotel-main` into its `.env`. With sync off
+the sync routes do not exist at all, so a second device would have nothing to talk to; that is why it is
+switched on at the first install rather than later by hand.
+
+When the second device is added, on the main device:
+
+1. Confirm `SYNC_ENABLED=true` in `.env` and restart the program.
+2. Turn on the network listener for the other devices (`SYNC_LAN_ENABLED=true` with the main device's fixed
+   LAN address in `SYNC_LAN_HOST`), restart, and confirm the other device can reach it on the hotel network.
+3. Note the main device's id (`SYNC_DEVICE_ID`) and the pairing code the program shows.
+
+On the new device:
+
+1. Install with the same installer, setting `MYHOTEL_SETUP_SYNC_ROLE=secondary` and a unique
+   `MYHOTEL_SETUP_SYNC_DEVICE_ID` (for example `hotel-front-desk`) before running setup.
+2. Enter the main device's address and the pairing code.
+3. Check that a record written on one device appears on the other before the device is used for real work.
+
+A device that is installed without those two values becomes a second main device. That is not a cosmetic
+mistake: it holds its own database and the two never share data.
