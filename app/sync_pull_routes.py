@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import SyncChangeLog, SyncDeviceState
 from app.restore_lock import read_restore_epoch
+from app.sync_baseline import ensure_baseline
 from app.sync_change_log import export_changes, stamp_main_seq
 from app.sync_device_export import filter_rows
 from app.sync_executor import PROTOCOL_VERSION
@@ -47,6 +48,11 @@ def sync_pull_router(*, main_device_id: str):
     def pull(since: int = Query(0, ge=0), limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
              device_epoch: str | None = Query(None, max_length=128),
              db: Session = Depends(get_db), device: SyncDeviceState = Depends(require_sync_device)):
+        if since == 0:
+            # A device that has never pulled gets the current state of every replicated row first, so a row typed
+            # before sync existed is not invisible to it. Written in this transaction: the pull already writes here
+            # (it stamps main_seq and moves the ack), and a refusal path that rolls back leaves nothing behind.
+            ensure_baseline(db, device_id=main_device_id)
         state = db.get(SyncDeviceState, device.device_id, with_for_update=True)
         if state is None or state.status != "active":
             return JSONResponse({"detail": "unauthorized"}, status_code=401)
