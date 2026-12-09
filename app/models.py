@@ -2248,3 +2248,23 @@ class OvertimeDivisorSetting(Base):
     saved_by: Mapped[str] = mapped_column(String(80), nullable=False)
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     reason: Mapped[str | None] = mapped_column(Text)
+
+
+class SystemPrincipal(Base):
+    """A named, non-human identity a scheduled system action writes as.
+
+    Days that have expired stop being balance when their window closes, so the exclusion is posted by
+    the system rather than by whoever opens a screen (Main, 9 Dec 2026). That write still needs an actor
+    the audit can name. It is deliberately NOT an AdminAccount: admin_accounts carries a single-
+    administrator constraint from the first migration, and a system action must never become a second
+    full administrator or a way to sign in.
+
+    The purpose is the single operation this identity may perform; it is not a role.
+    """
+    __tablename__ = 'system_principals'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    purpose: Mapped[str] = mapped_column(String(80), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default='true')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc), nullable=False)
