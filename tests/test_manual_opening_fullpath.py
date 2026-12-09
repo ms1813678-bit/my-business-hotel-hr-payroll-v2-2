@@ -419,7 +419,15 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                 balance_fields['age_'+month_key]=month_key
                 balance_fields['insurance_'+month_key]='0'
             assert client.post('/leave/balance-explanation',data={k:v for k,v in balance_fields.items() if k!='csrf_token'}).status_code==403
-            assert client.post('/leave/balance-explanation',data={**balance_fields,'extra':'1'},follow_redirects=False).status_code==303
+            balance_refused=client.post('/leave/balance-explanation',data={**balance_fields,'extra':'1'},follow_redirects=False)
+            # used to pin only the 303, because every refusal landed on a blanket /leave/departments?error=1
+            assert balance_refused.status_code==303
+            assert balance_refused.headers['location']=='/leave/departments?error=balance&reason=fields'
+            assert 'البيانات الجاية من الشاشة فيها خانة مكررة أو زيادة' in client.get(balance_refused.headers['location']).text
+            balance_bad_month=client.post('/leave/balance-explanation',data={**balance_fields,'month':'2026-5'},follow_redirects=False)
+            assert balance_bad_month.status_code==303
+            assert balance_bad_month.headers['location']=='/leave/departments?error=balance&reason=month'
+            assert 'الشهر مش مظبوط' in client.get(balance_bad_month.headers['location']).text
             balance_result=client.post('/leave/balance-explanation',data=balance_fields)
             assert balance_result.status_code==200 and 'الرصيد الحالي والمتاح غير مثبتين' in balance_result.text
             assert 'دفتر مستقل غير مضاف' in balance_result.text and balance_result.headers['cache-control']=='no-store'

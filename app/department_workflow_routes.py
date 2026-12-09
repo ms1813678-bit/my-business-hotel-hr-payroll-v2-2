@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.refusal_messages import COMPARE_SENTENCES, owner_message, sentence_for_code
+from app.refusal_messages import BALANCE_SENTENCES, COMPARE_SENTENCES, owner_message, sentence_for_code
 from app.dependencies import require_staff_write, require_system_admin
 from app.department_contract import export_confirmed_department, review_confirmed_department_return
 from app.department_workbook_tiers import UnresolvedTierEvidence
@@ -188,7 +188,8 @@ def department_workflow_router(templates):
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
             export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text,
-            compare_text=sentence_for_code(request.query_params.get('reason'), COMPARE_SENTENCES) if request.query_params.get('error')=='compare' else ''))
+            compare_text=sentence_for_code(request.query_params.get('reason'), COMPARE_SENTENCES) if request.query_params.get('error')=='compare' else '',
+            balance_text=sentence_for_code(request.query_params.get('reason'), BALANCE_SENTENCES) if request.query_params.get('error')=='balance' else ''))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):

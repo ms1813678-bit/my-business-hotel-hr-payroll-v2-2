@@ -201,7 +201,24 @@ _LATE_YEAR = {
         'insurance', 'سنوات التأمين مش مسجلة للموظف ده. أدخلها في شاشة سنوات التأمينات.'),
 }
 
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR}
+_BALANCE = {
+    'Complete evidence required.': (
+        'fields', 'البيانات الجاية من الشاشة مش كاملة. أعد تحميل الصفحة وحاول تاني.'),
+    'Canonical day required.': ('day', 'التاريخ مش مظبوط. اختر تاريخ صحيح وحاول تاني.'),
+    'Employee source missing.': (
+        'source', 'الموظف اللي بتحاول تفسّر رصيده مش موجود. افتح المصدر من جديد.'),
+    'Exact unique evidence required.': (
+        'fields', 'البيانات الجاية من الشاشة فيها خانة مكررة أو زيادة. أعد تحميل الصفحة وحاول تاني.'),
+}
+
+_RECEIPT = {
+    'Invalid receipt method.': ('method', 'طريقة الدفع اللي مختارة مش معروفة. اختر طريقة من القائمة.'),
+    'Nothing remains to record.': ('nothing_due', 'مفيش مبلغ متبقي على القسيمة دي. راجع المدفوع قبل ما تسجّل استلام.'),
+    'The register is not approved yet.': (
+        'not_approved', 'كشف الرواتب لسه ما اتعتمدش من المدير المالي. سجّل الاستلام بعد الاعتماد.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
 POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
@@ -209,6 +226,9 @@ OVERTIME_SENTENCES = {code: sentence for code, sentence in _OVERTIME.values()}
 OPENING_SENTENCES = {code: sentence for code, sentence in _OPENING.values()}
 COMPARE_SENTENCES = {code: sentence for code, sentence in _COMPARE.values()}
 LATE_YEAR_SENTENCES = {code: sentence for code, sentence in _LATE_YEAR.values()}
+# The balance screen's route can refuse with its own messages, and with the shared opening/policy ones it calls into.
+BALANCE_SENTENCES = {code: sentence for code, sentence in {**_POLICY, **_OPENING, **_BALANCE}.values()}
+RECEIPT_SENTENCES = {code: sentence for code, sentence in _RECEIPT.values()}
 # The comparison route also catches a file that is not a readable workbook; it has no engine text, so the route names it.
 COMPARE_SENTENCES.setdefault('file', 'الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.')
 SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}

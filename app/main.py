@@ -3952,6 +3952,12 @@ def payroll_item_payslip_xlsx(
     )
 
 
+def _receipt_error_text(code: str | None) -> str:
+    """The owner sentence for a refused receipt, looked up by the code the redirect carries."""
+    from app.refusal_messages import RECEIPT_SENTENCES, sentence_for_code
+    return sentence_for_code(code, RECEIPT_SENTENCES)
+
+
 @app.get("/payroll/runs/{run_id}/items/{item_id}/payslip", response_class=HTMLResponse)
 def payroll_item_payslip_entry(
     run_id: int,
@@ -3976,6 +3982,7 @@ def payroll_item_payslip_entry(
                 "run": run, "item": item, "allowed": allowed, "due": due, "pdf_url": pdf_url,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "error_text": _receipt_error_text(request.query_params.get("error")),
             },
         )
 
@@ -4003,8 +4010,11 @@ def payroll_item_payslip_record(
         # A row stored before the whole-pound rule can still carry piastres in net_pay; the receipt then refuses
         # with the same readable sentence as the payment form instead of an error page (Main, 8 Dec 2026).
         return RedirectResponse(f"{entry_url}?error=payment_not_whole", status_code=303)
-    except (RegisterFlowError, ValueError, SQLAlchemyError):
-        return RedirectResponse(f"{entry_url}?error=1", status_code=303)
+    except (RegisterFlowError, ValueError, SQLAlchemyError) as exc:
+        # The owner sees why the receipt was refused, not one word for every reason (Main, 9 Dec 2026).
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
+        return RedirectResponse(f"{entry_url}?error={code}", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}/items/{item_id}/payslip.pdf", status_code=303)
 
 
