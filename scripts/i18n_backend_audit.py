@@ -88,14 +88,18 @@ def _module_catches_with_owner_message(path):
     return False
 
 
-def sync_conflict_codes():
-    """The reason codes a sync conflict row may hold: the check constraint in app/models.py is the one place that lists
-    them, so the gate reads it instead of keeping a second copy that can drift."""
-    source = (ROOT / "app" / "models.py").read_text(encoding="utf-8")
+def codes_from_constraint(source):
+    """The reason codes a `reason IN (...)` check constraint allows, read from the constraint's own text."""
     match = re.search(r'"reason IN \(([^)]*)\)"', source)
     if not match:
         raise SystemExit("i18n backend gate: could not find the sync conflict reason constraint in app/models.py")
     return re.findall(r"'([a-z_]+)'", match.group(1))
+
+
+def sync_conflict_codes():
+    """The reason codes a sync conflict row may hold: the check constraint in app/models.py is the one place that lists
+    them, so the gate reads it instead of keeping a second copy that can drift."""
+    return codes_from_constraint((ROOT / "app" / "models.py").read_text(encoding="utf-8"))
 
 
 def audit(app_dir=None):

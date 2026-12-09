@@ -53,3 +53,39 @@ def test_every_internal_refusal_in_this_tree_is_either_worded_or_listed():
     """
     unlisted = [p for p in check(audit()) if p[0] == "internal_texts"]
     assert unlisted == [], unlisted
+
+
+def test_the_sync_conflict_list_follows_the_check_constraint(tmp_path):
+    """A new reason added to the constraint in `app/models.py` must reach the gate without anyone editing it.
+
+    Without this, the list in the gate could go stale the day someone adds a sixth conflict reason, and the gate would
+    keep saying the five it knows about are fine.
+    """
+    from scripts.i18n_backend_audit import codes_from_constraint
+
+    source = '''CheckConstraint(
+            "reason IN ('same_field_changed', 'delete_against_edit', 'edit_on_deleted', 'create_on_deleted',"
+            " 'unique_collision', 'a_new_reason')",
+            name="ck_sync_conflicts_reason"),'''
+    assert codes_from_constraint(source) == [
+        "same_field_changed", "delete_against_edit", "edit_on_deleted", "create_on_deleted", "unique_collision",
+        "a_new_reason",
+    ]
+
+
+def test_a_refusal_the_owner_can_fix_prints_its_own_sentence():
+    """`Explicit review required.` and `Invalid employee or leave type.` are inputs the owner can correct, so they carry
+    their own sentence instead of the generic line (Main, 9 Dec 2026)."""
+    from app.refusal_messages import (
+        BALANCE_SENTENCES, OVERTIME_SENTENCES, GENERIC_SENTENCE, owner_message, sentence_for_code,
+    )
+
+    for text, table in (
+        ("Explicit review required.", OVERTIME_SENTENCES),
+        ("Invalid employee or leave type.", BALANCE_SENTENCES),
+    ):
+        code, sentence = owner_message(ValueError(text))
+        assert code != "1", text
+        assert sentence and sentence != GENERIC_SENTENCE, text
+        assert sentence_for_code(code, table) == sentence, text
+        assert text not in __import__("app.refusal_messages", fromlist=["x"]).GENERIC_ON_PURPOSE, text

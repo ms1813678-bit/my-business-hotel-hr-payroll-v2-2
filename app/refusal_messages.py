@@ -90,6 +90,8 @@ _OVERTIME = {
         'confirm', 'تحديث إجمالي الشهر محتاج مراجعة صريحة: راجع الأيام الحالية وعلّم على خانة التأكيد.'),
     'Monthly days changed; review again.': (
         'changed', 'الأيام اتغيّرت بعد ما راجعت الإجمالي. راجع الأيام الحالية من جديد قبل التحديث.'),
+    'Explicit review required.': (
+        'review_required', 'يجب مراجعة اليوم قبل الحفظ. افتح المراجعة، وتأكد من الساعات، ثم احفظ.'),
     'Paid item refuses daily award.': ('paid', 'البند ده اتصرف خلاص، فمينفعش يتسجل له أجر يومي.'),
     'Closed leave month refuses daily award.': ('closed', 'شهر الإجازات ده مقفول، فمينفعش يتسجل له أجر يومي.'),
     'Editable matching payroll period required.': ('period', 'المسير مش مفتوح للتعديل، فمينفعش يتسجل أجر يومي.'),
@@ -202,6 +204,8 @@ _LATE_YEAR = {
 }
 
 _BALANCE = {
+    'Invalid employee or leave type.': (
+        'employee', 'الموظف أو نوع الإجازة غير صحيح. اختر الموظف ونوع الإجازة من القوائم، ثم أعد المحاولة.'),
     'Complete evidence required.': (
         'fields', 'البيانات الجاية من الشاشة مش كاملة. أعد تحميل الصفحة وحاول تاني.'),
     'Canonical day required.': ('day', 'التاريخ مش مظبوط. اختر تاريخ صحيح وحاول تاني.'),
@@ -271,12 +275,8 @@ GENERIC_ON_PURPOSE = {
     'Explicit confirmation required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
     # ---- app/leave_late_year_routes.py ----
     'Explicit four-digit year required.': 'refused in app/leave_late_year_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
-    # ---- app/overtime_day_routes.py ----
-    'Explicit review required.': 'refused in app/overtime_day_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
     # ---- app/leave_carry_expiry_routes.py ----
     'Grant review scope exceeded.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
-    # ---- app/main.py ----
-    'Invalid employee or leave type.': 'refused in app/main.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
     # ---- app/department_workflow_routes.py ----
     'Receipt page outside saved evidence.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
     # ---- app/leave_late_year_routes.py ----

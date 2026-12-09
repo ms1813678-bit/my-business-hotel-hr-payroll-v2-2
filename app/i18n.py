@@ -7732,3 +7732,30 @@ for _ar,_en,_zh in [
 ]:
     EN[_ar]=_en
     ZH[_ar]=_zh
+
+# The seven audit action labels that had Arabic only. They are written here as a block because they share one reason:
+# every stored action code reaches the audit screen through ACTION_LABELS, so a label without English and Chinese leaves
+# Arabic on the English and Chinese pages (Main, 9 Dec 2026).
+for _ar, _en, _zh in [
+    ('إصدار شهادة خبرة', 'Experience certificate issued', '出具工作经验证明'),
+    ('تسوية فرق تقريب في دفعة راتب', 'Rounding difference settled in a salary payment', '结清工资支付中的舍入差额'),
+    ('الاحتفاظ ببيانات الاعتماد الحالية بعد الاسترجاع', 'Current sign-in details kept after the restore', '恢复后保留现有登录凭据'),
+    ('إصدار شهادة راتب', 'Salary certificate issued', '出具工资证明'),
+    ('إدراج يوم للمراجعة', 'Day listed for review', '将某日列入复核'),
+    ('اعتماد بند من المراجعة', 'Review item accepted', '复核项通过'),
+    ('تشغيل مراجعة المصادر الثلاثة', 'Three-source review run', '运行三源复核'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
+
+# The two refusals the owner can fix himself, worded instead of falling back to the generic line (Main, 9 Dec 2026).
+for _ar, _en, _zh in [
+    ('الموظف أو نوع الإجازة غير صحيح. اختر الموظف ونوع الإجازة من القوائم، ثم أعد المحاولة.',
+     'The employee or the leave type is not correct. Choose both from the lists, then try again.',
+     '员工或休假类型不正确。请从列表中选择员工和休假类型，然后重试。'),
+    ('يجب مراجعة اليوم قبل الحفظ. افتح المراجعة، وتأكد من الساعات، ثم احفظ.',
+     'The day must be reviewed before saving. Open the review, check the hours, then save.',
+     '保存前必须先复核当天。请打开复核，确认工时后保存。'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh

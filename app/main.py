@@ -2977,8 +2977,11 @@ def record_leave_balance(
                 transaction_type=transaction_type, days_delta=days_delta,
                 reason=reason, actor=admin.username,
             )
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/leave?error=balance", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        # The engine's own code, so the page can say which input was wrong instead of one blanket sentence
+        # (Main, 9 Dec 2026: a refusal whose reason the owner can fix must reach him as the reason).
+        from app.refusal_messages import owner_message
+        return RedirectResponse(f"/leave?error={owner_message(exc)[0]}", status_code=303)
     return RedirectResponse("/leave", status_code=303)
 
 
