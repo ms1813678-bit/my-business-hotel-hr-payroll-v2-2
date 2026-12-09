@@ -359,3 +359,26 @@ def test_every_arabic_payslip_literal_has_a_chinese_line():
     assert labels, "no Arabic literals found in payslip"
     missing = [lab for lab in labels if _L(lab, "zh") == lab]
     assert not missing, f"payslip lines without a Chinese version: {missing}"
+
+
+def test_the_card_shows_a_paid_net_and_never_a_draft_runs_figure(factory):
+    """CARD-2 (reviewer, 9 Dec 2026): the employee card's "latest net pay" was the latest payroll item whatever the
+    run's state, so a draft run's proposal printed beside a month as if it had been paid. The card now reads the
+    latest approved or closed run, the same statuses the reports treat as payroll evidence."""
+    from sqlalchemy import select
+    from app.employee_card_pdf import card_figures
+    from app.models import PayrollItem, PayrollRun
+
+    with factory() as db:
+        employee = db.scalar(select(Employee))
+        run = db.scalar(select(PayrollRun).where(PayrollRun.status.in_(("approved", "closed"))))
+        assert run is not None, "the fixture seeds no approved or closed run"
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
+        paid_net, paid_month = item.net_pay, run.period_start
+        figures = card_figures(db, employee, True)
+        assert (figures["net_pay"], figures["net_month"]) == (paid_net, paid_month)
+
+        run.status = "draft"
+        db.commit()
+        draft_figures = card_figures(db, employee, True)
+    assert draft_figures["net_pay"] is None and draft_figures["net_month"] is None

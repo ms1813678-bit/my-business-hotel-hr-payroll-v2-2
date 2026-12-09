@@ -1648,7 +1648,10 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         for department, row in breakdown_rows:
             detail_sheet.append(
                 [department, row.get("emp_code", ""), row.get("emp_name", "")]
-                + [float(value) for _, value, _ in row["breakdown"]]
+                # Printed money is whole pounds line by line (Mo, 5 Dec 2026). The cells held the exact piastre
+                # figures under a #,##0 display, so a cell showed 6,000 while holding 5,999.60 and the column's own
+                # sum disagreed with what the sheet printed (reviewer, 9 Dec 2026).
+                + [float(printed_pounds(value)) for _, value, _ in row["breakdown"]]
             )
         detail_sheet.freeze_panes = "D2"
         for column_cells in detail_sheet.columns:

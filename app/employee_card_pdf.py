@@ -102,6 +102,10 @@ def card_figures(db: Session, employee: Employee, include_payroll: bool) -> dict
             select(PayrollItem, PayrollRun)
             .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
             .where(PayrollItem.employee_id == employee.id)
+            # "Latest net pay" means a net that was actually paid: a draft or reopened run's figure is a proposal, and
+            # the card printed it beside a month as if it had been paid (reviewer, 9 Dec 2026). The same statuses the
+            # reports treat as payroll evidence.
+            .where(PayrollRun.status.in_(("approved", "closed")))
             .order_by(PayrollRun.period_start.desc(), PayrollRun.id.desc())
             .limit(1)
         ).first()
