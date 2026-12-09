@@ -7597,3 +7597,8 @@ ZH['مصدر الراتب'] = '工资来源'
 # The certificate refuses a salary above the approved ceiling; new wording for Mo to approve (number 10).
 EN['الراتب أكبر من الحد المسموح'] = 'The salary is above the permitted limit'
 ZH['الراتب أكبر من الحد المسموح'] = '工资超过允许上限'
+
+# FORMS-2 (9 Dec 2026): the leave request prints the days charged to the balance next to the calendar days, which the
+# catalog already carries. New wording for Mo to approve.
+EN['أيام محتسبة'] = 'Days charged to the balance'
+ZH['أيام محتسبة'] = '计扣天数'

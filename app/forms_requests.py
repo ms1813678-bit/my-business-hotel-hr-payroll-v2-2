@@ -30,8 +30,14 @@ EMPLOYEE_ROWS = (("التاريخ", "اسم الموظف"), ("المسمى ال�
 OVERTIME_SECTIONS = (EMPLOYEE_ROWS, (("الوقت الإضافي (بالساعات)",), ("السبب",), ("ملاحظات",)))
 PERMISSION_SECTIONS = (EMPLOYEE_ROWS, (("من", "إلى"), ("السبب",)))
 LEAVE_TYPE_LABEL = "نوع الإجازة"
+# FORMS-2 (9 Dec 2026): the leave form printed the calendar days under one label while the balance was deducted by the
+# charged days, so a request covering a weekend showed a number the balance never used. Both are printed, each under its
+# own label, and the balance stays on the charged days.
+CALENDAR_DAYS_LABEL = "أيام تقويمية"
+CHARGED_DAYS_LABEL = "أيام محتسبة"
 LEAVE_SECTIONS = (EMPLOYEE_ROWS,
-                  ((LEAVE_TYPE_LABEL,), ("من تاريخ", "إلى تاريخ"), ("عدد الأيام", "تاريخ العودة")),
+                  ((LEAVE_TYPE_LABEL,), ("من تاريخ", "إلى تاريخ"), (CALENDAR_DAYS_LABEL, CHARGED_DAYS_LABEL),
+                   ("تاريخ العودة",)),
                   (("الرصيد قبل الطلب", "الرصيد بعد الطلب"), ("السبب",)))
 # The label keeps the approved string; the sheet draws one clean writing line after it.
 SIGNATURES = ("توقيع الموظف", "مدير الموارد البشرية")
@@ -137,7 +143,8 @@ def leave_values(employee, record, leave_type, balance_before, today: str, langu
     values.update({
         "من تاريخ": display_date(record.start_date.isoformat()),
         "إلى تاريخ": display_date(record.end_date.isoformat()),
-        "عدد الأيام": str(record.calendar_days),
+        CALENDAR_DAYS_LABEL: str(record.calendar_days),
+        CHARGED_DAYS_LABEL: _days(record.charged_days),
         "تاريخ العودة": display_date((record.end_date + timedelta(days=1)).isoformat()),
         "السبب": record.reason or ""})
     if leave_type.is_paid and leave_type.tracks_balance and balance_before is not None:

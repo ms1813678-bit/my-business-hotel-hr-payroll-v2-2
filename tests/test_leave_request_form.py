@@ -222,3 +222,30 @@ def test_a_long_leave_type_name_wraps_inside_its_box(leave_data):
     assert body.count(long_name) == 1
     assert ".cb .l { white-space: normal" in body      # the choice label wraps inside its own box
     assert ".cb { display: flex; align-items: center; gap: 2mm; width: 31%; min-width: 0; }" in body
+
+
+def test_the_form_prints_calendar_days_and_charged_days_separately(forms_client):  # noqa: F811
+    """FORMS-2 (9 Dec 2026): the sheet printed the calendar days under the days label while the balance was deducted by
+    the charged days, so a request covering a weekend showed a number the balance never used."""
+    with forms_client.factory() as db:
+        dept = db.query(Department).first() or Department(name="Housekeeping")
+        db.add(dept)
+        db.flush()
+        emp = Employee(code="L2", full_name="Test Charged", department_id=dept.id, position="Receptionist",
+                       hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("5000"),
+                       daily_hours=Decimal("8"))
+        annual = LeaveType(code="annual_c", name_ar="سنوية", name_en="Annual", is_paid=True, tracks_balance=True)
+        db.add_all([emp, annual])
+        db.flush()
+        record = LeaveRecord(employee_id=emp.id, leave_type_id=annual.id, start_date=date(2026, 12, 10),
+                             end_date=date(2026, 12, 14), calendar_days=5, charged_days=Decimal("3"), reason="سفر",
+                             status="draft", created_by="t")
+        db.add(record)
+        db.flush()
+        values = forms_requests.leave_values(emp, record, annual, Decimal("21"), "2026-12-05")
+    assert values["أيام تقويمية"] == "5"
+    assert values["أيام محتسبة"] == "3"
+    assert "عدد الأيام" not in values, "the single ambiguous day count is gone"
+    assert values["الرصيد بعد الطلب"] == "18", "the balance still follows the charged days"
+    labels = [label for section in forms_requests.LEAVE_SECTIONS for line in section for label in line]
+    assert "أيام تقويمية" in labels and "أيام محتسبة" in labels
