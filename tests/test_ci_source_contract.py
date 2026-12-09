@@ -344,7 +344,10 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # inventory and the 12-chunk optimum measures 566 s, so the bound moves to 566 s; 13 chunks stays refused.
     # 8 Dec 2026, monthly overtime gate: tests/test_monthly_overtime_gate.py joined the inventory and the 12-chunk
     # optimum measures 567 s, so the bound moves to 567 s (63% of the cap); 13 chunks stays refused.
-    assert max(weights)<=567 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026, reopened-installment migration: tests/test_reopened_installment_migration_pg.py joined the inventory
+    # at a measured 4 s and the 12-chunk optimum measures 568 s, so the bound moves to 568 s (63.1% of the cap);
+    # 13 chunks stays refused and the balance ratio is 1.19.
+    assert max(weights)<=568 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():

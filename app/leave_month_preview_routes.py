@@ -110,8 +110,6 @@ def month_preview_router(templates):
                         # Zero-opening preview keeps the pure Decimal module exact;
                         # the exact rational opening is added back linearly below.
                         result = preview_month_balances(evidence=evidence, annual_tier=tier.tier,
-                            disability_category=employee.disability_category,
-                            hazardous_work=employee.hazardous_work,
                             month_start=month_start, employed=employed, holidays=holidays,
                             sick_dates=sick, opening_weekly=Decimal(0),
                             opening_holiday=Decimal(0),

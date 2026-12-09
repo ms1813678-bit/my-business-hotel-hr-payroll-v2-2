@@ -33,6 +33,14 @@ def shift_window(work_date: date, pattern: dict) -> tuple[datetime, datetime]:
     return start, end
 
 
+# Main's decision, 9 Dec 2026: a fingerprint more than twelve hours after a shift start belongs to the shift that
+# started, with a two-hour margin. The crossing boundary after the start is therefore fourteen hours, not twelve: a
+# punch up to fourteen hours after the start stays with that shift, and only beyond it moves to the next day.
+# The before-the-start direction is untouched: the decision named the after-the-start case only.
+CROSSING_AFTER_START_MINUTES = 12 * 60
+CROSSING_MARGIN_MINUTES = 2 * 60
+
+
 def work_date_for_punch(punch_at: datetime, shift_start: time) -> date:
     """Assign a midnight-crossing punch to the date on which its shift started."""
     observed = punch_at.time()
@@ -40,7 +48,8 @@ def work_date_for_punch(punch_at: datetime, shift_start: time) -> date:
                                    - observed.hour * 60 - observed.minute) > 12 * 60:
         return punch_at.date() - timedelta(days=1)
     if observed > shift_start and (observed.hour * 60 + observed.minute
-                                   - shift_start.hour * 60 - shift_start.minute) > 12 * 60:
+                                   - shift_start.hour * 60 - shift_start.minute
+                                   ) > CROSSING_AFTER_START_MINUTES + CROSSING_MARGIN_MINUTES:
         return punch_at.date() + timedelta(days=1)
     return punch_at.date()
 

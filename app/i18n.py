@@ -6652,6 +6652,7 @@ EN.update({
     'تأكيد الإصدار والمعاينة': 'Confirm issue and preview',
     'اختر موظفا موجودا وما زال يعمل بالفندق.': 'Select an existing employee still working at the hotel.',
     "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول.": "The certificate can't be issued: there is no salary recorded in the employee's file and no closed payroll month.",
+    "لا يمكن إصدار الشهادة: سجل تغييرات الراتب غير متسق، راجعه قبل الإصدار.": "The certificate can't be issued: the salary history does not reconcile. Review it before issuing.",
     'راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.': 'Review the certificate details and complete the required fields.',
     'الرقم القومي يجب أن يتكون من 14 رقما.': 'The national ID must contain 14 digits.',
     'تاريخ بداية الخدمة بعد تاريخ الشهادة.': 'The service start date is after the certificate date.',
@@ -6700,6 +6701,7 @@ ZH.update({
     'تأكيد الإصدار والمعاينة': '确认开具并预览',
     'اختر موظفا موجودا وما زال يعمل بالفندق.': '请选择仍在酒店工作的现有员工。',
     "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول.": "无法出具证明：员工档案中没有登记工资，也没有已关闭的工资月份。",
+    "لا يمكن إصدار الشهادة: سجل تغييرات الراتب غير متسق، راجعه قبل الإصدار.": "无法出具证明：工资变更记录不一致，请先核查再出具。",
     'راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.': '请审核证明资料并填写必填项。',
     'الرقم القومي يجب أن يتكون من 14 رقما.': '国民身份证号码必须为14位数字。',
     'تاريخ بداية الخدمة بعد تاريخ الشهادة.': '入职日期晚于证明日期。',
@@ -7530,6 +7532,22 @@ ZH.update({
     "فرق سلفة مرحّل من مسير": "预支差额结转自工资单",
     "فرق ناتج عن تعديل قسط السلفة بعد اعتماد مسير الشهر السابق.":
         "上个月工资单批准后修改预支分期所产生的差额。",
+})
+
+EN.update({
+    "زيادة سداد سلفة مستنية موافقة": "Advance overpayment waiting for approval",
+    "زيادة ناتجة عن تعديل قسط السلفة بعد اعتماد المسير، وأكبر من الرصيد الباقي على السلفة.":
+        "An excess caused by changing the advance installment after the payroll was approved, and larger than the "
+        "balance left on the advance.",
+    "فرق قسط السلفة رجع على رصيد السلفة": "The advance installment difference was credited back to the advance balance.",
+    "زيادة سداد سلفة اتحولت لمكافأة مسودة": "An advance overpayment was turned into a draft reward.",
+})
+ZH.update({
+    "زيادة سداد سلفة مستنية موافقة": "预支多付款等待批准",
+    "زيادة ناتجة عن تعديل قسط السلفة بعد اعتماد المسير، وأكبر من الرصيد الباقي على السلفة.":
+        "工资单批准后修改预支分期所产生的多出金额，且超过预支剩余余额。",
+    "فرق قسط السلفة رجع على رصيد السلفة": "预支分期差额已退回预支余额。",
+    "زيادة سداد سلفة اتحولت لمكافأة مسودة": "预支多付款已转为草稿奖励。",
 })
 
 EN.update({

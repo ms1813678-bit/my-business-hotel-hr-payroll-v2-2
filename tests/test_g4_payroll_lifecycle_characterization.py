@@ -312,7 +312,7 @@ def test_hand_month_with_paid_advance_reward_sanction_close_and_reopen(db, monke
     inst = db.scalar(select(AdvanceInstallment))
     assert inst.applied_payroll_run_id == run.id
     pw.reopen_payroll_run(db, run, "hr", "check")
-    assert adv.status == "paid" and inst.status == "reversed"
+    assert adv.status == "paid" and inst.status == "scheduled"
     assert it.net_pay == D("5100.00")        # snapshot not silently recomputed on reopen
 
 

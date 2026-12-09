@@ -126,12 +126,15 @@ def test_matcher_uses_clock_in_only_never_the_shift_length():
 
 # ---------------------------------------------------------------- work date / reconciliation (pure)
 
-def test_work_date_for_punch_12h_boundary_is_exclusive():
-    # Gap larger than 12h (720) moves the date; exactly 720 does not.
-    assert work_date_for_punch(datetime(2026, 11, 2, 8, 0), time(20, 0)) == date(2026, 11, 2)   # gap 720
-    assert work_date_for_punch(datetime(2026, 11, 2, 7, 59), time(20, 0)) == date(2026, 11, 1)  # gap 721
+def test_work_date_for_punch_gives_the_started_shift_two_hours_past_twelve():
+    # Main, 9 Dec 2026: a punch more than twelve hours after a shift start belongs to the shift that started, with a
+    # two-hour margin, so the crossing boundary after the start is fourteen hours. Before the start it stays twelve.
+    assert work_date_for_punch(datetime(2026, 11, 2, 8, 0), time(20, 0)) == date(2026, 11, 2)   # gap 720, before the start
+    assert work_date_for_punch(datetime(2026, 11, 2, 7, 59), time(20, 0)) == date(2026, 11, 1)  # gap 721, before the start
     assert work_date_for_punch(datetime(2026, 11, 1, 20, 0), time(8, 0)) == date(2026, 11, 1)   # gap 720
-    assert work_date_for_punch(datetime(2026, 11, 1, 20, 1), time(8, 0)) == date(2026, 11, 2)   # gap 721
+    assert work_date_for_punch(datetime(2026, 11, 1, 20, 1), time(8, 0)) == date(2026, 11, 1)   # gap 721, inside the margin
+    assert work_date_for_punch(datetime(2026, 11, 1, 22, 0), time(8, 0)) == date(2026, 11, 1)   # gap 840, margin's edge
+    assert work_date_for_punch(datetime(2026, 11, 1, 22, 1), time(8, 0)) == date(2026, 11, 2)   # gap 841, past the margin
     assert work_date_for_punch(datetime(2026, 11, 2, 0, 30), time(23, 0)) == date(2026, 11, 1)  # late-night shift
     assert work_date_for_punch(datetime(2026, 10, 31, 23, 30), time(0, 0)) == date(2026, 11, 1)  # early punch, 00:00 shift
 

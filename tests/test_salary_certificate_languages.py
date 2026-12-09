@@ -37,7 +37,8 @@ def test_the_words_always_describe_the_amount_that_is_printed():
     ar, zh, _en = paragraphs(stale)
     arabic = " ".join(ar)
     assert "7,000" in arabic
-    assert "سبعة آلاف جنيه مصري لا غير" in arabic
+    # Main, 9 Dec 2026 00:00: the words carry no «مصري», because the sentence itself already says «جنيه مصري فقط».
+    assert "سبعة آلاف جنيه لا غير" in arabic and "مصري لا غير" not in arabic
     assert "ستة آلاف" not in arabic
     assert "柒仟埃及镑整" in " ".join(zh)
 

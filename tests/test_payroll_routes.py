@@ -592,7 +592,8 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
 
     with client.test_session_factory() as db:
         installment = db.scalar(select(AdvanceInstallment).where(AdvanceInstallment.advance_request_id == advances[0].id))
-        assert installment.status == "reversed"
+        # Main, 9 Dec 2026: a reopen releases the installment back to the schedule, so the close can collect it.
+        assert installment.status == "scheduled"
         assert installment.applied_payroll_run_id is None
         assert db.get(AdvanceRequest, advances[0].id).status == "paid"
 

@@ -978,9 +978,11 @@ def build_advance_report(question: str) -> dict[str, Any]:
                     AdvanceInstallment.advance_request_id == request.id
                 ).order_by(AdvanceInstallment.installment_number)
             ).all()
+            # Main's decision, 9 Dec 2026: a reversed installment is not due. The reversal means the money was
+            # given back, so counting it again would ask the employee to pay it twice.
             remaining = [
                 inst for inst in installments
-                if inst.status in {"scheduled", "reversed"}
+                if inst.status == "scheduled"
             ]
             remaining_amount = sum((inst.amount for inst in remaining), Decimal("0"))
             items.append({

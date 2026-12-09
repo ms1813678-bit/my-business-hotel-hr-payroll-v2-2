@@ -49,22 +49,22 @@ def test_insurance_sum_near_tier_threshold_is_not_rounded_by_ambient_context():
             insured_years=total, policy=explicit_policy()).tier == 21
 
 
-def test_previous_service_outside_the_hotel_counts_towards_the_ten_years():
-    """Main's queue item 1 (8 Dec 2026): ten years of service, hotel plus elsewhere, qualify for the 30-day tier."""
+def test_previous_service_outside_the_hotel_does_not_count_towards_the_ten_years():
+    """Main, 9 Dec 2026: the ten years that qualify for the 30-day tier are the hotel's own completed years only.
+    Service elsewhere stays recorded on the file and enters through the insurance years and nothing else."""
     from app.leave_tier_preview import annual_tier_preview
 
     policy = explicit_policy()
     # service_year counts the year in progress, so 4 means three completed years in the hotel
     assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy).tier == 21
+    # seven recorded years elsewhere no longer make up the difference
     assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy,
-                               previous_service_years=7).tier == 30
-    # nine completed years in total is still short
-    assert annual_tier_preview(service_year=5, age_years=30, insured_years=Decimal(2), policy=policy,
-                               previous_service_years=5).tier == 21
-    # a blank field is zero and changes nothing
+                               previous_service_years=7).tier == 21
+    # ten completed years in the hotel open the 30-day tier on their own
     assert annual_tier_preview(service_year=11, age_years=30, insured_years=None, policy=policy).tier == 30
+    # nine completed years in the hotel stay short whatever else is recorded on the file
     assert annual_tier_preview(service_year=10, age_years=30, insured_years=Decimal(0), policy=policy,
-                               previous_service_years=0).tier == 21
+                               previous_service_years=9).tier == 21
 
 
 def test_previous_service_is_a_third_route_not_a_replacement():
@@ -81,32 +81,32 @@ def test_previous_service_is_a_third_route_not_a_replacement():
                             previous_service_years=-1)
 
 
-def test_annual_entitlement_from_the_two_recorded_facts():
-    """Main's queue item 3 (8 Dec 2026): 45 days for the disability category, seven more for hazardous work."""
+def test_the_year_carries_the_tier_alone():
+    """Main, 9 Dec 2026: the 45 days for the disability category and the seven days for hazardous work are removed
+    from this version. The register carries 15, 21 and 30 days only, so the entitlement is the tier itself."""
     from app.leave_tier_preview import annual_entitlement_days
 
+    assert annual_entitlement_days(tier=15) == 15
     assert annual_entitlement_days(tier=21) == 21
-    assert annual_entitlement_days(tier=21, hazardous_work=True) == 28
-    assert annual_entitlement_days(tier=15, disability_category=True) == 45
-    assert annual_entitlement_days(tier=30, disability_category=True, hazardous_work=True) == 45
+    assert annual_entitlement_days(tier=30) == 30
     with pytest.raises(ValueError):
         annual_entitlement_days(tier=45)
+    # the two removed facts are no longer accepted, so nothing can silently bring them back
     with pytest.raises(TypeError):
-        annual_entitlement_days(tier=21, disability_category=1)
+        annual_entitlement_days(tier=21, disability_category=True)
+    with pytest.raises(TypeError):
+        annual_entitlement_days(tier=21, hazardous_work=True)
 
 
-def test_the_extra_entitlement_accrues_by_the_same_daily_rule():
-    """The year accrues entitlement / 12 / days_in_month per employed day, exactly as 15/21/30 already do."""
+def test_the_month_accrues_the_tier_and_nothing_else():
+    """The year accrues tier / 12 / days_in_month per employed day, and the overriding number of days is gone
+    (Main, 9 Dec 2026), so no caller can hand the accrual a 28 or a 45 again."""
     from app.leave_day_calculations import annual_month_accrued
 
-    plain = annual_month_accrued(21, 30, 30, 0)
-    hazard = annual_month_accrued(21, 30, 30, 0, annual_days=28)
-    disability = annual_month_accrued(21, 30, 30, 0, annual_days=45)
     # the accrual carries more precision than the ambient context, so both sides are compared at six places
     sixth = Decimal('0.000001')
-    assert plain.quantize(sixth) == (Decimal(21) / Decimal(12)).quantize(sixth)
-    assert hazard.quantize(sixth) == (Decimal(28) / Decimal(12)).quantize(sixth)
-    assert disability.quantize(sixth) == (Decimal(45) / Decimal(12)).quantize(sixth)
-    assert plain < hazard < disability
-    with pytest.raises(ValueError):
-        annual_month_accrued(21, 30, 30, 0, annual_days=22)
+    for tier in (15, 21, 30):
+        accrued = annual_month_accrued(tier, 30, 30, 0)
+        assert accrued.quantize(sixth) == (Decimal(tier) / Decimal(12)).quantize(sixth)
+    with pytest.raises(TypeError):
+        annual_month_accrued(21, 30, 30, 0, annual_days=28)

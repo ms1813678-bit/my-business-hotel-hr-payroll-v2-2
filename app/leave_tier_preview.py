@@ -11,20 +11,16 @@ class AnnualTierPreview:
     unresolved_evidence: tuple[str, ...]
 
 
-def annual_entitlement_days(*, tier: int, disability_category: bool = False, hazardous_work: bool = False) -> int:
-    """The year's annual entitlement in days, from the tier and the two recorded facts (Main, 8 Dec 2026).
+def annual_entitlement_days(*, tier: int) -> int:
+    """The year's annual entitlement in days: the tier alone (Main, 9 Dec 2026).
 
-    The disability category carries 45 days whatever the tier is; hazardous or remote work adds seven days to the
-    tier. Both are annual entitlements accrued by the same daily rule as 15/21/30, and neither touches the balance
-    rules or the cash settlement: the year's balance stays entitlement minus what was used.
+    The 45 days for the disability category and the seven days for hazardous or remote work are removed from this
+    version: the register carries 15, 21 and 30 days only, and neither of those two was a decision of the owner's.
+    The two employee columns stay on the record as recorded facts and change nothing here.
     """
     if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30):
         raise ValueError('Annual tier must be 15, 21 or 30 days.')
-    if not isinstance(disability_category, bool) or not isinstance(hazardous_work, bool):
-        raise TypeError('The disability and hazardous-work facts must be explicit booleans.')
-    if disability_category:
-        return 45
-    return tier + (7 if hazardous_work else 0)
+    return tier
 
 
 def annual_tier_preview(*, service_year: int, age_years: int | None,
@@ -36,8 +32,9 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     A30-day qualifying fact is enough even when the alternative is unknown.
     Returned provisional tier must not be posted while unresolved evidence
     remains. No birth date/insurance value is derived from national ID/tenure.
-    previous_service_years is the finished number HR enters and is added to the hotel's own completed years; the
-    date it was recorded (previous_service_as_of) documents the entry and is never part of this sum (Main, 8 Dec 2026).
+    previous_service_years is the finished number HR enters; the date it was recorded (previous_service_as_of)
+    documents the entry and is never part of this sum. Since Main's 9 Dec 2026 decision it does not add to the hotel's
+    own completed years either: service outside the hotel counts only through the insurance years.
     """
     if isinstance(service_year, bool) or not isinstance(service_year, int) or service_year < 1:
         raise ValueError('Explicit positive service year required.')
@@ -52,10 +49,11 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     # Mo, 30 Nov 2026: ten completed service years in the hotel give the 30-day tier on their own, independent of
     # the age and insurance switches and even when that evidence is unknown. Same rule as day_tier; the service
     # year here is the anniversary-month classification, so ten completed years is service year 11 and up (H1/H2).
-    # Main's queue item 1 (8 Dec 2026): the ten years that qualify are the hotel's own completed years plus the
-    # service completed elsewhere that HR recorded. service_year counts the year in progress, so completed hotel
-    # years is service_year - 1, and a blank field adds nothing.
-    if service_year - 1 + previous_service_years >= 10:
+    # Main's queue item 1 (9 Dec 2026): the ten years that qualify are the hotel's own completed years ONLY. Service
+    # completed outside the hotel never opens the 30-day tier; it enters through the insurance years below and nothing
+    # else. service_year counts the year in progress, so completed hotel years is service_year - 1, and a blank field
+    # adds nothing.
+    if service_year - 1 >= 10:
         return AnnualTierPreview(30, ())
     if ((policy.tier30_by_age_50 and age_years is not None and age_years >= 50)
             or (policy.tier30_by_insurance_years and insured_years is not None and insured_years >= 10)):

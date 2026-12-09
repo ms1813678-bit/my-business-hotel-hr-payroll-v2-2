@@ -13,7 +13,7 @@ from app.payroll_simulation import _transient_copy
 from app.report_builder import _item_earnings
 from app.print_amounts import printed_pounds
 from app.salary_certificate import certificate_source
-from app.salary_words import currency_words
+from app.salary_words import currency_words, currency_words_en
 from tests.test_g4_payroll_real_pg_flow import pgapp, _csrf, _login  # noqa: F401
 
 
@@ -73,7 +73,9 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
         # keeps the exact salary it was issued from.
         assert D(values['salary'])==printed_pounds(item.salary_basis+delta)
         assert D(source['total'])==item.salary_basis+delta
-        assert source['month']=='2026-10-01'
+        # The basic is read from the salary history as of the first day of the issued month; the allowances still
+        # come from the month that recorded them (review of 8 Dec 2026, CERT-1).
+        assert source['month']=='2026-12-01'
     with pytest.raises(DBAPIError):
         with c.factory.begin() as db:
             db.execute(text('UPDATE payroll_item_allowances SET amount=9999 WHERE payroll_item_id=:i'),{'i':item_id})
@@ -109,8 +111,9 @@ def test_certificate_issues_from_the_payroll_month_with_no_closed_month(pgapp):
     with c.factory() as db:
         employee_id=db.get(PayrollItem,item_id).employee_id
         source,values=certificate_source(db,employee_id)
-        assert source['salary_source']=='payroll_month'
-        assert source['basic_field']=='PayrollItem.salary_basis'
+        assert source['salary_source']=='salary_history'
+        assert source['basic_field']=='Employee.basic_salary'
+        assert source['month']=='2026-12-01'
         assert D(source['total'])==D(source['basic'])+D(source['allowances'])
         assert D(values['salary'])==printed_pounds(D(source['total']))
     assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200
@@ -149,12 +152,16 @@ def test_certificate_prints_todays_salary_not_the_closed_month(pgapp):
         db.get(PayrollRun,run_id).status='closed'
         employee_id=item.employee_id
         closed_total=D(item.salary_basis)+total(item)
-        db.get(Employee,employee_id).basic_salary=D(item.salary_basis)+D('2000')
+        raised=D(item.salary_basis)+D('2000')
+        db.get(Employee,employee_id).basic_salary=raised
     with c.factory() as db:
         source,values=certificate_source(db,employee_id)
-        # The month's own figures win over the employee file (Main, 8 Dec 2026).
-        assert source['salary_source']=='payroll_month'
-        assert D(source['total'])==closed_total
+        # The raise shows: the certificate prints the salary in force on the first day of the issued month, which is
+        # the employee's history figure, not the closed month's (review of 8 Dec 2026, CERT-1).
+        assert source['salary_source']=='salary_history'
+        assert D(source['basic'])==raised
+        assert D(source['total'])==D(source['basic'])+D(source['allowances'])
+        assert D(source['total'])!=closed_total
         assert D(values['salary'])==printed_pounds(D(source['total']))
         assert source['allowances_source'].startswith('PayrollItemAllowance 2026-10')
         db.get(Employee,employee_id).basic_salary=D('0')
@@ -162,14 +169,15 @@ def test_certificate_prints_todays_salary_not_the_closed_month(pgapp):
         fallback,_=certificate_source(db,employee_id)
         # With a payroll month on record its figures are the source, so zeroing the employee file changes nothing
         # (Main, 8 Dec 2026); last_closed_month is left for a record with no month at all.
-        assert fallback['salary_source']=='payroll_month'
+        # With no salary in the history the fallback is the last closed month, before the employee file.
+        assert fallback['salary_source']=='last_closed_month'
         assert fallback['basic_field']=='PayrollItem.salary_basis'
         assert D(fallback['total'])==closed_total
 
 
 def test_currency_words_exact_sample_and_fractional_suggestion():
     ar,zh=currency_words(D('15000'))
-    assert ar=='خمسة عشر ألف جنيه مصري لا غير'
+    assert ar=='خمسة عشر ألف جنيه لا غير'
     assert zh=='壹万伍仟埃及镑整'
     assert currency_words(D('10001.25'))[1]=='壹万零壹埃及镑贰拾伍皮阿斯特'
     for value in ('NaN','-1','1.001'):
@@ -283,6 +291,86 @@ def test_database_constraints_downgrade_and_delete_audit(pgapp):
         assert not db.get(PayrollItem,item_id).allowances
 
 
+@pytest.mark.parametrize('amount,expected', [
+    ('1', 'جنيه واحد لا غير'),
+    ('2', 'جنيهان لا غير'),
+    ('3', 'ثلاثة جنيهات لا غير'),
+    ('10', 'عشرة جنيهات لا غير'),
+    ('11', 'أحد عشر جنيهًا لا غير'),
+    ('45', 'خمسة وأربعون جنيهًا لا غير'),
+    ('100', 'مائة جنيه لا غير'),
+    ('200', 'مائتا جنيه لا غير'),
+    ('1000', 'ألف جنيه لا غير'),
+    ('2000', 'ألفا جنيه لا غير'),
+    ('15000', 'خمسة عشر ألف جنيه لا غير'),
+    ('12345', 'اثنا عشر ألف وثلاثمائة وخمسة وأربعون جنيهًا لا غير'),
+    ('2000000', 'مليونا جنيه لا غير'),
+    # a dual takes the construct form only when the thing it counts comes right after it (review of 9 Dec 2026)
+    ('1200', 'ألف ومائتا جنيه لا غير'),
+    ('200000', 'مائتا ألف جنيه لا غير'),
+    ('1200000', 'مليون ومائتا ألف جنيه لا غير'),
+    # a dual followed by another numeral keeps its -ان: nothing after it is annexed to it
+    ('2050', 'ألفان وخمسون جنيهًا لا غير'),
+    ('2100', 'ألفان ومائة جنيه لا غير'),
+    ('2200', 'ألفان ومائتا جنيه لا غير'),
+    ('2500', 'ألفان وخمسمائة جنيه لا غير'),
+    ('2000500', 'مليونان وخمسمائة جنيه لا غير'),
+    # 101 and 1,002 say the currency once: the tail carries it and the head does not repeat it
+    ('101', 'مائة جنيه وجنيه واحد لا غير'),
+    ('201', 'مائتا جنيه وجنيه واحد لا غير'),
+    ('202', 'مائتا جنيه وجنيهان لا غير'),
+    ('102', 'مائة جنيه وجنيهان لا غير'),
+    ('1001', 'ألف جنيه وجنيه واحد لا غير'),
+])
+def test_arabic_currency_words_follow_the_counted_noun(amount, expected):
+    """Mo through Main, 8 Dec 2026: the words a bank reads must agree with the number they describe.
+
+    One pound is «جنيه واحد», two are «جنيهان», three to ten take the plural «جنيهات», eleven and above the singular
+    «جنيهًا», and a round hundred, thousand or million takes the construct numeral with a singular noun.
+    """
+    assert currency_words(D(amount))[0] == expected
+
+
+@pytest.mark.parametrize('amount,expected', [
+    ('1', 'One Egyptian Pound'),
+    ('2', 'Two Egyptian Pounds'),
+    ('15000', 'Fifteen Thousand Egyptian Pounds'),
+    ('0.01', 'Zero Egyptian Pounds and One Piastre'),
+    ('0.02', 'Zero Egyptian Pounds and Two Piastres'),
+    ('5001', 'Five Thousand and One Egyptian Pounds'),
+])
+def test_english_currency_words_agree_in_number(amount, expected):
+    """One pound is a pound and one piastre is a piastre: the words follow the figure (review of 8 Dec 2026)."""
+    assert currency_words_en(D(amount)) == expected
+
+
+def test_certificate_english_words_describe_the_printed_figure():
+    """Review of 8 Dec 2026, CERT-2: 5,000.50 printed 5,001 beside words that said "and Fifty Piastres"."""
+    from app.salary_certificate_text import paragraphs
+    values = dict(employee_name='موظف تجريبي', national_id='29001011234567', start_date='2020-01-01',
+                  date='2026-12-08', salary='5000.50', salary_words_ar='نص مؤقت', salary_words_zh='占位',
+                  latin_name='Synthetic Employee', bank_ar='بنك تجريبي', bank_zh='测试银行')
+    ar, zh, en = paragraphs(values)
+    english = en[2]
+    assert '5,001' in english
+    assert 'Piastre' not in english
+    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One".
+    assert 'Five Thousand and One Egyptian Pounds' in english
+    # The Arabic words already followed the printed figure and still do. 9 Dec 2026: the noun now appears once, in
+    # the head carries its own noun and the tail adds the one pound, so 5,001 reads «خمسة آلاف جنيه وجنيه واحد».
+    assert any('خمسة آلاف جنيه وجنيه واحد' in line for line in ar)
+
+
+def test_the_certificate_form_compares_the_amounts_it_prints():
+    """Review of 8 Dec 2026, CERT-4: a typed 8,001 beside a computed 8,000.75 warned on first open.
+
+    The page prints whole pounds, so the comparison is between the printed figures.
+    """
+    from pathlib import Path
+    script = (Path(__file__).resolve().parents[1] / 'app' / 'templates' / 'salary_certificate.html').read_text(encoding='utf-8')
+    assert 'Math.round(typed)!==Math.round(computed)' in script
+
+
 def test_currency_zero_groups_do_not_duplicate_zero():
     assert currency_words('100000001')[1]=='壹亿零壹埃及镑整'
     assert currency_words('100010001')[1]=='壹亿零壹万零壹埃及镑整'
@@ -300,7 +388,10 @@ def test_certificate_monthly_basis_and_latest_closed_not_latest_draft(pgapp):
         db.add(PayrollRun(period_start=date(2026,11,1),period_end=date(2026,11,30),pay_date=date(2026,12,5),status='draft',created_by='synthetic'))
     with c.factory() as db:
         source,values=certificate_source(db,employee_id)
-        assert source['run_id']==run_id
+        # A partial-month pay is never the monthly salary: the certificate reads the salary in force on the first day
+        # of the issued month from the employee's history (review of 8 Dec 2026, CERT-1).
+        assert source['salary_source']=='salary_history'
+        assert source['basic_field']=='Employee.basic_salary'
         assert D(values['salary'])==D('6000.00')
 
 

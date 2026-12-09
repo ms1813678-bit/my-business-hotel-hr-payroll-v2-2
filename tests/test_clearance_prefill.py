@@ -71,8 +71,8 @@ def test_unrecovered_advance_rows_match_payroll_leaver_rule(db):
     advance(db, 1, "50", status="approved")            # not paid: not a debt
     advance(db, 1, "70", inst="applied")               # already deducted by a run
     advance(db, 1, "30", inst="cancelled")
-    advance(db, 1, "20", inst="reversed")              # reversed goes back to owed
-    assert unrecovered_advance(db, 1) == D("220.00")
+    advance(db, 1, "20", inst="reversed")              # reversed is not owed (Main, 9 Dec 2026)
+    assert unrecovered_advance(db, 1) == D("200.00")
     assert unrecovered_advance(db, 2) == D("0.00")
 
 

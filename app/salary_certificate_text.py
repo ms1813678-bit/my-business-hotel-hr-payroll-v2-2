@@ -107,7 +107,9 @@ def paragraphs(values, blank=False):
         f"This is to certify that {named}, national ID {v['national_id']}, "
         f"has been working at our hotel since {ad(start)} and remains employed as of the date of this certificate.",
         f"The employee's monthly salary is {amount} Egyptian Pounds "
-        f"({BLANK if blank else currency_words_en(Decimal(v['salary']))}), "
+        # The words describe the figure that is printed, not the raw form value: 5,000.50 prints 5,001, so it cannot
+        # read "...and Fifty Piastres" beside it (review of 8 Dec 2026, CERT-2).
+        f"({BLANK if blank else currency_words_en(Decimal(str(amount).replace(',', '')))}), "
         f"including all allowances.",
     ]
     return ar, zh, en

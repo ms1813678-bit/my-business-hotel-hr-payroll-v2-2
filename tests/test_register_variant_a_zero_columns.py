@@ -196,12 +196,12 @@ def _whole(value) -> Decimal:
     return Decimal(str(int(round(float(value)))))
 
 
-def test_register_row_reads_across_with_a_rounding_gap_column():
-    """reviewer3's case (Main, 8 Dec 2026): 6,000.40 + 100.30 prints 6,000 and 100, so the row needs a gap column.
+def test_register_prints_the_rounding_gap_as_a_line_inside_the_earnings():
+    """reviewer3's case (Main, 8 Dec 2026): 6,000.40 + 100.30 prints 6,000 and 100, so the row needs a rounding line.
 
-    The printed earnings total is 6,100 while the stored net the row must show is 6,101, so without the column the net
-    stood a pound above the sum of its own row. The column prints only when a row needs it, and the total beneath it is
-    the sum of its printed cells.
+    The printed earnings come to 6,100 while the stored net the row must show is 6,101, so the pound prints as its own
+    line inside the earnings group, the way the payslip prints it (review of 8 Dec 2026, item 8): the printed lines sum
+    to the printed total and the net does not move. The line prints only when a row needs it.
     """
     db, run, item = _register()
     item.base_salary = Decimal("6000.40")
@@ -214,18 +214,22 @@ def test_register_row_reads_across_with_a_rounding_gap_column():
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
     header = next(row for row in rows if "صافي المستحق" in row)
-    at = {name: header.index(name) for name in ("الأساسي المستحق", "مكافأة حضور", "إجمالي المستحقات", "فرق التقريب", "صافي المستحق")}
+    at = {name: header.index(name) for name in ("الأساسي المستحق", "مكافأة حضور", "فرق التقريب", "إجمالي المستحقات", "صافي المستحق")}
+    # The gap line sits inside the earnings group, before its total (review of 8 Dec 2026, item 8).
+    assert at["فرق التقريب"] < at["إجمالي المستحقات"]
     body = rows[rows.index(header) + 1]
     assert _whole(body[at["الأساسي المستحق"]]) == 6000
     assert _whole(body[at["مكافأة حضور"]]) == 100
-    earn = _whole(body[at["إجمالي المستحقات"]])
     gap = _whole(body[at["فرق التقريب"]])
+    earn = _whole(body[at["إجمالي المستحقات"]])
     net = _whole(body[at["صافي المستحق"]])
-    assert earn == 6100 and gap == 1 and net == 6101
-    # no deduction column prints here, so the row reads across with the deductions side at zero
-    assert earn - 0 + gap == net
+    assert gap == 1 and earn == 6101 and net == 6101
+    # the printed lines add up to the printed total, and the net does not move
+    assert 6000 + 100 + gap == earn
+    assert earn == net
     total = rows[rows.index(header) + 2]
     assert _whole(total[at["فرق التقريب"]]) == gap
+    assert _whole(total[at["إجمالي المستحقات"]]) == earn
     assert _whole(total[at["صافي المستحق"]]) == net
 
     english = _sheet(db, run, "en")
@@ -235,6 +239,33 @@ def test_register_row_reads_across_with_a_rounding_gap_column():
     from app.payroll_register import build_payroll_register_pdf
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
     assert "فرق التقريب" in printed
+
+
+def test_the_register_and_the_payslip_print_the_same_deductions_total():
+    """Review of 8 Dec 2026, item 8: the same month printed 1,985 of deductions on the register and 1,986 on the payslip.
+
+    The gap line now sits inside the deductions on both documents with the same sign, so both print the same total and
+    the same net. Basic 6,000.80 prints 6,001, the 1,000.40 deduction prints 1,000 and the stored net 5,000.40 prints
+    5,000: the pound the row is short prints as a deduction line on both papers.
+    """
+    from app.payroll_register import build_payroll_register_pdf
+    from app.payslip import build_payslip_pdf
+    db, run, item = _register(deduction="1000.40")
+    # recompute_payroll_item re-derives the deduction from attendance, so the row is set after it, as the other
+    # register tests do: 6,000.80 earned, 1,000.40 deducted, 5,000.40 stored as the net.
+    item.base_salary = Decimal("6000.80")
+    item.salary_basis = Decimal("6000.80")
+    item.net_pay = Decimal("5000.40")
+    db.commit()
+    register = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
+    payslip = _printed(build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"),
+                                         datetime(2026, 12, 7, 12, 0), language="ar"))
+    # Both papers carry the gap as its own line and print the same deduction total: 1,000 + 1.
+    assert _bare("فرق التقريب") in register and _bare("فرق التقريب") in payslip
+    for printed in (register, payslip):
+        assert "1,001" in printed, printed
+    # and neither moves the net: 6,001 - 1,001 = 5,000 on both.
+    assert "5,000" in register and "5,000" in payslip
 
 
 def test_register_leaves_the_gap_column_out_when_nothing_needs_it():
@@ -338,9 +369,56 @@ def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
     recompute_payroll_item(second, run)
     db.commit()
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
-    # The gap column is present because the second employee needs it.
+    # The gap line is present because the second employee needs it.
     assert _bare("فرق التقريب") in printed
+    labels = ["الأساسي المستحق", "مكافأة حضور", "إجمالي المستحقات", "خصم الغياب", "فرق التقريب",
+              "إجمالي الخصومات", "صافي المستحق"]
+    order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
+    at = {label: index for index, label in enumerate(order)}
     tokens = printed.split()
-    assert "0" in tokens, f"the zero net did not print a figure: {printed!r}"
-    # The cell before it is the rounding gap of the same row, which keeps its dash.
-    assert tokens[tokens.index("0") - 1] == "–", f"the zero gap lost its dash: {printed!r}"
+    # The row's cells print before the employee name in the right-to-left extraction, one per column.
+    row = tokens[tokens.index("سارة") - len(order):tokens.index("سارة")]
+    assert row[at["صافي المستحق"]] == "0", f"the zero net did not print a figure: {printed!r}"
+    assert row[at["فرق التقريب"]] == "–", f"the zero gap lost its dash: {printed!r}"
+
+def test_a_cell_under_half_a_pound_prints_a_dash():
+    """Review of 8 Dec 2026, REG-7: a deduction of 0.40 printed "0" where a zero cell prints a dash.
+
+    The dash belongs to a cell that prints nothing, so the test is on the printed figure: 0.40 prints as zero pounds.
+    """
+    from app.payroll_register import build_payroll_register_pdf
+    db, run, _item = _register(deduction="0.40")
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
+    labels = ["الأساسي المستحق", "إجمالي المستحقات", "خصم الغياب", "إجمالي الخصومات", "صافي المستحق"]
+    order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
+    at = {label: index for index, label in enumerate(order)}
+    tokens = printed.split()
+    row = tokens[tokens.index("سارة") - len(order):tokens.index("سارة")]
+    assert row[at["خصم الغياب"]] == "–", row
+    assert row[at["إجمالي الخصومات"]] == "–", row
+
+
+def test_only_the_payment_that_stands_prints_its_date():
+    """Review of 8 Dec 2026, REG-6: a corrected payment dated in another month printed two pay dates.
+
+    A superseded row is replaced by the payment that stands, so the sheet prints one date.
+    """
+    from app.models import PayrollPayment
+    from app.payroll_register import build_payroll_register_xlsx
+    db, run, item = _register()
+    first = PayrollPayment(payroll_item_id=item.id, amount=Decimal("1000"), paid_at=datetime(2026, 12, 5, 9, 0),
+                           method="cash", created_by="test")
+    db.add(first)
+    db.flush()
+    second = PayrollPayment(payroll_item_id=item.id, amount=Decimal("1000"), paid_at=datetime(2027, 1, 7, 9, 0),
+                            method="cash", created_by="test", superseded_by_payment_id=None)
+    db.add(second)
+    db.flush()
+    first.superseded_by_payment_id = second.id
+    db.commit()
+    sheet = load_workbook(BytesIO(build_payroll_register_xlsx(db, run, datetime(2026, 12, 8, 11, 0), "ar"))).active
+    rows = [list(row) for row in sheet.iter_rows(values_only=True)]
+    header = next(row for row in rows if "تاريخ الصرف الفعلي" in row)
+    column = header.index("تاريخ الصرف الفعلي")
+    body = next(row for row in rows if isinstance(row[0], str) and row[0].startswith(EMPLOYEE_NAME))
+    assert body[column] == "07/01/2027", body[column]

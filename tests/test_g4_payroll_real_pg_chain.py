@@ -98,7 +98,7 @@ def test_pg_reopen_earlier_month_reverses_only_that_month_and_recloses_once(pgap
     _reopen_directly(c, oct_id, "recheck oct")
     with c.factory() as db:
         st = {i.payroll_month: (i.status, i.applied_payroll_run_id) for i in db.scalars(select(AdvanceInstallment))}
-        assert st[date(2026, 10, 1)][1] is None and st[date(2026, 10, 1)][0] == "reversed"
+        assert st[date(2026, 10, 1)][1] is None and st[date(2026, 10, 1)][0] == "scheduled"
         assert st[date(2026, 11, 1)][1] == nov_id                       # Nov untouched
         assert db.get(PayrollRun, nov_id).status == "closed"
         assert db.scalar(select(PayrollItem.net_pay).where(PayrollItem.payroll_run_id == nov_id)) == D("5600.00")
