@@ -632,3 +632,37 @@ def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_th
         assert len(conflicts) == 1, "one conflict for the record, not one per field row"
         assert conflicts[0].reason == "unique_collision"
         assert db.scalar(select(func.count()).select_from(Employee).where(Employee.sync_uid == main_uid)) == 0
+
+
+def test_a_refused_delete_leaves_the_local_row_exactly_as_it_was(env):
+    """Removing the device's own duplicate is only safe if a refused delete changes nothing.
+
+    A leave record typed before pairing points at this device's own leave type, so the database refuses to delete it. The
+    local row must survive untouched - same code, same uid, same id - the page must commit and continue, and the record
+    must be named once. A half-deleted or modified row here is data corruption on a hotel laptop (Main, 9 Dec 2026).
+    """
+    from app.models import AuditLog
+    with env.factory() as db:
+        local = db.scalar(select(LeaveType).where(LeaveType.code == "lt-" + env.tag))
+        local_id, local_uid = local.id, local.sync_uid
+        emp = _emp(db, env)
+        db.add(LeaveRecord(employee_id=emp.id, leave_type_id=local.id, start_date=date(2026, 2, 1),
+                           end_date=date(2026, 2, 2), calendar_days=2, charged_days=Decimal("2"),
+                           reason="Typed before pairing", status="confirmed", created_by="hotel"))
+        db.commit()
+    main_uid = str(uuid.uuid4())
+    rows = _rows("leave_types", main_uid,
+                 [("code", "lt-" + env.tag), ("name_ar", "ا"), ("name_en", "x"), ("is_paid", True),
+                  ("tracks_balance", True), ("active", True), ("name_zh", None)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows), "the page moves on; the refused record does not wedge it"
+    with env.factory() as db:
+        local = db.scalar(select(LeaveType).where(LeaveType.code == "lt-" + env.tag))
+        assert local is not None, "the row this device had is still there"
+        assert (local.id, local.sync_uid) == (local_id, local_uid), "untouched: same id, same uid"
+        assert db.scalar(select(func.count()).select_from(LeaveType).where(LeaveType.sync_uid == main_uid)) == 0
+        named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
+        assert len(named) == 1 and named[0].reason == "local_duplicate_in_use", "named once, with its reason"
+        assert db.scalar(select(func.count()).select_from(LeaveRecord).where(LeaveRecord.leave_type_id == local.id)) == 1
