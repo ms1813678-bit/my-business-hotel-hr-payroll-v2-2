@@ -202,10 +202,11 @@ def test_gap_installment_type_exists_and_is_not_capped(db):
                                                date(2027, 1, 1), date(2027, 2, 1)]
 
 
-def test_installment_remainder_cents_front_loaded():
+def test_installment_remainder_cents_on_the_last_installment():
+    """F-O1 (reviewer, 9 Dec 2026): the odd cents were front-loaded, so the first deduction was the different one."""
     from app.advance_repayment_schedule import build_repayment_schedule as b
     s = b(D("100.00"), date(2026, 11, 20), 3)
-    assert [x["amount"] for x in s] == [D("33.34"), D("33.33"), D("33.33")]
+    assert [x["amount"] for x in s] == [D("33.33"), D("33.33"), D("33.34")]
     assert sum(x["amount"] for x in s) == D("100.00")
     assert s[0]["pay_date"] == date(2026, 12, 5)
 

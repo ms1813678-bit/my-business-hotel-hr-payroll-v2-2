@@ -46,7 +46,10 @@ def build_repayment_schedule(
     payroll_month = date(request_date.year, request_date.month, 1)
 
     for index in range(installment_count):
-        cents = base_cents + (1 if index < remainder_cents else 0)
+        # The cents that cannot be split evenly go on the last instalments, so every instalment before them is the same
+        # round figure and the gap is absorbed at the end (reviewer, 9 Dec 2026, F-O1: 1,000 over three months reads
+        # 333 / 333 / 334, not 334 / 333 / 333).
+        cents = base_cents + (1 if index >= installment_count - remainder_cents else 0)
         pay_month = _add_months(payroll_month, 1)
         schedule.append({
             "installment_number": index + 1,

@@ -42,14 +42,21 @@ def test_one_time_advance_is_full_amount_in_request_month():
     }]
 
 
-def test_remainder_is_allocated_to_earliest_installments_and_total_is_exact():
+def test_remainder_is_absorbed_by_the_last_installment_and_total_is_exact():
+    """F-O1 (reviewer, 9 Dec 2026): the cents that cannot be split evenly sat on the earliest instalments, so the first
+    deduction was the odd one. They go on the last instalment now: 1,000 over three months reads 333 / 333 / 334."""
     schedule = build_repayment_schedule(
         Decimal("10.00"), date(2026, 10, 19), installment_count=3
     )
     assert [row["amount"] for row in schedule] == [
-        Decimal("3.34"), Decimal("3.33"), Decimal("3.33")
+        Decimal("3.33"), Decimal("3.33"), Decimal("3.34")
     ]
     assert sum((row["amount"] for row in schedule), Decimal("0.00")) == Decimal("10.00")
+    thousand = build_repayment_schedule(Decimal("1000.00"), date(2026, 10, 19), installment_count=3)
+    assert [row["amount"] for row in thousand] == [
+        Decimal("333.33"), Decimal("333.33"), Decimal("333.34")
+    ]
+    assert sum((row["amount"] for row in thousand), Decimal("0.00")) == Decimal("1000.00")
 
 
 @pytest.mark.parametrize(

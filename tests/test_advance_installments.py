@@ -28,9 +28,10 @@ def test_six_thousand_advance_is_six_monthly_installments():
 
 
 def test_fractional_cent_remainder_is_preserved():
+    """The cents that cannot be split evenly are kept, on the last instalment (F-O1, 9 Dec 2026)."""
     schedule = build_repayment_schedule(Decimal("10.00"), date(2026, 10, 19), 3)
     assert [row["amount"] for row in schedule] == [
-        Decimal("3.34"), Decimal("3.33"), Decimal("3.33")
+        Decimal("3.33"), Decimal("3.33"), Decimal("3.34")
     ]
 
 
