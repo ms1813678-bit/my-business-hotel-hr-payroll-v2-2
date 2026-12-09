@@ -4,6 +4,12 @@ $ErrorActionPreference = "Stop"
 # byte-order mark as ANSI, so this file is saved as UTF-8 with a BOM, and the console is
 # switched to UTF-8 so the person installing reads the Arabic rather than code-page noise.
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+# A setup failure has to be readable afterwards. The installer runs this script inside its own process, so the
+# console text is gone once it exits; the transcript keeps every stage and every sentence in one file that the
+# installer proof uploads. Best effort: a locked or unwritable temp folder must never stop the setup.
+$TranscriptPath = Join-Path $env:TEMP 'hony-setup-ps.log'
+try { Start-Transcript -Path $TranscriptPath -Force | Out-Null } catch { }
+function Write-Stage($Name) { Write-Host ("stage: " + $Name) }
 # A silent install (CI, unattended) must never wait at a prompt: credentials come from
 # the environment. An interactive install - what Mo runs on the hotel device - prompts
 # exactly as before.
@@ -83,6 +89,9 @@ function Write-SetupFailure($Case, $Detail = $null) {
     Write-Host ""
     Write-Host $Pair[0] -ForegroundColor Yellow
     Write-Host $Pair[1] -ForegroundColor Yellow
+    # Flush the transcript before leaving: an abrupt exit otherwise loses the last lines, which are the ones
+    # that say what failed.
+    try { Stop-Transcript | Out-Null } catch { }
     exit 1
 }
 
@@ -94,6 +103,7 @@ if ($ProjectRoot -like "C:\HotelHR\*") {
     if (-not $IsAdmin) { Write-SetupFailure "elevation" }
 }
 
+Write-Stage "python-detect"
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
     Write-SetupFailure "python"
 }
@@ -115,17 +125,20 @@ if (-not $PyLauncher) { Write-SetupFailure "python" }
 if ($PyLauncher -ne "3.11") { throw "Python 3.11 is required (the pinned dependency lock is for 3.11). Install Python 3.11 and run setup again." }
 Write-Host "Using Python $PyLauncher"
 
+Write-Stage "venv"
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
     & py -$PyLauncher -m venv .venv
     if ($LASTEXITCODE -ne 0) { throw "Could not create virtual environment." }
 }
 
+Write-Stage "pip-install"
 $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 # Exact pinned wheels only, every file checked against its sha256 hash. The application runs from this folder
 # and is not installed as a package.
 & $VenvPython -m pip install --require-hashes --no-deps --only-binary=:all: -r (Join-Path $ProjectRoot "requirements.lock")
 if ($LASTEXITCODE -ne 0) { throw "Could not install the pinned dependencies." }
 
+Write-Stage "env-write"
 if (-not (Test-Path ".env") -and $Silent) {
     if (-not $env:MYHOTEL_SETUP_DATABASE_URL) {
         Write-SetupFailure "credentials"
@@ -303,3 +316,6 @@ Rename-Item -LiteralPath $StopTemp -NewName ($StopName + ".lnk")
 Write-Host "HR reports are generated manually by the administrator; no report schedule is registered."
 Write-Host "Setup completed. Start the application from the desktop shortcut." -ForegroundColor Green
 Write-Host "The application is local-only and does not auto-start with Windows."
+
+# The successful path closes the transcript too, so a completed setup also leaves a readable log.
+try { Stop-Transcript | Out-Null } catch { }
