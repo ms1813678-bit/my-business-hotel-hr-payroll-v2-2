@@ -631,3 +631,20 @@ the guide was corrected, the code was not touched.
   move the function to the abandoned-code branch the way the owner's rule handles removed features, or keep it with an
   explicit comment that it is unwired and not approved for use. Deleting it silently is not one of them.
 - Not run here: pytest, the app, CI.
+## Code items recorded on 9 December 2026 (attendance and leave review on 07df69c): two writers with no screen
+
+- **`record_unpaid_accrual` has no caller, so the «مستحق غير مصروف» section can only ever be empty.** The writer lives in
+  `app/unpaid_accruals.py` (employee, leave year, exact days, amount, reason, who recorded it and when) and nothing calls
+  it: `app/leave_month_review_routes.py` only reads `EmployeeUnpaidAccrual` and `app/templates/leave_month_review.html`
+  only prints the rows. USER_GUIDE §13 item 34 said HR records the line by hand, which no screen can do. The guide now
+  says the section is read-only and the writer has no route. What the builder has to decide is whether a recording form
+  is built (a mockup to the owner first, as with the sync screens) or the section is dropped from the page; until then the
+  section shows nothing and the guide says so.
+- **`complete_incomplete_employee` has no route either, so an employee created on a paired device can never be finished.**
+  `app/sync_apply_writer.py` writes a device-created employee with status `incomplete` (rule 8), and
+  `app/sync_incomplete.py` holds the only function that fills position, salary and daily hours and sets the record active.
+  `docs/SYNC_DESIGN.md` records it as not built: no route, no screen, no banner. Meanwhile the employee list offers an
+  «غير مكتمل» status filter (USER_GUIDE §2), so the manager can see the record and has nowhere to complete it, and
+  payroll, attendance and the leave screens leave it out. Two ways to close it: build the completion screen after a
+  mockup, or refuse a device-created employee at the push until the screen exists. Not built here either way.
+- Not run here: pytest, the app, CI.
