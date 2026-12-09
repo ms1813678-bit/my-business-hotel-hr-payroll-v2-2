@@ -87,3 +87,31 @@ def test_the_screen_refusal_names_the_day_and_keeps_the_engine_detail():
     other, other_detail = refusal_text(ValueError('Bounded termination register history required.'),
                                        SimpleNamespace(id=41, code='SYN-41'))
     assert 'SYN-41' in other and 'راجع' in other and other_detail.startswith('Bounded termination')
+
+
+def test_a_blank_service_gap_is_not_evidence_and_never_refuses(source_context):  # noqa: F811
+    """A gap whose days are all blank used to be refused with 'Remove the code on that day' and no code on it."""
+    db, employee, args = source_context
+    _serve(db, employee, date(2026, 2, 25), date(2026, 3, 5))
+    _serve(db, employee, date(2026, 3, 10), date(2026, 3, 15))
+    day = date(2026, 3, 7)
+    while day <= date(2026, 3, 9):
+        db.add(LeaveRegisterEntry(employee_id=employee.id, work_date=day, code='',
+            source='synthetic', recorded_by='synthetic', revision=1))
+        day = date.fromordinal(day.toordinal() + 1)
+    db.flush()
+    result = _project(db, employee, args, date(2026, 3, 1), (1, 2, 3))
+    assert result.employees[0].employed_dates
+
+
+def test_the_refusal_names_the_day_that_has_a_code_not_the_first_day_of_the_gap(source_context):  # noqa: F811
+    db, employee, args = source_context
+    _serve(db, employee, date(2026, 2, 25), date(2026, 3, 5))
+    _serve(db, employee, date(2026, 3, 10), date(2026, 3, 15))
+    for day, code in ((date(2026, 3, 7), ''), (date(2026, 3, 8), ''), (date(2026, 3, 9), 'A')):
+        db.add(LeaveRegisterEntry(employee_id=employee.id, work_date=day, code=code,
+            source='synthetic', recorded_by='synthetic', revision=1))
+    db.flush()
+    with pytest.raises(ValueError) as refused:
+        _project(db, employee, args, date(2026, 3, 1), (1, 2, 3))
+    assert '2026-03-09' in str(refused.value) and '2026-03-07' not in str(refused.value)

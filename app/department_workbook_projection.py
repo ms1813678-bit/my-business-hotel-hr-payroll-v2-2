@@ -47,6 +47,17 @@ class UnknownEmployedDay(ValueError):
         self.basis = basis
         super().__init__('Unknown employed day prevents earned projection.')
 
+# One definition of an empty register cell, used by every check in this module. The same file used to call '\'\'' empty
+# in one check and evidence in another, so an employee with a service gap whose days are blank was refused with
+# "Remove the code on that day" when there was no code on it at all (reviewer, through Main, 9 Dec 2026).
+EMPTY_CELL = (None, '', '—')
+
+
+def has_evidence(code):
+    """True when the register cell carries a real code, not an empty cell."""
+    return code not in EMPTY_CELL
+
+
 def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                             opening: dict[tuple[int, str], Decimal],
                             annual_tiers: dict[tuple[int, date], int],
@@ -129,7 +140,8 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                 if month == target:
                     target_service = employed_dates(month, end, periods)
                 unknown = {day for day in service if day not in entries or entries[day] is None}
-                if any(entries.get(day) not in (None, '', 'U', 'S', 'W', 'H', 'A') for day in service):
+                if any(has_evidence(entries.get(day)) and entries.get(day) not in ('U', 'S', 'W', 'H', 'A')
+                       for day in service):
                     raise ValueError('Conflicting employed day prevents earned projection.')
                 if unknown and not (month == target and planning_target_month):
                     raise UnknownEmployedDay((i,), basis_claimed)
@@ -137,7 +149,7 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                     unresolved.append((i, len(unknown)))
                 conflict = sorted(day for day, code in entries.items()
                     if max(month, basis_start) <= day <= end and day not in service
-                    and code not in (None, '—')
+                    and has_evidence(code)
                     and not (final_service_end is not None and day > final_service_end))
                 if conflict:
                     raise ValueError(
