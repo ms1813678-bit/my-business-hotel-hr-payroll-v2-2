@@ -320,14 +320,19 @@ async def _app_lifespan(application):
     # The program must never serve on a database older than this code: a stale schema answers some pages with 200 and
     # fails others, so it looks like a working install until the owner hits the broken screen (Main, 9 Dec 2026).
     # The Windows launcher checks first and says one sentence; this is the same check for any other way of starting.
-    if settings.app_env.lower() != "test":
+    from app.schema_version import applies_to as _schema_applies
+    if _schema_applies(settings.app_env):
         from app.db import engine as _engine
         from app.schema_version import check as _schema_check
         if _engine.dialect.name == "postgresql":
             with _engine.connect() as _connection:
                 _state = _schema_check(_connection)
             if _state["problem"]:
-                logging.getLogger(__name__).critical("database schema does not match this build: %s", _state)
+                # The console and the log get the sentence only; the two revisions go to the file beside the program,
+                # because whoever starts the program by hand must not be reading version numbers (Main, 9 Dec 2026).
+                from app.schema_version import _log_detail as _schema_detail
+                _schema_detail(f"startup: database {_state['current']}, program {_state['head']}")
+                logging.getLogger(__name__).critical(_state["problem"])
                 raise RuntimeError(_state["problem"])
     # A restore that did not finish leaves a marker behind. An empty or half-restored database must never
     # look like a fresh install, so say so loudly at startup and keep the dashboard banner up.

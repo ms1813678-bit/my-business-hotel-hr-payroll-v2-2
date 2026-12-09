@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.schema_version import MISSING_AR, UPGRADE_AR, check, problem_sentence, schema_state
+from app.schema_version import MISSING_AR, UPGRADE_AR, applies_to, check, problem_sentence, schema_state
 
 
 class _Connection:
@@ -72,3 +72,31 @@ def test_the_real_database_in_this_run_is_at_the_head():
     finally:
         engine.dispose()
     assert state["matches"] is True, state
+
+
+def test_the_sentence_the_owner_reads_never_carries_a_revision_id():
+    """Main, 9 Dec 2026: the screen says what to do, not which number is where. The ids belong in the log."""
+    state = schema_state(_Connection("0142_leave_ledger_year_key"))
+    sentence = problem_sentence(state)
+    assert "0142" not in sentence and "0143" not in sentence and "alembic" not in sentence.lower()
+    assert "setup.ps1" in sentence
+
+
+def test_the_launcher_writes_the_two_revisions_to_a_file_not_the_screen(monkeypatch, tmp_path, capsys):
+    import app.schema_version as module
+
+    monkeypatch.setattr(module, "LOG_DIR", tmp_path / "var")
+    monkeypatch.setattr(module, "current_revision", lambda connection: "0142_leave_ledger_year_key")
+    assert module.main() == 1
+    printed = capsys.readouterr().out
+    assert "0142" not in printed and "0143" not in printed
+    log = (tmp_path / "var" / "schema-check.log").read_text(encoding="utf-8")
+    assert "0142_leave_ledger_year_key" in log and module.head_revision() in log
+
+
+def test_only_the_exact_test_environment_turns_the_check_off():
+    """A near-miss such as Testing or test-prod must keep the check: the bypass is one value, not a family of them."""
+    for on in ("production", "Production", "Testing", "test-prod", "staging", "", "  "):
+        assert applies_to(on) is True
+    for off in ("test", "TEST", " test "):
+        assert applies_to(off) is False

@@ -34,6 +34,16 @@ MISSING_EN = (
 )
 
 
+LOG_DIR = ROOT / "var"   # beside the program; the owner never has to find it, the supporter always can
+
+
+def applies_to(app_env: str) -> bool:
+    """The startup check runs everywhere except an exact test run. Only the value ``test`` (any case) turns it off, so a
+    near-miss such as ``Testing`` or ``test-prod`` keeps the check: a back door nobody knows about is worse than a stated
+    one (Main, 9 Dec 2026)."""
+    return (app_env or "").strip().lower() != "test"
+
+
 def head_revision() -> str:
     """The migration head this code expects, read from alembic/versions without touching a database."""
     from alembic.config import Config
@@ -81,8 +91,8 @@ def check(connection) -> dict:
 def _log_detail(line: str) -> None:
     """The revision ids go to a log file beside the program, never to the screen the owner reads."""
     try:
-        folder = ROOT / "var"
-        folder.mkdir(exist_ok=True)
+        folder = LOG_DIR
+        folder.mkdir(parents=True, exist_ok=True)
         with open(folder / "schema-check.log", "a", encoding="utf-8") as handle:
             handle.write(line + "\n")
     except OSError:
