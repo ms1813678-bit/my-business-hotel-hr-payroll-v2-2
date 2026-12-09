@@ -85,10 +85,27 @@ function Get-DatabasePortState($DatabaseUrl) {
 # Every step of this installer shows what it printed, on the console and in the log. A step that fails and says
 # nothing leaves the person with a guess, and a guess sends them to fix something that was never broken
 # (Main, 9 Dec 2026: initialize_database exited non-zero with no output and the script blamed the Windows service).
-function Invoke-PythonStep($StepArguments) {
-    $Output = & $VenvPython @StepArguments 2>&1 | Out-String
+# PowerShell 5.1 turns anything a native program writes to stderr into a fatal NativeCommandError while
+# $ErrorActionPreference is 'Stop', and pip writes ordinary notices to stderr ("[notice] A new release of pip ...").
+# With the redirection added on 9 Dec 2026 the installer died at pip before it ever reached initialize_database, so
+# the step everyone was waiting for never ran. Every native call goes through one of these two wrappers, so the
+# preference is switched for the call and restored after it, and nobody has to remember the pattern.
+function Invoke-NativeOutput($Step) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $Output = & $Step 2>&1 | Out-String
+        $Code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
     if ($Output -and $Output.Trim()) { Write-Host $Output.TrimEnd() }
-    return $LASTEXITCODE
+    return $Code
+}
+
+function Invoke-PythonStep($StepArguments) {
+    $VenvPythonPath = $VenvPython
+    return Invoke-NativeOutput { & $VenvPythonPath @StepArguments }
 }
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -166,8 +183,17 @@ if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
 # app before production use.
 $PyLauncher = $null
 foreach ($candidate in @("3.11", "3.12", "3.13")) {
-    & py -$candidate --version *> $null
-    if ($LASTEXITCODE -eq 0) { $PyLauncher = $candidate; break }
+    # Same reason as the wrappers above: this probe writes to stderr when the version is missing, which is an ordinary
+    # answer here, not a fatal error.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & py "-$candidate" --version *> $null
+        $probeExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($probeExit -eq 0) { $PyLauncher = $candidate; break }
 }
 if (-not $PyLauncher) { Write-SetupFailure "python" }
 # requirements.lock pins exact versions with sha256 hashes (pinning approved by Mo, 2026-11-27 17:29).
@@ -177,9 +203,8 @@ Write-Host "Using Python $PyLauncher"
 
 Write-Stage "venv"
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
-    $VenvOutput = & py -$PyLauncher -m venv .venv 2>&1 | Out-String
-    $VenvExit = $LASTEXITCODE
-    if ($VenvOutput -and $VenvOutput.Trim()) { Write-Host $VenvOutput.TrimEnd() }
+    $Launcher = $PyLauncher
+    $VenvExit = Invoke-NativeOutput { & py "-$Launcher" -m venv .venv }
     if ($VenvExit -ne 0) { throw "Could not create virtual environment (its output is above)." }
 }
 
@@ -187,10 +212,16 @@ Write-Stage "pip-install"
 $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 # Exact pinned wheels only, every file checked against its sha256 hash. The application runs from this folder
 # and is not installed as a package.
-$PipOutput = & $VenvPython -m pip install --require-hashes --no-deps --only-binary=:all: -r (Join-Path $ProjectRoot "requirements.lock") 2>&1 | Out-String
-$PipExit = $LASTEXITCODE
+$previous = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $PipOutput = & $VenvPython -m pip install --require-hashes --no-deps --only-binary=:all: -r (Join-Path $ProjectRoot "requirements.lock") 2>&1 | Out-String
+    $PipExit = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $previous
+}
 if ($PipOutput -and $PipOutput.Trim()) { Write-Host $PipOutput.TrimEnd() }
-if ($PipExit -ne 0) { throw "Could not install the pinned dependencies (pip's own output is above)." }
+if ($PipExit -ne 0) { throw "Could not install the pinned dependencies (pip's own output is above, exit code $PipExit)." }
 
 Write-Stage "env-write"
 $ParsedPort = $null

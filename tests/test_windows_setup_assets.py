@@ -143,5 +143,8 @@ def test_the_installer_file_is_structurally_sound():
     before, body = "\n".join(lines[:code_index]), "\n".join(lines[code_index:])
     for keyword in ("procedure ", "function ", "begin", "ExitProcess", "const"):
         assert keyword not in before, f"{keyword!r} sits outside the [Code] section"
-    assert body.count("begin") == body.count("end;"), "begin/end do not balance"
+    # Count `end`, not `end;`: Pascal requires `end` without a semicolon before `else` (the silent/interactive Exec
+    # branches do this), so counting only `end;` reports a balanced script as unbalanced.
+    import re as _re
+    assert len(_re.findall(r"\bbegin\b", body)) == len(_re.findall(r"\bend\b", body)), "begin/end do not balance"
     assert "Abort;" not in body
