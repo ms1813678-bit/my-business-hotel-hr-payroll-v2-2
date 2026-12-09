@@ -140,6 +140,10 @@ def late_year_router(templates):
                             ledger = db.scalars(select(LeaveBalanceTransaction).where(
                                 LeaveBalanceTransaction.employee_id == employee.id,
                                 LeaveBalanceTransaction.leave_type_id == annual.id)).all()
+                            # Only rows this employee's own receipts prove may lower a year. A row that names an
+                            # earning year without a proof is not usage HR may be shown as a number (Main, 9 Dec 2026).
+                            from app.leave_ledger_provenance import proven_ledger_ids
+                            proven = proven_ledger_ids(db, employee.id, annual.id)
                             attributed = Fraction(0)
                             attribution_confirmed = True
                             for entry in ledger:
@@ -154,10 +158,13 @@ def late_year_router(templates):
                                 # as a confirmed leave is, but only when it is a debit: the month-earning credits
                                 # are adjustments too, and counting those as usage turned the year's own earning
                                 # into a negative balance and blanked the preserved remainder (review D7, 9 Dec 2026).
-                                if (entry.earning_year == earning_year
-                                        and (entry.transaction_type in ('leave_use', 'leave_reversal')
-                                            or (entry.transaction_type == 'adjustment' and amount < 0))):
-                                    attributed += amount
+                                is_usage = (entry.transaction_type in ('leave_use', 'leave_reversal')
+                                    or (entry.transaction_type == 'adjustment' and amount < 0))
+                                if entry.earning_year == earning_year and is_usage:
+                                    if entry.id in proven:
+                                        attributed += amount
+                                    else:
+                                        attribution_confirmed = False
                             used = -attributed
                             if used < 0:
                                 attribution_confirmed = False

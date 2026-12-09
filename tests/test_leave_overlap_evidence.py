@@ -75,3 +75,65 @@ def test_invalid_charge_is_diagnostic_candidate_not_unrelated_abort(charge):
     r=classify_record_overlap(**args)
     assert 'invalid_nonpositive_or_nonfinite_record_charge' in r.issues
     assert r.state=='unresolved_link_conflict' and not r.netting_allowed
+
+
+def test_a_request_crossing_the_year_proves_itself_by_the_sum_of_its_rows():
+    """One row never equals the charge of a split request; the sum of its rows does (Main, 9 Dec 2026)."""
+    from datetime import timedelta
+    args = evidence()
+    args['record'].update(start_date=date(2026, 12, 29), end_date=date(2027, 1, 2), calendar_days=5,
+                          charged_days=Decimal(5))
+    args['ledger'] = [dict(id=10, employee_id=7, leave_type_id=3, leave_record_id=1,
+                           transaction_type='leave_use', days_delta=Decimal('-2.5')),
+                      dict(id=11, employee_id=7, leave_type_id=3, leave_record_id=1,
+                           transaction_type='leave_use', days_delta=Decimal('-2.5'))]
+    args['register'] = [dict(id=20 + n, employee_id=7, leave_record_id=1,
+                             work_date=date(2026, 12, 29) + timedelta(days=n), code='A') for n in range(5)]
+    args['basis'] = date(2026, 12, 1)
+    args['through'] = date(2027, 1, 31)
+    result = classify_record_overlap(**args)
+    assert 'linked_use_amount_or_count_disagrees' not in result.issues
+    assert result.state == 'explicit_link_candidate_not_reconciled'
+
+
+def test_a_cancelled_cross_year_request_is_proved_by_the_sum_of_its_reversals():
+    from datetime import timedelta
+    args = evidence()
+    args['record'].update(start_date=date(2026, 12, 29), end_date=date(2027, 1, 2), calendar_days=5,
+                          charged_days=Decimal(5), status='cancelled')
+    args['ledger'] = [
+        dict(id=10, employee_id=7, leave_type_id=3, leave_record_id=1, transaction_type='leave_use',
+             days_delta=Decimal('-2.5')),
+        dict(id=11, employee_id=7, leave_type_id=3, leave_record_id=1, transaction_type='leave_use',
+             days_delta=Decimal('-2.5')),
+        dict(id=12, employee_id=7, leave_type_id=3, leave_record_id=1, transaction_type='leave_reversal',
+             days_delta=Decimal('2.5')),
+        dict(id=13, employee_id=7, leave_type_id=3, leave_record_id=1, transaction_type='leave_reversal',
+             days_delta=Decimal('2.5'))]
+    args['register'] = []
+    args['basis'] = date(2026, 12, 1)
+    args['through'] = date(2027, 1, 31)
+    result = classify_record_overlap(**args)
+    assert 'cancelled_record_reversal_disagrees' not in result.issues
+
+
+def test_an_official_holiday_inside_the_range_is_not_charged():
+    """Three calendar days with a holiday in the middle charge two, and that is not a conflict."""
+    args = evidence()
+    args['record'].update(start_date=date(2026, 5, 17), end_date=date(2026, 5, 19), calendar_days=3,
+                          charged_days=Decimal(2))
+    args['register'] = [dict(id=20 + n, employee_id=7, leave_record_id=1,
+                             work_date=date(2026, 5, 17 + n), code='A') for n in range(3)]
+    args['holiday_dates'] = frozenset({date(2026, 5, 18)})
+    result = classify_record_overlap(**args)
+    assert 'charged_calendar_days_disagree' not in result.issues
+
+
+def test_a_charge_that_ignores_no_holiday_is_still_refused():
+    args = evidence()
+    args['record'].update(start_date=date(2026, 5, 17), end_date=date(2026, 5, 19), calendar_days=3,
+                          charged_days=Decimal(2))
+    args['register'] = [dict(id=20 + n, employee_id=7, leave_record_id=1,
+                             work_date=date(2026, 5, 17 + n), code='A') for n in range(3)]
+    result = classify_record_overlap(**args)
+    assert 'charged_calendar_days_disagree' in result.issues
