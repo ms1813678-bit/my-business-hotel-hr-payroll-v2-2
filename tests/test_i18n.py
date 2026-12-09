@@ -80,3 +80,19 @@ def test_label_prefix_with_known_fallback_suffix_translates_fully():
     from app.i18n import translate_text
     assert translate_text("الدقائق المقترحة: غير محسوبة", "en") == "Suggested Minutes: Not Calculated"
     assert translate_text("الدقائق المقترحة: 320", "en") == "Suggested Minutes: 320"
+
+
+def test_the_audit_sees_every_catalog_the_app_registers():
+    """I18N-1 (9 Dec 2026): the audit imported only app.i18n, so the strings each feature module registers through
+    app/threeway_plugins.py looked untranslated. The screen rendered English and Chinese the whole time; the tool was
+    blind to its catalog. This pins the tool at zero missing, so the same false positive cannot come back silently."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, str(root / 'scripts' / 'i18n_audit.py')],
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert 'ARABIC SOURCE MISSING EN (0)' in done.stdout, done.stdout[:2000]
+    assert 'ARABIC SOURCE MISSING ZH (0)' in done.stdout, done.stdout[:2000]
