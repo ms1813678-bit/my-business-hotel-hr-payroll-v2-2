@@ -1,5 +1,5 @@
 """Tests for the custom report builder: selection, preview data, presets and exports."""
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 
@@ -23,6 +23,7 @@ from app.models import (
     PayrollItemAllowance,
     PayrollRun,
     ReportPreset,
+    StaffAction,
 )
 from app.report_builder import (
     DEFAULT_FIELDS,
@@ -323,6 +324,63 @@ def test_advances_report_rows_and_status_labels():
         assert rows[0]["status"] == "معتمدة"
         assert rows[0]["advance_type"] == "شهرية"
         assert dict(result.summary)["إجمالي المبالغ"] == "500 ج.م"
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_advances_total_is_the_sum_of_the_printed_lines():
+    """9 Dec 2026: the sheet's total was the unrounded sum while the summary rounded, so one page showed two figures.
+
+    Two advances of 100.50 print as 101 each, so the printed total is 702 while the stored sum is 701.00.
+    """
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seeded = _seed(db)
+            for _ in range(2):
+                db.add(AdvanceRequest(
+                    employee_id=seeded["sara"].id, advance_type="regular", amount=Decimal("100.50"),
+                    salary_basis=Decimal("7500"), request_date=date(2026, 11, 20),
+                    payroll_month=date(2026, 11, 1), status="pending", reason="اختبار", created_by="admin",
+                ))
+            db.commit()
+            result = build_report(db, _november_selection(report_type="advances"))
+        printed = sum(
+            int(row["amount"].to_integral_value(rounding="ROUND_HALF_UP"))
+            for group in result.groups for row in group["rows"]
+        )
+        assert printed == 702
+        assert result.totals["amount"] == Decimal("702")
+        assert dict(result.summary)["إجمالي المبالغ"] == "702 ج.م"
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_staff_actions_total_is_the_sum_of_the_printed_lines():
+    """9 Dec 2026: the total summed raw amounts while the summary printed rounded approved lines only."""
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seeded = _seed(db)
+            for status in ("approved", "draft"):
+                db.add(StaffAction(
+                    employee_id=seeded["ahmed"].id, kind="reward", category="performance", title="مكافأة",
+                    is_financial=True, amount=Decimal("100.50"), payroll_month=date(2026, 11, 1),
+                    reason="اختبار", status=status, created_by="admin",
+                    created_at=datetime(2026, 11, 10, 9, 0, tzinfo=timezone.utc),
+                ))
+            db.commit()
+            result = build_report(db, _november_selection(report_type="staff_actions"))
+        printed = sum(
+            int(row["amount"].to_integral_value(rounding="ROUND_HALF_UP"))
+            for group in result.groups for row in group["rows"]
+        )
+        assert printed == 202
+        assert result.totals["amount"] == Decimal("202")
+        # The summary keeps its own set - the approved rewards - and prints the same whole pounds it always did.
+        assert dict(result.summary)["مكافآت مالية معتمدة"] == "101 ج.م"
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()

@@ -1186,10 +1186,12 @@ def _build_advances_result(db: Session, selection: ReportSelection, start: date,
         ("payroll_month", "شهر الخصم", False),
     ]
     rows = _record_rows(employee_map, records, employee_columns, record_columns)
-    total_amount = sum((row["amount"] for row in rows), Decimal(0))
+    # Printed money: the total is the sum of the printed lines, the same figure the summary prints, so the sheet can
+    # never show two totals for the same rows (9 Dec 2026: the total was the unrounded sum while the summary rounded).
+    total_amount = printed_total([row["amount"] for row in rows])
     summary = [
         ("عدد الطلبات", len(rows)),
-        ("إجمالي المبالغ", f"{fmt_pounds(printed_total([row['amount'] for row in rows]))} ج.م"),
+        ("إجمالي المبالغ", f"{fmt_pounds(total_amount)} ج.م"),
         ("مصروفة أو مخصومة", sum(1 for r in records if r.status in ("paid", "deducted"))),
     ]
     pending = sum(1 for r in records if r.status == "pending")
@@ -1348,7 +1350,7 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         scope_label="", status_label="", employee_count=len({r.employee_id for r in records}),
         columns=columns,
         groups=_group_rows(rows, employee_map),
-        totals={"amount": sum((row["amount"] or 0 for row in rows), Decimal(0))},
+        totals={"amount": printed_total([row["amount"] or 0 for row in rows])},
         summary=summary,
         comparison=None,
         warnings=warnings,

@@ -348,3 +348,18 @@ runs on a supported database.
   matched by the reference the reopen wrote, so a reopened run collects them again; a reversed row with any other
   reference is a real return and is left alone. `reversed` stays a valid status, because that state has to remain
   representable.
+
+## Batch three, first group (9 Dec 2026)
+
+- **M3 fixed.** The advances report printed its total from the unrounded sum while the summary above it printed the
+  rounded one, so one sheet could show two totals for the same rows (two advances of 100.50 gave 701.00 in the total
+  and 702 in the summary). The total is now the sum of the printed lines, the same figure the summary prints.
+- **M4 fixed, and the rule settled (9 Dec 2026).** The staff-actions report summed raw amounts, so its total disagreed
+  with its own printed rows; the total is now the sum of the printed lines. Which rows the total covers is settled as
+  well, by Main on 9 Dec 2026: the printed total is the sum of the printed lines on the sheet, and the summary keeps
+  its own approved-only lines beside it. The triage's suggestion to take the total from the summary's set was refused
+  for that reason, because it would print a total that disagrees with the rows above it.
+- **M7 not reproducible.** The certificate reads its start date from the open service period and falls back to
+  `Employee.hire_date`, which is not nullable and has no null path, so the `AttributeError` the review describes
+  cannot happen. A salary basis of zero already refuses with its own message instead of printing 0, which is the
+  second half of the same item.
