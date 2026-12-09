@@ -498,7 +498,7 @@ All three are still present on `d8e79d8`.
   then edits that record on the secondary device, the push is refused as `record_not_found` because main no longer holds
   the record, and nothing is applied on main; the device keeps its own copy with the edit. Not verified: the exact
   sentence the device shows for that refusal (the "refused" badge on the sync status screen is the after-restore case).
-  This stays a blocker before a second device is used for real work.
+  This stays a blocker before a second device is used for real work. Superseded 9 December 2026: deletion now travels from main to the other devices, see «State after 07df69c».
 - A new deduction larger than the days the employee has needs HR's explicit approval (`OverdraftApprovalRequired` in `app/leave_workflow.py`), naming both numbers; reversing or adjusting already recorded days never asks.
 - The installer keeps a failed step's own reason visible and still prints the Arabic and English sentence for a wrong database password.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
@@ -555,4 +555,35 @@ diffs; nothing was run.
   not changed yet.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance. A full `run_ci_suite.py` is about 73 minutes and
   was not run by the builder either.
+
+## State after 07df69c (9 December 2026)
+
+Six commits on top of f834e50, all sync. Read in the diffs; nothing was run.
+
+- **A delete now travels from main to the other devices.** `op` is part of every exported row
+  (`app/sync_device_export.py` `_OUT_KEYS`), and a marker row (`field '*'`, op `create`/`delete`) is sent for any entity
+  the device's role may read at all (`marker_entities`). The device applies it: the record goes and a
+  `sync_device_tombstones` row stays (migration `0145_sync_device_tombstones`, unique per entity and uid), so a later
+  row for that uid is refused as `record_deleted_on_main` instead of rebuilding the record. A delete for a record the
+  device never held still leaves the tombstone.
+- **A delete made on a device still does not reach main.** `app/sync_apply_writer.py` refuses `op == 'delete'` in both
+  `precheck` and `apply_op` (`delete_not_supported_yet`), so the session is refused and the record stays on main. The one
+  place the app deletes a synced record today is the assistant's draft-leave delete (`app/ai_agent.py`), which is an ORM
+  delete so the journal hook sees it and writes the marker.
+- **Accept on an edit to a deleted record is an explicit undelete.** `_undelete_ops` in `app/sync_rules.py` builds a
+  marked create from `sync_conflicts.record_snapshot` (migration `0146_sync_conflict_snapshot`; the device sends the copy
+  in `record_snapshots` on push, `app/sync_device_client.py`), then the record's own values, then the device's edit. No
+  stored snapshot means no accept: `app/sync_status_routes.py` closes the button and the row says why. `create_on_deleted`
+  accept still has no rule and is still refused.
+- **The employee's branch reaches the devices as a name.** `_branch_name_for` in `app/sync_pull_routes.py` adds the
+  derived `employees/branch_name` row; `branch_id` itself is still never sent.
+- **Fresh install and the principal:** the migration head pin follows `0144`, and the principal tests now pin first use
+  instead of the migration, so a fresh database still holds no data row. The fresh-install proof pins
+  `sync_device_tombstones` empty as well.
+- **Gap found while reading, not fixed:** the skipped-rows table on the sync status screen prints the refusal reason as a
+  raw code (`record_deleted_on_main`, `parent_not_found`, `unsupported_row`, ...) with no label in any language, and the
+  new code has no label either. Small, but it is an owner-facing screen.
+- **Pending, not a rule yet:** a change to the visibility definition (`visible_columns` / `marker_entities`) needs a
+  device review. The builder is still working on it, so it is not written into the guide.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 

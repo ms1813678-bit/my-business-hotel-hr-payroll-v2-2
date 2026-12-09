@@ -1,3 +1,17 @@
+## Batch sixteen on 07df69c: a deletion travels, and a record main deleted can be brought back on purpose (9 Dec 2026)
+
+- A record deleted on the main device now disappears from the other devices at the next sync, and the device remembers
+  the deletion so a stale row cannot rebuild it.
+- A deletion made on a secondary device still does not reach the main device: the push is refused and the record stays
+  on main.
+- When a device edited a record main had deleted, the conflict screen offers the decision again: accepting the device's
+  value brings the record back from the copy the device sent and writes the edit on top, recorded in the change log. If
+  the device sent no copy, the button is closed and the row says why.
+- A device now knows the name of its employee's branch; the branch's internal number is still never sent.
+- The sync status screen lists the rows it could not use, and the reason is still printed as a code (noted as a gap, not
+  fixed here).
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch fifteen on f834e50: every refusal says which check refused, and the expiry pass marks instead of deducting (9 Dec 2026)
 
 - A screen that refuses now names the rule that refused, in the owner's words: the leave policy editor, the manual
