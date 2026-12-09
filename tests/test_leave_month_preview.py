@@ -107,3 +107,43 @@ def test_a_month_of_the_45_day_category_earns_from_45():
         context.prec = 50
         assert result.annual_accrued == Decimal(45) * 31 / (12 * 31)
     assert result.annual_accrued == Decimal('3.75')
+
+
+def test_the_preview_and_the_workbook_agree_on_the_45_day_category():
+    """The screen and the workbook must print the same figure for the same employee (reviewer, 9 Dec 2026).
+
+    The route built its employee dictionary without the disability flag, so `preview_month_segments` read it as absent
+    and the month preview and the late-year screen printed 1.75 days where the workbook and the posting printed 3.75.
+    """
+    from app.leave_policy_preview import LeavePolicy as _Policy
+    from app.leave_preview_segments import preview_month_segments
+
+    policy = _Policy(False, False, True, False, 'calendar', 'prorated', False, (90, 180))
+    employee = dict(hire_date=date(2025, 1, 1), birth_date=date(1990, 1, 1), prior_insurance_years=Decimal(0),
+                    insurance_years_entered_on=None, disability_category=True, hazardous_work=False)
+    shown = preview_month_segments(employee=employee, entries=[], month=date(2026, 1, 1), policy=policy)
+    assert shown.segments == ((45, 1, 31),)
+    args = arguments()
+    args['annual_tier'] = shown.segments[0][0]
+    assert preview_month_balances(**args).annual_accrued == Decimal('3.75')
+
+
+def test_every_screen_that_shows_a_month_passes_the_disability_flag():
+    """A third route must not repeat the same omission: every call site of preview_month_segments carries the flag."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    call_sites = 0
+    for path in (root / 'app').glob('*.py'):
+        text = path.read_text(encoding='utf-8')
+        start = 0
+        while True:
+            at = text.find('preview_month_segments(', start)
+            if at == -1:
+                break
+            if 'def ' not in text[max(0, at - 6):at]:  # skip the definition itself
+                call_sites += 1
+                window = text[at:at + 1200]
+                assert 'disability_category' in window, f'{path.name} shows a month without the disability flag'
+            start = at + 1
+    assert call_sites >= 2

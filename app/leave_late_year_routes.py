@@ -16,7 +16,6 @@ from app.leave_late_year_preservation import describe_late_year_annual
 from app.leave_month_preview import preview_month_balances
 from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
-from types import SimpleNamespace
 from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
 from app.insurance_entry_service import load_entries
@@ -96,30 +95,34 @@ def late_year_router(templates):
                                     shown = preview_month_segments(employee=dict(hire_date=hire,
                                         birth_date=employee.birth_date,
                                         prior_insurance_years=employee.prior_insurance_years,
-                                        insurance_years_entered_on=employee.insurance_years_entered_on),
+                                        insurance_years_entered_on=employee.insurance_years_entered_on,
+                                        # Article 124: the flag travels to the segments, or this screen prints one tier
+                                        # while the posting earns another (reviewer, 9 Dec 2026).
+                                        disability_category=bool(employee.disability_category),
+                                        hazardous_work=bool(employee.hazardous_work)),
                                         entries=load_entries(db, employee.id), month=cursor, policy=year_policies.for_year(cursor.year),
                                         device_role=effective_device_role(settings))
                                     if shown.reason == DEVICE_HISTORY_UNAVAILABLE:
                                         row['note'] = ('غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي.'
                                             ' راجع الجهاز الرئيسي')
                                         raise ValueError(shown.reason)
-                                    if shown.segments is None:
-                                        # Unresolved age/insurance evidence: the existing provisional whole-month tier.
-                                        service_year = max(1, cursor.year - hire.year
-                                            - ((cursor.month, 1) < (hire.month, hire.day)) + 1)
-                                        age = None
-                                        if employee.birth_date is not None:
-                                            b = employee.birth_date
-                                            age = cursor.year - b.year - (
-                                                (cursor.month, 1) < (b.month, b.day))
-                                        tier = annual_tier_preview(service_year=service_year,
-                                            age_years=age, insured_years=employee.prior_insurance_years,
-                                            policy=year_policies.for_year(cursor.year),
-                                            previous_service_years=employee.previous_service_years or 0,
-                                            # Article 124: the 45-day category for a person with a disability.
-                                            disability=bool(employee.disability_category))
-                                    else:
-                                        tier = SimpleNamespace(tier=shown.segments[0][0])
+                                    # The tier comes from the one function that knows every category, never from the
+                                    # first run of the segments (reviewer, 9 Dec 2026).
+                                    service_year = max(1, cursor.year - hire.year
+                                        - ((cursor.month, 1) < (hire.month, hire.day)) + 1)
+                                    age = None
+                                    if employee.birth_date is not None:
+                                        b = employee.birth_date
+                                        age = cursor.year - b.year - (
+                                            (cursor.month, 1) < (b.month, b.day))
+                                    tier = annual_tier_preview(service_year=service_year,
+                                        age_years=age, insured_years=employee.prior_insurance_years,
+                                        policy=year_policies.for_year(cursor.year),
+                                        previous_service_years=employee.previous_service_years or 0,
+                                        # Article 124: the 45-day category for a person with a disability.
+                                        disability=bool(employee.disability_category))
+                                    # shown.segments is None means unresolved age/insurance evidence: the provisional
+                                    # tier keeps its visible warning badge, exactly as before.
                                     result = preview_month_balances(evidence=evidence,
                                         annual_tier=tier.tier, month_start=cursor,
                                         employed=employed, holidays=holidays, sick_dates=sick,

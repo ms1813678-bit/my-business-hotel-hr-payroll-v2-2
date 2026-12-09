@@ -34,3 +34,12 @@ def test_a_trigger_already_passed_reads_as_started_and_switched_off_triggers_do_
     assert _thirty_start(employee, date(2026, 12, 3), date(2030, 1, 1), _policy()) == 'started'   # 10 service years in 2020
     assert _thirty_start(_employee(birth=date(1990, 5, 1)), date(2026, 12, 3), None, _policy(age50=False)) is None
     assert _thirty_start(_employee(), date(2026, 12, 3), 'started', _policy()) == 'started'
+
+
+def test_the_thirty_day_column_has_no_start_for_the_45_day_category():
+    """Article 124 of law 14/2025 (reviewer, 9 Dec 2026): a person with a disability is on 45 days, so the page must
+    not promise them a 30-day start."""
+    from app.insurance_years_routes import _thirty_start
+    employee = _employee(hire=date(2024, 3, 1))
+    employee.disability_category = True
+    assert _thirty_start(employee, date(2026, 12, 3), date(2036, 1, 1), _policy()) is None

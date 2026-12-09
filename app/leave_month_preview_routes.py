@@ -16,7 +16,6 @@ from app.leave_termination_evidence import is_under_six_months
 from app.leave_month_preview import preview_month_balances, shown_balance
 from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
-from types import SimpleNamespace
 from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
 from app.insurance_entry_service import load_entries
@@ -81,7 +80,12 @@ def month_preview_router(templates):
                         # history and cannot know the open month or whether its mirror is current: no figure there.
                         shown = preview_month_segments(employee=dict(hire_date=employee.hire_date,
                             birth_date=employee.birth_date, prior_insurance_years=employee.prior_insurance_years,
-                            insurance_years_entered_on=employee.insurance_years_entered_on),
+                            insurance_years_entered_on=employee.insurance_years_entered_on,
+                            # Law 14/2025, article 124: without the flag here the segments read as no flag and the
+                            # screen printed 1.75 days where the workbook and the posting printed 3.75 (reviewer,
+                            # 9 Dec 2026). hazardous_work travels with it for the notice, never as a tier.
+                            disability_category=bool(employee.disability_category),
+                            hazardous_work=bool(employee.hazardous_work)),
                             entries=load_entries(db, employee.id), month=month_start, policy=policy,
                             device_role=effective_device_role(settings))
                         if shown.reason == DEVICE_HISTORY_UNAVAILABLE:
@@ -89,23 +93,23 @@ def month_preview_router(templates):
                                 note='غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي')
                             rows.append(row)
                             continue
-                        if shown.segments is None:
-                            # Unresolved age/insurance evidence: the existing provisional whole-month tier with its
-                            # visible warning badge, exactly as before. Never presented as a resolved tier.
-                            hire = employee.hire_date
-                            service_year = max(1, month_start.year - hire.year
-                                - ((month_start.month, 1) < (hire.month, hire.day)) + 1)
-                            age = None
-                            if employee.birth_date is not None:
-                                b = employee.birth_date
-                                age = month_start.year - b.year - ((month_start.month, 1) < (b.month, b.day))
-                            tier = annual_tier_preview(service_year=service_year, age_years=age,
-                                insured_years=employee.prior_insurance_years, policy=policy,
-                                previous_service_years=employee.previous_service_years or 0,
-                                # Law 14/2025, article 124: 45 days for a person with a disability, as its own category.
-                                disability=bool(employee.disability_category))
-                        else:
-                            tier = SimpleNamespace(tier=shown.segments[0][0], unresolved_evidence=())
+                        # The tier always comes from the one function that knows every category, never from the first
+                        # run of the segments: reading it back out of the segments is what let a screen print one tier
+                        # while the posting earned another (reviewer, 9 Dec 2026).
+                        hire = employee.hire_date
+                        service_year = max(1, month_start.year - hire.year
+                            - ((month_start.month, 1) < (hire.month, hire.day)) + 1)
+                        age = None
+                        if employee.birth_date is not None:
+                            b = employee.birth_date
+                            age = month_start.year - b.year - ((month_start.month, 1) < (b.month, b.day))
+                        tier = annual_tier_preview(service_year=service_year, age_years=age,
+                            insured_years=employee.prior_insurance_years, policy=policy,
+                            previous_service_years=employee.previous_service_years or 0,
+                            # Law 14/2025, article 124: 45 days for a person with a disability, as its own category.
+                            disability=bool(employee.disability_category))
+                        # shown.segments is None means unresolved age/insurance evidence: the provisional tier keeps its
+                        # visible warning badge, exactly as before, and is never presented as a resolved tier.
                         from fractions import Fraction
                         openings = {c: Fraction(exact_ledger_balance(db, employee.id, kinds[c].id))
                             for c in codes if c in kinds}
