@@ -563,3 +563,57 @@ def test_an_entry_added_before_the_screen_is_recorded_is_not_a_change_on_a_produ
     pw.approve_payroll_run(db, run, "hr")           # must not raise PayrollFiguresChangedError
     assert run.status == "approved"
     assert D(_item(db, run).staff_reward_amount or 0) == D("50.00")
+
+
+def test_a_collection_that_only_paid_the_loan_leaves_the_sanction_unapplied(db):
+    """HYP-1: the carried amount is the month's whole shortfall, so a collection that covered the advance is not
+    sanction money. The sanction used to be marked applied with money that paid a loan."""
+    november = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    nov_item = _item(db, november)
+    nov_item.staff_sanction_amount = D("2000.00")
+    nov_item.carried_out_amount = D("5000.00")      # 3000 of an advance + 2000 of sanction
+    nov_item.net_pay = D("0.00")
+    november.status = "closed"
+    db.flush()
+    action = StaffAction(employee_id=1, kind="sanction", category="synthetic", title="Synthetic sanction",
+                         is_financial=True, amount=D("2000"), payroll_month=NOV, reason="synthetic",
+                         status="approved", created_by="t", payroll_run_id=november.id)
+    db.add(action)
+    db.flush()
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    dec_item = _item(db, december)
+    dec_item.carried_in_deduction = D("5000.00")
+    dec_item.carried_out_amount = D("2000.00")      # this month collected 3000: the advance only
+    db.flush()
+    assert pw._record_carried_sanction_collection(db, december, [dec_item], "fin", datetime.utcnow()) == 0
+    assert action.payroll_applied_at is None, "the sanction was not collected, so it is not applied"
+    assert _audits(db, "payroll_carried_sanction_collected") == []
+    # The next collection covers the rest of the shortfall, so the sanction money did arrive.
+    dec_item.carried_out_amount = D("0.00")
+    db.flush()
+    assert pw._record_carried_sanction_collection(db, december, [dec_item], "fin", datetime.utcnow()) == 1
+    assert action.payroll_applied_at is not None
+    collected = _audits(db, "payroll_carried_sanction_collected")
+    assert len(collected) == 1 and "2000" in collected[0].reason
+
+
+def test_an_unapplied_entry_leaves_the_locked_month_and_is_collected_next_month(db):
+    """HYP-2: an entry the closing month could not deduct is detached from that run and waits, with its original
+    month, for the month that collects the carried amount. It is not charged a second time."""
+    run, item, action = _carry_setup(db)
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    _close_cleanly(db, run)
+    assert action.payroll_applied_at is None
+    assert action.payroll_run_id is None, "it must not stay pinned to the run that could not apply it"
+    assert action.payroll_month == NOV and action.retroactive_for_month == NOV
+    moved = db.scalar(select(AuditLog).where(AuditLog.action == "sanction_month_moved"))
+    assert moved is not None and f"#{action.id}" in moved.reason and "E1" in moved.reason
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    dec_item = _item(db, december)
+    assert D(dec_item.carried_in_deduction) == D("150.00")
+    assert D(dec_item.staff_sanction_amount) == D("0.00"), "the money is already the carried-in deduction"
+    _close_cleanly(db, december)
+    assert action.payroll_applied_at is not None
+    assert _audits(db, "payroll_carried_sanction_collected")

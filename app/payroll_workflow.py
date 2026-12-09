@@ -1483,12 +1483,24 @@ def _record_carried_sanction_collection(db: Session, run: PayrollRun, items, act
         collected_now = money(previous_carried - money(Decimal(item.carried_out_amount or 0)))
         if previous_run is None or previous_carried <= 0 or collected_now <= 0:
             continue
-        # What the month it came from already took off the pay, plus what this month collected.
-        available = money(max(Decimal("0.00"), Decimal(previous.staff_sanction_amount or 0) - previous_carried)
-                          + collected_now)
+        # The carried amount is the month's whole shortfall, so part of what this month collected settled the advance
+        # that was also carried, not the sanction. Only what is left of the collection once the non-sanction share is
+        # covered is sanction money (HYP-1, 9 Dec 2026): counting the whole collection marked a sanction applied with
+        # money that paid a loan, and left the sanction silently written off.
+        previous_sanction = money(Decimal(previous.staff_sanction_amount or 0))
+        sanction_carried = money(min(previous_sanction, previous_carried))
+        non_sanction_carried = money(previous_carried - sanction_carried)
+        sanction_collected = money(max(Decimal("0.00"), collected_now - non_sanction_carried))
+        if sanction_collected <= 0:
+            continue
+        # What the month it came from already took off the pay, plus the sanction part of what this month collected.
+        available = money(max(Decimal("0.00"), previous_sanction - previous_carried) + sanction_collected)
         actions = db.scalars(select(StaffAction).where(
             StaffAction.employee_id == item.employee_id,
-            StaffAction.payroll_month == previous_run.period_start,
+            # A line the closed month could not deduct moved to the next month with its original month as the
+            # retroactive label (HYP-2), so both columns have to be read here or the collection never finds it.
+            or_(StaffAction.payroll_month == previous_run.period_start,
+                StaffAction.retroactive_for_month == previous_run.period_start),
             StaffAction.status == "approved",
             StaffAction.is_financial.is_(True),
             StaffAction.kind != "reward",
@@ -1510,6 +1522,26 @@ def _record_carried_sanction_collection(db: Session, run: PayrollRun, items, act
                         f"{previous_run.period_start:%Y-%m}."),
             )
     return marked
+
+
+def _move_unapplied_entry_to_next_month(db: Session, run: PayrollRun, action: StaffAction,
+                                        item: PayrollItem, actor: str) -> None:
+    """A line the closing month could not deduct leaves that run instead of freezing on a locked month (HYP-2).
+
+    The month is about to lock, so the entry loses the run that could not apply it, keeps the month it came from
+    (both as its payroll month and as its retroactive label), and waits for the month that collects the carried
+    amount to mark it applied (see _record_carried_sanction_collection). It is not charged a second time: the money
+    it could not deduct is already the carried-in deduction of the next item. The locked month never changes again.
+    """
+    original = action.retroactive_for_month or run.period_start
+    _audit(db, actor=actor, action=f"{action.kind}_month_moved", entity_type="staff_action",
+           entity_id=str(action.id), old_value=str(run.id), new_value=str(action.payroll_month),
+           reason=(f"{item.employee_code_snapshot}: {run.period_start:%Y-%m} closed without deducting entry "
+                   f"#{action.id} ({action.kind} {Decimal(action.amount or 0)}), so it is detached from that run and "
+                   f"keeps {original:%Y-%m} as the month it came from; the month that collects the carried amount "
+                   f"marks it applied."))
+    action.retroactive_for_month = original
+    action.payroll_run_id = None
 
 
 def _approval_today() -> date:
@@ -2062,6 +2094,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
                     f"the item holds only {budget[side]} of that side after the recorded payment. The entry stays "
                     f"unapplied and needs a settlement or an explicit carry."),
         )
+        _move_unapplied_entry_to_next_month(db, run, action, item, actor)
     run.status = "closed"
     run.closed_by = actor
     run.closed_at = now
