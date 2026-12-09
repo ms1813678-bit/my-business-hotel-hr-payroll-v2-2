@@ -935,18 +935,13 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["breakdown"] = _payroll_breakdown(employee_items)
         for key in MONEY_FIELDS & set(row):
             row[key] = printed_pounds(row[key])
-        # The printed page has to add up: the row's printed net is the printed earnings minus the printed
-        # deductions, advances included, so the columns printed above it reach the net printed beside them exactly.
-        # Mo through Main, 7 Dec 2026: the net column prints the net before the carry, with the carry column beside
-        # it, so a carried row prints a negative net and the row still reads earnings minus deductions equals net.
-        # This supersedes his 6 Dec 2026 rule (items 6 and 7), which printed net zero on such a row and put the
-        # excess outside it. The stored net_pay, and the money actually paid, are not changed - this is what the
-        # page prints, not a recompute.
-        row_earnings = row["pay_basic"] + row["pay_allowances"]
-        row_deductions = row["pay_deductions"] + row["pay_advances"]
-        residual = row_earnings - row_deductions
-        row["pay_carried_out"] = -residual if residual < 0 else Decimal(0)
-        row["pay_net"] = residual
+        # The report prints the stored net, and the carry gets its own column beside it. The row used to be rewritten
+        # as printed earnings minus printed deductions, which is a different number: 6,000.40 plus 100.30 stored
+        # 6,101 and printed 6,100, and a row carried at 1,000 against 1,001 printed a net of -1 where the payslip and
+        # the register print 0 with the carry beside it. The summary then totalled those residuals and the previous
+        # month was compared from the stored figure, so one page held two different nets (reviewer, 9 Dec 2026).
+        # Decision 2 of 8 Dec 2026 (R-O3): printed = stored = paid. The carry column is the stored carried amount.
+        row["pay_carried_out"] = printed_pounds(_sum_items(employee_items, "carried_out_amount"))
         rows.append(row)
 
     totals = {}

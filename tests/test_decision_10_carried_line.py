@@ -148,3 +148,39 @@ def test_leave_cash_is_a_line_outside_the_earnings_and_the_net_on_the_run_page(p
     assert figures["بدل رصيد الإجازات"] == "500.00"
     assert money(figures["الصافي"]) == stored_net                       # the card's net is the stored net
     assert money(figures["المستحقات"]) - money(figures["الخصومات"]) == stored_net   # and it reads across
+
+
+def test_the_report_prints_the_stored_net_with_the_carry_beside_it(pgapp):
+    """REPORT-1 (9 Dec 2026, R-O3: decision 2 of 8 Dec is in force - printed = stored = paid).
+
+    The report rewrote each row's net as printed earnings minus printed deductions and printed the carry as the
+    remainder. Here the stored net is 0.00 and 1,000.00 carries, so the rewritten row printed a net of -1,000 while the
+    payslip and the register printed 0 with the carry beside it, and the previous-month comparison used the stored
+    figure anyway. One page held two different nets.
+    """
+    from app.models import PayrollItem, PayrollRun, utcnow
+    from app.report_builder import ReportSelection, _build_payroll_result
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30), advance="7000.00")
+    oct_id, tok = _run(c, 2026, 10)
+    _step(c, oct_id, tok, "approve", "close")
+    nov_id, tok = _run(c, 2026, 11)
+    _step(c, nov_id, tok, "approve", "close")
+
+    with c.factory() as db:
+        run = db.get(PayrollRun, nov_id)
+        run.finance_ready_at = utcnow()
+        run.register_approved_at = utcnow()
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == nov_id))
+        db.commit()
+        stored = (item.net_pay, item.carried_out_amount)
+        result = _build_payroll_result(
+            db, ReportSelection(start_date=date(2026, 11, 1), end_date=date(2026, 11, 30), approved_only=True),
+            date(2026, 11, 1), date(2026, 11, 30))
+
+    assert stored == (D("0.00"), D("1000.00")), stored
+    row = next(row for group in result.groups for row in group.get("rows", ()))
+    assert row["pay_net"] == D("0.00"), row          # the stored net, never a rewritten -1,000
+    assert row["pay_carried_out"] == D("1000.00"), row
