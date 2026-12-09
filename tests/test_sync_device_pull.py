@@ -308,8 +308,14 @@ def test_the_previous_suppress_flag_is_restored_not_dropped():
     assert res.kind == APPLIED and f.session.info[SUPPRESS_KEY] == "caller-set"
 
 
-def test_a_database_error_comes_back_as_a_reason_and_pull_once_does_not_raise(wired):
-    from app.models import Department
+def test_a_row_the_database_refuses_is_isolated_recorded_and_the_page_still_applies(wired):
+    """Decision 54, and the defect Main found on 9 Dec 2026: one rejected row must not stop the page.
+
+    Before the per-row savepoint the whole page was refused and `last_main_seq` stayed put, so the same page came back
+    forever and the device stopped syncing anything at all. Now the refused row is recorded as a pending conflict for the
+    manager, the rest of the page applies, and the checkpoint moves past it.
+    """
+    from app.models import SyncConflict
     env = wired
     state, body, before = _main_edits(env)
     with env.factory() as db:
@@ -319,13 +325,21 @@ def test_a_database_error_comes_back_as_a_reason_and_pull_once_does_not_raise(wi
         db.commit()
     bad = copy.deepcopy(body)
     bad["rows"].append({"entity": "employees", "uid": env.emp_uid, "field": "code",
-                        "value": _encode("employees", env.emp_uid, "code", "DUP" + env.tag)})
+                        "value": _encode("employees", env.emp_uid, "code", "DUP" + env.tag),
+                        "origin_counter": 424242})
     res = apply_pull_page(env.factory, state, bad)
-    assert (res.kind, res.reason) == (REFUSED, "database_rejected_a_value")
-    assert _local(env) == before and state.last_main_seq < body["last_main_seq"]
-    answer = lambda *a, **k: (200, bad)  # noqa: E731
+    assert (res.kind, res.reason) == (APPLIED, None)          # the page applies, the refused row does not stop it
+    assert state.last_main_seq == body["last_main_seq"]        # the checkpoint moves past the refused row
+    assert _local(env) != before                              # the other rows in the page did land
+    with env.factory() as db:
+        conflict = db.scalar(select(SyncConflict).where(SyncConflict.origin_counter == 424242))
+        assert conflict is not None and conflict.status == "pending" and conflict.reason == "unique_collision"
+        assert conflict.entity == "employees" and conflict.uid == env.emp_uid and conflict.field == "code"
+    # A second pull at the new checkpoint has nothing left to do: the device is not wedged.
+    answer = lambda *a, **k: (200, {"protocol_version": bad["protocol_version"], "main_epoch": bad["main_epoch"],  # noqa: E731
+                                   "last_main_seq": bad["last_main_seq"], "rows": [], "has_more": False})
     out = pull_once(answer, env.factory, state)
-    assert (out.kind, out.reason) == (REFUSED, "database_rejected_a_value")
+    assert (out.kind, out.reason, out.rows_applied) == (APPLIED, None, 0)
 
 
 # ---- P2 follow-up tests (reviewer 2): boundaries and normalisation ----

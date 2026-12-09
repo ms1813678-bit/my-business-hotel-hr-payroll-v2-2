@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import urllib.error
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.sync_apply_writer import (EMPLOYEE_REQUIRED_FROM_DEVICE, PLACEHOLDER_HOURS, PLACEHOLDER_POSITION,
@@ -117,6 +119,38 @@ def _apply_row(db, row, pending=None):
 _MISSING = object()
 
 
+def _forget_row(db, row, pending, before_new):
+    """Undo the ORM's memory of a row whose savepoint was rolled back: a record it added must not be flushed again, and
+    attributes it changed must be reloaded rather than kept."""
+    if isinstance(row, dict):
+        pending.pop((row.get("entity"), row.get("uid")), None)
+    for obj in list(db.new):
+        if id(obj) not in before_new:
+            db.expunge(obj)
+    db.expire_all()
+
+
+def _record_skipped_rows(db, state, body, skipped):
+    """Write one pending conflict per skipped row, in the page's own transaction. Names only, no values: the manager decides."""
+    from app.models import SyncConflict
+    now = datetime.now(timezone.utc)
+    for row in skipped:
+        if not isinstance(row, dict):
+            continue
+        counter = row.get("origin_counter")
+        entity, uid, field = row.get("entity"), row.get("uid"), row.get("field")
+        if type(counter) is not int or counter < 1 or not isinstance(entity, str) or not isinstance(uid, str):
+            continue
+        exists = db.scalar(select(SyncConflict.id).where(SyncConflict.device_id == state.device_id,
+                                                        SyncConflict.origin_counter == counter))
+        if exists is not None:
+            continue
+        db.add(SyncConflict(device_id=state.device_id, origin_counter=counter, entity=entity, uid=uid,
+                            field=field if isinstance(field, str) and field else "*", reason="unique_collision",
+                            status="pending", received_at=now))
+    db.flush()
+
+
 def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) -> PullResult:
     """Apply one pull answer in one transaction of its own session (`session_factory()` is called once). `fault(step, index)`
     may raise to simulate a crash: the page is rolled back and the exception goes on. A database error (a unique or check
@@ -137,10 +171,29 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
         try:
             try:
                 pending = {}
+                skipped = []
                 for i, row in enumerate(rows):
                     if fault is not None:
                         fault("row", i)
-                    _apply_row(db, row, pending)
+                    # One row the local database refuses (a unique value main already used, for example) must not stop the
+                    # page: it is isolated in its own savepoint, recorded as a pending conflict for the manager, and the rest
+                    # of the page continues with the counter advancing past it (decision 54, and the 27 Nov rule that a
+                    # second device making the same code takes a new serial). Without the savepoint the whole page was
+                    # refused and the same page came back forever, which wedged the device for good (Main, 9 Dec 2026).
+                    nested = db.begin_nested()
+                    before_new = {id(o) for o in db.new}
+                    try:
+                        _apply_row(db, row, pending)
+                        nested.commit()
+                    except _Refused:
+                        nested.rollback()
+                        raise
+                    except SQLAlchemyError:
+                        nested.rollback()
+                        _forget_row(db, row, pending, before_new)
+                        skipped.append(row)
+                if skipped:
+                    _record_skipped_rows(db, state, body, skipped)
                 if pending:
                     seqs = [q for e in pending.values() for q in e["seqs"]]
                     if not body.get("has_more"):

@@ -39,6 +39,25 @@ def sync_status_router(templates, *, role: str):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @router.get("/sync/conflicts")
+    def sync_conflicts(db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
+        """Every conflict waiting for the manager's decision, newest first. Names and both values, because this list exists
+        to let one person decide; it is served on the main device only (the table is never exported to a device).
+
+        Main, 9 Dec 2026: a row a device could not apply is recorded here as pending instead of wedging the device, and the
+        list has to be readable before anyone can decide it.
+        """
+        from app.models import SyncConflict
+        rows = db.scalars(select(SyncConflict).where(SyncConflict.status == "pending")
+                          .order_by(SyncConflict.received_at.desc(), SyncConflict.id.desc()).limit(500)).all()
+        return {"count": len(rows), "conflicts": [
+            {"id": r.id, "device_id": r.device_id, "origin_counter": r.origin_counter, "entity": r.entity,
+             "uid": r.uid, "field": r.field, "reason": r.reason, "status": r.status,
+             "device_old_value": r.device_old_value, "device_new_value": r.device_new_value,
+             "main_value": r.main_value,
+             "received_at": r.received_at.isoformat() if r.received_at else None}
+            for r in rows]}
+
     return router
 
 
