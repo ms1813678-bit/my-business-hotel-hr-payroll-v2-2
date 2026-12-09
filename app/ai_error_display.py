@@ -44,6 +44,11 @@ _REASONS: dict[str, tuple] = {
     "The selected leave type is not active.": ("نوع الإجازة المحدد غير نشط.", None, "所选休假类型未启用。"),
     "This leave type does not use a balance.": ("نوع الإجازة هذا لا يستخدم رصيدًا.", None, "该休假类型不使用余额。"),
     "A reason is required for every balance transaction.": ("يلزم سبب لكل حركة رصيد.", None, "每笔余额变动都需要填写原因。"),
+    # A new deduction larger than the days available is HR's decision: the screen asks for the reason, and
+    # without it the confirmation is refused (leave_workflow.confirm_leave, Main 9 Dec 2026).
+    "A reason is required to approve a deduction above the available balance.": (
+        "الموافقة على خصم أكبر من الرصيد المتاح محتاجة سبب مكتوب.", None,
+        "批准超出可用余额的扣减需要填写原因。"),
     "The balance change must be greater than zero or less than zero.": ("يجب أن يكون تغيير الرصيد أكبر من صفر أو أقل منه.", None, "余额变动必须大于零或小于零。"),
     "Explicit transaction type required.": ("يلزم تحديد نوع الحركة صراحة.", None, "需要明确的交易类型。"),
     "Unknown leave balance transaction type.": ("نوع حركة رصيد الإجازة غير معروف.", None, "未知的休假余额交易类型。"),
