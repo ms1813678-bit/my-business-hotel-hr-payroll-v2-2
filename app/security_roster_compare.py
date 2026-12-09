@@ -72,29 +72,26 @@ def _handover_minutes(value: int | None) -> int:
         return 30
 
 
-def _handover_window(work_date: date, shift_start: time, shift_end: time,
-                     other_assignments, handover_minutes: int) -> tuple[datetime, datetime] | None:
-    """The window after another of this employee's shifts ends that belongs to that shift (SEC-2, 9 Dec 2026).
+def _handover_windows(shift_start_at: datetime, shift_end_at: datetime, other_windows,
+                      handover_minutes: int) -> list[tuple[datetime, datetime]]:
+    """The windows after every earlier shift of this employee ends that belong to that shift (SEC-2, 9 Dec 2026).
 
-    A shift that ends at this one's start, or within handover_minutes before it, hands over in that window. Returns None
-    when the employee has no such shift that day, and then nothing about the comparison changes.
+    Every qualifying shift counts, not only the most recent one: with shifts ending 07:30 and 07:50 before an 08:00
+    start, a punch at 07:35 belongs to the 07:30 shift and used to stay in the evidence because only the 07:50 window
+    was open. A shift that ends at this one's start, or within handover_minutes before it, hands over in that window.
     """
-    if handover_minutes <= 0 or not other_assignments:
-        return None
-    start_at = datetime.combine(work_date, shift_start)
-    previous_end = None
-    for other_start, other_end in other_assignments:
-        if (other_start, other_end) == (shift_start, shift_end):
+    if handover_minutes <= 0 or not other_windows:
+        return []
+    windows = []
+    for start_at, end_at in other_windows:
+        if (start_at, end_at) == (shift_start_at, shift_end_at):
             continue
-        end_at = datetime.combine(work_date, other_end)
-        if end_at > start_at:
+        if end_at > shift_start_at:
             continue  # a later shift is not the one handing over
-        gap = (start_at - end_at).total_seconds() / 60
-        if 0 <= gap <= handover_minutes and (previous_end is None or end_at > previous_end):
-            previous_end = end_at
-    if previous_end is None:
-        return None
-    return previous_end, previous_end + timedelta(minutes=handover_minutes)
+        gap = (shift_start_at - end_at).total_seconds() / 60
+        if 0 <= gap <= handover_minutes:
+            windows.append((end_at, end_at + timedelta(minutes=handover_minutes)))
+    return windows
 
 
 def compare_one_assignment(
@@ -109,6 +106,7 @@ def compare_one_assignment(
     fingerprint_punches: list[datetime],
     margin_minutes: int = 120,
     other_assignments: list[tuple[time, time]] | None = None,
+    other_shift_windows: list[tuple[datetime, datetime]] | None = None,
     handover_minutes: int | None = None,
 ) -> dict[str, Any]:
     """Compare one assigned security shift with fingerprint evidence for that day."""
@@ -139,10 +137,15 @@ def compare_one_assignment(
     # one starts, or within handover_minutes of it, the minutes after that end are a handover window. A punch inside it
     # is the previous shift's exit, not this shift's clock-in. margin_minutes stays 120: it decides which punches have
     # anything to do with the shift at all, and lowering it would change other cases.
-    handover = _handover_window(work_date, shift_start, shift_end, other_assignments or (),
-                                _handover_minutes(handover_minutes))
+    shift_start_at = datetime.combine(work_date, shift_start)
+    shift_end_at = datetime.combine(work_date, shift_end)
+    earlier_windows = list(other_shift_windows or ())
+    earlier_windows += [(datetime.combine(work_date, start), datetime.combine(work_date, end))
+                        for start, end in (other_assignments or ())]
+    handover_windows = _handover_windows(shift_start_at, shift_end_at, earlier_windows,
+                                         _handover_minutes(handover_minutes))
     handover_punches = [punch for punch in unique_relevant
-                        if handover is not None and handover[0] <= punch <= handover[1]]
+                        if any(start <= punch <= end for start, end in handover_windows)]
     mismatches: list[dict[str, Any]] = []
 
     base = {
@@ -206,6 +209,26 @@ def compare_one_assignment(
             "mismatches": mismatches,
             "first_punch": None,
             "last_punch": None,
+        }
+
+    # SEC-2(c) (9 Dec 2026): one punch at or after the shift's end can only be a departure. Taken as the arrival it made
+    # the shift read as eight hours late; the mark now says what is missing instead of a number that misleads.
+    if len(unique_relevant) == 1 and _to_minute(unique_relevant[0]) >= _to_minute(scheduled_end):
+        mismatches.append({
+            **base,
+            "mismatch_type": "missing_arrival_punch",
+            "difference_minutes": None,
+            "detail": "لا توجد بصمة حضور؛ البصمة الوحيدة بعد نافذة التسليم هي انصراف.",
+        })
+        return {
+            "employee_id": employee_id,
+            "employee_code": employee_code,
+            "employee_name": employee_name,
+            "work_date": work_date,
+            "status": "needs_review",
+            "mismatches": mismatches,
+            "first_punch": None,
+            "last_punch": unique_relevant[0],
         }
 
     first_punch = unique_relevant[0]
@@ -323,8 +346,13 @@ def build_security_fingerprint_comparison_report(
     fingerprint_punches_by_employee: dict[int, list[datetime]],
     margin_minutes: int = 120,
     other_shift_windows_by_employee: dict[int, list[tuple[datetime, datetime]]] | None = None,
+    earlier_shift_windows_by_employee: dict[int, list[tuple[datetime, datetime]]] | None = None,
 ) -> dict[str, Any]:
-    """Build a full-day review report without mutating any records."""
+    """Build a full-day review report without mutating any records.
+
+    earlier_shift_windows_by_employee carries the employee's shifts from the previous day, so a shift that hands over
+    across midnight (22:00-06:00 into 06:00-14:00) is covered (SEC-2(b), 9 Dec 2026).
+    """
     mismatches: list[dict[str, Any]] = []
     matched_count = 0
     assigned_ids = {item["employee_id"] for item in assignments}
@@ -347,6 +375,7 @@ def build_security_fingerprint_comparison_report(
             margin_minutes=margin_minutes,
             other_assignments=[window for window in windows_by_employee.get(employee_id, [])
                                if window != (item["start_time"], item["end_time"])],
+            other_shift_windows=(earlier_shift_windows_by_employee or {}).get(employee_id, []),
         )
         if result["status"] == "matched":
             matched_count += 1
@@ -483,12 +512,28 @@ def load_security_fingerprint_comparison(work_date: date) -> dict[str, Any]:
             other_windows.setdefault(row.employee_id, []).append(
                 (start - timedelta(minutes=120), end + timedelta(minutes=120)))
 
+        # SEC-2(b) (9 Dec 2026): yesterday's shifts too, so a night shift that ends on this day hands over to it.
+        previous_rows = db.scalars(
+            select(SecurityShiftAssignment).where(
+                SecurityShiftAssignment.work_date == work_date - timedelta(days=1),
+                SecurityShiftAssignment.employee_id.in_([item.id for item in employees] or [-1]),
+            )
+        ).all()
+        earlier_windows: dict[int, list[tuple[datetime, datetime]]] = {}
+        for row in previous_rows:
+            pattern = patterns.get(row.shift_pattern_id)
+            if pattern is None:
+                continue
+            start, end = shift_window(work_date - timedelta(days=1), pattern)
+            earlier_windows.setdefault(row.employee_id, []).append((start, end))
+
         return build_security_fingerprint_comparison_report(
             work_date=work_date,
             assignments=assignments,
             security_employees=security_employees,
             fingerprint_punches_by_employee=by_employee,
             other_shift_windows_by_employee=other_windows,
+            earlier_shift_windows_by_employee=earlier_windows,
         )
 
 
