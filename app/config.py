@@ -115,7 +115,10 @@ def _load_settings():
     from pydantic import ValidationError
 
     try:
-        return Settings()
+        loaded = Settings()
+        # The settings loaded; now name any key in the file that they never read, before the program serves a page.
+        warn_unknown_env_keys()
+        return loaded
     except ValidationError as exc:
         reasons = []
         for error in exc.errors():
@@ -133,6 +136,46 @@ def _load_settings():
             file=sys.stderr,
         )
         raise SystemExit(2) from None
+
+
+def env_file_keys(path: str = ".env") -> list[str]:
+    """The setting names written in an env file, comments and blank lines skipped."""
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return []
+    keys = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key = line.split("=", 1)[0].strip()
+        if key:
+            keys.append(key)
+    return keys
+
+
+def unknown_env_keys(path: str = ".env") -> list[str]:
+    """Names in the env file the program never reads.
+
+    The settings model ignores unknown keys (extra="ignore"), which is right for a file people also keep notes and
+    other tools' settings in. The cost is that a mistyped name (SYNC_DEVICE_ROLE with a dash, an old name, a typo)
+    changes nothing and the program still starts, so the feature stays off and nobody finds out until someone
+    complains weeks later (Main, 9 Dec 2026). This lists those names so startup can warn about them.
+    """
+    known = {name.upper() for name in Settings.model_fields}
+    return sorted({key for key in env_file_keys(path) if key.upper() not in known})
+
+
+def warn_unknown_env_keys(path: str = ".env") -> None:
+    """Say the unknown names out loud. A warning, never a refusal: an env file may carry notes and other tools' keys."""
+    for key in unknown_env_keys(path):
+        print(
+            f"تحذير: المفتاح {key} في ملف .env غير معروف للنظام ومش بيأثر على أي إعداد — راجع اسمه.\n"
+            f"Warning: {key} in .env is not a known setting and changes nothing; check its spelling.",
+            file=sys.stderr,
+        )
 
 
 settings = _load_settings()

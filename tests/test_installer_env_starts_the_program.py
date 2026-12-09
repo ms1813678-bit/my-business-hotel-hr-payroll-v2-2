@@ -108,3 +108,27 @@ def test_secondary_device_may_not_take_the_main_name():
         Settings(database_url="postgresql+psycopg://postgres@127.0.0.1:5432/hotel",
                  session_secret="x" * 40, sync_enabled=True, sync_device_role="secondary",
                  sync_device_id="main")
+
+
+def test_a_mistyped_key_in_the_env_file_is_named_at_startup(tmp_path, capsys):
+    """extra="ignore" means a wrong name changes nothing silently. It must be said out loud instead (Main, 9 Dec 2026)."""
+    from app.config import env_file_keys, unknown_env_keys, warn_unknown_env_keys
+
+    values = dict(silent_branch())
+    assert unknown_env_keys_for(values, tmp_path) == []
+    values["SYNC-DEVICE-ROLE"] = "main"          # a dash instead of an underscore: read by nothing
+    env_file = tmp_path / "mistyped.env"
+    env_file.write_text("\n".join(f"{k}={v}" for k, v in values.items()) + "\n", encoding="utf-8")
+    assert "SYNC-DEVICE-ROLE" in env_file_keys(str(env_file))
+    assert unknown_env_keys(str(env_file)) == ["SYNC-DEVICE-ROLE"]
+    warn_unknown_env_keys(str(env_file))
+    printed = capsys.readouterr().err
+    assert "SYNC-DEVICE-ROLE" in printed and "غير معروف" in printed
+
+
+def unknown_env_keys_for(values, tmp_path):
+    from app.config import unknown_env_keys
+
+    env_file = tmp_path / "known.env"
+    env_file.write_text("\n".join(f"{k}={v}" for k, v in values.items()) + "\n", encoding="utf-8")
+    return unknown_env_keys(str(env_file))
