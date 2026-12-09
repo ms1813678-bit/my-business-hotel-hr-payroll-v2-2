@@ -72,7 +72,10 @@ def classify_record_overlap(*,record,ledger,register,basis,through,type_codes,tr
     if any(r['employee_id']!=record['employee_id'] or r['code']!=code for r in linked_register):
         issues.append('register_record_identity_or_code_mismatch')
     dates=[r['work_date'] for r in linked_register]
-    if expected is None or set(dates)!=expected or len(dates)!=len(set(dates)):
+    # A holiday has no register row of its own, so it is not part of the days that must be covered either.
+    # Without holidays this is the plain calendar coverage it always was (Main, 9 Dec 2026).
+    required=None if expected is None else expected-set(holiday_dates)
+    if required is None or set(dates)!=required or len(dates)!=len(set(dates)):
         issues.append('linked_register_coverage_incomplete_or_conflicting')
     uses=[r for r in linked_ledger if r['transaction_type']=='leave_use']
     reversals=[r for r in linked_ledger if r['transaction_type']=='leave_reversal']

@@ -122,11 +122,14 @@ def test_an_official_holiday_inside_the_range_is_not_charged():
     args = evidence()
     args['record'].update(start_date=date(2026, 5, 17), end_date=date(2026, 5, 19), calendar_days=3,
                           charged_days=Decimal(2))
+    # The holiday has no register row of its own, so coverage is the two working days around it.
     args['register'] = [dict(id=20 + n, employee_id=7, leave_record_id=1,
-                             work_date=date(2026, 5, 17 + n), code='A') for n in range(3)]
+                             work_date=day, code='A') for n, day in enumerate((date(2026, 5, 17), date(2026, 5, 19)))]
     args['holiday_dates'] = frozenset({date(2026, 5, 18)})
     result = classify_record_overlap(**args)
     assert 'charged_calendar_days_disagree' not in result.issues
+    assert 'linked_register_coverage_incomplete_or_conflicting' not in result.issues
+    assert result.state == 'explicit_link_candidate_not_reconciled'
 
 
 def test_a_charge_that_ignores_no_holiday_is_still_refused():
