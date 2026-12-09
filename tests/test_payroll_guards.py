@@ -821,6 +821,22 @@ def test_the_closing_payment_that_leaves_half_a_pound_is_audited_too(guard_clien
 def test_the_rounding_settlement_row_has_an_arabic_label_on_the_audit_page():
     """The settlement row printed its raw key next to a translated one, because it was missing from ACTION_LABELS
     (reviewer through Main, 9 Dec 2026)."""
-    from app.audit_display import ACTION_LABELS
+    from app.audit_display import ACTION_LABELS, reason_label
 
     assert ACTION_LABELS["payroll_payment_rounding_settled"] == "تسوية فرق تقريب في دفعة راتب"
+
+
+def test_the_rounding_settlement_reason_says_which_way_the_money_went_in_the_page_language():
+    """The reason printed as one English sentence on an Arabic page, so the audit page was not pure in its language and
+    the row did not say whether the half pound was paid above or left unpaid (Muse's review of d8f8ab6 through Main,
+    9 Dec 2026). The Arabic source is new wording and sits in the batch the owner reviews."""
+    from app.audit_display import reason_label
+
+    above = "printed net 6001 settled a stored remainder of 6000.50: 0.50 paid above it"
+    below = "printed net 6001 settled a stored remainder of 6000.50: 0.50 left unpaid"
+    assert reason_label("payroll_payment_rounding_settled", above, "ar") == (
+        "صافي المطبوع 6001 سدّد باقيًا مخزّنًا قدره 6000.50: 0.50 دُفعت زيادة عليه")
+    assert reason_label("payroll_payment_rounding_settled", below, "ar") == (
+        "صافي المطبوع 6001 سدّد باقيًا مخزّنًا قدره 6000.50: 0.50 تُركت غير مدفوعة")
+    assert reason_label("payroll_payment_rounding_settled", above, "en").startswith("Printed net 6001")
+    assert reason_label("payroll_payment_rounding_settled", below, "zh") != below
