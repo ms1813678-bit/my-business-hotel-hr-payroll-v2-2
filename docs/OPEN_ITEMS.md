@@ -427,3 +427,12 @@ runs on a supported database.
   and matches the cells, so «007», «7», 7.0 and the Arabic-Indic ٧ are one employee, and two employees coded «007» and
   «7» are still refused as a clash. This settles OWNER_QUESTION_7 in `tests/test_attendance_code_mapping_extra.py`
   ("are leading zeros significant?") with the answer the 5 Dec 2026 canonical-id decision already gave for storage.
+
+## Batch three, the three-source review page (9 Dec 2026)
+
+- **I18N-1 not reproducible.** The page already renders in English and Chinese: `tests/test_threeway_review.py::
+  test_the_screen_is_pure_english_for_an_english_reader` asserts "Three-source review", "Open days" and "Run the
+  comparison" on the page and no Arabic left, and it passes. `scripts/i18n_audit.py` reports six of the page's Arabic
+  strings as having no English entry, but adding them raises `app.i18n.TranslationConflict`: the file holds more than
+  one catalog and the key already exists with a different value (ZH «三源审核»). The audit reads one catalog, so its
+  list is a false positive here; the rendered page is what decides.
