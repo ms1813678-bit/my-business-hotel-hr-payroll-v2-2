@@ -5579,6 +5579,9 @@ for _ar, _en, _zh in [
      '无法批准该休假。请检查草稿状态和数据。'),
     # The payslip's debt line: line_label() prints the Chinese line under the Arabic one, and this key had neither.
     ('مديونية', 'Debt', '债务'),
+    # main.py builds this debt-row label; the label prints with a colon added, so both forms are here.
+    ('أقساط سلفة غير مسددة', 'Unpaid advance installments', '未还预支分期'),
+    ('أقساط سلفة غير مسددة:', 'Unpaid advance installments:', '未还预支分期：'),
     # 9 Dec 2026, leave_departments.html (review finding): the opening-date error and the day-decision row. Only the
     # nodes that were really absent are added; the rest of that page was already in the catalog.
     ('تعذر تجهيز ملف القسم: مفيش سجل حضور من تاريخ الفتحة',
