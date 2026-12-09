@@ -331,6 +331,10 @@ class SyncConflict(Base):
     device_old_value: Mapped[str | None] = mapped_column(Text)
     device_new_value: Mapped[str | None] = mapped_column(Text)
     main_value: Mapped[str | None] = mapped_column(Text)
+    # The device's full copy of the record, as JSON of encoded values, sent with the session. It is what an accepted
+    # undelete rebuilds the record from: main deleted the row, so main has no values of its own to build it with
+    # (Main, 9 Dec 2026, decision (ج)). NULL means the device sent no snapshot, and the accept button stays closed.
+    record_snapshot: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     decided_by: Mapped[str | None] = mapped_column(String(80))

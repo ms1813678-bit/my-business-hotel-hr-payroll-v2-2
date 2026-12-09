@@ -20,6 +20,7 @@
       {% if c.can_accept %}
       <form method="post" action="/sync/conflicts/{{ c.id }}/decide" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="decision" value="accept"><button type="submit">اقبل قيمة الجهاز</button></form>
       {% endif %}
+      {% if c.accept_closed_reason %}<div class="muted">الجهاز لم يرسل نسخة من السجل، فلا يمكن إرجاعه. اطلب من الجهاز إرسال تعديله مرة أخرى.</div>{% endif %}
       <form method="post" action="/sync/conflicts/{{ c.id }}/decide" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="decision" value="reject"><button type="submit">ارفض قيمة الجهاز</button></form>
     </td>
   </tr>

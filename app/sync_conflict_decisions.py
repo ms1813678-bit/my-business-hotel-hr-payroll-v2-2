@@ -6,10 +6,10 @@ module never commits. Rules (SYNC_DESIGN 3/4, sync_rules.resolve_conflict):
 - the conflict row is locked FOR UPDATE and must still be ``pending``;
   a second decision (double click, retry, second administrator) is a no-op
   that returns the recorded outcome, never a second application;
-- accept/reject semantics come ONLY from resolve_conflict: accept exists
-  for same_field_changed (set) and delete_against_edit (delete) only;
-  edit_on_deleted / create_on_deleted raise SyncLogError on accept because
-  no undelete rule exists (plan v3, D4) -- the UI must offer reject only;
+- accept/reject semantics come ONLY from resolve_conflict: accept exists for same_field_changed (set),
+  delete_against_edit (delete) and edit_on_deleted (an explicit undelete: a marked create plus the record's values from
+  the snapshot the device sent, Main 9 Dec 2026 decision (ج)). create_on_deleted still has no accept, and an
+  edit_on_deleted conflict with no stored snapshot cannot be accepted at all -- the screen must say why;
 - an accepted op is applied with ``as_decided=True``: the executor-side
   applier must NOT re-run the base-version check against it, because the
   device old_value legitimately differs from the current main value
@@ -30,11 +30,12 @@ from app.sync_rules import ACCEPT, REJECT, resolve_conflict
 
 def conflict_dict(row):
     """The dict shape resolve_conflict() requires, from a SyncConflict row."""
-    kind = {"same_field_changed": "set", "delete_against_edit": "delete"}.get(row.reason)
+    kind = {"same_field_changed": "set", "delete_against_edit": "delete",
+            "edit_on_deleted": "set"}.get(row.reason)
     return {"reason": row.reason, "kind": kind, "entity": row.entity, "uid": row.uid,
             "field": row.field, "old_value": row.device_old_value,
             "new_value": row.device_new_value, "origin_device_id": row.device_id,
-            "origin_counter": row.origin_counter}
+            "origin_counter": row.origin_counter, "record_snapshot": getattr(row, "record_snapshot", None)}
 
 
 def apply_decision(db, conflict_id, *, decision, decided_by, apply_op, now):

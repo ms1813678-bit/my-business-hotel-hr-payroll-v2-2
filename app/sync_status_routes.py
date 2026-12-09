@@ -132,7 +132,12 @@ def sync_status_router(templates, *, role: str):
                             device_new_value=shown(r.device_new_value, r.entity, r.uid, r.field),
                             main_value=shown(r.main_value, r.entity, r.uid, r.field),
                             received_at=r.received_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if r.received_at else None,
-                            can_accept=r.reason in ACCEPT_REASONS)
+                            # Accept on an edit on a deleted record is an explicit undelete built from the copy the
+                            # device sent. With no stored copy there is nothing to rebuild the record from, so the
+                            # button is closed and the row says why instead of half working (Main, 9 Dec 2026, (ج)).
+                            can_accept=r.reason in ACCEPT_REASONS or (
+                                r.reason == "edit_on_deleted" and bool(r.record_snapshot)),
+                            accept_closed_reason=(r.reason == "edit_on_deleted" and not r.record_snapshot))
                        for r in rows],
             decision_error=request.query_params.get("error")))
         response.headers["Cache-Control"] = "no-store"

@@ -99,7 +99,7 @@ def _answer_with_main_value(db, entity, uid, field, main_value):
 
 def apply_session(db, *, device_id, role, rows, applied, main_values, main_deleted,
                   main_touched, may_edit, apply_op, main_epoch, device_epoch,
-                  device_last_synced_counter, protocol_version, now):
+                  device_last_synced_counter, protocol_version, now, record_snapshots=None):
     """Apply one session in the caller's transaction. Returns SessionResult.
 
     rows/applied/main_* are exactly plan_session's inputs. ``apply_op(db, op)``
@@ -187,11 +187,15 @@ def apply_session(db, *, device_id, role, rows, applied, main_values, main_delet
             _answer_with_main_value(db, op.entity, op.uid, op.field, main_value)
     for c in ops.conflicts:
         main_value = main_values.get((c["entity"], c["uid"], c["field"]))
+        # The device's full copy of the record travels with the session, so a conflict about a record main deleted can
+        # be resolved by rebuilding it: main has no values of its own for a row it deleted (Main, 9 Dec 2026, (ج)).
+        snapshot = (record_snapshots or {}).get(c["uid"]) if c["reason"] in (
+            "edit_on_deleted", "create_on_deleted") else None
         db.add(SyncConflict(
             device_id=device_id, origin_counter=c["origin_counter"], entity=c["entity"],
             uid=c["uid"], field=c["field"], reason=c["reason"],
             device_old_value=c["old_value"], device_new_value=c["new_value"],
-            main_value=main_value,
+            main_value=main_value, record_snapshot=snapshot,
             status="pending", received_at=now))
         if c["reason"] == "same_field_changed" and main_value is not None:
             _answer_with_main_value(db, c["entity"], c["uid"], c["field"], main_value)

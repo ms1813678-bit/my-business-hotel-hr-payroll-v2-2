@@ -84,3 +84,25 @@ def test_the_status_page_counts_and_lists_the_rows_this_device_could_not_use(scr
     assert "صفوف مستنية" in text and "11111111-1111-4111-8111-111111111111" in text
     assert "parent_not_found" in text and "department_uid" in text
     assert "اعرض الصفوف المستنية" in text          # the list is behind a control, not a bare number
+
+
+def test_an_edit_on_a_deleted_record_offers_accept_only_when_the_device_sent_the_record_copy(screen):
+    """Main, 9 Dec 2026 (ج): accept rebuilds the record from the copy the device sent. Without a copy there is nothing
+    to rebuild it from, so the button is closed and the row says why."""
+    from app.snapshot_codec import encode_snapshot
+    with screen.factory() as db:
+        db.add(SyncConflict(device_id=screen.asst, origin_counter=711, entity="employees", uid=screen.emp_uid,
+                            field="full_name", reason="edit_on_deleted", status="pending",
+                            device_new_value="Edited", received_at=datetime.now(timezone.utc),
+                            record_snapshot=encode_snapshot("employees", screen.emp_uid,
+                                                            {"full_name": "A", "nationality": "Egyptian"}).decode("utf-8")))
+        db.add(SyncConflict(device_id=screen.asst, origin_counter=712, entity="employees", uid=screen.emp_uid,
+                            field="full_name", reason="edit_on_deleted", status="pending",
+                            device_new_value="Edited too", received_at=datetime.now(timezone.utc),
+                            record_snapshot=None))
+        db.commit()
+    with TestClient(app) as c:
+        _login(c, screen.admin)
+        text = c.get("/sync/conflicts").text
+    assert text.count("اقبل قيمة الجهاز") == 2, "the changed field and the conflict with a copy; not the one without"
+    assert text.count("الجهاز لم يرسل نسخة من السجل، فلا يمكن إرجاعه.") == 1

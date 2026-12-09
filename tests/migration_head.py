@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
-HEAD = '0145_sync_device_tombstones'
+HEAD = '0146_sync_conflict_snapshot'
 
 
 def script_directory():

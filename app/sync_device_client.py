@@ -243,6 +243,40 @@ def finish_pairing(transport, pending: PendingPairing):
                        main_epoch=body.get("main_epoch"))
 
 
+def _record_snapshots(db, rows):
+    """uid -> this device's whole copy of every record the session touches, encoded like a change value.
+
+    The device cannot know which of its rows main will refuse as an edit on a record main deleted, so every record the
+    session touches travels with its whole copy. Main keeps it with the conflict, and an accepted undelete rebuilds the
+    record from it (Main, 9 Dec 2026, decision (ج)). A record this device does not hold is left out: there is nothing
+    to send, and the accept stays closed with a clear reason instead of rebuilding half a record.
+    """
+    from app.snapshot_codec import SnapshotCodecError, encode_snapshot
+    from app.sync_uid import ENTITIES
+    from app.sync_journal_hook import _loggable
+    out = {}
+    for r in rows:
+        entity, uid = r.entity, r.uid
+        if uid in out or entity not in ENTITIES:
+            continue
+        model = ENTITIES[entity]
+        obj = db.scalar(select(model).where(model.sync_uid == uid))
+        if obj is None:
+            continue
+        values = {}
+        for column in _loggable(entity):
+            value = getattr(obj, column, None)
+            if value is not None:
+                values[column] = value
+        if not values:
+            continue
+        try:
+            out[uid] = encode_snapshot(entity, uid, values).decode("utf-8")
+        except SnapshotCodecError:
+            continue   # a record whose values the codec refuses travels without a copy, and the accept stays closed
+    return out
+
+
 def build_push_body(db, state: DeviceState, *, limit: int = MAX_ROWS) -> dict:
     """The device's own log rows after the last counter main applied, oldest first, in main's request shape."""
     if type(limit) is not int or not 1 <= limit <= MAX_ROWS:
@@ -253,6 +287,7 @@ def build_push_body(db, state: DeviceState, *, limit: int = MAX_ROWS) -> dict:
         .order_by(SyncChangeLog.origin_counter).limit(limit)).all()
     return {"protocol_version": PROTOCOL_VERSION, "device_epoch": state.main_epoch,
             "device_last_synced_counter": state.last_synced_counter,
+            "record_snapshots": _record_snapshots(db, rows),
             "rows": [{"origin_device_id": r.origin_device_id, "origin_counter": r.origin_counter,
                       "prev_hash": r.prev_hash, "row_hash": r.row_hash, "op": r.op, "entity": r.entity, "uid": r.uid,
                       "field": r.field, "old_value": r.old_value, "new_value": r.new_value,
