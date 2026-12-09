@@ -119,7 +119,11 @@ def test_actual_return_attendance_register_close_next_export(history_context,mon
     selection=dict(selection_ids=(ctx['selected'].id,),department_id=employee.department_id,month_start=date(2026,5,1),
         current_insurance_years={(employee.id,date(2026,m,1)):None for m in range(1,6)},
         age_evaluation_dates={date(2026,m,1):date(2026,m,1) for m in range(1,6)},release_evaluated_on=date(2026,5,31))
-    with pytest.raises(ValueError):get_month_summary(db,employee_id=employee.id,year=2026,month=5,**selection,**auth)
+    # Pinned to the refusal this call is meant to hit: before registration the month summary is blocked by missing
+    # register/service evidence. A bare pytest.raises(ValueError) would pass on any ValueError from anywhere (Main,
+    # 9 Dec 2026).
+    with pytest.raises(ValueError,match='Unresolved register/service evidence blocks final monthly handoff'):
+        get_month_summary(db,employee_id=employee.id,year=2026,month=5,**selection,**auth)
     before=[db.scalar(select(func.count()).select_from(m)) for m in (LeaveBalanceTransaction,PayrollItem)]
     proposals,digest=preview_synthetic_register(db,comparison_id=comparison.id,employee_id=employee.id,**auth)
     assert len(proposals)==2 and proposals[0]['code']=='' and proposals[1]['code']=='A'
