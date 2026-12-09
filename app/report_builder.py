@@ -783,6 +783,10 @@ class ReportResult:
     warnings: list[dict]
     generated_at: datetime | None = None
     empty: bool = False
+    # What the total row calls itself. None keeps the plain «الإجمالي»; a report whose total row adds up rows the
+    # reader may not want counted (drafts, for instance) names that in the label instead of leaving two figures on the
+    # page that look like they should agree (reviewer through Main, 9 Dec 2026).
+    totals_label: str | None = None
 
 
 # Per-employee amount explanation: every component that builds the net pay,
@@ -1395,6 +1399,10 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
     ]
     drafts = sum(1 for r in records if r.status == "draft")
     warnings = [{"kind": "draft_actions", "count": drafts, "details": ""}] if drafts else []
+    # The total row adds up every row on the sheet, drafts included, while the summary above counts approved money
+    # only. Two figures side by side with no word saying which is which read as a contradiction, so the total row says
+    # what it holds whenever the sheet carries a draft, and stays the plain «الإجمالي» when it does not.
+    totals_label = "إجمالي الإجراءات المعروضة (يشمل المسودات)" if drafts else None
     return ReportResult(
         report_type=selection.report_type,
         title="تقرير الجزاءات والمكافآت",
@@ -1407,7 +1415,7 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         totals={"amount": printed_total([row["amount"] or 0 for row in rows])},
         summary=summary,
         comparison=None,
-        warnings=warnings,
+        warnings=warnings, totals_label=totals_label,
         generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
@@ -1569,11 +1577,11 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
                 totals_row.append(_money_cell(value) if key in MONEY_FIELDS and value is not None
                                   else (float(value) if isinstance(value, Decimal) else value))
             elif index == label_index:
-                totals_row.append(L("الإجمالي"))
+                totals_row.append(L(result.totals_label or "الإجمالي"))
             else:
                 totals_row.append("")
         if label_index is None:
-            label_row = [L("الإجمالي")] + [""] * (len(result.columns) - 1)
+            label_row = [L(result.totals_label or "الإجمالي")] + [""] * (len(result.columns) - 1)
             sheet.append(label_row)
             for cell in sheet[sheet.max_row]:
                 cell.font = Font(bold=True)
@@ -1879,13 +1887,13 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
                             if not (numeric and key in result.totals)), None)
         if label_index is None:
-            table_rows.append([Paragraph(cell_(L("الإجمالي")), cell_style)] + [""] * (column_count - 1))
+            table_rows.append([Paragraph(cell_(L(result.totals_label or "الإجمالي")), cell_style)] + [""] * (column_count - 1))
         totals_cells = []
         for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
                 totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_count(result.totals[key])), cell_style))
             elif index == label_index:
-                totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
+                totals_cells.append(Paragraph(cell_(L(result.totals_label or "الإجمالي")), cell_style))
             else:
                 totals_cells.append(Paragraph("", cell_style))
         table_rows.append(totals_cells)
@@ -2526,7 +2534,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 if numeric and key in result.totals:
                     totals_cells.append(Paragraph(cell_(fmt_pounds(printed_or_total(key)) if key in MONEY_FIELDS else _fmt_count(printed_or_total(key))), cell_style))
                 elif first:
-                    totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
+                    totals_cells.append(Paragraph(cell_(L(result.totals_label or "الإجمالي")), cell_style))
                     first = False
                 else:
                     totals_cells.append(Paragraph("", cell_style))
@@ -2914,7 +2922,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                     totals_row.append(_money_cell(value) if key in MONEY_FIELDS and value is not None
                                       else (float(value) if isinstance(value, Decimal) else value))
                 elif not any(totals_row):
-                    totals_row.append(L("الإجمالي"))
+                    totals_row.append(L(result.totals_label or "الإجمالي"))
                 else:
                     totals_row.append("")
             sheet.append(totals_row)

@@ -909,3 +909,58 @@ def test_the_previous_period_column_is_a_printed_figure_too():
     like = result.comparison["like_for_like"]
     for key in ("continuing_current_net", "continuing_previous_net"):
         assert Decimal(like[key]) == Decimal(like[key]).to_integral_value(), (key, like[key])
+
+
+def _actions_report_with(statuses):
+    """A staff-actions report over a synthetic employee, one 100.50 reward per status given."""
+    from app import report_builder as rb
+    from app.models import CAIRO_TZ, Department, Employee, StaffAction
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    db = Session(engine)
+    dept = Department(name="Synthetic dept", active=True)
+    db.add(dept); db.flush()
+    employee = Employee(code="SYN-1", full_name="Synthetic employee", department_id=dept.id, position="Synthetic",
+                        hire_date=date(2025, 1, 1), status="active", basic_salary=Decimal(1),
+                        daily_hours=Decimal(8))
+    db.add(employee); db.flush()
+    for status in statuses:
+        db.add(StaffAction(employee_id=employee.id, kind="reward", category="financial_reward",
+                           title=f"Synthetic {status} reward", is_financial=True, amount=Decimal("100.50"),
+                           payroll_month=date(2026, 11, 1), reason="synthetic", status=status,
+                           created_by="tester", acknowledgement_status="pending",
+                           created_at=datetime(2026, 11, 5, 10, 0, tzinfo=CAIRO_TZ)))
+    db.commit()
+    selection = rb.ReportSelection(report_type=rb.REPORT_TYPE_STAFF_ACTIONS, period_choice="custom",
+                                   start_date=date(2026, 11, 1), end_date=date(2026, 11, 30))
+    return rb, db, selection
+
+
+def test_the_actions_total_row_says_it_includes_drafts():
+    """The total row adds up the rows on the sheet (drafts included) while the summary counts approved money only, so
+    the page showed 202 and 101 side by side with nothing saying why (reviewer through Main, 9 Dec 2026). The numbers
+    stay; the label says what it holds."""
+    rb, db, selection = _actions_report_with(("approved", "draft"))
+    try:
+        result = rb.build_report(db, selection)
+        assert result.totals_label == "إجمالي الإجراءات المعروضة (يشمل المسودات)"
+        assert result.totals["amount"] == 202
+        book = load_workbook(BytesIO(rb.build_custom_workbook(db, selection)))
+        values = [cell.value for row in book.active.iter_rows() for cell in row]
+        assert "إجمالي الإجراءات المعروضة (يشمل المسودات)" in values
+    finally:
+        db.close()
+
+
+def test_the_actions_total_row_keeps_the_plain_label_when_nothing_is_drafted():
+    rb, db, selection = _actions_report_with(("approved",))
+    try:
+        result = rb.build_report(db, selection)
+        assert result.totals_label is None
+        assert result.totals["amount"] == 101
+        book = load_workbook(BytesIO(rb.build_custom_workbook(db, selection)))
+        values = [cell.value for row in book.active.iter_rows() for cell in row]
+        assert "الإجمالي" in values and "إجمالي الإجراءات المعروضة (يشمل المسودات)" not in values
+    finally:
+        db.close()

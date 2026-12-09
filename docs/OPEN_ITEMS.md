@@ -552,3 +552,14 @@ runs on a supported database.
   `pytest.importorskip('xlwt')` at import time, so without the library every test in the file is skipped and the unit
   reads as exit 5. With xlwt 1.3.0 installed: 10 passed. Nothing to change in the file; the .xls tests are real and run
   once the library is there.
+
+## The employee-actions report showed two totals with nothing saying what each was (9 Dec 2026) - closed by naming
+
+- **What the reader saw.** A sheet with one approved reward of 100.50 and one draft of 100.50 printed rows of 101 and
+  101, a total row of 202, and a summary line «مكافآت مالية معتمدة» of 101. Both figures were right: the total row adds
+  up the rows printed on the sheet, drafts included, and the summary counts approved money only. Side by side with no
+  words they read as a contradiction.
+- **Closed by the label, not by a decision.** The total row now says «إجمالي الإجراءات المعروضة (يشمل المسودات)»
+  whenever the sheet carries a draft, and stays the plain «الإجمالي» when it does not. No number moved, and the summary
+  keeps its own label. This was a naming fix under Main's delegated authority, so nothing here waits on the owner; the
+  new Arabic string is in the batch he reviews.
