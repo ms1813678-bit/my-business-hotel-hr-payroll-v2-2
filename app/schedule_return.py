@@ -24,7 +24,7 @@ from sqlalchemy import delete, select
 
 from app.department_workbook import _inspect_container
 from app.digits import western_digits
-from app.models import AuditLog, Employee, LeaveType, ScheduleCell, ScheduleWeek
+from app.models import AuditLog, Employee, LeaveType, ScheduleCell, ScheduleExportIssue, ScheduleWeek
 from app.threeway_types import DayFacts
 
 MAX_PAYLOAD_BYTES = 10_000_000
@@ -263,12 +263,19 @@ def _resolve_week(db, manifest: WeekManifest):
     `foreign_workbook` says what the screen already says for a file that is not this week's own, and needs no new
     wording; guessing between the two rows would store cells against the wrong week.
     """
+    week_ids = set(db.execute(select(ScheduleExportIssue.week_id)
+                              .where(ScheduleExportIssue.export_id == manifest.export_id)).scalars().all())
+    if not week_ids:
+        # A register row written before migration 0136 has no issue row; its current number is still valid.
+        week_ids = set(db.execute(select(ScheduleWeek.id)
+                                  .where(ScheduleWeek.export_id == manifest.export_id)).scalars().all())
+    if len(week_ids) != 1:
+        raise ScheduleReturnRefused("foreign_workbook")
     rows = db.execute(
         select(ScheduleWeek.id, ScheduleWeek.department_id, ScheduleWeek.week_start, ScheduleWeek.status)
-        .where(ScheduleWeek.export_id == manifest.export_id)
-        .order_by(ScheduleWeek.id)
+        .where(ScheduleWeek.id == next(iter(week_ids)))
     ).mappings().all()
-    if not rows or len(rows) > 1:
+    if not rows:
         raise ScheduleReturnRefused("foreign_workbook")
     row = rows[0]
     if row["department_id"] != manifest.department_id:
@@ -381,12 +388,22 @@ def immutable_digest(workbook, manifest: WeekManifest) -> str:
 
 # --- store -------------------------------------------------------------------------------------------------------
 
+def _number_names_week(db, week_id: int, export_id: int) -> bool:
+    """Whether this number was issued for this week (SCH-3 a): an earlier file survives a re-export."""
+    issued = db.scalar(select(ScheduleExportIssue.id)
+                       .where(ScheduleExportIssue.week_id == week_id, ScheduleExportIssue.export_id == export_id))
+    if issued is not None:
+        return True
+    current = db.scalar(select(ScheduleWeek.export_id).where(ScheduleWeek.id == week_id))
+    return current == export_id
+
+
 def store_returned_week(db, parsed: ParsedWeek, actor):
     """Write a clean parsed week and set the week to returned. Replaces an earlier return of the same week."""
     if parsed.issues:
         raise ScheduleReturnRefused("issues_must_be_cleared")
     week = db.scalars(select(ScheduleWeek).where(ScheduleWeek.id == parsed.week_id).with_for_update()).one_or_none()
-    if week is None or week.export_id != parsed.export_id:
+    if week is None or not _number_names_week(db, parsed.week_id, parsed.export_id):
         raise ScheduleReturnRefused("foreign_workbook")
     previous = week.status
     db.execute(delete(ScheduleCell).where(ScheduleCell.week_id == parsed.week_id))

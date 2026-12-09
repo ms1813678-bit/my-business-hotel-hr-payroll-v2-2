@@ -24,6 +24,7 @@ from app.db import engine as configured_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 PREV, REV = "0134_overtime_divisor_8_9", "0135_schedule_export_number"
+HEAD = "0136_schedule_export_issues"
 SATURDAY = date(2026, 12, 5)
 
 
@@ -131,7 +132,7 @@ def test_a_number_that_names_two_weeks_is_refused_not_picked(iso):
     instead of guessing."""
     from app.schedule_return import ScheduleReturnRefused, _resolve_week
 
-    mig(iso, REV)
+    mig(iso, HEAD)  # the resolve reads the export-issue table 0136 adds, so this needs the real head
     with iso.begin() as c:
         c.execute(text("ALTER TABLE schedule_weeks DROP CONSTRAINT uq_schedule_weeks_export_id"))
     _week(iso, 11)

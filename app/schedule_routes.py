@@ -47,7 +47,8 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_schedule_access
 from app.i18n import translate_text
-from app.models import AdminAccount, AuditLog, Department, ScheduleExportCounter, ScheduleWeek
+from app.models import (AdminAccount, AuditLog, Department, ScheduleExportCounter, ScheduleExportIssue,
+                        ScheduleWeek)
 from app.open_month import today_cairo
 from app.schedule_models import WEEKLY_DEPARTMENT_NAMES, is_week_start, weekly_department_key
 
@@ -362,7 +363,17 @@ def _week_row(db: Session, *, department_id: int, week_start: date, export_id: i
     else:
         row.export_id = export_id
     db.flush()
+    _record_export_issue(db, row, export_id)
     return row
+
+
+def _record_export_issue(db: Session, week: ScheduleWeek, export_id: int) -> None:
+    """Keep the number this export was issued under, so a file printed before a re-export still names its week."""
+    exists = db.scalar(select(ScheduleExportIssue.id)
+                       .where(ScheduleExportIssue.week_id == week.id,
+                              ScheduleExportIssue.export_id == export_id))
+    if exists is None:
+        db.add(ScheduleExportIssue(week_id=week.id, export_id=export_id))
 
 
 def _build_week_workbook(db: Session, *, department_id: int, week_start: date, export_id: int) -> bytes:

@@ -2167,6 +2167,26 @@ class ScheduleExportCounter(Base):
     last_export_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+class ScheduleExportIssue(Base):
+    """One row per export number a week was issued, so every printed workbook keeps naming its week (SCH-3 a).
+
+    `schedule_weeks.export_id` carries one number per week and a re-export overwrote it, so a file printed before the
+    re-export named a number nothing carried any more and the valid returned file was refused as `foreign_workbook`.
+    A returned file resolves through this table; the register column stays as the last number issued, for display.
+    Migration 0136 creates the table and seeds it from the register.
+    """
+
+    __tablename__ = "schedule_export_issues"
+    __table_args__ = (
+        UniqueConstraint("week_id", "export_id", name="uq_schedule_export_issues_week_export"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("schedule_weeks.id", ondelete="CASCADE"), index=True)
+    export_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class ScheduleCell(Base):
     __tablename__ = "schedule_cells"
     __table_args__ = (
