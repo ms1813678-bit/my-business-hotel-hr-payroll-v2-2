@@ -11,12 +11,12 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.security_department import resolve_security_department
 from app.attendance_reconciliation import shift_window, work_date_for_punch
 from app.db import SessionLocal
 from app.open_month import today_cairo
 from app.models import (
     AttendancePunch,
-    Department,
     Employee,
     SecurityShiftAssignment,
     ShiftPattern,
@@ -296,9 +296,7 @@ def build_security_fingerprint_comparison_report(
 def load_security_fingerprint_comparison(work_date: date) -> dict[str, Any]:
     """Load approved security assignments and fingerprint punches for one work date."""
     with SessionLocal() as db:
-        department = db.scalar(
-            select(Department).where(Department.name == "Security", Department.active.is_(True))
-        )
+        department = resolve_security_department(db)
         if department is None:
             return {
                 "work_date": work_date.isoformat(),

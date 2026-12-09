@@ -8,7 +8,8 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Department, Employee, EmployeeChange, EmployeeServicePeriod, LeaveHoliday, LeaveRecord, SecurityShiftAssignment, ShiftPattern)
+from app.security_department import resolve_security_department
+from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Employee, EmployeeChange, EmployeeServicePeriod, LeaveHoliday, LeaveRecord, SecurityShiftAssignment, ShiftPattern)
 from app.time_semantics import DST_WALL_FALLBACK_ISSUE, local_elapsed_minutes_detail
 
 OFFICIAL_HOLIDAY_NOTE = "attendance_on_official_holiday"
@@ -265,12 +266,7 @@ def persist_daily_attendance_proposal(
 
 def validate_security_roster(db, *, period_start: date, period_end: date) -> None:
     """Validate daily Security coverage before attendance reconciliation."""
-    security_department = db.scalar(
-        select(Department).where(
-            Department.name == "Security",
-            Department.active.is_(True),
-        )
-    )
+    security_department = resolve_security_department(db)
     # Mo, 5 Dec 2026 (through Main, item B): these preconditions apply only when a security department exists with
     # registered employees. A fresh install with no guards has nothing to validate and is not blocked.
     if security_department is None:
@@ -525,12 +521,7 @@ def prepare_and_persist_monthly_reconciliation(
         db, employees, period_start, period_end
     )
 
-    security_department = db.scalar(
-        select(Department).where(
-            Department.name == "Security",
-            Department.active.is_(True),
-        )
-    )
+    security_department = resolve_security_department(db)
     if security_department is None:
         raise ValueError("security_department_not_configured")
 
@@ -1272,11 +1263,7 @@ def summarize_attendance_month_coverage(db, month: AttendanceMonth):
     ).all()
     represented = {(row.employee_id, row.work_date) for row in daily_rows}
 
-    security_department = db.scalar(
-        select(Department).where(
-            Department.name == "Security", Department.active.is_(True)
-        )
-    )
+    security_department = resolve_security_department(db)
     security_assignments = set()
     if security_department is not None:
         security_assignments = {

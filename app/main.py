@@ -641,6 +641,7 @@ templates.env.filters["answer_links"] = _answer_links
 templates.env.filters["answer_text_without_links"] = _answer_text_without_links
 templates.env.filters["field_label"] = _field_label
 
+from app.security_department import remember_security_department
 from app.audit_display import detail_label as _audit_detail_label, reason_label as _audit_reason_label, system_reason as _system_reason_label, STATUS_LABELS_AR as _STATUS_AR
 
 
@@ -1697,10 +1698,9 @@ def _read_security_roster_upload(upload: UploadFile) -> bytes:
 
 def _security_roster_aliases(db):
     from sqlalchemy import select
-    from app.models import Department, Employee
-    department = db.scalar(select(Department).where(
-        Department.name == "Security", Department.active.is_(True)
-    ))
+    from app.models import Employee
+    from app.security_department import resolve_security_department
+    department = resolve_security_department(db)
     if department is None:
         raise ValueError("security_department_not_configured")
     employees = db.scalars(select(Employee).where(
@@ -2500,6 +2500,10 @@ def create_department(
         department = Department(name=name, name_en=name, active=True)
         db.add(department)
         db.flush()
+        if name.casefold() == "security":
+            # The security paths match by id now, so a department created under this name is remembered at once
+            # (Mo's decision through Main, 9 Dec 2026, D-O1).
+            remember_security_department(db, department)
         db.add(AuditLog(
             actor=admin.username, action="department_created",
             entity_type="department", entity_id=str(department.id),
@@ -2542,6 +2546,8 @@ def edit_department(
         if name != shown:  # the old Arabic / Chinese values stay stored (and in the audit line), only the English name changes
             department.name = name
             department.name_en = name
+            if name.casefold() == "security":
+                remember_security_department(db, department)
         department.active = active
         db.add(AuditLog(
             actor=admin.username, action="department_updated",

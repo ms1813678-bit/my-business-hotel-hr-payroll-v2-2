@@ -3,7 +3,8 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.models import AdminAccount, AuditLog, Department, Employee, SecurityShiftAssignment, ShiftPattern
+from app.models import AdminAccount, AuditLog, Employee, SecurityShiftAssignment, ShiftPattern
+from app.security_department import resolve_security_department
 from app.security_roster import build_security_day_proposal
 
 
@@ -12,7 +13,7 @@ def _key(value):
 
 
 def resolve_security_employees(db):
-    department = db.scalar(select(Department).where(Department.name == "Security", Department.active.is_(True)).with_for_update())
+    department = resolve_security_department(db, lock=True)
     if department is None:
         raise ValueError("security_department_not_configured")
     employees = db.scalars(

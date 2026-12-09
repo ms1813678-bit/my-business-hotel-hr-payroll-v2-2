@@ -10,7 +10,8 @@ from datetime import date, timedelta
 
 from sqlalchemy import select
 
-from app.models import (AuditLog, Department, Employee, EmployeeChange, EmployeeServicePeriod,
+from app.security_department import resolve_security_department
+from app.models import (AuditLog, Employee, EmployeeChange, EmployeeServicePeriod,
                         SecurityShiftAssignment, ShiftPattern)
 from app.threeway_types import DayFacts
 
@@ -31,7 +32,7 @@ def _approved_dates(db, start: date, end: date) -> set[date]:
 
 
 def security_facts_for_month(db, start: date, end: date) -> dict[tuple[int, date], DayFacts]:
-    department = db.scalar(select(Department).where(Department.name == "Security", Department.active.is_(True)))
+    department = resolve_security_department(db)
     if department is None:
         return {}
     employees = db.scalars(select(Employee).order_by(Employee.id)).all()
