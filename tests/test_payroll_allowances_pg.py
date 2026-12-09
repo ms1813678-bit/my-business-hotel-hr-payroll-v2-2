@@ -75,7 +75,7 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
         assert D(source['total'])==item.salary_basis+delta
         # The basic is read from the salary history as of the first day of the issued month; the allowances still
         # come from the month that recorded them (review of 8 Dec 2026, CERT-1).
-        assert source['month']=='2026-12-01'
+        assert source['month']=='2026-10-01'  # CERT-1: the payroll month itself
     with pytest.raises(DBAPIError):
         with c.factory.begin() as db:
             db.execute(text('UPDATE payroll_item_allowances SET amount=9999 WHERE payroll_item_id=:i'),{'i':item_id})
@@ -103,20 +103,25 @@ def test_other_requires_name_and_finance_writes_like_hr(pgapp):
     assert c.get('/forms/salary-certificate').status_code==200
 
 
-def test_certificate_issues_from_the_payroll_month_with_no_closed_month(pgapp):
-    """CERT-1 (Mo, 1 and 2 Dec 2026, restated through Main on 8 Dec 2026): the certificate prints the salary in force
-    on the first day of the month it is issued in, so an open month no longer blocks it, and the source names the
-    month it read."""
-    c=pgapp;_,item_id,_=create(c)
+def test_a_draft_month_is_not_a_certificate_source(pgapp):
+    """CERT-1 (Main, 9 Dec 2026): one month feeds both figures - the newest closed or approved month. A draft month is
+    not evidence of a salary anyone approved, so the certificate refuses instead of printing it."""
+    from app.models import PayrollRun
+    c=pgapp;_,item_id,run_id=create(c)
     with c.factory() as db:
         employee_id=db.get(PayrollItem,item_id).employee_id
+        with pytest.raises(ValueError,match='لا يوجد شهر رواتب'):
+            certificate_source(db,employee_id)
+    assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200
+    with c.factory.begin() as db:
+        db.get(PayrollRun,run_id).status='closed'
+    with c.factory() as db:
         source,values=certificate_source(db,employee_id)
-        assert source['salary_source']=='salary_history'
-        assert source['basic_field']=='Employee.basic_salary'
-        assert source['month']=='2026-12-01'
+        assert source['salary_source']=='payroll_month'
+        assert source['basic_field']=='PayrollItem.salary_basis'
+        assert source['month']=='2026-10-01'
         assert D(source['total'])==D(source['basic'])+D(source['allowances'])
         assert D(values['salary'])==printed_pounds(D(source['total']))
-    assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200
     with c.factory() as db:
         assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
 
@@ -131,17 +136,17 @@ def test_certificate_refuses_when_neither_the_file_nor_a_closed_month_has_a_sala
         db.get(PayrollRun,run_id).status='draft'
     with c.factory() as db:
         employee_id=db.get(PayrollItem,item_id).employee_id
-        with pytest.raises(ValueError,match='لا يوجد راتب'):
+        with pytest.raises(ValueError,match='لا يوجد شهر رواتب'):
             certificate_source(db,employee_id)
     r=c.get(f'/forms/salary-certificate?employee_id={employee_id}')
-    assert r.status_code==200 and 'لا يوجد راتب' in r.text
+    assert r.status_code==200 and 'لا يوجد شهر رواتب' in r.text
     with c.factory() as db:
         assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
 
 
-def test_certificate_prints_todays_salary_not_the_closed_month(pgapp):
-    """CERT-1 with the two sources disagreeing: a raise after the last closed month must show in the certificate, and
-    the closed month must stay what the fallback prints."""
+def test_the_certificate_prints_the_closed_month_not_a_later_raise(pgapp):
+    """CERT-1 (Main, 9 Dec 2026): the basic and the allowances come from one month, so a raise recorded after the last
+    closed month does not reach the certificate until a later month is approved and closed."""
     from app.models import Employee, PayrollRun
     c=pgapp;tok,item_id,run_id=create(c)
     r=c.post(f'/payroll/items/{item_id}/allowances',data=payload(tok,housing='1000'),follow_redirects=False)
@@ -151,28 +156,22 @@ def test_certificate_prints_todays_salary_not_the_closed_month(pgapp):
         db.refresh(item,['allowances'])
         db.get(PayrollRun,run_id).status='closed'
         employee_id=item.employee_id
-        closed_total=D(item.salary_basis)+total(item)
-        raised=D(item.salary_basis)+D('2000')
-        db.get(Employee,employee_id).basic_salary=raised
+        closed_basic=D(item.salary_basis)
+        closed_total=closed_basic+total(item)
+        db.get(Employee,employee_id).basic_salary=closed_basic+D('2000')
     with c.factory() as db:
         source,values=certificate_source(db,employee_id)
-        # The raise shows: the certificate prints the salary in force on the first day of the issued month, which is
-        # the employee's history figure, not the closed month's (review of 8 Dec 2026, CERT-1).
-        assert source['salary_source']=='salary_history'
-        assert D(source['basic'])==raised
-        assert D(source['total'])==D(source['basic'])+D(source['allowances'])
-        assert D(source['total'])!=closed_total
-        assert D(values['salary'])==printed_pounds(D(source['total']))
+        assert source['salary_source']=='payroll_month'
+        assert D(source['basic'])==closed_basic, "the raise is not in a closed month yet"
+        assert D(source['total'])==closed_total
+        assert D(values['salary'])==printed_pounds(closed_total)
         assert source['allowances_source'].startswith('PayrollItemAllowance 2026-10')
+        # The employee file is not a source either: zeroing it changes nothing while a month exists.
         db.get(Employee,employee_id).basic_salary=D('0')
         db.flush()
-        fallback,_=certificate_source(db,employee_id)
-        # With a payroll month on record its figures are the source, so zeroing the employee file changes nothing
-        # (Main, 8 Dec 2026); last_closed_month is left for a record with no month at all.
-        # With no salary in the history the fallback is the last closed month, before the employee file.
-        assert fallback['salary_source']=='last_closed_month'
-        assert fallback['basic_field']=='PayrollItem.salary_basis'
-        assert D(fallback['total'])==closed_total
+        again,_=certificate_source(db,employee_id)
+        assert again['salary_source']=='payroll_month'
+        assert D(again['total'])==closed_total
 
 
 def test_currency_words_exact_sample_and_fractional_suggestion():
@@ -238,6 +237,15 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         issues=list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
         assert len(issues)==2
     assert c.post('/forms/salary-certificate/issue',data={**data,'digest':'0'*64}).status_code==400
+    # CERT-H on the route itself, not only in the validator (reviewer, 9 Dec 2026): a POST that never went through the
+    # form's max attribute carried a two-million salary and came back 200 with the figure printed on the sheet.
+    # CERT-2 (Main, 9 Dec 2026): the sheet prints the month's own total, so a number typed into a request that never
+    # went through the form is refused for not being that total. The approved ceiling is a basic-salary limit and is
+    # checked on the basic the certificate reads, not on this total.
+    over=c.post('/forms/salary-certificate/issue',data={**data,'salary':'2000000'},follow_redirects=False)
+    # Decision 2 for every number (Main, 9 Dec 2026): the figure is not refused; the review page states the typed
+    # figure, the approved month total and the difference, and the next click issues it.
+    assert over.status_code==303 and 'typed=2000000' in over.headers['location']
     with c.factory() as db:
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
     # English UI: the certificate is English only, same letterhead (the payslip rule, 1 Dec 2026 01:13).
@@ -354,11 +362,13 @@ def test_certificate_english_words_describe_the_printed_figure():
     english = en[2]
     assert '5,001' in english
     assert 'Piastre' not in english
-    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One".
-    assert 'Five Thousand and One Egyptian Pounds' in english
+    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One" - and the words inside
+    # the parenthesis no longer repeat the currency the sentence already names (CERT-F).
+    assert '5,001 Egyptian Pounds (Five Thousand and One)' in english
     # The Arabic words already followed the printed figure and still do. 9 Dec 2026: the noun now appears once, in
-    # the head carries its own noun and the tail adds the one pound, so 5,001 reads «خمسة آلاف جنيه وجنيه واحد».
-    assert any('خمسة آلاف جنيه وجنيه واحد' in line for line in ar)
+    # the head carries its own noun and the tail adds the one pound, so 5,001 reads «خمسة آلاف جنيه وجنيه واحد»;
+    # on the certificate the parenthesis names no currency at all (CERT-F, 9 Dec 2026), so the head loses its «جنيه».
+    assert any('خمسة آلاف وجنيه واحد' in line for line in ar)
 
 
 def test_the_certificate_form_compares_the_amounts_it_prints():
@@ -388,10 +398,9 @@ def test_certificate_monthly_basis_and_latest_closed_not_latest_draft(pgapp):
         db.add(PayrollRun(period_start=date(2026,11,1),period_end=date(2026,11,30),pay_date=date(2026,12,5),status='draft',created_by='synthetic'))
     with c.factory() as db:
         source,values=certificate_source(db,employee_id)
-        # A partial-month pay is never the monthly salary: the certificate reads the salary in force on the first day
-        # of the issued month from the employee's history (review of 8 Dec 2026, CERT-1).
-        assert source['salary_source']=='salary_history'
-        assert source['basic_field']=='Employee.basic_salary'
+        # CERT-1 (Main, 9 Dec 2026): the closed month is the source, both for the basic and for the allowances.
+        assert source['salary_source']=='payroll_month'
+        assert source['basic_field']=='PayrollItem.salary_basis'
         assert D(values['salary'])==D('6000.00')
 
 
@@ -439,5 +448,89 @@ def test_decision_2_typed_total_difference_warns_and_never_blocks(pgapp):
     values.update(latin_name='Synthetic Employee', bank_ar='بنك تجريبي', bank_zh='示例银行', salary='6500.00')
     data = {k: values[k] for k in FIELDS}
     data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
-    r = c.post('/forms/salary-certificate/issue', data=data)
+    r = c.post('/forms/salary-certificate/issue', data=data, follow_redirects=False)
+    # Decision 2, restored by Main 9 Dec 2026: the typed number is never refused. The first click comes back to the
+    # review page, which states both figures and the difference in numbers; the second click issues the sheet.
+    assert r.status_code == 303 and 'typed=6500' in r.headers['location']
+    warned = c.get(r.headers['location']).text
+    assert 'الرقم المكتوب 6,500' in warned and 'إجمالي الشهر المعتمد' in warned
+    r = c.post('/forms/salary-certificate/issue', data={**data, 'difference_ack': 'yes'})
     assert r.status_code == 200 and '6,500' in r.text and '6,500.00' not in r.text
+
+
+def test_the_words_follow_the_typed_number_not_the_source_total(pgapp):
+    """Decision 2, restored: a typed number that differs from the month total prints as typed, and its letters are
+    computed from that same number - a certificate can never show a figure that disagrees with its own words."""
+    from decimal import Decimal
+
+    from app.print_amounts import printed_pounds
+    from app.salary_certificate_text import FIELDS, words_from_amount
+    from app.salary_words import currency_words
+    c = pgapp; tok, item_id, run_id = create(c)
+    for step in ('approve', 'close'):
+        r = c.post(f'/payroll/runs/{run_id}/{step}', data={'csrf_token': tok}, follow_redirects=False)
+        assert r.status_code == 303 and 'error' not in r.headers['location']
+    from app.models import Employee
+    with c.factory() as db:
+        employee_id = db.get(PayrollItem, item_id).employee_id
+        employee = db.get(Employee, employee_id)
+        employee.national_id = '00000000000000'
+        db.commit()
+    with c.factory() as db:
+        source, values = certificate_source(db, employee_id)
+    typed_ar, typed_zh = words_from_amount('6500')
+    source_ar, source_zh = words_from_amount(source['total'])
+    assert source['total'] != '6500'
+    values.update(latin_name='Synthetic Employee', bank_ar='بنك تجريبي', bank_zh='示例银行', salary='6500.00')
+    data = {k: values[k] for k in FIELDS}
+    data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
+    first = c.post('/forms/salary-certificate/issue', data=data, follow_redirects=False)
+    assert first.status_code == 303
+    r = c.post('/forms/salary-certificate/issue', data={**data, 'difference_ack': 'yes'})
+    assert r.status_code == 200 and '6,500' in r.text
+    assert typed_ar in r.text and typed_zh in r.text
+    assert source_ar not in r.text and source_zh not in r.text
+
+
+def test_a_foreign_employee_is_certified_with_the_passport_line(pgapp):
+    """CERT-D (9 Dec 2026): a foreign employee has no 14-digit national ID, so the form refused to certify them at
+    all. The passport is now accepted, and the printed line is named after it in all three sheets - a passport must
+    never print under the name "national ID"."""
+    from app.models import Employee
+    from app.salary_certificate_text import paragraphs
+    from app.models import PayrollRun
+    c=pgapp;_,item_id,run_id=create(c)
+    with c.factory.begin() as db:
+        db.get(PayrollRun,run_id).status='closed'  # CERT-1: only a closed or approved month is a source
+        employee_id=db.get(PayrollItem,item_id).employee_id
+        employee=db.get(Employee,employee_id)
+        employee.nationality='syrian'
+        employee.passport_number='N1234567'
+    with c.factory() as db:
+        source,values=certificate_source(db,employee_id)
+        assert source['id_kind']=='passport'
+        assert values['id_kind']=='passport' and values['national_id']=='N1234567'
+        # The route fills the typed fields; the source leaves them blank (see test_decision_2_* below).
+        values.update(latin_name='Synthetic Foreigner', bank_ar='بنك تجريبي', bank_zh='测试银行')
+        ar,zh,en=paragraphs(values)
+    assert 'رقم جواز السفر: N1234567' in ' '.join(ar)
+    assert 'Passport No. N1234567' in ' '.join(en)
+    assert '护照号：N1234567' in ' '.join(zh)
+    assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200
+
+
+def test_the_certificate_review_page_names_where_the_salary_came_from(pgapp):
+    """CERT-B (reviewer, 9 Dec 2026): certificate_source computed salary_source and the review page never showed it, so
+    the clerk could not see which payroll the figure came from before issuing."""
+    from app.models import PayrollRun
+    c = pgapp
+    _, item_id, run_id = create(c)
+    with c.factory.begin() as db:  # CERT-1: only a closed or approved month is a source
+        db.get(PayrollRun, run_id).status = 'closed'
+    with c.factory() as db:
+        employee_id = db.get(PayrollItem, item_id).employee_id
+        source, _values = certificate_source(db, employee_id)
+    page = c.get(f'/forms/salary-certificate?employee_id={employee_id}')
+    assert page.status_code == 200
+    assert 'مصدر الراتب' in page.text, page.text[:400]
+    assert source['salary_source'] in page.text

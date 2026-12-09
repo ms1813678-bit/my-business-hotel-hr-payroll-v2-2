@@ -18,6 +18,7 @@ from app.db import SessionLocal
 from app.dependencies import require_staff_write
 from app.write_guards import leave_write_guard
 from app.department_workbook_guard import bounded_workbook_operation
+from app.leave_entitlement_guard import NOTICE, needs_manual_confirmation
 from app.leave_policy_store import policy_read_guard
 from app.leave_annual_settlement_store import review_annual_settlement_apply, apply_annual_settlement
 from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection, LeaveMonthEarning, PayrollItem, PayrollRun
@@ -57,6 +58,10 @@ def annual_settlement_router(templates):
         context=dict(admin=actor,csrf_token=get_csrf_token(request),review=None,saved=None,proof=None,
             reviewed_on='',payroll_item_id='',available_from='',available_through='',reason='', days=lambda value:display_days(Fraction(value)))
         context.update(values)
+        # A leave-law flag means the entitlement waits for a manual confirmation (Main, 9 Dec 2026): the settlement is
+        # where the entitlement is actually spent, so the notice belongs on this page and not only on the leave file.
+        context.setdefault('entitlement_needs_confirmation', needs_manual_confirmation(values.get('employee')))
+        context.setdefault('entitlement_notice', NOTICE)
         response=templates.TemplateResponse(request=request,name='leave_annual_settlement.html',context=context)
         response.headers['Cache-Control']='no-store'
         return response

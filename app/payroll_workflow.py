@@ -3,7 +3,7 @@ import json
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import bindparam, func, insert, or_, select, update
 from sqlalchemy.orm import Session
@@ -278,7 +278,7 @@ def employee_month_deductions(db: Session, employee_id: int, *, salary_basis: De
     start, end, _pay_date = payroll_period(year, month)
     days_in_month = monthrange(year, month)[1]
     payable_days = _active_days(periods, start, end)
-    if employee_id in flagged_ids(db):
+    if employee_id in flagged_ids(db, start):  # the flag in force in that month (ATT-1)
         late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
     else:
         records = db.scalars(select(AttendanceDailyRecord).where(
@@ -597,14 +597,25 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
 
 
 def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:
-    """Excess deductions the same employee's most recent earlier item could not absorb (net held at zero)."""
-    carried = db.scalar(
-        select(PayrollItem.carried_out_amount)
+    """Excess deductions the same employee's most recent earlier item could not absorb (net held at zero).
+
+    An excess that a recorded debt already covers is not a carry (review D10). The debt is the one instrument for
+    that money: carrying it as well takes it off the pay a second time while the debt stays open, and an employee
+    whose last work day moves later ends up with a second debt on top of the first.
+    """
+    from app.models import EmployeeDebt
+    previous = db.execute(
+        select(PayrollItem.id, PayrollItem.carried_out_amount)
         .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
         .where(PayrollItem.employee_id == employee_id, PayrollRun.period_start < start)
         .order_by(PayrollRun.period_start.desc())
         .limit(1)
-    )
+    ).first()
+    if previous is None:
+        return money(Decimal("0.00"))
+    item_id, carried = previous
+    if db.scalar(select(EmployeeDebt.id).where(EmployeeDebt.payroll_item_id == item_id)) is not None:
+        return money(Decimal("0.00"))
     return money(Decimal(str(carried or 0)))
 
 
@@ -722,7 +733,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
 
     days_in_month = monthrange(year, month)[1]
     from app.attendance_excel_only import flagged_ids
-    excel_only_ids = flagged_ids(db)
+    excel_only_ids = flagged_ids(db, start)  # the flag in force in this month, not today's (ATT-1)
     included_employee_ids = set()
     # One prefetch per source table instead of one query per employee: the close used to
     # load the employee, their change history, their attendance days, their lateness
@@ -927,6 +938,18 @@ def approve_overtime(db: Session, item: PayrollItem, actor: str) -> None:
     capture_reviewed_figures(db, db.get(PayrollRun, item.payroll_run_id))
 
 
+def _entered_amount(value) -> Decimal:
+    """A figure typed into a payroll item, or a ValueError the page can show.
+
+    A non-numeric entry reached Decimal() directly and came back as an InvalidOperation, which is not the error the
+    pages catch, so it escaped as a 500 instead of a rejection (reviewer3 M8, 9 Dec 2026).
+    """
+    try:
+        return Decimal(str(value if value is not None and value != '' else 0))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError("Payroll values must be numbers.") from exc
+
+
 def update_payroll_item(
     db: Session, item: PayrollItem, values: dict, actor: str
 ) -> None:
@@ -940,7 +963,7 @@ def update_payroll_item(
     )
     if Decimal(str(paid_total or 0)) > 0:
         raise ValueError("A payroll item with recorded payments cannot be edited; record an adjustment separately.")
-    if (run.overtime_daily_required or item.overtime_daily_digest is not None) and 'overtime_hours' in values and Decimal(str(values['overtime_hours'] or 0))!=item.overtime_hours:raise ValueError('Daily overtime hours require an explicit day replacement.')
+    if (run.overtime_daily_required or item.overtime_daily_digest is not None) and 'overtime_hours' in values and _entered_amount(values['overtime_hours'])!=item.overtime_hours:raise ValueError('Daily overtime hours require an explicit day replacement.')
     old = {}
     new = {}
     for key, value in values.items():
@@ -949,7 +972,7 @@ def update_payroll_item(
         if key == "note":
             normalized = (value or "").strip() or None
         else:
-            normalized = Decimal(str(value or 0))
+            normalized = _entered_amount(value)
             if normalized < 0:
                 raise ValueError("Payroll values cannot be negative.")
             if key == "absence_days":
@@ -1185,6 +1208,10 @@ def move_left_out_entries_to_next_month(db: Session, run: PayrollRun, actor: str
     retroactive label and an audit row (Mo, 23:41:38 on 27 Nov 2026, read in meaning: never refused or lost).
     """
     from app.open_month import next_month
+    # Do not remove this flush. The query below asks which approved entries are still detached from a run, and the
+    # entries this same request just applied are only pending on a session with autoflush off. Without it an applied
+    # entry still looks loose, gets carried to the next month a second time, and the month pays it twice (review of
+    # D10, 9 Dec 2026). The carry safety depends on this line.
     db.flush()
     loose = db.scalars(select(StaffAction).where(
         StaffAction.payroll_month == run.period_start,
@@ -1336,6 +1363,9 @@ def _reconcile_future_installments(db: Session, advance, run: PayrollRun) -> lis
     After a difference is credited the plan can collect more than the balance; the earliest coming installments are
     reduced by the excess, and a row that would fall to nothing is cancelled instead of carrying a zero amount.
     """
+    # The installment status changes made just above are pending on a session with autoflush off, so the balance would
+    # count only what the database already holds and the excess would come out zero (Main, 9 Dec 2026).
+    db.flush()
     balance = _advance_outstanding(db, advance)
     future = db.scalars(
         select(AdvanceInstallment).where(
@@ -1402,6 +1432,9 @@ def _credit_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, 
     difference bigger than the whole remaining balance does not stop the close: the balance is taken to zero and the
     rest waits as a draft reward for HR (Mo, 8 Dec 2026, through Main).
     """
+    # The caller changed installment rows and, on a session with autoflush off (app/db.py), those changes are still
+    # pending, so every read below would see the state before them (Main, 9 Dec 2026).
+    db.flush()
     remaining = money(amount)
     credited = money(Decimal("0.00"))
     touched = []
@@ -1465,12 +1498,24 @@ def _record_carried_sanction_collection(db: Session, run: PayrollRun, items, act
         collected_now = money(previous_carried - money(Decimal(item.carried_out_amount or 0)))
         if previous_run is None or previous_carried <= 0 or collected_now <= 0:
             continue
-        # What the month it came from already took off the pay, plus what this month collected.
-        available = money(max(Decimal("0.00"), Decimal(previous.staff_sanction_amount or 0) - previous_carried)
-                          + collected_now)
+        # The carried amount is the month's whole shortfall, so part of what this month collected settled the advance
+        # that was also carried, not the sanction. Only what is left of the collection once the non-sanction share is
+        # covered is sanction money (HYP-1, 9 Dec 2026): counting the whole collection marked a sanction applied with
+        # money that paid a loan, and left the sanction silently written off.
+        previous_sanction = money(Decimal(previous.staff_sanction_amount or 0))
+        sanction_carried = money(min(previous_sanction, previous_carried))
+        non_sanction_carried = money(previous_carried - sanction_carried)
+        sanction_collected = money(max(Decimal("0.00"), collected_now - non_sanction_carried))
+        if sanction_collected <= 0:
+            continue
+        # What the month it came from already took off the pay, plus the sanction part of what this month collected.
+        available = money(max(Decimal("0.00"), previous_sanction - previous_carried) + sanction_collected)
         actions = db.scalars(select(StaffAction).where(
             StaffAction.employee_id == item.employee_id,
-            StaffAction.payroll_month == previous_run.period_start,
+            # A line the closed month could not deduct moved to the next month with its original month as the
+            # retroactive label (HYP-2), so both columns have to be read here or the collection never finds it.
+            or_(StaffAction.payroll_month == previous_run.period_start,
+                StaffAction.retroactive_for_month == previous_run.period_start),
             StaffAction.status == "approved",
             StaffAction.is_financial.is_(True),
             StaffAction.kind != "reward",
@@ -1492,6 +1537,26 @@ def _record_carried_sanction_collection(db: Session, run: PayrollRun, items, act
                         f"{previous_run.period_start:%Y-%m}."),
             )
     return marked
+
+
+def _move_unapplied_entry_to_next_month(db: Session, run: PayrollRun, action: StaffAction,
+                                        item: PayrollItem, actor: str) -> None:
+    """A line the closing month could not deduct leaves that run instead of freezing on a locked month (HYP-2).
+
+    The month is about to lock, so the entry loses the run that could not apply it, keeps the month it came from
+    (both as its payroll month and as its retroactive label), and waits for the month that collects the carried
+    amount to mark it applied (see _record_carried_sanction_collection). It is not charged a second time: the money
+    it could not deduct is already the carried-in deduction of the next item. The locked month never changes again.
+    """
+    original = action.retroactive_for_month or run.period_start
+    _audit(db, actor=actor, action=f"{action.kind}_month_moved", entity_type="staff_action",
+           entity_id=str(action.id), old_value=str(run.id), new_value=str(action.payroll_month),
+           reason=(f"{item.employee_code_snapshot}: {run.period_start:%Y-%m} closed without deducting entry "
+                   f"#{action.id} ({action.kind} {Decimal(action.amount or 0)}), so it is detached from that run and "
+                   f"keeps {original:%Y-%m} as the month it came from; the month that collects the carried amount "
+                   f"marks it applied."))
+    action.retroactive_for_month = original
+    action.payroll_run_id = None
 
 
 def _approval_today() -> date:
@@ -1543,6 +1608,11 @@ class PayrollReviewRecordMissingError(ValueError):
 
 
 PAYMENT_NOT_WHOLE_POUNDS = "الدفعة لازم تكون جنيه صحيح."
+# A remainder of half a pound or less is not a real debt (Main, 9 Dec 2026, answering the review's PS-2). The net is
+# stored in whole pounds, so a run closed before 8 Dec 2026 can hold a half pound the payslip prints as a whole pound;
+# a whole-pound payment can never settle it, and the item would stay part-paid for ever. The rule is a payment rule,
+# not a migration: no stored figure is rewritten, and the difference is written to the audit log so it is visible.
+PAYMENT_ROUNDING_TOLERANCE = Decimal("0.50")
 
 
 class PayrollPaymentNotWholePoundsError(ValueError):
@@ -1582,6 +1652,10 @@ def _seen_entry_keys(db: Session, run: PayrollRun) -> str:
     entries are created, so they order "before" and "after" the screen without comparing clocks across columns and
     drivers, which was wrong when it was tried.
     """
+    # The watermark is only as good as the database's view: a StaffAction or an AdvanceInstallment added in this
+    # request and not yet flushed would be invisible here, so the watermark would come out lower than the truth and
+    # the later approval would refuse a change nobody made. The flush belongs to this function, not to its callers.
+    db.flush()
     action_max = db.scalar(select(func.max(StaffAction.id))) or 0
     installment_max = db.scalar(select(func.max(AdvanceInstallment.id))) or 0
     return json.dumps({"sa": int(action_max), "ai": int(installment_max)})
@@ -1690,7 +1764,7 @@ def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
     days_in_month = monthrange(start.year, start.month)[1]
     permissions = load_lateness_permissions_bulk(db, employee_ids, start, end)
     waivers = load_lateness_waivers_bulk(db, employee_ids, start, end)
-    excel_only = flagged_ids(db)
+    excel_only = flagged_ids(db, start)  # the flag in force in the month being re-run (ATT-1)
     for item in candidates:
         if item_has_payment(db, item.id):
             continue  # an existing paid snapshot stays frozen
@@ -1906,6 +1980,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
             verify_monthly_snapshot(db,item)
     employee_ids = {item.employee_id for item in items}
     now = utcnow()
+    leavers = _leaver_ids_in_run(db, run, employee_ids)
     run_installments = db.scalars(
         select(AdvanceInstallment)
         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
@@ -1967,12 +2042,20 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         installment.applied_payroll_run_id = run.id
         installment.applied_at = now
         installment.reversal_reference = None
+    # The installment status changes above are still pending on a session with autoflush off, and the carry reads the
+    # balance of every advance it touches (Main, 9 Dec 2026).
+    # Do not remove: `_move_installments_forward` runs twice in one close (the approved-snapshot pass and this one),
+    # and this flush is what stops the second pass from seeing a stale status and carrying the same installment
+    # twice or dropping it. Either way money is repeated or lost (review of D10, 9 Dec 2026).
+    db.flush()
     for item, difference, rows in differences:
         _carry_advance_difference(db, run, item, difference, actor, rows)
 
     # Some test/runtime sessions intentionally disable autoflush. Flush the
     # installment status changes before counting remaining scheduled rows so
     # a single-installment advance can transition from paid to deducted.
+    # Also load-bearing for the carry: this count decides whether an advance reads as fully deducted, and a stale
+    # count either leaves an advance open that is paid or closes one that is not (review of D10, 9 Dec 2026).
     db.flush()
 
     advance_ids = {row.advance_request_id for row in to_apply}
@@ -2032,11 +2115,23 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
                     f"the item holds only {budget[side]} of that side after the recorded payment. The entry stays "
                     f"unapplied and needs a settlement or an explicit carry."),
         )
+        if action.employee_id in leavers:
+            # An employee with no future has no next month to collect the entry (Mo, 9 Dec 2026, through Main): the
+            # shortfall becomes his debt, and create_debts_for_closed_run marks this entry settled by that debt.
+            _audit(
+                db, actor=actor, action="payroll_entry_waits_for_debt", entity_type="staff_action",
+                entity_id=str(action.id), old_value=str(amount), new_value=str(budget[side]),
+                reason=(f"{item.employee_code_snapshot}: entry #{action.id} ({action.kind} {amount}) was not "
+                        f"deducted and the employee has no later month, so it is settled by the debt recorded at "
+                        f"this close instead of moving forward."),
+            )
+            continue
+        _move_unapplied_entry_to_next_month(db, run, action, item, actor)
     run.status = "closed"
     run.closed_by = actor
     run.closed_at = now
     from app.employee_debts import create_debts_for_closed_run
-    create_debts_for_closed_run(db, run, items, _leaver_ids_in_run(db, run, employee_ids), actor)
+    create_debts_for_closed_run(db, run, items, leavers, actor)
     _record_carried_sanction_collection(db, run, items, actor, now)
     _audit(
         db, actor=actor, action="payroll_run_closed", entity_type="payroll_run",
@@ -2196,9 +2291,12 @@ def payment_totals(db: Session, item: PayrollItem) -> tuple[Decimal, Decimal, st
     )
     paid_total = money(Decimal(str(paid or 0)))
     due = money(max(Decimal("0.00"), Decimal(item.net_pay) - paid_total))
+    # Half a pound or less is settled by the printed net, not chased as a debt (Main, 9 Dec 2026).
+    if due <= PAYMENT_ROUNDING_TOLERANCE:
+        due = Decimal("0.00")
     if paid_total <= 0:
         status = "unpaid"
-    elif paid_total < Decimal(item.net_pay):
+    elif due > 0:
         status = "partially_paid"
     else:
         status = "fully_paid"
@@ -2237,8 +2335,15 @@ def add_payroll_payment(
         # or the register. The guard sits here, in the one function every caller goes through (Main, 8 Dec 2026).
         raise PayrollPaymentNotWholePoundsError(PAYMENT_NOT_WHOLE_POUNDS)
     paid_total, due, _ = payment_totals(db, item)
-    if amount > due:
-        raise ValueError(f"Payment exceeds the remaining amount of {due}.")
+    # The printed net is the amount due: when the stored remainder is a half pound or less, the payment may clear it
+    # up to the printed figure, and the difference is recorded instead of blocking the payment for ever (Main,
+    # 9 Dec 2026). Above that, the guard is the plain remaining amount.
+    remainder = money(max(Decimal("0.00"), Decimal(item.net_pay) - paid_total))
+    # What is still owed, as the payslip prints it: whole pounds. The half pound a legacy stored net can carry is
+    # inside the tolerance, so the printed figure is the ceiling and the difference is recorded below.
+    allowed_max = money(max(Decimal("0.00"), printed_pounds(remainder)))
+    if amount > allowed_max:
+        raise ValueError(f"Payment exceeds the remaining amount of {allowed_max}.")
     payment = PayrollPayment(
         payroll_item_id=item.id,
         amount=money(amount),
@@ -2249,6 +2354,31 @@ def add_payroll_payment(
     )
     db.add(payment)
     db.flush()
+    # Both directions are recorded. The same settlement used to be audited when HR paid above the stored remainder and
+    # silent when the closing payment left the tolerance behind, so a half pound could vanish with no row and no way to
+    # account for it a year later (reviewer through Main, 9 Dec 2026).
+    if amount > remainder:
+        settled_difference = money(amount - remainder)
+        direction = "above"
+    elif (remainder > amount
+            and money(paid_total + amount) >= money(Decimal(item.net_pay) - PAYMENT_ROUNDING_TOLERANCE)):
+        settled_difference = money(remainder - amount)
+        direction = "below"
+    else:
+        settled_difference = None
+        direction = ""
+    if settled_difference is not None:
+        # The sign carries the direction, and the reason says it in words (Muse's review of d8f8ab6 through Main,
+        # 9 Dec 2026): paying 6,001 against a stored 6,000.50 and paying 6,000 both settle half a pound, so an
+        # unsigned 0.50 under one shared reason recorded two opposite facts as the same row.
+        signed_difference = settled_difference if direction == "above" else -settled_difference
+        settled_words = "left unpaid" if direction == "below" else "paid above it"
+        _audit(
+            db, actor=actor, action="payroll_payment_rounding_settled", entity_type="payroll_payment",
+            entity_id=str(payment.id), old_value=str(remainder), new_value=str(money(signed_difference)),
+            reason=(f"printed net {printed_pounds(Decimal(item.net_pay))} settled a stored remainder of "
+                    f"{remainder}: {settled_difference} {settled_words}"),
+        )
     _audit(
         db, actor=actor, action="payroll_payment_recorded", entity_type="payroll_payment",
         entity_id=str(payment.id), old_value=str(paid_total),

@@ -146,3 +146,79 @@ def test_carry_and_leave_cash_labels_have_english_and_chinese_entries():
     for ar in ("مرحّل من الشهر السابق", "بدل رصيد الإجازات"):
         assert EN[ar] and ZH[ar] and EN[ar] != ar and ZH[ar] != ar
         assert not any("\u0600" <= ch <= "\u06ff" for ch in EN[ar] + ZH[ar])
+
+
+def test_the_english_workbook_prints_the_run_state_and_the_period_in_english(pgapp):
+    """Reviewer, 9 Dec 2026: the Payroll sheet of the English workbook wrote the stored run key ("closed") while the
+    rest of the row was English, and the period cell was reported as Arabic. The state now prints the approved English
+    label the audit screens use, and the period joins its two dates with the catalog's English word."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.reports import build_hr_workbook
+    c = pgapp; _login(c)
+    oct_id, nov_id, tok = _chain(c)
+    _step(c, nov_id, tok, "approve", "close")
+    _run(c, 2026, 12)
+    with c.factory() as db:
+        wb = load_workbook(BytesIO(build_hr_workbook(db, date(2026, 10, 1), date(2026, 12, 31))), data_only=True)
+    sheet = wb["Payroll"]
+    h = [x.value for x in sheet[4]]
+    rows = [dict(zip(h, [x.value for x in r])) for r in sheet.iter_rows(min_row=5)]
+    assert [r["Run status"] for r in rows] == ["Closed", "Closed", "Draft"]
+    for r in rows:
+        period = str(r["Period"])
+        assert " to " in period and not any("\u0600" <= ch <= "\u06ff" for ch in period), period
+    assert not any("\u0600" <= ch <= "\u06ff" for r in rows for key in ("Run status", "Period") for ch in str(r[key]))
+
+
+def test_the_payroll_sheet_holds_the_whole_pounds_it_prints(pgapp):
+    """REP-1 (reviewer, 9 Dec 2026): the payroll sheet of the all-modules export wrote float() of every component beside
+    a net that was already whole, so a row's components did not add up to the net on the same row."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.models import PayrollItem
+    from app.reports import build_hr_workbook
+    c = pgapp; _login(c)
+    oct_id, nov_id, tok = _chain(c)
+    with c.factory() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == nov_id))
+        item.base_salary = D("5999.60")
+        db.commit()
+        wb = load_workbook(BytesIO(build_hr_workbook(db, date(2026, 10, 1), date(2026, 12, 31))), data_only=True)
+    sheet = wb["Payroll"]
+    h = [x.value for x in sheet[4]]
+    rows = [dict(zip(h, [x.value for x in r])) for r in sheet.iter_rows(min_row=5)]
+    november = next(r for r in rows if str(r["Period"]).startswith("01/11/2026"))
+    assert november["Base after proration"] == 6000, november["Base after proration"]
+    gain = ["Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime",
+            "Other bonus", "Financial reward", "Leave cash payout"]
+    loss = ["Absence deduction", "Lateness deduction", "Insurance", "Taxes", "Other deductions", "Advance",
+            "Financial sanction", "Carried in deduction"]
+    assert round(sum(november[k] for k in gain) - sum(november[k] for k in loss), 2) == round(
+        november["Net pay"] - november["Carried out (unabsorbed)"], 2)
+
+
+def test_a_text_that_reads_like_a_status_is_not_translated(pgapp):
+    """REP-3 (reviewer, 9 Dec 2026): the export translated every string cell whose text happened to equal a stored status
+    code, so a position or a note reading "closed" printed as the translated status word."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.models import Employee
+    from app.reports import build_hr_workbook
+    c = pgapp; _login(c)
+    oct_id, nov_id, tok = _chain(c)
+    with c.factory() as db:
+        employee = db.scalar(select(Employee).limit(1))
+        employee.position = "closed"          # a job title that happens to read like a status code
+        db.commit()
+        wb = load_workbook(BytesIO(build_hr_workbook(db, date(2026, 10, 1), date(2026, 12, 31))), data_only=True)
+    sheet = wb["Payroll"]
+    h = [x.value for x in sheet[4]]
+    rows = [dict(zip(h, [x.value for x in r])) for r in sheet.iter_rows(min_row=5)]
+    november = next(r for r in rows if str(r["Period"]).startswith("01/11/2026"))
+    assert [r["Run status"] for r in rows][0] == "Closed"          # the status column is still translated
+    employees = wb["Employees"]
+    header = [x.value for x in employees[4]]
+    position_column = header.index("Position")
+    positions = [r[position_column].value for r in employees.iter_rows(min_row=5) if r[position_column].value]
+    assert positions == ["closed"], positions                       # a position is not a status code

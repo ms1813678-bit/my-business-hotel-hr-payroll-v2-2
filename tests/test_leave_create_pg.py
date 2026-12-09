@@ -22,7 +22,7 @@ def test_real_pg_cooperative_create_and_gateway_table_order():
         pytest.skip('handler SessionLocal patch requires non-xdist execution')
     url=configured_engine.url;admin=create_engine(url);schema='leave_lock_'+uuid.uuid4().hex[:12]
     with admin.begin() as c:c.execute(text('CREATE SCHEMA '+schema))
-    e=create_engine(url,connect_args={'options':'-csearch_path='+schema,'application_name':schema});factory=sessionmaker(e);old=main.SessionLocal;main.SessionLocal=factory;out=[]
+    e=create_engine(url,connect_args={'options':'-csearch_path='+schema,'application_name':schema});factory=sessionmaker(e, autoflush=False);old=main.SessionLocal;main.SessionLocal=factory;out=[]
     try:
      with admin.connect() as check:
       assert check.execute(text("SHOW transaction_isolation")).scalar()=="read committed"

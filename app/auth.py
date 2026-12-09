@@ -21,6 +21,13 @@ def authenticate(db: Session, username: str, password: str) -> AdminAccount | No
     if not normalized_username or not password:
         return None
 
+    # A reserved system account is refused by name before its stored password is ever compared, so no
+    # password can be tried against it at all. The dummy comparison keeps the answer's timing uniform.
+    from app.system_account import is_system_account_name
+    if is_system_account_name(normalized_username):
+        verify_password(password, _NO_SUCH_ACCOUNT_HASH)
+        return None
+
     admin = (
         db.query(AdminAccount)
         .filter(AdminAccount.username == normalized_username)

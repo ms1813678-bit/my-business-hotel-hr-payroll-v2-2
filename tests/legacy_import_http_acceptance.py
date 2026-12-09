@@ -88,9 +88,112 @@ def test_real_legacy_import_review_http_readonly(history_context, monkeypatch):
                 files={'file': ('broken.xlsx', b'not-a-workbook',
                     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
             assert bad.status_code == 400
+            # A refused file says what is wrong with it: the months it lacks and the sheets it really carries, and
+            # which two sheets fight over one month (independent reviewer through Main, 9 Dec 2026).
+            nine = _month_workbook(employee.code, employee.full_name, [1, 2, 3, 4, 5, 6, 7, 8, 9])
+            refused = _upload(client, nine, 'legacy-2025-nine.xlsx')
+            assert refused.status_code == 400, refused.text[:300]
+            assert 'الناقص: أكتوبر، نوفمبر، ديسمبر' in refused.text
+            assert 'Employee_List' in refused.text
+            assert 'تعذرت قراءة ملف السجل القديم' not in refused.text
+            clash_payload = _month_workbook(employee.code, employee.full_name, list(range(1, 13)),
+                                            extra_sheet=(10, 'October'))
+            clash = _upload(client, clash_payload, 'legacy-2025-ambiguous.xlsx')
+            assert clash.status_code == 400, clash.text[:300]
+            assert 'أكتر من شيت لنفس الشهر' in clash.text
+            assert 'أكتوبر' in clash.text and 'Oct' in clash.text and 'October' in clash.text
+            assert 'تعذرت قراءة ملف السجل القديم' not in clash.text
+            # A file over the row cap is refused, and the sentence the user reads is the same in each language
+            # (independent reviewer through Main, 9 Dec 2026: the cap had no test at all).
+            too_many = _over_row_cap_workbook(employee.code, employee.full_name)
+            for language, sentence in (
+                    ('ar', 'تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.'),
+                    ('en', 'The old leave record file could not be read. Check the file and the year.'),
+                    ('zh', '无法读取旧的休假记录文件。请检查文件和年份。')):
+                client.cookies.set('my_hr_language', language)
+                capped = _upload(client, too_many, 'legacy-2025-too-many.xlsx')
+                assert capped.status_code == 400, (language, capped.text[:300])
+                assert sentence in capped.text, (language, capped.text[:300])
+            client.cookies.set('my_hr_language', 'ar')
     finally:
         preserved.unlink(missing_ok=True)
     with SessionLocal() as check:
         # Read-only review: nothing imported, nothing posted.
         assert check.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == before[0]
         assert check.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == before[1]
+
+
+def _month_workbook(code, name, months, extra_sheet=None):
+    """A department workbook carrying only the named months, optionally with one extra sheet."""
+    from openpyxl import Workbook
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Employee_List'
+    ws.append(['Reception department legacy register', None, None])
+    ws.append(['ID', 'Name', 'Hiring Date'])
+    ws.append([code, name, '01/01/2025'])
+    for month in months:
+        ms = wb.create_sheet(names[month - 1])
+        ms.cell(1, 1).value = f'Reception 2025 month {month}'
+        days = monthrange(2025, month)[1]
+        ms.cell(2, 1).value = 'ID'
+        ms.cell(2, 2).value = 'Name'
+        for d in range(1, days + 1):
+            ms.cell(2, d + 2).value = d
+        ms.cell(3, 1).value = code
+        ms.cell(3, 2).value = name
+        ms.cell(3, 3).value = 'P'
+    if extra_sheet is not None:
+        month, sheet_name = extra_sheet
+        ms = wb.create_sheet(sheet_name)
+        ms.cell(1, 1).value = f'Reception 2025 month {month} again'
+        days = monthrange(2025, month)[1]
+        ms.cell(2, 1).value = 'ID'
+        ms.cell(2, 2).value = 'Name'
+        for d in range(1, days + 1):
+            ms.cell(2, d + 2).value = d
+        ms.cell(3, 1).value = code
+        ms.cell(3, 2).value = name
+        ms.cell(3, 3).value = 'P'
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def _over_row_cap_workbook(code, name):
+    """The same twelve month sheets with 2,001 rows in Employee_List, one over the cap."""
+    from openpyxl import Workbook
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Employee_List'
+    ws.append(['Reception department legacy register', None, None])
+    ws.append(['ID', 'Name', 'Hiring Date'])
+    for row in range(2001):
+        ws.append([code if row == 0 else f'X{row}', name if row == 0 else f'Synthetic {row}', '01/01/2025'])
+    for month in range(1, 13):
+        ms = wb.create_sheet(names[month - 1])
+        ms.cell(1, 1).value = f'Reception 2025 month {month}'
+        days = monthrange(2025, month)[1]
+        ms.cell(2, 1).value = 'ID'
+        ms.cell(2, 2).value = 'Name'
+        for d in range(1, days + 1):
+            ms.cell(2, d + 2).value = d
+        ms.cell(3, 1).value = code
+        ms.cell(3, 2).value = name
+        ms.cell(3, 3).value = 'P'
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def _upload(client, payload, filename):
+    return client.post('/leave/legacy-import',
+        data={'csrf_token': token(client.get('/leave/legacy-import')), 'year': '2025'},
+        files={'file': (filename, payload,
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
+
+
+
+

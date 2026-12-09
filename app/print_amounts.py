@@ -12,12 +12,33 @@ POUND = Decimal('1')
 
 
 def printed_pounds(value) -> Decimal:
-    """The amount as it is printed: the nearest whole pound, halves up."""
+    """The amount as it is printed: the nearest whole pound, halves up.
+
+    A NaN or an infinity has no printed form. It used to reach quantize and come back as an InvalidOperation from deep
+    inside decimal, which is not a rejection any page can report (reviewer3 M10, 9 Dec 2026), so it is refused here by
+    name instead.
+    """
     if isinstance(value, Decimal):
         number = value
     else:
-        number = Decimal(str(value))
+        try:
+            number = Decimal(str(value))
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            raise ValueError("printed_pounds needs a number.") from exc
+    if not number.is_finite():
+        raise ValueError("printed_pounds cannot print a non-finite number.")
     return number.quantize(POUND, rounding=ROUND_HALF_UP)
+
+
+def rounding_gap(net, earnings, deductions, carried) -> Decimal:
+    """The pounds whole-pound printing moves, so a row reads across: earnings - deductions + carried + gap = net.
+
+    One equation for every document that prints the gap (the register's own line and the payroll report's column): the
+    carry is part of the row's arithmetic, not rounding, so it is subtracted here - on a shortfall row the net is held
+    at zero and the excess sits in the carried column, and adding the carry instead printed 2,000 of "rounding" on a
+    payroll with no rounding in it at all (reviewer through Main, 9 Dec 2026).
+    """
+    return (printed_pounds(net) - printed_pounds(earnings) + printed_pounds(deductions) - printed_pounds(carried))
 
 
 def printed_total(values) -> Decimal:

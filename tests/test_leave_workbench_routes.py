@@ -15,10 +15,10 @@ from tests.test_leave_precision_migration import precision_schema  # noqa: F401
 @pytest.fixture
 def workbench_client(adjustment_store, monkeypatch):  # noqa: F811
     engine, proposal, _kwargs = adjustment_store
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         db.add(LeaveRegisterEntry(employee_id=proposal.employee_id, work_date=date(2026, 1, 2),
             code=None, source='synthetic', recorded_by='synthetic'))
-    monkeypatch.setattr(leave_workbench_routes, 'SessionLocal', lambda: Session(engine))
+    monkeypatch.setattr(leave_workbench_routes, 'SessionLocal', lambda: Session(engine, autoflush=False))
     identity = SimpleNamespace(username='synthetic', display_name='Synthetic', role='system_admin')
     main.app.dependency_overrides[require_leave_read] = lambda: identity
     try:
@@ -65,3 +65,40 @@ def test_corrected_scope_has_no_manual_request_or_day_write_endpoint(workbench_c
     page = client.get('/leave/workbench', params={'employee_id': employee_id})
     assert 'action="/leave/workbench/review"' not in page.text
     assert 'لا توجد دورة تقديم طلب إجازة جديدة.' in page.text
+
+
+def test_the_hazardous_work_flag_shows_the_manual_confirmation_notice(workbench_client, adjustment_store):
+    """Main, 9 Dec 2026: the seven days for hazardous work are never granted silently.
+
+    Decree 49/2026 lists the sectors and hotels are not among them, so the flag stays recorded and the entitlement
+    screen says a manual confirmation is needed, in the reader's language.
+    """
+    flag = 'hazardous_work'
+    from app.models import Employee
+
+    engine, proposal, _kwargs = adjustment_store
+    client, employee_id, _identity = workbench_client
+    query = {'employee_id': employee_id, 'period_start': '2026-01-01', 'period_end': '2026-01-31'}
+    assert 'استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام' not in client.get('/leave/workbench', params=query).text
+    with Session(engine, autoflush=False) as db, db.begin():
+        setattr(db.get(Employee, employee_id), flag, True)
+    assert 'استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام' in client.get('/leave/workbench', params=query).text
+    client.cookies.set('my_hr_language', 'en')
+    english = client.get('/leave/workbench', params=query).text
+    assert "needs a manual confirmation before it is used" in english
+    assert 'استحقاق الإجازة لهذا الموظف' not in english
+    client.cookies.set('my_hr_language', 'zh')
+    assert '该员工的休假额度在使用前需要人工确认。' in client.get('/leave/workbench', params=query).text
+
+
+def test_the_disability_flag_no_longer_asks_for_a_confirmation(workbench_client, adjustment_store):
+    """Article 124 of law 14/2025 settles the disability entitlement at 45 days, so the notice comes off that flag
+    (Main, 9 Dec 2026) while the hazardous-work flag keeps asking."""
+    from app.models import Employee
+
+    engine, proposal, _kwargs = adjustment_store
+    client, employee_id, _identity = workbench_client
+    query = {'employee_id': employee_id, 'period_start': '2026-01-01', 'period_end': '2026-01-31'}
+    with Session(engine, autoflush=False) as db, db.begin():
+        db.get(Employee, employee_id).disability_category = True
+    assert 'استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام' not in client.get('/leave/workbench', params=query).text

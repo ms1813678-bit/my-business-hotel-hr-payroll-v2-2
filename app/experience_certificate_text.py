@@ -4,7 +4,7 @@ The wording is final, relayed by Main on 5 Dec 2026 ("Mo delegated the choice, t
 It is kept apart from app/experience_certificate.py, which carries mechanics only. The hotel name stays
 English in every language. Variables: name, job title, start date, end date. The certificate gives no
 reason for the end of service and the text takes no such variable. Dates follow the salary certificate
-(app/salary_certificate_text.py): ``dd / mm / yyyy`` in Arabic, ``dd/mm/yyyy`` in English, ``yyyy年m月d日``
+(app/salary_certificate_text.py): ``dd/mm/yyyy`` in Arabic and English, ``yyyy年m月d日``
 in Chinese. A job title is printed as stored (job titles stay English).
 """
 from datetime import date
@@ -26,7 +26,9 @@ def format_date(value: date, language: str) -> str:
         return f"{value.year}年{value.month}月{value.day}日"
     if language == "en":
         return f"{value.day:02d}/{value.month:02d}/{value.year}"
-    return f"{value.day:02d} / {value.month:02d} / {value.year}"
+    # One date shape in every sheet (Main, 9 Dec 2026): a formal paper that goes out must not write "31 / 12 / 2024"
+    # in one certificate and "31/12/2024" in the next.
+    return f"{value.day:02d}/{value.month:02d}/{value.year}"
 
 
 def paragraph(language: str, *, name: str, job_title: str, start_date: date, end_date: date) -> str:

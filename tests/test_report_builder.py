@@ -1,5 +1,5 @@
 """Tests for the custom report builder: selection, preview data, presets and exports."""
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 
@@ -23,6 +23,7 @@ from app.models import (
     PayrollItemAllowance,
     PayrollRun,
     ReportPreset,
+    StaffAction,
 )
 from app.report_builder import (
     DEFAULT_FIELDS,
@@ -245,7 +246,7 @@ def test_payroll_summary_and_comparison_like_for_like():
         assert current["الصافي"] == Decimal("21050")
         comparison = result.comparison
         assert comparison is not None
-        items = {label: (current, previous, pct) for label, current, previous, pct in comparison["items"]}
+        items = {label: (current, previous, pct) for label, current, previous, pct, _is_money in comparison["items"]}
         assert items["المستحقات"][1] == Decimal("22000")
         assert items["الموظفون"][0] == 3 and items["الموظفون"][1] == 3
         lfl = comparison["like_for_like"]
@@ -323,6 +324,63 @@ def test_advances_report_rows_and_status_labels():
         assert rows[0]["status"] == "معتمدة"
         assert rows[0]["advance_type"] == "شهرية"
         assert dict(result.summary)["إجمالي المبالغ"] == "500 ج.م"
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_advances_total_is_the_sum_of_the_printed_lines():
+    """9 Dec 2026: the sheet's total was the unrounded sum while the summary rounded, so one page showed two figures.
+
+    Two advances of 100.50 print as 101 each, so the printed total is 702 while the stored sum is 701.00.
+    """
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seeded = _seed(db)
+            for _ in range(2):
+                db.add(AdvanceRequest(
+                    employee_id=seeded["sara"].id, advance_type="regular", amount=Decimal("100.50"),
+                    salary_basis=Decimal("7500"), request_date=date(2026, 11, 20),
+                    payroll_month=date(2026, 11, 1), status="pending", reason="اختبار", created_by="admin",
+                ))
+            db.commit()
+            result = build_report(db, _november_selection(report_type="advances"))
+        printed = sum(
+            int(row["amount"].to_integral_value(rounding="ROUND_HALF_UP"))
+            for group in result.groups for row in group["rows"]
+        )
+        assert printed == 702
+        assert result.totals["amount"] == Decimal("702")
+        assert dict(result.summary)["إجمالي المبالغ"] == "702 ج.م"
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_staff_actions_total_is_the_sum_of_the_printed_lines():
+    """9 Dec 2026: the total summed raw amounts while the summary printed rounded approved lines only."""
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seeded = _seed(db)
+            for status in ("approved", "draft"):
+                db.add(StaffAction(
+                    employee_id=seeded["ahmed"].id, kind="reward", category="performance", title="مكافأة",
+                    is_financial=True, amount=Decimal("100.50"), payroll_month=date(2026, 11, 1),
+                    reason="اختبار", status=status, created_by="admin",
+                    created_at=datetime(2026, 11, 10, 9, 0, tzinfo=timezone.utc),
+                ))
+            db.commit()
+            result = build_report(db, _november_selection(report_type="staff_actions"))
+        printed = sum(
+            int(row["amount"].to_integral_value(rounding="ROUND_HALF_UP"))
+            for group in result.groups for row in group["rows"]
+        )
+        assert printed == 202
+        assert result.totals["amount"] == Decimal("202")
+        # The summary keeps its own set - the approved rewards - and prints the same whole pounds it always did.
+        assert dict(result.summary)["مكافآت مالية معتمدة"] == "101 ج.م"
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
@@ -756,3 +814,153 @@ def test_partial_month_detail_is_written_in_the_page_language():
     chinese = _partial_month_detail(["2026-10", "2026-11"], "zh")
     assert not arabic.search(chinese)
     assert chinese.endswith("2026-10、2026-11")
+
+
+def test_the_advances_workbook_cells_sum_to_the_printed_total():
+    """REP-1 in the workbook (reviewer, 9 Dec 2026): the cells held the exact piastre figures under a #,##0 display, so
+    rows of 333.34 / 333.33 / 333.33 printed 333 each beside a total of 999 while Excel's own SUM returned 1,000. Every
+    money cell holds the figure it prints now, so the column adds up to the total the sheet prints."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from app.report_builder import build_custom_workbook
+
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seeded = _seed(db)
+            for amount in ("333.34", "333.33", "333.33"):
+                db.add(AdvanceRequest(
+                    employee_id=seeded["sara"].id, advance_type="regular", amount=Decimal(amount),
+                    salary_basis=Decimal("7500"), request_date=date(2026, 11, 20),
+                    payroll_month=date(2026, 11, 1), status="pending", reason="اختبار", created_by="admin",
+                ))
+            db.commit()
+            selection = _november_selection(report_type="advances")
+            result = build_report(db, selection)
+            xlsx = build_custom_workbook(db, selection, language="en")
+        printed_total = result.totals["amount"]
+        workbook = load_workbook(BytesIO(xlsx))
+        sheet = workbook.worksheets[0]
+        rows = [list(row) for row in sheet.iter_rows()]
+        header_row = next(index for index, row in enumerate(rows)
+                          if any(str(cell.value or "").strip() == "Amount" for cell in row))
+        column = next(index for index, cell in enumerate(rows[header_row])
+                      if str(cell.value or "").strip() == "Amount")
+        total_row = next(index for index in range(header_row + 1, len(rows))
+                         if any(str(cell.value or "").strip() in ("Total", "الإجمالي") for cell in rows[index]))
+        body = [row[column].value for row in rows[header_row + 1:total_row]]
+        cells = [value for value in body if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        assert cells, body
+        assert all(float(value) == int(value) for value in cells), cells
+        assert Decimal(str(sum(cells))) == printed_total
+        assert Decimal(str(rows[total_row][column].value)) == printed_total
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_comparison_rows_know_which_are_amounts_and_which_are_counts():
+    """REP-2 (reviewer through Main, 9 Dec 2026): the comparison rows printed every figure with thousands separators,
+    so a count read as an amount - the PDF printed "1235" for attendance days while the page printed "1,235". Each row
+    carries whether it is money, and the two formatters print accordingly."""
+    from app.print_amounts import printed_pounds
+    from app.report_builder import _fmt_count, _fmt_number
+
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            _seed(db)
+            payroll = build_report(db, _november_selection())
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+    payroll_flags = {row[0]: row[4] for row in payroll.comparison["items"]}
+    assert payroll_flags == {"المستحقات": True, "الاستقطاعات": True, "الصافي": True, "الموظفون": False}
+    # The two formatters the rows now choose between.
+    assert _fmt_count(Decimal("1235")) == "1235"
+    assert _fmt_number(printed_pounds(Decimal("12345.67"))) == "12,346"
+
+
+def test_the_previous_period_column_is_a_printed_figure_too():
+    """Main, 9 Dec 2026: the current column became the sum of the printed lines while the previous column stayed raw,
+    so one comparison row showed two kinds of number. Both sides are printed pounds now."""
+    from sqlalchemy import select
+
+    from app.models import PayrollItem
+
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            _seed(db)
+            item = db.scalars(select(PayrollItem)).first()
+            item.net_pay = Decimal("12000.45")
+            db.commit()
+            result = build_report(db, _november_selection())
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+    money_rows = [row for row in result.comparison["items"] if row[4]]
+    assert money_rows
+    for row in money_rows:
+        for value in (row[1], row[2]):
+            assert Decimal(value) == Decimal(value).to_integral_value(), (row[0], value)
+    like = result.comparison["like_for_like"]
+    for key in ("continuing_current_net", "continuing_previous_net"):
+        assert Decimal(like[key]) == Decimal(like[key]).to_integral_value(), (key, like[key])
+
+
+def _actions_report_with(statuses):
+    """A staff-actions report over a synthetic employee, one 100.50 reward per status given."""
+    from app import report_builder as rb
+    from app.models import CAIRO_TZ, Department, Employee, StaffAction
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    db = Session(engine)
+    dept = Department(name="Synthetic dept", active=True)
+    db.add(dept); db.flush()
+    employee = Employee(code="SYN-1", full_name="Synthetic employee", department_id=dept.id, position="Synthetic",
+                        hire_date=date(2025, 1, 1), status="active", basic_salary=Decimal(1),
+                        daily_hours=Decimal(8))
+    db.add(employee); db.flush()
+    for status in statuses:
+        db.add(StaffAction(employee_id=employee.id, kind="reward", category="financial_reward",
+                           title=f"Synthetic {status} reward", is_financial=True, amount=Decimal("100.50"),
+                           payroll_month=date(2026, 11, 1), reason="synthetic", status=status,
+                           created_by="tester", acknowledgement_status="pending",
+                           created_at=datetime(2026, 11, 5, 10, 0, tzinfo=CAIRO_TZ)))
+    db.commit()
+    selection = rb.ReportSelection(report_type=rb.REPORT_TYPE_STAFF_ACTIONS, period_choice="custom",
+                                   start_date=date(2026, 11, 1), end_date=date(2026, 11, 30))
+    return rb, db, selection
+
+
+def test_the_actions_total_row_says_it_includes_drafts():
+    """The total row adds up the rows on the sheet (drafts included) while the summary counts approved money only, so
+    the page showed 202 and 101 side by side with nothing saying why (reviewer through Main, 9 Dec 2026). The numbers
+    stay; the label says what it holds."""
+    rb, db, selection = _actions_report_with(("approved", "draft"))
+    try:
+        result = rb.build_report(db, selection)
+        assert result.totals_label == "إجمالي الإجراءات المعروضة (يشمل المسودات)"
+        assert result.totals["amount"] == 202
+        book = load_workbook(BytesIO(rb.build_custom_workbook(db, selection)))
+        values = [cell.value for row in book.active.iter_rows() for cell in row]
+        assert "إجمالي الإجراءات المعروضة (يشمل المسودات)" in values
+    finally:
+        db.close()
+
+
+def test_the_actions_total_row_keeps_the_plain_label_when_nothing_is_drafted():
+    rb, db, selection = _actions_report_with(("approved",))
+    try:
+        result = rb.build_report(db, selection)
+        assert result.totals_label is None
+        assert result.totals["amount"] == 101
+        book = load_workbook(BytesIO(rb.build_custom_workbook(db, selection)))
+        values = [cell.value for row in book.active.iter_rows() for cell in row]
+        assert "الإجمالي" in values and "إجمالي الإجراءات المعروضة (يشمل المسودات)" not in values
+    finally:
+        db.close()

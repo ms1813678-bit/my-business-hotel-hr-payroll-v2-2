@@ -316,7 +316,10 @@ def test_return_shows_the_issues_and_stores_nothing(schedule_client, monkeypatch
     assert response.status_code == 200, response.text
     for shown in ("07/12/2026", "08/12/2026", "MY-100", "D9", "E9", "invalid_time", "unknown_employee_code",
                   "05/12/2026", "11/12/2026"):
-        assert shown in response.text, shown
+        from app.attendance_reasons import reason_text
+        assert reason_text(shown, "ar") in response.text, shown
+        if "_" in shown:  # a code, not a date or an employee code the row must show
+            assert shown not in response.text, "the raw code never reaches the page"
     assert stored == []
 
 
@@ -364,7 +367,9 @@ def test_a_refused_file_is_shown_and_not_stored(schedule_client, monkeypatch):
                         lambda db, parsed, *, actor: stored.append(actor))
     response = upload(client)
     assert response.status_code == 200
-    assert "wrong_week" in response.text
+    from app.attendance_reasons import reason_text
+    assert reason_text("wrong_week", "ar") in response.text
+    assert "wrong_week" not in response.text, "the raw code never reaches the page"
     assert stored == []
 
 
@@ -379,7 +384,9 @@ def test_a_store_refusal_is_shown_and_not_committed(schedule_client, monkeypatch
     monkeypatch.setattr(schedule_routes, "_store_returned_week", store)
     response = upload(client)
     assert response.status_code == 200
-    assert "week_already_approved" in response.text
+    from app.schedule_routes import UNKNOWN_ISSUE
+    assert UNKNOWN_ISSUE["ar"] in response.text, "a code with no sentence shows what to do, not the code"
+    assert "week_already_approved" not in response.text
 
 
 def test_the_register_status_shows_in_the_page_language(schedule_client, monkeypatch):
@@ -424,3 +431,40 @@ def test_the_wording_is_merged_into_the_app_catalog():
     assert i18n.ZH["جدول الورديات"] == "排班表"
     assert i18n.EN["لم يُصدَّر بعد"] == "Not exported yet"
     assert i18n.ZH["لم يُصدَّر بعد"] == "尚未导出"
+
+
+def test_a_weekly_department_is_matched_by_either_name():
+    """SCH-5 (9 Dec 2026): the screen matched Department.name literally while the workbook matched name or name_en
+    case-insensitively, so a department carrying an Arabic name and the English name Housekeeping exported from one path
+    and was missing from the other."""
+    from app.db import SessionLocal
+    from app.models import Department
+    from app.schedule_workbook import _department
+
+    tag = uuid.uuid4().hex[:8]
+    with SessionLocal() as db:
+        department = Department(name="التدبير المنزلي " + tag, name_en="HOUSEKEEPING", active=True)
+        db.add(department)
+        db.flush()
+        listed = [item.id for item in schedule_routes._weekly_departments(db)]
+        assert department.id in listed, "the screen lists what the export path accepts"
+        assert schedule_routes._weekly_department(db, department.id).id == department.id
+        assert _department(db, department.id).id == department.id, "the workbook accepts the same row"
+        other = Department(name="Other " + tag, name_en="Other", active=True)
+        db.add(other)
+        db.flush()
+        assert other.id not in [item.id for item in schedule_routes._weekly_departments(db)]
+        with pytest.raises(ValueError):
+            _department(db, other.id)
+        db.rollback()
+
+
+def test_a_file_that_is_not_a_workbook_gets_the_unreadable_sentence_not_a_server_error(schedule_client):
+    """Main, 9 Dec 2026: a PDF or an empty "PK" came back as a 500 because BadZipFile is not a ValueError."""
+    client = schedule_client
+    login(client)
+    from app.attendance_reasons import reason_text
+    for payload in (b"%PDF-1.7 this is not a workbook", b"PK"):
+        response = upload(client, payload)
+        assert response.status_code == 200, response.text
+        assert reason_text("unreadable_workbook", "ar") in response.text

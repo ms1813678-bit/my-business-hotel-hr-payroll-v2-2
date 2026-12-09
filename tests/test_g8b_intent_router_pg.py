@@ -2,7 +2,7 @@
 import pytest
 from sqlalchemy import text
 
-from tests.test_g8b_ai_page_helpers import page_text
+from tests.g8b_page_helpers import page_text
 from tests.test_g8b_ai_page_languages_pg import clean_memory  # noqa: F401
 from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F401
 

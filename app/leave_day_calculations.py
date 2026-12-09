@@ -44,12 +44,13 @@ def annual_month_accrued(tier: int, days_in_month: int, employed_days: int,
 
     Period inputs are a single already-selected month. Service gaps and end of
     employment are represented by employed_days. No six-month waiting period.
-    The year carries the tier's own days and nothing else: the 45 days for the
-    disability category and the seven for hazardous work are removed from this
-    version (Main, 9 Dec 2026).
+    The year carries the tier's own days and nothing else. 45 is the disability
+    category of its own under article 124 of law 14/2025; the seven days for
+    hazardous work stay non-automatic and never arrive here as a tier (Main,
+    9 Dec 2026).
     """
-    if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30):
-        raise ValueError("Annual tier must be 15, 21 or 30 days.")
+    if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30, 45):
+        raise ValueError("Annual tier must be 15, 21, 30 or 45 days.")
     days = tier
     if isinstance(days_in_month, bool) or days_in_month not in (28, 29, 30, 31):
         raise ValueError("Invalid calendar month length.")

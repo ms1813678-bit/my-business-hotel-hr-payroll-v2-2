@@ -754,3 +754,89 @@ def test_correction_route_cannot_create_first_payment(guard_client):
     assert response.status_code==303 and 'error' in response.headers['location']
     with client.test_session_factory() as db:
         assert db.scalar(select(PayrollPayment.id)) is None
+
+
+def test_a_stored_half_pound_is_settled_by_the_printed_net(guard_client):
+    """PS-2 (review of 9 Dec 2026), ruled by Main the same day: a payment rule, not a migration.
+
+    A run closed before 8 Dec 2026 can hold a net of 6,000.50 while the payslip prints 6,001. Payments are whole
+    pounds, so the half pound could never be settled and the item stayed part-paid for ever. The printed net now
+    settles a remainder of half a pound or less, and the difference goes to the audit log; nothing stored is rewritten.
+    """
+    from app.payroll_workflow import payment_totals
+
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    client.test_run_id = run_id
+    approve_run(client, run_id)
+    close_run(client, run_id)
+    with client.test_session_factory() as db:
+        item = db.get(PayrollItem, item_id)
+        item.net_pay = Decimal("6000.50")          # the legacy stored figure, as a pre-8-Dec run can hold it
+        db.commit()
+    from datetime import date as _date
+    from app.payroll_workflow import add_payroll_payment
+    with client.test_session_factory.begin() as db:
+        add_payroll_payment(db, db.get(PayrollItem, item_id), amount=Decimal("6001"), paid_date=_date.today(),
+                            method="bank_transfer", reference="اختبار النص جنيه", actor="tester")
+    with client.test_session_factory() as db:
+        paid_total, due, status = payment_totals(db, db.get(PayrollItem, item_id))
+        assert (paid_total, due, status) == (Decimal("6001.00"), Decimal("0.00"), "fully_paid")
+        audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_payment_rounding_settled"))
+        assert audit is not None and Decimal(audit.new_value) == Decimal("0.50")
+        assert 'paid above it' in audit.reason
+        assert Decimal(db.get(PayrollItem, item_id).net_pay) == Decimal("6000.50")   # stored money untouched
+
+
+def test_the_closing_payment_that_leaves_half_a_pound_is_audited_too(guard_client):
+    """PS-2 (review of 9 Dec 2026): the same settlement was audited when HR paid above the stored remainder and silent
+    when the closing payment left the tolerance behind. A stored net of 6,000.50 paid as 6,000 closed the item and the
+    half pound vanished with no row, so the reader a year later cannot account for it. Both directions write a row, and
+    the sign says which way the half pound went: negative here, because the money was left unpaid."""
+    from app.payroll_workflow import add_payroll_payment, payment_totals
+
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    client.test_run_id = run_id
+    approve_run(client, run_id)
+    close_run(client, run_id)
+    with client.test_session_factory() as db:
+        db.get(PayrollItem, item_id).net_pay = Decimal("6000.50")
+        db.commit()
+    from datetime import date as _date
+    with client.test_session_factory.begin() as db:
+        add_payroll_payment(db, db.get(PayrollItem, item_id), amount=Decimal("6000"), paid_date=_date.today(),
+                            method="bank_transfer", reference="اختبار النص جنيه", actor="tester")
+    with client.test_session_factory() as db:
+        paid_total, due, status = payment_totals(db, db.get(PayrollItem, item_id))
+        assert (paid_total, due, status) == (Decimal("6000.00"), Decimal("0.00"), "fully_paid")
+        audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_payment_rounding_settled"))
+        assert audit is not None and Decimal(audit.new_value) == Decimal("-0.50")
+        assert 'left unpaid' in audit.reason
+        assert Decimal(db.get(PayrollItem, item_id).net_pay) == Decimal("6000.50")
+
+
+def test_the_rounding_settlement_row_has_an_arabic_label_on_the_audit_page():
+    """The settlement row printed its raw key next to a translated one, because it was missing from ACTION_LABELS
+    (reviewer through Main, 9 Dec 2026)."""
+    from app.audit_display import ACTION_LABELS, reason_label
+
+    assert ACTION_LABELS["payroll_payment_rounding_settled"] == "تسوية فرق تقريب في دفعة راتب"
+
+
+def test_the_rounding_settlement_reason_says_which_way_the_money_went_in_the_page_language():
+    """The reason printed as one English sentence on an Arabic page, so the audit page was not pure in its language and
+    the row did not say whether the half pound was paid above or left unpaid (Muse's review of d8f8ab6 through Main,
+    9 Dec 2026). The Arabic source is new wording and sits in the batch the owner reviews."""
+    from app.audit_display import reason_label
+
+    above = "printed net 6001 settled a stored remainder of 6000.50: 0.50 paid above it"
+    below = "printed net 6001 settled a stored remainder of 6000.50: 0.50 left unpaid"
+    assert reason_label("payroll_payment_rounding_settled", above, "ar") == (
+        "صافي المطبوع 6001 سدّد باقيًا مخزّنًا قدره 6000.50: 0.50 دُفعت زيادة عليه")
+    assert reason_label("payroll_payment_rounding_settled", below, "ar") == (
+        "صافي المطبوع 6001 سدّد باقيًا مخزّنًا قدره 6000.50: 0.50 تُركت غير مدفوعة")
+    assert reason_label("payroll_payment_rounding_settled", above, "en").startswith("Printed net 6001")
+    assert reason_label("payroll_payment_rounding_settled", below, "zh") != below

@@ -10,7 +10,7 @@ import pytest
 import app.ai_hr_queries as hq
 from app.models import AdminAccount, Department, Employee
 from app.security import hash_password
-from tests.test_g8b_ai_page_helpers import page_text
+from tests.g8b_page_helpers import page_text
 from tests.test_g8b_ai_page_languages_pg import clean_memory  # noqa: F401
 from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F401
 

@@ -298,3 +298,17 @@ def test_no_autoflush_with_deferred_run_and_expired_identity_map(factory):
         assert result["rows"]
         assert result["period_start"] == "2026-11-01"
         assert employee in db.dirty  # zero writes: nothing was flushed
+
+
+def test_a_row_whose_own_figures_cannot_recompute_is_marked_instead_of_crashing(factory):
+    """reviewer3 M11, 9 Dec 2026: the baseline recompute and a stored figure of None sat outside the try, so one bad row
+    threw out of the whole simulation instead of being reported as a row that cannot be decided."""
+    with factory.begin() as db:
+        for item in db.scalars(select(PayrollItem)):
+            item.absence_days = Decimal("60")  # a month cannot hold it, so the row's own figures cannot recompute
+        db.flush()
+        result = simulate_run_adjustment(db, _run_id(db), field="taxes", mode="set", value="10")
+    assert result["rows"] and all(row["feasible"] is False for row in result["rows"])
+    assert {row["infeasible_reason"] for row in result["rows"]} == {"absence_bounds"}
+    assert all(row["stored_value"] is None for row in result["rows"])
+    assert result["totals_complete"] is False

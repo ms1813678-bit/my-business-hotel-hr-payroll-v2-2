@@ -23,7 +23,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from app.print_amounts import fmt_pounds, printed_pounds, printed_total
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total, rounding_gap
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -96,6 +96,10 @@ PAYROLL_FIELD_DEFS = [
     ("pay_deductions", "الخصومات والجزاءات"),
     ("pay_advances", "السلف المخصومة"),
     ("pay_net", "صافي الراتب"),
+    # The carry and the rounding gap print beside the net on the register; a custom report could show a carried
+    # total of 1,000 without saying whose it was (reviewer, 9 Dec 2026).
+    ("pay_carried_out", "مرحَّل إلى الشهر التالي"),
+    ("pay_gap", "فرق التقريب"),
     ("pay_work_days", "عدد أيام العمل"),
 ]
 ATTENDANCE_FIELD_DEFS = [
@@ -112,6 +116,8 @@ NUMERIC_FIELDS = {
     "pay_deductions",
     "pay_advances",
     "pay_net",
+    "pay_carried_out",
+    "pay_gap",
     "pay_work_days",
     "att_present",
     "att_absent",
@@ -119,7 +125,11 @@ NUMERIC_FIELDS = {
     "att_overtime",
 }
 # Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 5 Dec 2026).
-MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net"}
+# "amount" is the money column of the advances and staff-action reports. Without it those cells printed piastres
+# while their total printed whole pounds, so 333.34 + 333.33 + 333.33 printed 1,000.00 against a total of 999
+# (reviewer, 9 Dec 2026). Each line rounds on its own and the total is the sum of the printed lines.
+MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net", "amount",
+                 "pay_carried_out", "pay_gap"}
 
 # The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
 # landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.
@@ -773,6 +783,10 @@ class ReportResult:
     warnings: list[dict]
     generated_at: datetime | None = None
     empty: bool = False
+    # What the total row calls itself. None keeps the plain «الإجمالي»; a report whose total row adds up rows the
+    # reader may not want counted (drafts, for instance) names that in the label instead of leaving two figures on the
+    # page that look like they should agree (reviewer through Main, 9 Dec 2026).
+    totals_label: str | None = None
 
 
 # Per-employee amount explanation: every component that builds the net pay,
@@ -866,6 +880,8 @@ def _group_rows(rows: list[dict], employees: dict[int, Employee], department_nam
 
 
 def _fmt_number(value) -> str:
+    """Money, and only money: whole amounts with thousands separators. The report page's `fmtnum` filter and the
+    PDF's comparison columns both point here, so this stays the amount formatter (reviewer, 9 Dec 2026)."""
     if value is None:
         return "—"
     if isinstance(value, Decimal):
@@ -878,6 +894,31 @@ def _fmt_number(value) -> str:
     if isinstance(value, int):
         return f"{value:,}"
     return str(value)
+
+
+def _fmt_count(value) -> str:
+    """A count, a number of days, a headcount: plain, no thousands separator (reviewer, 9 Dec 2026, REP-2). The
+    separator made a count read as an amount: an attendance page printed "Worked minutes 1,235" beside Basic 6,000."""
+    if value is None:
+        return "—"
+    if isinstance(value, Decimal):
+        value = float(value)
+    if isinstance(value, float):
+        rounded = round(value, 2)
+        if rounded == int(rounded):
+            return str(int(rounded))
+        return f"{rounded:.2f}"
+    return str(value)
+
+
+def _money_cell(value):
+    """A money cell holds the figure it prints: the printed whole pound, so the column sums to the total it shows.
+
+    The cells carried the exact piastre figures under a #,##0 display, so a workbook whose rows were 333.34, 333.33
+    and 333.33 showed 333 three times and a total of 999, while Excel's own SUM of the cells returned 1,000
+    (reviewer, 9 Dec 2026, REP-1).
+    """
+    return float(printed_pounds(value))
 
 
 def _pct_change(current: Decimal, previous: Decimal) -> str | None:
@@ -935,19 +976,29 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         row["breakdown"] = _payroll_breakdown(employee_items)
         for key in MONEY_FIELDS & set(row):
             row[key] = printed_pounds(row[key])
-        # The printed page has to add up: the row's printed net is the printed earnings minus the printed
-        # deductions, advances included, so the columns printed above it reach the net printed beside them exactly.
-        # Mo through Main, 7 Dec 2026: the net column prints the net before the carry, with the carry column beside
-        # it, so a carried row prints a negative net and the row still reads earnings minus deductions equals net.
-        # This supersedes his 6 Dec 2026 rule (items 6 and 7), which printed net zero on such a row and put the
-        # excess outside it. The stored net_pay, and the money actually paid, are not changed - this is what the
-        # page prints, not a recompute.
-        row_earnings = row["pay_basic"] + row["pay_allowances"]
-        row_deductions = row["pay_deductions"] + row["pay_advances"]
-        residual = row_earnings - row_deductions
-        row["pay_carried_out"] = -residual if residual < 0 else Decimal(0)
-        row["pay_net"] = residual
+        # The report prints the stored net, and the carry gets its own column beside it. The row used to be rewritten
+        # as printed earnings minus printed deductions, which is a different number: 6,000.40 plus 100.30 stored
+        # 6,101 and printed 6,100, and a row carried at 1,000 against 1,001 printed a net of -1 where the payslip and
+        # the register print 0 with the carry beside it. The summary then totalled those residuals and the previous
+        # month was compared from the stored figure, so one page held two different nets (reviewer, 9 Dec 2026).
+        # Decision 2 of 8 Dec 2026 (R-O3): printed = stored = paid. The carry column is the stored carried amount.
+        row["pay_carried_out"] = printed_pounds(_sum_items(employee_items, "carried_out_amount"))
+        # The row has to read across: printed earnings - printed deductions - carried + gap = printed net. The gap
+        # may only be whole-pound rounding; a larger difference between the stored net and the row's own lines is a
+        # disagreement the register refuses to print and the payslip refuses to absorb, so it stays visible here
+        # instead of being folded into a column named rounding (reviewer, 9 Dec 2026).
+        row["pay_gap"] = rounding_gap(row["pay_net"], row["pay_basic"] + row["pay_allowances"],
+                                      row["pay_deductions"] + row["pay_advances"], row["pay_carried_out"])
         rows.append(row)
+
+    # The gap sits inside its own group, on the earning side when the printed lines are short of the net and on the
+    # deduction side when they are over it, the same way the register prints it. The carry sits beside the net.
+    if any(row["pay_gap"] for row in rows) and not any(column[0] == "pay_gap" for column in columns):
+        at = next((index for index, column in enumerate(columns) if column[0] == "pay_net"), len(columns))
+        columns.insert(at, ("pay_gap", FIELD_LABELS["pay_gap"], True))
+    if any(row["pay_carried_out"] for row in rows) and not any(column[0] == "pay_carried_out" for column in columns):
+        at = next((index for index, column in enumerate(columns) if column[0] == "pay_net"), len(columns))
+        columns.insert(at + 1, ("pay_carried_out", FIELD_LABELS["pay_carried_out"], True))
 
     totals = {}
     for key, _, numeric in columns:
@@ -983,6 +1034,9 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
     if printed_carried:
         summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(printed_carried)} ج.م"))
+    printed_gap = sum((row["pay_gap"] for row in rows), Decimal(0))
+    if printed_gap:
+        summary.append(("فرق التقريب", f"{fmt_pounds(printed_gap)} ج.م"))
 
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
@@ -1015,21 +1069,25 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         comparison = {
             "period_label": f"{prev_start.strftime('%d/%m/%Y')} – {prev_end.strftime('%d/%m/%Y')}",
             "items": [
-                ("المستحقات", printed_earnings, previous["earnings"], _pct_change(printed_earnings, previous["earnings"])),
-                ("الاستقطاعات", printed_deductions, previous["deductions"], _pct_change(printed_deductions, previous["deductions"])),
-                ("الصافي", printed_net, previous["net"], _pct_change(printed_net, previous["net"])),
-                ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"]))),
+                # The fifth field says whether the row is money: a count printed with separators read as an amount
+                # beside the same figure printed plain in the PDF (reviewer through Main, 9 Dec 2026, REP-2).
+                # Both sides are printed figures: the current column is the sum of the printed lines, so the previous
+                # column has to be the same shape or one row shows two kinds of number (Main, 9 Dec 2026).
+                ("المستحقات", printed_earnings, printed_pounds(previous["earnings"]), _pct_change(printed_earnings, previous["earnings"]), True),
+                ("الاستقطاعات", printed_deductions, printed_pounds(previous["deductions"]), _pct_change(printed_deductions, previous["deductions"]), True),
+                ("الصافي", printed_net, printed_pounds(previous["net"]), _pct_change(printed_net, previous["net"]), True),
+                ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"])), False),
             ],
             "like_for_like": {
                 "enabled": selection.compare_like_for_like,
                 "continuing_count": len(continuing),
-                "continuing_current_net": cont_cur_net,
-                "continuing_previous_net": cont_prev_net,
+                "continuing_current_net": printed_pounds(cont_cur_net),
+                "continuing_previous_net": printed_pounds(cont_prev_net),
                 "continuing_pct": _pct_change(cont_cur_net, cont_prev_net),
                 "joiners_count": len(joiners),
-                "joiners_net": joiner_net,
+                "joiners_net": printed_pounds(joiner_net),
                 "leavers_count": len(leavers),
-                "leavers_previous_net": leaver_prev_net,
+                "leavers_previous_net": printed_pounds(leaver_prev_net),
                 "still_active_leavers": still_active_leavers,
             },
         }
@@ -1115,7 +1173,7 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
         comparison = {
             "period_label": f"{prev_start.strftime('%d/%m/%Y')} – {prev_end.strftime('%d/%m/%Y')}",
             "items": [
-                ("أيام الحضور", Decimal(cur_present), Decimal(prev_present), _pct_change(Decimal(cur_present), Decimal(prev_present))),
+                ("أيام الحضور", Decimal(cur_present), Decimal(prev_present), _pct_change(Decimal(cur_present), Decimal(prev_present)), False),
             ],
         }
 
@@ -1186,10 +1244,12 @@ def _build_advances_result(db: Session, selection: ReportSelection, start: date,
         ("payroll_month", "شهر الخصم", False),
     ]
     rows = _record_rows(employee_map, records, employee_columns, record_columns)
-    total_amount = sum((row["amount"] for row in rows), Decimal(0))
+    # Printed money: the total is the sum of the printed lines, the same figure the summary prints, so the sheet can
+    # never show two totals for the same rows (9 Dec 2026: the total was the unrounded sum while the summary rounded).
+    total_amount = printed_total([row["amount"] for row in rows])
     summary = [
         ("عدد الطلبات", len(rows)),
-        ("إجمالي المبالغ", f"{fmt_pounds(printed_total([row['amount'] for row in rows]))} ج.م"),
+        ("إجمالي المبالغ", f"{fmt_pounds(total_amount)} ج.م"),
         ("مصروفة أو مخصومة", sum(1 for r in records if r.status in ("paid", "deducted"))),
     ]
     pending = sum(1 for r in records if r.status == "pending")
@@ -1339,6 +1399,10 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
     ]
     drafts = sum(1 for r in records if r.status == "draft")
     warnings = [{"kind": "draft_actions", "count": drafts, "details": ""}] if drafts else []
+    # The total row adds up every row on the sheet, drafts included, while the summary above counts approved money
+    # only. Two figures side by side with no word saying which is which read as a contradiction, so the total row says
+    # what it holds whenever the sheet carries a draft, and stays the plain «الإجمالي» when it does not.
+    totals_label = "إجمالي الإجراءات المعروضة (يشمل المسودات)" if drafts else None
     return ReportResult(
         report_type=selection.report_type,
         title="تقرير الجزاءات والمكافآت",
@@ -1348,10 +1412,10 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
         scope_label="", status_label="", employee_count=len({r.employee_id for r in records}),
         columns=columns,
         groups=_group_rows(rows, employee_map),
-        totals={"amount": sum((row["amount"] or 0 for row in rows), Decimal(0))},
+        totals={"amount": printed_total([row["amount"] or 0 for row in rows])},
         summary=summary,
         comparison=None,
-        warnings=warnings,
+        warnings=warnings, totals_label=totals_label,
         generated_at=datetime.now(CAIRO_TZ),
         empty=not rows,
     )
@@ -1431,6 +1495,8 @@ def report_paper_content(result: ReportResult) -> dict:
     comparison = result.comparison
     return {
         "comparison_items": comparison["items"] if comparison else [],
+        # Which columns are amounts: the page prints a count plain and an amount with separators (Main, 9 Dec 2026).
+        "money_fields": [key for key, _label, numeric in result.columns if numeric and key in MONEY_FIELDS],
         "comparison_period": comparison["period_label"] if comparison else "",
         "like_for_like": (comparison.get("like_for_like")
                           if comparison and (comparison.get("like_for_like") or {}).get("enabled") else None),
@@ -1494,7 +1560,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
                 cell.fill = PatternFill("solid", fgColor="FAF3E3")
         for row in group["rows"]:
             sheet.append([
-                float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, ""))
+                _money_cell(row[key]) if key in MONEY_FIELDS and row.get(key) is not None
+                else (float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, "")))
                 for key, _, _ in result.columns
             ])
     if result.totals:
@@ -1507,13 +1574,14 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
                 value = result.totals[key]
-                totals_row.append(float(value) if isinstance(value, Decimal) else value)
+                totals_row.append(_money_cell(value) if key in MONEY_FIELDS and value is not None
+                                  else (float(value) if isinstance(value, Decimal) else value))
             elif index == label_index:
-                totals_row.append(L("الإجمالي"))
+                totals_row.append(L(result.totals_label or "الإجمالي"))
             else:
                 totals_row.append("")
         if label_index is None:
-            label_row = [L("الإجمالي")] + [""] * (len(result.columns) - 1)
+            label_row = [L(result.totals_label or "الإجمالي")] + [""] * (len(result.columns) - 1)
             sheet.append(label_row)
             for cell in sheet[sheet.max_row]:
                 cell.font = Font(bold=True)
@@ -1582,21 +1650,26 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         cmp_sheet = workbook.create_sheet(L("المقارنة"))
         cmp_sheet.sheet_view.rightToLeft = rtl
         cmp_sheet.append([L("البند"), L("الفترة الحالية"), f"{L('الفترة السابقة')} ({result.comparison['period_label']})", L("التغير")])
-        for label, current, previous, pct in result.comparison["items"]:
+        for label, current, previous, pct, is_money in result.comparison["items"]:
             cmp_sheet.append([
                 L(label),
-                float(current) if isinstance(current, Decimal) else current,
-                float(previous) if isinstance(previous, Decimal) else previous,
+                _money_cell(current) if is_money else (float(current) if isinstance(current, Decimal) else current),
+                _money_cell(previous) if is_money else (float(previous) if isinstance(previous, Decimal) else previous),
                 pct or "—",
             ])
+            if is_money:
+                cmp_sheet.cell(row=cmp_sheet.max_row, column=2).number_format = "#,##0"
+                cmp_sheet.cell(row=cmp_sheet.max_row, column=3).number_format = "#,##0"
         lfl = result.comparison.get("like_for_like")
         if lfl and lfl.get("enabled"):
             cmp_sheet.append([])
             cmp_sheet.append([L("مقارنة مثل بمثل (المستمرون في الفترتين)")])
             cmp_sheet[cmp_sheet.max_row][0].font = Font(bold=True)
             cmp_sheet.append([L("عدد المستمرين"), lfl["continuing_count"]])
-            cmp_sheet.append([L("صافي المستمرين — حالية"), float(lfl["continuing_current_net"])])
-            cmp_sheet.append([L("صافي المستمرين — سابقة"), float(lfl["continuing_previous_net"])])
+            cmp_sheet.append([L("صافي المستمرين — حالية"), _money_cell(lfl["continuing_current_net"])])
+            cmp_sheet.append([L("صافي المستمرين — سابقة"), _money_cell(lfl["continuing_previous_net"])])
+            for offset in (1, 2):
+                cmp_sheet.cell(row=cmp_sheet.max_row + 1 - offset, column=2).number_format = "#,##0"
             cmp_sheet.append([L("التغير مثل بمثل"), lfl["continuing_pct"] or "—"])
             cmp_sheet.append([L("منضمون في الفترة الحالية (عدد / صافي)"), f"{lfl['joiners_count']} / {fmt_pounds(lfl['joiners_net'])}"])
             cmp_sheet.append([L("غير موجودين في الفترة الحالية (عدد / صافيهم السابق)"), f"{lfl['leavers_count']} / {fmt_pounds(lfl['leavers_previous_net'])}"])
@@ -1623,7 +1696,10 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         for department, row in breakdown_rows:
             detail_sheet.append(
                 [department, row.get("emp_code", ""), row.get("emp_name", "")]
-                + [float(value) for _, value, _ in row["breakdown"]]
+                # Printed money is whole pounds line by line (Mo, 5 Dec 2026). The cells held the exact piastre
+                # figures under a #,##0 display, so a cell showed 6,000 while holding 5,999.60 and the column's own
+                # sum disagreed with what the sheet printed (reviewer, 9 Dec 2026).
+                + [float(printed_pounds(value)) for _, value, _ in row["breakdown"]]
             )
         detail_sheet.freeze_panes = "D2"
         for column_cells in detail_sheet.columns:
@@ -1780,7 +1856,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         table_rows.append(dept_row)
         for row in group["rows"]:
             table_rows.append([
-                Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_number(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
+                Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_count(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
                 for key, _, numeric in result.columns
             ])
             if row.get("breakdown"):
@@ -1811,13 +1887,13 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
                             if not (numeric and key in result.totals)), None)
         if label_index is None:
-            table_rows.append([Paragraph(cell_(L("الإجمالي")), cell_style)] + [""] * (column_count - 1))
+            table_rows.append([Paragraph(cell_(L(result.totals_label or "الإجمالي")), cell_style)] + [""] * (column_count - 1))
         totals_cells = []
         for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
-                totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
+                totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_count(result.totals[key])), cell_style))
             elif index == label_index:
-                totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
+                totals_cells.append(Paragraph(cell_(L(result.totals_label or "الإجمالي")), cell_style))
             else:
                 totals_cells.append(Paragraph("", cell_style))
         table_rows.append(totals_cells)
@@ -1858,10 +1934,10 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         story.append(Paragraph(cell_(paper["comparison_period"]), meta_style))
         comparison_rows = [[Paragraph(cell_(L(label)), header_style) for label in ("البند", "الفترة الحالية", "الفترة السابقة", "التغير")]]
         comparison_rows += [[Paragraph(cell_(L(label)), cell_style),
-                            Paragraph(cell_(fmt_pounds(current)), cell_style),
-                            Paragraph(cell_(fmt_pounds(previous)), cell_style),
+                            Paragraph(cell_(fmt_pounds(current) if is_money else _fmt_count(current)), cell_style),
+                            Paragraph(cell_(fmt_pounds(previous) if is_money else _fmt_count(previous)), cell_style),
                             Paragraph(cell_(pct or "—"), cell_style)]
-                           for label, current, previous, pct in paper["comparison_items"]]
+                           for label, current, previous, pct, is_money in paper["comparison_items"]]
         comparison_table = LongTable(comparison_rows, colWidths=[available_width*.28, available_width*.24, available_width*.24, available_width*.24], repeatRows=1)
         comparison_table.setStyle(TableStyle([("GRID", (0,0), (-1,-1), .25, colors.HexColor("#AAB4BE")), ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#24415E")), ("TOPPADDING", (0,0), (-1,-1), 1), ("BOTTOMPADDING", (0,0), (-1,-1), 1)]))
         story.append(comparison_table)
@@ -2439,7 +2515,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             table_rows.append(dept_row)
             for row in group["rows"]:
                 table_rows.append([
-                    Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_number(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
+                    Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_count(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
                     for key, _, numeric in result.columns
                 ])
         if result.totals:
@@ -2456,9 +2532,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             first = True
             for key, _, numeric in result.columns:
                 if numeric and key in result.totals:
-                    totals_cells.append(Paragraph(cell_(fmt_pounds(printed_or_total(key)) if key in MONEY_FIELDS else _fmt_number(printed_or_total(key))), cell_style))
+                    totals_cells.append(Paragraph(cell_(fmt_pounds(printed_or_total(key)) if key in MONEY_FIELDS else _fmt_count(printed_or_total(key))), cell_style))
                 elif first:
-                    totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
+                    totals_cells.append(Paragraph(cell_(L(result.totals_label or "الإجمالي")), cell_style))
                     first = False
                 else:
                     totals_cells.append(Paragraph("", cell_style))
@@ -2490,10 +2566,10 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 story.append(Paragraph(cell_(f"{L('مقارنة بالشهر السابق')} ({result.comparison['period_label']})"), meta_style))
                 comparison_rows = [[Paragraph(cell_(L(label)), header_style) for label in
                                     ("البند", "الشهر الحالي", "الشهر السابق", "التغير")]]
-                for label, current, previous, change in result.comparison["items"]:
+                for label, current, previous, change, is_money in result.comparison["items"]:
                     comparison_rows.append([Paragraph(cell_(L(label)), cell_style),
-                                            Paragraph(cell_(_fmt_number(current)), cell_style),
-                                            Paragraph(cell_(_fmt_number(previous)), cell_style),
+                                            Paragraph(cell_(_fmt_number(current) if is_money else _fmt_count(current)), cell_style),
+                                            Paragraph(cell_(_fmt_number(previous) if is_money else _fmt_count(previous)), cell_style),
                                             Paragraph(cell_(change or "—"), cell_style)])
                 comparison_table = LongTable(comparison_rows, colWidths=[available_width * 0.25] * 4, hAlign=halign)
                 comparison_table.setStyle(TableStyle([
@@ -2576,8 +2652,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                     Paragraph(cell_(row["leave_type"]), cell_style),
                     Paragraph(cell_(L(LEAVE_STATUS_LABELS[row["status"]])), cell_style),
                     Paragraph(cell_(str(row["count"])), cell_style),
-                    Paragraph(cell_(_fmt_number(row["days"])), cell_style),
-                    Paragraph(cell_(_fmt_number(row["charged"])), cell_style),
+                    Paragraph(cell_(_fmt_count(row["days"])), cell_style),
+                    Paragraph(cell_(_fmt_count(row["charged"])), cell_style),
                 ])
             if len(table_rows) == 1:
                 table_rows.append([Paragraph(cell_(L("لا توجد إجازات في هذا الشهر.")), cell_style)] + [Paragraph("", cell_style)] * 4)
@@ -2833,7 +2909,8 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                     cell.fill = PatternFill("solid", fgColor="FAF3E3")
             for row in group["rows"]:
                 sheet.append([
-                    float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, ""))
+                    _money_cell(row[key]) if key in MONEY_FIELDS and row.get(key) is not None
+                    else (float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, "")))
                     for key, _, _ in result.columns
                 ])
                 whole_pounds(sheet.max_row)
@@ -2842,9 +2919,10 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             for key, _, numeric in result.columns:
                 if numeric and key in result.totals:
                     value = result.totals[key]
-                    totals_row.append(float(value) if isinstance(value, Decimal) else value)
+                    totals_row.append(_money_cell(value) if key in MONEY_FIELDS and value is not None
+                                      else (float(value) if isinstance(value, Decimal) else value))
                 elif not any(totals_row):
-                    totals_row.append(L("الإجمالي"))
+                    totals_row.append(L(result.totals_label or "الإجمالي"))
                 else:
                     totals_row.append("")
             sheet.append(totals_row)
@@ -2867,11 +2945,14 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 for cell in sheet[sheet.max_row]:
                     cell.font = head_font
                     cell.fill = head_fill
-                for label, current, previous, change in result.comparison["items"]:
+                for label, current, previous, change, is_money in result.comparison["items"]:
                     sheet.append([L(label),
-                                  float(current) if isinstance(current, Decimal) else current,
-                                  float(previous) if isinstance(previous, Decimal) else previous,
+                                  _money_cell(current) if is_money else (float(current) if isinstance(current, Decimal) else current),
+                                  _money_cell(previous) if is_money else (float(previous) if isinstance(previous, Decimal) else previous),
                                   change or "—"])
+                    if is_money:
+                        sheet.cell(row=sheet.max_row, column=2).number_format = "#,##0"
+                        sheet.cell(row=sheet.max_row, column=3).number_format = "#,##0"
                 lfl = result.comparison.get("like_for_like")
                 if lfl and lfl.get("enabled"):
                     sheet.append([])
@@ -2938,11 +3019,16 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 cell.font = head_font
                 cell.fill = head_fill
             first_data_row = sheet.max_row + 1
+            money_series = report_type != REPORT_TYPE_ATTENDANCE
             for index, (label, value) in enumerate(series):
-                row = [label, value if value is not None else ""]
+                # The chart's own table is money on the payroll series: it printed 5999.6 with a General format
+                # while the PDF printed 6000 (reviewer through Main, 9 Dec 2026).
+                row = [label, (_money_cell(value) if money_series else value) if value is not None else ""]
                 if absence_series is not None:
                     row.append(absence_series[index][1] if absence_series[index][1] is not None else "")
                 sheet.append(row)
+                if money_series and value is not None:
+                    sheet.cell(row=sheet.max_row, column=2).number_format = "#,##0"
             last_data_row = sheet.max_row
             chart = BarChart()
             chart.title = L(MONTHLY_OPTION_LABELS[option])

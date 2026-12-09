@@ -114,7 +114,7 @@ def db(monkeypatch):
     monkeypatch.setattr(aw, "today_cairo", lambda: date(2026, 11, 22))  # pin the clock: the month check reads today_cairo
     eng = create_engine("sqlite://")
     Base.metadata.create_all(eng)
-    with Session(eng) as s:
+    with Session(eng, autoflush=False) as s:
         dep = Department(name="Reception")
         s.add(dep); s.flush()
         s.add(Employee(code="E1", full_name="A", department_id=dep.id, position="p",
@@ -149,6 +149,7 @@ def test_cap_is_cumulative_per_month(db):
 def test_rejected_advance_releases_reservation(db):
     r = mk(db, "1500")
     aw.reject_advance(db, r, "hr", "no")
+    db.flush()  # autoflush is off, the way production is: the rejection is its own request there
     mk(db, "1500")
 
 
@@ -172,6 +173,7 @@ def test_approval_cannot_skip_pending_and_paid_needs_approval(db):
     with pytest.raises(ValueError):
         aw.mark_advance_paid(db, r, "hr")
     aw.approve_advance(db, r, "hr")
+    db.flush()  # autoflush is off, the way production is: the approval is its own request there
     with pytest.raises(ValueError):
         aw.approve_advance(db, r, "hr")
 
@@ -180,6 +182,7 @@ def test_idempotent_submission_key_returns_same_request(db):
     k = "k" * 40
     a = aw.create_advance(db, employee_id=1, request_date=date(2026, 11, 20), amount=D("100"),
                           reason="r", advance_type="regular", actor="hr", submission_key=k)
+    db.flush()  # autoflush is off, the way production is: the first submission is its own request there
     b = aw.create_advance(db, employee_id=1, request_date=date(2026, 11, 20), amount=D("100"),
                           reason="r", advance_type="regular", actor="hr", submission_key=k)
     assert a.id == b.id
@@ -196,16 +199,18 @@ def test_gap_installment_type_exists_and_is_not_capped(db):
     aw.approve_advance(db, r, "hr", installment_count=4)
     from sqlalchemy import select
     from app.models import AdvanceInstallment
+    db.flush()
     rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
     assert [x.amount for x in rows] == [D("1250.00")] * 4
     assert [x.payroll_month for x in rows] == [date(2026, 11, 1), date(2026, 12, 1),
                                                date(2027, 1, 1), date(2027, 2, 1)]
 
 
-def test_installment_remainder_cents_front_loaded():
+def test_installment_remainder_cents_on_the_last_installment():
+    """F-O1 (reviewer, 9 Dec 2026): the odd cents were front-loaded, so the first deduction was the different one."""
     from app.advance_repayment_schedule import build_repayment_schedule as b
     s = b(D("100.00"), date(2026, 11, 20), 3)
-    assert [x["amount"] for x in s] == [D("33.34"), D("33.33"), D("33.33")]
+    assert [x["amount"] for x in s] == [D("33.33"), D("33.33"), D("33.34")]
     assert sum(x["amount"] for x in s) == D("100.00")
     assert s[0]["pay_date"] == date(2026, 12, 5)
 

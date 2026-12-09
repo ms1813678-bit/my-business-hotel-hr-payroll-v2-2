@@ -6,7 +6,7 @@ import pytest
 import app.ai_assistant as ai
 from app.ai_agent import is_command_request
 from app.ai_hr_queries import explicit_unsupported_answer, is_structured_hr_query
-from tests.test_g8b_ai_page_helpers import scripts
+from tests.g8b_page_helpers import scripts
 
 
 def test_note_zh_prefix_pizhun_means_command_even_when_it_says_before_approval():

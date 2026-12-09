@@ -39,6 +39,7 @@ from typing import Any, Mapping
 from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.attendance_reasons import reason_text
@@ -46,9 +47,10 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_schedule_access
 from app.i18n import translate_text
-from app.models import AdminAccount, AuditLog, Department, ScheduleWeek
+from app.models import (AdminAccount, AuditLog, Department, ScheduleExportCounter, ScheduleExportIssue,
+                        ScheduleWeek)
 from app.open_month import today_cairo
-from app.schedule_models import is_week_start
+from app.schedule_models import WEEKLY_DEPARTMENT_NAMES, is_week_start, weekly_department_key
 
 # The two departments with a weekly Saturday-to-Friday schedule (Mo, 4 Dec 2026). English in every language.
 WEEKLY_DEPARTMENTS: tuple[str, ...] = ("Housekeeping", "Reception")
@@ -56,6 +58,7 @@ WEEKLY_DEPARTMENTS: tuple[str, ...] = ("Housekeeping", "Reception")
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 # The bound the department-file return already uses. Row, column and cell limits belong to the parse, not to this screen.
 MAX_RETURN_BYTES = 10000000
+EXPORT_COUNTER_ID = 1
 DASH = "—"
 HR_ONLY_DETAIL = "هذا الجزء غير متاح لصلاحية حسابك."
 CODE_TOKEN = re.compile(r"[a-z0-9_]{1,80}")
@@ -194,9 +197,14 @@ def _month_week_starts(month_start: date) -> list[date]:
 
 
 def _weekly_departments(db: Session) -> list[Department]:
-    found = {department.name: department for department in
-             db.scalars(select(Department).where(Department.name.in_(WEEKLY_DEPARTMENTS))).all()}
-    return [found[name] for name in WEEKLY_DEPARTMENTS if name in found]
+    """The weekly departments, matched the same way the workbook matches them (SCH-5, 9 Dec 2026)."""
+    found: list[tuple[int, str, Department]] = []
+    for department in db.scalars(select(Department)).all():
+        key = weekly_department_key(department)
+        if key is not None:
+            found.append((WEEKLY_DEPARTMENT_NAMES.index(key), (department.name_en or department.name or ""), department))
+    # Every row the workbook would accept is listed, so the screen never hides a department the export path allows.
+    return [department for _, _, department in sorted(found, key=lambda row: (row[0], row[1]))]
 
 
 def _weekly_department(db: Session, value: Any) -> Department:
@@ -207,7 +215,7 @@ def _weekly_department(db: Session, value: Any) -> Department:
     if department_id < 1:
         raise ValueError("A weekly department is required.")
     department = db.get(Department, department_id)
-    if department is None or department.name not in WEEKLY_DEPARTMENTS:
+    if department is None or weekly_department_key(department) is None:
         raise ValueError("A weekly department is required.")
     return department
 
@@ -259,12 +267,24 @@ def _shown(value: Any) -> str:
     return DASH if value is None or value == "" else str(value)
 
 
+# The sentence a page shows when a code has no catalog entry yet (SCH-3, 9 Dec 2026). A raw English code inside an
+# Arabic or Chinese page is not something a person can act on, so the page says what to do instead of naming the code.
+UNKNOWN_ISSUE = {
+    "ar": "مشكلة في الملف. نزّل الأسبوع من الشاشة من جديد وارفعه.",
+    "en": "A problem in the file. Download the week from the screen again and upload it.",
+    "zh": "文件有问题。请从页面重新下载该周后重新上传。",
+}
+
+
 def _code_text(value: Any, language: str) -> str:
-    """A machine code in the page's language: the shared catalog's sentence, or the code itself when it has none yet."""
+    """A machine code in the page's language: the catalog's sentence, never the raw code."""
     if value is None or value == "":
         return DASH
     code = str(value).strip()
-    return reason_text(code, language) if CODE_TOKEN.fullmatch(code) else DASH
+    if not CODE_TOKEN.fullmatch(code):
+        return DASH
+    shown = reason_text(code, language)
+    return UNKNOWN_ISSUE.get(language, UNKNOWN_ISSUE["ar"]) if shown == code else shown
 
 
 def _issues(parsed: Any, language: str) -> list[dict[str, str]]:
@@ -296,9 +316,39 @@ def _filename_part(value: str) -> str:
 
 
 def _reserve_export_id(db: Session) -> int:
-    """A fresh positive export number. U1's schedule_weeks.export_id has no sequence of its own, so it comes from the
-    register's current maximum in this transaction, under the week row's lock in _week_row()."""
-    return (db.scalar(select(func.max(ScheduleWeek.export_id))) or 0) + 1
+    """A fresh positive export number, handed out under a real lock (SCH-1, 9 Dec 2026).
+
+    schedule_weeks.export_id has no sequence of its own, and the number used to be `max(export_id) + 1` read with no
+    lock: two exports opened at the same moment took the same number, the returned file then resolved to whichever row
+    the database returned first, and a valid file could be refused as another week's. The counter row is locked with
+    SELECT ... FOR UPDATE for the rest of the transaction, so the second export waits and takes the next number. The
+    unique constraint on schedule_weeks.export_id (migration 0135) refuses a duplicate even if a future path forgets
+    this lock. The register's maximum is still read under the lock, so a counter that ever drifted cannot reissue a
+    number a week row already carries.
+    """
+    counter = _locked_counter(db)
+    if counter is None:
+        # A database built from the models rather than by the migration: seed the row from the register. A concurrent
+        # first export inserts it once through a savepoint instead of failing the request.
+        highest = db.scalar(select(func.max(ScheduleWeek.export_id))) or 0
+        try:
+            with db.begin_nested():
+                db.add(ScheduleExportCounter(id=EXPORT_COUNTER_ID, last_export_id=highest))
+        except IntegrityError:
+            pass
+        counter = _locked_counter(db)
+        if counter is None:
+            raise ValueError("The schedule export counter could not be read.")
+    highest = db.scalar(select(func.max(ScheduleWeek.export_id))) or 0
+    counter.last_export_id = max(counter.last_export_id, highest) + 1
+    db.flush()
+    return counter.last_export_id
+
+
+def _locked_counter(db: Session) -> ScheduleExportCounter | None:
+    return db.scalar(select(ScheduleExportCounter)
+                     .where(ScheduleExportCounter.id == EXPORT_COUNTER_ID)
+                     .with_for_update())
 
 
 def _week_row(db: Session, *, department_id: int, week_start: date, export_id: int, actor: str) -> ScheduleWeek:
@@ -313,7 +363,17 @@ def _week_row(db: Session, *, department_id: int, week_start: date, export_id: i
     else:
         row.export_id = export_id
     db.flush()
+    _record_export_issue(db, row, export_id)
     return row
+
+
+def _record_export_issue(db: Session, week: ScheduleWeek, export_id: int) -> None:
+    """Keep the number this export was issued under, so a file printed before a re-export still names its week."""
+    exists = db.scalar(select(ScheduleExportIssue.id)
+                       .where(ScheduleExportIssue.week_id == week.id,
+                              ScheduleExportIssue.export_id == export_id))
+    if exists is None:
+        db.add(ScheduleExportIssue(week_id=week.id, export_id=export_id))
 
 
 def _build_week_workbook(db: Session, *, department_id: int, week_start: date, export_id: int) -> bytes:

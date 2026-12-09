@@ -347,7 +347,10 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, reopened-installment migration: tests/test_reopened_installment_migration_pg.py joined the inventory
     # at a measured 4 s and the 12-chunk optimum measures 568 s, so the bound moves to 568 s (63.1% of the cap);
     # 13 chunks stays refused and the balance ratio is 1.19.
-    assert max(weights)<=568 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026, overtime divisor migration: tests/test_overtime_divisor_migration_pg.py joined the inventory at a
+    # measured 4 s (Linux; the Windows map has no measurement for it yet and weighs it at the default 2 s), and the
+    # 12-chunk optimum measures 569 s, so the bound moves to 569 s (63.2% of the cap); 13 chunks stays refused.
+    assert max(weights)<=569 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():
@@ -467,3 +470,86 @@ def test_every_migration_downgrade_does_real_work_or_refuses_by_name():
             if not revision or revision not in message:
                 offenders.append((path.name, "the refusal does not name the revision"))
     assert offenders == [], offenders
+
+
+def test_the_full_suite_runner_gives_the_leave_files_databases_named_for_them():
+    """Seventeen red leave tests were the synthetic-database guard, not defects: the generic runner used one
+    test_full_* database for everything, so the guard refused and twelve assertions passed falsely because they expect
+    ValueError and the guard raised one (triage, 9 Dec 2026). The guard stays strict; the runner gives each group a
+    database named for it and prints the name it actually used."""
+    root = WORKFLOW.parents[2]
+    script = (root / 'scripts/run_full_suite.sh').read_text(encoding='utf-8')
+    assert 'synthetic_leave_full_' in script and 'synthetic_cycle_full_' in script
+    assert 'CYCLE_FILE="tests/test_return_register_cycle.py"' in script
+    assert '"${MAIN_ARGS[@]}" --ignore="${CYCLE_FILE}"' in script
+    assert script.count('suite-database-proof') >= 3
+    # The names above are the fix, not a looser guard.
+    assert "startswith('synthetic_leave_')" in (root / 'app/leave_synthetic_transition.py').read_text(encoding='utf-8')
+    assert "startswith('synthetic_cycle_')" in (root / 'app/leave_synthetic_register.py').read_text(encoding='utf-8')
+
+
+class _FakeDatabase:
+    """Only what the synthetic guards read: the bind's dialect and the database name."""
+
+    def __init__(self, name):
+        from types import SimpleNamespace
+        self.new = self.dirty = self.deleted = False
+        self._bind = SimpleNamespace(dialect=SimpleNamespace(name='sqlite'),
+                                     url=SimpleNamespace(database=name))
+
+    def get_bind(self):
+        return self._bind
+
+
+@pytest.mark.parametrize('database,app_env,enabled', [
+    ('hotel_hr_payroll', 'test', True),             # a real hotel database name
+    ('synthetic_leave_probe', 'production', True),  # the right name in a production environment
+    ('synthetic_leave_probe', 'test', False),       # the right name with the flag off
+])
+def test_the_synthetic_transition_guard_refuses_by_behaviour(monkeypatch, database, app_env, enabled):
+    """The guard was pinned by text: a test asserted the file contains startswith('synthetic_leave_'), so an added
+    `or os.environ.get('ALLOW_ANY_DB')` kept that test green while opening the guard on a real hotel database
+    (independent reviewer through Main, 9 Dec 2026). This calls the guard and watches it refuse."""
+    from app import leave_synthetic_transition as module
+    from app.config import settings
+    monkeypatch.setattr(settings, 'app_env', app_env)
+    monkeypatch.setattr(settings, 'leave_synthetic_transition_enabled', enabled)
+    with pytest.raises(ValueError, match='Local synthetic transition is disabled'):
+        module._synthetic(_FakeDatabase(database))
+
+
+def test_the_synthetic_transition_guard_allows_the_synthetic_name_it_names(monkeypatch):
+    from app import leave_synthetic_transition as module
+    from app.config import settings
+    monkeypatch.setattr(settings, 'app_env', 'test')
+    monkeypatch.setattr(settings, 'leave_synthetic_transition_enabled', True)
+    assert module._synthetic(_FakeDatabase('synthetic_leave_probe')) is None
+
+
+@pytest.mark.parametrize('database,app_env,enabled', [
+    ('hotel_hr_payroll', 'test', True),
+    ('synthetic_cycle_probe', 'production', True),
+    ('synthetic_cycle_probe', 'test', False),
+])
+def test_the_synthetic_register_guard_refuses_by_behaviour(monkeypatch, database, app_env, enabled):
+    from app.config import settings
+    from app.leave_synthetic_register import consume_synthetic_register
+    monkeypatch.setattr(settings, 'app_env', app_env)
+    monkeypatch.setattr(settings, 'leave_synthetic_register_enabled', enabled)
+    with pytest.raises(ValueError, match='Local synthetic register bridge disabled'):
+        consume_synthetic_register(_FakeDatabase(database), operation_id='0' * 64, comparison_id=1,
+                                   employee_id=1, reviewed_digest='0' * 64, human_confirmed=True,
+                                   reason='synthetic guard probe')
+
+
+def test_the_synthetic_register_guard_lets_the_synthetic_name_through(monkeypatch):
+    """Control: the same call on the name the guard names gets past the guard, whatever stops it afterwards."""
+    from app.config import settings
+    from app.leave_synthetic_register import consume_synthetic_register
+    monkeypatch.setattr(settings, 'app_env', 'test')
+    monkeypatch.setattr(settings, 'leave_synthetic_register_enabled', True)
+    with pytest.raises(Exception) as caught:
+        consume_synthetic_register(_FakeDatabase('synthetic_cycle_probe'), operation_id='0' * 64, comparison_id=1,
+                                   employee_id=1, reviewed_digest='0' * 64, human_confirmed=True,
+                                   reason='synthetic guard probe')
+    assert 'synthetic register bridge disabled' not in str(caught.value)

@@ -359,3 +359,84 @@ def test_every_arabic_payslip_literal_has_a_chinese_line():
     assert labels, "no Arabic literals found in payslip"
     missing = [lab for lab in labels if _L(lab, "zh") == lab]
     assert not missing, f"payslip lines without a Chinese version: {missing}"
+
+
+def test_the_card_shows_a_paid_net_and_never_a_draft_runs_figure(factory):
+    """CARD-2 (reviewer, 9 Dec 2026): the employee card's "latest net pay" was the latest payroll item whatever the
+    run's state, so a draft run's proposal printed beside a month as if it had been paid. The card now reads the
+    latest approved or closed run, the same statuses the reports treat as payroll evidence."""
+    from sqlalchemy import select
+    from app.employee_card_pdf import card_figures
+    from app.models import PayrollItem, PayrollRun
+
+    with factory() as db:
+        employee = db.scalar(select(Employee))
+        run = db.scalar(select(PayrollRun).where(PayrollRun.status.in_(("approved", "closed"))))
+        assert run is not None, "the fixture seeds no approved or closed run"
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
+        paid_net, paid_month = item.net_pay, run.period_start
+        figures = card_figures(db, employee, True)
+        assert (figures["net_pay"], figures["net_month"]) == (paid_net, paid_month)
+
+        run.status = "draft"
+        db.commit()
+        draft_figures = card_figures(db, employee, True)
+    assert draft_figures["net_pay"] is None and draft_figures["net_month"] is None
+
+
+def test_the_card_fits_one_page_without_rendering_itself_seven_times(factory, monkeypatch):
+    """CARD-3 (reviewer, 9 Dec 2026): fitting the one-page card walked a seven-step ladder and rendered the whole card at
+    every step, reading the change log and its lookups again each time. The log is read once now and the widest log that
+    still fits is found by bisection, so a long history costs a handful of renders instead of seven."""
+    import app.reports as reports_module
+    from sqlalchemy import select
+    from app.employee_card_pdf import build_employee_card_pdf
+    from app.models import Employee, EmployeeChange
+
+    calls = {"n": 0}
+    real = reports_module.build_document
+
+    def counting(*args, **kwargs):
+        calls["n"] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(reports_module, "build_document", counting)
+    with factory() as db:
+        employee = db.scalar(select(Employee))
+        for _ in range(30):
+            # Long values so every attempt at the full log overflows the page: the old ladder walked all seven steps.
+            db.add(EmployeeChange(employee_id=employee.id, field_name="position", old_value="A" * 600,
+                                  new_value="B" * 600, effective_date=date(2026, 11, 1), reason="test"))
+        db.commit()
+        pdf = build_employee_card_pdf(db, employee, datetime.now(timezone.utc), language="ar", include_payroll=True)
+    assert pdf.startswith(b"%PDF")
+    # The bound is the ladder's own arithmetic, not a number that happened to match one log limit: bisection over
+    # 1.._LOG_LIMIT-1 takes ceil(log2(_LOG_LIMIT-1)) steps, plus the overflow render and the fitting one
+    # (reviewer, 9 Dec 2026).
+    from math import ceil, log2
+
+    from app.employee_card_pdf import _LOG_LIMIT
+    bound = 1 + ceil(log2(_LOG_LIMIT - 1)) + 1
+    assert calls["n"] <= bound, (calls["n"], bound)
+
+
+def test_the_card_change_log_names_the_service_and_disability_fields(factory):
+    """CARD-1 (reviewer, 9 Dec 2026): four fields printed in the change log as raw column names because the card's label
+    map had no entry for them."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from sqlalchemy import select
+    from app.employee_card_pdf import build_employee_card_xlsx
+    from app.models import Employee, EmployeeChange
+
+    with factory() as db:
+        employee = db.scalar(select(Employee))
+        for field_name in ("previous_service_years", "disability_category"):
+            db.add(EmployeeChange(employee_id=employee.id, field_name=field_name, old_value="0", new_value="1",
+                                  effective_date=date(2026, 11, 1), reason="test"))
+        db.commit()
+        content = build_employee_card_xlsx(db, employee, datetime.now(timezone.utc), language="ar", include_payroll=True)
+    values = [str(cell.value) for row in load_workbook(BytesIO(content)).active.iter_rows() for cell in row
+              if cell.value is not None]
+    assert "سنوات خدمة سابقة" in values and "فئة الإعاقة" in values, values[-8:]
+    assert not any(value in ("previous_service_years", "disability_category") for value in values)

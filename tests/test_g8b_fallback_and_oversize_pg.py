@@ -7,7 +7,7 @@ from sqlalchemy import text
 import app.ai_assistant as ai
 from app import ai_gateway
 from tests.test_ai_plan_model_output import FakeModel
-from tests.test_g8b_ai_page_helpers import page_text
+from tests.g8b_page_helpers import page_text
 from tests.test_g8b_ai_page_languages_pg import clean_memory, _open  # noqa: F401
 from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F401
 

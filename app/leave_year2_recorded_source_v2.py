@@ -52,6 +52,11 @@ def split_allocations(own):
         key = entry[3] or ''
         kind = next((k for k, prefix in PREFIX.items() if key.startswith(prefix)), None)
         if kind is None:
+            if entry[2] in ('leave_use', 'leave_reversal'):
+                # The request's own row belongs to the year's net and is not an allocation to strip. It carries no
+                # operation key because the request is its identity, so refusing it here refused every year that
+                # carries a confirmed leave (review on 7ce0464, 9 Dec 2026).
+                continue
             if not key.startswith(KNOWN_NON_ALLOCATION):
                 raise ValueError('Unknown selected row kind refuses the year split.')
             continue

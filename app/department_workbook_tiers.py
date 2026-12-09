@@ -67,8 +67,15 @@ def counted_insurance_years(*, prior: Decimal | None, entered_on: date | None, d
     return prior + completed_years(entered_on, day)
 
 
-def day_tier(*, policy: LeavePolicy, hired: date, born: date | None, insured: Decimal | None, day: date) -> int:
+def day_tier(*, policy: LeavePolicy, hired: date, born: date | None, insured: Decimal | None, day: date,
+             disability: bool = False) -> int:
     """The tier one calendar day carries. Unresolved evidence is handled by the caller before this is used."""
+    # Article 124 of law 14/2025 gives persons with disabilities and dwarfs 45 days as a category of its own, so the
+    # recorded flag wins over every other category on every day of the month, not from the second year. Without this
+    # the segments a month is earned from carried 15/21/30 while the resolved tier said 45, and the workbook printed 45
+    # while the accrual paid 21 (reviewer, 9 Dec 2026).
+    if disability:
+        return 45
     # Known limit: service years count from hire_date only; separate EmployeeServicePeriod rows (rehire after a break) are not read.
     completed = completed_years(hired, day)
     service_year = max(1, completed + 1)
@@ -86,14 +93,16 @@ def day_tier(*, policy: LeavePolicy, hired: date, born: date | None, insured: De
 
 def month_segments(*, policy: LeavePolicy, hired: date, born: date | None, insured: Decimal | None,
                    month: date, prior: Decimal | None = None,
-                   entered_on: date | None = None, hold_before: bool = False) -> tuple[tuple[int, int, int], ...]:
+                   entered_on: date | None = None, hold_before: bool = False,
+                   disability: bool = False) -> tuple[tuple[int, int, int], ...]:
     """(tier, from_day, to_day) runs covering day 1..last day of the month, adjacent equal tiers merged."""
     last = monthrange(month.year, month.month)[1]
     runs: list[list[int]] = []
     for n in range(1, last + 1):
         day = date(month.year, month.month, n)
         counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=day, hold_before=hold_before)
-        tier = day_tier(policy=policy, hired=hired, born=born, insured=insured if counted is None else counted, day=day)
+        tier = day_tier(policy=policy, hired=hired, born=born, insured=insured if counted is None else counted, day=day,
+                        disability=disability)
         if runs and runs[-1][0] == tier:
             runs[-1][2] = n
         else:
@@ -134,12 +143,16 @@ def resolve_workbook_tiers(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
             service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
             result = annual_tier_preview(service_year=service_year, age_years=age,
                 insured_years=counted if counted is not None else insurance_years(prior, current_insurance_years[i, month]),
-                policy=policy, previous_service_years=int(employee.get('previous_service_years') or 0))
+                policy=policy, previous_service_years=int(employee.get('previous_service_years') or 0),
+                # Version 1 sources carry no flag, so an old source reads as "no flag" and its tier is unchanged.
+                disability=bool(employee.get('disability_category')))
             if result.unresolved_evidence:
                 unresolved.extend((i, month, key) for key in result.unresolved_evidence)
             else:
                 tiers[i, month] = result.tier
                 segments[i, month] = month_segments(policy=policy, hired=hired, born=born,
                     insured=insurance_years(prior, current_insurance_years[i, month]), month=month,
-                    prior=prior, entered_on=entered_on, hold_before=hold)
+                    prior=prior, entered_on=entered_on, hold_before=hold,
+                    # Version 1 sources carry no flag, so an old source reads as "no flag" and its segments are unchanged.
+                    disability=bool(employee.get('disability_category')))
     return WorkbookTierEvidence(tiers, tuple(unresolved), segments)

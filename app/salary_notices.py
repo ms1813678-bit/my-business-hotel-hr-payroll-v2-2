@@ -8,6 +8,7 @@ Writer defaults (not owner decisions): read marks are per database and per role;
 OTHER role made the edit and this role has not marked it read."""
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -22,6 +23,7 @@ PROBLEM_MESSAGES = {
     "reason_invalid": "سبب التعديل مطلوب.",
     "amount_invalid": "قيمة الراتب غير صحيحة.",
     "date_in_future": "تاريخ سريان تعديل بيانات الموظف لا يمكن أن يكون في المستقبل.",
+    "date_invalid": "تاريخ سريان التعديل مطلوب.",
     "date_before_hire": "تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.",
     "month_closed": SALARY_CHANGE_CLOSED_MONTH_MESSAGE,
     "employee_incomplete": "بيانات هذا الموظف لم تكتمل بعد.",
@@ -38,6 +40,10 @@ def salary_change_problem(db, emp, new, reason, when):
     if not isinstance(new, Decimal) or not new.is_finite() or new < 0 or new != new.quantize(Decimal("0.01")) \
             or new >= Decimal(10) ** 10:
         return "amount_invalid"
+    if not isinstance(when, date):
+        return "date_invalid"
+    if emp.hire_date is None:
+        return "employee_incomplete"
     if when > today_cairo():
         return "date_in_future"
     if when < emp.hire_date:

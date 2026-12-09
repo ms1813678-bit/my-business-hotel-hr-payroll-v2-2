@@ -1536,3 +1536,28 @@ def test_one_guard_left_in_the_department_does_not_block_reconciliation(db_sessi
 
     _security_department_with_guards(db_session, 1)
     validate_security_roster(db_session, period_start=date(2026, 11, 2), period_end=date(2026, 11, 3))
+
+
+def test_the_security_department_is_matched_by_its_stored_id_not_its_name(db_session):
+    """D-O1 (Mo through Main, 9 Dec 2026): the security paths matched the literal name "Security", so renaming the
+    department silently stopped the roster, the coverage check and both three-way adapters while the guards were still
+    there. The first resolution remembers the department's id and later lookups use it; the name stays the fallback."""
+    from app.models import SystemSetting
+    from app.security_department import SETTING_KEY, resolve_security_department
+
+    db = db_session
+    security = Department(name="Security", active=True)
+    db.add(security)
+    db.commit()
+
+    assert resolve_security_department(db).id == security.id
+    stored = db.get(SystemSetting, SETTING_KEY)
+    assert stored is not None and stored.value == str(security.id)   # remembered on the first resolution
+
+    security.name = "Guards"                                          # the rename the old lookup could not survive
+    db.commit()
+    assert resolve_security_department(db).id == security.id
+
+    db.delete(db.get(SystemSetting, SETTING_KEY))                     # nothing remembered: the name is still the fallback
+    db.commit()
+    assert resolve_security_department(db) is None

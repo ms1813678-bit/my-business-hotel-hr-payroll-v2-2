@@ -94,8 +94,9 @@ def test_metamorphic_properties_for_various_amounts_and_counts(amount, count):
     total = sum((r["amount"] for r in schedule), Decimal("0.00"))
     assert total == amount.quantize(Decimal("0.01"))
 
-    # amounts are non-increasing and differ by at most $0.01
+    # amounts never decrease and differ by at most $0.01: the cents that cannot be split evenly sit on the last
+    # instalments (reviewer, 9 Dec 2026, F-O1), so every instalment before them is the same round figure
     amounts = [r["amount"] for r in schedule]
     for a, b in zip(amounts, amounts[1:]):
-        assert a >= b
-        assert (a - b) <= Decimal("0.01")
+        assert b >= a
+        assert (b - a) <= Decimal("0.01")

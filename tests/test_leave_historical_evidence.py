@@ -19,11 +19,18 @@ from tests.test_department_workbook_store import context  # noqa: F401
 @pytest.fixture
 def history_context(context):  # noqa: F811
     db, account, _session, auth, _row, _payload = context
-    department = Department(name='Synthetic historical department', active=True)
-    db.add(department); db.flush()
-    employee = Employee(code='SYN-HISTORY', full_name='Synthetic only', department_id=department.id,
-        position='Synthetic', hire_date=date(2025, 1, 1), status='active', basic_salary=Decimal(1), daily_hours=Decimal(8))
-    db.add(employee); db.flush()
+    # Reused when it already exists: two fixtures in one run would otherwise create the same department and
+    # fail on the unique name, which is what kept D7 from running at all (review, 9 Dec 2026).
+    department = db.scalar(select(Department).where(Department.name == 'Synthetic historical department'))
+    if department is None:
+        department = Department(name='Synthetic historical department', active=True)
+        db.add(department); db.flush()
+    employee = db.scalar(select(Employee).where(Employee.code == 'SYN-HISTORY'))
+    if employee is None:
+        employee = Employee(code='SYN-HISTORY', full_name='Synthetic only', department_id=department.id,
+            position='Synthetic', hire_date=date(2025, 1, 1), status='active', basic_salary=Decimal(1),
+            daily_hours=Decimal(8))
+        db.add(employee); db.flush()
     fact = HistoricalLeaveFact(employee.id, 'A', 'debt_carry', Decimal('-0.12345678901234567890123456789'),
         date(2026, 1, 1), date(2026, 12, 31), 'Synthetic', 'E2', 'Synthetic source review')
     return db, account, auth, fact

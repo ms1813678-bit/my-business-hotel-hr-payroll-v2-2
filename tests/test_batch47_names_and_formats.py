@@ -183,3 +183,44 @@ def test_creating_an_employee_stores_the_typed_english_and_chinese_titles(client
     employee = create(client)
     assert employee.position_en == "Maintenance Technician"
     assert employee.position_zh == "维修技术员"
+
+
+def test_the_amount_column_prints_whole_pounds_like_its_total():
+    """REPORT-3 (reviewer, 9 Dec 2026): the advances and staff-action 'amount' column was not in MONEY_FIELDS, so its
+    cells printed piastres while the total printed whole pounds - 333.34 + 333.33 + 333.33 printed 1,000.00 against a
+    total of 999. The column rounds on its own now and the total is the sum of those printed lines."""
+    from decimal import Decimal as D
+
+    from app.print_amounts import fmt_pounds, printed_total
+    from app.report_builder import MONEY_FIELDS
+
+    assert "amount" in MONEY_FIELDS
+    lines = [D("333.34"), D("333.33"), D("333.33")]
+    printed = [fmt_pounds(value) for value in lines]
+    assert printed == ["333", "333", "333"], printed
+    assert fmt_pounds(printed_total(lines)) == "999"
+    assert sum(int(text) for text in printed) == int(fmt_pounds(printed_total(lines)))
+
+
+def test_the_detail_sheet_holds_the_whole_pounds_it_prints(payroll):
+    """REPORT-4 (reviewer, 9 Dec 2026): the detail sheet wrote the exact piastre figures and formatted the columns
+    #,##0, so a cell displayed 6,000 while holding 5,999.60. Summing that column in Excel disagreed with the figures
+    the sheet printed. Each line is now the printed whole pound, the same rule every other money cell follows."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    from sqlalchemy import select
+
+    from app.models import PayrollItem
+    from app.report_builder import build_custom_workbook
+
+    item = payroll.scalar(select(PayrollItem))
+    item.base_salary = Decimal("5999.60")
+    payroll.commit()
+    workbook = load_workbook(BytesIO(build_custom_workbook(payroll, _selection(), language="ar")))
+    sheet = workbook["تفصيل الحساب"]
+    header = [cell.value for cell in sheet[1]]
+    column = header.index("الأساسي بعد التناسب")
+    body = next(row for row in sheet.iter_rows(min_row=2) if row[column].value is not None)
+    assert body[column].value == 6000, body[column].value        # the printed figure, not 5,999.60 behind a #,##0 display
+    assert body[column].number_format == "#,##0"

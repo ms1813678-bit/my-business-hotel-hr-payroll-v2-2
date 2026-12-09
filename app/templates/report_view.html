@@ -46,7 +46,7 @@
           {% for row in group.rows %}
           <tr class="employee-main-row">
             {% for key, label, numeric in result.columns %}
-            <td>{% if numeric %}<strong>{{ row[key]|fmtnum }}</strong>{% else %}{{ row[key] }}{% endif %}</td>
+            <td>{% if numeric %}<strong>{{ row[key]|fmtnum if key in paper.money_fields else row[key]|fmtcount }}</strong>{% else %}{{ row[key] }}{% endif %}</td>
             {% endfor %}
             {% if result.report_type == 'payroll' %}<td><span class="breakdown-toggle" data-breakdown="bd-{{ row.employee_id }}">كيف تم التجميع؟</span></td>{% endif %}
           </tr>
@@ -89,7 +89,7 @@
           <tr class="totals-row">
             {% set ns = namespace(first=true) %}
             {% for key, label, numeric in result.columns %}
-            <td>{% if numeric and key in result.totals %}{{ result.totals[key]|fmtnum }}{% elif ns.first %}الإجمالي{% set ns.first = false %}{% endif %}</td>
+            <td>{% if numeric and key in result.totals %}{{ result.totals[key]|fmtnum if key in paper.money_fields else result.totals[key]|fmtcount }}{% elif ns.first %}{{ result.totals_label or 'الإجمالي' }}{% set ns.first = false %}{% endif %}</td>
             {% endfor %}
             {% if result.report_type == 'payroll' %}<td></td>{% endif %}
           </tr>
@@ -103,7 +103,7 @@
     <div class="card" style="margin-bottom:16px;">
       <h2>الملخص</h2>
       {% for label, value in result.summary %}
-      <div class="sum-item"><span>{{ label }}</span><strong>{% if value is string and value.endswith(' ج.م') %}{{ value[:-4] }} <span>ج.م</span>{% else %}{{ value if value is string else value|fmtnum }}{% endif %}</strong></div>
+      <div class="sum-item"><span>{{ label }}</span><strong>{% if value is string and value.endswith(' ج.م') %}{{ value[:-4] }} <span>ج.م</span>{% else %}{{ value if value is string else value|fmtcount }}{% endif %}</strong></div>
       {% endfor %}
     </div>
     {% if paper.comparison_items %}
@@ -111,8 +111,8 @@
       <h2>مقارنة بالفترة السابقة</h2>
       <p class="muted" style="font-size:12px; margin-top:0;"><span>{{ paper.comparison_period }}</span> · <span>{{ result.scope_label }}</span></p>
       <ul class="cmp">
-        {% for label, current, previous, pct in paper.comparison_items %}
-        <li><span>{{ label }}</span><span>{{ current|fmtnum }}</span> <span>مقابل</span> <span>{{ previous|fmtnum }}
+        {% for label, current, previous, pct, is_money in paper.comparison_items %}
+        <li><span>{{ label }}</span><span>{{ current|fmtnum if is_money else current|fmtcount }}</span> <span>مقابل</span> <span>{{ previous|fmtnum if is_money else previous|fmtcount }}
           {% if pct %}<b class="{% if pct.startswith('+') %}up{% elif pct.startswith('-') %}down{% else %}flat{% endif %}">{% if pct.startswith('+') %}▲{% elif pct.startswith('-') %}▼{% endif %} {{ pct }}</b>{% else %}<b class="flat">—</b>{% endif %}
         </span></li>
         {% endfor %}

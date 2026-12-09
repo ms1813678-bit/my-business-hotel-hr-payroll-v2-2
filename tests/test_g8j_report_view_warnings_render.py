@@ -148,3 +148,40 @@ def test_view_omits_warning_without_matching_records(factory, language):
         app.dependency_overrides.clear()
     assert advances.status_code == 200 and ADVANCES_WARNING[language] not in advances.text
     assert actions.status_code == 200 and DRAFT_ACTIONS_WARNING[language] not in actions.text
+
+
+TOTALS_DRAFT_LABEL = {
+    "ar": "إجمالي الإجراءات المعروضة (يشمل المسودات)",
+    "en": "Total actions shown (includes drafts)",
+    "zh": "显示的操作合计（含草稿）",
+}
+TOTALS_PLAIN_LABEL = {"ar": "الإجمالي", "en": "Total", "zh": "总计"}
+
+
+def _totals_row(html):
+    import re
+    match = re.search(r'<tr class="totals-row">.*?</tr>', html, re.S)
+    assert match is not None, "the page printed no totals row"
+    return match.group(0)
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_totals_row_carries_the_drafts_label_when_the_sheet_shows_a_draft(factory, language):
+    """The label reached the PDF and both workbooks but the page printed a fixed «الإجمالي», so the total row stood
+    with nothing saying what it was (Muse's review of d8f8ab6 through Main, 9 Dec 2026)."""
+    response = _view(factory, "staff_actions", language)
+    assert response.status_code == 200
+    assert TOTALS_DRAFT_LABEL[language] in _totals_row(response.text)
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_totals_row_stays_plain_when_the_sheet_shows_no_draft(factory, language):
+    """The same sheet with its action approved: no draft, so the row keeps the plain «الإجمالي»."""
+    with factory.begin() as db:
+        action = db.query(StaffAction).one()
+        action.status = "approved"
+    response = _view(factory, "staff_actions", language)
+    assert response.status_code == 200
+    row = _totals_row(response.text)
+    assert TOTALS_PLAIN_LABEL[language] in row
+    assert TOTALS_DRAFT_LABEL[language] not in row

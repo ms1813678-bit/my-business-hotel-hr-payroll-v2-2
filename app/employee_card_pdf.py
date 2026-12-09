@@ -102,6 +102,10 @@ def card_figures(db: Session, employee: Employee, include_payroll: bool) -> dict
             select(PayrollItem, PayrollRun)
             .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
             .where(PayrollItem.employee_id == employee.id)
+            # "Latest net pay" means a net that was actually paid: a draft or reopened run's figure is a proposal, and
+            # the card printed it beside a month as if it had been paid (reviewer, 9 Dec 2026). The same statuses the
+            # reports treat as payroll evidence.
+            .where(PayrollRun.status.in_(("approved", "closed")))
             .order_by(PayrollRun.period_start.desc(), PayrollRun.id.desc())
             .limit(1)
         ).first()
@@ -133,6 +137,11 @@ _LOG_FIELDS = {
     "position_en": ("المسمى الوظيفي (إنجليزي)", "Job title (English)", "职位（英文）"),
     "position_zh": ("المسمى الوظيفي (صيني)", "Job title (Chinese)", "职位（中文）"),
     "nationality": ("الجنسية", "Nationality", "国籍"),
+    # The card's change log printed these four as raw column names (reviewer, 9 Dec 2026, CARD-1).
+    "previous_service_years": ("سنوات خدمة سابقة", "Previous service years", "此前服务年限"),
+    "previous_service_as_of": ("تاريخ الاحتساب", "Previous service as of", "此前服务计算日期"),
+    "disability_category": ("فئة الإعاقة", "Disability category", "残疾类别"),
+    "hazardous_work": ("أعمال خطرة", "Hazardous work", "危险作业"),
     "passport_number": ("رقم الباسبور", "Passport no.", "护照号"),
     "probation_start_date": ("بداية فترة الاختبار", "Probation start", "试用期开始"),
     "probation_end_date": ("نهاية فترة الاختبار", "Probation end", "试用期结束"),
@@ -185,7 +194,26 @@ def _log_value(db, field, value):
     return str(value)
 
 
-def _change_log_table(db, employee, T, cell_, key_style, val_style, width, language, limit=_LOG_LIMIT):
+def _change_log_rows(db, employee):
+    """(total, newest rows) for the change log, read once for every attempt at fitting the card on one page.
+
+    The card is one page, so the fit is found by rendering and counting pages. Each attempt used to read the log and
+    its lookups again, so a card that needed seven attempts ran the same queries seven times (reviewer, 9 Dec 2026,
+    CARD-3).
+    """
+    from sqlalchemy import select
+    from app.models import EmployeeChange
+
+    total = db.scalar(select(func.count()).select_from(EmployeeChange).where(EmployeeChange.employee_id == employee.id)) or 0
+    rows = list(db.scalars(
+        select(EmployeeChange).where(EmployeeChange.employee_id == employee.id)
+        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(_LOG_LIMIT)
+    ))
+    return total, rows
+
+
+def _change_log_table(db, employee, T, cell_, key_style, val_style, width, language, limit=_LOG_LIMIT,
+                      log_rows=None):
     """Auto-filled from employee_changes (newest first). `limit` rows print; the rest are named in one line.
 
     The card is one page (Mo through Main, 7 Dec 2026), so the caller lowers `limit` until the card fits rather than
@@ -193,16 +221,11 @@ def _change_log_table(db, employee, T, cell_, key_style, val_style, width, langu
     """
     from reportlab.lib import colors
     from reportlab.platypus import LongTable, TableStyle
-    from sqlalchemy import select
-    from app.models import EmployeeChange
     from app.reports import _cell_paragraph as Paragraph
 
     idx = _IDX.get(language, 0)
-    total = db.scalar(select(func.count()).select_from(EmployeeChange).where(EmployeeChange.employee_id == employee.id)) or 0
-    rows = list(db.scalars(
-        select(EmployeeChange).where(EmployeeChange.employee_id == employee.id)
-        .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc()).limit(limit)
-    ))
+    total, available = _change_log_rows(db, employee) if log_rows is None else log_rows
+    rows = available[:limit]
     head = [T("log_date"), T("log_field"), T("log_old"), T("log_new")]
     data = [[Paragraph(cell_(h), key_style) for h in reversed(head)]]
     for r in rows:
@@ -372,7 +395,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     )
     header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
 
-    def story_for(log_limit):
+    def story_for(log_limit, log_rows):
         cur = T("currency")
         story = [header, HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=2 * mm, spaceAfter=4 * mm), top, Spacer(1, 4 * mm)]
 
@@ -399,7 +422,8 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
             Spacer(1, 4 * mm),
             band(T("sec_log")),
         ]
-        story += [_change_log_table(db, employee, T, cell_, key_style, val_style, width, language, limit=log_limit), Spacer(1, 6 * mm)]
+        story += [_change_log_table(db, employee, T, cell_, key_style, val_style, width, language, limit=log_limit,
+                                    log_rows=log_rows), Spacer(1, 6 * mm)]
 
         gap = 10 * mm
         cell_w = (width - 2 * gap) / 3
@@ -429,7 +453,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     footer_text = f"{HOTEL_NAME} — {_L('استُخرج في:', language)} {generated_at.strftime('%d/%m/%Y %H:%M')}"
     from app.reports import build_document
 
-    def render(log_limit):
+    def render(log_limit, log_rows):
         buffer = BytesIO()
         doc = SimpleDocTemplate(
             buffer, pagesize=page, rightMargin=margin, leftMargin=margin, topMargin=margin, bottomMargin=20 * mm,
@@ -437,7 +461,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         )
         sink = {}
         build_document(
-            doc, story_for(log_limit), onFirstPage=frame, onLaterPages=frame,
+            doc, story_for(log_limit, log_rows), onFirstPage=frame, onLaterPages=frame,
             canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
                                               pages_sink=sink),
         )
@@ -450,15 +474,30 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
     # The ladder stops at one row: at zero the log printed "no changes recorded" and "latest 0 changes only" on a card
     # whose employee does have changes (reviewer3, 7 Dec 2026). One row always fits; if it ever does not, the card
     # comes back two pages and that has to be reported, never returned quietly.
-    for log_limit in (_LOG_LIMIT, 6, 5, 4, 3, 2, 1):
-        pdf, page_count = render(log_limit)
-        if page_count == 1:
-            if settle_sink is not None:
-                settle_sink["log_limit"] = log_limit
-            return pdf
+    # The log is read once and the fit is found by bisection: the widest log that still prints one page. One row always
+    # fits, so the search never needs the seven-step walk down the ladder that rendered the whole card seven times
+    # (reviewer, 9 Dec 2026, CARD-3).
+    log_rows = _change_log_rows(db, employee)
+    pdf, page_count = render(_LOG_LIMIT, log_rows)
+    if page_count == 1:
+        if settle_sink is not None:
+            settle_sink["log_limit"] = _LOG_LIMIT
+        return pdf
+    best_pdf, best_limit = None, None
+    low, high = 1, _LOG_LIMIT - 1
+    while low <= high:
+        middle = (low + high) // 2
+        candidate, pages = render(middle, log_rows)
+        if pages == 1:
+            best_pdf, best_limit = candidate, middle
+            low = middle + 1
+        else:
+            high = middle - 1
+    if best_pdf is None:
+        best_pdf, best_limit = render(1, log_rows)[0], 1
     if settle_sink is not None:
-        settle_sink["log_limit"] = 1
-    return pdf
+        settle_sink["log_limit"] = best_limit
+    return best_pdf
 
 
 def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, language: str = "ar",

@@ -66,3 +66,104 @@ def test_posted_month_shows_the_ledger_instead_of_counting_the_month_twice():
     # The old arithmetic added the month on top of a ledger that already held it: 1 + 1.
     assert shown_balance(ledger_balance=Fraction(1), month_contribution=month, posted=False) == Fraction(2)
     assert shown_balance(ledger_balance=Decimal('2.5'), month_contribution=Decimal('0.25'), posted=True) == Fraction(5, 2)
+
+
+def test_the_screen_refuses_the_annual_figure_under_six_months():
+    """Article 124 of law 14/2025 (Main, 9 Dec 2026): under six months of service there is no annual-leave
+    entitlement, and the screen says so in words instead of printing a number.
+
+    Asserted on the rendered row, not on the template's own text (Main, 9 Dec 2026): the refusal badge prints in both
+    annual cells, and the six-month star prints once per under-six row in the annual balance - the same star the
+    acceptance page counts for its two under-six hires. A row above six months prints the numbers and neither mark.
+    """
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import jinja2
+
+    root = Path(__file__).resolve().parents[1]
+    source = (root / 'app' / 'templates' / 'leave_month_preview.html').read_text(encoding='utf-8')
+    env = jinja2.Environment(loader=jinja2.DictLoader({
+        'base.html': '{% block content %}{% endblock %}',
+        'leave_month_preview.html': source,
+    }), autoescape=True)
+    env.globals.update(page_intro=lambda key: '', field_hint=lambda key, name: '', annual_refusal='REFUSED')
+
+    def row(under_six, annual_accrued='0', annual_balance='0'):
+        return SimpleNamespace(code='E1', name='A', blocked=False, worked='31', weekly_accrued='4',
+                               holiday_accrued='1', under_six=under_six, annual_accrued=annual_accrued,
+                               weekly_balance='4', holiday_balance='1', annual_balance=annual_balance,
+                               tier_unresolved=False, note='')
+
+    page = env.get_template('leave_month_preview.html').render(rows=[row(True), row(True)], month_label='2026-01')
+    assert page.count('REFUSED') == 4          # the badge in both annual cells of both under-six rows
+    assert page.count('six-month-star') == 2   # one star per under-six row, in the annual balance
+    above = env.get_template('leave_month_preview.html').render(
+        rows=[row(False, '1.25', '1.25')], month_label='2026-01')
+    assert 'REFUSED' not in above and 'six-month-star' not in above and '1.25' in above
+    route = (root / 'app' / 'leave_month_preview_routes.py').read_text(encoding='utf-8')
+    assert 'annual_refusal=' in route
+    assert 'لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية' in route
+
+
+def test_a_month_of_the_45_day_category_earns_from_45():
+    """Article 124 of law 14/2025: 45 days is the disability category, and the month accrues from it.
+
+    Before the fix the tier was resolved as 45 and the month's runs were rebuilt without the flag, so the accrual used
+    21 and the screens showed 45 (reviewer, 9 Dec 2026).
+    """
+    from app.department_workbook_tiers import day_tier, month_segments
+    from app.leave_policy_preview import LeavePolicy as _Policy
+
+    policy = _Policy(False, False, True, False, 'calendar', 'prorated', False, (90, 180))
+    assert day_tier(policy=policy, hired=date(2025, 1, 1), born=date(1990, 1, 1), insured=Decimal(0),
+                    day=date(2026, 1, 1), disability=True) == 45
+    assert month_segments(policy=policy, hired=date(2025, 1, 1), born=date(1990, 1, 1), insured=Decimal(0),
+                          month=date(2026, 1, 1), disability=True) == ((45, 1, 31),)
+    args = arguments()
+    args['annual_tier'] = 45
+    result = preview_month_balances(**args)
+    with localcontext() as context:
+        context.prec = 50
+        assert result.annual_accrued == Decimal(45) * 31 / (12 * 31)
+    assert result.annual_accrued == Decimal('3.75')
+
+
+def test_the_preview_and_the_workbook_agree_on_the_45_day_category():
+    """The screen and the workbook must print the same figure for the same employee (reviewer, 9 Dec 2026).
+
+    The route built its employee dictionary without the disability flag, so `preview_month_segments` read it as absent
+    and the month preview and the late-year screen printed 1.75 days where the workbook and the posting printed 3.75.
+    """
+    from app.leave_policy_preview import LeavePolicy as _Policy
+    from app.leave_preview_segments import preview_month_segments
+
+    policy = _Policy(False, False, True, False, 'calendar', 'prorated', False, (90, 180))
+    employee = dict(hire_date=date(2025, 1, 1), birth_date=date(1990, 1, 1), prior_insurance_years=Decimal(0),
+                    insurance_years_entered_on=None, disability_category=True, hazardous_work=False)
+    shown = preview_month_segments(employee=employee, entries=[], month=date(2026, 1, 1), policy=policy)
+    assert shown.segments == ((45, 1, 31),)
+    args = arguments()
+    args['annual_tier'] = shown.segments[0][0]
+    assert preview_month_balances(**args).annual_accrued == Decimal('3.75')
+
+
+def test_every_screen_that_shows_a_month_passes_the_disability_flag():
+    """A third route must not repeat the same omission: every call site of preview_month_segments carries the flag."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    call_sites = 0
+    for path in (root / 'app').glob('*.py'):
+        text = path.read_text(encoding='utf-8')
+        start = 0
+        while True:
+            at = text.find('preview_month_segments(', start)
+            if at == -1:
+                break
+            if 'def ' not in text[max(0, at - 6):at]:  # skip the definition itself
+                call_sites += 1
+                window = text[at:at + 1200]
+                assert 'disability_category' in window, f'{path.name} shows a month without the disability flag'
+            start = at + 1
+    assert call_sites >= 2

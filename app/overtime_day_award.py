@@ -55,7 +55,7 @@ def proposal(item_id,work_date,manual_hours,rate_divisor,reason,predecessor_id=N
     if not isinstance(manual_hours,Decimal) or not manual_hours.is_finite() or not Decimal(0)<=manual_hours<=Decimal('999999.999999'):raise ValueError('Positive storage-bounded manual hours required; no amount rounded.')
     if manual_hours==0 and predecessor_id is None:raise ValueError('Zero hours only corrects a prior award, never a new award.')
     if manual_hours.as_tuple().exponent < -6:raise ValueError('At most six fractional hour digits; no rounding.')
-    if type(rate_divisor) is not int or rate_divisor not in (8,9,12):raise ValueError('Explicit rate divisor required.')
+    if type(rate_divisor) is not int or rate_divisor not in (8,9):raise ValueError('Explicit rate divisor required.')
     if not isinstance(reason,str) or len(reason)>2000:raise ValueError('Bounded reason required.')
     if predecessor_id is not None:
         key(predecessor_id)

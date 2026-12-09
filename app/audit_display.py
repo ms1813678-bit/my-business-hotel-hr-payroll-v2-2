@@ -112,6 +112,7 @@ ACTION_LABELS = {
     "payroll_item_updated": "تعديل بند راتب",
     "payroll_payment_corrected": "تصحيح دفعة راتب",
     "payroll_payment_recorded": "تسجيل دفعة راتب",
+    "payroll_payment_rounding_settled": "تسوية فرق تقريب في دفعة راتب",
     "advance_difference_credited_to_balance": "فرق قسط السلفة رجع على رصيد السلفة",
     "payroll_advance_excess_reward_drafted": "زيادة سداد سلفة اتحولت لمكافأة مسودة",
     "absence_leave_conflict_reviewed": "مراجعة تعارض غياب مع إجازة مدفوعة",
@@ -270,6 +271,16 @@ _REASON_PATTERNS = [
     ("leave_balance_leave_reversal",
      _re.compile(r"^Cancellation of leave record #(?P<n>\d+): (?P<suffix>.*)$"),
      "إلغاء سجل الإجازة رقم {n}: {suffix}"),
+    # A rounding settlement says which way the half pound went: paid above the stored remainder, or left unpaid.
+    # Both used to print one English sentence with no direction (Muse's review of d8f8ab6 through Main, 9 Dec 2026).
+    ("payroll_payment_rounding_settled",
+     _re.compile(r"^printed net (?P<p>[\d.]+) settled a stored remainder of (?P<r>[\d.]+): "
+                 r"(?P<d>[\d.]+) paid above it$"),
+     "صافي المطبوع {p} سدّد باقيًا مخزّنًا قدره {r}: {d} دُفعت زيادة عليه"),
+    ("payroll_payment_rounding_settled",
+     _re.compile(r"^printed net (?P<p>[\d.]+) settled a stored remainder of (?P<r>[\d.]+): "
+                 r"(?P<d>[\d.]+) left unpaid$"),
+     "صافي المطبوع {p} سدّد باقيًا مخزّنًا قدره {r}: {d} تُركت غير مدفوعة"),
 ]
 
 
@@ -301,6 +312,9 @@ def reason_label(action: str, reason: str, language: str) -> str:
 # Constant prefixes localize; record numbers and user/technical suffixes stay.
 _SYSTEM_REASON_EXACT = {
     "Initial employment": "التعيين المبدئي",
+    # The automatic expired-grant posting stores this code, never a sentence, so the ledger and the audit
+    # read the same in every language and the wording lives in the translation catalog.
+    "carry_expiry_auto": "استبعاد تلقائي لانتهاء مدة المنحة",
 }
 
 _SYSTEM_REASON_PATTERNS = [

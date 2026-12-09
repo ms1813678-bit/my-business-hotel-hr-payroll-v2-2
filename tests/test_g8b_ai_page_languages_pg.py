@@ -6,7 +6,7 @@ import re
 import pytest
 from sqlalchemy import text
 
-from tests.test_g8b_ai_page_helpers import page_text, scripts
+from tests.g8b_page_helpers import page_text, scripts
 from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F401
 
 ALLOWED = re.compile(r"M\.Y\. BUSINESS HOTEL|米亚酒店|qwen[\w.:-]*|HOnY|Ollama|العربية|English|中文", re.I)

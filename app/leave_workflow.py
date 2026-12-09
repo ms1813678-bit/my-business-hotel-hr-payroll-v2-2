@@ -7,7 +7,7 @@ existing "dates" refusal code and its approved message; no new sentence is intro
 the current leave year belongs to the opening balances and the legacy import, not to this draft screen.
 """
 import json
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import date
 
 
@@ -75,7 +75,11 @@ def create_leave_draft(
     if employee is not None and start_date < leave_draft_floor(employee.hire_date):
         raise LeaveDraftError("dates")
     draft_year = leave_draft_year()
-    if start_date.year != draft_year or end_date.year != draft_year:
+    # A leave request may end in the coming year. A hotel cannot refuse 29 December to 3 January: HR would file two
+    # invented requests instead of the real one, and the ledger could not say which year the days came from
+    # (Main, 9 Dec 2026). The start still has to sit inside the draft year, and a request lying wholly in the coming
+    # year is refused because that year is not open yet.
+    if start_date.year != draft_year or end_date.year not in (draft_year, draft_year + 1):
         raise LeaveDraftError("year")
     overlap = db.scalar(select(LeaveRecord.id).where(
         LeaveRecord.employee_id == employee_id,
@@ -114,6 +118,7 @@ def add_balance_entry(
     reason: str,
     actor: str,
     leave_record_id: int | None = None,
+    earning_year: int | None = None,
 ) -> LeaveBalanceTransaction:
     if not leave_type.tracks_balance:
         raise ValueError("This leave type does not use a balance.")
@@ -168,6 +173,7 @@ def add_balance_entry(
         leave_record_id=leave_record_id,
         transaction_type=transaction_type,
         days_delta=days_delta,
+        earning_year=earning_year,
         reason=reason.strip(),
         created_by=actor,
     )
@@ -186,6 +192,56 @@ def add_balance_entry(
     return entry
 
 
+def leave_days_by_earning_year(record) -> list[tuple[int, Decimal]]:
+    """The charged days of a request, split by the earning year each calendar day falls in.
+
+    A request from 29 December to 3 January spends days out of two earning years, and the year close reads the ledger
+    by year. One row with no year left both closes unable to say what they had given away (Main, 9 Dec 2026). The split
+    follows the calendar days in each year, and the last year takes the remainder so the parts always add up to the
+    charged days: a split never invents or loses a day.
+    """
+    charged = Decimal(record.charged_days)
+    start, end = record.start_date, record.end_date
+    total_days = (end - start).days + 1
+    calendar_parts: list[tuple[int, int]] = []
+    year = start.year
+    while True:
+        first = max(start, date(year, 1, 1))
+        last = min(end, date(year, 12, 31))
+        calendar_parts.append((year, (last - first).days + 1))
+        if last >= end:
+            break
+        year += 1
+    parts: list[tuple[int, Decimal]] = []
+    left = charged
+    for position, (part_year, days) in enumerate(calendar_parts):
+        if position == len(calendar_parts) - 1:
+            share = left
+        else:
+            share = (charged * days / total_days).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            left -= share
+        if share != 0:
+            parts.append((part_year, share))
+    return parts
+
+
+def _post_leave_days_by_earning_year(db: Session, *, record, leave_type: LeaveType, transaction_type: str,
+                                     sign: int, reason: str, actor: str) -> None:
+    """Write the leave usage, or its reversal, one row per earning year."""
+    for year, days in leave_days_by_earning_year(record):
+        add_balance_entry(
+            db,
+            employee_id=record.employee_id,
+            leave_type=leave_type,
+            transaction_type=transaction_type,
+            days_delta=days if sign > 0 else days.copy_negate(),
+            reason=f"{reason} (earning year {year})",
+            actor=actor,
+            leave_record_id=record.id,
+            earning_year=year,
+        )
+
+
 def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dict) -> None:
     if record.status != "draft":
         raise ValueError("Only a draft leave record can be confirmed.")
@@ -198,16 +254,8 @@ def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dic
         from app.leave_year_transition import require_transition_before_money
         require_transition_before_money(db, employee_id=record.employee_id,
                                         month_start=record.start_date.replace(day=1), identity=identity)
-        add_balance_entry(
-            db,
-            employee_id=record.employee_id,
-            leave_type=leave_type,
-            transaction_type="leave_use",
-            days_delta=Decimal(record.charged_days).copy_negate(),
-            reason=f"Confirmed leave record #{record.id}",
-            actor=actor,
-            leave_record_id=record.id,
-        )
+        _post_leave_days_by_earning_year(db, record=record, leave_type=leave_type, transaction_type="leave_use",
+                                         sign=-1, reason=f"Confirmed leave record #{record.id}", actor=actor)
     record.status = "confirmed"
     record.confirmed_by = actor
     record.confirmed_at = utcnow()
@@ -228,16 +276,31 @@ def cancel_leave(db: Session, record: LeaveRecord, actor: str, reason: str) -> N
     if record.status == "confirmed":
         leave_type = db.get(LeaveType, record.leave_type_id)
         if leave_type and leave_type.tracks_balance:
-            add_balance_entry(
-                db,
-                employee_id=record.employee_id,
-                leave_type=leave_type,
-                transaction_type="leave_reversal",
-                days_delta=Decimal(record.charged_days),
-                reason=f"Cancellation of leave record #{record.id}: {reason.strip()}",
-                actor=actor,
-                leave_record_id=record.id,
-            )
+            # Reverse what was actually posted, not what the record would post today. Recomputing the split uses the
+            # record's current dates, so a record whose dates changed between confirmation and cancellation would
+            # reverse a different split and leave part of the original in the ledger (review, 9 Dec 2026).
+            posted = db.scalars(select(LeaveBalanceTransaction).where(
+                LeaveBalanceTransaction.leave_record_id == record.id,
+                LeaveBalanceTransaction.transaction_type == "leave_use",
+            ).order_by(LeaveBalanceTransaction.id)).all()
+            if posted:
+                for row in posted:
+                    add_balance_entry(
+                        db,
+                        employee_id=record.employee_id,
+                        leave_type=leave_type,
+                        transaction_type="leave_reversal",
+                        days_delta=Decimal(row.days_delta).copy_negate(),
+                        reason=f"Cancellation of leave record #{record.id}: {reason.strip()}",
+                        actor=actor,
+                        leave_record_id=record.id,
+                        earning_year=row.earning_year,
+                    )
+            else:
+                _post_leave_days_by_earning_year(db, record=record, leave_type=leave_type,
+                                                 transaction_type="leave_reversal", sign=1,
+                                                 reason=f"Cancellation of leave record #{record.id}: "
+                                                        f"{reason.strip()}", actor=actor)
     old_status = record.status
     record.status = "cancelled"
     record.cancelled_by = actor

@@ -43,7 +43,7 @@ def _approve(db, run, actor, *args, **kwargs):
 def db():
     eng = create_engine("sqlite://")
     Base.metadata.create_all(eng)
-    with Session(eng) as s:
+    with Session(eng, autoflush=False) as s:
         dep = Department(name="Reception")
         s.add(dep); s.flush()
         s.add(Employee(code="E1", full_name="A", department_id=dep.id, position="p",
@@ -69,6 +69,7 @@ def make_run(db, status="draft"):
 
 
 def audit_actions(db):
+    db.flush()  # autoflush is off: read what the code just wrote
     return [a.action for a in db.scalars(select(AuditLog).order_by(AuditLog.id))]
 
 
@@ -254,6 +255,7 @@ def test_create_payroll_run_picks_up_only_approved_financial_actions(db, monkeyp
     sa.approve_staff_action(db, sanc, "fin")
     db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1))); db.flush()
     run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    db.flush()
     it = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
     assert it.staff_reward_amount == D("100.00")      # draft 50 not included
     assert it.staff_sanction_amount == D("30.00")
@@ -262,6 +264,7 @@ def test_create_payroll_run_picks_up_only_approved_financial_actions(db, monkeyp
 def _created_run(db):
     db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1))); db.flush()
     run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    db.flush()  # autoflush is off: read what the code just wrote
     return run, db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id))
 
 
@@ -299,16 +302,19 @@ def test_hand_month_with_paid_advance_reward_sanction_close_and_reopen(db, monke
     monkeypatch.setattr(sa, "today_cairo", lambda: date(2026, 11, 20))
     adv = aw.create_advance(db, employee_id=1, request_date=date(2026, 11, 20), amount=D("1000"),
                             reason="r", advance_type="regular", actor="hr")
-    aw.approve_advance(db, adv, "hr"); aw.mark_advance_paid(db, adv, "hr")
-    r = mk_action(db, amount=D("300")); sa.approve_staff_action(db, r, "fin")
+    # autoflush is off, the way production is: each of these calls is its own request there, so the state it wrote
+    # has to reach the database before the next one reads it.
+    aw.approve_advance(db, adv, "hr"); db.flush(); aw.mark_advance_paid(db, adv, "hr"); db.flush()
+    r = mk_action(db, amount=D("300")); sa.approve_staff_action(db, r, "fin"); db.flush()
     s_ = mk_action(db, kind="sanction", category="salary_deduction", title="s", amount=D("200"))
-    sa.approve_staff_action(db, s_, "fin")
+    sa.approve_staff_action(db, s_, "fin"); db.flush()
     run, it = _created_run(db)
     assert (it.advance_deduction, it.staff_reward_amount, it.staff_sanction_amount) == (
         D("1000.00"), D("300.00"), D("200.00"))
     assert it.net_pay == D("5100.00")
     _approve(db, run, "hr"); pw.close_payroll_run(db, run, "hr")
     assert adv.status == "deducted"
+    db.flush()
     inst = db.scalar(select(AdvanceInstallment))
     assert inst.applied_payroll_run_id == run.id
     pw.reopen_payroll_run(db, run, "hr", "check")
@@ -336,6 +342,7 @@ def test_late_approval_after_the_planned_pay_date_is_allowed_and_marked_in_the_a
     run, _ = make_run(db)
     _approve(db, run, "hr", today=date(2026, 12, 20))
     assert run.status == "approved"
+    db.flush()  # autoflush is off: read what the code just wrote
     reasons = [a.reason for a in db.scalars(select(AuditLog).where(AuditLog.action == "payroll_run_approved"))]
     assert any("Late approval" in (r or "") for r in reasons)
 
@@ -343,6 +350,7 @@ def test_late_approval_after_the_planned_pay_date_is_allowed_and_marked_in_the_a
 def test_approval_on_the_fifth_is_not_marked_late(db):
     run, _ = make_run(db)
     _approve(db, run, "hr", today=date(2026, 12, 5))
+    db.flush()  # autoflush is off: read what the code just wrote
     reasons = [a.reason for a in db.scalars(select(AuditLog).where(AuditLog.action == "payroll_run_approved"))]
     assert reasons and not any("Late approval" in (r or "") for r in reasons)
 
@@ -410,3 +418,12 @@ def test_entry_linked_to_the_run_is_still_stamped_at_close(db):
     assert action.payroll_month == date(2026, 11, 1)
     assert action.payroll_applied_at is not None
     assert "reward_month_moved" not in audit_actions(db)
+
+
+def test_a_non_numeric_payroll_entry_is_a_refusal_not_a_crash(db):
+    """reviewer3 M8, 9 Dec 2026: 'abc' in a money field raised InvalidOperation from Decimal, which is not the error the
+    pages catch, so it escaped the route as a 500 instead of a rejection."""
+    run, it = make_run(db)
+    for field in ("taxes", "absence_days", "performance_bonus"):
+        with pytest.raises(ValueError, match="must be numbers"):
+            pw.update_payroll_item(db, it, {field: "abc"}, "hr")

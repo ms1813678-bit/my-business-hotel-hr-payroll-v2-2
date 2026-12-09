@@ -54,7 +54,7 @@ def _open(payload):
 
 def test_right_employees_in_code_order(ctx):
     db, hk, _s, _m, e9, e10 = ctx
-    ws = _open(build_empty_week_workbook(db, hk.id, SAT))[SCHEDULE_SHEET]
+    ws = _open(build_empty_week_workbook(db, hk.id, SAT, export_id=1))[SCHEDULE_SHEET]
     assert [ws.cell(r, 1).value for r in (7, 8)] == ['W9', 'W10']
     assert ws.cell(9, 1).value in (None, '')  # terminated and other departments are absent
     assert ws.cell(7, 2).value == 'موظف تسعة'
@@ -62,7 +62,7 @@ def test_right_employees_in_code_order(ctx):
 
 def test_seven_dates_saturday_to_friday_with_weekdays(ctx):
     db, hk, *_ = ctx
-    ws = _open(build_empty_week_workbook(db, hk.id, SAT))[SCHEDULE_SHEET]
+    ws = _open(build_empty_week_workbook(db, hk.id, SAT, export_id=1))[SCHEDULE_SHEET]
     assert [ws.cell(6, c).value for c in range(3, 10)] == [
         '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']
     assert [ws.cell(5, c).value for c in range(3, 10)] == [
@@ -75,21 +75,21 @@ def test_seven_dates_saturday_to_friday_with_weekdays(ctx):
 def test_week_must_start_on_saturday(ctx, start):
     db, hk, *_ = ctx
     with pytest.raises(ValueError):
-        build_empty_week_workbook(db, hk.id, start)
+        build_empty_week_workbook(db, hk.id, start, export_id=1)
 
 
 def test_only_housekeeping_and_reception(ctx):
     db, hk, security, management, *_ = ctx
     for department in (security, management):
         with pytest.raises(ValueError):
-            build_empty_week_workbook(db, department.id, SAT)
+            build_empty_week_workbook(db, department.id, SAT, export_id=1)
     with pytest.raises(ValueError):
-        build_empty_week_workbook(db, 999999, SAT)
+        build_empty_week_workbook(db, 999999, SAT, export_id=1)
     reception = Department(name='Reception')
     db.add(reception)
     db.flush()
     _employee(db, reception, 'R1', 'استقبال')
-    assert build_empty_week_workbook(db, reception.id, SAT)
+    assert build_empty_week_workbook(db, reception.id, SAT, export_id=1)
 
 
 def test_manifest_round_trip_and_tamper(ctx):
@@ -119,12 +119,14 @@ def test_manifest_round_trip_and_tamper(ctx):
     # export_id must be an int get different references
     with pytest.raises(ValueError):
         build_empty_week_workbook(db, hk.id, SAT, export_id='x')
-    assert read_week_manifest(build_empty_week_workbook(db, hk.id, SAT)).export_id != manifest.export_id
+    # the number is never invented here: it comes from the register (SCH-1 follow-up, 9 Dec 2026)
+    with pytest.raises(ValueError):
+        build_empty_week_workbook(db, hk.id, SAT)
 
 
 def test_protected_structure_and_only_entry_cells_unlocked(ctx):
     db, hk, *_ = ctx
-    wb = _open(build_empty_week_workbook(db, hk.id, SAT))
+    wb = _open(build_empty_week_workbook(db, hk.id, SAT, export_id=1))
     ws = wb[SCHEDULE_SHEET]
     assert ws.protection.sheet and wb.security.lockStructure
     for row in ws.iter_rows(min_row=1, max_row=ws.max_row):
@@ -136,7 +138,7 @@ def test_protected_structure_and_only_entry_cells_unlocked(ctx):
 
 def test_validation_lists_present_and_use_existing_leave_names(ctx):
     db, hk, *_ = ctx
-    wb = _open(build_empty_week_workbook(db, hk.id, SAT))
+    wb = _open(build_empty_week_workbook(db, hk.id, SAT, export_id=1))
     ws = wb[SCHEDULE_SHEET]
     names = [ws.cell(r, 11).value for r in range(1, 20) if ws.cell(r, 11).value]
     assert ws.column_dimensions['K'].hidden
@@ -153,6 +155,6 @@ def test_inactive_leave_type_is_not_offered(ctx):
     leave = db.scalars(select(LeaveType).where(LeaveType.code == 'casual')).one()
     leave.active = False
     db.flush()
-    w = _open(build_empty_week_workbook(db, hk.id, SAT))[SCHEDULE_SHEET]
+    w = _open(build_empty_week_workbook(db, hk.id, SAT, export_id=1))[SCHEDULE_SHEET]
     names = [w.cell(r, 11).value for r in range(1, 20)]
     assert leave.name_ar not in names

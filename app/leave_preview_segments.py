@@ -58,8 +58,11 @@ def preview_month_segments(*, employee: dict, entries, month: date, policy: Leav
     age = None if born is None else completed_years(born, last)
     service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
     check = annual_tier_preview(service_year=service_year, age_years=age, insured_years=insured, policy=policy,
-        previous_service_years=int(row.get('previous_service_years') or 0))
+        previous_service_years=int(row.get('previous_service_years') or 0),
+        disability=bool(row.get('disability_category')))   # absent in a version 1 source, which reads as no flag
     if check.unresolved_evidence:
         return PreviewSegments(None, 'unresolved_evidence:' + ','.join(check.unresolved_evidence))
     return PreviewSegments(month_segments(policy=policy, hired=hired, born=born,
-        insured=insurance_years(prior, current_insurance), month=month, prior=prior, entered_on=entered_on, hold_before=hold), None)
+        insured=insurance_years(prior, current_insurance), month=month, prior=prior, entered_on=entered_on, hold_before=hold,
+        # The preview resolved 45 above and then threw it away by rebuilding the runs without the flag (reviewer, 9 Dec 2026).
+        disability=bool(row.get('disability_category'))), None)

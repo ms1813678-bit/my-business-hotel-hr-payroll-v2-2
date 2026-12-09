@@ -74,4 +74,11 @@ def test_the_display_map_covers_every_leave_type(route):
 def test_a_legacy_upload_that_cannot_preserve_its_bytes_is_refused_not_a_server_error():
     """The evidence write is a filesystem call; on a read-only tree it must land on the refusal path."""
     source = (Path(__file__).resolve().parents[1] / 'app' / 'leave_legacy_import_routes.py').read_text(encoding='utf-8')
-    assert 'except (ValueError, TypeError, SQLAlchemyError, OSError):' in source
+    import re
+    # The handler's tuple grew (KeyError, IndexError in bf31e11) and the old pin read the whole line, so it went red on a
+    # route that was right. What matters is that OSError and SQLAlchemyError both land on the refusal, after the two
+    # specific month-sheet handlers.
+    handler = re.search(r'except \(([^)]*)\):\s*\n\s*return render\(request, admin\.username, 400', source)
+    assert handler is not None
+    caught = {name.strip() for name in handler.group(1).split(',')}
+    assert {'ValueError', 'TypeError', 'SQLAlchemyError', 'OSError'} <= caught

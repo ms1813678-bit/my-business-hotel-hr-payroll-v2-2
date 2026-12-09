@@ -300,6 +300,22 @@ def _startup_backup_alert() -> None:
 
 
 @asynccontextmanager
+def _startup_expiry_posting():
+    """Post every proven expired-grant exclusion, once, in its own transaction. Never raises into boot."""
+    try:
+        from app.leave_carry_expiry_auto import run_due_exclusions
+        result = run_due_exclusions()
+    except Exception:  # noqa: BLE001 - a failed pass must not stop the application from starting
+        logging.getLogger(__name__).exception("Automatic expired-grant exclusion pass failed; the ledger is unchanged.")
+        return None
+    if result and result.get("needs_review"):
+        logging.getLogger(__name__).warning(
+            "Expired-grant exclusion needs HR review for %d grant(s); nothing was deducted for them.",
+            len(result["needs_review"]),
+        )
+    return result
+
+
 async def _app_lifespan(application):
     # A restore that did not finish leaves a marker behind. An empty or half-restored database must never
     # look like a fresh install, so say so loudly at startup and keep the dashboard banner up.
@@ -311,6 +327,9 @@ async def _app_lifespan(application):
         )
     from app.sync_journal_hook import install_if_enabled
     install_if_enabled(settings)  # registers nothing unless SYNC_ENABLED=true
+    # Days stop being balance when their window closes, so the exclusion is posted at startup rather than
+    # waiting for whoever opens a screen (Main, 9 Dec 2026). Off the event loop: it must never hold boot.
+    asyncio.create_task(asyncio.to_thread(_startup_expiry_posting))
     # The stale-backup notice runs off the event loop: a slow or unreachable Telegram must not hold startup.
     asyncio.create_task(asyncio.to_thread(_startup_backup_alert))
     cleanup_task = asyncio.create_task(_security_roster_cleanup_loop())
@@ -430,12 +449,15 @@ def _credit_name(request):
 templates.env.globals["credit_name"] = _credit_name
 
 from app.report_builder import list_sep
-from app.report_builder import _fmt_number as _report_fmt_number
+from app.report_builder import _fmt_count as _report_fmt_count, _fmt_number as _report_fmt_number
 from app.report_builder import PartialPayrollMonth
 
 logger = logging.getLogger(__name__)
 
+# Two filters, because the page prints two kinds of number: an amount keeps its thousands separators, a count
+# does not (reviewer through Main, 9 Dec 2026, REP-2).
 templates.env.filters["fmtnum"] = _report_fmt_number
+templates.env.filters["fmtcount"] = _report_fmt_count
 
 
 def _fmt_money(value):
@@ -641,6 +663,7 @@ templates.env.filters["answer_links"] = _answer_links
 templates.env.filters["answer_text_without_links"] = _answer_text_without_links
 templates.env.filters["field_label"] = _field_label
 
+from app.security_department import remember_security_department
 from app.audit_display import detail_label as _audit_detail_label, reason_label as _audit_reason_label, system_reason as _system_reason_label, STATUS_LABELS_AR as _STATUS_AR
 
 
@@ -1011,6 +1034,19 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         # Exclude restores: credentials are verified and sessions written only
         # before a restore snapshot or after its finalization, never mid-swap.
         acquire_credential_write_lock(db)
+        # A reserved system account can never sign in. Refused here, before any password comparison and
+        # before the lockout counters, with the same answer a wrong password gets (Main, 9 Dec 2026).
+        from app.system_account import is_system_account_name
+        if is_system_account_name(username):
+            return templates.TemplateResponse(
+                request=request, name="login.html",
+                context={
+                    "error": "اسم المستخدم أو كلمة المرور غير صحيحة.",
+                    "backup_passphrase_required": _post_restore_passphrase_armed(db),
+                    "csrf_token": get_csrf_token(request),
+                },
+                status_code=401,
+            )
         remaining = lockout_remaining(db, username)
         if remaining is not None:
             minutes = max(1, math.ceil(remaining.total_seconds() / 60))
@@ -1697,10 +1733,9 @@ def _read_security_roster_upload(upload: UploadFile) -> bytes:
 
 def _security_roster_aliases(db):
     from sqlalchemy import select
-    from app.models import Department, Employee
-    department = db.scalar(select(Department).where(
-        Department.name == "Security", Department.active.is_(True)
-    ))
+    from app.models import Employee
+    from app.security_department import resolve_security_department
+    department = resolve_security_department(db)
     if department is None:
         raise ValueError("security_department_not_configured")
     employees = db.scalars(select(Employee).where(
@@ -2500,6 +2535,10 @@ def create_department(
         department = Department(name=name, name_en=name, active=True)
         db.add(department)
         db.flush()
+        if name.casefold() == "security":
+            # The security paths match by id now, so a department created under this name is remembered at once
+            # (Mo's decision through Main, 9 Dec 2026, D-O1).
+            remember_security_department(db, department)
         db.add(AuditLog(
             actor=admin.username, action="department_created",
             entity_type="department", entity_id=str(department.id),
@@ -2542,6 +2581,8 @@ def edit_department(
         if name != shown:  # the old Arabic / Chinese values stay stored (and in the audit line), only the English name changes
             department.name = name
             department.name_en = name
+            if name.casefold() == "security":
+                remember_security_department(db, department)
         department.active = active
         db.add(AuditLog(
             actor=admin.username, action="department_updated",
@@ -3436,12 +3477,38 @@ def payroll_page(request: Request, admin: AdminAccount = Depends(require_payroll
         )
 
 
+def debt_parts(db, debt, part_labels: dict | None = None) -> list[dict]:
+    """What a debt is made of, in money the debt actually holds.
+
+    A debt can cover an entry only in part, so the part it holds is the entry's `settled_by_debt_amount`, never its
+    whole amount: the page must add up to the debt, not to more (review of D11, 9 Dec 2026). Whatever the entries do
+    not explain is the unpaid advance instalments the debt absorbed.
+    """
+    from decimal import Decimal
+    from app.models import StaffAction
+    part_labels = part_labels or {"sanction": "جزاء لم يخصم من الأجر", "reward": "مكافأة لم تدفع"}
+    parts = []
+    for entry in db.scalars(select(StaffAction).where(StaffAction.debt_id == debt.id)
+                            .order_by(StaffAction.id)).all():
+        amount = Decimal(entry.amount or 0)
+        carried = getattr(entry, "settled_by_debt_amount", None)
+        if carried is not None:
+            amount = min(Decimal(carried), amount)
+        parts.append({"label": part_labels.get(entry.kind, entry.kind), "amount": amount})
+    entries_total = sum((part["amount"] for part in parts), Decimal("0.00"))
+    advance_part = Decimal(debt.amount) - entries_total
+    if advance_part > 0:
+        parts.append({"label": "أقساط سلفة غير مسددة", "amount": advance_part})
+    return parts
+
+
 @app.get("/employee-debts", response_class=HTMLResponse)
 def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_payroll_access)):
     """Own page for what a leaver still owes (Mo, 29 Nov 2026 2:05:03 AM "توصياتك": own page linked from the payroll page; 2:08:38 AM "توصيتك":
     no write-off inside the system). Four payment methods for the whole system (app/payment_methods.py)."""
     from app.employee_debts import paid_total
-    from app.models import EmployeeDebt, EmployeeDebtPayment
+    from app.models import EmployeeDebt, EmployeeDebtPayment, StaffAction
+    part_labels = {"sanction": "جزاء لم يخصم من الأجر", "reward": "مكافأة لم تدفع"}
     with SessionLocal() as db:
         rows = []
         for debt in db.scalars(select(EmployeeDebt).order_by(EmployeeDebt.status.desc(), EmployeeDebt.id.desc())).all():
@@ -3449,11 +3516,16 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
             item = db.get(PayrollItem, debt.payroll_item_id)
             run = db.get(PayrollRun, item.payroll_run_id) if item is not None else None
             paid = paid_total(db, debt.id)
+            # What the debt is made of: the entries it carries, and the unpaid advance parts it absorbed. A debt shown
+            # as one figure hides that a sanction inside it is settled money, not a sanction that vanished
+            # (review D10, 9 Dec 2026).
+            parts = debt_parts(db, debt, part_labels)
             rows.append({
                 "id": debt.id, "code": emp.code if emp else "", "name": emp.full_name if emp else "",
                 "month": run.period_start.strftime("%Y-%m") if run else "",
                 "amount": Decimal(debt.amount), "paid": paid, "remaining": Decimal(debt.amount) - paid,
                 "open": debt.status == "open",
+                "parts": parts,
             })
         codes = {r["id"]: r["code"] for r in rows}
         pays = db.scalars(select(EmployeeDebtPayment).order_by(EmployeeDebtPayment.id.desc())).all()
@@ -3713,12 +3785,19 @@ def payroll_run_page(
             and Decimal(it.overtime_hours or 0) > month_attendance_surplus_hours(db, run, it.employee_id)
             for it in items
         )
+        # A carried amount that is already a recorded debt is not "carried to next month": the debt is the instrument
+        # that holds that money, and the card has to say so or HR reads the line and looks for the entry elsewhere
+        # (review D10, 9 Dec 2026).
+        from app.models import EmployeeDebt
+        debt_item_ids = set(db.scalars(select(EmployeeDebt.payroll_item_id).where(
+            EmployeeDebt.payroll_item_id.in_([it.id for it in items] or [-1]))))
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
             context={
                 "run": run,
                 "items": items,
+                "debt_item_ids": debt_item_ids,
                 "monthly_overtime_reason_needed": monthly_overtime_reason_needed,
                 "employee_names": employee_names,
                 "employee_codes": employee_codes,
@@ -3753,6 +3832,12 @@ def payroll_run_page(
         )
 
 
+def _carried_amount_is_debt(db, item) -> bool:
+    """A carried amount that is a recorded debt is not money carried to a next month the employee does not have."""
+    from app.models import EmployeeDebt
+    return db.scalar(select(EmployeeDebt.id).where(EmployeeDebt.payroll_item_id == item.id).limit(1)) is not None
+
+
 def _payslip_item(db, run_id: int, item_id: int):
     run = db.get(PayrollRun, run_id)
     item = db.get(PayrollItem, item_id)
@@ -3780,7 +3865,7 @@ def payroll_item_payslip(
         # blank=1 prints the same payslip with every value left empty, to be filled by hand
         # (Mo through Main, 5 Dec 2026: blank printing of the payslip).
         pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
-                                blank=blank)
+                                blank=blank, settled_by_debt=_carried_amount_is_debt(db, item))
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -3804,7 +3889,8 @@ def payroll_item_payslip_xlsx(
         if not payslip_allowed(run):
             raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.")
         totals = payment_totals(db, item)
-        content = build_payslip_xlsx(run, item, totals, datetime.now(timezone.utc), language=request.state.language)
+        content = build_payslip_xlsx(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
+                                     settled_by_debt=_carried_amount_is_debt(db, item))
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,

@@ -832,6 +832,13 @@ class LeaveBalanceTransaction(Base):
     __table_args__ = (
         UniqueConstraint("source_operation_key", name="uq_leave_ledger_source_operation"),
         CheckConstraint(
+            # A day of leave belongs to an earning year, so a request that crosses the year boundary writes one row per
+            # year. Those two types carry an earning year with no source identity, because they are the hotel's own
+            # money movement, not an imported row. Every other type keeps the full identity requirement below, so the
+            # provenance guarantee on imported and carried rows is unchanged (Main, 9 Dec 2026).
+            "((transaction_type IN ('leave_use', 'leave_reversal')) "
+            "AND source_operation_key IS NULL AND source_digest IS NULL AND released_on IS NULL "
+            "AND (earning_year IS NULL OR earning_year BETWEEN 1 AND 9999)) OR "
             "(source_operation_key IS NULL AND source_digest IS NULL AND earning_year IS NULL AND released_on IS NULL) OR "
             "(source_operation_key IS NOT NULL AND length(trim(source_operation_key)) > 0 "
             "AND source_digest IS NOT NULL AND length(source_digest) = 64 "
@@ -853,9 +860,14 @@ class LeaveBalanceTransaction(Base):
             "AND exact_denominator::text NOT IN ('NaN','Infinity','-Infinity') "
             "AND gcd(exact_numerator, exact_denominator) = 1)",
             name="ck_leave_ledger_exact_amount").ddl_if(dialect="postgresql"),
-        UniqueConstraint(
-            "leave_record_id", "transaction_type",
-            name="uq_leave_balance_transaction_record_type",
+        # One row per request per type per earning year. A request that crosses the year boundary writes a row for
+        # each year, and a row with no earning year (every imported, carried or opening row) keeps its own key through
+        # coalesce, exactly as the plain two-column unique did (Main, 9 Dec 2026). Postgres only: SQLite never showed
+        # the old constraint blocking the second row, which is why the first version of this fix passed its tests.
+        Index(
+            "uq_leave_balance_transaction_record_year",
+            "leave_record_id", "transaction_type", text("coalesce(earning_year, 0)"),
+            unique=True,
         ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -1051,6 +1063,14 @@ class StaffAction(Base):
     payroll_applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payroll_run_id: Mapped[int | None] = mapped_column(ForeignKey("payroll_runs.id", ondelete="RESTRICT"))
     retroactive_for_month: Mapped[date | None] = mapped_column(Date)
+    # An entry whose money moved into a recorded debt is settled by that debt, not deducted from a pay: the ledger
+    # says so here and names the debt, so it never reads as an entry that simply vanished (review D10, 9 Dec 2026).
+    settled_by_debt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How much of this entry's amount a debt holds. A debt can cover part of an entry; that part is money the
+    # employee no longer owes on the entry, and it is recorded here instead of being rounded away (review D11,
+    # 9 Dec 2026). The entry counts as settled only when this equals its amount.
+    settled_by_debt_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    debt_id: Mapped[int | None] = mapped_column(ForeignKey("employee_debts.id", ondelete="RESTRICT"))
 
 
 class AttendanceExcelOnly(Base):
@@ -1066,6 +1086,11 @@ class AttendanceExcelOnly(Base):
     set_by: Mapped[str] = mapped_column(String(80), nullable=False)
     set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     reason: Mapped[str | None] = mapped_column(Text)
+    # The day the flag took effect and the day it was cleared (ATT-1, 9 Dec 2026): a month reads the flag in force in
+    # it, so a flag set now cannot rewrite how an earlier month priced, and clearing keeps the history instead of
+    # deleting it. Migration 0137 adds both and backfills the effective day from set_at.
+    effective_from: Mapped[date | None] = mapped_column(Date)
+    cleared_on: Mapped[date | None] = mapped_column(Date)
 
 
 class LatenessWaiver(Base):
@@ -1731,7 +1756,7 @@ class OvertimeDayAward(Base):
     __table_args__ = (UniqueConstraint('predecessor_id', name='uq_overtime_award_successor'),
         ForeignKeyConstraint(['receipt_id','item_id','work_date'],['overtime_day_review_receipts.id','overtime_day_review_receipts.item_id','overtime_day_review_receipts.work_date'],name='fk_ot_award_receipt_scope'),
         Index('uq_overtime_award_baseline', 'item_id', 'work_date', unique=True, postgresql_where=__import__('sqlalchemy').text('predecessor_id IS NULL')),
-        CheckConstraint('manual_hours >= 0 AND (manual_hours > 0 OR predecessor_id IS NOT NULL) AND rate_divisor IN (8,9,12)', name='ck_overtime_award_values'))
+        CheckConstraint('manual_hours >= 0 AND (manual_hours > 0 OR predecessor_id IS NOT NULL) AND rate_divisor IN (8,9)', name='ck_overtime_award_values'))
     receipt_id: Mapped[str] = mapped_column(ForeignKey('overtime_day_review_receipts.id'), primary_key=True)
     predecessor_id: Mapped[str | None] = mapped_column(ForeignKey('overtime_day_awards.receipt_id'))
     item_id: Mapped[int] = mapped_column(ForeignKey('payroll_items.id'), nullable=False)
@@ -2134,6 +2159,9 @@ class ScheduleWeek(Base):
     __tablename__ = "schedule_weeks"
     __table_args__ = (
         UniqueConstraint("department_id", "week_start", name="uq_schedule_weeks_department_week"),
+        # One export number, one week (SCH-1, 9 Dec 2026). The register hands the number out from a locked counter; this
+        # constraint is the database's own refusal to let two weeks leave carrying the same number.
+        UniqueConstraint("export_id", name="uq_schedule_weeks_export_id"),
         # The Saturday-only rule is enforced by migration 0122 (a CHECK there, since a create_all database is not
         # trusted anyway: see docs/TESTING.md). Keeping it out of the model keeps the metadata portable for the tests
         # that build it on SQLite, where extract(dow from ...) does not exist.
@@ -2146,6 +2174,42 @@ class ScheduleWeek(Base):
     export_id: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     created_by: Mapped[str | None] = mapped_column(String(80))
+
+
+class ScheduleExportCounter(Base):
+    """The register's export-number counter: one row, locked while a number is handed out (SCH-1, 9 Dec 2026).
+
+    The number used to be `max(export_id) + 1` read with no lock, so two exports opened at the same moment could take
+    the same number; a returned file then resolved to whichever row the database returned first, and a valid file was
+    refused as another week's. The counter row is taken with SELECT ... FOR UPDATE, so the second export waits for the
+    first to commit and takes the next number. Migration 0135 creates the table, seeds it from the register and adds the
+    unique constraint on schedule_weeks.export_id.
+    """
+
+    __tablename__ = "schedule_export_counters"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    last_export_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class ScheduleExportIssue(Base):
+    """One row per export number a week was issued, so every printed workbook keeps naming its week (SCH-3 a).
+
+    `schedule_weeks.export_id` carries one number per week and a re-export overwrote it, so a file printed before the
+    re-export named a number nothing carried any more and the valid returned file was refused as `foreign_workbook`.
+    A returned file resolves through this table; the register column stays as the last number issued, for display.
+    Migration 0136 creates the table and seeds it from the register.
+    """
+
+    __tablename__ = "schedule_export_issues"
+    __table_args__ = (
+        UniqueConstraint("week_id", "export_id", name="uq_schedule_export_issues_week_export"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("schedule_weeks.id", ondelete="CASCADE"), index=True)
+    export_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class ScheduleCell(Base):
@@ -2184,3 +2248,23 @@ class OvertimeDivisorSetting(Base):
     saved_by: Mapped[str] = mapped_column(String(80), nullable=False)
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     reason: Mapped[str | None] = mapped_column(Text)
+
+
+class SystemPrincipal(Base):
+    """A named, non-human identity a scheduled system action writes as.
+
+    Days that have expired stop being balance when their window closes, so the exclusion is posted by
+    the system rather than by whoever opens a screen (Main, 9 Dec 2026). That write still needs an actor
+    the audit can name. It is deliberately NOT an AdminAccount: admin_accounts carries a single-
+    administrator constraint from the first migration, and a system action must never become a second
+    full administrator or a way to sign in.
+
+    The purpose is the single operation this identity may perform; it is not a role.
+    """
+    __tablename__ = 'system_principals'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    purpose: Mapped[str] = mapped_column(String(80), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default='true')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc), nullable=False)

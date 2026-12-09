@@ -18,13 +18,14 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from io import BytesIO
+from zipfile import BadZipFile
 
 from openpyxl import load_workbook
 from sqlalchemy import delete, select
 
 from app.department_workbook import _inspect_container
 from app.digits import western_digits
-from app.models import AuditLog, Employee, LeaveType, ScheduleCell, ScheduleWeek
+from app.models import AuditLog, Employee, LeaveType, ScheduleCell, ScheduleExportIssue, ScheduleWeek
 from app.threeway_types import DayFacts
 
 MAX_PAYLOAD_BYTES = 10_000_000
@@ -200,7 +201,10 @@ def _cell_time(value):
     if isinstance(value, datetime):
         return value.time().replace(microsecond=0)
     if isinstance(value, float) and 0 <= value < 1:
-        minutes = round(value * 24 * 60)
+        # SCH-2 (9 Dec 2026): an Excel time fraction just under 1 (0.9999 = 23:59:51) rounds to 1440 minutes, and
+        # time(24, 0) raised a raw English ValueError that reached the user as the issue's code. The comparison works to
+        # the minute, so the value clips to the last minute of the day instead of failing.
+        minutes = min(round(value * 24 * 60), 23 * 60 + 59)
         return time(minutes // 60, minutes % 60)
     return None
 
@@ -251,12 +255,30 @@ def _first_employee_row(sheet, code_column: int, first_code):
 
 
 def _resolve_week(db, manifest: WeekManifest):
-    row = db.execute(
-        select(ScheduleWeek.id, ScheduleWeek.department_id, ScheduleWeek.week_start, ScheduleWeek.status)
-        .where(ScheduleWeek.export_id == manifest.export_id)
-    ).mappings().first()
-    if row is None:
+    """The week row this workbook claims, refused when the number does not name exactly one week (SCH-1, 9 Dec 2026).
+
+    The row used to be taken with an unordered `.first()`, so when two weeks shared one export number the database
+    decided which week the file belonged to: a valid returned file was refused as another week's, and the same file
+    resolved differently between runs. The number now comes from a locked counter and schedule_weeks.export_id is
+    unique (migration 0135), so a number that still names two rows means the register is inconsistent. Refusing it as
+    `foreign_workbook` says what the screen already says for a file that is not this week's own, and needs no new
+    wording; guessing between the two rows would store cells against the wrong week.
+    """
+    week_ids = set(db.execute(select(ScheduleExportIssue.week_id)
+                              .where(ScheduleExportIssue.export_id == manifest.export_id)).scalars().all())
+    if not week_ids:
+        # A register row written before migration 0136 has no issue row; its current number is still valid.
+        week_ids = set(db.execute(select(ScheduleWeek.id)
+                                  .where(ScheduleWeek.export_id == manifest.export_id)).scalars().all())
+    if len(week_ids) != 1:
         raise ScheduleReturnRefused("foreign_workbook")
+    rows = db.execute(
+        select(ScheduleWeek.id, ScheduleWeek.department_id, ScheduleWeek.week_start, ScheduleWeek.status)
+        .where(ScheduleWeek.id == next(iter(week_ids)))
+    ).mappings().all()
+    if not rows:
+        raise ScheduleReturnRefused("foreign_workbook")
+    row = rows[0]
     if row["department_id"] != manifest.department_id:
         raise ScheduleReturnRefused("wrong_department")
     if row["week_start"] != manifest.week_start:
@@ -283,6 +305,10 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
         raise
     except ValueError as exc:
         raise ScheduleReturnRefused("unsafe_workbook") from exc
+    except (BadZipFile, OSError) as exc:
+        # A PDF, a photo or an empty "PK" is not a workbook at all: HR gets the unreadable-file sentence, not a
+        # server error page (Main, 9 Dec 2026).
+        raise ScheduleReturnRefused("unreadable_workbook") from exc
     try:
         workbook = load_workbook(BytesIO(payload), data_only=False, keep_links=False)
     except Exception as exc:
@@ -367,12 +393,22 @@ def immutable_digest(workbook, manifest: WeekManifest) -> str:
 
 # --- store -------------------------------------------------------------------------------------------------------
 
+def _number_names_week(db, week_id: int, export_id: int) -> bool:
+    """Whether this number was issued for this week (SCH-3 a): an earlier file survives a re-export."""
+    issued = db.scalar(select(ScheduleExportIssue.id)
+                       .where(ScheduleExportIssue.week_id == week_id, ScheduleExportIssue.export_id == export_id))
+    if issued is not None:
+        return True
+    current = db.scalar(select(ScheduleWeek.export_id).where(ScheduleWeek.id == week_id))
+    return current == export_id
+
+
 def store_returned_week(db, parsed: ParsedWeek, actor):
     """Write a clean parsed week and set the week to returned. Replaces an earlier return of the same week."""
     if parsed.issues:
         raise ScheduleReturnRefused("issues_must_be_cleared")
     week = db.scalars(select(ScheduleWeek).where(ScheduleWeek.id == parsed.week_id).with_for_update()).one_or_none()
-    if week is None or week.export_id != parsed.export_id:
+    if week is None or not _number_names_week(db, parsed.week_id, parsed.export_id):
         raise ScheduleReturnRefused("foreign_workbook")
     previous = week.status
     db.execute(delete(ScheduleCell).where(ScheduleCell.week_id == parsed.week_id))

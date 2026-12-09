@@ -9,6 +9,21 @@ WEEK_STATUSES: tuple[str, ...] = ("draft", "returned", "approved")
 CELL_KINDS: tuple[str, ...] = ("shift", "off", "leave")
 SATURDAY = 5  # date.weekday(): Monday 0 ... Saturday 5
 
+# The two departments with a weekly schedule, matched on the Arabic name or the English one, case-insensitively (SCH-5,
+# 9 Dec 2026). The screen matched Department.name literally while the workbook matched name or name_en, so a department
+# carrying an Arabic name with "Housekeeping" as its English name exported from one path and was missing from the other.
+WEEKLY_DEPARTMENT_NAMES: tuple[str, ...] = ("housekeeping", "reception")
+
+
+def weekly_department_key(department) -> str | None:
+    """Which weekly department this row is, by either name, case-insensitively; None when it is neither."""
+    names = {(getattr(department, "name", "") or "").strip().casefold(),
+             (getattr(department, "name_en", "") or "").strip().casefold()}
+    for key in WEEKLY_DEPARTMENT_NAMES:
+        if key in names:
+            return key
+    return None
+
 
 def is_week_start(day: date) -> bool:
     return day.weekday() == SATURDAY

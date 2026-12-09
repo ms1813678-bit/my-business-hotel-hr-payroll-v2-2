@@ -15,7 +15,7 @@ from io import BytesIO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.print_amounts import fmt_pounds, printed_pounds, printed_total
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total, rounding_gap
 from app.print_layout import display_width
 from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
@@ -135,8 +135,11 @@ class PayrollRegisterNotReadable(ValueError):
 
     def __init__(self, employees):
         self.employees = list(employees)
-        super().__init__("كشف الرواتب مش مطابق للأرقام المخزّنة للبنود. راجع البنود دي قبل الطباعة. "
-                         "ولا بند اتطبع ولا اتغير.")
+        # Formal Arabic, not the Egyptian colloquial it was written in (review of 9 Dec 2026, REG-C). The English and
+        # Chinese pages still show this Arabic message; translating the refusal needs the error page's own string
+        # table, which is recorded in docs/OPEN_ITEMS.md rather than half-done here.
+        super().__init__("كشف الرواتب غير مطابق للأرقام المخزّنة للبنود. راجع البنود المذكورة قبل الطباعة. "
+                         "لم يُطبع أي بند ولم يتغيّر أي شيء.")
 
 
 def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
@@ -165,8 +168,8 @@ def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
     carry a second time beside it (reviewer 3 through Main, 8 Dec 2026; the payslip already refused to absorb a gap
     larger than half its lines, app/payslip.py).
     """
-    return (printed_pounds(_dec(item.net_pay)) - _printed_earn(item, earn_cols) + _printed_ded(item, ded_cols)
-            - printed_pounds(_dec(item.carried_out_amount)))
+    return rounding_gap(_dec(item.net_pay), _printed_earn(item, earn_cols), _printed_ded(item, ded_cols),
+                        _dec(item.carried_out_amount))
 
 
 def _with_rounding_gap_line(items, earn_cols, ded_cols):
@@ -221,6 +224,26 @@ def register_columns(items) -> tuple[list, list]:
     earnings = [c for c in EARNING_COLUMNS if c[0] == "base" or any(_dec(c[2](i)) != 0 for i in items)]
     deductions = [c for c in DEDUCTION_COLUMNS if any(_dec(c[2](i)) != 0 for i in items)]
     return earnings, deductions
+
+
+def _paid_dates(db: Session, items) -> dict:
+    """The date the money actually left, per item, read from the recorded payments.
+
+    An unpaid row prints a dash instead of the run's planned pay date. A corrected payment is superseded by its
+    replacement; only the row that still stands prints, so a correction dated in another month cannot print two pay
+    dates (review of 8 Dec 2026, REG-6). Shared by the printed register and the workbook so the two cannot drift
+    (review of 9 Dec 2026, REG-B).
+    """
+    from app.models import PayrollPayment
+    paid = {}
+    for item_id, paid_at in db.execute(
+        select(PayrollPayment.payroll_item_id, PayrollPayment.paid_at).where(
+            PayrollPayment.payroll_item_id.in_([i.id for i in items] or [-1]),
+            PayrollPayment.superseded_by_payment_id.is_(None),
+        ).order_by(PayrollPayment.paid_at)
+    ).all():
+        paid.setdefault(item_id, set()).add(paid_at.strftime("%d/%m/%Y"))
+    return {item_id: "، ".join(sorted(dates)) for item_id, dates in paid.items()}
 
 
 def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, language: str = "ar") -> bytes:
@@ -335,6 +358,10 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # Leave cash prints after the net, in its own column and outside both groups (Mo, 8 Dec 2026, through Main).
     if has_leave_cash:
         columns += [(c[0], L(c[1])) for c in OUTSIDE_COLUMNS]
+    # The date the money actually left, the same column the workbook carries (Main, 9 Dec 2026: the printed sheet must
+    # not drop information the workbook has). The header is the short approved label «تاريخ الصرف», so it fits the
+    # column; the workbook keeps the longer «تاريخ الصرف الفعلي».
+    columns += [("paid", L("تاريخ الصرف"))]
     n_cols = len(columns)
 
     def num(value, zero_dash=True):
@@ -344,6 +371,11 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if printed_pounds(value) == 0 and zero_dash:
             return Paragraph('<font color="%s">–</font>' % MUTED, num_style)
         return Paragraph(_money(value), num_style)
+
+    paid_labels = _paid_dates(db, items)
+
+    def paid_label(item):
+        return paid_labels.get(item.id, "—")
 
     earn_getters = {c[0]: c[2] for c in earn_cols}
     ded_getters = {c[0]: c[2] for c in ded_cols}
@@ -372,6 +404,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         row += [num(_net_column(item), False)]
         if has_leave_cash:
             row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
+        row += [Paragraph(cell_(paid_label(item)), num_style)]
         return row
 
     rows = [row_for(n, i) for n, i in enumerate(items, 1)]
@@ -388,6 +421,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     total_row += [num(printed_total([_net_column(i) for i in items]), False)]
     if has_leave_cash:
         total_row += [num(printed_total([c[2](i) for i in items]), False) for c in OUTSIDE_COLUMNS]
+    total_row += [Paragraph("", num_style)]
 
     # Two header rows: group bands over earnings and deductions.
     n_earn, n_ded = len(earn_cols) + 1, len(ded_cols) + 1
@@ -410,19 +444,31 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     amounts += [_money(c[2](item)) for c in OUTSIDE_COLUMNS for item in items]
     amounts += [_money(_dec(item.carried_out_amount)) for item in items]
     amounts += [_money(totals_net), _money(totals_earn), _money(totals_ded)]
-    numeric_columns = n_cols - 2
+    numeric_columns = n_cols - 3
     need = max(stringWidth(text, arabic_font, num_style.fontSize) for text in amounts) + 10  # 3pt padding each side
     narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
+    # The date column is measured on the widest cell it must hold: two dates in one cell, or the longest word of the
+    # header, which is allowed to break over two lines inside the column (Main, 9 Dec 2026).
+    header_words = L("تاريخ الصرف").split()
+    paid_w = max([stringWidth(text, arabic_font, num_style.fontSize)
+                  for text in list(paid_labels.values()) + ["—"] + header_words]) + 12
     fixed = max(width * 0.16, 40 * mm)
-    if fixed + narrow + numeric_columns * need > width:
-        fixed = max(26 * mm, width - narrow - numeric_columns * need)
-    if fixed + narrow + numeric_columns * need > width:
-        scale = (width - fixed - narrow) / (numeric_columns * need)
+    room = width - paid_w - narrow - fixed
+    if room / numeric_columns < need:
+        # The figures need more room than is left: shrink them, not the name column, so the employee cell keeps
+        # printing the name above the code and the department on one line each.
+        scale = room / (numeric_columns * need)
         num_style.fontSize = max(6.0, 8 * scale)
         num_style.leading = num_style.fontSize + 2.5
         need *= scale
-    flexible = max(need, (width - fixed - narrow) / numeric_columns)
-    widths = rev([narrow, fixed] + [flexible] * numeric_columns)
+        room = width - paid_w - narrow - fixed
+    flexible = max(need, room / numeric_columns)
+    if flexible * numeric_columns > room:
+        # The font floor is reached: take the last millimetres from the name column rather than squeeze the table,
+        # which reportlab would do by shrinking every column at once.
+        fixed = max(26 * mm, width - paid_w - narrow - numeric_columns * need)
+        flexible = need
+    widths = rev([narrow, fixed] + [flexible] * numeric_columns + [paid_w])
     def span_cols(start, count):  # logical start index -> reversed drawing indexes
         a, b = n_cols - 1 - (start + count - 1), n_cols - 1 - start
         return a, b
@@ -453,6 +499,16 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(table)
+
+    # The workbook's two notes belong on the printed sheet as well: the sheet's own note, and the months whose
+    # allowances were never recorded, which must not read as a month of zeroes (review of 9 Dec 2026, REG-B).
+    note_style = ParagraphStyle("RGNote", parent=cell_style, fontSize=8, leading=11, textColor=colors.HexColor(MUTED))
+    story += [Spacer(1, 6 * mm), Paragraph(cell_(T("note")), note_style)]
+    from app.payroll_allowances import employees_without_this_month_allowances
+    gap_names = employees_without_this_month_allowances(db, run, items)
+    if gap_names:
+        story += [Paragraph(cell_(T("allowance_gap")), note_style),
+                  Paragraph(cell_("، ".join(gap_names)), note_style)]
 
     story += [Spacer(1, 12 * mm)]
 
@@ -507,21 +563,10 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     ))
     # REG-6 (Main, 8 Dec 2026): the sheet prints the date the money actually left, from the recorded payments, and an
     # unpaid row prints a dash instead of the run's planned pay date. The run's pay date stays in the header.
-    from app.models import PayrollPayment
-    paid_by_item = {}
-    for item_id, paid_at in db.execute(
-        select(PayrollPayment.payroll_item_id, PayrollPayment.paid_at).where(
-            PayrollPayment.payroll_item_id.in_([i.id for i in items] or [-1]),
-            # A corrected payment is superseded by its replacement; only the row that still stands prints, so a
-            # correction dated in another month cannot print two pay dates (review of 8 Dec 2026, REG-6).
-            PayrollPayment.superseded_by_payment_id.is_(None),
-        ).order_by(PayrollPayment.paid_at)
-    ).all():
-        paid_by_item.setdefault(item_id, set()).add(paid_at.strftime("%d/%m/%Y"))
+    paid_by_item = _paid_dates(db, items)
 
     def paid_date_label(item):
-        dates = sorted(paid_by_item.get(item.id) or ())
-        return "، ".join(dates) if dates else "—"
+        return paid_by_item.get(item.id, "—")
     idx = _LANG_INDEX.get(language, 0)
 
     def T(key):

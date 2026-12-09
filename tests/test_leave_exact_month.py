@@ -28,3 +28,11 @@ def test_unpaid_absence_never_reduces_the_annual_accrual():
                                    annual_deduct_unpaid=True, annual_deduct_sick=False, holiday_days=0)
     assert result.annual == Fraction(7, 4)
     assert result.weekly == Fraction(24, 7)
+
+
+def test_the_exact_month_accepts_the_45_day_category():
+    """Article 124 of law 14/2025 (reviewer, 9 Dec 2026): 45 is a tier the month may be calculated on."""
+    from app.leave_exact_month import calculate_exact_month
+    month = calculate_exact_month(tier=45, days_in_month=31, employed_days=31, unpaid_days=0, sick_days=0,
+                                  annual_deduct_unpaid=False, annual_deduct_sick=False, holiday_days=0)
+    assert month is not None

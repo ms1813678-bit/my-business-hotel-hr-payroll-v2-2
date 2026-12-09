@@ -293,3 +293,50 @@ def test_setting_a_passphrase_refuses_a_damaged_record_instead_of_replacing_it(d
             set_passphrase(db, PASSPHRASE, "admin")
     with db_factory() as db:
         assert db.get(SystemSetting, "backup_encryption").value == "{not json"   # the record was not replaced
+
+
+@pytest.mark.parametrize("size", [
+    pytest.param(0, id="empty"),
+    pytest.param(1024 - 17, id="one-short-of-the-window"),
+    pytest.param(1024 - 16, id="window-start"),
+    pytest.param(1024 - 9, id="window-middle"),
+    pytest.param(1024 - 1, id="window-end"),
+    pytest.param(1024, id="exactly-one-chunk"),
+    pytest.param(1024 + 1, id="one-byte-past-a-chunk"),
+    pytest.param(2 * 1024 - 16, id="window-on-a-second-chunk"),
+    pytest.param(2 * 1024 + 5, id="past-two-chunks"),
+])
+def test_every_final_chunk_length_round_trips(tmp_path, monkeypatch, size):
+    """BK-1, 9 Dec 2026: a final chunk 16 bytes short of full swallowed the end marker and failed at restore.
+
+    The reader used to guess the last segment from a fixed read of chunk_size + 16, so 16 lengths out of every chunk
+    failed the integrity check - about one backup in 262,000 - and only when someone tried to restore it. The layout
+    comes from the archive's own length now, so every final chunk length has to round trip.
+    """
+    monkeypatch.setattr(backup_crypto, "CHUNK_SIZE", 1024)
+    key = hashlib.sha256(b"bk1-boundary").digest()
+    source = tmp_path / "plain.bin"
+    source.write_bytes(bytes(range(256)) * (size // 256) + bytes(size % 256))
+    encrypted = tmp_path / "archive.enc"
+    encrypt_file(key, source, encrypted)
+    restored = tmp_path / "restored.bin"
+    decrypt_file(key, encrypted, restored)
+    assert restored.read_bytes() == source.read_bytes()
+    assert backup_crypto.encrypted_archive_accepts_key(key, encrypted) is True
+    # The fix must not loosen the integrity check: a wrong key is still refused at both gates.
+    assert backup_crypto.encrypted_archive_accepts_key(b"\x02" * 32, encrypted) is False
+    with pytest.raises(ValueError):
+        decrypt_file(b"\x02" * 32, encrypted, tmp_path / "wrong.bin")
+
+
+def test_the_real_four_megabyte_boundary_round_trips(tmp_path):
+    """The length the review measured: 4 MiB - 16 bytes failed to decrypt on the real CHUNK_SIZE."""
+    key = hashlib.sha256(b"bk1-real").digest()
+    source = tmp_path / "plain.bin"
+    source.write_bytes(b"m" * (backup_crypto.CHUNK_SIZE - 16))
+    encrypted = tmp_path / "archive.enc"
+    encrypt_file(key, source, encrypted)
+    restored = tmp_path / "restored.bin"
+    decrypt_file(key, encrypted, restored)
+    assert restored.read_bytes() == source.read_bytes()
+    assert backup_crypto.encrypted_archive_accepts_key(key, encrypted) is True

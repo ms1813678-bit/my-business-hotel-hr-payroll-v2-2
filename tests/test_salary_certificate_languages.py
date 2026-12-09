@@ -1,5 +1,6 @@
 """Salary certificate: Arabic and Chinese UIs print the same one Arabic + Chinese sheet, English UI the English one.
 The Latin name is only in the English text. Synthetic values."""
+import pytest
 from app.salary_certificate_text import (SIGNATURES, TITLES, blank_sheets, language_of, paragraphs, sheets,
                                          word_document)
 
@@ -38,9 +39,11 @@ def test_the_words_always_describe_the_amount_that_is_printed():
     arabic = " ".join(ar)
     assert "7,000" in arabic
     # Main, 9 Dec 2026 00:00: the words carry no «مصري», because the sentence itself already says «جنيه مصري فقط».
-    assert "سبعة آلاف جنيه لا غير" in arabic and "مصري لا غير" not in arabic
+    # And since 9 Dec 2026 the parenthesis names no currency at all: the sentence around it already does (CERT-F).
+    assert "سبعة آلاف لا غير" in arabic and "مصري لا غير" not in arabic
+    assert "جنيه مصري فقط (سبعة آلاف لا غير)" in arabic
     assert "ستة آلاف" not in arabic
-    assert "柒仟埃及镑整" in " ".join(zh)
+    assert "柒仟整" in " ".join(zh)
 
 
 def test_the_arabic_word_file_carries_the_complex_script_size_and_direction():
@@ -64,12 +67,128 @@ def test_the_certificate_refusal_sentence_is_the_approved_one_in_all_three_langu
     """
     from pathlib import Path
     source = Path('app/i18n.py').read_text(encoding='utf-8')
-    ar = "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول."
-    en = "The certificate can't be issued: there is no salary recorded in the employee's file and no closed payroll month."
-    zh = "无法出具证明：员工档案中没有登记工资，也没有已关闭的工资月份。"
+    ar = ("لا يمكن إصدار الشهادة: لا يوجد شهر رواتب مقفول أو معتمد لهذا الموظف. اقفل شهر الرواتب أولا.")
+    en = ("The certificate can't be issued: this employee has no closed or approved payroll month. "
+          "Close a payroll month first.")
+    zh = "无法出具证明：该员工没有已关闭或已批准的工资月份。请先关闭一个工资月份。"
     assert source.count(ar) == 2, source.count(ar)
     assert source.count('"' + ar + '": "' + en + '"') == 1
     assert source.count('"' + ar + '": "' + zh + '"') == 1
-    assert "لا يوجد شهر رواتب مقفول لهذا الموظف" not in source
     certificate = Path('app/salary_certificate.py').read_text(encoding='utf-8')
-    assert '"' + ar + '"' in certificate
+    assert ar in certificate
+
+
+def test_a_long_legal_name_can_be_certified():
+    """CERT-H, 9 Dec 2026: the form and the validator capped the name at 80 while the entry rule allows 200."""
+    from app.salary_certificate_text import validate
+
+    long_name = " ".join(["محمد"] * 30)          # 149 characters of Arabic letters, well inside the 200 rule
+    assert 80 < len(long_name) <= 200
+    assert validate(dict(VALUES, employee_name=long_name))["employee_name"] == long_name
+    too_long = " ".join(["محمد"] * 41)           # 204 characters, past the rule
+    assert len(too_long) > 200
+    with pytest.raises(ValueError):
+        validate(dict(VALUES, employee_name=too_long))
+
+
+def test_every_sheet_writes_dates_the_same_way():
+    """CERT-I, 9 Dec 2026: "Date: 09/12/2026" sat beside "since 01 / 01 / 2024" on the same English sheet.
+    Main, 9 Dec 2026: the Arabic sheet wrote "09 / 12 / 2026" while English wrote "09/12/2026"; one shape now, in
+    all three languages, because the sheet goes to a bank."""
+    english = " ".join(sheets(VALUES, "en")[0][1])
+    assert "Date: 05/12/2026" in english
+    assert "since 01/01/2024" in english
+    assert " / " not in english
+    for language in ("ar", "zh"):
+        body = " ".join(sheets(VALUES, language)[0][1])
+        assert "01/01/2024" in body, language
+        assert "01 / 01 / 2024" not in body, language
+
+
+def test_the_review_page_does_not_print_a_missing_source_month():
+    """CERT-B, 9 Dec 2026: on the employee-file path source.month is None and the page printed "الشهر المصدر: None"."""
+    from pathlib import Path
+
+    template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "salary_certificate.html").read_text(encoding="utf-8")
+    assert "{% if source.month %}" in template
+
+
+def test_a_foreign_employee_is_certified_with_a_passport_line():
+    """CERT-D, 9 Dec 2026: the form demanded a 14-digit national ID, so a foreign employee could not be certified.
+
+    The passport is printed under its own name - «رقم جواز السفر» / "Passport No." / «护照号» - never under "national ID".
+    """
+    from app.salary_certificate_text import validate
+
+    passport = dict(VALUES, national_id="A12345678", id_kind="passport")
+    assert validate(passport)["id_kind"] == "passport"
+    ar, zh, en = paragraphs(passport)
+    assert "رقم جواز السفر: A12345678" in " ".join(ar)
+    assert "Passport No. A12345678" in " ".join(en)
+    assert "护照号：A12345678" in " ".join(zh)
+    # A passport number is not accepted in the national-ID slot, and the national ID still validates as before.
+    with pytest.raises(ValueError):
+        validate(dict(VALUES, national_id="A12345678"))
+    with pytest.raises(ValueError):
+        validate(dict(VALUES, national_id="A1", id_kind="passport"))   # too short to be a passport number
+    ar_national, _zh, en_national = paragraphs(VALUES)
+    assert "رقم قومي: 29001010101010" in " ".join(ar_national)
+    assert "national ID 29001010101010" in " ".join(en_national)
+
+
+def test_the_form_asks_for_a_passport_when_the_employee_is_not_egyptian():
+    """CERT-D form side: the field is named after the document it holds, and it stops demanding 14 digits."""
+    from pathlib import Path
+
+    from app.salary_certificate_text import ID_LABELS
+
+    script = (Path(__file__).resolve().parents[1] / 'app' / 'templates' / 'salary_certificate.html').read_text(encoding='utf-8')
+    assert 'name="id_kind"' in script
+    assert 'رقم جواز السفر' in script and 'الرقم القومي' in script
+    assert 'maxlength="20"' in script
+    # The printed sheets carry the line in the three languages; the page itself is Arabic.
+    assert ID_LABELS['passport'] == {'ar': 'رقم جواز السفر', 'en': 'Passport No.', 'zh': '护照号'}
+
+
+def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
+    """CERT-2 (Main, 9 Dec 2026): the approved ceiling (employee_limits.py, Mo 6 Dec 2026) is a basic-salary limit, so a
+    total made of a legal basic plus allowances is not refused for sitting above it. What stops a forged request is
+    the issue route's comparison of the submitted number with the month's own total."""
+    from decimal import Decimal
+
+    from app.employee_limits import MAX_BASIC_SALARY
+    from app.salary_certificate_text import validate
+
+    base = dict(employee_name='اسم الموظف', national_id='12345678901234', start_date='2024-01-01',
+                date='2026-12-09', salary='8000', salary_words_ar='ثمانية آلاف', salary_words_zh='八千',
+                latin_name='', bank_ar='بنك', bank_zh='银行', id_kind='national')
+    over = str(MAX_BASIC_SALARY + 500)
+    assert validate(dict(base, salary=over))['salary'] == over, "a legal basic plus allowances can exceed the ceiling"
+    assert MAX_BASIC_SALARY == Decimal('1000000')
+
+
+def test_the_printed_number_is_the_typed_one_and_the_ceiling_is_on_the_basic():
+    """Decision 2, restored by Main 9 Dec 2026: the sheet prints the number HR typed (a difference from the month
+    total is a warning on the review page, not a refusal), and the approved ceiling is applied to the basic the
+    certificate reads, not to the total that includes allowances."""
+    from decimal import Decimal
+
+    from app.employee_limits import MAX_BASIC_SALARY
+    from app.salary_certificate import CertificateRefused, certificate_number_check
+
+    source = {'total': '8000', 'basic': '7000'}
+    assert certificate_number_check('8000.00', source) == '8000'
+    # A different number is printed as typed, in whole pounds: the words are computed from this same figure.
+    assert certificate_number_check('5000', source) == '5000'
+    assert certificate_number_check('6500.40', source) == '6500'
+    # Main, 9 Dec 2026: the same rule for every number. A total far above the month is printed and warned about, not
+    # refused in one case and allowed in another; only the employee's real basic is capped.
+    assert certificate_number_check('1500000', source) == '1500000'
+    # A basic inside the ceiling with allowances pushing the total above it is a normal certificate.
+    above = {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY)}
+    assert certificate_number_check(str(MAX_BASIC_SALARY + 500), above) == above['total']
+    with pytest.raises(CertificateRefused) as refused:
+        certificate_number_check(str(MAX_BASIC_SALARY + 500),
+                                 {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY + 1)})
+    assert 'الحد المسموح' in str(refused.value)
+    assert Decimal('1') == Decimal('1.00')

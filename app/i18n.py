@@ -877,6 +877,12 @@ EN = _Catalog('EN', {
 "خصم السلفة": "Advance deduction",
 "جزاءات مالية معتمدة": "Approved financial sanctions",
 "مكافآت مالية معتمدة": "Approved financial rewards",
+"إجمالي الإجراءات المعروضة (يشمل المسودات)": "Total actions shown (includes drafts)",
+"صافي المطبوع {p} سدّد باقيًا مخزّنًا قدره {r}: {d} دُفعت زيادة عليه": "Printed net {p} settled a stored remainder of {r}: {d} paid above it",
+"صافي المطبوع {p} سدّد باقيًا مخزّنًا قدره {r}: {d} تُركت غير مدفوعة": "Printed net {p} settled a stored remainder of {r}: {d} left unpaid",
+"لازم شيت لكل شهر من الاثناشر. الناقص: {months}. الشيتات اللي في الملف: {found}.": "A sheet is required for each of the twelve months. Missing: {months}. Sheets in the file: {found}.",
+"أكتر من شيت لنفس الشهر: {pairs}.": "More than one sheet for the same month: {pairs}.",
+"{month}: {first} و {second}": "{month}: {first} and {second}",
 "معتمدة": "Approved",
 "مؤكدة": "Confirmed",
 "مرفوضة": "Rejected",
@@ -1020,6 +1026,16 @@ EN = _Catalog('EN', {
 "إغلاق مسير رواتب": "Payroll run closed",
 "إنشاء مسير رواتب": "Payroll run created",
 "إقرار مراجعة المصادر الثلاثة": "Three-source review acknowledged",
+# Article 124 of law 14/2025: under six months of service there is no annual-leave entitlement (Main, 9 Dec 2026).
+"لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية": "The statutory minimum service for annual-leave entitlement is not complete.",
+# A leave-law flag on the employee file: the entitlement needs a manual confirmation before it is used
+# (Main, 9 Dec 2026, while the statutory review is open).
+"استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "This employee's leave entitlement needs a manual confirmation before it is used.",
+# The salary certificate's neutral heading, its passport line and its two refusals (CERT-B/D, 9 Dec 2026).
+"بيان الراتب": "Salary statement",
+"رقم جواز السفر": "Passport No.",
+"رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفا أو رقما.": "A passport number must be 5 to 20 letters or digits.",
+"نوع رقم الهوية غير معروف.": "The identity document kind is not recognised.",
 "إعادة فتح مسير رواتب": "Payroll run reopened",
 "اعتماد مكافأة": "Reward approved",
 "إلغاء مكافأة": "Reward cancelled",
@@ -1993,6 +2009,12 @@ ZH = _Catalog('ZH', {
 "خصم السلفة": "预支扣款",
 "جزاءات مالية معتمدة": "已批准罚款",
 "مكافآت مالية معتمدة": "已批准奖励",
+"إجمالي الإجراءات المعروضة (يشمل المسودات)": "显示的操作合计（含草稿）",
+"صافي المطبوع {p} سدّد باقيًا مخزّنًا قدره {r}: {d} دُفعت زيادة عليه": "打印净额 {p} 结清了 {r} 的存储余额：多付 {d}",
+"صافي المطبوع {p} سدّد باقيًا مخزّنًا قدره {r}: {d} تُركت غير مدفوعة": "打印净额 {p} 结清了 {r} 的存储余额：{d} 未支付",
+"لازم شيت لكل شهر من الاثناشر. الناقص: {months}. الشيتات اللي في الملف: {found}.": "十二个月每月都需要一张工作表。缺少：{months}。文件中的工作表：{found}。",
+"أكتر من شيت لنفس الشهر: {pairs}.": "同一个月有多张工作表：{pairs}。",
+"{month}: {first} و {second}": "{month}：{first} 和 {second}",
 "معتمدة": "已批准",
 "مؤكدة": "已确认",
 "مرفوضة": "已拒绝",
@@ -2137,6 +2159,15 @@ ZH = _Catalog('ZH', {
 "إغلاق مسير رواتب": "工资表已关闭",
 "إنشاء مسير رواتب": "工资表已创建",
 "إقرار مراجعة المصادر الثلاثة": "已确认三来源审核",
+# 第124条：服务不满六个月不享有年休假（2026年12月9日）。
+"لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية": "尚未满足享有年休假所需的法定最低服务期限。",
+# 员工档案中的休假法分类：使用前需人工确认该员工的休假额度（2026年12月9日）。
+"استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "该员工的休假额度在使用前需要人工确认。",
+# 工资证明的中性标题、护照号一行及其两条拒绝提示（2026年12月9日）。
+"بيان الراتب": "薪资证明",
+"رقم جواز السفر": "护照号",
+"رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفا أو رقما.": "护照号必须由5至20个字母或数字组成。",
+"نوع رقم الهوية غير معروف.": "证件类型无法识别。",
 "إعادة فتح مسير رواتب": "工资表已重新打开",
 "اعتماد مكافأة": "奖励已批准",
 "إلغاء مكافأة": "奖励已取消",
@@ -3364,6 +3395,7 @@ EN.update({
 "تاريخ إعادة التعيين يجب أن يكون بعد انتهاء فترة الخدمة السابقة.":"Rehire date must be after the previous service period ended.",
 "تاريخ النقل لا يمكن أن يسبق تاريخ تعيين الموظف.":"Transfer date cannot be before the employee's hire date.",
 "تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.":"Effective date cannot be before the employee's hire date.",
+"تاريخ سريان التعديل مطلوب.":"An effective date is required.",
 "تاريخ سريان التعديل مطلوب عند الموافقة.":"An effective date is required when approving the edit.",
 "تاريخ سريان تعديل بيانات الموظف لا يمكن أن يكون في المستقبل.":"The effective date of an employee data edit cannot be in the future.",
 "تاريخ سريان نقل الموظف لا يمكن أن يكون في المستقبل.":"The effective date of an employee transfer cannot be in the future.",
@@ -3387,7 +3419,7 @@ EN.update({
 "تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر":"Note: last month's allowances are not recorded for this month",
 "تعديل البدلات متاح لمدير الموارد البشرية أو المدير المالي فقط.":"Allowances can be edited by the HR manager or the finance manager only.",
 "لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً.":"Allowances cannot be edited: this month carries an amount into a later month that already exists. Approve the month as it is, or change the carry first.",
-"كشف الرواتب مش مطابق للأرقام المخزّنة للبنود. راجع البنود دي قبل الطباعة. ولا بند اتطبع ولا اتغير.":"The payroll register does not match the stored figures for these items. Review them before printing. Nothing was printed and nothing was changed.",
+"كشف الرواتب غير مطابق للأرقام المخزّنة للبنود. راجع البنود المذكورة قبل الطباعة. لم يُطبع أي بند ولم يتغيّر أي شيء.":"The payroll register does not match the stored figures for these items. Review them before printing. Nothing was printed and nothing was changed.",
 "الاعتماد محتاج سجل مراجعة":"Approval needs a review record",
 "مفيش سجل مراجعة لأرقام البنود دي. افتح شاشة المسير عشان تتسجل الأرقام، وبعدين اعتمد.":"These items have no review record yet. Open the payroll run screen so the figures are recorded, then approve.",
 "المسير مااتغيرش. جرّب تاني.":"The run did not change. Try again.",
@@ -3466,6 +3498,7 @@ ZH.update({
 "تاريخ إعادة التعيين يجب أن يكون بعد انتهاء فترة الخدمة السابقة.":"重新入职日期必须晚于上一段服务期结束日期。",
 "تاريخ النقل لا يمكن أن يسبق تاريخ تعيين الموظف.":"调动日期不能早于员工入职日期。",
 "تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.":"生效日期不能早于员工入职日期。",
+"تاريخ سريان التعديل مطلوب.":"必须填写生效日期。",
 "تاريخ سريان التعديل مطلوب عند الموافقة.":"批准修改时必须填写生效日期。",
 "تاريخ سريان تعديل بيانات الموظف لا يمكن أن يكون في المستقبل.":"员工资料修改的生效日期不能是将来的日期。",
 "تاريخ سريان نقل الموظف لا يمكن أن يكون في المستقبل.":"员工调动的生效日期不能是将来的日期。",
@@ -3489,7 +3522,7 @@ ZH.update({
 "تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر":"提示：上月津贴未在本月记录",
 "تعديل البدلات متاح لمدير الموارد البشرية أو المدير المالي فقط.":"仅限人力资源经理或财务经理编辑津贴。",
 "لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً.":"无法编辑津贴：本月有金额结转到已存在的后续月份。请按当前状态批准本月，或先修改结转。",
-"كشف الرواتب مش مطابق للأرقام المخزّنة للبنود. راجع البنود دي قبل الطباعة. ولا بند اتطبع ولا اتغير.":"工资明细表与这些项目的存储数据不一致。打印前请先核对这些项目。未打印任何内容，也未做任何更改。",
+"كشف الرواتب غير مطابق للأرقام المخزّنة للبنود. راجع البنود المذكورة قبل الطباعة. لم يُطبع أي بند ولم يتغيّر أي شيء.":"工资明细表与这些项目的存储数据不一致。打印前请先核对这些项目。未打印任何内容，也未做任何更改。",
 "الاعتماد محتاج سجل مراجعة":"审批需要审核记录",
 "مفيش سجل مراجعة لأرقام البنود دي. افتح شاشة المسير عشان تتسجل الأرقام، وبعدين اعتمد.":"这些项目尚无审核记录。请打开工资核算页面以记录数据，然后批准。",
 "المسير مااتغيرش. جرّب تاني.":"本次工资核算未更改。请重试。",
@@ -5458,6 +5491,12 @@ for _ar,_en,_zh in [
 ('استبعاد صريح بعد نهاية مدة المنحة فقط، دون تصفير تلقائي أو صرف نقدي.','Explicit exclusion only after the grant window ends. No automatic erasure or cash payment.','仅在额度期限结束后明确排除。不自动清零或支付现金。'),
 ('تحتاج المراجعة إلى كل شهور العمل خلال مدة المنحة وتخصيص كل يوم استعمال مسجل، لمنع خصمه مرتين.','Review requires every employed month in the grant window and allocation of every recorded usage day to prevent a double debit.','审核需要额度期限内所有在职月份及每个已记录使用日的分配，以防重复扣减。'),
 ('تم حفظ استبعاد الترحيل','Carry exclusion saved','结转排除已保存'),
+('استبعاد تلقائي لانتهاء مدة المنحة','Automatic exclusion: the grant window ended','自动排除：额度期限已结束'),
+('نفّذ الاستبعاد المستحق','Post the due exclusion','执行到期排除'),
+('أجزاء المديونية','Debt installments','债务分期'),
+('تفاصيل المديونية','Debt details','债务详情'),
+('مديونية مسجلة على الموظف','Debt recorded against the employee','员工已记录的债务'),
+('مسودة الإجازة تبدأ داخل السنة الحالية، ويجوز أن تنتهي في السنة التالية. لا يمكن تسجيل تاريخ في سنة سابقة، ولا طلب كامل في سنة لم تبدأ بعد.','A leave draft starts inside the current year and may end in the following year. A date in a past year cannot be recorded, and a full request in a year that has not started yet is refused.','请假草稿从本年度内开始，可以结束于下一年。不能记录过去年份的日期，尚未开始的年份的完整申请会被拒绝。'),
 ('سقف المنحة الأصلي','Original grant ceiling','原始额度上限'),
 ('الاستعمال المثبت من المنحة','Verified grant usage','已验证额度使用'),
 ('الأيام المستبعدة','Excluded days','排除天数'),
@@ -6652,6 +6691,7 @@ EN.update({
     'تأكيد الإصدار والمعاينة': 'Confirm issue and preview',
     'اختر موظفا موجودا وما زال يعمل بالفندق.': 'Select an existing employee still working at the hotel.',
     "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول.": "The certificate can't be issued: there is no salary recorded in the employee's file and no closed payroll month.",
+    "لا يمكن إصدار الشهادة: لا يوجد شهر رواتب مقفول أو معتمد لهذا الموظف. اقفل شهر الرواتب أولا.": "The certificate can't be issued: this employee has no closed or approved payroll month. Close a payroll month first.",
     "لا يمكن إصدار الشهادة: سجل تغييرات الراتب غير متسق، راجعه قبل الإصدار.": "The certificate can't be issued: the salary history does not reconcile. Review it before issuing.",
     'راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.': 'Review the certificate details and complete the required fields.',
     'الرقم القومي يجب أن يتكون من 14 رقما.': 'The national ID must contain 14 digits.',
@@ -6701,6 +6741,7 @@ ZH.update({
     'تأكيد الإصدار والمعاينة': '确认开具并预览',
     'اختر موظفا موجودا وما زال يعمل بالفندق.': '请选择仍在酒店工作的现有员工。',
     "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول.": "无法出具证明：员工档案中没有登记工资，也没有已关闭的工资月份。",
+    "لا يمكن إصدار الشهادة: لا يوجد شهر رواتب مقفول أو معتمد لهذا الموظف. اقفل شهر الرواتب أولا.": "无法出具证明：该员工没有已关闭或已批准的工资月份。请先关闭一个工资月份。",
     "لا يمكن إصدار الشهادة: سجل تغييرات الراتب غير متسق، راجعه قبل الإصدار.": "无法出具证明：工资变更记录不一致，请先核查再出具。",
     'راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.': '请审核证明资料并填写必填项。',
     'الرقم القومي يجب أن يتكون من 14 رقما.': '国民身份证号码必须为14位数字。',
@@ -7556,3 +7597,16 @@ EN.update({
 ZH.update({
     "الدفعة لازم تكون جنيه صحيح.": "付款金额必须是整数埃及镑。",
 })
+
+# The salary certificate's review line names where the figure came from (reviewer, 9 Dec 2026, CERT-B: the source was
+# computed and never shown). New wording for Mo to approve.
+EN['مصدر الراتب'] = 'Salary source'
+ZH['مصدر الراتب'] = '工资来源'
+# The certificate refuses a salary above the approved ceiling; new wording for Mo to approve (number 10).
+EN['الراتب أكبر من الحد المسموح'] = 'The salary is above the permitted limit'
+ZH['الراتب أكبر من الحد المسموح'] = '工资超过允许上限'
+
+# FORMS-2 (9 Dec 2026): the leave request prints the days charged to the balance next to the calendar days, which the
+# catalog already carries. New wording for Mo to approve.
+EN['أيام محتسبة'] = 'Days charged to the balance'
+ZH['أيام محتسبة'] = '计扣天数'

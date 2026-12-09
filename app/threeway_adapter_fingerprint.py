@@ -13,9 +13,10 @@ from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
 
+from app.security_department import resolve_security_department
 from app.attendance_reconciliation import build_monthly_reconciliation_proposals
 from app.attendance_workflow import _department_history_by_date
-from app.models import (AttendanceImportBatch, AttendancePunch, AuditLog, Department, Employee, EmployeeServicePeriod,
+from app.models import (AttendanceImportBatch, AttendancePunch, AuditLog, Employee, EmployeeServicePeriod,
                         SecurityShiftAssignment, ShiftPattern)
 from app.threeway_types import DayFacts
 
@@ -66,7 +67,7 @@ def facts_for_month(db, period_start: date, period_end: date) -> dict[tuple[int,
         return {}
     history = _department_history_by_date(db, employees, period_start, period_end)
 
-    security = db.scalar(select(Department).where(Department.name == "Security", Department.active.is_(True)))
+    security = resolve_security_department(db)
     patterns: dict[int, list[dict]] = {}
     for p in db.scalars(select(ShiftPattern).where(ShiftPattern.active.is_(True))):
         patterns.setdefault(p.department_id, []).append({

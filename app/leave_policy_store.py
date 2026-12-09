@@ -29,10 +29,18 @@ def canonical_policy(policy):
     return json.dumps(asdict(policy), sort_keys=True, separators=(',', ':'))
 
 
-def policy_read_guard(db, *, actor_id, session_id, session_version, expected_epoch):
+def policy_read_guard(db, *, actor_id=None, session_id=None, session_version=None, expected_epoch,
+        system_principal=None):
     acquire_authenticated_read_lock(db)
     if read_restore_epoch(db) != expected_epoch:
         raise ValueError('Restore epoch changed.')
+    if system_principal is not None:
+        # Explicit system path (Main, 9 Dec 2026): a scheduled pass reads the confirmed opening source as its own
+        # named principal, never by borrowing a person's session or inventing an id.
+        from types import SimpleNamespace
+        from app.system_guard import resolve_system_actor_id
+        principal_id = resolve_system_actor_id(db, system_principal)
+        return SimpleNamespace(id=principal_id, username=system_principal, role='system')
     account=db.get(AdminAccount,actor_id,populate_existing=True)
     login=db.get(AdminSession,session_id,populate_existing=True)
     if (account is None or login is None or login.admin_account_id!=account.id

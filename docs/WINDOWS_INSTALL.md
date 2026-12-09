@@ -98,3 +98,83 @@ Before production use, verify backup creation, SHA-256/integrity validation, tha
 
 ## Release limitation
 This branch contains reviewed development preparations, but it is not production-accepted until the final acceptance gates in docs/PROJECT_HANDOFF.md are executed. Use synthetic records only until then.
+
+## Unattended installs
+
+A normal install runs `scripts\windows\setup.ps1` at the end and stops with a message if it fails. The installer reads
+the script's exit code, and a failure ends the installer with a non-zero exit code instead of the "Setup completed
+successfully" page: Inno Setup ignores a non-zero exit code from a `[Run]` entry, and `Abort` does not stop Setup from
+`ssPostInstall`, so the step runs from `[Code]` and calls `ExitProcess(1)`.
+
+An unattended install (`/VERYSILENT`) runs that step only when it can: with `MYHOTEL_SETUP_ADMIN_USER` and
+`MYHOTEL_SETUP_ADMIN_PASSWORD` both set in the environment it runs `setup.ps1 -Silent` and fails loudly if the script
+returns an error. Without them there is no way to create an administrator, so the install fails rather than skipping.
+If they are not set, the installer writes `C:\HotelHR\program\SETUP-NOT-RUN.txt` next to the program and exits with a
+non-zero code: a silent install with no administrator is a failed install, not a finished one. Run
+`scripts\windows\setup.ps1` once, signed in as an administrator, before the program is used. The note is written only
+when no administrator was created, and it is deleted when the configuration step succeeds.
+
+## دليل التركيب بالعربي (المصدر الأساسي لمحمد)
+
+النسخة الإنجليزية تحت زي ما هي؛ القسم ده هو اللي محمد بيقراه، ومكتوب بنفس خطوات الكود فعليًا.
+
+### ١) لابتوب الفندق (الجهاز الرئيسي)
+
+1. شغّل المثبّت على ويندوز وأنت داخل بحساب مدير. المثبّت بيعمل كل حاجة من غير أسئلة.
+2. المثبّت بيسأل نفسه سؤالين لازم يكونوا متوفرين قبل التشغيل: رابط قاعدة البيانات (`MYHOTEL_SETUP_DATABASE_URL`) ومفتاح الجلسات (`MYHOTEL_SETUP_SESSION_SECRET`، ٣٢ حرف على الأقل). لو أي واحد منهم ناقص، التركيب بيفشل وبيتكتب ملف `SETUP-NOT-RUN.txt` جنب البرنامج، ومفيش مدير بيتعمل. **ده مقصود:** تركيب من غير مدير = تركيب فاشل، مش تركيب ناقص.
+3. المثبّت بيكتب ملف `.env` جاهز على الإنتاج: `APP_ENV=production`، الكوكيز مش insecure، والبرنامج سامع على `127.0.0.1` بس.
+4. المثبّت بيكتب كمان سطور المزامنة: `SYNC_ENABLED=true`، `SYNC_DEVICE_ROLE=main`، `SYNC_DEVICE_ID=hotel-main`. يعني اللابتوب بيبقى **الجهاز الرئيسي** من أول لحظة، من غير سطر يدوي.
+5. بعد التركيب: افتح البرنامج، اعمل أول مدير، وادخل. خد نسخة احتياطية قبل أي إدخال حقيقي.
+
+> ليه الخطوة ٤ مهمة: لو المزامنة مقفولة، مسارات المزامنة مش موجودة أصلاً في البرنامج، وأي جهاز تاني مش هيلاقي حاجة يكلّمها. من غير السطور دي محمد مش هيعرف سبب المشكلة، لأن كل جهاز هيشتغل لوحده عادي.
+
+### ٢) الجهاز التاني (بعد شهر لـ٤ شهور)
+
+على الجهاز الرئيسي:
+
+1. اتأكد إن `.env` فيه `SYNC_ENABLED=true` وأعد تشغيل البرنامج.
+2. شغّل مستمع الشبكة للأجهزة التانية: `SYNC_LAN_ENABLED=true` مع عنوان الجهاز الرئيسي الثابت في الشبكة المحلية في `SYNC_LAN_HOST`، وأعد التشغيل، واتأكد إن الجهاز التاني بيوصل له على شبكة الفندق.
+3. سجّل معرّف الجهاز الرئيسي (`SYNC_DEVICE_ID`) وكود الاقتران اللي البرنامج بيعرضه (٦ حروف).
+
+على الجهاز الجديد:
+
+1. ركّب بنفس المثبّت، بس **قبل** ما تشغّله حدّد: `MYHOTEL_SETUP_SYNC_ROLE=secondary` و`MYHOTEL_SETUP_SYNC_DEVICE_ID` باسم مميز (مثال `hotel-front-desk`).
+2. اكتب عنوان الجهاز الرئيسي وكود الاقتران.
+3. اتأكد إن سجل بتكتبه على جهاز بيظهر على التاني **قبل** ما الجهاز يشتغل شغل حقيقي.
+
+> تحذير: جهاز بيتركب من غير `SYNC_DEVICE_ROLE` و`SYNC_DEVICE_ID` بيبقى **جهاز رئيسي تاني** بقاعدة بيانات لوحده، والاتنين مش بيتشاركوا أي بيانات. مش خطأ شكلي.
+
+### ٣) حدود معروفة دلوقتي (لازم تتعرف قبل التلات أجهزة)
+
+- **قرار التعارض:** لو نفس الحقل اتعدّل على جهازين، التعارض بيتحفظ للمراجعة، لكن **مفيش شاشة قرار لسه** — بيتحفظ بقيمة الجهاز الرئيسي. الشاشة بند مطلوب قبل اقتران الجهاز التاني.
+- **تعديل الجهاز الخاسر:** تعديلك على الجهاز اللي خسر التعارض بيرجع لقيمة الجهاز الرئيسي، ومحتاج رسالة واضحة للمستخدم — بند مطلوب قبل اقتران الجهاز التاني.
+- **صلاحيات:** جهاز بدور مساعد المدير مش بيقدر يعدّل قسم. ده صح ومقصود.
+- **تعديل بيانات الموظف الأساسية من الجهاز الرئيسي بس:** الوظيفة والقسم وساعات العمل اليومية (وكذلك سنوات التأمينات وتاريخ التعيين وتاريخ الميلاد) بتتعدّل من الجهاز الرئيسي فقط. أي جهاز تاني بيقدر يعدّل الإجازات وبيانات الموظف العادية، لكن الحقول اللي بتأثر على الرواتب محجوزة للرئيسي عشان جهازين مايتعارضوش على رقم بيطلع فلوس.
+
+## Adding the second and third device (sync)
+
+The hotel laptop is installed first and alone. It is the main device: the installer writes
+`SYNC_ENABLED=true`, `SYNC_DEVICE_ROLE=main` and `SYNC_DEVICE_ID=hotel-main` into its `.env`. With sync off
+the sync routes do not exist at all, so a second device would have nothing to talk to; that is why it is
+switched on at the first install rather than later by hand.
+
+When the second device is added, on the main device:
+
+1. Confirm `SYNC_ENABLED=true` in `.env` and restart the program.
+2. Turn on the network listener for the other devices (`SYNC_LAN_ENABLED=true` with the main device's fixed
+   LAN address in `SYNC_LAN_HOST`), restart, and confirm the other device can reach it on the hotel network.
+3. Note the main device's id (`SYNC_DEVICE_ID`) and the pairing code the program shows.
+
+On the new device:
+
+1. Install with the same installer, setting `MYHOTEL_SETUP_SYNC_ROLE=secondary` and a unique
+   `MYHOTEL_SETUP_SYNC_DEVICE_ID` (for example `hotel-front-desk`) before running setup.
+2. Enter the main device's address and the pairing code.
+3. Check that a record written on one device appears on the other before the device is used for real work.
+
+Editing an employee's structural fields - job title, department, daily work hours, insurance years,
+hire date and birth date - is reserved to the main device. Another device can edit leave and ordinary
+employee data, but those fields feed payroll, so two devices are not allowed to disagree about them.
+
+A device that is installed without those two values becomes a second main device. That is not a cosmetic
+mistake: it holds its own database and the two never share data.

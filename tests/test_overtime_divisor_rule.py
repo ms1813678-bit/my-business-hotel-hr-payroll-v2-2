@@ -42,3 +42,15 @@ def test_an_unknown_department_or_a_missing_reason_is_refused(history_context):
         save_departments(db, department_ids=[999999], reason='Unknown', actor='pg-admin')
     with pytest.raises(ValueError, match='reason'):
         save_departments(db, department_ids=[], reason='   ', actor='pg-admin')
+
+
+def test_a_corrupt_saved_department_list_falls_back_to_the_names(history_context):
+    """reviewer3 M12, 9 Dec 2026: int() on a stored list that cannot be read raised ValueError out of the page."""
+    from datetime import datetime, timezone
+    from app.models import OvertimeDivisorSetting
+    db, auth, item, run = setup(history_context)
+    db.add(OvertimeDivisorSetting(department_ids='12,abc', saved_by='hr',
+                                  saved_at=datetime.now(timezone.utc)))
+    db.flush()
+    assert saved_department_ids(db) is None
+    assert rate_divisor(db, item.employee_id) == DIVISOR

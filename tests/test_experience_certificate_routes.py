@@ -75,7 +75,7 @@ def test_a_leaver_is_dated_to_the_last_working_day(people):
     client, ids = people
     login(client)
     body = _issue(client, ids["leaver"]).text
-    assert "31 / 12 / 2024" in body and "01 / 01 / 2024" in body
+    assert "31/12/2024" in body and "01/01/2024" in body
     assert "2024年12月31日" in body
 
 

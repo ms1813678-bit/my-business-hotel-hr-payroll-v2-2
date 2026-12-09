@@ -27,7 +27,7 @@ JAN = date(2027, 1, 1)
 def db():
     eng = create_engine("sqlite://")
     Base.metadata.create_all(eng)
-    with Session(eng) as s:
+    with Session(eng, autoflush=False) as s:
         dep = Department(name="Reception")
         s.add(dep)
         s.flush()
@@ -80,6 +80,9 @@ def _close_cleanly(db, run):
 
 
 def _audits(db, action):
+    # Sessions run with autoflush off, the way production does: the audit the workflow just added is still in the
+    # session, so it must be flushed before a query can see it (autoflush review, Main, 9 Dec 2026).
+    db.flush()
     return db.scalars(select(AuditLog).where(AuditLog.action == action)).all()
 
 
@@ -199,12 +202,14 @@ def test_a_sanction_bigger_than_the_remainder_is_deducted_as_far_as_the_item_tak
     assert D(item.staff_sanction_amount) == D("250.00")   # the month's charge stays whole on the item
     assert D(item.net_pay) == D("5900.00")                # the net never prints below what was paid
     assert D(item.carried_out_amount) == D("150.00")      # what the payment left undeducted, on the existing column
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_carried"))
     assert audit is not None and "E1" in audit.reason and "150" in audit.reason and f"#{action.id}" in audit.reason
     _close_cleanly(db, run)
     assert run.status == "closed"                         # the carry does not stop the lock
     # Only 100 of the 250 came off the pay, so the entry is not recorded as deducted.
     assert action.payroll_applied_at is None
+    db.flush()
     not_applied = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_entry_not_applied"))
     assert not_applied is not None and f"#{action.id}" in not_applied.reason
 
@@ -222,6 +227,7 @@ def test_the_next_month_takes_the_carried_amount_once_and_records_it_applied(db)
     _close_cleanly(db, december)
     # The money was collected, so the record says so: the November entry is applied and the audit names the run.
     assert action.payroll_applied_at is not None
+    db.flush()
     collected = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_carried_sanction_collected"))
     assert collected is not None and "E1" in collected.reason and "150" in collected.reason
     assert f"#{december.id}" in collected.reason
@@ -257,6 +263,7 @@ def test_the_audit_numbers_come_from_the_live_figures_not_a_stale_net(db):
     assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
     assert D(item.carried_out_amount) == D("150.00")      # the real carry
     assert D(item.net_pay) == D("5900.00")                # never below what was paid
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_carried"))
     assert "100" in audit.reason and "150" in audit.reason
     assert "250 is carried" not in audit.reason
@@ -288,6 +295,7 @@ def test_a_late_reduced_installment_returns_the_difference_to_the_advance_balanc
     assert row.status == "applied"
     assert D(row.amount) == D("1000.00")                    # the row records what the payroll took
     assert db.scalar(select(StaffAction)) is None           # no automatic reward anywhere
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
     assert audit is not None and "100" in audit.reason and f"#{row.id}" in audit.reason
     # December takes nothing and pays nothing extra: the advance is settled.
@@ -313,6 +321,7 @@ def test_a_difference_bigger_than_the_whole_balance_waits_as_a_draft_reward(db):
     assert reward.approved_at is None and reward.approved_by is None
     assert reward.title == pw.EXCESS_ADVANCE_TITLE
     assert reward.reason == pw.EXCESS_ADVANCE_REASON
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_excess_reward_drafted"))
     assert audit is not None and "300" in audit.reason and f"#{reward.id}" in audit.reason
     # December does not pay it until HR approves.
@@ -384,6 +393,7 @@ def test_the_owner_example_a_thousand_reduced_to_eight_hundred_lowers_the_balanc
                         .order_by(AdvanceInstallment.installment_number)).all()
     assert [D(row.amount) for row in coming] == [D("1000.00"), D("1000.00")]   # equal to the balance
     assert db.scalar(select(StaffAction)) is None
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
     assert audit is not None and "200" in audit.reason
 
@@ -394,3 +404,227 @@ def test_the_carried_advance_row_is_in_the_catalog_in_three_languages(db):
     assert pw.CARRIED_ADVANCE_TITLE in EN and pw.CARRIED_ADVANCE_TITLE in ZH
     assert pw.CARRIED_ADVANCE_REASON in EN and pw.CARRIED_ADVANCE_REASON in ZH
     assert EN[pw.CARRIED_ADVANCE_TITLE] != pw.CARRIED_ADVANCE_TITLE
+
+
+@pytest.fixture
+def production_db():
+    """The production shape: a session with autoflush off, as app/db.py builds it."""
+    from sqlalchemy.orm import sessionmaker
+    eng = create_engine("sqlite://")
+    Base.metadata.create_all(eng)
+    factory = sessionmaker(bind=eng, autoflush=False)
+    with factory() as s:
+        dep = Department(name="Reception")
+        s.add(dep)
+        s.flush()
+        s.add(Employee(code="E1", full_name="A", department_id=dep.id, position="p", hire_date=date(2025, 1, 1),
+                       basic_salary=D("6000"), daily_hours=D("8"), sync_uid="11111111-1111-4111-8111-111111111111"))
+        s.add(AttendanceMonth(period_start=NOV, period_end=date(2026, 11, 30), status="approved",
+                              created_by="hr", program_import_batch_id=1, fingerprint_import_batch_id=1))
+        s.flush()
+        s.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1), end_date=None, start_reason="s"))
+        s.flush()
+        yield s
+
+
+def _three_installments(db, amounts):
+    adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("1000"),
+                         salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
+                         paid_at=datetime.utcnow())
+    db.add(adv)
+    db.flush()
+    for number, (month, amount) in enumerate(zip((NOV, DEC, JAN), amounts), 1):
+        db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=number, amount=D(amount),
+                                  payroll_month=month, scheduled_payment_date=date(2026, 12, 5),
+                                  status="scheduled", created_at=datetime.utcnow()))
+    db.flush()
+    return adv
+
+
+def test_the_ai_command_path_closes_the_month_with_the_same_numbers(tmp_path, monkeypatch):
+    """Main, 9 Dec 2026: close_payroll_run has three callers - the button (app/main.py), the register flow and the AI
+    command path. Passing a session to execute_plan takes the nullcontext branch and never opens SessionLocal, so it
+    proves nothing about the path it is named for. This one calls execute_plan without a session, so
+    SessionLocal.begin() runs, with app.ai_agent.SessionLocal pointed at a database of this test's own, and it pins the
+    production session shape first: autoflush off, the same as app/db.py."""
+    from sqlalchemy.orm import sessionmaker
+
+    import app.ai_agent as ai_agent
+    from app.ai_agent import execute_plan
+    from app.db import SessionLocal
+
+    assert SessionLocal.kw.get("autoflush") is False        # the shape the app really runs on
+    engine = create_engine(f"sqlite:///{tmp_path / 'ai_close.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    monkeypatch.setattr(ai_agent, "SessionLocal", factory)
+    with factory() as db:
+        dep = Department(name="Reception")
+        db.add(dep)
+        db.flush()
+        db.add(Employee(code="E1", full_name="A", department_id=dep.id, position="p", hire_date=date(2025, 1, 1),
+                        basic_salary=D("6000"), daily_hours=D("8"),
+                        sync_uid="11111111-1111-4111-8111-111111111111"))
+        db.add(AttendanceMonth(period_start=NOV, period_end=date(2026, 11, 30), status="approved", created_by="hr",
+                               program_import_batch_id=1, fingerprint_import_batch_id=1))
+        db.flush()
+        db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1), end_date=None, start_reason="s"))
+        db.flush()
+        run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+        _three_installments(db, ("400", "375", "375"))
+        pw.refresh_draft_for_month(db, NOV, "hr")
+        pw.capture_reviewed_figures(db, run, "hr")
+        pw.approve_payroll_run(db, run, "hr")
+        november = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).first()
+        november.amount = D("250.00")
+        db.commit()
+        run_id = run.id
+    execute_plan({"action": "close_payroll_run", "payroll_run_id": run_id}, "hr")
+    with factory() as db:
+        rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
+        assert [D(row.amount) for row in rows] == [D("400.00"), D("225.00"), D("375.00")]
+        assert rows[0].status == "applied" and rows[1].status == "scheduled"
+        reduced = db.scalars(select(AuditLog).where(
+            AuditLog.action == "advance_difference_credited_to_balance")).all()
+        assert reduced and "225.00" in reduced[0].reason
+
+
+def test_a_difference_bigger_than_the_balance_leaves_the_row_alone_on_a_production_session(production_db):
+    """Main, 9 Dec 2026: when the whole advance is already applied the difference has no room to go back onto.
+    Without the flush the balance reads the 1,000 the row still carries in the database instead of the 0 left after
+    it was applied, so the row is raised to 1,300 on a 1,000 advance: the employee is charged money the advance never
+    had. With the flush the row records the 1,000 the payroll took and the 300 waits as a draft reward for HR."""
+    db = production_db
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("1000"),
+                         salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
+                         paid_at=datetime.utcnow())
+    db.add(adv)
+    db.flush()
+    db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=1, amount=D("1000.00"),
+                              payroll_month=NOV, scheduled_payment_date=date(2026, 12, 5),
+                              status="scheduled", created_at=datetime.utcnow()))
+    db.flush()
+    pw.refresh_draft_for_month(db, NOV, "hr")
+    item = _item(db, run)
+    assert D(item.advance_deduction) == D("1000.00")
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    item.advance_deduction = D("1300.00")                  # the pay took 300 more than the whole advance
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
+    row = db.scalar(select(AdvanceInstallment))
+    assert row.status == "applied"
+    assert D(row.amount) == D("1000.00")                    # not 1,300: the balance was already zero
+    assert not _audits(db, "advance_difference_credited_to_balance")
+    reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward"))
+    assert (D(reward.amount), reward.status, reward.payroll_month) == (D("300.00"), "draft", DEC)
+    assert reward.approved_at is None and reward.approved_by is None
+    assert _audits(db, "payroll_advance_excess_reward_drafted")
+
+
+def test_coming_installments_are_reduced_on_a_production_session(production_db):
+    """Main, 9 Dec 2026, measured on PostgreSQL: the difference returns to the balance but the coming installments do
+    not shrink, so the employee pays it twice. A 1,000 advance on 400 / 375 / 375 closed November at 400 and left
+    December at 375, so 1,150 was collected on a 1,000 advance. The session here is the production shape
+    (autoflush=False): the installment status change is still pending when the loop reads the balance, so without a
+    flush the balance reads 1,000 and no excess is found. This test fails on the code before that flush."""
+    db = production_db
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _item(db, run)
+    _three_installments(db, ("400", "375", "375"))
+    pw.refresh_draft_for_month(db, NOV, "hr")
+    assert D(item.advance_deduction) == D("400.00")
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    # The schedule was revised after the approval, so the approved item still holds 400 while November now records
+    # 250: closing owes the advance a difference of 150 and the coming installments have to fit what is left of it.
+    november = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).first()
+    november.amount = D("250.00")
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
+    # The coming installment is the defect: it stayed at 375 without the flush and reads 225 with it.
+    assert D(rows[1].amount) == D("225.00")
+    assert rows[0].status == "applied" and rows[1].status == "scheduled" and rows[2].status == "scheduled"
+    reduced = _audits(db, "advance_difference_credited_to_balance")
+    assert reduced, "no credited-difference row was written"
+    assert "coming installments reduced" in (reduced[0].reason or "") and "225.00" in reduced[0].reason
+    assert not db.scalars(select(StaffAction).where(StaffAction.kind == "reward")).all()
+    # Measured on both engines with this setup (approve first, then revise): SQLite and PostgreSQL give the same rows,
+    # so the advance is collected once and the month's own row records what the payroll took.
+    assert D(rows[0].amount) == D("400.00")
+    assert sum(D(row.amount) for row in rows) == D("1000.00")
+
+
+def test_an_entry_added_before_the_screen_is_recorded_is_not_a_change_on_a_production_session(production_db):
+    """Main, 9 Dec 2026: the watermark is only as good as the database's view. An entry added in the same request and
+    not yet flushed is invisible to the two max() queries, so its id sits above the watermark and the approval refuses
+    a change nobody made - a refusal HR cannot get past. The flush lives inside _seen_entry_keys for that reason, and
+    this test adds the entry without flushing it."""
+    db = production_db
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    db.add(StaffAction(employee_id=1, kind="reward", category="financial_reward", title="extra", is_financial=True,
+                       amount=D("50.00"), payroll_month=NOV, reason="r", status="approved", created_by="hr",
+                       approved_by="hr", approved_at=datetime.utcnow(), acknowledgement_status="pending"))
+    # deliberately not flushed: the watermark has to flush it itself
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")           # must not raise PayrollFiguresChangedError
+    assert run.status == "approved"
+    assert D(_item(db, run).staff_reward_amount or 0) == D("50.00")
+
+
+def test_a_collection_that_only_paid_the_loan_leaves_the_sanction_unapplied(db):
+    """HYP-1: the carried amount is the month's whole shortfall, so a collection that covered the advance is not
+    sanction money. The sanction used to be marked applied with money that paid a loan."""
+    november = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    nov_item = _item(db, november)
+    nov_item.staff_sanction_amount = D("2000.00")
+    nov_item.carried_out_amount = D("5000.00")      # 3000 of an advance + 2000 of sanction
+    nov_item.net_pay = D("0.00")
+    november.status = "closed"
+    db.flush()
+    action = StaffAction(employee_id=1, kind="sanction", category="synthetic", title="Synthetic sanction",
+                         is_financial=True, amount=D("2000"), payroll_month=NOV, reason="synthetic",
+                         status="approved", created_by="t", payroll_run_id=november.id)
+    db.add(action)
+    db.flush()
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    dec_item = _item(db, december)
+    dec_item.carried_in_deduction = D("5000.00")
+    dec_item.carried_out_amount = D("2000.00")      # this month collected 3000: the advance only
+    db.flush()
+    assert pw._record_carried_sanction_collection(db, december, [dec_item], "fin", datetime.utcnow()) == 0
+    assert action.payroll_applied_at is None, "the sanction was not collected, so it is not applied"
+    assert _audits(db, "payroll_carried_sanction_collected") == []
+    # The next collection covers the rest of the shortfall, so the sanction money did arrive.
+    dec_item.carried_out_amount = D("0.00")
+    db.flush()
+    assert pw._record_carried_sanction_collection(db, december, [dec_item], "fin", datetime.utcnow()) == 1
+    assert action.payroll_applied_at is not None
+    collected = _audits(db, "payroll_carried_sanction_collected")
+    assert len(collected) == 1 and "2000" in collected[0].reason
+
+
+def test_an_unapplied_entry_leaves_the_locked_month_and_is_collected_next_month(db):
+    """HYP-2: an entry the closing month could not deduct is detached from that run and waits, with its original
+    month, for the month that collects the carried amount. It is not charged a second time."""
+    run, item, action = _carry_setup(db)
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    _close_cleanly(db, run)
+    assert action.payroll_applied_at is None
+    assert action.payroll_run_id is None, "it must not stay pinned to the run that could not apply it"
+    assert action.payroll_month == NOV and action.retroactive_for_month == NOV
+    db.flush()
+    moved = db.scalar(select(AuditLog).where(AuditLog.action == "sanction_month_moved"))
+    assert moved is not None and f"#{action.id}" in moved.reason and "E1" in moved.reason
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    dec_item = _item(db, december)
+    assert D(dec_item.carried_in_deduction) == D("150.00")
+    assert D(dec_item.staff_sanction_amount) == D("0.00"), "the money is already the carried-in deduction"
+    _close_cleanly(db, december)
+    assert action.payroll_applied_at is not None
+    assert _audits(db, "payroll_carried_sanction_collected")

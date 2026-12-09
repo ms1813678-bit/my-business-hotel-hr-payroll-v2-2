@@ -14,7 +14,6 @@ from io import BytesIO
 import json
 import re
 from pathlib import Path
-from uuid import uuid4
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.drawing.image import Image
@@ -25,6 +24,7 @@ from sqlalchemy import select
 
 from app.print_layout import set_xlsx_page
 from app.department_workbook import CREAM, FIRST_EMPLOYEE_ROW, GOLD, NAVY, _text
+from app.schedule_models import weekly_department_key
 from app.models import Department, Employee, LeaveType
 
 SCHEDULE_SHEET = 'جدول الأسبوع'
@@ -63,8 +63,8 @@ def _department(db, department_id: int) -> Department:
     department = db.get(Department, department_id)
     if department is None:
         raise ValueError('Department not found.')
-    names = {(department.name or '').strip().lower(), (department.name_en or '').strip().lower()}
-    if not names & set(ALLOWED_DEPARTMENTS):
+    # Matched on the Arabic name or the English one, through the same helper the screen uses (SCH-5, 9 Dec 2026).
+    if weekly_department_key(department) is None:
         raise ValueError('Weekly schedule export is for housekeeping and reception only.')
     return department
 
@@ -95,7 +95,10 @@ def build_empty_week_workbook(db, department_id: int, week_start: date, *, expor
         if name and name.upper() != OFF and name not in leaves:
             leaves.append(name)
     if export_id is None:
-        export_id = uuid4().int % (2 ** 31 - 1) + 1  # caller stores it in schedule_weeks.export_id
+        # SCH-1 follow-up (9 Dec 2026): the export number comes from the register's locked counter. A number invented
+        # here would leave the file carrying a reference no register row holds, and the returned file could not be
+        # resolved back to its week, so this refuses instead of choosing one.
+        raise ValueError('export_id is required: the export number comes from the schedule register.')
     if type(export_id) is not int or not 0 < export_id < 2 ** 31:
         raise ValueError('export_id must be a positive 32-bit integer.')
     dates = [week_start + timedelta(days=n) for n in range(7)]

@@ -1,5 +1,6 @@
 # ruff: noqa: B008
 """HR exact monthly review/commit on saved confirmed export contracts."""
+import logging
 import re
 import secrets
 from datetime import date
@@ -109,12 +110,23 @@ def monthly_earning_router(templates):
                     or proof['identity']!=auth or proof['comparison_id']!=comparison_id or proof['employee_id']!=employee_id
                     or proof['mode'] not in {'earning','release'}):raise ValueError('Review identity changed.')
             def transaction():
+                # An expired grant stops being balance when its window closes, so the proven exclusion is posted
+                # BEFORE the month or year figure is recorded: a closed month must never contain days that had
+                # already expired. Its own session and transaction, so the close reads a clean ledger; a failure
+                # is logged and never stops the close (Main, 9 Dec 2026).
+                from app.leave_carry_expiry_auto import run_due_exclusions
+                try:
+                    run_due_exclusions()
+                except Exception:  # noqa: BLE001
+                    logging.getLogger(__name__).exception(
+                        "Automatic expired-grant exclusion before month close failed; the close continues on the ledger as it stands.")
                 with SessionLocal() as db:
                     selection,employee=source(db,comparison_id,employee_id,date.fromisoformat(proof['evaluated_on']),auth,writing=True)
                     result=(apply_month_earning if proof['mode']=='earning' else apply_annual_release)(db,operation_id=proof['operation_id'],
                         reviewed_digest=proof['digest'],human_confirmed=True,reason=proof['reason'],**selection)
                     response=render(request,actor,comparison_id=comparison_id,employee=employee,saved=result)
-                    db.commit();return response
+                    db.commit()
+                    return response
             return await run_in_threadpool(transaction)
         except (BadSignature,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     return router

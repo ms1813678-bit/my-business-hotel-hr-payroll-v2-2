@@ -148,3 +148,110 @@ def test_leave_cash_is_a_line_outside_the_earnings_and_the_net_on_the_run_page(p
     assert figures["بدل رصيد الإجازات"] == "500.00"
     assert money(figures["الصافي"]) == stored_net                       # the card's net is the stored net
     assert money(figures["المستحقات"]) - money(figures["الخصومات"]) == stored_net   # and it reads across
+
+
+def test_the_report_prints_the_stored_net_with_the_carry_beside_it(pgapp):
+    """REPORT-1 (9 Dec 2026, R-O3: decision 2 of 8 Dec is in force - printed = stored = paid).
+
+    The report rewrote each row's net as printed earnings minus printed deductions and printed the carry as the
+    remainder. Here the stored net is 0.00 and 1,000.00 carries, so the rewritten row printed a net of -1,000 while the
+    payslip and the register printed 0 with the carry beside it, and the previous-month comparison used the stored
+    figure anyway. One page held two different nets.
+    """
+    from app.models import PayrollItem, PayrollRun, utcnow
+    from app.report_builder import ReportSelection, _build_payroll_result
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30), advance="7000.00")
+    oct_id, tok = _run(c, 2026, 10)
+    _step(c, oct_id, tok, "approve", "close")
+    nov_id, tok = _run(c, 2026, 11)
+    _step(c, nov_id, tok, "approve", "close")
+
+    with c.factory() as db:
+        run = db.get(PayrollRun, nov_id)
+        run.finance_ready_at = utcnow()
+        run.register_approved_at = utcnow()
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == nov_id))
+        db.commit()
+        stored = (item.net_pay, item.carried_out_amount)
+        result = _build_payroll_result(
+            db, ReportSelection(start_date=date(2026, 11, 1), end_date=date(2026, 11, 30), approved_only=True),
+            date(2026, 11, 1), date(2026, 11, 30))
+
+    assert stored == (D("0.00"), D("1000.00")), stored
+    row = next(row for group in result.groups for row in group.get("rows", ()))
+    assert row["pay_net"] == D("0.00"), row          # the stored net, never a rewritten -1,000
+    assert row["pay_carried_out"] == D("1000.00"), row
+    # The carry is part of the row's arithmetic, not rounding: adding it here printed 2,000 of "rounding difference" on
+    # a payroll with no rounding in it at all, beside a carried line of 1,000 (reviewer through Main, 9 Dec 2026).
+    assert row["pay_gap"] == D("0"), row
+    assert "pay_gap" not in [key for key, _, _ in result.columns], result.columns
+
+
+def test_the_piastre_net_prints_whole_and_the_row_closes_with_the_gap_column(pgapp):
+    """Main, 9 Dec 2026 07:31 (item 3): 6,000.40 plus 100.30 prints a net of 6,101 and the row closes.
+
+    Each money line rounds to whole pounds, so those two lines print 6,000 and 100 while the stored net of 6,100.70
+    prints 6,101. The printed row was therefore a pound short of its own printed net with nothing to explain it. The
+    rounding gap now has its own column, placed inside its own group the way the register prints it, and the row reads
+    across: printed earnings - printed deductions - carried + gap = printed net.
+    """
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    from sqlalchemy import Numeric, delete
+
+    from app.models import PayrollItem, PayrollItemAllowance, PayrollRun, utcnow
+    from app.report_builder import ReportSelection, _build_payroll_result, build_custom_workbook
+
+    c = pgapp
+    _login(c)
+    _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
+    oct_id, tok = _run(c, 2026, 10)
+    _step(c, oct_id, tok, "approve", "close")
+    nov_id, tok = _run(c, 2026, 11)
+    _step(c, nov_id, tok, "approve", "close")
+
+    selection = ReportSelection(start_date=date(2026, 11, 1), end_date=date(2026, 11, 30), approved_only=True)
+    with c.factory() as db:
+        run = db.get(PayrollRun, nov_id)
+        run.finance_ready_at = utcnow()
+        run.register_approved_at = utcnow()
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == nov_id))
+        # The stored row the reviewer described: a basic of 6,000.40 and an attendance bonus of 100.30, so the stored
+        # net is 6,100.70. Every other money component is cleared so the row has exactly those two printed earning
+        # lines. The hours and days columns keep their values: daily_hours has a > 0 constraint.
+        db.execute(delete(PayrollItemAllowance).where(PayrollItemAllowance.payroll_item_id == item.id))
+        for column in PayrollItem.__table__.columns:
+            if isinstance(column.type, Numeric) and column.key not in {"daily_hours", "overtime_hours", "absence_days"}:
+                setattr(item, column.key, D("0.00"))
+        item.base_salary = D("6000.40")
+        item.attendance_bonus = D("100.30")
+        item.net_pay = D("6100.70")
+        db.commit()
+        db.expire_all()   # the allowance rows were deleted behind the relationship's back
+        result = _build_payroll_result(db, selection, date(2026, 11, 1), date(2026, 11, 30))
+        workbook = build_custom_workbook(db, selection)
+
+    row = next(row for group in result.groups for row in group.get("rows", ()))
+    keys = [key for key, _, _ in result.columns]
+    assert (row["pay_basic"], row["pay_allowances"]) == (D("6000"), D("100")), row
+    assert row["pay_net"] == D("6101"), row                       # the stored 6,100.70 prints whole
+    assert row["pay_gap"] == D("1"), row
+    assert "pay_gap" in keys, keys
+    assert keys.index("pay_gap") == keys.index("pay_net") - 1, keys   # inside the group, before the net
+    assert "pay_carried_out" not in keys, keys                    # nothing carried, so no empty column
+    assert (row["pay_basic"] + row["pay_allowances"] - row["pay_deductions"] - row["pay_advances"]
+            - row["pay_carried_out"] + row["pay_gap"]) == row["pay_net"], row
+    assert result.totals["pay_net"] == D("6101"), result.totals
+    assert ("فرق التقريب", "1 ج.م") in result.summary, result.summary
+
+    sheet = load_workbook(BytesIO(workbook), data_only=True).worksheets[0]
+    printed = [list(values) for values in sheet.iter_rows(values_only=True)]
+    header = next(values for values in printed if "فرق التقريب" in [str(cell) for cell in values])
+    gap_at = [str(cell) for cell in header].index("فرق التقريب")
+    net_at = [str(cell) for cell in header].index("صافي الراتب")
+    body = next(values for values in printed if values and values[net_at] == 6101)
+    assert body[gap_at] == 1, body

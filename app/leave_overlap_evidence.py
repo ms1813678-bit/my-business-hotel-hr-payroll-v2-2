@@ -24,7 +24,8 @@ class OverlapEvidence:
     category: str | None = None
 
 
-def classify_record_overlap(*,record,ledger,register,basis,through,type_codes,tracked_types=None):
+def classify_record_overlap(*,record,ledger,register,basis,through,type_codes,tracked_types=None,
+        holiday_dates=frozenset()):
     """Supplied source rows only. Caller owns locks/currentness and digest."""
     if type(basis) is not date or type(through) is not date or basis>through:
         raise ValueError('Explicit overlap window required.')
@@ -59,18 +60,29 @@ def classify_record_overlap(*,record,ledger,register,basis,through,type_codes,tr
     valid_charge=isinstance(charge,Decimal) and charge.is_finite() and charge>0
     if valid_charge and charge!=charge.to_integral_value():
         issues.append('fractional_charge_cannot_map_to_whole_register_days')
-    if not valid_charge or charge!=Decimal(count) or record['calendar_days']!=count:
+    # An official holiday inside the range is not charged, so the request charges the calendar days less the
+    # holidays in it. The holidays come from their own source (the register's H days), never from assuming a
+    # plain calendar count: that assumption flagged every request containing a holiday (Main, 9 Dec 2026).
+    chargeable = None if expected is None else count-len(expected & set(holiday_dates))
+    if (not valid_charge or record['calendar_days']!=count
+            or (chargeable is not None and charge!=Decimal(chargeable))):
         issues.append('charged_calendar_days_disagree')
     if any(r['employee_id']!=record['employee_id'] or r['leave_type_id']!=record['leave_type_id'] for r in linked_ledger):
         issues.append('ledger_record_identity_mismatch')
     if any(r['employee_id']!=record['employee_id'] or r['code']!=code for r in linked_register):
         issues.append('register_record_identity_or_code_mismatch')
     dates=[r['work_date'] for r in linked_register]
-    if expected is None or set(dates)!=expected or len(dates)!=len(set(dates)):
+    # A holiday has no register row of its own, so it is not part of the days that must be covered either.
+    # Without holidays this is the plain calendar coverage it always was (Main, 9 Dec 2026).
+    required=None if expected is None else expected-set(holiday_dates)
+    if required is None or set(dates)!=required or len(dates)!=len(set(dates)):
         issues.append('linked_register_coverage_incomplete_or_conflicting')
     uses=[r for r in linked_ledger if r['transaction_type']=='leave_use']
     reversals=[r for r in linked_ledger if r['transaction_type']=='leave_reversal']
-    if len(uses)!=1 or (uses and (not valid_charge or uses[0]['days_delta']!=charge.copy_negate())):
+    # A request that crosses the year boundary writes one leave_use per earning year, so the proof is the sum
+    # of the request's own rows against the days it charged, never a single row (Main, 9 Dec 2026).
+    used_total=sum((Fraction(r['days_delta']) for r in uses),Fraction())
+    if not uses or not valid_charge or used_total!=-Fraction(charge):
         issues.append('linked_use_amount_or_count_disagrees')
     if len(uses)+len(reversals)!=len(linked_ledger):
         issues.append('unexpected_linked_ledger_transaction')
@@ -78,7 +90,8 @@ def classify_record_overlap(*,record,ledger,register,basis,through,type_codes,tr
         if reversals: issues.append('confirmed_record_has_reversal')
         state='explicit_link_candidate_not_reconciled' if not issues else 'unresolved_link_conflict'
     elif record['status']=='cancelled':
-        if len(reversals)!=1 or (reversals and reversals[0]['days_delta']!=charge):
+        reversed_total=sum((Fraction(r['days_delta']) for r in reversals),Fraction())
+        if not reversals or reversed_total!=Fraction(charge):
             issues.append('cancelled_record_reversal_disagrees')
         if linked_register:
             issues.append('cancelled_record_still_linked_in_register')
@@ -133,5 +146,14 @@ def read_overlap_candidates(db,*,employee_ids,basis,through):
     from app.leave_exact_amount import ledger_amount
     ledger_values=[dict(values(r,('id','leave_record_id','employee_id','leave_type_id','transaction_type')),days_delta=ledger_amount(r)) for r in ledger]
     register_values=[values(r,('id','leave_record_id','employee_id','work_date','code')) for r in register]
+    # Official holidays come from their own source: the register's H days for that employee in the window.
+    # Nothing here assumes a plain calendar count, and a missing holiday cannot make a correct request conflict.
+    holidays={}
+    for row in db.scalars(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id.in_(employee_ids),
+            LeaveRegisterEntry.work_date>=basis,LeaveRegisterEntry.work_date<=through,
+            LeaveRegisterEntry.code=='H')).all():
+        holidays.setdefault(row.employee_id,set()).add(row.work_date)
+    tracked={t.id:t.tracks_balance for t in types}
     return tuple(classify_record_overlap(record=values(r,('id','employee_id','leave_type_id','start_date','end_date','calendar_days','charged_days','status')),
-        ledger=ledger_values,register=register_values,basis=basis,through=through,type_codes=codes,tracked_types={t.id:t.tracks_balance for t in types}) for r in records)
+        ledger=ledger_values,register=register_values,basis=basis,through=through,type_codes=codes,tracked_types=tracked,
+        holiday_dates=frozenset(holidays.get(r.employee_id,()))) for r in records)

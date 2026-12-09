@@ -37,7 +37,15 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     if grant_kind=='annual' and plan['annual']['late_year_preservation']:
         end=date(row.source_year+1,12,31)
     else:
-        end=date.fromisoformat(plan['available_through'])
+        # A stored plan keeps the date as text, but an annual plan can carry a real date; accept both instead of
+        # crashing on the shape. The automatic pass walks every grant, so a shape it has not met before must be
+        # read correctly rather than abort the whole pass.
+        available_through=plan['available_through']
+        end=date.fromisoformat(available_through) if isinstance(available_through,str) else available_through
+    if end is None:
+        # Not proven, so nothing is posted: the automatic pass reports this grant as needing HR review with this
+        # reason instead of guessing an end date or aborting the pass.
+        raise ValueError('Grant has no recorded window end; needs HR review.')
     # Actual expiry must have happened, not merely a future selected date.
     if not end<evaluated_on<=datetime.now(CAIRO_TZ).date():
         raise ValueError('Grant remains available; no early expiry or presumed erasure.')
@@ -149,6 +157,10 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     from app.leave_month_earning import verified_annual_release_ledger_ids
     from app.leave_opening_receipt import verified_receipt_ledger_ids
     proven.update(verified_annual_release_ledger_ids(db,employee_id))
+    # A confirmed or cancelled leave request proves its own rows (app.leave_ledger_provenance). Those rows consume
+    # other grants, so without them any employee with a confirmed leave could never exclude expired days at all.
+    from app.leave_ledger_provenance import verified_leave_request_ledger_ids
+    proven.update(verified_leave_request_ledger_ids(db,employee_id,leave_type_id))
     ledger=db.scalars(select(LeaveBalanceTransaction).where(LeaveBalanceTransaction.employee_id==employee_id,
         LeaveBalanceTransaction.leave_type_id==leave_type_id).limit(10001)).all()
     for entry in ledger:
@@ -173,7 +185,8 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
 @bounded_workbook_operation
 def review_carry_expiry(db, **selection):
     if db.new or db.dirty or db.deleted:raise ValueError('Clean expiry review transaction required.')
-    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch')}
+    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch',
+        'system_principal','system_purpose') if k in selection}
     _locks(db,identity)
     db.execute(text('LOCK TABLE leave_carry_consumptions,leave_carry_expiries IN SHARE ROW EXCLUSIVE MODE'))
     plan=_derive(db,identity=identity,**selection)
@@ -255,7 +268,8 @@ def apply_carry_expiry(db, *, operation_id,reviewed_digest,human_confirmed,**sel
     if (not isinstance(operation_id,str) or re.fullmatch('[0-9a-f]{64}',operation_id) is None
             or not isinstance(reviewed_digest,str) or re.fullmatch('[0-9a-f]{64}',reviewed_digest) is None
             or human_confirmed is not True):raise ValueError('Explicit confirmed grant exclusion required.')
-    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch')}
+    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch',
+        'system_principal','system_purpose') if k in selection}
     actor=_locks(db,identity)
     db.execute(text('LOCK TABLE leave_carry_consumptions,leave_carry_expiries IN SHARE ROW EXCLUSIVE MODE'))
     old=db.get(LeaveCarryExpiry,operation_id,populate_existing=True)

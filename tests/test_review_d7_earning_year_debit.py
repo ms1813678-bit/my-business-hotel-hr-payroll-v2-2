@@ -1,0 +1,76 @@
+"""D7 - a debit attributed to the earning year must reach the late-year remainder.
+
+A manual adjustment (and a cash-out) writes a ledger row with transaction_type='adjustment' and an
+explicit earning_year. The screen that shows what is preserved for the following year reads only
+'leave_use'/'leave_reversal' rows, so the debit disappears: the row keeps showing the same preserved
+days after one day of that year's balance was taken. This test applies a real one-day adjustment for
+2025 through the real kernel, then reads the screen the way an operator does, and asserts the two
+numbers move by exactly that day.
+"""
+import re
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main
+from app.db import SessionLocal, engine
+from app.leave_exact_adjustment import (ExactAdjustment, adjustment_evidence_digest,
+                                        apply_reviewed_exact_adjustment)
+from app.models import AdminAccount
+from app.security import hash_password
+from tests.test_department_workbook_store import context  # noqa: F401
+from tests.test_leave_historical_evidence import history_context  # noqa: F401
+from tests.test_leave_completed_year_source import prior_year  # noqa: F401
+from tests.test_shift_day_http import token
+
+PASSWORD = 'Synthetic-Review-D7-1500!'
+
+
+def row_days(html: str, code: str) -> dict:
+    """The printed row for one employee: hire, earned, used, preserved, released, held, earliest."""
+    for chunk in html.split('<tr>'):
+        if f'>{code}<' in chunk:
+            cells = re.findall(r'<bdi>(.*?)</bdi>', chunk.split('</tr>')[0])
+            assert len(cells) >= 7, chunk[:400]
+            return dict(hire=cells[0], earned=cells[1], used=cells[2], preserved=cells[3])
+    raise AssertionError(f'no row for {code}')
+
+
+def test_earning_year_debit_reaches_the_preserved_remainder(prior_year, monkeypatch):
+    db, employee, kinds, args = prior_year
+    actor = db.get(AdminAccount, args['actor_id'])
+    actor.password_hash = hash_password(PASSWORD)
+    db.flush()
+    username = actor.username
+    employee_id, code, annual_id = employee.id, employee.code, kinds['A']
+    db.commit()
+
+    monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
+    monkeypatch.setattr(main, 'send_telegram_login_event', lambda *a, **k: None)
+
+    with TestClient(main.app) as client:
+        assert client.post('/login', data=dict(csrf_token=token(client.get('/login')), username=username,
+                           password=PASSWORD), follow_redirects=False).status_code == 303
+        before = client.get('/leave/late-year-preservation', params={'year': '2025'})
+        assert before.status_code == 200, before.text[:300]
+        first = row_days(before.text, code)
+        assert first['preserved'] != '—' and first['used'] != '—', first
+
+        proposal = ExactAdjustment(employee_id=employee_id, leave_type_id=annual_id,
+            days_delta=Decimal('-1'), reason='Synthetic earning-year debit for review D7',
+            operation_key='review-d7-earning-year-debit', earning_year=2025,
+            released_on=date(2025, 12, 31))
+        with SessionLocal() as session:
+            reviewed = adjustment_evidence_digest(session, proposal)
+        apply_reviewed_exact_adjustment(engine, proposal=proposal, actor_id=args['actor_id'],
+            session_id=args['session_id'], session_version=args['session_version'],
+            reviewed_digest=reviewed)
+
+        after = client.get('/leave/late-year-preservation', params={'year': '2025'})
+        assert after.status_code == 200, after.text[:300]
+        second = row_days(after.text, code)
+
+    assert float(second['used']) == pytest.approx(float(first['used']) + 1, abs=0.011), (first, second)
+    assert float(second['preserved']) == pytest.approx(float(first['preserved']) - 1, abs=0.011), (first, second)

@@ -52,6 +52,10 @@ def _thirty_start(employee, today, ten, policy):
     Insurance counter reaching 10, ten completed service years, or age 50. Each trigger counts only when the policy
     uses it, the same flags day_tier reads, so this column cannot promise a tier the engine would not give.
     """
+    # Article 124 of law 14/2025 gives a person with a disability 45 days as their own category, so the 30-day column
+    # has no start for them: telling them when 30 begins was a promise the engine does not keep (reviewer, 9 Dec 2026).
+    if getattr(employee, 'disability_category', False):
+        return None
     if ten == 'started':
         return 'started'
     dates = []

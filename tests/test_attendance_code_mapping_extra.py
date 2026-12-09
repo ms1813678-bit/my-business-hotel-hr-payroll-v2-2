@@ -166,14 +166,18 @@ def test_blank_code_name_fallback_differs_between_legacy_and_evidence_mode():
     assert new.issues[0]['reason'] == 'unknown_employee' and new.issues[0]['value'] == ''
 
 
-def test_code_matching_is_exact_after_normalize_leading_zero_is_a_different_code():
-    """CURRENT: numeric cell 5 and 5.0 equal alias '5'; text '05' does NOT; case and
-    Arabic-Indic digits normalize. OWNER_QUESTION_7: are leading zeros significant?"""
+def test_code_matching_is_exact_after_normalize_and_leading_zeros_do_not_split_a_code():
+    """OWNER_QUESTION_7 settled (review of 9 Dec 2026, ATT-1): leading zeros do not make a different code.
+
+    Numeric cell 5, 5.0, text '05' and the Arabic-Indic ٥ are one employee, which is the same form the system already
+    stores: `canonical_id` drops leading zeros for codes and fingerprint numbers (Mo, 5 Dec 2026, through Main). The
+    clash check always read them that way, so matching that did not was the defect.
+    """
     rows = [FP_HEAD, [5, 'x', D1, '08:00'], ['05', 'x', D1, '09:00'],
             [5.0, 'x', D1, '10:00'], ['٥', 'x', D1, '11:00']]
     parsed = legacy(rows, {'5': 1})
-    assert [e['employee_id'] for e in parsed['events']] == [1, None, 1, 1]
-    assert [i['value'] for i in parsed['issues']] == ['05']
+    assert [e['employee_id'] for e in parsed['events']] == [1, 1, 1, 1]
+    assert [i['value'] for i in parsed['issues']] == []
 
 
 def test_all_unknown_file_still_yields_period_for_review():
@@ -272,3 +276,22 @@ def test_review_unknown_code_is_never_treated_as_absence_of_a_mapped_employee():
         department=_department([(1, D1, 'U')]), fingerprint=ev)
     assert review.days[0].review_state == 'explicit_absence_needs_source_review'
     assert len(review.unmatched_occurrences) == 1
+
+
+def test_an_employee_coded_007_matches_a_file_writing_7_and_the_reverse():
+    """ATT-1 (review of 9 Dec 2026): an employee coded «007» and a fingerprint file writing «7» never met, in either
+    direction, so the punch came back `unknown_employee` although only one employee was involved."""
+    parsed = legacy([FP_HEAD, ['7', 'x', D1, '08:00']], {'007': 1})
+    assert [e['employee_id'] for e in parsed['events']] == [1]
+    assert [i['value'] for i in parsed['issues']] == []
+    parsed = legacy([FP_HEAD, ['007', 'x', D1, '08:00']], {'7': 1})
+    assert [e['employee_id'] for e in parsed['events']] == [1]
+    assert [i['value'] for i in parsed['issues']] == []
+
+
+def test_two_employees_coded_007_and_7_are_still_refused_as_a_clash():
+    """The same rule must not merge two people: the clash check reads the same canonical form and refuses the upload."""
+    import pytest
+    from app.attendance_aliases import StrongAliasClash, build_aliases
+    with pytest.raises(StrongAliasClash):
+        build_aliases([(1, '007', None, 'أحمد'), (2, '7', None, 'محمود')])

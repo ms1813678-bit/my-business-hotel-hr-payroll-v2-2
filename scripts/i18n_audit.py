@@ -11,6 +11,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.i18n import EN, ZH, _translate_value  # noqa: E402
+# The app registers each feature module's own TEXT table into EN/ZH when it starts (app/threeway_plugins.py).
+# The audit imported only app.i18n, so every string registered that way looked untranslated: the three-source
+# review screen was reported nine times over while it renders English and Chinese (9 Dec 2026).
+import app.threeway_plugins as _plugins  # noqa: E402
+from importlib import import_module as _import  # noqa: E402
+
+# register_plugins() merges each feature module's TEXT into EN/ZH when the app starts; the audit builds the same
+# catalog here so a string registered that way is not reported as missing.
+for _name in _plugins.PLUGIN_MODULES:
+    _text = getattr(_import(_name), "TEXT", None) or {}
+    EN.update(_text.get("en", {}))
+    ZH.update(_text.get("zh", {}))
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "templates"
 
@@ -67,6 +79,12 @@ def main():
         # Drop Jinja blocks inside tags first (attribute conditionals), then
         # turn remaining text-level blocks into element boundaries.
         source = re.sub(r"<[^>]*>", lambda m: re.sub(r"\{%.*?%\}", "", m.group(0)), source, flags=re.S)
+        # A <title> holds one text node, so a block tag inside it is not a boundary: inserting <br> there built a
+        # string ("<br>\n<title text>\n<br>") that can never exist in a catalog, and the audit reported the page
+        # title as missing in EN and ZH while the catalog had it (9 Dec 2026).
+        def _flat_title(match):
+            return re.sub(r"\{%.*?%\}", "", match.group(0), flags=re.S)
+        source = re.sub(r"<title>.*?</title>", _flat_title, source, flags=re.S)
         source = re.sub(r"\{%.*?%\}", "\n<br>\n", source, flags=re.S)
         source = re.sub(r"\{\{.*?\}\}", "\x00VAR\x00", source, flags=re.S)
         ex = Extractor()

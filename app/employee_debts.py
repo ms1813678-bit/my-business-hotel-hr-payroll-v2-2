@@ -3,7 +3,7 @@
 WRITER DEFAULTS: cash or bank transfer, recorded by the HR manager or finance; no write-off; no cap on the final deduction."""
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, EmployeeDebt, EmployeeDebtPayment, PayrollItem, utcnow
@@ -35,8 +35,73 @@ def create_debts_for_closed_run(db: Session, run, items, leaver_ids: set[int], a
         db.add(AuditLog(actor=actor, action="employee_debt_created", entity_type="employee_debt", entity_id=str(debt.id),
                         old_value=None, new_value=str(owed),
                         reason="The leaver's dues did not cover the unpaid advance parts; the rest is recorded as a debt."))
+        _settle_entries_inside_the_debt(db, item, debt, owed, actor)
         made += 1
     return made
+
+
+def _settle_entries_inside_the_debt(db: Session, item, debt: EmployeeDebt, owed: Decimal, actor: str) -> None:
+    """Mark the entries the debt absorbed as settled by it, and name each one in the audit.
+
+    A sanction that the pay could not take but the debt now carries is not money that vanished: it moved from the pay
+    to the debt. Without this the staff-action ledger kept saying it was never deducted (review D10, 9 Dec 2026).
+
+    The match is every approved financial entry of the employee that is neither deducted nor already settled, whether
+    or not it is still attached to a run: a carried entry is detached on purpose, and matching on the run left it out
+    (review of D10 and D11, 9 Dec 2026). The debt covers entries in id order, the order the pay takes them, and it
+    never settles more than its own amount. The pay took what it could before the debt existed, so that part is
+    skipped first; what is left of an entry is what the debt can hold. A debt that covers only part of an entry
+    records the part it holds instead of leaving the whole entry looking owed (review D11, 9 Dec 2026).
+    """
+    from app.models import StaffAction
+    capacity = _money(owed)
+    entries = db.scalars(
+        select(StaffAction).where(
+            StaffAction.employee_id == item.employee_id,
+            StaffAction.is_financial.is_(True),
+            StaffAction.status == "approved",
+            StaffAction.payroll_applied_at.is_(None),
+            StaffAction.settled_by_debt_at.is_(None),
+        ).order_by(StaffAction.id)
+    ).all()
+    total = _money(sum((_money(entry.amount or 0) for entry in entries), _money(0)))
+    # Money the pay already took from these entries, in the same id order. What it could not take is the debt.
+    taken_by_pay = _money(max(total - capacity, _money(0)))
+    for entry in entries:
+        amount = _money(entry.amount or 0)
+        if amount <= 0:
+            continue
+        if taken_by_pay >= amount:
+            taken_by_pay = _money(taken_by_pay - amount)
+            continue
+        remaining = _money(amount - taken_by_pay)
+        taken_by_pay = _money(0)
+        carried = min(remaining, capacity)
+        if carried <= 0:
+            break
+        capacity = _money(capacity - carried)
+        entry.settled_by_debt_amount = carried
+        # Named even when the debt covers only part of it, so the debt's parts can show the money it holds instead of
+        # dropping the entry and calling the whole figure an unpaid advance (review of D11, 9 Dec 2026).
+        entry.debt_id = debt.id
+        if carried < remaining:
+            db.add(AuditLog(
+                actor=actor, action="staff_action_partly_settled_by_debt", entity_type="staff_action",
+                entity_id=str(entry.id), old_value=str(remaining), new_value=str(carried),
+                reason=(f"Entry #{entry.id} ({entry.kind} {amount}) has {remaining} left after the pay, and debt "
+                        f"#{debt.id} holds {carried} of it; the rest stays owed on the entry."),
+            ))
+            continue
+        entry.settled_by_debt_at = utcnow()
+        entry.debt_id = debt.id
+        db.add(AuditLog(
+            actor=actor, action="staff_action_settled_by_debt", entity_type="staff_action",
+            entity_id=str(entry.id), old_value=str(carried), new_value=str(debt.id),
+            reason=(f"Entry #{entry.id} ({entry.kind} {amount}) could not be deducted from the pay and is inside "
+                    f"debt #{debt.id} of {_money(owed)} for employee {item.employee_id}; the debt carries it, so the "
+                    f"ledger records it as settled by that debt rather than never deducted."),
+        ))
+
 
 
 def drop_debts_for_reopened_run(db: Session, run_id: int, actor: str) -> None:
@@ -93,5 +158,23 @@ def open_debt_total(db: Session, employee_id: int) -> Decimal:
 
 
 def settlement_can_finalize(db: Session, employee_id: int) -> bool:
-    """The settlement is not finalized until every debt of the employee is paid."""
-    return db.scalar(select(func.count(EmployeeDebt.id)).where(EmployeeDebt.employee_id == employee_id, EmployeeDebt.status == "open")) == 0
+    """The settlement is not finalized until every debt is paid and no entry of his is still unsettled.
+
+    A debt was the only thing that held the settlement, so an entry the pay could not take and no debt carried - the
+    shortfall Mo described on 9 Dec 2026, where the debt said 3,000 and an entry of 2,000 stayed open - let the books
+    close while money was still owed. An approved financial entry that is neither deducted nor settled by a debt is
+    money still owed, so it holds the settlement exactly like an open debt does.
+    """
+    from app.models import StaffAction
+    open_debts = db.scalar(select(func.count(EmployeeDebt.id)).where(
+        EmployeeDebt.employee_id == employee_id, EmployeeDebt.status == "open"))
+    if open_debts:
+        return False
+    open_entries = db.scalar(select(func.count(StaffAction.id)).where(
+        StaffAction.employee_id == employee_id,
+        StaffAction.is_financial.is_(True),
+        StaffAction.status == "approved",
+        StaffAction.payroll_applied_at.is_(None),
+        StaffAction.settled_by_debt_at.is_(None),
+    ))
+    return not open_entries

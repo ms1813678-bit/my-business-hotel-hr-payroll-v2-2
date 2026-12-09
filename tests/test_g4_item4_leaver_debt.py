@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("after_month_end")
 def db():
     eng = create_engine("sqlite://")
     Base.metadata.create_all(eng)
-    with Session(eng) as s:
+    with Session(eng, autoflush=False) as s:
         dep = Department(name="Reception")
         s.add(dep); s.flush()
         s.add(Employee(code="E1", full_name="A", department_id=dep.id, position="p", hire_date=date(2025, 1, 1),
@@ -61,25 +61,33 @@ def closed(db):
     return run
 
 
+def _settlement_can_finalize(db, employee_id):
+    """The session runs with autoflush off, so a payment just recorded must be flushed before the count is read."""
+    db.flush()
+    return settlement_can_finalize(db, employee_id)
+
+
 def test_shortfall_becomes_debt_and_all_parts_are_applied(db):
     adv = advance(db, 1, "5000", [NOV, DEC, JAN])
     run = closed(db)
     it = item_of(db, run, 1)
     assert (it.advance_deduction, it.net_pay) == (D("15000.00"), D("0.00"))
+    db.flush()
     debt = db.scalar(select(EmployeeDebt))
     assert (debt.employee_id, debt.payroll_item_id, debt.amount, debt.status) == (1, it.id, it.carried_out_amount, "open")
     assert debt.amount > 0
     assert {i.status for i in db.scalars(select(AdvanceInstallment)).all()} == {"applied"}
     assert adv.status == "deducted"
-    assert not settlement_can_finalize(db, 1) and open_debt_total(db, 1) == debt.amount
+    assert not _settlement_can_finalize(db, 1) and open_debt_total(db, 1) == debt.amount
     assert "employee_debt_created" in [a.action for a in db.scalars(select(AuditLog))]
 
 
 def test_no_debt_when_dues_cover_everything(db):
     advance(db, 1, "100", [NOV, DEC, JAN])
     closed(db)
+    db.flush()
     assert db.scalars(select(EmployeeDebt)).all() == []
-    assert settlement_can_finalize(db, 1)
+    assert _settlement_can_finalize(db, 1)
 
 
 def test_continuing_employee_is_unchanged_only_this_month(db):
@@ -98,11 +106,12 @@ def test_leaver_deduction_ignores_the_cap_basis(db):
 def test_payments_close_the_debt_and_open_the_settlement(db):
     advance(db, 1, "5000", [NOV, DEC, JAN])
     closed(db)
+    db.flush()
     debt = db.scalar(select(EmployeeDebt)); total = debt.amount
     record_debt_payment(db, debt.id, total - D("1.00"), "cash", "fin")
-    assert debt.status == "open" and remaining(db, debt) == D("1.00") and not settlement_can_finalize(db, 1)
+    assert debt.status == "open" and remaining(db, debt) == D("1.00") and not _settlement_can_finalize(db, 1)
     record_debt_payment(db, debt.id, "1.00", "bank_transfer", "fin", "ref-1")
-    assert debt.status == "paid" and debt.paid_at is not None and settlement_can_finalize(db, 1)
+    assert debt.status == "paid" and debt.paid_at is not None and _settlement_can_finalize(db, 1)
     with pytest.raises(ValueError, match="already paid"):
         record_debt_payment(db, debt.id, "1", "cash", "fin")
 
@@ -110,6 +119,7 @@ def test_payments_close_the_debt_and_open_the_settlement(db):
 def test_payment_validation(db):
     advance(db, 1, "5000", [NOV, DEC, JAN])
     closed(db)
+    db.flush()
     debt = db.scalar(select(EmployeeDebt))
     for amt, method, msg in (("0", "cash", "positive"), ("-5", "cash", "positive"), (str(debt.amount + 1), "cash", "more than"), ("5", "card", "must be one of")):
         with pytest.raises(ValueError, match=msg):
@@ -120,8 +130,11 @@ def test_payment_validation(db):
 def test_reopen_drops_unpaid_debt_and_close_rebuilds_it(db):
     advance(db, 1, "5000", [NOV, DEC, JAN])
     run = closed(db)
+    db.flush()
     first = db.scalar(select(EmployeeDebt)).amount
     pw.reopen_payroll_run(db, run, "hr", "fix")
+    db.flush()  # autoflush is off: the reopen's delete is still pending in the session
+    db.flush()
     assert db.scalars(select(EmployeeDebt)).all() == []
     # Main, 9 Dec 2026: a reopen gives the installments back to the schedule instead of reversing them, so the close
     # collects them again and the debt comes back. `reversed` is kept for money actually returned.
@@ -165,7 +178,13 @@ def test_mover_does_not_slide_installments_of_an_ended_service_but_still_moves_f
     db.query(PayrollItem).filter(PayrollItem.payroll_run_id == run.id, PayrollItem.employee_id == 2).delete()
     db.flush()
     pw._move_left_out_installments(db, run, DEC, "t")
-    mine = lambda e: sorted(i.payroll_month for i in db.scalars(select(AdvanceInstallment).join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id).where(AdvanceRequest.employee_id == e, AdvanceInstallment.status != "cancelled")).all())
+    def mine(employee_id):
+        # Sessions run with autoflush off, the way production does: a move the workflow just made is still in the
+        # session, so it has to be flushed before this query can see the new month (autoflush review, 9 Dec 2026).
+        db.flush()
+        return sorted(i.payroll_month for i in db.scalars(select(AdvanceInstallment).join(
+            AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id).where(
+            AdvanceRequest.employee_id == employee_id, AdvanceInstallment.status != "cancelled")).all())
     assert mine(1) == [NOV, DEC]
     assert mine(2) == [DEC]  # merged: the old rule is kept for him
 
@@ -184,4 +203,5 @@ def test_continuing_employee_with_a_carry_gets_no_debt_row(db):
     run = closed(db)
     it = item_of(db, run, 2)
     assert it.carried_out_amount > 0 and it.net_pay == D("0.00")
+    db.flush()
     assert db.scalars(select(EmployeeDebt)).all() == []

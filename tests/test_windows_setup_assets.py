@@ -91,3 +91,57 @@ def test_setup_from_inside_the_hotel_folder_stops_with_a_sentence_when_not_eleva
     assert "Setup needs administrator rights because C:\\HotelHR is a protected folder." in setup
     # the sentence pair goes through the shared failure path, which prints both languages and exits non-zero
     assert 'Write-SetupFailure "elevation"' in setup and setup.count("exit 1") >= 1
+
+
+def test_the_installer_judges_setup_ps1_by_its_exit_code():
+    """Main, 9 Dec 2026: the configuration step was a [Run] entry, and Inno Setup does not treat a non-zero exit code
+    there as a failure - setup.ps1 could die and the wizard still closed with "Setup completed successfully", leaving
+    the laptop with no administrator and no desktop icon. It runs from [Code] now, where the exit code decides."""
+    iss = (ROOT / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
+    # A real section header, not the word inside a comment: the first version of this test passed while the Pascal sat
+    # with no header above it, because a comment happened to contain "[Code]" (Main, 9 Dec 2026).
+    assert "\n[Code]\n" in iss and "\n[UninstallRun]\n" in iss
+    assert "\n[Run]\n" not in iss, "the configuration step must not be a [Run] entry: Inno ignores its exit code"
+    assert "ewWaitUntilTerminated" in iss
+    assert "ResultCode <> 0" in iss
+    # Abort does not stop Setup from CurStepChanged(ssPostInstall): the Inno documentation lists the event functions it
+    # works in and ssPostInstall is not one of them (Main, 9 Dec 2026). ExitProcess ends the installer with a code.
+    assert "procedure ExitProcess(exitCode: integer); external 'ExitProcess@kernel32.dll stdcall';" in iss
+    assert "ExitProcess(1)" in iss
+    assert "Abort;" not in iss, "Abort does not stop Setup from ssPostInstall"
+    assert "scripts\\windows\\setup.ps1" in iss
+    # A silent install skips the step, so it says so where a person will find it afterwards.
+    assert "SETUP-NOT-RUN.txt" in iss and "/VERYSILENT" in iss
+    # The note is deleted once the configuration step succeeds, so it cannot outlive the problem it reports.
+    assert "DeleteFile(SetupNotePath())" in iss
+    # The silent path passes the same two variables setup.ps1 now requires.
+    assert "MYHOTEL_SETUP_ADMIN_USER" in iss and "MYHOTEL_SETUP_ADMIN_PASSWORD" in iss
+
+
+def test_the_ci_proves_a_failed_configuration_ends_the_installer():
+    """Main, 9 Dec 2026: without a failure run in CI the installer fix is not verified - the happy path alone cannot
+    show that a failed configuration stops the installer. The job installs silently with the administrator variables
+    removed and requires a non-zero exit, no "Setup completed successfully" in the log, and the note file."""
+    workflow = (ROOT / ".github" / "workflows" / "windows-installer-compile.yml").read_text(encoding="utf-8")
+    assert "hony-negative-install" in workflow
+    assert "Setup completed successfully" in workflow
+    assert "SETUP-NOT-RUN.txt" in workflow
+    assert "Remove-Item Env:\\MYHOTEL_SETUP_ADMIN_PASSWORD" in workflow
+
+
+def test_the_installer_file_is_structurally_sound():
+    """Main, 9 Dec 2026: the .iss cannot be compiled here, so it gets a structural read before anyone calls it done.
+
+    The Pascal block has to sit under its own [Code] header - ISCC reads everything after a header as that section's
+    entries - the headers have to be the expected ones in order, and begin/end have to balance.
+    """
+    iss = (ROOT / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
+    lines = iss.splitlines()
+    headers = [line.strip() for line in lines if line.strip().startswith("[") and line.strip().endswith("]")]
+    assert headers == ["[Setup]", "[Languages]", "[Dirs]", "[Files]", "[Icons]", "[UninstallRun]", "[Code]"]
+    code_index = next(index for index, line in enumerate(lines) if line.strip() == "[Code]")
+    before, body = "\n".join(lines[:code_index]), "\n".join(lines[code_index:])
+    for keyword in ("procedure ", "function ", "begin", "ExitProcess", "const"):
+        assert keyword not in before, f"{keyword!r} sits outside the [Code] section"
+    assert body.count("begin") == body.count("end;"), "begin/end do not balance"
+    assert "Abort;" not in body

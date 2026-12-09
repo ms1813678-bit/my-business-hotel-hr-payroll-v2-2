@@ -31,7 +31,7 @@ def test_receipt_human_confirmation_replay_and_actor_session_binding(preparation
     assert result[1] == 1
     with pytest.raises(ValueError):
         confirm_register_receipt(engine, token=token, **identity, human_confirmed=True)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 1
         assert db.scalar(select(LeaveRegisterReviewReceipt)).consumed_at is not None
 
@@ -48,7 +48,7 @@ def test_receipt_audit_fault_rolls_back_consumption_and_cell(preparation_store):
             confirm_register_receipt(engine, token=token, **identity, human_confirmed=True)
     finally:
         event.remove(AuditLog, 'before_insert', fail)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 0
         assert db.scalar(select(LeaveRegisterReviewReceipt)).consumed_at is None
     assert confirm_register_receipt(engine, token=token, **identity, human_confirmed=True)
@@ -67,7 +67,7 @@ def test_receipt_expiry_and_concurrent_consumption(preparation_store):  # noqa: 
                 results.append('refused')
     assert results.count('refused') == 1
     engine, token, identity = issued(preparation_store)
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         for receipt in db.scalars(select(LeaveRegisterReviewReceipt)):
             receipt.expires_at = utcnow() - timedelta(seconds=1)
     with pytest.raises(ValueError):

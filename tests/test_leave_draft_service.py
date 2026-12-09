@@ -12,7 +12,7 @@ from app.leave_workflow import LeaveDraftError, create_leave_draft
 def draft_db():
     engine=create_engine('sqlite://')
     Base.metadata.create_all(engine)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         department=Department(name='Synthetic');db.add(department);db.flush()
         employee=Employee(code='TEST',full_name='Synthetic',department_id=department.id,position='Testing',hire_date=date(2020,1,1),status='active',basic_salary=100,daily_hours=8)
         types=[LeaveType(code=code,name_ar=code,name_en=code,active=True) for code in ('annual','sick','casual')]
@@ -28,12 +28,15 @@ def command(db,employee,typ,**kw):
 def test_record_creates_draft_audit_no_ledger(draft_db):
     db,e,types=draft_db;r=command(db,e,types[0])
     assert r.status=='draft' and r.reason=='Synthetic reason'
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==0
     audit=db.scalars(select(AuditLog)).one()
     assert (audit.actor,audit.action,audit.entity_id,audit.reason)==('test-admin','leave_record_created',str(r.id),'Synthetic reason')
     assert audit.new_value=='2026-12-10|2026-12-11|2'
     db.rollback()
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveRecord))==0
+    db.flush()
     assert db.scalar(select(func.count()).select_from(AuditLog))==0
 
 # Rule 2 moved the old pre-hire/previous-year pin (date(2020,2,1)) to test_leave_draft_floor below: a draft may no
@@ -60,12 +63,16 @@ def test_a_leave_draft_in_a_later_year_is_refused(draft_db):
     assert not db.new and not db.dirty
 
 
-def test_a_leave_draft_may_not_spill_into_the_next_year(draft_db):
+def test_a_leave_draft_may_end_in_the_next_year(draft_db):
+    """Main, 9 Dec 2026: a hotel cannot refuse 29 December to 3 January, so the end may leave the draft year.
+
+    This replaces the earlier pin that refused it: HR would have filed two invented requests for one real absence,
+    and the ledger could not say which year the days came from.
+    """
     db,e,t=draft_db
-    with pytest.raises(LeaveDraftError) as err:
-        command(db,e,t[0],start_date=date(2026,12,31),end_date=date(2027,1,1),charged_days=Decimal('2'))
-    assert err.value.code=='year'
-    assert not db.new and not db.dirty
+    record = command(db,e,t[0],start_date=date(2026,12,31),end_date=date(2027,1,1),charged_days=Decimal('2'))
+    assert (record.start_date, record.end_date) == (date(2026,12,31), date(2027,1,1))
+    assert record.status == 'draft'
 
 
 def test_leave_draft_year_is_the_current_one():
@@ -111,7 +118,9 @@ def test_ai_and_route_share_historical_recording_rules_and_keep_audits(draft_db)
             result=execute_plan(dict(action='create_leave',employee_id=e.id,leave_type_id=t[0].id,start_date=past.isoformat(),end_date=past.isoformat(),charged_days='1',reason='Synthetic historical entry'),actor='ai-admin',db=db)
             record=db.get(LeaveRecord,result.params['record_id'])
         assert record.status=='draft' and record.start_date==past
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==0
+    db.flush()
     assert set(db.scalars(select(AuditLog.action)))=={'leave_record_created','ai_leave_record_created'}
 
 @pytest.mark.parametrize('which',['employee','type'])
@@ -122,6 +131,7 @@ def test_inactive_employee_or_type_refused(draft_db,which):
     db.flush()
     with pytest.raises(LeaveDraftError) as err:command(db,e,t[0])
     assert err.value.code=='employee'
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveRecord))==0
 
 

@@ -164,15 +164,24 @@ def simulate_run_adjustment(
             if employee_ids is not None and item.employee_id not in employee_ids:
                 continue
             baseline = _transient_copy(item)
-            recompute_payroll_item(baseline, run)
             hypothetical = _transient_copy(item)
             if item.overtime_daily_digest is not None and field in {'performance_bonus','overtime_hours'}:
                 raise ValueError('daily_overtime_requires_day_review_simulation')
-            current = Decimal(hypothetical.__getattribute__(field))
-            hypothetical.__setattr__(
-                field, money(current + amount) if mode == "add" else money(amount)
-            )
+            current = None
+            hypothetical_value = None
             try:
+                # The baseline recompute and the stored figure are part of the same attempt: either can fail on a row
+                # that cannot be recomputed, and both used to throw out of the loop instead of marking the row
+                # "cannot be decided" with its reason (reviewer3 M11, 9 Dec 2026).
+                recompute_payroll_item(baseline, run)
+                stored = getattr(hypothetical, field, None)
+                if stored is None:
+                    raise ValueError(f'field {field} is empty on this row')
+                current = Decimal(stored)
+                hypothetical.__setattr__(
+                    field, money(current + amount) if mode == "add" else money(amount)
+                )
+                hypothetical_value = hypothetical.__getattribute__(field)
                 recompute_payroll_item(hypothetical, run)
                 new_net = hypothetical.net_pay
                 carried_after = hypothetical.carried_out_amount
@@ -199,8 +208,8 @@ def simulate_run_adjustment(
                     "employee_code": item.employee_code_snapshot,
                     "employee_name": item.employee_name_snapshot,
                     "field": field,
-                    "stored_value": str(current),
-                    "hypothetical_value": str(hypothetical.__getattribute__(field)),
+                    "stored_value": str(current) if current is not None else None,
+                    "hypothetical_value": str(hypothetical_value) if hypothetical_value is not None else None,
                     "net_before": str(money(baseline.net_pay)),
                     "net_after": str(money(new_net)) if feasible else None,
                     "net_delta": str(money(new_net - baseline.net_pay)) if feasible else None,
