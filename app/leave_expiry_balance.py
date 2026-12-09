@@ -20,7 +20,7 @@ import logging
 import time
 from datetime import date, datetime
 
-from app.leave_carry_expiry_auto import AUTO_REASON_CODE, expire_due_grants
+from app.leave_carry_expiry_auto import AUTO_REASON_CODE, _PASS_LOCK, expire_due_grants
 from app.leave_ledger_read import grouped_ledger_balances, ledger_balance
 
 _LOG = logging.getLogger(__name__)
@@ -51,9 +51,12 @@ def post_due_expiries(db, *, employee_ids, leave_type_id=None, as_of=None, commi
     for employee_id in employee_ids:
         try:
             db.flush()
-            one = expire_due_grants(db, as_of=day, reason=AUTO_REASON_CODE, employee_id=employee_id,
-                leave_type_id=leave_type_id, system_principal=SYSTEM_EXPIRY_PRINCIPAL,
-                expected_epoch=read_restore_epoch(db))
+            # The same lock the startup pass holds, so a screen opened while the program is starting waits for that
+            # pass instead of racing it into a lock timeout that reads as "needs review".
+            with _PASS_LOCK:
+                one = expire_due_grants(db, as_of=day, reason=AUTO_REASON_CODE, employee_id=employee_id,
+                    leave_type_id=leave_type_id, system_principal=SYSTEM_EXPIRY_PRINCIPAL,
+                    expected_epoch=read_restore_epoch(db))
         except Exception as refused:
             # The ledger is left exactly as it was, and the reason travels to the screen.
             db.rollback()
@@ -75,6 +78,13 @@ def _review(result):
 
 
 def expiry_aware_balance(db, *, employee_id, leave_type_id, as_of=None, commit=True):
+    """Not wired into a request yet.
+
+    A first attempt called this from the leave request route and the employee card. Committing inside a request
+    session broke a test's teardown and a module-level name made the leave screen answer 500 on every draft (CI
+    run on f7e61efb). The read itself is proven by tests/test_leave_expiry_balance_read.py; the wiring needs the
+    pass to run in its own session, committed there, so the caller's session is never committed on a read path.
+    """
     """(balance, review) for one employee and one leave type, with due exclusions already posted."""
     started = time.monotonic()
     result = post_due_expiries(db, employee_ids=(employee_id,), leave_type_id=leave_type_id, as_of=as_of,

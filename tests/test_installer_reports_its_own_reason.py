@@ -14,8 +14,13 @@ SOURCE = SETUP.read_text(encoding="utf-8-sig")
 def test_the_installer_prints_the_sync_lines_it_wrote():
     write = SOURCE.index('[IO.File]::WriteAllText((Join-Path $ProjectRoot ".env")')
     after = SOURCE[write:write + 900]
-    assert "Where-Object { $_ -like 'SYNC_*' }" in after
-    assert "Get-Content (Join-Path $ProjectRoot \".env\")" in after
+    # The whole file is printed, so a broken .env and a sound one cannot look alike in the log.
+    assert "Get-Content (Join-Path $ProjectRoot \".env\") | Write-Host" in after
+    # Every element built with + is parenthesised: without the parentheses PowerShell splits 'KEY=' + $value into two
+    # array elements and the value lands on its own line (CI run #127 on f7e61efb).
+    assert "('SYNC_DEVICE_ROLE=' + $SyncRole)" in SOURCE
+    assert "('SYNC_DEVICE_ID=' + $SyncDeviceId)" in SOURCE
+    assert "if ($EnvLines.Count -ne 10)" in SOURCE
 
 
 def test_a_failing_database_step_is_not_reported_as_a_credentials_problem():

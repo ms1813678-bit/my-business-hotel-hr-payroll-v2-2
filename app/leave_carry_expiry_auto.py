@@ -18,9 +18,12 @@ What this module refuses to do, by construction:
   path subtracts anything.
 
 The caller supplies the identity, because a ledger row needs a real actor and session: the manual route
-already requires that (leave_write_guard through _locks), and an automatic pass cannot invent one. Who
-that actor is remains Main's decision, so it is a parameter here and nothing is wired to a route yet.
+already requires that (leave_write_guard through _locks), and an automatic pass cannot invent one. It is the
+named system principal (SYSTEM_EXPIRY_PRINCIPAL), and it is wired in two places: the startup pass
+(app.main._startup_expiry_posting, through run_due_exclusions) and the read the screens use
+(app.leave_expiry_balance.expiry_aware_balance, through expire_due_grants scoped to the employee shown).
 """
+import threading
 from hashlib import sha256
 from datetime import date
 
@@ -29,6 +32,11 @@ from sqlalchemy import select
 from app.leave_carry_expiry import apply_carry_expiry, review_carry_expiry
 from app.leave_grant_active import is_reversed
 from app.models import LeaveAnnualSettlement, LeaveCarryAllocation, LeaveCarryExpiry
+
+# One pass at a time inside this process. The startup pass and the pass a screen runs for one employee are the same
+# engine over the same rows, and running them at once made the first screen opened after a start land on a lock
+# timeout and show "needs review" for a grant that was fine (Main, 9 Dec 2026). One lock, not two.
+_PASS_LOCK = threading.Lock()
 
 # The engine's own refusal for a grant that simply has not expired yet: not a defect, not a review item.
 REMAINS_AVAILABLE = 'Grant remains available; no early expiry or presumed erasure.'
@@ -116,7 +124,7 @@ def run_due_exclusions(*, as_of=None):
     from app.system_guard import SYSTEM_EXPIRY_PRINCIPAL
 
     day = as_of or datetime.now(CAIRO_TZ).date()
-    with SessionLocal() as db:
+    with _PASS_LOCK, SessionLocal() as db:
         try:
             result = expire_due_grants(db, as_of=day, reason=AUTO_REASON_CODE,
                 system_principal=SYSTEM_EXPIRY_PRINCIPAL, expected_epoch=read_restore_epoch(db))

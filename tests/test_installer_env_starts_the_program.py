@@ -45,6 +45,10 @@ def silent_branch() -> dict[str, str]:
     values = {}
     for line in block.strip().splitlines():
         line = line.strip().rstrip(",")
+        # An element built with + is parenthesised, because PowerShell splits 'KEY=' + $value into two elements
+        # inside an array literal (CI run #127).
+        if line.startswith("(") and line.endswith(")"):
+            line = line[1:-1].strip()
         literal = re.fullmatch(r"'([A-Z_]+)=(.*)'", line)
         if literal:
             values[literal.group(1)] = literal.group(2)

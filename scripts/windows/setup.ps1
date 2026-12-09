@@ -252,22 +252,30 @@ if (-not (Test-Path ".env") -and $Silent) {
     if (-not $SyncRole) { $SyncRole = 'main' }
     if (-not $SyncDeviceId) { $SyncDeviceId = 'main' }
     Write-Host ("sync vars before write: role=[{0}] id=[{1}]" -f $SyncRole, $SyncDeviceId)
+    # Every element built with + is parenthesised. In PowerShell the comma binds tighter than +, so inside an array
+    # literal 'KEY=' + $value became two elements - 'KEY=' and the value on the next line - and the .env the installer
+    # wrote had SYNC_DEVICE_ROLE= empty while the diagnostic printed role=[main] (CI run #127 on f7e61efb). The quoted
+    # DATABASE_URL and SESSION_SECRET lines were split the same way and only survived because python-dotenv reads a
+    # quoted multi-line value as one.
     $EnvLines = @(
         'APP_NAME="M.Y. Business Hotel HR"',
         'APP_ENV=production',
         'ALLOW_INSECURE_LOCAL_COOKIES=false',
         'APP_HOST=127.0.0.1',
         'APP_PORT=8000',
-        'DATABASE_URL="' + $env:MYHOTEL_SETUP_DATABASE_URL + '"',
-        'SESSION_SECRET="' + $env:MYHOTEL_SETUP_SESSION_SECRET + '"',
+        ('DATABASE_URL="' + $env:MYHOTEL_SETUP_DATABASE_URL + '"'),
+        ('SESSION_SECRET="' + $env:MYHOTEL_SETUP_SESSION_SECRET + '"'),
         'SYNC_ENABLED=true',
-        'SYNC_DEVICE_ROLE=' + $SyncRole,
-        'SYNC_DEVICE_ID=' + $SyncDeviceId
+        ('SYNC_DEVICE_ROLE=' + $SyncRole),
+        ('SYNC_DEVICE_ID=' + $SyncDeviceId)
     )
+    if ($EnvLines.Count -ne 10) {
+        throw ("The .env lines did not build as ten separate lines (got " + $EnvLines.Count + "). Nothing was written.")
+    }
     [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), (($EnvLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
     # What the program will read for sync, straight from the file just written. When a wrong value here stopped
     # startup, nothing printed it and the failure was chased in the wrong place (Main, 9 Dec 2026).
-    Get-Content (Join-Path $ProjectRoot ".env") | Where-Object { $_ -like 'SYNC_*' } | Write-Host
+    Get-Content (Join-Path $ProjectRoot ".env") | Write-Host
     $ParsedPort, $PortListening = Get-DatabasePortState $env:MYHOTEL_SETUP_DATABASE_URL
     $SilentSecretLength = $env:MYHOTEL_SETUP_SESSION_SECRET.Length
     Show-EnvSummary $env:MYHOTEL_SETUP_DATABASE_URL $SilentSecretLength
