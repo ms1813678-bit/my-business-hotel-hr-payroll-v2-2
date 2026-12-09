@@ -413,3 +413,12 @@ runs on a supported database.
   fully paid. Two ways out, and both change stored money or a payment rule, so neither is mine to run: a migration
   that rounds the stored net on closed items of that era (and says what happens to the 0.50), or a payment rule that
   treats a remainder under half a pound as settled. Recorded for Main.
+
+## Batch three, attendance identity (9 Dec 2026)
+
+- **ATT-1 fixed.** An employee coded «007» and a fingerprint file writing «7» never met, in either direction: the
+  clash check read identifiers through `canonical_key` (leading zeros dropped, matching the stored `canonical_id`),
+  while the alias map and every lookup used `normalize`, which kept them. One canonical form now builds the alias map
+  and matches the cells, so «007», «7», 7.0 and the Arabic-Indic ٧ are one employee, and two employees coded «007» and
+  «7» are still refused as a clash. This settles OWNER_QUESTION_7 in `tests/test_attendance_code_mapping_extra.py`
+  ("are leading zeros significant?") with the answer the 5 Dec 2026 canonical-id decision already gave for storage.

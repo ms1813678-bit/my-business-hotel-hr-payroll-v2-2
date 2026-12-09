@@ -36,11 +36,14 @@ def normalize(value) -> str:
 
 
 def _code_key(value) -> str:
-    """Employee code as the alias key. "7" is canonical; 7.0 (a number from .xls) or "7.0" is converted to "7"."""
-    if isinstance(value, float) and not isinstance(value, bool) and math.isfinite(value) and value == int(value):
-        return str(int(value))
-    text = normalize(value)
-    return re.sub(r"^(\d+)\.0+$", r"\1", text)
+    """Employee code as the alias key: the same canonical form the alias map is built with (review of 9 Dec 2026,
+    ATT-1).
+
+    The clash check uses `canonical_key`, which drops leading zeros, while matching used `normalize`, which kept them,
+    so an employee coded "007" and a file writing "7" never met: the punch came back `unknown_employee` even though no
+    two employees were involved. One form on both sides is what makes the two agree.
+    """
+    return canonical_key(value)
 
 
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
@@ -536,7 +539,7 @@ def _parse_att_log_matrix(sheet_name: str, rows: list, aliases: dict, *, raw_evi
         if header_index + 1 >= len(rows):
             if raw_evidence:
                 issues.append({'reason':'missing_employee_data_row', 'sheet':sheet_name,
-                    'row':header_index+1, 'employee_id':aliases.get(str(int(raw_code)) if isinstance(raw_code, (int,float)) and not isinstance(raw_code,bool) and raw_code == int(raw_code) else normalize(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
+                    'row':header_index+1, 'employee_id':aliases.get(canonical_key(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
                     'raw_employee_code':str(raw_code), 'raw_employee_name':str(raw_name)})
             continue
         data_row_index = header_index + 1
@@ -545,18 +548,14 @@ def _parse_att_log_matrix(sheet_name: str, rows: list, aliases: dict, *, raw_evi
         if any(normalize(value) in {"id:", "id"} for value in data_row):
             if raw_evidence:
                 issues.append({'reason':'missing_employee_data_row', 'sheet':sheet_name,
-                    'row':header_index+1, 'employee_id':aliases.get(str(int(raw_code)) if isinstance(raw_code, (int,float)) and not isinstance(raw_code,bool) and raw_code == int(raw_code) else normalize(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
+                    'row':header_index+1, 'employee_id':aliases.get(canonical_key(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
                     'raw_employee_code':str(raw_code), 'raw_employee_name':str(raw_name)})
             continue
 
         identity = raw_code if raw_code not in (None, "") else identity_name
         # xlrd exposes numeric .xls identifiers as floats (for example 1.0),
         # while employee aliases are stored as their canonical integer text.
-        identity_key = (
-            str(int(identity))
-            if isinstance(identity, (int, float)) and int(identity) == identity
-            else normalize(identity)
-        )
+        identity_key = canonical_key(identity)
         employee_id = aliases.get(identity_key)
         row_events = _BoundedEvidenceList(RAW_MAX_EVENTS) if raw_evidence else []
         event_index = 0
@@ -621,7 +620,7 @@ def parse_attendance_workbook(file_bytes: bytes, filename: str, source_type: str
         raise ValueError("unsupported_attendance_source_type")
     aliases = {}
     for alias, employee_id in employee_aliases.items():
-        key = normalize(alias)
+        key = canonical_key(alias)
         if not key or key in aliases and aliases[key] != employee_id:
             raise ValueError("employee_alias_collision")
         aliases[key] = employee_id
@@ -696,7 +695,7 @@ def parse_attendance_workbook(file_bytes: bytes, filename: str, source_type: str
                 index = columns.get(key)
                 return row[index] if index is not None and index < len(row) else None
 
-            employee_key = _code_key(cell("code")) if cell("code") not in (None, "") else ("" if preserve_duplicate_punches else normalize(cell("name")))
+            employee_key = _code_key(cell("code")) if cell("code") not in (None, "") else ("" if preserve_duplicate_punches else canonical_key(cell("name")))
             employee_id = aliases.get(employee_key)
             raw_date = cell("date")
             work_date = (_evidence_date_value if preserve_duplicate_punches else _date_value)(raw_date, datemode)
