@@ -20,7 +20,10 @@ MISMATCH_KINDS = ('unknown_department_day', 'presence_without_punch', 'leave_wit
     # 0012 auto-handling reasons: each lists the day for HR, nothing is decided for them.
     'leave_with_fingerprint_absence', 'presence_not_clean', 'short_presence_day', 'balance_not_enough',
     'holiday_not_listed', 'register_differs', 'outside_service',
-    'register_blocked')
+    'register_blocked',
+    # A due working day with no punch is recorded as absence automatically and stays listed, so HR sees every
+    # automatic deduction instead of finding it in the payslip (Main, 9 Dec 2026).
+    'automatic_absence_no_punch')
 
 
 def mismatch_notes(*, comparison_id, kind, code, sheet, cell, punches):
