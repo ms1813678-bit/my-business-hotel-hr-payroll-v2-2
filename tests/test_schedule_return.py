@@ -280,3 +280,35 @@ def test_a_cell_just_before_midnight_clips_to_the_last_minute():
     assert sr._cell_time(0.5) == time(12, 0)
     for fraction in (0.99999, 0.9999, 0.9995, 0.9986, 0.0, 0.25):
         assert sr._cell_time(fraction) is not None, f"{fraction} is a clock time, not a refusal"
+
+
+SCHEDULE_REFUSAL_CODES = (
+    "foreign_workbook", "wrong_department", "wrong_week", "manifest_missing", "manifest_invalid", "manifest_layout",
+    "manifest_version", "manifest_export_id", "manifest_department", "manifest_employees", "manifest_week_start",
+    "manifest_sheet_missing", "manifest_duplicate_key", "week_sheet_missing", "week_grid_missing",
+    "tampered_workbook", "unreadable_workbook", "unsafe_workbook", "issues_must_be_cleared",
+    "invalid_time", "unknown_employee_code", "unknown_leave", "invalid_cell_value", "formula_is_not_day_evidence",
+)
+
+
+def test_every_refusal_code_has_a_sentence_in_all_three_languages():
+    """SCH-3 (9 Dec 2026): nineteen of these codes reached the user as the raw English code in every language."""
+    import re
+
+    from app.attendance_reasons import reason_text
+
+    for code in SCHEDULE_REFUSAL_CODES:
+        for language in ("ar", "en", "zh"):
+            shown = reason_text(code, language)
+            assert shown != code, f"{code} has no {language} sentence"
+            assert shown.strip(), f"{code} has an empty {language} sentence"
+        assert not re.search(r"[A-Za-z]{4,}_", reason_text(code, "ar")), f"{code} leaks its code into Arabic"
+
+
+def test_an_unknown_code_prints_a_sentence_not_the_code():
+    from app.schedule_routes import UNKNOWN_ISSUE, _code_text
+
+    for language in ("ar", "en", "zh"):
+        shown = _code_text("some_future_code", language)
+        assert shown == UNKNOWN_ISSUE[language]
+        assert "some_future_code" not in shown

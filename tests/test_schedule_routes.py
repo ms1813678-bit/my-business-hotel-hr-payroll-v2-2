@@ -316,7 +316,10 @@ def test_return_shows_the_issues_and_stores_nothing(schedule_client, monkeypatch
     assert response.status_code == 200, response.text
     for shown in ("07/12/2026", "08/12/2026", "MY-100", "D9", "E9", "invalid_time", "unknown_employee_code",
                   "05/12/2026", "11/12/2026"):
-        assert shown in response.text, shown
+        from app.attendance_reasons import reason_text
+        assert reason_text(shown, "ar") in response.text, shown
+        if "_" in shown:  # a code, not a date or an employee code the row must show
+            assert shown not in response.text, "the raw code never reaches the page"
     assert stored == []
 
 
@@ -364,7 +367,9 @@ def test_a_refused_file_is_shown_and_not_stored(schedule_client, monkeypatch):
                         lambda db, parsed, *, actor: stored.append(actor))
     response = upload(client)
     assert response.status_code == 200
-    assert "wrong_week" in response.text
+    from app.attendance_reasons import reason_text
+    assert reason_text("wrong_week", "ar") in response.text
+    assert "wrong_week" not in response.text, "the raw code never reaches the page"
     assert stored == []
 
 
@@ -379,7 +384,9 @@ def test_a_store_refusal_is_shown_and_not_committed(schedule_client, monkeypatch
     monkeypatch.setattr(schedule_routes, "_store_returned_week", store)
     response = upload(client)
     assert response.status_code == 200
-    assert "week_already_approved" in response.text
+    from app.schedule_routes import UNKNOWN_ISSUE
+    assert UNKNOWN_ISSUE["ar"] in response.text, "a code with no sentence shows what to do, not the code"
+    assert "week_already_approved" not in response.text
 
 
 def test_the_register_status_shows_in_the_page_language(schedule_client, monkeypatch):

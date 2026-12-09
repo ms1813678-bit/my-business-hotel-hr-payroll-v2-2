@@ -373,6 +373,106 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "أول بصمة قد تكون انصراف وردية ليلية من اليوم السابق.",
         "The first punch may be the end of the previous day's night shift.",
         "第一次打卡可能是前一天夜班的下班打卡。"),
+    # ---- the returned-week screen's refusal codes (SCH-3, 9 Dec 2026) ----
+    # Nineteen of these twenty-one codes reached the user as the raw English code in every language, because the catalog
+    # carried only empty_file and file_too_large. Each sentence says what the person holding the file should do.
+    "foreign_workbook": (
+        "الملف ليس ملف أسبوع هذا الجدول. نزّل الأسبوع من الشاشة وابعته من جديد.",
+        "This file is not this schedule's own week. Download the week from this screen and send it again.",
+        "此文件不是本班表的当周文件。请从本页面下载该周文件后重新上传。"),
+    "wrong_department": (
+        "الملف يخص قسمًا آخر. تأكد من القسم قبل الرفع.",
+        "The file belongs to another department. Check the department before uploading.",
+        "此文件属于其他部门。上传前请确认部门。"),
+    "wrong_week": (
+        "الملف يخص أسبوعًا آخر. تأكد من تاريخ الأسبوع قبل الرفع.",
+        "The file belongs to another week. Check the week's date before uploading.",
+        "此文件属于其他周。上传前请确认该周日期。"),
+    "manifest_missing": (
+        "الملف لا يحمل بيانات التصدير. نزّل الأسبوع من الشاشة من جديد.",
+        "The file carries no export record. Download the week from this screen again.",
+        "文件缺少导出信息。请从本页面重新下载该周。"),
+    "manifest_invalid": (
+        "بيانات التصدير في الملف غير مقروءة. نزّل الأسبوع من الشاشة من جديد.",
+        "The export record in the file cannot be read. Download the week from this screen again.",
+        "文件中的导出信息无法读取。请从本页面重新下载该周。"),
+    "manifest_layout": (
+        "موضع بيانات التصدير في الملف تغيّر. لا تعدّل الملف قبل إعادته.",
+        "The export record has moved inside the file. Do not change the file before returning it.",
+        "文件中的导出信息位置已变。回传前请勿修改文件。"),
+    "manifest_version": (
+        "الملف من نسخة أخرى من البرنامج. نزّله من الشاشة الحالية.",
+        "The file comes from another version of the program. Download it from the current screen.",
+        "此文件来自程序的其他版本。请从当前页面下载。"),
+    "manifest_export_id": (
+        "رقم التصدير في الملف لا يطابق الملف. نزّله من الشاشة من جديد.",
+        "The export number in the file does not match the file. Download it from the screen again.",
+        "文件中的导出编号与文件不符。请从页面重新下载。"),
+    "manifest_department": (
+        "القسم في بيانات التصدير لا يطابق القسم المطلوب.",
+        "The department in the export record does not match the one required.",
+        "导出信息中的部门与所需部门不符。"),
+    "manifest_employees": (
+        "قائمة الموظفين في الملف تغيّرت. نزّل الأسبوع من جديد.",
+        "The employee list in the file has changed. Download the week again.",
+        "文件中的员工名单已变更。请重新下载该周。"),
+    "manifest_week_start": (
+        "تاريخ بداية الأسبوع في بيانات التصدير لا يطابق الملف.",
+        "The week start in the export record does not match the file.",
+        "导出信息中的周起始日期与文件不符。"),
+    "manifest_sheet_missing": (
+        "ورقة بيانات التصدير غير موجودة في الملف. لا تحذف أي ورقة.",
+        "The export record sheet is missing from the file. Do not delete any sheet.",
+        "文件中缺少导出信息工作表。请勿删除任何工作表。"),
+    "manifest_duplicate_key": (
+        "بيانات التصدير مكرّرة في الملف. نزّله من الشاشة من جديد.",
+        "The export record appears twice in the file. Download it from the screen again.",
+        "文件中的导出信息重复。请从页面重新下载。"),
+    "week_sheet_missing": (
+        "ورقة الأسبوع غير موجودة. لا تحذف أي ورقة قبل إعادة الملف.",
+        "The week sheet is missing. Do not delete any sheet before returning the file.",
+        "缺少周表。回传文件前请勿删除任何工作表。"),
+    "week_grid_missing": (
+        "جدول الأيام والموظفين غير مكتمل. لا تحذف صفوفًا أو أعمدة.",
+        "The days-and-employees grid is incomplete. Do not delete rows or columns.",
+        "日期与员工表格不完整。请勿删除行或列。"),
+    "tampered_workbook": (
+        "تغيّر جزء من الملف لا يجوز تعديله. نزّل الأسبوع من الشاشة من جديد.",
+        "A part of the file that must not change has changed. Download the week from the screen again.",
+        "文件中不允许改动的部分已被修改。请从页面重新下载该周。"),
+    "unreadable_workbook": (
+        "الملف غير مقروء. تأكد أنه ملف Excel سليم ثم أعد الرفع.",
+        "The file cannot be read. Make sure it is a valid Excel file and upload it again.",
+        "文件无法读取。请确认是有效的 Excel 文件后重新上传。"),
+    "unsafe_workbook": (
+        "الملف يحتوي على ما لا يُسمح به. أعد تنزيله من الشاشة دون تعديل.",
+        "The file contains something that is not allowed. Download it from the screen again without changes.",
+        "文件包含不允许的内容。请从页面重新下载，勿作修改。"),
+    # The cell-level issues the returned week reports beside a row and a cell.
+    "unknown_employee_code": (
+        "كود الموظف غير معروف. راجع كود الموظف في الشيت.",
+        "The employee code is unknown. Check the employee code in the sheet.",
+        "员工编号无法识别。请核对该表格中的员工编号。"),
+    "invalid_time": (
+        "وقت الوردية غير مقروء. اكتب الوقت مثل 08:00 أو اترك الخلية فارغة.",
+        "The shift time cannot be read. Write the time as 08:00 or leave the cell empty.",
+        "班次时间无法读取。请按 08:00 格式填写，或留空该单元格。"),
+    "unknown_leave": (
+        "اسم الإجازة غير معروف. اكتب اسمًا من أنواع الإجازات المسجلة.",
+        "The leave name is unknown. Use a leave type that is recorded in the system.",
+        "假期名称无法识别。请使用系统中已登记的假期类型。"),
+    "invalid_cell_value": (
+        "قيمة الخلية غير مقروءة. اكتب وردية أو إجازة أو راحة.",
+        "The cell value cannot be read. Write a shift, a leave or a day off.",
+        "单元格内容无法读取。请填写班次、假期或休息。"),
+    "formula_is_not_day_evidence": (
+        "الخلية معادلة وليست يومًا مسجلًا. اكتب اليوم مباشرة.",
+        "The cell is a formula, not a recorded day. Write the day directly.",
+        "该单元格是公式，不是已登记的日期。请直接填写。"),
+    "issues_must_be_cleared": (
+        "صحّح الملاحظات الظاهرة ثم ارفع الملف من جديد.",
+        "Correct the issues shown, then upload the file again.",
+        "请先更正显示的问题，然后重新上传文件。"),
     "excel_import_issues_blocking": (
         "في الملف مشكلات تمنع المتابعة. صحّحها وارفع الملف من جديد.",
         "The file has issues that block going on. Correct them and upload the file again.",

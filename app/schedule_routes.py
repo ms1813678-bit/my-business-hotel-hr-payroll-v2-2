@@ -266,12 +266,24 @@ def _shown(value: Any) -> str:
     return DASH if value is None or value == "" else str(value)
 
 
+# The sentence a page shows when a code has no catalog entry yet (SCH-3, 9 Dec 2026). A raw English code inside an
+# Arabic or Chinese page is not something a person can act on, so the page says what to do instead of naming the code.
+UNKNOWN_ISSUE = {
+    "ar": "مشكلة في الملف. نزّل الأسبوع من الشاشة من جديد وارفعه.",
+    "en": "A problem in the file. Download the week from the screen again and upload it.",
+    "zh": "文件有问题。请从页面重新下载该周后重新上传。",
+}
+
+
 def _code_text(value: Any, language: str) -> str:
-    """A machine code in the page's language: the shared catalog's sentence, or the code itself when it has none yet."""
+    """A machine code in the page's language: the catalog's sentence, never the raw code."""
     if value is None or value == "":
         return DASH
     code = str(value).strip()
-    return reason_text(code, language) if CODE_TOKEN.fullmatch(code) else DASH
+    if not CODE_TOKEN.fullmatch(code):
+        return DASH
+    shown = reason_text(code, language)
+    return UNKNOWN_ISSUE.get(language, UNKNOWN_ISSUE["ar"]) if shown == code else shown
 
 
 def _issues(parsed: Any, language: str) -> list[dict[str, str]]:
