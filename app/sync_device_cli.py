@@ -234,6 +234,12 @@ def _pair(args, path, settings, transport_factory, stdin, out):
     except DeviceClientError:
         _say(out, cmd="pair", kind="refused", reason="pairing_failed")
         return 1
+    except OSError:
+        # The main computer is not reachable: its server is closed, or the certificate is not the pinned one. This is the
+        # ordinary hotel case (the laptop tries to pair while main is off), and it must read as a network problem, not
+        # as a Python traceback (Main, 9 Dec 2026). Same shape as the --finish branch above.
+        _say(out, cmd="pair", kind="network", reason="network_error")
+        return 1
     if isinstance(result, PendingPairing):
         try:
             _write_json(pending_path, {**json.loads(result.to_json()), "url": args.url,

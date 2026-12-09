@@ -726,3 +726,12 @@ def test_an_applied_push_that_recorded_conflicts_does_not_report_plain_success(e
     assert said["push"]["conflicts"] == 2
     assert [x[1] for x in spy.calls] == ["/sync/push", "/sync/pull"]      # the pull is not blocked by a conflict
     assert json.loads((tmp_path / "state.json").read_text())["last_synced_counter"] == 1
+
+
+def test_pairing_while_main_is_unreachable_says_network_not_a_traceback(wired, tmp_path):
+    """Main, 9 Dec 2026: the laptop tries to pair while the main computer is off. The person must read a network
+    answer, not a Python traceback. The --finish branch already caught this; the first pairing did not."""
+    c, said, _raw = go(["pair", "--url", "http://main", "--slot", "s-x", "--code-stdin"], wired, tmp_path,
+                       spy=Spy(boom=OSError("connection refused")), stdin="ABCD-EFGH")
+    assert c == 1 and said["kind"] == "network" and said["reason"] == "network_error", said
+    assert not (tmp_path / "state.json").exists()
