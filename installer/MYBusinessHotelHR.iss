@@ -121,6 +121,10 @@ end;
 procedure FailInstall(const Reason: String);
 begin
   WriteSetupNotRunNote();
+  { The reason reaches the setup log even when nobody can see a message box: a silent install, or a run with /LOG=,
+    otherwise ends with "The configuration step did not finish" and no word about why (Muse's review of d8f8ab6
+    through Main, 9 Dec 2026). }
+  Log('Setup did not finish: ' + Reason);
   if not WizardSilent then
     MsgBox(Reason, mbCriticalError, MB_OK);
   ExitProcess(1);

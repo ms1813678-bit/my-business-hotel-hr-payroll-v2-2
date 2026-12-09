@@ -2281,16 +2281,25 @@ def add_payroll_payment(
     # account for it a year later (reviewer through Main, 9 Dec 2026).
     if amount > remainder:
         settled_difference = money(amount - remainder)
+        direction = "above"
     elif (remainder > amount
             and money(paid_total + amount) >= money(Decimal(item.net_pay) - PAYMENT_ROUNDING_TOLERANCE)):
         settled_difference = money(remainder - amount)
+        direction = "below"
     else:
         settled_difference = None
+        direction = ""
     if settled_difference is not None:
+        # The sign carries the direction, and the reason says it in words (Muse's review of d8f8ab6 through Main,
+        # 9 Dec 2026): paying 6,001 against a stored 6,000.50 and paying 6,000 both settle half a pound, so an
+        # unsigned 0.50 under one shared reason recorded two opposite facts as the same row.
+        signed_difference = settled_difference if direction == "above" else -settled_difference
+        settled_words = "left unpaid" if direction == "below" else "paid above it"
         _audit(
             db, actor=actor, action="payroll_payment_rounding_settled", entity_type="payroll_payment",
-            entity_id=str(payment.id), old_value=str(remainder), new_value=str(settled_difference),
-            reason=f"printed net {printed_pounds(Decimal(item.net_pay))} settled a stored remainder of {remainder}",
+            entity_id=str(payment.id), old_value=str(remainder), new_value=str(money(signed_difference)),
+            reason=(f"printed net {printed_pounds(Decimal(item.net_pay))} settled a stored remainder of "
+                    f"{remainder}: {settled_difference} {settled_words}"),
         )
     _audit(
         db, actor=actor, action="payroll_payment_recorded", entity_type="payroll_payment",

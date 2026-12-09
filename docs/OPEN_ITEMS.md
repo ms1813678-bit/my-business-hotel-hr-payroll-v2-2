@@ -563,3 +563,24 @@ runs on a supported database.
   whenever the sheet carries a draft, and stays the plain «الإجمالي» when it does not. No number moved, and the summary
   keeps its own label. This was a naming fix under Main's delegated authority, so nothing here waits on the owner; the
   new Arabic string is in the batch he reviews.
+
+## Muse's review of d8f8ab6 (9 Dec 2026) - three defects fixed, one question opened
+
+- **The rounding settlement row recorded two opposite facts as one row.** Paying 6,001 against a stored 6,000.50 and
+  paying 6,000 both settle half a pound, and both wrote `old_value 6000.50 / new_value 0.50` under the same reason, so
+  the log could not say which way the money went. The sign now carries the direction (0.50 paid above the stored
+  remainder, -0.50 left unpaid) and the reason says it in words. Two pins in `tests/test_payroll_guards.py`; both fail
+  on the code before the fix.
+- **The total row's label reached the PDF and both workbooks but not the page.**
+  `app/templates/report_view.html` printed a fixed «الإجمالي», so the page showed the figures without the words the
+  label was added for. It now prints `result.totals_label` when the sheet carries a draft, and the page translator
+  renders it in the UI language like every other label on the page.
+- **A failed configuration step left no reason in the setup log.** `installer/MYBusinessHotelHR.iss` `FailInstall`
+  wrote the note and exited, and the message box is skipped in a silent install, so the log said only "The
+  configuration step did not finish". It now writes `Log('Setup did not finish: ' + Reason)` before `ExitProcess`, which
+  covers a silent install and any run with `/LOG=`.
+- **Open question: a department file that starts mid-year.** Main ruled on 9 Dec 2026 that the twelve-month condition
+  stays as it is. The real file for Mohamed carries twelve whole months, and the refusal names the missing months and
+  the tabs it found, so the repair is exact. If a department file opened mid-year ever appears, an explicit opt-in is
+  the next step, not a default change. Recorded here so the next reviewer does not read the refusal as a defect.
+- **The total row's label wording stays as it is in Mohamed's batch** (Main, 9 Dec 2026). No wording moved.

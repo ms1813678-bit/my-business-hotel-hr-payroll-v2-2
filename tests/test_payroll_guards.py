@@ -785,14 +785,15 @@ def test_a_stored_half_pound_is_settled_by_the_printed_net(guard_client):
         assert (paid_total, due, status) == (Decimal("6001.00"), Decimal("0.00"), "fully_paid")
         audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_payment_rounding_settled"))
         assert audit is not None and Decimal(audit.new_value) == Decimal("0.50")
+        assert 'paid above it' in audit.reason
         assert Decimal(db.get(PayrollItem, item_id).net_pay) == Decimal("6000.50")   # stored money untouched
 
 
 def test_the_closing_payment_that_leaves_half_a_pound_is_audited_too(guard_client):
     """PS-2 (review of 9 Dec 2026): the same settlement was audited when HR paid above the stored remainder and silent
     when the closing payment left the tolerance behind. A stored net of 6,000.50 paid as 6,000 closed the item and the
-    half pound vanished with no row, so the reader a year later cannot account for it. Both directions now write the
-    same row."""
+    half pound vanished with no row, so the reader a year later cannot account for it. Both directions write a row, and
+    the sign says which way the half pound went: negative here, because the money was left unpaid."""
     from app.payroll_workflow import add_payroll_payment, payment_totals
 
     client = guard_client
@@ -812,7 +813,8 @@ def test_the_closing_payment_that_leaves_half_a_pound_is_audited_too(guard_clien
         paid_total, due, status = payment_totals(db, db.get(PayrollItem, item_id))
         assert (paid_total, due, status) == (Decimal("6000.00"), Decimal("0.00"), "fully_paid")
         audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_payment_rounding_settled"))
-        assert audit is not None and Decimal(audit.new_value) == Decimal("0.50")
+        assert audit is not None and Decimal(audit.new_value) == Decimal("-0.50")
+        assert 'left unpaid' in audit.reason
         assert Decimal(db.get(PayrollItem, item_id).net_pay) == Decimal("6000.50")
 
 

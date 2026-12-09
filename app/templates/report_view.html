@@ -89,7 +89,7 @@
           <tr class="totals-row">
             {% set ns = namespace(first=true) %}
             {% for key, label, numeric in result.columns %}
-            <td>{% if numeric and key in result.totals %}{{ result.totals[key]|fmtnum if key in paper.money_fields else result.totals[key]|fmtcount }}{% elif ns.first %}الإجمالي{% set ns.first = false %}{% endif %}</td>
+            <td>{% if numeric and key in result.totals %}{{ result.totals[key]|fmtnum if key in paper.money_fields else result.totals[key]|fmtcount }}{% elif ns.first %}{{ result.totals_label or 'الإجمالي' }}{% set ns.first = false %}{% endif %}</td>
             {% endfor %}
             {% if result.report_type == 'payroll' %}<td></td>{% endif %}
           </tr>
