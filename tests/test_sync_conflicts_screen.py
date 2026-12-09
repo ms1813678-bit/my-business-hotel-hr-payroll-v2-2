@@ -67,3 +67,20 @@ def test_reject_records_the_decision_and_the_row_leaves_the_list(screen):
             row = db.scalar(select(SyncConflict).where(SyncConflict.origin_counter == 707))
             assert row.status == "rejected" and row.decided_by == screen.admin and row.decided_at is not None
         assert "DUP1" not in c.get("/sync/conflicts").text
+
+
+def test_the_status_page_counts_and_lists_the_rows_this_device_could_not_use(screen):
+    """A skipped pull row is named on the status page, not only counted (Main, 9 Dec 2026, decision (ب))."""
+    from app.models import AuditLog
+    with screen.factory() as db:
+        db.add(AuditLog(actor="sync", action="sync_pull_row_skipped", entity_type="employees",
+                        entity_id="11111111-1111-4111-8111-111111111111",
+                        new_value='{"field": "department_uid", "main_seq": 41, "device": "d1"}',
+                        reason="parent_not_found"))
+        db.commit()
+    with TestClient(app) as c:
+        _login(c, screen.admin)
+        text = c.get("/sync/status").text
+    assert "صفوف مستنية" in text and "11111111-1111-4111-8111-111111111111" in text
+    assert "parent_not_found" in text and "department_uid" in text
+    assert "اعرض الصفوف المستنية" in text          # the list is behind a control, not a bare number

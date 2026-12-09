@@ -2,6 +2,8 @@
 """Stage 1 of device sync: an admin-only status page. No data moves, nothing is read from or written to sync tables.
 
 The router is registered only when SYNC_ENABLED is true (default false). When off, the route does not exist."""
+import json
+
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
@@ -11,7 +13,7 @@ from app.csrf import get_csrf_token
 from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_staff_write
 from app.sync_repair import repair_required
-from app.models import AdminAccount, SyncDeviceState, SyncRefusedPush
+from app.models import AdminAccount, AuditLog, SyncDeviceState, SyncRefusedPush
 from app.sync_auto import CAIRO
 
 # A decision can only be applied where a rule exists for it: accept has meaning for a changed field and for a delete
@@ -31,6 +33,30 @@ def _devices(db):
     return out
 
 
+SKIPPED_ACTION = "sync_pull_row_skipped"
+
+
+def _skipped_rows(db, limit=50):
+    """Pull rows this device could not use, newest first: table, uid, field, reason and when (Main, 9 Dec 2026).
+
+    They are named here because a row skipped in the pull used to stop the whole device with no trace; the manager
+    has to see which rows are waiting, not only how many.
+    """
+    rows = db.scalars(select(AuditLog).where(AuditLog.action == SKIPPED_ACTION)
+                      .order_by(AuditLog.id.desc()).limit(limit)).all()
+    out = []
+    for row in rows:
+        field = None
+        try:
+            field = json.loads(row.new_value or "{}").get("field")
+        except ValueError:
+            field = None
+        out.append(dict(entity=row.entity_type, uid=row.entity_id, field=field or "—",
+                        reason=row.reason or "—",
+                        when=row.created_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if row.created_at else None))
+    return out
+
+
 def sync_status_router(templates, *, role: str):
     router = APIRouter()
 
@@ -39,6 +65,7 @@ def sync_status_router(templates, *, role: str):
         response = templates.TemplateResponse(request=request, name="sync_status.html", context=dict(
             admin=admin.username, csrf_token=get_csrf_token(request), device_role=role,
             devices=_devices(db) if role == "main" else [],
+            skipped=_skipped_rows(db),
             repair_required=repair_required(db),
             restore_epoch=getattr(request.state, "restore_epoch", None)))
         response.headers["Cache-Control"] = "no-store"

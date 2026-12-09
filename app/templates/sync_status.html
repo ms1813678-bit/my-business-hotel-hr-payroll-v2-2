@@ -5,6 +5,18 @@
 <p><span>دور هذا الجهاز</span>: <strong>{% if device_role == 'main' %}<span>الجهاز الرئيسي</span>{% else %}<span>جهاز ثانوي</span>{% endif %}</strong></p>
 <p><span>رقم عصر الاستعادة</span>: <span dir="ltr">{{ restore_epoch or '—' }}</span></p></section>
 {% if repair_required %}<section class="notice error"><p>هذا الجهاز يحتاج إلى إعادة ربط بالجهاز الرئيسي قبل أن تعمل المزامنة مرة أخرى.</p></section>{% endif %}
+<section class="notice">
+  <p><span>صفوف مستنية</span>: <strong>{{ skipped|length }}</strong> صف نزل من الرئيسي ولم يستطع هذا الجهاز استخدامه، ولم يوقف بقية المزامنة.</p>
+  {% if skipped %}<details><summary><span class="btn-primary">اعرض الصفوف المستنية</span></summary>
+  <div class="table-scroll"><table class="data-table">
+    <thead><tr><th>الجدول</th><th>الصف</th><th>الحقل</th><th>السبب</th><th>الوقت</th></tr></thead>
+    <tbody>
+    {% for r in skipped %}<tr><td>{{ r.entity }}</td><td dir="ltr">{{ r.uid }}</td><td>{{ r.field }}</td><td>{{ r.reason }}</td><td dir="ltr">{{ r.when or '—' }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted">هذه الصفوف محتاجة إعادة دفع يدوي من الجهاز الرئيسي. العدد والقائمة ظاهران للمدير، والصفوف الباقية نزلت عادي.</p>
+  </details>{% endif %}
+</section>
 {% if device_role == 'main' %}
 <h2>أجهزة المزامنة</h2>
 <section class="notice">

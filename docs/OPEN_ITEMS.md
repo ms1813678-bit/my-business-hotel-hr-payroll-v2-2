@@ -495,3 +495,13 @@ session refused instead of a row quietly buried.
   («Existing opening receipt; use a reviewed adjustment.»), so it cannot be run twice against the same database. The cause is
   the fixture reusing `history_context`'s employee, not a defect in the carry code: on a fresh database the file is 19/19.
   The honest fix is a fixture that creates its own employee per run; that touches a shared fixture and is not done yet.
+
+## A pull row the device cannot use (9 Dec 2026, decision (ب))
+
+- `parent_not_found`, `value_not_decodable`, `wrong_value_type`, `unsupported_row` and `field_not_synced` on the pull side
+  no longer stop the page: the row is skipped, named in `audit_logs` (`sync_pull_row_skipped`, with its table, uid, field
+  and reason) and the counter moves past it. A row that is not even a row still refuses the page, because that is a broken
+  answer rather than one bad row.
+- **الصفوف المتخطّاة بسبب أب مش موجود محتاجة مسار إعادة دفع يدوي — العدد والقايمة ظاهرين للمدير على شاشة حالة المزامنة.**
+  Nothing retries them automatically yet: after the missing parent arrives, the row has already been passed and has to be
+  pushed again from the main device by hand.

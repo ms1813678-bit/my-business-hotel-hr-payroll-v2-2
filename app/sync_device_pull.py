@@ -151,6 +151,28 @@ def _record_skipped_rows(db, state, body, skipped):
     db.flush()
 
 
+def _audit_skipped_rows(db, state, refused):
+    """One audit row per skipped row the device refused: table, uid, field, the reason and its position in the pull.
+
+    The device screen counts these and lists them; nothing here decides anything, and no value is copied (the device
+    could not use it in the first place). A row skipped twice is audited once per attempt, because each attempt is a
+    real event the manager may need to see.
+    """
+    from app.models import AuditLog
+    import json
+    for row, reason in refused:
+        if not isinstance(row, dict):
+            continue
+        entity, uid, field = row.get("entity"), row.get("uid"), row.get("field")
+        if not isinstance(entity, str) or not isinstance(uid, str):
+            continue
+        db.add(AuditLog(actor="sync", action="sync_pull_row_skipped", entity_type=entity[:80], entity_id=uid[:80],
+                        new_value=json.dumps({"field": field, "main_seq": row.get("main_seq"),
+                                              "device": state.device_id}, sort_keys=True),
+                        reason=(reason if isinstance(reason, str) else "refused")[:200]))
+    db.flush()
+
+
 def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) -> PullResult:
     """Apply one pull answer in one transaction of its own session (`session_factory()` is called once). `fault(step, index)`
     may raise to simulate a crash: the page is rolled back and the exception goes on. A database error (a unique or check
@@ -172,6 +194,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
             try:
                 pending = {}
                 skipped = []
+                refused = []
                 for i, row in enumerate(rows):
                     if fault is not None:
                         fault("row", i)
@@ -185,15 +208,27 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                     try:
                         _apply_row(db, row, pending)
                         nested.commit()
-                    except _Refused:
+                    except _Refused as exc:
+                        # A row this device cannot use (its parent never arrived, a value it cannot decode) is skipped
+                        # and audited instead of stopping the page (Main, 9 Dec 2026, decision (ب)): a device wedged
+                        # on one row stops everything and nobody can see why, which is worse than a recorded gap.
+                        # The row is named in the audit with its table, uid, field and the reason, and the counter
+                        # moves past it so the same page is not fetched again.
                         nested.rollback()
-                        raise
+                        if exc.reason == "row_not_acceptable":
+                            # Not one bad row: the answer itself is not shaped like rows. Nothing to name in the
+                            # audit, so the page is refused and nothing moves.
+                            raise
+                        _forget_row(db, row, pending, before_new)
+                        refused.append((row, exc.reason))
                     except SQLAlchemyError:
                         nested.rollback()
                         _forget_row(db, row, pending, before_new)
                         skipped.append(row)
                 if skipped:
                     _record_skipped_rows(db, state, body, skipped)
+                if refused:
+                    _audit_skipped_rows(db, state, refused)
                 if pending:
                     seqs = [q for e in pending.values() for q in e["seqs"]]
                     if not body.get("has_more"):
