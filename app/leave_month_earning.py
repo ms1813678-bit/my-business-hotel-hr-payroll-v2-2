@@ -197,10 +197,34 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     for expiry in db.scalars(select(LeaveCarryExpiry).where(LeaveCarryExpiry.employee_id==employee_id)).all():
         verify_expiry_receipt(db,expiry)
         known_ledger.add(expiry.ledger_id)
+    # A confirmed leave is a known, dated reduction for the month it falls in: the record was approved and the ledger
+    # row names it. Leaving it out made the monthly close impossible for every employee who had ever taken leave, and
+    # with it the annual close and the carry (review, 9 Dec 2026; the guards date from 25 Nov and 4 Dec 2026).
+    confirmed_leaves=db.scalars(select(LeaveRecord).where(LeaveRecord.employee_id==employee_id,
+        LeaveRecord.leave_type_id.in_(kinds.values()),LeaveRecord.status=='confirmed',
+        LeaveRecord.start_date<=end,LeaveRecord.end_date>=month_start)).all()
+    for record in confirmed_leaves:
+        known_ledger.update(db.scalars(select(LeaveBalanceTransaction.id).where(
+            LeaveBalanceTransaction.leave_record_id==record.id,
+            LeaveBalanceTransaction.transaction_type.in_(('leave_use','leave_reversal')))).all())
+    leave_row_ids={row.id for row in ledger
+        if row.transaction_type in ('leave_use','leave_reversal') and row.leave_record_id is not None}
+    in_month={record.id for record in confirmed_leaves}
     for row in ledger:
+        # A leave in another month cannot stand for days in this month's register, so it is neither known nor
+        # unrelated: it simply is not this month's business.
+        if row.id in leave_row_ids and row.leave_record_id not in in_month:
+            continue
         if row.id not in known_ledger:
             raise ValueError('Existing unrelated ledger requires separate reviewed reconciliation.')
-    if db.scalar(select(LeaveRecord.id).where(LeaveRecord.employee_id==employee_id,LeaveRecord.leave_type_id.in_(kinds.values()),LeaveRecord.status!='cancelled')):
+    # A confirmed leave that overlaps the month but left no ledger row is what this reconciliation guard is for. A
+    # draft has not touched anything yet, and a leave in another month has nothing to reconcile with this one, so
+    # neither blocks the close.
+    if db.scalar(select(LeaveRecord.id).where(LeaveRecord.employee_id==employee_id,
+            LeaveRecord.leave_type_id.in_(kinds.values()),LeaveRecord.status=='confirmed',
+            LeaveRecord.start_date<=end,LeaveRecord.end_date>=month_start,
+            ~LeaveRecord.id.in_(select(LeaveBalanceTransaction.leave_record_id).where(
+                LeaveBalanceTransaction.leave_record_id.is_not(None))))):
         raise ValueError('Existing leave records require separate overlap reconciliation.')
     initial=annual_release_preview(hire_date=employee.hire_date,as_of=evaluated_on,full_calendar_month_worked=None)
     # The covered window is every day from the hire date to the day before release, so a mid-month hire is judged on its

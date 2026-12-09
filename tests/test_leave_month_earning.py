@@ -161,3 +161,36 @@ def test_arbitrary_unrelated_ledger_not_assumed_reconciled(monthly):
     db.flush()
     with pytest.raises(ValueError,match='unrelated ledger'):
         review_month_earning(db,**args(date(2026,2,1),date(2026,2,28)))
+
+
+def _confirmed_leave(db, employee, annual_id, start, end, days):
+    from app.leave_workflow import confirm_leave
+    from app.models import LeaveRecord
+    record = LeaveRecord(employee_id=employee.id, leave_type_id=annual_id, start_date=start, end_date=end,
+                         calendar_days=(end - start).days + 1, charged_days=Decimal(days),
+                         reason='Synthetic confirmed leave', status='draft', created_by='synthetic')
+    db.add(record); db.flush()
+    return record
+
+
+def test_a_confirmed_leave_does_not_block_the_month_it_falls_in(monthly):
+    """One confirmed leave used to make the monthly close impossible, and the annual close with it (review, 9 Dec 2026)."""
+    from app.leave_workflow import confirm_leave
+    db, employee, kinds, args = monthly
+    selection = args(date(2026, 3, 1), date(2026, 4, 1))
+    record = _confirmed_leave(db, employee, kinds['A'], date(2026, 3, 10), date(2026, 3, 11), 2)
+    confirm_leave(db, record, actor='synthetic',
+                  identity={k: selection[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')})
+    db.flush()
+    post(db, args(date(2026, 2, 1), date(2026, 3, 1)), operation='d' * 64)   # months post in order
+    _review, result = post(db, selection, operation='e' * 64)
+    assert result is not None
+
+
+def test_a_draft_leave_does_not_block_the_close(monthly):
+    db, employee, kinds, args = monthly
+    _confirmed_leave(db, employee, kinds['A'], date(2026, 3, 10), date(2026, 3, 11), 2)   # stays a draft
+    db.flush()
+    post(db, args(date(2026, 2, 1), date(2026, 3, 1)), operation='d' * 64)   # months post in order
+    _review, result = post(db, args(date(2026, 3, 1), date(2026, 4, 1)), operation='e' * 64)
+    assert result is not None
