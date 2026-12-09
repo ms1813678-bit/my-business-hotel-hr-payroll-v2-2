@@ -20,17 +20,25 @@ class CertificateRefused(ValueError):
 
 
 def certificate_number_check(submitted, source):
-    """The number on the sheet is the month's own total, and the ceiling is a basic-salary limit (CERT-2, 9 Dec 2026).
+    """The sheet prints the number HR typed, and the letters are computed from that same number (decision 2, restored).
 
-    Returns the total to print, as the source states it. A typed number that differs is refused, and so is a basic
-    above the approved ceiling; the total itself may sit above that ceiling because allowances add to it.
+    Main, 9 Dec 2026: a typed total that differs from the month's approved total is a warning the clerk sees on the
+    review page, never a refusal. The sheet prints the typed figure and its words are computed from it, so a
+    certificate can never show a number that disagrees with its own letters. The approved ceiling is a basic-salary
+    limit and stays a refusal; the total itself may sit above it because allowances add to it.
     """
     from app.employee_limits import MAX_BASIC_SALARY
-    if Decimal(str(submitted)) != Decimal(str(source['total'])):
-        raise CertificateRefused('الراتب المكتوب لا يطابق راتب الشهر المعتمد. أعد فتح المراجعة وأعد الإصدار.')
+    from app.print_amounts import printed_pounds
     if Decimal(str(source['basic'])) > MAX_BASIC_SALARY:
         raise CertificateRefused('الراتب الأساسي أكبر من الحد المسموح')
-    return source['total']
+    # A typed total beyond the ceiling is refused while the approved month itself sits inside it: the warning path
+    # prints whatever HR typed, and a request that skipped the form's own max attribute must not be able to print a
+    # two-million figure (CERT-H, 9 Dec 2026). A month whose own total is already above the ceiling stays printable,
+    # because that is allowances lifting a legal basic, not a typed number.
+    if (Decimal(str(submitted)) > MAX_BASIC_SALARY
+            and Decimal(str(source['total'])) <= MAX_BASIC_SALARY):
+        raise CertificateRefused('الراتب أكبر من الحد المسموح')
+    return str(printed_pounds(Decimal(str(submitted))))
 
 
 def certificate_source(db, employee_id):

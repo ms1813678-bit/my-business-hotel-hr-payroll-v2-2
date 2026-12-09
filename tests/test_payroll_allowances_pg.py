@@ -243,7 +243,7 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     # went through the form is refused for not being that total. The approved ceiling is a basic-salary limit and is
     # checked on the basic the certificate reads, not on this total.
     over=c.post('/forms/salary-certificate/issue',data={**data,'salary':'2000000'})
-    assert over.status_code==400 and 'لا يطابق' in over.json()['detail']
+    assert over.status_code==400 and 'الحد المسموح' in over.json()['detail']
     with c.factory() as db:
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
     # English UI: the certificate is English only, same letterhead (the payslip rule, 1 Dec 2026 01:13).
@@ -447,10 +447,40 @@ def test_decision_2_typed_total_difference_warns_and_never_blocks(pgapp):
     data = {k: values[k] for k in FIELDS}
     data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
     r = c.post('/forms/salary-certificate/issue', data=data)
-    # CERT-2 (Main, 9 Dec 2026) supersedes the warn-and-print behaviour for the issue step: the sheet prints the
-    # month's own total, so a typed number that differs is refused. The warning on the review page above still tells
-    # the clerk before they get there.
-    assert r.status_code == 400 and 'لا يطابق' in r.json()['detail']
+    # Decision 2, restored by Main 9 Dec 2026: the warning never blocks, and the sheet prints the typed number.
+    assert r.status_code == 200 and '6,500' in r.text and '6,500.00' not in r.text
+
+
+def test_the_words_follow_the_typed_number_not_the_source_total(pgapp):
+    """Decision 2, restored: a typed number that differs from the month total prints as typed, and its letters are
+    computed from that same number - a certificate can never show a figure that disagrees with its own words."""
+    from decimal import Decimal
+
+    from app.print_amounts import printed_pounds
+    from app.salary_certificate_text import FIELDS, words_from_amount
+    from app.salary_words import currency_words
+    c = pgapp; tok, item_id, run_id = create(c)
+    for step in ('approve', 'close'):
+        r = c.post(f'/payroll/runs/{run_id}/{step}', data={'csrf_token': tok}, follow_redirects=False)
+        assert r.status_code == 303 and 'error' not in r.headers['location']
+    from app.models import Employee
+    with c.factory() as db:
+        employee_id = db.get(PayrollItem, item_id).employee_id
+        employee = db.get(Employee, employee_id)
+        employee.national_id = '00000000000000'
+        db.commit()
+    with c.factory() as db:
+        source, values = certificate_source(db, employee_id)
+    typed_ar, typed_zh = words_from_amount('6500')
+    source_ar, source_zh = words_from_amount(source['total'])
+    assert source['total'] != '6500'
+    values.update(latin_name='Synthetic Employee', bank_ar='بنك تجريبي', bank_zh='示例银行', salary='6500.00')
+    data = {k: values[k] for k in FIELDS}
+    data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
+    r = c.post('/forms/salary-certificate/issue', data=data)
+    assert r.status_code == 200 and '6,500' in r.text
+    assert typed_ar in r.text and typed_zh in r.text
+    assert source_ar not in r.text and source_zh not in r.text
 
 
 def test_a_foreign_employee_is_certified_with_the_passport_line(pgapp):

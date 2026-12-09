@@ -91,12 +91,18 @@ def test_a_long_legal_name_can_be_certified():
         validate(dict(VALUES, employee_name=too_long))
 
 
-def test_the_english_sheet_writes_every_date_the_same_way():
-    """CERT-I, 9 Dec 2026: "Date: 09/12/2026" sat beside "since 01 / 01 / 2024" on the same English sheet."""
+def test_every_sheet_writes_dates_the_same_way():
+    """CERT-I, 9 Dec 2026: "Date: 09/12/2026" sat beside "since 01 / 01 / 2024" on the same English sheet.
+    Main, 9 Dec 2026: the Arabic sheet wrote "09 / 12 / 2026" while English wrote "09/12/2026"; one shape now, in
+    all three languages, because the sheet goes to a bank."""
     english = " ".join(sheets(VALUES, "en")[0][1])
     assert "Date: 05/12/2026" in english
     assert "since 01/01/2024" in english
     assert " / " not in english
+    for language in ("ar", "zh"):
+        body = " ".join(sheets(VALUES, language)[0][1])
+        assert "01/01/2024" in body, language
+        assert "01 / 01 / 2024" not in body, language
 
 
 def test_the_review_page_does_not_print_a_missing_source_month():
@@ -161,9 +167,10 @@ def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
     assert MAX_BASIC_SALARY == Decimal('1000000')
 
 
-def test_the_printed_number_is_the_month_total_and_the_ceiling_is_on_the_basic():
-    """CERT-2 (Main, 9 Dec 2026): a typed number or typed words never reach the sheet, and the approved ceiling is
-    applied to the basic the certificate reads, not to the total that includes allowances."""
+def test_the_printed_number_is_the_typed_one_and_the_ceiling_is_on_the_basic():
+    """Decision 2, restored by Main 9 Dec 2026: the sheet prints the number HR typed (a difference from the month
+    total is a warning on the review page, not a refusal), and the approved ceiling is applied to the basic the
+    certificate reads, not to the total that includes allowances."""
     from decimal import Decimal
 
     from app.employee_limits import MAX_BASIC_SALARY
@@ -171,9 +178,9 @@ def test_the_printed_number_is_the_month_total_and_the_ceiling_is_on_the_basic()
 
     source = {'total': '8000', 'basic': '7000'}
     assert certificate_number_check('8000.00', source) == '8000'
-    with pytest.raises(CertificateRefused) as refused:
-        certificate_number_check('5000', source)
-    assert 'لا يطابق' in str(refused.value)
+    # A different number is printed as typed, in whole pounds: the words are computed from this same figure.
+    assert certificate_number_check('5000', source) == '5000'
+    assert certificate_number_check('6500.40', source) == '6500'
     # A basic inside the ceiling with allowances pushing the total above it is a normal certificate.
     above = {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY)}
     assert certificate_number_check(str(MAX_BASIC_SALARY + 500), above) == above['total']

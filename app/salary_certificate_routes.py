@@ -15,7 +15,9 @@ from app.i18n import translate_text
 from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.employee_limits import MAX_BASIC_SALARY
+from app.print_amounts import printed_pounds
 from app.salary_certificate import certificate_number_check, certificate_source
+from app.salary_words import currency_words
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
                                          parse_amount, sheets, validate, word_document)
 
@@ -88,11 +90,12 @@ def certificate_router(templates):
                 source, initial = certificate_source(db, employee_id)
                 if str(form.get('digest', '')) != source['digest']:
                     raise ValueError('تغير مصدر البيانات. افتح المراجعة من جديد قبل الإصدار.')
-                # The number on the sheet is the month's own total, and the letters are computed from it: a typed
-                # number or typed words never reach the certificate (CERT-2, Main, 9 Dec 2026).
+                # The sheet prints the number HR typed, and the letters are computed from that same number, never
+                # from the source total: a difference is a warning on the review page, not a refusal (decision 2,
+                # restored by Main 9 Dec 2026). Typed words still never reach the certificate.
                 values['salary'] = certificate_number_check(parse_amount(values['salary']), source)
-                values['salary_words_ar'] = initial['salary_words_ar']
-                values['salary_words_zh'] = initial['salary_words_zh']
+                words_ar, words_zh = currency_words(printed_pounds(Decimal(values['salary'])))
+                values['salary_words_ar'], values['salary_words_zh'] = words_ar, words_zh
                 language = language_of(getattr(request.state, 'language', None))
                 if output == 'docx':
                     response = Response(word_document(values, language), media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',

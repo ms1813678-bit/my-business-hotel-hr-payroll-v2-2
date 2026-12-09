@@ -597,14 +597,25 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
 
 
 def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:
-    """Excess deductions the same employee's most recent earlier item could not absorb (net held at zero)."""
-    carried = db.scalar(
-        select(PayrollItem.carried_out_amount)
+    """Excess deductions the same employee's most recent earlier item could not absorb (net held at zero).
+
+    An excess that a recorded debt already covers is not a carry (review D10). The debt is the one instrument for
+    that money: carrying it as well takes it off the pay a second time while the debt stays open, and an employee
+    whose last work day moves later ends up with a second debt on top of the first.
+    """
+    from app.models import EmployeeDebt
+    previous = db.execute(
+        select(PayrollItem.id, PayrollItem.carried_out_amount)
         .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
         .where(PayrollItem.employee_id == employee_id, PayrollRun.period_start < start)
         .order_by(PayrollRun.period_start.desc())
         .limit(1)
-    )
+    ).first()
+    if previous is None:
+        return money(Decimal("0.00"))
+    item_id, carried = previous
+    if db.scalar(select(EmployeeDebt.id).where(EmployeeDebt.payroll_item_id == item_id)) is not None:
+        return money(Decimal("0.00"))
     return money(Decimal(str(carried or 0)))
 
 

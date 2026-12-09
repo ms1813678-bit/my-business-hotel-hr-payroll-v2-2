@@ -115,7 +115,9 @@ def paragraphs(values, blank=False):
     start = issued = None
     if not blank:
         start, issued = (date.fromisoformat(v[k]) for k in ('start_date', 'date'))
-    ad = lambda d: BLANK if d is None else f'{d.day:02d} / {d.month:02d} / {d.year}'
+    # One date shape in every language (Main, 9 Dec 2026): the Arabic sheet wrote "09 / 12 / 2026" beside the
+    # English sheet's "09/12/2026". The sheet goes to a bank, so the two must not look like different forms.
+    ad = lambda d: BLANK if d is None else f'{d.day:02d}/{d.month:02d}/{d.year}'
     # The English sheet writes every date the same way, day/month/year without the spaces the Arabic sentence uses
     # between the parts: it printed "Date: 09/12/2026" beside "since 01 / 01 / 2024" (Claude review CERT-I, 9 Dec 2026).
     ed = lambda d: BLANK if d is None else f'{d.day:02d}/{d.month:02d}/{d.year}'
