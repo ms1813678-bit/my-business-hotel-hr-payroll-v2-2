@@ -1,10 +1,11 @@
 """Device pull-apply P2: one page is one local transaction, values are not journaled back, main's answer is checked."""
 import copy
+import uuid
 
 import pytest
 from sqlalchemy import func, select, update
 
-from app.models import Employee, SyncChangeLog
+from app.models import Employee, LeaveType, SyncChangeLog, SyncConflict
 from app.sync_change_log import _encode
 from app.sync_device_client import APPLIED, BLOCKED, NETWORK, REFUSED, UNAUTHORIZED, DeviceState
 from app.sync_device_pull import apply_pull_page, pull_once
@@ -562,3 +563,36 @@ def test_a_new_record_that_never_gets_its_required_fields_refuses_the_page(wired
     body["protocol_version"] = __import__("app.sync_device_client", fromlist=["PROTOCOL_VERSION"]).PROTOCOL_VERSION
     res = apply_pull_page(env.factory, state, body)
     assert (res.kind, res.reason) == (REFUSED, "new_record_incomplete") and _new(env, uid) is None
+
+
+def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_the_page(env):
+    """Main's default leave types carry the same code as the ones this device made for itself before it was paired.
+
+    The insert for main's uid is refused by the unique constraint on the code. Every field row after that used to open a
+    fresh half-built record for the same uid, which could never complete, so the last page always ended
+    `new_record_incomplete`: the first pull applied 0 rows and every pull after it the same (Main, 9 Dec 2026, A/B on
+    155e5094 vs 6a409ce2). The record is now dropped once, named once, and the page commits.
+    """
+    main_uid = str(uuid.uuid4())
+    fields = [("code", "lt-" + env.tag), ("name_ar", "ا"), ("name_en", "x"), ("is_paid", True),
+              ("tracks_balance", True), ("active", True), ("name_zh", None)]
+    rows = []
+    for i, (field, value) in enumerate(fields):
+        encoded = _encode("leave_types", main_uid, field, value)
+        rows.append({"entity": "leave_types", "uid": main_uid, "field": field, "op": "set",
+                     "value": encoded,
+                     "main_seq": i + 1, "origin_counter": i + 1, "origin_device_id": "main-hook",
+                     "restore_epoch": None})
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state,
+                             {"protocol_version": 1, "main_epoch": None, "rows": rows,
+                              "last_main_seq": len(rows), "has_more": False})
+    assert result.kind == APPLIED, result
+    assert result.rows_applied == len(rows)
+    assert state.last_main_seq == len(rows), "the counter must move past the refused record"
+    with env.factory() as db:
+        conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid == main_uid)).all()
+        assert len(conflicts) == 1, "one conflict for the record, not one per field row"
+        assert conflicts[0].reason == "unique_collision"
+        own = db.scalars(select(LeaveType).where(LeaveType.code == "lt-" + env.tag)).all()
+        assert len(own) == 1 and own[0].sync_uid != main_uid, "the device keeps its own row, not a second copy"

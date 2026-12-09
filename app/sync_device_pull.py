@@ -12,6 +12,12 @@ Rules kept here (writer defaults unless marked):
   push main's own values back to main as if it had edited them.
 - Main's values win on this device. A local edit not yet pushed to the same field is overwritten here; main decides at the
   next push whether that edit is a conflict (design rules 3 and 4). A device should push before it pulls.
+- A record whose insert the LOCAL database refuses (main's default leave types carry the same `code` as the ones this
+  device made for itself before pairing) is isolated once and its remaining field rows are dropped with it: the page
+  commits, the record is named as one pending conflict, and the counter moves past it. Without that, the first refused
+  insert dropped the half-built record and the next field row for the same uid opened a new half-built record that could
+  never complete, so the last page always ended `new_record_incomplete` and the device never applied anything again
+  (Main, 9 Dec 2026: first pull after pairing refused with 0 rows, every pull after it the same).
 - A row for a record this device does not have creates it (Mo, 30 Nov 2026, Q-A option 1: new employees reach devices on
   every sync). The record is built from the field rows main sent, and inserted once its required columns are all there
   (employees: code, full name, department, hire date; the columns this role may not read get the same never-real
@@ -75,6 +81,8 @@ def _build_pending(db, entity, uid, values):
 
 
 def _apply_row(db, row, pending=None):
+    """Apply one pulled row. Returns True when the row belonged to a record this device does not have yet (it went into
+    `pending`, or the insert just happened), False when it set a field on a record this device already holds."""
     if not isinstance(row, dict):
         raise _Refused("row_not_acceptable")
     entity, uid, field, op = row.get("entity"), row.get("uid"), row.get("field"), row.get("op", "set")   # main's answer has no op key
@@ -111,9 +119,10 @@ def _apply_row(db, row, pending=None):
         entry["seqs"].append(seq if type(seq) is int else None)
         if _build_pending(db, entity, uid, entry["values"]):
             del pending[key]
-        return
+        return True
     setattr(obj, column, value)
     db.flush()
+    return False
 
 
 _MISSING = object()
@@ -134,9 +143,14 @@ def _record_skipped_rows(db, state, body, skipped):
     """Write one pending conflict per skipped row, in the page's own transaction. Names only, no values: the manager decides."""
     from app.models import SyncConflict
     now = datetime.now(timezone.utc)
+    seen = set()
     for row in skipped:
         if not isinstance(row, dict):
             continue
+        # One conflict per refused record: the rows after the refused insert carry no new decision for the manager.
+        if (row.get("entity"), row.get("uid")) in seen:
+            continue
+        seen.add((row.get("entity"), row.get("uid")))
         counter = row.get("origin_counter")
         entity, uid, field = row.get("entity"), row.get("uid"), row.get("field")
         if type(counter) is not int or counter < 1 or not isinstance(entity, str) or not isinstance(uid, str):
@@ -195,9 +209,17 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                 pending = {}
                 skipped = []
                 refused = []
+                refused_records = set()   # (entity, uid) whose insert the local database refused in this page
                 for i, row in enumerate(rows):
                     if fault is not None:
                         fault("row", i)
+                    key = (row.get("entity"), row.get("uid")) if isinstance(row, dict) else None
+                    if key in refused_records:
+                        # Same record, already named: dropping the row here is what stops a half-built record from
+                        # reopening and poisoning every later pull with new_record_incomplete.
+                        skipped.append(row)
+                        continue
+                    building = key in pending
                     # One row the local database refuses (a unique value main already used, for example) must not stop the
                     # page: it is isolated in its own savepoint, recorded as a pending conflict for the manager, and the rest
                     # of the page continues with the counter advancing past it (decision 54, and the 27 Nov rule that a
@@ -225,6 +247,8 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                         nested.rollback()
                         _forget_row(db, row, pending, before_new)
                         skipped.append(row)
+                        if building:
+                            refused_records.add(key)
                 if skipped:
                     _record_skipped_rows(db, state, body, skipped)
                 if refused:
