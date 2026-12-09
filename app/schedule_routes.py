@@ -39,6 +39,7 @@ from typing import Any, Mapping
 from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.attendance_reasons import reason_text
@@ -46,7 +47,7 @@ from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_schedule_access
 from app.i18n import translate_text
-from app.models import AdminAccount, AuditLog, Department, ScheduleWeek
+from app.models import AdminAccount, AuditLog, Department, ScheduleExportCounter, ScheduleWeek
 from app.open_month import today_cairo
 from app.schedule_models import is_week_start
 
@@ -56,6 +57,7 @@ WEEKLY_DEPARTMENTS: tuple[str, ...] = ("Housekeeping", "Reception")
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 # The bound the department-file return already uses. Row, column and cell limits belong to the parse, not to this screen.
 MAX_RETURN_BYTES = 10000000
+EXPORT_COUNTER_ID = 1
 DASH = "—"
 HR_ONLY_DETAIL = "هذا الجزء غير متاح لصلاحية حسابك."
 CODE_TOKEN = re.compile(r"[a-z0-9_]{1,80}")
@@ -296,9 +298,39 @@ def _filename_part(value: str) -> str:
 
 
 def _reserve_export_id(db: Session) -> int:
-    """A fresh positive export number. U1's schedule_weeks.export_id has no sequence of its own, so it comes from the
-    register's current maximum in this transaction, under the week row's lock in _week_row()."""
-    return (db.scalar(select(func.max(ScheduleWeek.export_id))) or 0) + 1
+    """A fresh positive export number, handed out under a real lock (SCH-1, 9 Dec 2026).
+
+    schedule_weeks.export_id has no sequence of its own, and the number used to be `max(export_id) + 1` read with no
+    lock: two exports opened at the same moment took the same number, the returned file then resolved to whichever row
+    the database returned first, and a valid file could be refused as another week's. The counter row is locked with
+    SELECT ... FOR UPDATE for the rest of the transaction, so the second export waits and takes the next number. The
+    unique constraint on schedule_weeks.export_id (migration 0135) refuses a duplicate even if a future path forgets
+    this lock. The register's maximum is still read under the lock, so a counter that ever drifted cannot reissue a
+    number a week row already carries.
+    """
+    counter = _locked_counter(db)
+    if counter is None:
+        # A database built from the models rather than by the migration: seed the row from the register. A concurrent
+        # first export inserts it once through a savepoint instead of failing the request.
+        highest = db.scalar(select(func.max(ScheduleWeek.export_id))) or 0
+        try:
+            with db.begin_nested():
+                db.add(ScheduleExportCounter(id=EXPORT_COUNTER_ID, last_export_id=highest))
+        except IntegrityError:
+            pass
+        counter = _locked_counter(db)
+        if counter is None:
+            raise ValueError("The schedule export counter could not be read.")
+    highest = db.scalar(select(func.max(ScheduleWeek.export_id))) or 0
+    counter.last_export_id = max(counter.last_export_id, highest) + 1
+    db.flush()
+    return counter.last_export_id
+
+
+def _locked_counter(db: Session) -> ScheduleExportCounter | None:
+    return db.scalar(select(ScheduleExportCounter)
+                     .where(ScheduleExportCounter.id == EXPORT_COUNTER_ID)
+                     .with_for_update())
 
 
 def _week_row(db: Session, *, department_id: int, week_start: date, export_id: int, actor: str) -> ScheduleWeek:

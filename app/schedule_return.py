@@ -251,12 +251,23 @@ def _first_employee_row(sheet, code_column: int, first_code):
 
 
 def _resolve_week(db, manifest: WeekManifest):
-    row = db.execute(
+    """The week row this workbook claims, refused when the number does not name exactly one week (SCH-1, 9 Dec 2026).
+
+    The row used to be taken with an unordered `.first()`, so when two weeks shared one export number the database
+    decided which week the file belonged to: a valid returned file was refused as another week's, and the same file
+    resolved differently between runs. The number now comes from a locked counter and schedule_weeks.export_id is
+    unique (migration 0135), so a number that still names two rows means the register is inconsistent. Refusing it as
+    `foreign_workbook` says what the screen already says for a file that is not this week's own, and needs no new
+    wording; guessing between the two rows would store cells against the wrong week.
+    """
+    rows = db.execute(
         select(ScheduleWeek.id, ScheduleWeek.department_id, ScheduleWeek.week_start, ScheduleWeek.status)
         .where(ScheduleWeek.export_id == manifest.export_id)
-    ).mappings().first()
-    if row is None:
+        .order_by(ScheduleWeek.id)
+    ).mappings().all()
+    if not rows or len(rows) > 1:
         raise ScheduleReturnRefused("foreign_workbook")
+    row = rows[0]
     if row["department_id"] != manifest.department_id:
         raise ScheduleReturnRefused("wrong_department")
     if row["week_start"] != manifest.week_start:

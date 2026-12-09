@@ -2134,6 +2134,9 @@ class ScheduleWeek(Base):
     __tablename__ = "schedule_weeks"
     __table_args__ = (
         UniqueConstraint("department_id", "week_start", name="uq_schedule_weeks_department_week"),
+        # One export number, one week (SCH-1, 9 Dec 2026). The register hands the number out from a locked counter; this
+        # constraint is the database's own refusal to let two weeks leave carrying the same number.
+        UniqueConstraint("export_id", name="uq_schedule_weeks_export_id"),
         # The Saturday-only rule is enforced by migration 0122 (a CHECK there, since a create_all database is not
         # trusted anyway: see docs/TESTING.md). Keeping it out of the model keeps the metadata portable for the tests
         # that build it on SQLite, where extract(dow from ...) does not exist.
@@ -2146,6 +2149,22 @@ class ScheduleWeek(Base):
     export_id: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     created_by: Mapped[str | None] = mapped_column(String(80))
+
+
+class ScheduleExportCounter(Base):
+    """The register's export-number counter: one row, locked while a number is handed out (SCH-1, 9 Dec 2026).
+
+    The number used to be `max(export_id) + 1` read with no lock, so two exports opened at the same moment could take
+    the same number; a returned file then resolved to whichever row the database returned first, and a valid file was
+    refused as another week's. The counter row is taken with SELECT ... FOR UPDATE, so the second export waits for the
+    first to commit and takes the next number. Migration 0135 creates the table, seeds it from the register and adds the
+    unique constraint on schedule_weeks.export_id.
+    """
+
+    __tablename__ = "schedule_export_counters"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    last_export_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class ScheduleCell(Base):
