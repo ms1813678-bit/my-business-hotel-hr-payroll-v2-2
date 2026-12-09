@@ -7722,3 +7722,9 @@ for _ar,_en,_zh in [
 ]:
     EN[_ar]=_en
     ZH[_ar]=_zh
+
+for _ar,_en,_zh in [
+('حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.','Something unexpected went wrong. Try again, and if it keeps happening tell the system administrator.','发生了意外错误。请重试；如果反复出现，请联系系统管理员。'),
+]:
+    EN[_ar]=_en
+    ZH[_ar]=_zh

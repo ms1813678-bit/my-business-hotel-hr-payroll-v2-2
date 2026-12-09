@@ -257,6 +257,21 @@ def owner_message(exc: BaseException) -> tuple[str, str]:
     return hit
 
 
+# The one line for a refusal that has no sentence of its own: the owner still has to know what to do. Every screen keeps
+# its own specific sentence for the refusals it knows; this is only what is left when nothing specific can be said
+# (Main, 9 Dec 2026). Formal Arabic, because the interface does not use the spoken form (Mo's rule).
+GENERIC_CODE = '1'
+GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.'
+
+
 def sentence_for_code(code: str | None, table: dict | None = None) -> str:
-    """The sentence a screen prints for a code in its URL; empty when the code has none (the screen keeps its own line)."""
-    return (SENTENCES if table is None else table).get(code or '', '')
+    """The sentence a screen prints for a code in its URL.
+
+    A code the screen's own table does not know still gets the one generic line, so a refusal can never print an empty
+    badge with no words at all.
+    """
+    code = code or GENERIC_CODE
+    hit = (SENTENCES if table is None else table).get(code, '')
+    if hit:
+        return hit
+    return GENERIC_SENTENCE if code == GENERIC_CODE else ''

@@ -166,3 +166,22 @@ def test_the_department_screen_prints_the_compare_sentence(code, expected, absen
         receipt=None, comparison=None, receipt_history=[], receipt_history_next=None, history=[], history_next=None,
         selected_export=None, department_id=None, month=None)
     assert expected in html and absent not in html
+
+
+def test_a_refusal_with_no_sentence_still_prints_one_generic_line():
+    """Main's decision (9 Dec 2026): every screen keeps its own specific sentence, and the refusal with none of its own
+    gets one generic line saying what to do - never an empty badge and never a raw engine text.
+
+    What it does not prove: which sentence a given route prints, which is each screen's own test.
+    """
+    from app import i18n
+    from app.refusal_messages import GENERIC_SENTENCE, OPENING_SENTENCES, sentence_for_code
+    # The code `owner_message` returns for a refusal it cannot map, on a screen with its own table and without one.
+    assert sentence_for_code('1') == GENERIC_SENTENCE
+    assert sentence_for_code('1', OPENING_SENTENCES) == GENERIC_SENTENCE
+    assert sentence_for_code(None, OPENING_SENTENCES) == GENERIC_SENTENCE
+    # A screen's own sentence is untouched.
+    assert sentence_for_code('fields', OPENING_SENTENCES) and sentence_for_code('fields', OPENING_SENTENCES) != GENERIC_SENTENCE
+    # And the owner reads it in the language of the page: the catalog carries both other languages.
+    assert i18n.EN[GENERIC_SENTENCE].strip() and i18n.ZH[GENERIC_SENTENCE].strip()
+    assert i18n.EN[GENERIC_SENTENCE] != GENERIC_SENTENCE and i18n.ZH[GENERIC_SENTENCE] != GENERIC_SENTENCE
