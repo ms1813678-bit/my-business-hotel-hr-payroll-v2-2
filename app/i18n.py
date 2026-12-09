@@ -7577,3 +7577,8 @@ EN.update({
 ZH.update({
     "الدفعة لازم تكون جنيه صحيح.": "付款金额必须是整数埃及镑。",
 })
+
+# The salary certificate's review line names where the figure came from (reviewer, 9 Dec 2026, CERT-B: the source was
+# computed and never shown). New wording for Mo to approve.
+EN['مصدر الراتب'] = 'Salary source'
+ZH['مصدر الراتب'] = '工资来源'
