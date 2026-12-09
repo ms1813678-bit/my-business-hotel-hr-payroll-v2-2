@@ -8,7 +8,9 @@ from app.payroll_allowances import parse_amount
 from app.print_amounts import fmt_pounds, printed_pounds
 
 FIELDS = ('employee_name', 'national_id', 'start_date', 'date', 'salary', 'salary_words_ar',
-          'salary_words_zh', 'latin_name', 'bank_ar', 'bank_zh')
+          'salary_words_zh', 'latin_name', 'bank_ar', 'bank_zh', 'id_kind')
+ID_LABELS = {'national': {'ar': 'رقم قومي', 'en': 'national ID', 'zh': '国民身份证号码'},
+             'passport': {'ar': 'رقم جواز السفر', 'en': 'Passport No.', 'zh': '护照号'}}
 
 LOGO = Path(__file__).resolve().parent / 'static' / 'hotel-logo-transparent.png'
 # Mo, 30 Nov 2026: the hotel name stays English on every page in every language.
@@ -51,7 +53,8 @@ def validate(values):
         # The Latin name is the one field that may be empty: printing never waits on it (Mo's decision through Main,
         # 7 Dec 2026). The English sheet prints the Arabic name in its place, and the Arabic + Chinese sheet prints
         # the Arabic name already.
-        required = key != 'latin_name'
+        # The document kind is optional and defaults to the national ID, so every existing caller keeps working.
+        required = key not in ('latin_name', 'id_kind')
         # The employee name follows the entry rule the rest of the system uses: up to 200 Arabic letters
         # (app/name_rules.py). The form capped it at 80, so a legal long name could not be certified at all
         # (Claude review CERT-H, 9 Dec 2026).
@@ -59,7 +62,14 @@ def validate(values):
         if not isinstance(value, str) or (required and not value.strip()) or len(value) > limits.get(key, 80) or any(ord(c) < 32 for c in value):
             raise ValueError('راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.')
         result[key] = value.strip()
-    if re.fullmatch(r'[0-9]{14}', result['national_id']) is None:
+    kind = (result.get('id_kind') or 'national').strip() or 'national'
+    if kind not in ID_LABELS:
+        raise ValueError('نوع رقم الهوية غير معروف.')
+    result['id_kind'] = kind
+    if kind == 'passport':
+        if re.fullmatch(r'[A-Za-z0-9]{5,20}', result['national_id']) is None:
+            raise ValueError('رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفا أو رقما.')
+    elif re.fullmatch(r'[0-9]{14}', result['national_id']) is None:
         raise ValueError('الرقم القومي يجب أن يتكون من 14 رقما.')
     start, issued = (date.fromisoformat(result[k]) for k in ('start_date', 'date'))
     if start > issued:
@@ -91,17 +101,19 @@ def paragraphs(values, blank=False):
     else:
         amount = fmt_pounds(Decimal(v['salary']))
         words_ar, words_zh = words_from_amount(v['salary'])
+    kind = (v.get('id_kind') or 'national') if not blank else 'national'
+    id_label = ID_LABELS.get(kind, ID_LABELS['national'])
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",
         'تحية طيبة وبعد،،',
-        f"تشهد إدارة الفندق بأن السيد / {v['employee_name']} (رقم قومي: {v['national_id']}) يعمل لدينا بالفندق اعتبارًا من تاريخ {ad(start)}، ولا يزال يعمل لدينا حتى تاريخه.",
+        f"تشهد إدارة الفندق بأن السيد / {v['employee_name']} ({id_label['ar']}: {v['national_id']}) يعمل لدينا بالفندق اعتبارًا من تاريخ {ad(start)}، ولا يزال يعمل لدينا حتى تاريخه.",
         f"ويتقاضى المذكور راتبًا شهريًا قدره {amount} جنيه مصري فقط ({words_ar}) شاملًا جميع البدلات.",
         f"وقد تم إصدار هذه الشهادة بناءً على طلبه لتقديمها إلى {v['bank_ar']}، دون أدنى مسؤولية أو التزام على الفندق تجاه أي استخدام أو إجراءات أو التزامات تترتب على تقديم هذه الشهادة، ويتحمل مقدم الطلب كامل المسؤولية عن استخدامها والجهة المقدمة إليها.",
     ]
     zh = [
         f"日期：{zd(issued)}", f"致：{v['bank_zh']}", '您好！',
-        f"兹证明，{v['employee_name']}先生（国民身份证号码：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
+        f"兹证明，{v['employee_name']}先生（{id_label['zh']}：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
         f"该员工每月工资为 {amount}埃及镑（{words_zh}），含所有津贴。",
         f"本证明应员工本人要求出具，仅供其提交至{v['bank_zh']}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
         '此致敬礼！',
@@ -113,7 +125,7 @@ def paragraphs(values, blank=False):
     named = f"{latin} ({v['employee_name']})" if latin else v['employee_name']
     en = [
         f"Date: {ed(issued)}",
-        f"This is to certify that {named}, national ID {v['national_id']}, "
+        f"This is to certify that {named}, {id_label['en']} {v['national_id']}, "
         f"has been working at our hotel since {ed(start)} and remains employed as of the date of this certificate.",
         f"The employee's monthly salary is {amount} Egyptian Pounds "
         # The words describe the figure that is printed, not the raw form value: 5,000.50 prints 5,001, so it cannot

@@ -101,7 +101,13 @@ def certificate_source(db, employee_id):
     from app.print_amounts import printed_pounds
     shown = printed_pounds(salary)
     ar, zh = currency_words(shown)
-    values = dict(employee_name=employee.full_name, national_id=employee.national_id or '',
+    # A foreign employee has no national ID: the sheet prints the passport and names the line after it (Mo through
+    # Main, 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under
+    # the name "national ID").
+    passport = (employee.nationality or 'egyptian') != 'egyptian' and (employee.passport_number or '').strip()
+    id_kind = 'passport' if passport else 'national'
+    document_number = (employee.passport_number or '') if passport else (employee.national_id or '')
+    values = dict(employee_name=employee.full_name, national_id=document_number, id_kind=id_kind,
                   start_date=start.isoformat(), date=datetime.now(CAIRO_TZ).date().isoformat(),
                   salary=str(shown), salary_words_ar=ar, salary_words_zh=zh,
                   latin_name='', bank_ar='', bank_zh='')
@@ -111,6 +117,6 @@ def certificate_source(db, employee_id):
                   allowances=str(allowances),
                   allowances_source=(f'PayrollItemAllowance {allowance_period}' if allowance_period else 'none'),
                   total=str(salary), employee_name=employee.full_name,
-                  national_id=employee.national_id or '', start_date=start.isoformat())
+                  national_id=document_number, id_kind=id_kind, start_date=start.isoformat())
     source['digest'] = hashlib.sha256(json.dumps(source, ensure_ascii=True, sort_keys=True).encode()).hexdigest()
     return source, values

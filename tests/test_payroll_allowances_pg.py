@@ -443,3 +443,28 @@ def test_decision_2_typed_total_difference_warns_and_never_blocks(pgapp):
     data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
     r = c.post('/forms/salary-certificate/issue', data=data)
     assert r.status_code == 200 and '6,500' in r.text and '6,500.00' not in r.text
+
+
+def test_a_foreign_employee_is_certified_with_the_passport_line(pgapp):
+    """CERT-D (9 Dec 2026): a foreign employee has no 14-digit national ID, so the form refused to certify them at
+    all. The passport is now accepted, and the printed line is named after it in all three sheets - a passport must
+    never print under the name "national ID"."""
+    from app.models import Employee
+    from app.salary_certificate_text import paragraphs
+    c=pgapp;_,item_id,_=create(c)
+    with c.factory.begin() as db:
+        employee_id=db.get(PayrollItem,item_id).employee_id
+        employee=db.get(Employee,employee_id)
+        employee.nationality='syrian'
+        employee.passport_number='N1234567'
+    with c.factory() as db:
+        source,values=certificate_source(db,employee_id)
+        assert source['id_kind']=='passport'
+        assert values['id_kind']=='passport' and values['national_id']=='N1234567'
+        # The route fills the typed fields; the source leaves them blank (see test_decision_2_* below).
+        values.update(latin_name='Synthetic Foreigner', bank_ar='بنك تجريبي', bank_zh='测试银行')
+        ar,zh,en=paragraphs(values)
+    assert 'رقم جواز السفر: N1234567' in ' '.join(ar)
+    assert 'Passport No. N1234567' in ' '.join(en)
+    assert '护照号：N1234567' in ' '.join(zh)
+    assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200

@@ -105,3 +105,40 @@ def test_the_review_page_does_not_print_a_missing_source_month():
 
     template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "salary_certificate.html").read_text(encoding="utf-8")
     assert "{% if source.month %}" in template
+
+
+def test_a_foreign_employee_is_certified_with_a_passport_line():
+    """CERT-D, 9 Dec 2026: the form demanded a 14-digit national ID, so a foreign employee could not be certified.
+
+    The passport is printed under its own name - «رقم جواز السفر» / "Passport No." / «护照号» - never under "national ID".
+    """
+    from app.salary_certificate_text import validate
+
+    passport = dict(VALUES, national_id="A12345678", id_kind="passport")
+    assert validate(passport)["id_kind"] == "passport"
+    ar, zh, en = paragraphs(passport)
+    assert "رقم جواز السفر: A12345678" in " ".join(ar)
+    assert "Passport No. A12345678" in " ".join(en)
+    assert "护照号：A12345678" in " ".join(zh)
+    # A passport number is not accepted in the national-ID slot, and the national ID still validates as before.
+    with pytest.raises(ValueError):
+        validate(dict(VALUES, national_id="A12345678"))
+    with pytest.raises(ValueError):
+        validate(dict(VALUES, national_id="A1", id_kind="passport"))   # too short to be a passport number
+    ar_national, _zh, en_national = paragraphs(VALUES)
+    assert "رقم قومي: 29001010101010" in " ".join(ar_national)
+    assert "national ID 29001010101010" in " ".join(en_national)
+
+
+def test_the_form_asks_for_a_passport_when_the_employee_is_not_egyptian():
+    """CERT-D form side: the field is named after the document it holds, and it stops demanding 14 digits."""
+    from pathlib import Path
+
+    from app.salary_certificate_text import ID_LABELS
+
+    script = (Path(__file__).resolve().parents[1] / 'app' / 'templates' / 'salary_certificate.html').read_text(encoding='utf-8')
+    assert 'name="id_kind"' in script
+    assert 'رقم جواز السفر' in script and 'الرقم القومي' in script
+    assert 'maxlength="20"' in script
+    # The printed sheets carry the line in the three languages; the page itself is Arabic.
+    assert ID_LABELS['passport'] == {'ar': 'رقم جواز السفر', 'en': 'Passport No.', 'zh': '护照号'}

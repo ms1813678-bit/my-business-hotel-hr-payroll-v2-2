@@ -10,7 +10,8 @@
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ selected }}"><input type="hidden" name="digest" value="{{ source.digest }}">
 <div class="form-grid">
 <label>اسم الموظف<input name="employee_name" value="{{ values.employee_name }}" maxlength="200" required></label>
-<label>الرقم القومي<input name="national_id" value="{{ values.national_id }}" maxlength="14" required></label>
+<input type="hidden" name="id_kind" value="{{ values.id_kind or 'national' }}">
+<label>{% if values.id_kind == 'passport' %}رقم جواز السفر{% else %}الرقم القومي{% endif %}<input name="national_id" value="{{ values.national_id }}" maxlength="20" required></label>
 <label>تاريخ بداية الخدمة<input type="date" name="start_date" value="{{ values.start_date }}" required></label>
 <label>تاريخ الشهادة<input type="date" name="date" value="{{ values.date }}" required></label>
 {# The Latin name is optional: an empty one prints the Arabic name on the English sheet, so the form must not
