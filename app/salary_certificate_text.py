@@ -78,11 +78,10 @@ def validate(values):
         amount = parse_amount(result['salary'])
     except ValueError as exc:
         raise ValueError('أدخل إجمالي راتب صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.') from exc
-    # The ceiling is the approved basic-salary limit (app/employee_limits.py, Mo 6 Dec 2026). The form's max attribute
-    # stops the browser; this stops a request that never went through it (CERT-H, reviewer 9 Dec 2026).
-    from app.employee_limits import MAX_BASIC_SALARY
-    if amount > MAX_BASIC_SALARY:
-        raise ValueError('الراتب أكبر من الحد المسموح')
+    # The approved ceiling is a BASIC-salary limit (app/employee_limits.py, Mo 6 Dec 2026), so it is applied to the
+    # basic the certificate reads, not to this total: a total above it can be a normal basic plus allowances
+    # (CERT-2, Main, 9 Dec 2026). The issue route compares this number with the month's own total and refuses any
+    # difference, which is what stops a request that never went through the form (CERT-H).
     return result
 
 

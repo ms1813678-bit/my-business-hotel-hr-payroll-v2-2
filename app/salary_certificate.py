@@ -19,6 +19,20 @@ class CertificateRefused(ValueError):
     pass
 
 
+def certificate_number_check(submitted, source):
+    """The number on the sheet is the month's own total, and the ceiling is a basic-salary limit (CERT-2, 9 Dec 2026).
+
+    Returns the total to print, as the source states it. A typed number that differs is refused, and so is a basic
+    above the approved ceiling; the total itself may sit above that ceiling because allowances add to it.
+    """
+    from app.employee_limits import MAX_BASIC_SALARY
+    if Decimal(str(submitted)) != Decimal(str(source['total'])):
+        raise CertificateRefused('الراتب المكتوب لا يطابق راتب الشهر المعتمد. أعد فتح المراجعة وأعد الإصدار.')
+    if Decimal(str(source['basic'])) > MAX_BASIC_SALARY:
+        raise CertificateRefused('الراتب الأساسي أكبر من الحد المسموح')
+    return source['total']
+
+
 def certificate_source(db, employee_id):
     """The salary a certificate prints, and the record of where every figure came from.
 

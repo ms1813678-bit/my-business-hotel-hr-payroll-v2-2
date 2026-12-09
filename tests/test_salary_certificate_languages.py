@@ -144,10 +144,10 @@ def test_the_form_asks_for_a_passport_when_the_employee_is_not_egyptian():
     assert ID_LABELS['passport'] == {'ar': 'رقم جواز السفر', 'en': 'Passport No.', 'zh': '护照号'}
 
 
-def test_a_salary_above_the_approved_ceiling_is_refused():
-    """CERT-H (reviewer, 9 Dec 2026): the form's field accepted up to 9,999,999,999.99 against the approved one-million
-    basic-salary ceiling, and the server accepted whatever the field sent. The ceiling is checked on the same source the
-    employee routes use, so a request that never went through the form is refused too."""
+def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
+    """CERT-2 (Main, 9 Dec 2026): the approved ceiling (employee_limits.py, Mo 6 Dec 2026) is a basic-salary limit, so a
+    total made of a legal basic plus allowances is not refused for sitting above it. What stops a forged request is
+    the issue route's comparison of the submitted number with the month's own total."""
     from decimal import Decimal
 
     from app.employee_limits import MAX_BASIC_SALARY
@@ -156,8 +156,29 @@ def test_a_salary_above_the_approved_ceiling_is_refused():
     base = dict(employee_name='اسم الموظف', national_id='12345678901234', start_date='2024-01-01',
                 date='2026-12-09', salary='8000', salary_words_ar='ثمانية آلاف', salary_words_zh='八千',
                 latin_name='', bank_ar='بنك', bank_zh='银行', id_kind='national')
-    assert validate(dict(base, salary=str(MAX_BASIC_SALARY)))['salary'] == str(MAX_BASIC_SALARY)
-    with pytest.raises(ValueError) as raised:
-        validate(dict(base, salary='9999999999.99'))
-    assert str(raised.value) == 'الراتب أكبر من الحد المسموح'
+    over = str(MAX_BASIC_SALARY + 500)
+    assert validate(dict(base, salary=over))['salary'] == over, "a legal basic plus allowances can exceed the ceiling"
     assert MAX_BASIC_SALARY == Decimal('1000000')
+
+
+def test_the_printed_number_is_the_month_total_and_the_ceiling_is_on_the_basic():
+    """CERT-2 (Main, 9 Dec 2026): a typed number or typed words never reach the sheet, and the approved ceiling is
+    applied to the basic the certificate reads, not to the total that includes allowances."""
+    from decimal import Decimal
+
+    from app.employee_limits import MAX_BASIC_SALARY
+    from app.salary_certificate import CertificateRefused, certificate_number_check
+
+    source = {'total': '8000', 'basic': '7000'}
+    assert certificate_number_check('8000.00', source) == '8000'
+    with pytest.raises(CertificateRefused) as refused:
+        certificate_number_check('5000', source)
+    assert 'لا يطابق' in str(refused.value)
+    # A basic inside the ceiling with allowances pushing the total above it is a normal certificate.
+    above = {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY)}
+    assert certificate_number_check(str(MAX_BASIC_SALARY + 500), above) == above['total']
+    with pytest.raises(CertificateRefused) as refused:
+        certificate_number_check(str(MAX_BASIC_SALARY + 500),
+                                 {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY + 1)})
+    assert 'الحد المسموح' in str(refused.value)
+    assert Decimal('1') == Decimal('1.00')
