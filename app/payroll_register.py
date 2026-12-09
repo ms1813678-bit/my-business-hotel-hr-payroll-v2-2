@@ -358,6 +358,10 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # Leave cash prints after the net, in its own column and outside both groups (Mo, 8 Dec 2026, through Main).
     if has_leave_cash:
         columns += [(c[0], L(c[1])) for c in OUTSIDE_COLUMNS]
+    # The date the money actually left, the same column the workbook carries (Main, 9 Dec 2026: the printed sheet must
+    # not drop information the workbook has). The header is the short approved label «تاريخ الصرف», so it fits the
+    # column; the workbook keeps the longer «تاريخ الصرف الفعلي».
+    columns += [("paid", L("تاريخ الصرف"))]
     n_cols = len(columns)
 
     def num(value, zero_dash=True):
@@ -367,6 +371,11 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if printed_pounds(value) == 0 and zero_dash:
             return Paragraph('<font color="%s">–</font>' % MUTED, num_style)
         return Paragraph(_money(value), num_style)
+
+    paid_labels = _paid_dates(db, items)
+
+    def paid_label(item):
+        return paid_labels.get(item.id, "—")
 
     earn_getters = {c[0]: c[2] for c in earn_cols}
     ded_getters = {c[0]: c[2] for c in ded_cols}
@@ -395,6 +404,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         row += [num(_net_column(item), False)]
         if has_leave_cash:
             row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
+        row += [Paragraph(cell_(paid_label(item)), num_style)]
         return row
 
     rows = [row_for(n, i) for n, i in enumerate(items, 1)]
@@ -411,6 +421,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     total_row += [num(printed_total([_net_column(i) for i in items]), False)]
     if has_leave_cash:
         total_row += [num(printed_total([c[2](i) for i in items]), False) for c in OUTSIDE_COLUMNS]
+    total_row += [Paragraph("", num_style)]
 
     # Two header rows: group bands over earnings and deductions.
     n_earn, n_ded = len(earn_cols) + 1, len(ded_cols) + 1
@@ -433,11 +444,16 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     amounts += [_money(c[2](item)) for c in OUTSIDE_COLUMNS for item in items]
     amounts += [_money(_dec(item.carried_out_amount)) for item in items]
     amounts += [_money(totals_net), _money(totals_earn), _money(totals_ded)]
-    numeric_columns = n_cols - 2
+    numeric_columns = n_cols - 3
     need = max(stringWidth(text, arabic_font, num_style.fontSize) for text in amounts) + 10  # 3pt padding each side
     narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
+    # The date column is measured on the widest cell it must hold: two dates in one cell, or the longest word of the
+    # header, which is allowed to break over two lines inside the column (Main, 9 Dec 2026).
+    header_words = L("تاريخ الصرف").split()
+    paid_w = max([stringWidth(text, arabic_font, num_style.fontSize)
+                  for text in list(paid_labels.values()) + ["—"] + header_words]) + 12
     fixed = max(width * 0.16, 40 * mm)
-    room = width - narrow - fixed
+    room = width - paid_w - narrow - fixed
     if room / numeric_columns < need:
         # The figures need more room than is left: shrink them, not the name column, so the employee cell keeps
         # printing the name above the code and the department on one line each.
@@ -445,14 +461,14 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         num_style.fontSize = max(6.0, 8 * scale)
         num_style.leading = num_style.fontSize + 2.5
         need *= scale
-        room = width - narrow - fixed
+        room = width - paid_w - narrow - fixed
     flexible = max(need, room / numeric_columns)
     if flexible * numeric_columns > room:
         # The font floor is reached: take the last millimetres from the name column rather than squeeze the table,
-        # which reportlab would do by shrinking every column and wrapping the pay-date header.
-        fixed = max(26 * mm, width - narrow - numeric_columns * need)
+        # which reportlab would do by shrinking every column at once.
+        fixed = max(26 * mm, width - paid_w - narrow - numeric_columns * need)
         flexible = need
-    widths = rev([narrow, fixed] + [flexible] * numeric_columns)
+    widths = rev([narrow, fixed] + [flexible] * numeric_columns + [paid_w])
     def span_cols(start, count):  # logical start index -> reversed drawing indexes
         a, b = n_cols - 1 - (start + count - 1), n_cols - 1 - start
         return a, b

@@ -393,10 +393,10 @@ runs on a supported database.
   from the 8 Dec batch, so a corrected payment cannot print both dates. The review's line numbers predate that fix.
 - **REG-D not reproducible.** The printed register already tests the *printed* figure before it writes the dash, so a
   column of values under half a pound prints dashes, not "0" (REG-7 of the 8 Dec batch, in `num()`).
-- **REG-B, the notes fixed; the column needs a decision.** The printed register now carries the workbook's two notes
-  (the zero-column note, and the missing-allowances note with the names), in all three languages. The pay-date *column*
-  is still workbook-only: adding an eighth column takes its width from the figure columns, and the English headers then
-  wrap ("Carried to next / month"), which the layout tests read as a lost column. The choice is the owner's: a wider
-  sheet, a two-line pay-date header on the printed page, or the pay date inside the employee cell.
+- **REG-B fixed.** The printed register carries the workbook's two notes (the zero-column note, and the
+  missing-allowances note with the names) in all three languages, and the pay-date column, under the short approved
+  header «تاريخ الصرف» / "Payment Date" / «支付日期», allowed to break over two lines (Main, 9 Dec 2026: the printed
+  sheet must not drop information the workbook has). The column is measured on its own text, the employee column keeps
+  its 40 mm, and the figures take the rest.
 - **REG-C fixed.** The refusal message was Egyptian colloquial inside the code; it is now formal Arabic, and its two
   translation keys in `app/i18n.py` were moved with it, so the English and Chinese pages get their own sentence.

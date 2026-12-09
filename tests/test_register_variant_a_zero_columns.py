@@ -376,8 +376,9 @@ def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
     order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
     at = {label: index for index, label in enumerate(order)}
     tokens = printed.split()
-    # The row's cells print before the employee name in the right-to-left extraction, one per column.
-    row = tokens[tokens.index("سارة") - len(order):tokens.index("سارة")]
+    # The row's cells print before the employee name in the right-to-left extraction, one per column. The pay-date
+    # cell prints with them and its header breaks over two lines, so it is counted but not indexed by label.
+    row = tokens[tokens.index("سارة") - (len(order) + 1):tokens.index("سارة")]
     assert row[at["صافي المستحق"]] == "0", f"the zero net did not print a figure: {printed!r}"
     assert row[at["فرق التقريب"]] == "–", f"the zero gap lost its dash: {printed!r}"
 
@@ -393,7 +394,7 @@ def test_a_cell_under_half_a_pound_prints_a_dash():
     order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
     at = {label: index for index, label in enumerate(order)}
     tokens = printed.split()
-    row = tokens[tokens.index("سارة") - len(order):tokens.index("سارة")]
+    row = tokens[tokens.index("سارة") - (len(order) + 1):tokens.index("سارة")]
     assert row[at["خصم الغياب"]] == "–", row
     assert row[at["إجمالي الخصومات"]] == "–", row
 
@@ -443,3 +444,19 @@ def test_the_printed_register_carries_the_workbook_notes(language):
     cells = [str(c.value) for row in _sheet(db, run, language).iter_rows() for c in row if c.value]
     if TEXT["allowance_gap"][idx] in cells:
         assert not missing_words(TEXT["allowance_gap"][idx]), (language, missing_words(TEXT["allowance_gap"][idx]))
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_printed_register_carries_the_pay_date_column(language):
+    """REG-B (Main, 9 Dec 2026): the printed sheet must not drop a column the workbook carries.
+
+    The header is the short approved label, allowed to break over two lines; an unpaid row prints a dash rather than
+    the run's planned pay date.
+    """
+    from app.payroll_register import TEXT, build_payroll_register_pdf
+    db, run, _item = _register()
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
+    words = [word.strip("،.:؛") for word in _bare(printed).split()]
+    for word in _bare(TEXT["pay_date"][{"ar": 0, "en": 1, "zh": 2}[language]]).split():
+        assert word.strip("،.:؛") in words, (language, word)
+    assert "—" in words, language
