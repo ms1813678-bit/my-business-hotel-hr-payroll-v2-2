@@ -143,13 +143,37 @@ _COMPARE = {
         'size', 'المقارنة أكبر من الحد المسموح للمراجعة المحفوظة. راجع شهر أقصر أو قسم الملف.'),
 }
 
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE}
+# The late-year balance screen blocks a row per employee when its evidence does not reconcile. The row used to show one
+# generic badge for every cause, so the owner could not tell which employee needed which fix.
+_LATE_YEAR = {
+    'Actual annual leave type required.': ('type', 'نوع الإجازة السنوية مش معرّف في النظام. راجع إعدادات الإجازات.'),
+    'Employment evidence is missing.': ('service', 'سجل خدمة الموظف ناقص، فالأيام مش محسومة. راجع بيانات الخدمة.'),
+    'Resolve unknown or conflicting register evidence first.': (
+        'evidence', 'في أيام حضور غير محسومة أو متعارضة للموظف ده. احسمها الأول وبعدين ارجع للشاشة.'),
+    'Register coverage does not reconcile to employed days.': (
+        'register', 'سجل الحضور مش مطابق لأيام الخدمة. راجع استيراد الحضور.'),
+    'Employment date coverage does not reconcile.': (
+        'service', 'تواريخ الخدمة مش متسقة مع أيام التوظيف. راجع بيانات الخدمة.'),
+    'Complete normalized day-code counts are required.': (
+        'register', 'تصنيف أيام الحضور ناقص. أعد استيراد الحضور.'),
+    'Date evidence must belong to the selected month.': (
+        'evidence', 'دليل تاريخي مش تابع للشهر المختار. راجع بيانات الشهر.'),
+    'Annual tier must be 15, 21, 30 or 45 days.': (
+        'tier', 'فئة الإجازة السنوية المحسوبة مش من الفئات المعتمدة (١٥ أو ٢١ أو ٣٠ أو ٤٥). راجع بيانات الموظف.'),
+    'Age must be explicit nonnegative integer or unknown.': (
+        'age', 'تاريخ ميلاد الموظف مش مسجل، وسنوات التأمين مش كافية لحسم الفئة.'),
+    'Insurance years must be explicit nonnegative Decimal or unknown.': (
+        'insurance', 'سنوات التأمين مش مسجلة للموظف ده. أدخلها في شاشة سنوات التأمينات.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
 POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
 OVERTIME_SENTENCES = {code: sentence for code, sentence in _OVERTIME.values()}
 OPENING_SENTENCES = {code: sentence for code, sentence in _OPENING.values()}
 COMPARE_SENTENCES = {code: sentence for code, sentence in _COMPARE.values()}
+LATE_YEAR_SENTENCES = {code: sentence for code, sentence in _LATE_YEAR.values()}
 # The comparison route also catches a file that is not a readable workbook; it has no engine text, so the route names it.
 COMPARE_SENTENCES.setdefault('file', 'الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.')
 SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}
