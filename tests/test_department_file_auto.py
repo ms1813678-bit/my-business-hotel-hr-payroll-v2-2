@@ -537,3 +537,29 @@ def test_hr_can_choose_absence_explicitly_on_a_day_with_no_punch(db):
 def _json_kind(record):
     import json as _json
     return _json.loads(record.review_notes)["kind"]
+
+
+def test_a_day_hr_closed_is_not_counted_as_missing_coverage(db):
+    """The coverage number must follow the register and HR's decisions, not only this month's import batches.
+
+    After HR closed eighteen listed days by hand the month screen still said 23 employee-days had no coverage,
+    because only attendance rows carrying the month's batch ids were counted (Main, 9 Dec 2026).
+    """
+    from app.attendance_workflow import summarize_attendance_month_coverage
+    from app.models import AttendanceMonth
+
+    _run(db, [(D, "P")])                                   # listed: no attendance row for the day at all
+    # One day only, so the number under test is this day's and nothing else. The month carries its own import
+    # batches, as a real month does: a review-list record from another source is then not counted as that month's row.
+    month = AttendanceMonth(period_start=D, period_end=D, status="under_review", created_by="hr",
+                            program_import_batch_id=991, fingerprint_import_batch_id=992)
+    db.add(month)
+    db.flush()
+    before = summarize_attendance_month_coverage(db, month)
+    assert before["unrepresented_employee_days"] >= 1
+    assert any(day["work_date"] == D for day in before["coverage_examples"])
+    row = db.scalar(select(AttendanceDailyRecord))
+    resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="الموظف حضر والبصمة مش مقروءة")
+    after = summarize_attendance_month_coverage(db, month)
+    assert all(day["work_date"] != D for day in after["coverage_examples"])
+    assert after["unrepresented_employee_days"] == before["unrepresented_employee_days"] - 1

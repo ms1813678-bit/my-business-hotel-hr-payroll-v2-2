@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.security_department import resolve_security_department
-from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Employee, EmployeeChange, EmployeeServicePeriod, LeaveHoliday, LeaveRecord, SecurityShiftAssignment, ShiftPattern)
+from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Employee, EmployeeChange, EmployeeServicePeriod, LeaveHoliday, LeaveRecord, LeaveRegisterEntry, SecurityShiftAssignment, ShiftPattern)
 from app.time_semantics import DST_WALL_FALLBACK_ISSUE, local_elapsed_minutes_detail
 
 OFFICIAL_HOLIDAY_NOTE = "attendance_on_official_holiday"
@@ -1262,6 +1262,25 @@ def summarize_attendance_month_coverage(db, month: AttendanceMonth):
         )
     ).all()
     represented = {(row.employee_id, row.work_date) for row in daily_rows}
+    # A day can be covered without a row from this month's batches: the leave register holds every day the department
+    # files settled (including the days HR decided from the review list), and a review row HR closed is a decision,
+    # not a hole. Counting only the batch rows left HR reading "23 days without coverage" after she had closed all
+    # eighteen of them by hand (Main, 9 Dec 2026).
+    register_days = db.execute(
+        select(LeaveRegisterEntry.employee_id, LeaveRegisterEntry.work_date).where(
+            LeaveRegisterEntry.work_date >= month.period_start,
+            LeaveRegisterEntry.work_date <= month.period_end,
+        )
+    ).all()
+    represented.update((employee_id, work_date) for employee_id, work_date in register_days)
+    decided_days = db.execute(
+        select(AttendanceDailyRecord.employee_id, AttendanceDailyRecord.work_date).where(
+            AttendanceDailyRecord.work_date >= month.period_start,
+            AttendanceDailyRecord.work_date <= month.period_end,
+            AttendanceDailyRecord.status == "rejected",
+        )
+    ).all()
+    represented.update((employee_id, work_date) for employee_id, work_date in decided_days)
 
     security_department = resolve_security_department(db)
     security_assignments = set()
