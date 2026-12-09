@@ -282,7 +282,11 @@ def test_rebaseline_after_a_re_pairing_still_works_the_counters_are_the_ones_mai
     with env.factory() as db:
         revoke_with_credential(db, device_id=env.adm, revoked_by="system_admin", now=now)
         code = issue_slot(db, slot="rb-" + env.tag, intended_role="system_admin", now=now, lifetime_minutes=10)
-        redeem(db, slot="rb-" + env.tag, device_id=env.adm, typed=code, now=now, max_failures=5, credential_hash=h)
+        # Redeem with the counter main already holds: a re-pairing that arrives behind it is refused for good
+        # (SYNC_DESIGN 249-251), and this test is about the rebaseline that follows the re-pairing (Main, 9 Dec 2026).
+        held = db.scalar(select(SyncDeviceState.last_counter_received).where(SyncDeviceState.device_id == env.adm))
+        redeem(db, slot="rb-" + env.tag, device_id=env.adm, typed=code, now=now, max_failures=5, credential_hash=h,
+               device_counter=held or 0)
         approve_repair(db, slot="rb-" + env.tag, now=now)
         db.commit()
     s2 = DeviceState(env.adm, "system_admin", own, main_epoch=st.main_epoch, last_synced_counter=st.last_synced_counter)

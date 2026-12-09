@@ -486,3 +486,12 @@ sent a session that is not coherent, not one bad row. Swallowing the row and app
 build incomplete data on the other device; stopping makes the device resend and keeps the data sound. The manager sees the
 session refused instead of a row quietly buried.
 
+
+## Two red tests that are not this round's (9 Dec 2026)
+
+- `tests/test_leave_reconciled_exact.py::test_leave_reconciled_exact` is red before this round's work and stays red: it was
+  not fixed here (Main's order, 9 Dec 2026). It is on the list, not silently dropped.
+- `tests/test_leave_carry_consumption.py` builds its opening history once per employee and refuses a second opening
+  («Existing opening receipt; use a reviewed adjustment.»), so it cannot be run twice against the same database. The cause is
+  the fixture reusing `history_context`'s employee, not a defect in the carry code: on a fresh database the file is 19/19.
+  The honest fix is a fixture that creates its own employee per run; that touches a shared fixture and is not done yet.

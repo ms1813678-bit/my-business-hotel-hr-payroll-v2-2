@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.models import SyncChangeLog, SyncConflict, SyncDeviceState, SyncReturnedSession
-from app.sync_change_log import ChainBroken, SyncLogError, import_consumed
+from app.sync_change_log import ChainBroken, SyncLogError, _encode, import_consumed
 from app.sync_executor import APPLIED, BLOCKED, REFUSED, RETURNED_SESSION, apply_session
 from tests.test_sync_apply import mk
 
@@ -84,12 +84,17 @@ def test_conflict_row_is_logged_without_main_seq_and_listed_for_the_administrato
     rows = mk([("set", "employees", EMP, "full_name", "A", "B"), ("set", "employees", OTHER, "nationality", None, "X")],
               device=dev)
     seen = []
-    out = run(db, dev, rows, main_values={("employees", EMP, "full_name"): "Z"}, seen=seen)
+    # main_values arrive as the change log's snapshot text, never as a bare Python value: the executor decodes them to
+    # answer the device with what main kept (app/sync_executor.py::_answer_with_main_value). Passing "Z" here made the
+    # decoder reject a value production never sends (Main, 9 Dec 2026).
+    out = run(db, dev, rows, main_values={("employees", EMP, "full_name"): _encode("employees", EMP, "full_name", "Z")},
+              seen=seen)
     assert out.outcome == APPLIED and out.conflicts == 1 and len(seen) == 1
     logged = {r.origin_counter: r for r in log_rows(db, dev)}
     assert set(logged) == {1, 2} and logged[1].main_seq is None and logged[2].main_seq is not None
     conflict = db.scalar(select(SyncConflict).where(SyncConflict.device_id == dev))
-    assert (conflict.origin_counter, conflict.main_value, conflict.status) == (1, "Z", "pending")
+    assert (conflict.origin_counter, conflict.status) == (1, "pending")
+    assert conflict.main_value == _encode("employees", EMP, "full_name", "Z")
     assert db.get(SyncDeviceState, dev).last_counter_received == 2
 
 

@@ -64,12 +64,24 @@ def sync_status_router(templates, *, role: str):
                  "main_value": r.main_value,
                  "received_at": r.received_at.isoformat() if r.received_at else None}
                 for r in rows]}
+        def shown(value, entity, uid, field):
+            """The value as the manager should read it: the log stores snapshot text, not the value itself."""
+            if value is None:
+                return None
+            from app.sync_change_log import value_of
+            try:
+                decoded = value_of(value, entity, uid, field)
+            except Exception:
+                return value
+            return "—" if decoded is None else str(decoded)
+
         response = templates.TemplateResponse(request=request, name="sync_conflicts.html", context=dict(
             admin=admin.username, csrf_token=get_csrf_token(request), device_role=role,
             conflicts=[dict(id=r.id, device_id=r.device_id, origin_counter=r.origin_counter, entity=r.entity,
                             uid=r.uid, field=r.field, reason=r.reason,
-                            device_old_value=r.device_old_value, device_new_value=r.device_new_value,
-                            main_value=r.main_value,
+                            device_old_value=shown(r.device_old_value, r.entity, r.uid, r.field),
+                            device_new_value=shown(r.device_new_value, r.entity, r.uid, r.field),
+                            main_value=shown(r.main_value, r.entity, r.uid, r.field),
                             received_at=r.received_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if r.received_at else None,
                             can_accept=r.reason in ACCEPT_REASONS)
                        for r in rows],
