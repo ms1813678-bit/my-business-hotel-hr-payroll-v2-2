@@ -161,3 +161,16 @@ def test_the_silent_install_probes_the_port_like_the_interactive_one():
     assert 'Write-SetupFailure "credentials"' in guard
     service_check = tail.split("$Service = Get-Service", 1)[1].split("Write-SetupFailure \"credentials\"", 1)[0]
     assert 'Write-SetupFailure "postgresql"' in service_check
+
+
+def test_the_installer_prints_the_env_it_wrote_with_the_password_masked():
+    """Main, 9 Dec 2026: whether the port and the password reached the .env is the question, and the log gets copied off
+    the machine when an install fails, so the URL is printed with the password replaced by its length."""
+    assert "function Show-EnvSummary" in SOURCE
+    silent = SOURCE.split("if (-not (Test-Path \".env\") -and $Silent) {", 1)[1].split("elseif (-not (Test-Path \".env\"))", 1)[0]
+    assert "Show-EnvSummary $env:MYHOTEL_SETUP_DATABASE_URL $SilentSecretLength" in silent
+    interactive = SOURCE.split("$EnvContent = @\"", 1)[1]
+    assert "Show-EnvSummary $DatabaseUrl $SessionSecret.Length" in interactive
+    body = SOURCE.split("function Show-EnvSummary", 1)[1].split("\n}", 1)[0]
+    assert "DATABASE_URL in .env: \" + $Shown" in body and "password of " in body and "characters>" in body
+    assert "SESSION_SECRET length: " in body

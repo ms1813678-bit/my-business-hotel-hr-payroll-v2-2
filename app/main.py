@@ -321,7 +321,8 @@ async def _app_lifespan(application):
     # fails others, so it looks like a working install until the owner hits the broken screen (Main, 9 Dec 2026).
     # The Windows launcher checks first and says one sentence; this is the same check for any other way of starting.
     from app.schema_version import applies_to as _schema_applies
-    if _schema_applies(settings.app_env):
+    # A settings object without app_env (a test stub) keeps the check: the only way to switch it off is the value test.
+    if _schema_applies(getattr(settings, "app_env", "production")):
         from app.db import engine as _engine
         from app.schema_version import check as _schema_check
         if _engine.dialect.name == "postgresql":

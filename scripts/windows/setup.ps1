@@ -55,6 +55,23 @@ function Test-PortListening($TargetHost, $PortNumber) {
 # The port a database URL points at, and whether anything answers there. One helper for all three install paths:
 # the silent path used to skip the probe entirely, so a cluster started by pg_ctl (not a Windows service) ended in
 # "the PostgreSQL service is not running" while its own log said it was ready to accept connections (Main, 9 Dec 2026).
+# What the .env actually holds, printed before the program is asked to use it. The database password is masked to its
+# length rather than printed: this line and the transcript get copied off the machine when something fails, and a
+# password in a shared log is a leak nobody notices until it matters. Everything that can be wrong without being
+# secret - scheme, user, host, port, database name, and whether a password is there at all - is printed exactly.
+function Show-EnvSummary($DatabaseUrl, $SessionSecretLength) {
+    $Shown = $DatabaseUrl
+    $At = $DatabaseUrl.LastIndexOf('@')
+    if ($At -gt 0) {
+        $Colon = $DatabaseUrl.LastIndexOf(':', $At)
+        if ($Colon -gt 0) {
+            $Shown = $DatabaseUrl.Substring(0, $Colon + 1) + ('<password of ' + ($At - $Colon - 1) + ' characters>') + $DatabaseUrl.Substring($At)
+        }
+    }
+    Write-Host ("DATABASE_URL in .env: " + $Shown)
+    Write-Host ("SESSION_SECRET length: " + $SessionSecretLength)
+}
+
 function Get-DatabasePortState($DatabaseUrl) {
     $Port = $null
     if ($DatabaseUrl -match '@\[?([^\]:/]+)\]?:(\d+)/') { $Port = [int]$Matches[2] }
@@ -160,16 +177,20 @@ Write-Host "Using Python $PyLauncher"
 
 Write-Stage "venv"
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
-    & py -$PyLauncher -m venv .venv
-    if ($LASTEXITCODE -ne 0) { throw "Could not create virtual environment." }
+    $VenvOutput = & py -$PyLauncher -m venv .venv 2>&1 | Out-String
+    $VenvExit = $LASTEXITCODE
+    if ($VenvOutput -and $VenvOutput.Trim()) { Write-Host $VenvOutput.TrimEnd() }
+    if ($VenvExit -ne 0) { throw "Could not create virtual environment (its output is above)." }
 }
 
 Write-Stage "pip-install"
 $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 # Exact pinned wheels only, every file checked against its sha256 hash. The application runs from this folder
 # and is not installed as a package.
-& $VenvPython -m pip install --require-hashes --no-deps --only-binary=:all: -r (Join-Path $ProjectRoot "requirements.lock")
-if ($LASTEXITCODE -ne 0) { throw "Could not install the pinned dependencies." }
+$PipOutput = & $VenvPython -m pip install --require-hashes --no-deps --only-binary=:all: -r (Join-Path $ProjectRoot "requirements.lock") 2>&1 | Out-String
+$PipExit = $LASTEXITCODE
+if ($PipOutput -and $PipOutput.Trim()) { Write-Host $PipOutput.TrimEnd() }
+if ($PipExit -ne 0) { throw "Could not install the pinned dependencies (pip's own output is above)." }
 
 Write-Stage "env-write"
 $ParsedPort = $null
@@ -206,6 +227,8 @@ if (-not (Test-Path ".env") -and $Silent) {
     )
     [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), (($EnvLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
     $ParsedPort, $PortListening = Get-DatabasePortState $env:MYHOTEL_SETUP_DATABASE_URL
+    $SilentSecretLength = $env:MYHOTEL_SETUP_SESSION_SECRET.Length
+    Show-EnvSummary $env:MYHOTEL_SETUP_DATABASE_URL $SilentSecretLength
     Write-Host "Created .env from the silent-install environment."
 }
 elseif (-not (Test-Path ".env")) {
@@ -281,6 +304,7 @@ SYNC_DEVICE_ID=$SyncDeviceId
         $EnvContent,
         [System.Text.UTF8Encoding]::new($false)
     )
+    Show-EnvSummary $DatabaseUrl $SessionSecret.Length
     $DbPassword = $null
     $SecurePassword = $null
     Write-Host "Created .env. Keep it private." -ForegroundColor Green
