@@ -124,7 +124,7 @@
           <a class="button-link" href="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip.xlsx">Excel</a>
         </div>
       </div>
-      {% if item.carried_out_amount %}<p class="payroll-card-extra muted"><span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi></p>{% endif %}
+      {% if item.carried_out_amount %}<p class="payroll-card-extra muted">{% if item.id in debt_item_ids %}<span>مديونية مسجلة على الموظف</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi> <a href="/employee-debts">تفاصيل المديونية</a>{% else %}<span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi>{% endif %}</p>{% endif %}
       <p class="payroll-card-extra muted"><span>الأساسي</span> <bdi>{{ item.salary_basis|fmt_money }}</bdi> · <span>بعد التناسب</span> <bdi>{{ item.base_salary|fmt_money }}</bdi> · <span>المدفوع</span> <bdi>{{ p[0]|fmt_money }}</bdi> · <span>المتبقي</span> <bdi>{{ p[1]|fmt_money }}</bdi></p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: <bdi>{{ row.amount|fmt_money }}</bdi> {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
     {% if request.state.admin_role in ('system_admin', 'finance') %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>

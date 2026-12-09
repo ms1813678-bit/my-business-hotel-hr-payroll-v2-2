@@ -3722,12 +3722,19 @@ def payroll_run_page(
             and Decimal(it.overtime_hours or 0) > month_attendance_surplus_hours(db, run, it.employee_id)
             for it in items
         )
+        # A carried amount that is already a recorded debt is not "carried to next month": the debt is the instrument
+        # that holds that money, and the card has to say so or HR reads the line and looks for the entry elsewhere
+        # (review D10, 9 Dec 2026).
+        from app.models import EmployeeDebt
+        debt_item_ids = set(db.scalars(select(EmployeeDebt.payroll_item_id).where(
+            EmployeeDebt.payroll_item_id.in_([it.id for it in items] or [-1]))))
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
             context={
                 "run": run,
                 "items": items,
+                "debt_item_ids": debt_item_ids,
                 "monthly_overtime_reason_needed": monthly_overtime_reason_needed,
                 "employee_names": employee_names,
                 "employee_codes": employee_codes,
