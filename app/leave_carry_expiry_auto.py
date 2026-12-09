@@ -63,7 +63,7 @@ def operation_id_for(grant_kind, grant_id):
     return sha256(f'leave_carry_expiry_auto:{grant_kind}:{grant_id}'.encode()).hexdigest()
 
 
-def expire_due_grants(db, *, as_of, reason, **identity):
+def expire_due_grants(db, *, as_of, reason, employee_id=None, leave_type_id=None, **identity):
     """Post every proven exclusion that is due; report the rest as needing HR review.
 
     Returns {'posted': [...], 'not_due': [...], 'needs_review': [{..., 'refused': reason}]}. Nothing is
@@ -80,7 +80,7 @@ def expire_due_grants(db, *, as_of, reason, **identity):
         from app.system_guard import resolve_system_actor_id
         identity = {**identity, 'actor_id': resolve_system_actor_id(db, identity['system_principal'])}
     posted, not_due, needs_review = [], [], []
-    for grant in candidate_grants(db):
+    for grant in candidate_grants(db, employee_id=employee_id, leave_type_id=leave_type_id):
         selection = dict(employee_id=grant['employee_id'], leave_type_id=grant['leave_type_id'],
             grant_kind=grant['grant_kind'], grant_id=grant['grant_id'], evaluated_on=as_of,
             reason=reason.strip())

@@ -85,13 +85,24 @@ def forms_router(templates):
                                             getattr(request.state, "language", "ar"))
         return request_form_response(request, builder(values))
 
-    def request_form_response(request, form):
+    def expiry_notice(review):
+        """What the sheet says about grants the engine could not prove, in the hotel owner's words."""
+        count = review_count(review)
+        if count:
+            return ("فيه %d منحة منتهية محتاجة مراجعة HR. الرصيد المكتوب فوق ممكن يكون أعلى من الحقيقي "
+                    "لحد ما المراجعة تخلص." % count)
+        if review.get("pass_failed"):
+            return ("تعذر تشغيل مراجعة المنح المنتهية. الرصيد المكتوب فوق ممكن يكون أعلى من الحقيقي — "
+                    "راجع مع HR قبل الاعتماد.")
+        return ""
+
+    def request_form_response(request, form, notice=""):
         """One sheet, one field set: Arabic with Chinese beneath in those two UIs, English only in the English UI
         (Mo, 5 Dec 2026, through Main 18:36)."""
         language = getattr(request.state, "language", "ar")
         response = templates.TemplateResponse(request=request, name="forms_request_print.html",
                                               context=dict(form=form, back="/forms", english=language == "en",
-                                                           **_page_labels(request)))
+                                                           notice=notice, **_page_labels(request)))
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -312,7 +323,7 @@ def forms_router(templates):
         """Blank, prefilled from the employee, or filled from a draft leave record (balance before and after)."""
         from datetime import datetime
         from sqlalchemy import select
-        from app.leave_ledger_read import ledger_balance
+        from app.leave_expiry_balance import expiry_aware_balance, review_count
         from app.models import CAIRO_TZ, LeaveRecord, LeaveType
         types = db.scalars(select(LeaveType).where(LeaveType.active.is_(True)).order_by(LeaveType.id)).all()
         today = datetime.now(CAIRO_TZ).date().isoformat()
@@ -326,10 +337,17 @@ def forms_router(templates):
             raise HTTPException(404, "سجل الإجازة غير موجود أو ليس مسودة.")
         employee = db.get(Employee, record.employee_id)
         leave_type = db.get(LeaveType, record.leave_type_id)
-        before = ledger_balance(db, employee.id, leave_type.id) if leave_type.tracks_balance else None
+        # The balance on the sheet is read after the expiry engine has run for this employee, so an expired grant
+        # is not shown as spendable, and a grant it cannot prove is named instead of quietly lowering the number
+        # (item 15, Main 9 Dec 2026).
+        before, review = None, dict(needs_review=[], pass_failed=None)
+        if leave_type.tracks_balance:
+            view = expiry_aware_balance(db, employee_id=employee.id, leave_type_id=leave_type.id)
+            before, review = view["balance"], view
         values = forms_requests.leave_values(employee, record, leave_type, before, today,
                                              getattr(request.state, "language", "ar"))
-        return request_form_response(request, forms_requests.leave_form(values, types, selected=leave_type.name_ar))
+        return request_form_response(request, forms_requests.leave_form(values, types, selected=leave_type.name_ar),
+                                     notice=expiry_notice(review))
 
     @router.get("/forms/receipt")
     def receipt_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):

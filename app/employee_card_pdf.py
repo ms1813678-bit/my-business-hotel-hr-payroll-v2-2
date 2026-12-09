@@ -92,9 +92,10 @@ def card_figures(db: Session, employee: Employee, include_payroll: bool) -> dict
     leave_balance = Decimal("0")
     if db.scalars(select(LeaveType).limit(1)).first() is not None:
         from app.leave_exact_amount import display_days, exact_sum
-        from app.leave_ledger_read import grouped_ledger_balances
+        from app.leave_expiry_balance import expiry_aware_grouped_balances
 
-        grouped = grouped_ledger_balances(db, employee_ids=[employee.id])
+        # Due exclusions are posted before the card is drawn, so an expired grant is not printed as spendable.
+        grouped = expiry_aware_grouped_balances(db, employee_ids=[employee.id])["grouped"]
         leave_balance = display_days(exact_sum(v for (owner, _kind), v in grouped.items() if owner == employee.id))
     latest = None
     if include_payroll:
