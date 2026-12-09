@@ -75,9 +75,10 @@ class PullResult:
 
 
 class _Refused(Exception):
-    def __init__(self, reason):
+    def __init__(self, reason, *, sides=None):
         super().__init__(reason)
         self.reason = reason
+        self.sides = sides   # (field, local value, local uid, main value) when a local duplicate blocked the delete
 
 
 def _drop_local_duplicate(db, entity, uid, values):
@@ -97,11 +98,15 @@ def _drop_local_duplicate(db, entity, uid, values):
     row = db.scalar(select(model).where(getattr(model, column) == values[column], model.sync_uid != uid))
     if row is None:
         return False
+    local_value, local_uid = getattr(row, column), row.sync_uid
     db.delete(row)
     try:
         db.flush()
     except SQLAlchemyError:
-        raise _Refused("local_duplicate_in_use") from None
+        # Named for a person, both sides, and written OUTSIDE this savepoint: a conflict row added here would be rolled
+        # back with the refused delete and the screen would show nothing (Main, 9 Dec 2026).
+        raise _Refused("local_duplicate_in_use",
+                       sides=(column, local_value, local_uid, values.get(column))) from None
     return True
 
 
@@ -219,6 +224,37 @@ def _record_skipped_rows(db, state, body, skipped):
     db.flush()
 
 
+def _record_local_duplicate_conflicts(db, state, duplicates):
+    """One pending conflict per record whose local copy could not be replaced, with both sides named.
+
+    Written in the page's transaction after the refused delete's savepoint is gone, so the row survives. Reason is
+    `unique_collision`: the two records carry the same natural key. The device side is the row this device already has
+    (its value and its uid); main's side is the value and uid main sent.
+    """
+    from app.models import SyncConflict
+    now = datetime.now(timezone.utc)
+    seen = set()
+    for row, sides in duplicates:
+        if not isinstance(row, dict):
+            continue
+        counter = row.get("origin_counter")
+        if type(counter) is not int or counter < 1 or counter in seen:
+            continue
+        seen.add(counter)
+        field, local_value, local_uid, main_value = sides
+        exists = db.scalar(select(SyncConflict.id).where(SyncConflict.device_id == state.device_id,
+                                                        SyncConflict.origin_counter == counter))
+        if exists is not None:
+            continue
+        db.add(SyncConflict(device_id=state.device_id, origin_counter=counter, entity=row.get("entity"),
+                            uid=row.get("uid"), field=field, reason="unique_collision",
+                            device_old_value=None if local_value is None else str(local_value),
+                            device_new_value=local_uid,
+                            main_value=None if main_value is None else str(main_value),
+                            status="pending", received_at=now))
+    db.flush()
+
+
 def _audit_skipped_rows(db, state, refused):
     """One audit row per skipped row the device refused: table, uid, field, the reason and its position in the pull.
 
@@ -264,14 +300,15 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                 skipped = []
                 refused = []
                 refused_records = set()   # (entity, uid) whose insert the local database refused in this page
+                duplicates = []           # records whose local copy could not be replaced, for one conflict row each
                 for i, row in enumerate(rows):
                     if fault is not None:
                         fault("row", i)
                     key = (row.get("entity"), row.get("uid")) if isinstance(row, dict) else None
                     if key in refused_records:
-                        # Same record, already named: dropping the row here is what stops a half-built record from
-                        # reopening and poisoning every later pull with new_record_incomplete.
-                        skipped.append(row)
+                        # Same record, already named once: dropping the row here is what stops a half-built record from
+                        # reopening and poisoning every later pull with new_record_incomplete. It is not named again -
+                        # not in the audit and not as a second conflict - because nothing new was decided.
                         continue
                     # A record this device does not have yet: any database refusal below is an INSERT refusal, and the
                     # rest of its rows must go with it. Checking `pending` alone missed the record whose first field row
@@ -301,6 +338,9 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                             raise
                         _forget_row(db, row, pending, before_new)
                         refused.append((row, exc.reason))
+                        if exc.reason == "local_duplicate_in_use" and exc.sides is not None:
+                            # Both sides, for the one conflict row this record gets. Written after the savepoint.
+                            duplicates.append((row, exc.sides))
                         if building:
                             # A row of a record this device does not have was refused: the record cannot be built at
                             # all, so its remaining rows go with it instead of reopening a half-built record that keeps
@@ -315,6 +355,8 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                             refused_records.add(key)
                 if skipped:
                     _record_skipped_rows(db, state, body, skipped)
+                if duplicates:
+                    _record_local_duplicate_conflicts(db, state, duplicates)
                 if refused:
                     _audit_skipped_rows(db, state, refused)
                 if pending:

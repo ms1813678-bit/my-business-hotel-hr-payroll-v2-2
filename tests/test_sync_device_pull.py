@@ -688,6 +688,13 @@ def test_a_refused_delete_of_a_duplicate_department_changes_nothing(env):
         named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
         assert len(named) == 1 and named[0].reason == "local_duplicate_in_use"
         assert db.scalar(select(func.count()).select_from(Employee).where(Employee.department_id == dep.id)) == 1
+        conflict = db.scalar(select(SyncConflict).where(SyncConflict.uid == main_uid))
+        assert conflict is not None, "the refused delete must be visible as a conflict, not only in the audit"
+        assert conflict.reason == "unique_collision" and conflict.field == "name"
+        assert conflict.device_old_value == dep_name, "the local side's value"
+        assert conflict.device_new_value == dep_uid, "the local side's uid"
+        assert conflict.main_value == dep_name, "main's side's value"
+        assert conflict.status == "pending"
 
 
 def test_a_duplicate_department_nothing_points_at_is_replaced_by_main_s(env):
@@ -728,7 +735,38 @@ def test_a_record_refused_on_its_first_field_row_does_not_wedge_the_page(env):
     assert state.last_main_seq == len(rows), "the counter must move past the refused record"
     with env.factory() as db:
         assert db.scalar(select(func.count()).select_from(Department).where(Department.sync_uid == main_uid)) == 0
-        conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid == main_uid)).all()
-        assert len(conflicts) == 1, "named once, not once per field row"
+        named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
+        assert len(named) == 1, "named once, not once per field row"
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0
         later = db.scalars(select(Department).where(Department.sync_uid == good_uid)).all()
         assert len(later) == 1 and later[0].name == "ok-" + env.tag, "the records after it still arrive"
+
+
+def test_two_refused_deletes_in_one_page_are_two_conflicts(env):
+    """Each refused record gets its own row: a page that names one of them and hides the other is worse than no list."""
+    with env.factory() as db:
+        second = Department(name="dept2-" + env.tag, name_en="Second")
+        db.add(second)
+        db.flush()
+        db.add(Employee(code="E2" + env.tag, full_name="Second", department_id=second.id, position="clerk",
+                        hire_date=date(2024, 1, 1), basic_salary=Decimal("5000"), daily_hours=Decimal("8")))
+        db.commit()
+        second_uid = second.sync_uid
+    first_uid, second_main_uid = str(uuid.uuid4()), str(uuid.uuid4())
+    rows = _rows("departments", first_uid,
+                 [("name", "dept-" + env.tag), ("name_en", "Front"), ("name_zh", None), ("active", True)])
+    rows += _rows("departments", second_main_uid,
+                  [("name", "dept2-" + env.tag), ("name_en", "Second"), ("name_zh", None), ("active", True)],
+                  start=len(rows) + 1)
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows)
+    with env.factory() as db:
+        conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid.in_([first_uid, second_main_uid]))).all()
+        assert len(conflicts) == 2, "one row per refused record"
+        assert {c.uid for c in conflicts} == {first_uid, second_main_uid}
+        assert all(c.reason == "unique_collision" and c.status == "pending" for c in conflicts)
+        local_uids = set(db.scalars(select(Department.sync_uid).where(
+            Department.sync_uid.in_([env.dept_uid, second_uid]))).all())
+        assert local_uids == {env.dept_uid, second_uid}, "both local departments are untouched"
