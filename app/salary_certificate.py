@@ -23,21 +23,15 @@ def certificate_number_check(submitted, source):
     """The sheet prints the number HR typed, and the letters are computed from that same number (decision 2, restored).
 
     Main, 9 Dec 2026: a typed total that differs from the month's approved total is a warning the clerk sees on the
-    review page, never a refusal. The sheet prints the typed figure and its words are computed from it, so a
-    certificate can never show a number that disagrees with its own letters. The approved ceiling is a basic-salary
-    limit and stays a refusal; the total itself may sit above it because allowances add to it.
+    review page, never a refusal, and the same rule holds for every number - there is no figure that is refused in one
+    case and printed in another. The sheet prints the typed figure and its words are computed from it, so a
+    certificate can never show a number that disagrees with its own letters. The approved ceiling stays a limit on the
+    employee's real basic salary, which is a different check and stays a refusal.
     """
     from app.employee_limits import MAX_BASIC_SALARY
     from app.print_amounts import printed_pounds
     if Decimal(str(source['basic'])) > MAX_BASIC_SALARY:
         raise CertificateRefused('الراتب الأساسي أكبر من الحد المسموح')
-    # A typed total beyond the ceiling is refused while the approved month itself sits inside it: the warning path
-    # prints whatever HR typed, and a request that skipped the form's own max attribute must not be able to print a
-    # two-million figure (CERT-H, 9 Dec 2026). A month whose own total is already above the ceiling stays printable,
-    # because that is allowances lifting a legal basic, not a typed number.
-    if (Decimal(str(submitted)) > MAX_BASIC_SALARY
-            and Decimal(str(source['total'])) <= MAX_BASIC_SALARY):
-        raise CertificateRefused('الراتب أكبر من الحد المسموح')
     return str(printed_pounds(Decimal(str(submitted))))
 
 

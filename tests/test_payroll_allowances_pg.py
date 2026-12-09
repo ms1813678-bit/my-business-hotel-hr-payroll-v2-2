@@ -242,8 +242,10 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     # CERT-2 (Main, 9 Dec 2026): the sheet prints the month's own total, so a number typed into a request that never
     # went through the form is refused for not being that total. The approved ceiling is a basic-salary limit and is
     # checked on the basic the certificate reads, not on this total.
-    over=c.post('/forms/salary-certificate/issue',data={**data,'salary':'2000000'})
-    assert over.status_code==400 and 'الحد المسموح' in over.json()['detail']
+    over=c.post('/forms/salary-certificate/issue',data={**data,'salary':'2000000'},follow_redirects=False)
+    # Decision 2 for every number (Main, 9 Dec 2026): the figure is not refused; the review page states the typed
+    # figure, the approved month total and the difference, and the next click issues it.
+    assert over.status_code==303 and 'typed=2000000' in over.headers['location']
     with c.factory() as db:
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
     # English UI: the certificate is English only, same letterhead (the payslip rule, 1 Dec 2026 01:13).
@@ -446,8 +448,13 @@ def test_decision_2_typed_total_difference_warns_and_never_blocks(pgapp):
     values.update(latin_name='Synthetic Employee', bank_ar='بنك تجريبي', bank_zh='示例银行', salary='6500.00')
     data = {k: values[k] for k in FIELDS}
     data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
-    r = c.post('/forms/salary-certificate/issue', data=data)
-    # Decision 2, restored by Main 9 Dec 2026: the warning never blocks, and the sheet prints the typed number.
+    r = c.post('/forms/salary-certificate/issue', data=data, follow_redirects=False)
+    # Decision 2, restored by Main 9 Dec 2026: the typed number is never refused. The first click comes back to the
+    # review page, which states both figures and the difference in numbers; the second click issues the sheet.
+    assert r.status_code == 303 and 'typed=6500' in r.headers['location']
+    warned = c.get(r.headers['location']).text
+    assert 'الرقم المكتوب 6,500' in warned and 'إجمالي الشهر المعتمد' in warned
+    r = c.post('/forms/salary-certificate/issue', data={**data, 'difference_ack': 'yes'})
     assert r.status_code == 200 and '6,500' in r.text and '6,500.00' not in r.text
 
 
@@ -477,7 +484,9 @@ def test_the_words_follow_the_typed_number_not_the_source_total(pgapp):
     values.update(latin_name='Synthetic Employee', bank_ar='بنك تجريبي', bank_zh='示例银行', salary='6500.00')
     data = {k: values[k] for k in FIELDS}
     data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
-    r = c.post('/forms/salary-certificate/issue', data=data)
+    first = c.post('/forms/salary-certificate/issue', data=data, follow_redirects=False)
+    assert first.status_code == 303
+    r = c.post('/forms/salary-certificate/issue', data={**data, 'difference_ack': 'yes'})
     assert r.status_code == 200 and '6,500' in r.text
     assert typed_ar in r.text and typed_zh in r.text
     assert source_ar not in r.text and source_zh not in r.text

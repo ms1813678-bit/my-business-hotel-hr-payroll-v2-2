@@ -181,6 +181,9 @@ def test_the_printed_number_is_the_typed_one_and_the_ceiling_is_on_the_basic():
     # A different number is printed as typed, in whole pounds: the words are computed from this same figure.
     assert certificate_number_check('5000', source) == '5000'
     assert certificate_number_check('6500.40', source) == '6500'
+    # Main, 9 Dec 2026: the same rule for every number. A total far above the month is printed and warned about, not
+    # refused in one case and allowed in another; only the employee's real basic is capped.
+    assert certificate_number_check('1500000', source) == '1500000'
     # A basic inside the ceiling with allowances pushing the total above it is a normal certificate.
     above = {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY)}
     assert certificate_number_check(str(MAX_BASIC_SALARY + 500), above) == above['total']

@@ -3,7 +3,7 @@
 import json
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -15,11 +15,36 @@ from app.i18n import translate_text
 from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.employee_limits import MAX_BASIC_SALARY
-from app.print_amounts import printed_pounds
+from app.print_amounts import fmt_pounds, printed_pounds
 from app.salary_certificate import certificate_number_check, certificate_source
 from app.salary_words import currency_words
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
                                          parse_amount, sheets, validate, word_document)
+
+
+# The review page states the difference in the interface language, from the server, before anything is issued
+# (Main, 9 Dec 2026: a hidden badge that only JavaScript reveals is no warning at all). The Arabic sentence is new
+# wording and is on the list for Mo's approval; it does not block the work.
+DIFFERENCE_TEXT = {
+    'ar': 'الرقم المكتوب {typed}، وإجمالي الشهر المعتمد {source}، والفرق {difference}. راجع الرقم قبل الإصدار.',
+    'en': 'The typed figure is {typed}, the approved month total is {source}, and the difference is {difference}. '
+          'Check the figure before issuing.',
+    'zh': '所填金额为 {typed}，已结账月份合计为 {source}，差额为 {difference}。请在签发前核对。',
+}
+
+
+def _difference_sentence(typed, source, language: str) -> str | None:
+    """The sentence the review page shows when the typed figure is not the approved month's own total."""
+    try:
+        typed_amount = Decimal(str(typed))
+    except (ArithmeticError, ValueError):
+        return None
+    approved = Decimal(str(source['total']))
+    if printed_pounds(typed_amount) == printed_pounds(approved):
+        return None
+    return DIFFERENCE_TEXT.get(language, DIFFERENCE_TEXT['ar']).format(
+        typed=fmt_pounds(typed_amount), source=fmt_pounds(approved),
+        difference=fmt_pounds(abs(printed_pounds(typed_amount) - printed_pounds(approved))))
 
 
 def certificate_router(templates):
@@ -35,8 +60,10 @@ def certificate_router(templates):
                     expected_epoch=getattr(request.state, 'restore_epoch', None))
 
     @router.get('/forms/salary-certificate')
-    def review(request: Request, employee_id: int | None = None, admin: AdminAccount = Depends(require_staff_write)):
+    def review(request: Request, employee_id: int | None = None, typed: str | None = None,
+               admin: AdminAccount = Depends(require_staff_write)):
         source, values, error = None, {}, None
+        difference = None
         with SessionLocal() as db:
             employees = db.scalars(select(Employee).where(Employee.status == 'active').order_by(Employee.full_name)).all()
             if employee_id is not None:
@@ -44,8 +71,14 @@ def certificate_router(templates):
                     source, values = certificate_source(db, employee_id)
                 except ValueError as exc:
                     error = str(exc)
+                if source is not None and typed:
+                    # The typed figure the clerk submitted comes back with the page, so the difference is stated by
+                    # the server in numbers and stays on screen while they decide.
+                    difference = _difference_sentence(typed, source, language_of(getattr(request.state, 'language', None)))
+                    values['salary'] = str(printed_pounds(Decimal(str(typed))))
             response = templates.TemplateResponse(request=request, name='salary_certificate.html', context=dict(
                 employees=employees, selected=employee_id, source=source, values=values, error=error,
+                difference=difference,
                 # The field carries the month's own total and the server refuses any other number, so this is a
                 # stop for a typo, not a second ceiling: a total made of a legal basic plus allowances may sit above
                 # the basic-salary ceiling (CERT-2, Main, 9 Dec 2026).
@@ -70,7 +103,7 @@ def certificate_router(templates):
     @router.post('/forms/salary-certificate/issue', dependencies=[Depends(csrf_protect)])
     async def issue(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
-        allowed = set(FIELDS) | {'csrf_token', 'employee_id', 'digest', 'confirmed', 'output'}
+        allowed = set(FIELDS) | {'csrf_token', 'employee_id', 'digest', 'confirmed', 'output', 'difference_ack'}
         if set(form) - allowed or any(len(form.getlist(k)) != 1 for k in form) or form.get('confirmed') != 'yes':
             raise HTTPException(400, 'راجع البيانات وأكد إصدار الشهادة.')
         output = form.get('output', 'print')
@@ -94,6 +127,15 @@ def certificate_router(templates):
                 # from the source total: a difference is a warning on the review page, not a refusal (decision 2,
                 # restored by Main 9 Dec 2026). Typed words still never reach the certificate.
                 values['salary'] = certificate_number_check(parse_amount(values['salary']), source)
+                if (printed_pounds(Decimal(values['salary'])) != printed_pounds(Decimal(str(source['total'])))
+                        and str(form.get('difference_ack', '')) != 'yes'):
+                    # Decision 2 (Main, 9 Dec 2026): the typed figure is never refused, and it is never printed
+                    # without the clerk seeing the difference in numbers first. This returns to the review page,
+                    # which states both figures and the difference; the next click issues the sheet with the typed
+                    # figure and its own words.
+                    return RedirectResponse(
+                        f'/forms/salary-certificate?employee_id={employee_id}&typed={values["salary"]}',
+                        status_code=303)
                 words_ar, words_zh = currency_words(printed_pounds(Decimal(values['salary'])))
                 values['salary_words_ar'], values['salary_words_zh'] = words_ar, words_zh
                 language = language_of(getattr(request.state, 'language', None))

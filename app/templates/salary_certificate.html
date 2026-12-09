@@ -8,6 +8,9 @@
 <section class="notice"><h2>بيان الراتب</h2><p>{% if source.month %}<span>الشهر المصدر</span>: {{ source.month }} · {% endif %}<span>الأساسي</span>: {{ source.basic }} · <span>البدلات</span>: {{ source.allowances }} · <span>مصدر الراتب</span>: {{ source.salary_source }}</p><p>الشهادة المطبوعة فيها الإجمالي فقط. التفاصيل هنا للمراجعة فقط.</p></section>
 <section class="notice"><form method="post" action="/forms/salary-certificate/issue">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ selected }}"><input type="hidden" name="digest" value="{{ source.digest }}">
+{# The clerk has now seen the typed figure beside the approved month total and the difference, from the server: the
+   next click issues the sheet with the typed figure (decision 2, Main, 9 Dec 2026). #}
+{% if difference %}<input type="hidden" name="difference_ack" value="yes">{% endif %}
 <div class="form-grid">
 <label>اسم الموظف<input name="employee_name" value="{{ values.employee_name }}" maxlength="200" required></label>
 <input type="hidden" name="id_kind" value="{{ values.id_kind or 'national' }}">
@@ -24,6 +27,7 @@
 <label>الراتب بالحروف الصينية<input name="salary_words_zh" value="{{ values.salary_words_zh }}" maxlength="150" required></label>
 </div>
 <p>راجع المبلغ بالحروف بعد أي تعديل في إجمالي الراتب.</p>
+{% if difference %}<p class="notice error" role="alert">{{ difference }}</p>{% endif %}
 <p id="certificate-difference" class="badge badge-warning" role="status" hidden><span>تنبيه: المبلغ المكتوب يختلف عن المبلغ المحسوب من الرواتب المقفلة. راجعه قبل الطباعة.</span></p>
 <label style="display:flex;align-items:center;gap:12px"><input style="width:auto" id="issue-confirmed" type="checkbox" name="confirmed" value="yes" required>راجعت بيانات الموظف والشهر المصدر وإجمالي الراتب، وأؤكد إصدار الشهادة.</label>
 <button disabled class="issue-button" type="submit" name="output" value="print">تأكيد الإصدار والمعاينة</button>
