@@ -89,16 +89,11 @@ def _derive(db,comparison_id,employee_id,identity):
             proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code=None,sheet=sheet,cell=cell,
                 disposition='review',kind='unknown_department_day',punches=day_punches))
             continue
-        if code=='P' and not day_punches:
-            # A due working day with no fingerprint for this employee is an absence, not a question. The attendance
-            # rule is automatic (owner's decision, relayed by Main 9 Dec 2026): the day is recorded as U and reaches
-            # payroll as a deduction without anyone remembering to write it. HR can still raise the weight to two or
-            # remove the day. Rest days, holidays and approved leave arrive under their own codes, days outside the
-            # service period are never in this loop, and an unreadable fingerprint blocks registration above.
-            proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code='U',sheet=sheet,cell=cell,
-                disposition='register',kind='automatic_absence_no_punch',punches=[]))
-            continue
-        elif code=='P':
+        if code=='P':
+            if not day_punches:
+                proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code='P',sheet=sheet,cell=cell,
+                    disposition='review',kind='presence_without_punch',punches=[]))
+                continue
             receipts=db.scalars(select(AttendanceEvidenceReviewReceipt).join(AttendanceEvidenceConsumption,AttendanceEvidenceConsumption.receipt_id==AttendanceEvidenceReviewReceipt.id).where(
                 AttendanceEvidenceReviewReceipt.comparison_id==comparison_id,AttendanceEvidenceReviewReceipt.employee_id==employee_id,
                 AttendanceEvidenceReviewReceipt.work_date==d)).all()
@@ -107,7 +102,7 @@ def _derive(db,comparison_id,employee_id,identity):
             record=consume_evidence_review(db,receipt_id=receipts[0].id,confirmed_request_digest=receipts[0].request_digest,**identity)
             attendance.append((d.isoformat(),receipts[0].id,record.id,_record_digest(record)))
             code=''
-        elif code!='P' and day_punches:
+        elif day_punches:
             # Leave/absence with calendar punches: list for review, never infer.
             proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code=code,sheet=sheet,cell=cell,
                 disposition='review',kind='leave_with_punch',punches=day_punches))
@@ -241,8 +236,7 @@ def consume_return_register(db,*,operation_id,comparison_id,employee_id,reviewed
         # referenced, never modified.
         listed={}
         for p in proposals:
-            # Review days, and automatic absences (which are registered and listed together), reach the list.
-            if p['disposition']!='review' and not p.get('kind'):continue
+            if p['disposition']!='review':continue
             record,created=create_mismatch_review_record(db,employee_id=employee_id,
                 work_date=date.fromisoformat(p['date']),comparison_id=comparison_id,kind=p['kind'],
                 code=p['code'],sheet=p['sheet'],cell=p['cell'],punches=p['punches'],

@@ -64,22 +64,18 @@ def test_unknown_returned_day_lists_review_row_without_register_entry(history_co
         consume_return_register(db, **{**invocation(ctx, digest), 'operation_id': 'b' * 64})
 
 
-def test_presence_without_punch_is_automatic_absence_and_stays_listed(history_context):
-    """Owner's rule (relayed by Main 9 Dec 2026): a due working day with no punch is absence automatically, and it
-    stays on the review list so HR sees the deduction instead of meeting it in a payslip."""
+def test_presence_without_punch_lists_review_row(history_context):
     ctx = setup_return_chain(history_context, returned_code='P', punches=False, consume_attendance=False)
     if unsupported_boundary(ctx): return
     db = ctx['db']; e = ctx['employee']
     proposals, digest = preview_return_register(db, comparison_id=ctx['compared'].id, employee_id=e.id, **ctx['auth'])
-    auto = [p for p in proposals if p.get('kind') == 'automatic_absence_no_punch']
-    assert len(auto) == 1 and auto[0]['code'] == 'U' and auto[0]['disposition'] == 'register'
+    assert [p['disposition'] for p in proposals] == ['review']
+    assert proposals[0]['kind'] == 'presence_without_punch' and proposals[0]['code'] == 'P'
     consume_return_register(db, **invocation(ctx, digest))
-    entry = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == e.id))
-    assert entry is not None and entry.code == 'U'
+    assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 0
     row = _review_rows(db, e.id)[0]
     notes = json.loads(row.review_notes)
-    assert notes['source'] == MISMATCH_NOTE_SOURCE and notes['kind'] == 'automatic_absence_no_punch'
-    assert notes['code'] == 'U'
+    assert notes['source'] == MISMATCH_NOTE_SOURCE and notes['kind'] == 'presence_without_punch'
 
 
 def test_leave_with_punch_lists_review_row_with_punch_evidence(history_context):

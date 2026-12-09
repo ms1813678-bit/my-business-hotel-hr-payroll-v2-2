@@ -72,9 +72,8 @@ def _derive(db,comparison_id,employee_id,identity,expected=None):
             continue
         if code=='P':
             if not day_punches:
-                # Same rule as the returned-file path: no punch on a due working day is absence, recorded and listed.
-                proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code='U',sheet=sheet,cell=cell,
-                    disposition='register',kind='automatic_absence_no_punch',punches=[]))
+                proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code='P',sheet=sheet,cell=cell,
+                    disposition='review',kind='presence_without_punch',punches=[]))
                 continue
             receipts=db.scalars(select(AttendanceEvidenceReviewReceipt).join(AttendanceEvidenceConsumption,AttendanceEvidenceConsumption.receipt_id==AttendanceEvidenceReviewReceipt.id).where(
                 AttendanceEvidenceReviewReceipt.comparison_id==comparison_id,AttendanceEvidenceReviewReceipt.employee_id==employee_id,
@@ -170,7 +169,7 @@ def consume_synthetic_register(db,*,operation_id,comparison_id,employee_id,revie
             db.add(row);db.flush();ids[p['date']]=row.id
         listed={}
         for p in proposals:
-            if p['disposition']!='review' and not p.get('kind'):continue
+            if p['disposition']!='review':continue
             record,created=create_mismatch_review_record(db,employee_id=employee_id,
                 work_date=date.fromisoformat(p['date']),comparison_id=comparison_id,kind=p['kind'],
                 code=p['code'],sheet=p['sheet'],cell=p['cell'],punches=p['punches'],
