@@ -617,3 +617,17 @@ the guide was corrected, the code was not touched.
   missing. `resolve_conflict` refuses it by design (no undelete rule for a created record); the screen does not say so.
 - Not run here: pytest, the app, CI.
 
+## Code item recorded on 9 December 2026 (payroll review on 07df69c): the reopen function is dead and the guide described it
+
+- **`reopen_payroll_run` has no caller, and a user-facing rule was written as if it had one.** The function is
+  defined in `app/payroll_workflow.py` (closed run only, written reason required, refuses a month that carries a
+  balance into an existing later month or a debt that already has a payment, then clears the typed lateness figure and
+  every recorded deduction decision and recomputes each unpaid item). Nothing calls it: no route, no button, no template
+  branch, no assistant action, only tests. The reopen button was removed by the owner on 28 November 2026 17:32:23
+  («شيله»), and the notebook entry for that decision already says the internal function stayed behind with no entry
+  point. What was wrong was the guide: §5 item 16 described «إعادة فتح المسير تمسح كل القرارات المسجلة» as a live
+  behaviour, while §6أ items 1 and 8 say there is no reopen at all. The guide now states that no screen reopens a run
+  and that the state is unreachable, and the discrepancy is this item. Two ways to close it, both the builder's call:
+  move the function to the abandoned-code branch the way the owner's rule handles removed features, or keep it with an
+  explicit comment that it is unwired and not approved for use. Deleting it silently is not one of them.
+- Not run here: pytest, the app, CI.
