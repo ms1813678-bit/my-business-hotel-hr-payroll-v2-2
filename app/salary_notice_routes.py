@@ -18,7 +18,7 @@ from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_payroll_access
 from app.models import AdminAccount, Employee, SalaryChangeNotice
 from app.open_month import today_cairo
-from app.salary_notices import (ADMIN, FINANCE, PROBLEM_MESSAGES, add_notice, apply_salary_change, salary_change_problem,
+from app.salary_notices import (ADMIN, FINANCE, PROBLEM_MESSAGES, add_notice, apply_salary_change, problem_message, salary_change_problem,
                                 seen_column, unseen_count)
 
 SHOW = 200
@@ -86,7 +86,7 @@ def salary_notice_router(templates, settings):
             new = None
         problem = "amount_invalid" if new is None else salary_change_problem(db, emp, new, reason, effective_date)
         if problem:
-            return _page(request, db, admin, error=PROBLEM_MESSAGES[problem], status_code=400)
+            return _page(request, db, admin, error=problem_message(db, emp, problem), status_code=400)
         if is_device():   # main applies it at the next sync; nothing about the salary changes here
             add_notice(db, emp, None, new, effective_date, reason, actor_role=FINANCE, actor_label=admin.username,
                        status="pending")

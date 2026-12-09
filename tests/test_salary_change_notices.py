@@ -16,7 +16,7 @@ from app.main import app, templates
 from app.models import AuditLog, Employee, EmployeeChange, SalaryChangeNotice, SyncChangeLog
 from app.open_month import today_cairo
 from app.salary_notice_routes import register_salary_notice_routes
-from app.salary_notices import add_notice, unseen_count
+from app.salary_notices import add_notice, problem_message, unseen_count
 from app.sync_apply_writer import NOTICES, may_edit, precheck
 from tests.test_sync_step3_refused_list import _login, lst  # noqa: F401,F811
 from tests.test_sync_stage4_push import Dev, env, push  # noqa: F401,F811
@@ -241,3 +241,13 @@ def test_a_salary_notice_older_than_an_applied_change_is_refused_and_the_salary_
     assert r.json().get("outcome") == "refused"
     with env.factory() as db:
         assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5400.00")
+
+
+def test_the_stale_date_refusal_names_the_newer_date_on_the_screen(env):
+    """Main, 9 Dec 2026: the person making a reviewed correction needs the newer date in front of them to build on."""
+    with env.factory() as db:
+        e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        db.add(EmployeeChange(employee_id=e.id, field_name="basic_salary", old_value="5000.00",
+                              new_value="5400.00", effective_date=date(2026, 12, 8), reason="newer change on main"))
+        db.commit()
+        assert "2026-12-08" in problem_message(db, e, "date_older_than_later_change")

@@ -26,10 +26,28 @@ PROBLEM_MESSAGES = {
     "date_invalid": "تاريخ سريان التعديل مطلوب.",
     "date_before_hire": "تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.",
     "month_closed": SALARY_CHANGE_CLOSED_MONTH_MESSAGE,
-    "date_older_than_later_change": "فيه تغيير راتب أحدث بالفعل. لو محتاج تعدّل تاريخ قديم، ده تصحيح مراجَع من شاشة الرواتب.",
+    "date_older_than_later_change": "فيه تغيير راتب أحدث بالفعل ({when}). لو محتاج تعدّل تاريخ قديم، ده تصحيح مراجَع من شاشة الرواتب.",
     "employee_incomplete": "بيانات هذا الموظف لم تكتمل بعد.",
     "no_change": "الراتب الجديد يساوي الراتب الحالي.",
 }
+
+
+def later_salary_change_date(db, emp):
+    """The newest effective date main already applied to this employee's salary, or None."""
+    if emp is None or emp.id is None:
+        return None
+    return db.scalar(select(func.max(EmployeeChange.effective_date)).where(
+        EmployeeChange.employee_id == emp.id, EmployeeChange.field_name == "basic_salary"))
+
+
+def problem_message(db, emp, problem):
+    """The sentence for a problem name. Only the stale-date refusal names a value, so only it needs the employee."""
+    text = PROBLEM_MESSAGES[problem]
+    if problem == "date_older_than_later_change":
+        later = later_salary_change_date(db, emp)
+        if later is not None:
+            return text.format(when=later.isoformat())
+    return text
 
 
 def salary_change_problem(db, emp, new, reason, when):
@@ -55,8 +73,7 @@ def salary_change_problem(db, emp, new, reason, when):
     # decide between. Measured on 9 Dec 2026: main applied 5400 on 2026-12-08, an offline laptop sent 5200 on 2026-12-02,
     # the answer was applied with zero conflicts and the salary dropped 200 a month with nothing on any screen. Refused,
     # and a reviewed correction on the payroll screen is the legitimate route (Main, 9 Dec 2026).
-    later = db.scalar(select(func.max(EmployeeChange.effective_date)).where(
-        EmployeeChange.employee_id == emp.id, EmployeeChange.field_name == "basic_salary"))
+    later = later_salary_change_date(db, emp)
     if later is not None and when < later:
         return "date_older_than_later_change"
     if emp.status == "incomplete":
