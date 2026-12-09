@@ -300,6 +300,22 @@ def _startup_backup_alert() -> None:
 
 
 @asynccontextmanager
+def _startup_expiry_posting():
+    """Post every proven expired-grant exclusion, once, in its own transaction. Never raises into boot."""
+    try:
+        from app.leave_carry_expiry_auto import run_due_exclusions
+        result = run_due_exclusions()
+    except Exception:  # noqa: BLE001 - a failed pass must not stop the application from starting
+        logging.getLogger(__name__).exception("Automatic expired-grant exclusion pass failed; the ledger is unchanged.")
+        return None
+    if result and result.get("needs_review"):
+        logging.getLogger(__name__).warning(
+            "Expired-grant exclusion needs HR review for %d grant(s); nothing was deducted for them.",
+            len(result["needs_review"]),
+        )
+    return result
+
+
 async def _app_lifespan(application):
     # A restore that did not finish leaves a marker behind. An empty or half-restored database must never
     # look like a fresh install, so say so loudly at startup and keep the dashboard banner up.
@@ -311,6 +327,9 @@ async def _app_lifespan(application):
         )
     from app.sync_journal_hook import install_if_enabled
     install_if_enabled(settings)  # registers nothing unless SYNC_ENABLED=true
+    # Days stop being balance when their window closes, so the exclusion is posted at startup rather than
+    # waiting for whoever opens a screen (Main, 9 Dec 2026). Off the event loop: it must never hold boot.
+    asyncio.create_task(asyncio.to_thread(_startup_expiry_posting))
     # The stale-backup notice runs off the event loop: a slow or unreachable Telegram must not hold startup.
     asyncio.create_task(asyncio.to_thread(_startup_backup_alert))
     cleanup_task = asyncio.create_task(_security_roster_cleanup_loop())
