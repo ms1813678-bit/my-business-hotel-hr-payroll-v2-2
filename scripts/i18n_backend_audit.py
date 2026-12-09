@@ -29,6 +29,13 @@ sys.path.insert(0, str(ROOT))
 ARABIC = re.compile(r"[؀-ۿ]")
 CODE = re.compile(r"^[a-z][a-z0-9_]{2,}$")
 ACTION_LITERAL = re.compile(r"""action\s*=\s*["']([a-z][a-z0-9_]+)["']""")
+# `action=` is also argparse's option kind and a key in payload dicts that never reaches the audit log. Neither is an
+# audit action code, so neither needs a label; they are listed here rather than matched by a rule that would also hide a
+# real code.
+NOT_AUDIT_ACTIONS = {
+    "store_true", "store_false", "store", "append", "count", "extend",  # argparse option kinds
+    "carry", "reverse", "zero",  # payload values: other_half_action / dict(action=...) inside a service result
+}
 CONST_ACTION = re.compile(r"""^([A-Z][A-Z0-9_]*)\s*=\s*["']([a-z][a-z0-9_]+)["']""", re.M)
 
 
@@ -68,7 +75,11 @@ def action_codes(app_dir=None):
     for path in app_files(app_dir):
         source = path.read_text(encoding="utf-8")
         for match in ACTION_LITERAL.finditer(source):
-            codes.setdefault(match.group(1), set()).add(path.name)
+            code = match.group(1)
+            if code in NOT_AUDIT_ACTIONS or code.endswith("_"):
+                # `f"{action}_open_month"` style prefixes are built into real codes elsewhere; a bare prefix is not one.
+                continue
+            codes.setdefault(code, set()).add(path.name)
         constants = {name: value for name, value in CONST_ACTION.findall(source)}
         for name, value in constants.items():
             if re.search(rf"action\s*=\s*{name}\b", source):
