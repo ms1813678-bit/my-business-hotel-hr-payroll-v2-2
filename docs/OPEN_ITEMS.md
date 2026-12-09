@@ -582,8 +582,36 @@ Six commits on top of f834e50, all sync. Read in the diffs; nothing was run.
   `sync_device_tombstones` empty as well.
 - **Gap found while reading, not fixed:** the skipped-rows table on the sync status screen prints the refusal reason as a
   raw code (`record_deleted_on_main`, `parent_not_found`, `unsupported_row`, ...) with no label in any language, and the
-  new code has no label either. Small, but it is an owner-facing screen.
+  new code has no label either. Small, but it is an owner-facing screen. Reported to Main, who has the builder fixing it
+  and widening the language gate to render the screen with data.
 - **Pending, not a rule yet:** a change to the visibility definition (`visible_columns` / `marker_entities`) needs a
   device review. The builder is still working on it, so it is not written into the guide.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## The refusal sentences and the balance notice, checked on 07df69c (9 December 2026)
+
+A full pass over the guide's error sentences against the code. Three places where the guide was wider than the code;
+the guide was corrected, the code was not touched.
+
+- **Only 14 screens have a sentence per reason.** `app/templates/*.html`: 14 templates branch on the reason
+  (`advances`, `backup`, `leave`, `leave_departments`, `leave_manual_opening`, `leave_policies`, `leave_tier_recalc`,
+  `overtime_day_review`, `payroll`, `payroll_allowances`, `payroll_run`, `payslip_receipt`, `print_confirm`,
+  `staff_actions`). The other 25 still print one general sentence for every refusal on that screen: attendance import,
+  punch review, reconciliation, absence weights, advance policy, employee debts, insurance years, salary notices,
+  security roster, schedule weeks, three-way review, reports, accounts, login and the forms. The guide now says which
+  screens name the rule and that the rest do not yet.
+- **An unmapped refusal shows the generic line, not the screen's own sentence.** `owner_message` returns code `'1'` for
+  a refusal it has no sentence for, and `sentence_for_code('1', table)` returns
+  «حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.» because no screen table has a `'1'` key. The comment in
+  `owner_message` says the screen keeps its own blanket sentence, and each template's `{% else %}` sentence is therefore
+  only reachable when the link carries no code at all. Behaviour is safe (no English, no empty badge); the comment and
+  the templates' fallback do not describe it.
+- **The balance wait is only on the leave request form.** `expiry_aware_balance` has one caller,
+  `app/forms_routes.py` `/forms/leave`, and its three notices are `preparing`, "N grants need HR" and the pass failure.
+  Other screens that show leave balances (the leave sheet, cash-out, payslip, reports) read the ledger without the pass.
+  The guide names the leave request form now.
+- **A `create_on_deleted` conflict has no accept and no explanation.** Only `edit_on_deleted` gets the closed-button
+  reason on the conflicts screen, so a `create_on_deleted` row shows reject alone with nothing saying why accept is
+  missing. `resolve_conflict` refuses it by design (no undelete rule for a created record); the screen does not say so.
+- Not run here: pytest, the app, CI.
 
