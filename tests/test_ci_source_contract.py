@@ -387,7 +387,10 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, delete travels between devices: tests/test_sync_delete_travels.py joined the inventory at a measured
     # 2 s and the 12-chunk optimum measures 587 s, so the bound moves to 587 s (65.2% of the cap); the balance ratio is
     # 1.22 and 13 chunks stays refused.
-    assert max(weights)<=587 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026, timing map completeness: tests/test_sync_status_sentences_not_codes.py was tracked but missing from the
+    # map; it joins at a measured 2 s and the 12-chunk optimum measures 589 s, so the bound moves to 589 s (65.4% of the
+    # cap); the balance ratio is 1.23 and 13 chunks stays refused.
+    assert max(weights)<=589 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():

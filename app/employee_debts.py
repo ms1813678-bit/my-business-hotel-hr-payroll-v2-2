@@ -3,7 +3,7 @@
 WRITER DEFAULTS: cash or bank transfer, recorded by the HR manager or finance; no write-off; no cap on the final deduction."""
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, EmployeeDebt, EmployeeDebtPayment, PayrollItem, utcnow

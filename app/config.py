@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     # administrator explicitly enables them for troubleshooting.
     app_expose_docs: bool = False
     attendance_synthetic_review_enabled: bool = False
-    # SEC-2 (9 Dec 2026, decision through Main): when a guard's shift ends at or shortly before the next one starts
+    # SEC-2 (source: none - inherited from 2c88bf3a): when a guard's shift ends at or shortly before the next one starts
     # (a double shift or a handover), the punches in the minutes after that end belong to the shift that ended. This is
     # how many minutes that handover window lasts; a punch inside it is the previous shift's exit, never the next
     # shift's clock-in.
@@ -84,7 +84,7 @@ class Settings(BaseSettings):
         self.session_secret = secret
         # A value typed into .env by hand arrives quoted often enough ("main"), and a quoted value is the same
         # choice as the bare one. The refusal then names what it actually read: an installer run that failed here
-        # could not say which value it had, and every later message pointed at the wrong cause (Main, 9 Dec 2026).
+        # could not say which value it had, and every later message pointed at the wrong cause (source: none - inherited from b3278622).
         self.sync_device_role = self.sync_device_role.strip().strip('"').strip("'").strip().lower()
         if self.sync_device_role not in {"main", "secondary"}:
             raise ValueError(
@@ -112,7 +112,7 @@ class Settings(BaseSettings):
 def _load_settings():
     """Load the settings, and refuse to start with a plain message instead of a traceback.
 
-    Mo, 5 Dec 2026 (through Main, question 52 narrowed): a wrong DATABASE_URL, including any attempt to run on
+    source: none - inherited from 6e9a169f: a wrong DATABASE_URL, including any attempt to run on
     SQLite, must fail loudly and readably. The program runs on PostgreSQL on this computer only; SQLite is for the
     tests, and sync needs PostgreSQL. This is the one place that turns the validation failure into a readable line.
     """
@@ -166,7 +166,7 @@ def unknown_env_keys(path: str = ".env") -> list[str]:
     The settings model ignores unknown keys (extra="ignore"), which is right for a file people also keep notes and
     other tools' settings in. The cost is that a mistyped name (SYNC_DEVICE_ROLE with a dash, an old name, a typo)
     changes nothing and the program still starts, so the feature stays off and nobody finds out until someone
-    complains weeks later (Main, 9 Dec 2026). This lists those names so startup can warn about them.
+    complains weeks later (source: none - inherited from 0c3cf311). This lists those names so startup can warn about them.
     """
     known = {name.upper() for name in Settings.model_fields}
     return sorted({key for key in env_file_keys(path) if key.upper() not in known})

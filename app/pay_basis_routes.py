@@ -10,6 +10,7 @@ from app.db import SessionLocal
 from app.dependencies import require_staff_write
 from app.models import AdminAccount
 from app.pay_basis_source import preview_stored_pay_basis
+from app.payroll_math import money
 
 
 def pay_basis_router(templates):
@@ -17,7 +18,9 @@ def pay_basis_router(templates):
     def display_amount(value):
         with localcontext() as context:
             context.prec=500
-            return format(value,'.2f')
+            # ROUND_HALF_UP through money(), the rounding the payroll itself stores (DISP-1, Main 9 Dec 2026):
+            # format() rounds half to even, so 0.005 showed as 0.00 while the stored figure is 0.01.
+            return format(money(Decimal(value)),'.2f')
     templates.env.filters['pay_preview_amount']=display_amount
     def identity(request,admin):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)

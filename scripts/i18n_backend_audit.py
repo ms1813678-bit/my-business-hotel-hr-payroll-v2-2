@@ -18,7 +18,6 @@ Six groups, each with its own failure rule:
 Read-only: parses the source and prints what it found.
 """
 import ast
-import io
 import re
 import sys
 from pathlib import Path

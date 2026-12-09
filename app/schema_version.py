@@ -1,4 +1,4 @@
-"""Refuse to serve on a database that is not at the code's migration head (Main, 9 Dec 2026).
+"""Refuse to serve on a database that is not at the code's migration head (source: none - inherited from ff18ab3b).
 
 The program used to start on any schema: a database left at an older revision answered /login, / and /employees with
 200 while /staff-actions failed and /payroll dropped the connection, so it looked like a working install and the owner
@@ -9,7 +9,6 @@ This module answers one question for the launcher and for the app's own startup:
 When it does not, the launcher prints one sentence in Arabic saying the database needs an upgrade and how to do it,
 and the program does not start. Nothing here prints an exception or SQL.
 """
-import sys
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
@@ -48,7 +47,7 @@ LOG_DIR = ROOT / "var"   # beside the program; the owner never has to find it, t
 def applies_to(app_env: str) -> bool:
     """The startup check runs everywhere except an exact test run. Only the value ``test`` (any case) turns it off, so a
     near-miss such as ``Testing`` or ``test-prod`` keeps the check: a back door nobody knows about is worse than a stated
-    one (Main, 9 Dec 2026)."""
+    one (source: none - inherited from 06de03d3)."""
     return (app_env or "").strip().lower() != "test"
 
 
@@ -85,7 +84,7 @@ def problem_sentence(state: dict) -> str | None:
     if not state["initialised"]:
         return MISSING_AR + "\n" + MISSING_EN
     # The sentence is for the person in front of the machine: no revision id, no table name, nothing to look up.
-    # The two revisions go to the log, where whoever supports the machine can read them (Main, 9 Dec 2026).
+    # The two revisions go to the log, where whoever supports the machine can read them (source: none - inherited from 38b46882).
     return UPGRADE_AR + "\n" + UPGRADE_EN
 
 
@@ -119,7 +118,7 @@ def main() -> int:
             state = check(connection)
     except OperationalError as exc:
         # The database is not there, or the password is wrong. Saying "upgrade the database" here would send the owner
-        # to run migrations against a healthy database while the real fault is a stopped service (Main, 9 Dec 2026).
+        # to run migrations against a healthy database while the real fault is a stopped service (source: none - inherited from ac1ef35b).
         _log_detail(f"cannot reach the database: {exc.__class__.__name__}")
         print(UNREACHABLE_AR + "\n" + UNREACHABLE_EN, flush=True)
         return 1

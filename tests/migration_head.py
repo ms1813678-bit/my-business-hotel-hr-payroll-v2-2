@@ -11,7 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
-HEAD = '0146_sync_conflict_snapshot'
+# Used to pin 0146_sync_conflict_snapshot; it pins 0147_employee_basic_nonnegative now that the batch adds it.
+HEAD = '0147_employee_basic_nonnegative'
 
 
 def script_directory():

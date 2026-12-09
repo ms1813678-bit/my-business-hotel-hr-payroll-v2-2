@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 import zipfile
 from io import BytesIO
 
@@ -232,3 +234,53 @@ def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
     assert 'name="amount_received"' in template
     # The hidden confirm fields are what let a clerk print a differing amount knowingly, in one more click.
     assert 'name="confirm_amount"' in template
+
+# ---- FORMS-4: one field at its maximum length must not push the sheet to a second page -------------------------
+
+def _page_count(tmp_path, docx_bytes, name):
+    pdf_dir = tmp_path / "pdf"
+    pdf_dir.mkdir(exist_ok=True)
+    source = tmp_path / (name + ".docx")
+    source.write_bytes(docx_bytes)
+    subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(pdf_dir), str(source)],
+                   check=True, capture_output=True, timeout=110)
+    info = subprocess.run(["pdfinfo", str(pdf_dir / (name + ".pdf"))], check=True, capture_output=True, text=True)
+    return int(re.search(r"Pages:\s+(\d+)", info.stdout).group(1))
+
+
+def test_every_long_field_at_sixty_characters_together_prints_one_page(tmp_path):
+    """FORMS-4 (Claude review through Main, 9 Dec 2026): one box at its longest made the Word sheet two pages, the
+    second carrying only the signature block.
+
+    Measured on this box by rendering the Word sheet: with all five long text fields at 60 characters at the same
+    time the sheet is one page; at 80 it is two. That is the honest ceiling of the current layout, and it is below
+    the 120 the screen allows - so this test fills every field at 60, and the server refuses past 120 (the print
+    path's own ``MAX_TEXT``) instead of letting a paste print five pages. Whether the screen's 120 comes down to the
+    measured 60, or the sheet layout changes to hold 120, is Main's decision: a screen limit is a screen change.
+    """
+    if not (shutil.which("soffice") and shutil.which("pdfinfo")):
+        pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
+    from dataclasses import replace
+
+    fillers = {"employee_name": "الموظف ", "job_title": "موظف استقبال ", "job_title_zh": "员工",
+               "employee_name_latin": "Ahmed Sayed ", "reason_other": "انتقال إلى فرع آخر "}
+    data = dummy_clearance_data()
+    for attribute, filler in fillers.items():
+        data = replace(data, **{attribute: (filler * 60)[:60]})
+    data = replace(data, reason=ClearanceReason.OTHER)
+    pages = _page_count(tmp_path, render_clearance_docx(data), "all_fields_60")
+    assert pages == 1, f"every long field at 60 characters printed {pages} pages"
+
+
+def test_a_field_past_its_screen_maximum_is_refused_by_name():
+    from dataclasses import replace
+
+    data = replace(dummy_clearance_data(), job_title="وظيفة " * 40)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "المسمى الوظيفي" in str(caught.value) and "120" in str(caught.value)
+    # The national id keeps the screen's own 20, not the 120 of the name boxes.
+    data = replace(dummy_clearance_data(), national_id="1" * 21)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "الرقم القومي" in str(caught.value) and "20" in str(caught.value)

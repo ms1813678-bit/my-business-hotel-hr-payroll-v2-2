@@ -173,27 +173,9 @@ def compare_one_assignment(
         })
 
     if not unique_relevant:
-        if handover_punches:
-            # Main's rule (9 Dec 2026): a visible mark is better than a silent wrong punch. The shift says it has no
-            # arrival punch instead of taking the handover punch as one.
-            mismatches.append({
-                **base,
-                "mismatch_type": "missing_arrival_punch",
-                "difference_minutes": None,
-                "detail": (
-                    "لا توجد بصمة حضور بعد نافذة التسليم؛ البصمات الموجودة داخل النافذة تخص الوردية السابقة."
-                ),
-            })
-            return {
-                "employee_id": employee_id,
-                "employee_code": employee_code,
-                "employee_name": employee_name,
-                "work_date": work_date,
-                "status": "needs_review",
-                "mismatches": mismatches,
-                "first_punch": None,
-                "last_punch": None,
-            }
+        # source: none - reverted, behaviour inherited from 2c88bf3a^: a shift whose every punch fell inside a handover
+        # window is reported exactly as a shift with no punch at all. The separate "missing arrival punch" branch that
+        # stood here was attributed to a decision that no message or recorded decision item supports.
         mismatches.append({
             **base,
             "mismatch_type": "absence_despite_assigned_shift",

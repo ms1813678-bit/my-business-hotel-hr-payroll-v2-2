@@ -85,6 +85,9 @@ class Employee(SyncUidMixin, Base):
                         name="ck_employee_prior_insurance_nonnegative"),
         CheckConstraint("previous_service_years IS NULL OR previous_service_years >= 0",
                         name="ck_employee_previous_service_nonnegative"),
+        # A basic salary below zero is not a record of anything: it makes every rate built on it negative
+        # (MOD-1, review 9 Dec 2026). The form and the import already refuse it; the table now refuses it too.
+        CheckConstraint("basic_salary >= 0", name="ck_employee_basic"),
         *sync_uid_constraints("employees"),
     )
     probation_start_date: Mapped[date | None] = mapped_column(Date)

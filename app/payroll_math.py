@@ -31,6 +31,20 @@ def overtime_hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal
     return basic_salary / (Decimal(30) * daily_hours)
 
 
+def overtime_amount(basic_salary: Decimal, hours: Decimal, divisor: Decimal) -> Decimal:
+    """Overtime pay for a number of hours, multiplied first and rounded once (ORDER-1).
+
+    Multiplying the rounded rate by the hours lost a piastre: 3002 basic over an 8 divisor for 3 hours is exactly
+    37.525 and the printed figure was 37.52, because the hourly rate was cut to 28 digits before the multiply.
+    """
+    values = (basic_salary, hours, divisor)
+    if any(not isinstance(v, Decimal) or not v.is_finite() for v in values):
+        raise ValueError("Finite Decimal overtime values required.")
+    if basic_salary < 0 or hours < 0 or divisor <= 0:
+        raise ValueError("Nonnegative overtime basis and hours, positive divisor required.")
+    return money(basic_salary * hours / (Decimal(30) * divisor))
+
+
 def absence_deduction(
     basic_salary: Decimal, year: int, month: int, absence_days: Decimal
 ) -> Decimal:
@@ -43,9 +57,13 @@ def absence_deduction(
     days_in_month = monthrange(year, month)[1]
     if basic_salary < 0 or absence_days < 0 or absence_days > days_in_month:
         raise ValueError("Invalid salary or absence days.")
-    return money(basic_salary / Decimal(days_in_month) * Decimal(absence_days))
+    # Multiply first, divide last, round once (ORDER-1): dividing first cut the quotient at 28 digits, so an exact
+    # half-piastre landed at x.xx4999... and rounded down. source: none - the exact value is the rule money() states.
+    return money(basic_salary * Decimal(absence_days) / Decimal(days_in_month))
 
 
+# NOT WIRED: nothing in app/ calls prorated_new_hire_salary (git grep, 9 Dec 2026). Its maths is left as it is
+# rather than half-fixed; whoever wires it gets the same multiply-first rule as absence_deduction above.
 def prorated_new_hire_salary(basic_salary: Decimal, hire_date: date) -> Decimal:
     days_in_month = monthrange(hire_date.year, hire_date.month)[1]
     payable_days = days_in_month - hire_date.day + 1

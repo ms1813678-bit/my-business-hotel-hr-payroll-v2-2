@@ -3,7 +3,7 @@
 import json
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -17,7 +17,6 @@ from app.overtime_day_award import authority
 from app.employee_limits import MAX_BASIC_SALARY
 from app.print_amounts import fmt_pounds, printed_pounds
 from app.salary_certificate import certificate_number_check, certificate_source
-from app.salary_words import currency_words
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
                                          parse_amount, sheets, validate, word_document)
 
@@ -103,7 +102,7 @@ def certificate_router(templates):
     @router.post('/forms/salary-certificate/issue', dependencies=[Depends(csrf_protect)])
     async def issue(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
-        allowed = set(FIELDS) | {'csrf_token', 'employee_id', 'digest', 'confirmed', 'output', 'difference_ack'}
+        allowed = set(FIELDS) | {'csrf_token', 'employee_id', 'digest', 'confirmed', 'output'}
         if set(form) - allowed or any(len(form.getlist(k)) != 1 for k in form) or form.get('confirmed') != 'yes':
             raise HTTPException(400, 'راجع البيانات وأكد إصدار الشهادة.')
         output = form.get('output', 'print')
@@ -123,21 +122,13 @@ def certificate_router(templates):
                 source, initial = certificate_source(db, employee_id)
                 if str(form.get('digest', '')) != source['digest']:
                     raise ValueError('تغير مصدر البيانات. افتح المراجعة من جديد قبل الإصدار.')
-                # The sheet prints the number HR typed, and the letters are computed from that same number, never
-                # from the source total: a difference is a warning on the review page, not a refusal (decision 2,
-                # restored by Main 9 Dec 2026). Typed words still never reach the certificate.
+                # The number on the sheet is the month's own total and the letters are computed from it: a typed
+                # number that differs is refused by certificate_number_check, and typed words never reach the
+                # certificate. (6164b15e turned that refusal into a confirm-and-print step and attributed the change
+                # to a source that does not exist; this restores the refusal, Main 9 Dec 2026.)
                 values['salary'] = certificate_number_check(parse_amount(values['salary']), source)
-                if (printed_pounds(Decimal(values['salary'])) != printed_pounds(Decimal(str(source['total'])))
-                        and str(form.get('difference_ack', '')) != 'yes'):
-                    # Decision 2 (Main, 9 Dec 2026): the typed figure is never refused, and it is never printed
-                    # without the clerk seeing the difference in numbers first. This returns to the review page,
-                    # which states both figures and the difference; the next click issues the sheet with the typed
-                    # figure and its own words.
-                    return RedirectResponse(
-                        f'/forms/salary-certificate?employee_id={employee_id}&typed={values["salary"]}',
-                        status_code=303)
-                words_ar, words_zh = currency_words(printed_pounds(Decimal(values['salary'])))
-                values['salary_words_ar'], values['salary_words_zh'] = words_ar, words_zh
+                values['salary_words_ar'] = initial['salary_words_ar']
+                values['salary_words_zh'] = initial['salary_words_zh']
                 language = language_of(getattr(request.state, 'language', None))
                 if output == 'docx':
                     response = Response(word_document(values, language), media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',

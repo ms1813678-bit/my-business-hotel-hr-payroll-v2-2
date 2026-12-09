@@ -291,6 +291,9 @@
   "GET /staff-actions": [
     "require_payroll_access"
   ],
+  "GET /sync/conflicts": [
+    "require_staff_write"
+  ],
   "GET /sync/device/ping": [
     "require_sync_device"
   ],
@@ -932,6 +935,10 @@
     "csrf_protect",
     "require_payroll_access"
   ],
+  "POST /sync/conflicts/{conflict_id}/decide": [
+    "csrf_protect",
+    "require_staff_write"
+  ],
   "POST /sync/devices/new": [
     "csrf_protect",
     "require_system_admin"
@@ -945,6 +952,10 @@
     "require_system_admin"
   ],
   "POST /sync/now": [
+    "csrf_protect",
+    "require_attendance_write"
+  ],
+  "POST /sync/now/refresh": [
     "csrf_protect",
     "require_attendance_write"
   ],

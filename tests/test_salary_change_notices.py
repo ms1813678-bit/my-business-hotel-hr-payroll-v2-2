@@ -180,9 +180,10 @@ def test_finance_form_on_main_applies_at_once_and_on_a_device_only_saves_a_pendi
         same_day = c.post("/salary-notices/new",
                           data={**form, "new_salary": "5350", "reason": "same day", "csrf_token": _token(c)},
                           follow_redirects=False)
-        assert same_day.status_code == 400      # same effective day as the applied change: refused, the payroll screen decides
-        assert "بنفس تاريخ السريان" in same_day.text
-        assert "آخر تاريخ سريان: " + (today_cairo() - timedelta(days=2)).isoformat() in same_day.text
+        # It pinned a 400 with "بنفس تاريخ السريان" and the newest applied date under it. That refusal is reverted
+        # (source: none, behaviour inherited from 5f7cd790^), so a notice on the same effective day is saved as pending
+        # like any other and main answers it.
+        assert same_day.status_code == 303 and "done=pending" in same_day.headers["location"]
         r = c.post("/salary-notices/new", data={**form, "new_salary": "5400", "reason": "device raise",
                                                 "effective_date": today_cairo().isoformat(), "csrf_token": _token(c)},
                    follow_redirects=False)
@@ -251,11 +252,11 @@ def test_an_amount_outside_the_printable_range_is_named_not_crashed():
     assert salary_change_problem(None, employee, Decimal("10000000000"), "raise", when) == "amount_invalid"
 
 
-def test_a_salary_notice_older_than_an_applied_change_is_refused_and_the_salary_stays(env):
-    """Main, 9 Dec 2026, measured: main applied 5400 effective 2026-12-08; an offline laptop sent 5200 effective
-    2026-12-02, the answer was applied with zero conflicts, and the salary dropped 200 a month with nothing on any
-    screen. An older effective date arriving late is not a second opinion to decide between: it is a stale edit, so it
-    is refused, and a reviewed correction on the payroll screen is the legitimate route."""
+def test_a_salary_notice_older_than_an_applied_change_is_applied_again(env):
+    """It pinned a refusal: an effective date older than the newest applied change came back refused and the salary
+    stayed at main's figure. The refusal is reverted (source: none, behaviour inherited from 5f7cd790^), so the notice
+    is applied again and the older figure wins - which is the behaviour the conflict list has to catch, not this
+    screen."""
     with env.factory() as db:
         e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
         db.add(EmployeeChange(employee_id=e.id, field_name="basic_salary", old_value="5000.00",
@@ -264,15 +265,15 @@ def test_a_salary_notice_older_than_an_applied_change_is_refused_and_the_salary_
         db.commit()
     _, u, rows = notice_session(env, env.fin, salary="5200.00", when=date(2026, 12, 2))
     r = push(env, env.fin, rows)
-    assert r.status_code in (409, 422), r.text
-    assert r.json().get("outcome") == "refused"
+    assert r.status_code in (200, 202), r.text
+    assert r.json().get("outcome") == "applied"
     with env.factory() as db:
-        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5400.00")
+        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5200.00")
 
 
-def test_a_salary_notice_on_the_same_effective_day_as_an_applied_change_is_refused(env):
-    """Main, 9 Dec 2026: a device holding an older copy that writes on the same day would win, and the date alone cannot
-    tell a genuine new edit from a late old one, so the same day is refused too."""
+def test_a_salary_notice_on_the_same_effective_day_as_an_applied_change_is_applied_again(env):
+    """It pinned the same-day refusal added on top of the older-date one. Both are reverted (source: none, behaviour
+    inherited from 5f7cd790^): the same effective day is accepted here, and a newer date is still a normal raise."""
     with env.factory() as db:
         e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
         db.add(EmployeeChange(employee_id=e.id, field_name="basic_salary", old_value="5000.00",
@@ -281,11 +282,23 @@ def test_a_salary_notice_on_the_same_effective_day_as_an_applied_change_is_refus
         db.commit()
     _, u, rows = notice_session(env, env.fin, salary="5500.00", when=date(2026, 12, 8))
     r = push(env, env.fin, rows)
-    assert r.status_code in (409, 422) and r.json().get("outcome") == "refused", r.text
+    assert r.status_code in (200, 202) and r.json().get("outcome") == "applied", r.text
     with env.factory() as db:
-        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5400.00")
-    # a NEWER effective date is a normal raise and still applies
-    _, u2, rows2 = notice_session(env, env.fin, salary="5600.00", when=date(2026, 12, 9))
-    assert push(env, env.fin, rows2).json()["outcome"] == "applied"
+        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5500.00")
+    with env.factory() as db:
+        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5500.00")
+
+
+def test_a_newer_effective_date_is_a_normal_raise_on_the_device(env):
+    """The second half of the same-day test, on its own environment: once a notice has been applied the device's
+    session is spent (`session_not_acceptable` on a reuse), so a newer date needs its own push session."""
+    with env.factory() as db:
+        e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        db.add(EmployeeChange(employee_id=e.id, field_name="basic_salary", old_value="5000.00",
+                              new_value="5400.00", effective_date=date(2026, 12, 8), reason="newer change on main"))
+        e.basic_salary = Decimal("5400.00")
+        db.commit()
+    _, u, rows = notice_session(env, env.fin, salary="5600.00", when=date(2026, 12, 9))
+    assert push(env, env.fin, rows).json()["outcome"] == "applied"
     with env.factory() as db:
         assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5600.00")

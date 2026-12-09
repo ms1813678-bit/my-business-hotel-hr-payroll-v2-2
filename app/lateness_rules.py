@@ -37,7 +37,7 @@ Mo's 4 Dec 2026 01:00 message.
 from dataclasses import dataclass
 from decimal import Decimal
 
-from app.payroll_math import hourly_rate, money
+from app.payroll_math import money
 
 LATE = "late"
 EARLY = "early"
@@ -190,5 +190,7 @@ def evaluate_month(
         deducted += pending_lateness
     # Lateness stays on the employee's own daily hours, never the overtime divisor: the owner answered "2 هي صح"
     # (Mo, 7 Dec 2026 through Main) to exactly this question, so nobody "fixes" it to 8 or 9 later.
-    amount = money(hourly_rate(basic_salary, daily_hours) * Decimal(deducted) / Decimal(60))
+    # Multiply first, divide last, round once (ORDER-1): the rounded hourly rate cut the quotient before the divide,
+    # so 3.835 printed as 3.83.
+    amount = money(basic_salary * Decimal(deducted) / (daily_hours * Decimal(30) * Decimal(60)))
     return LatenessResult(deducted, amount, counted, cancelled, warning, warning >= WARNING_AT)

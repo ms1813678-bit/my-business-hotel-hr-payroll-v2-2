@@ -316,6 +316,7 @@ def owner_message(exc: BaseException) -> tuple[str, str]:
 # its own specific sentence for the refusals it knows; this is only what is left when nothing specific can be said
 # (Main, 9 Dec 2026). Formal Arabic, because the interface does not use the spoken form (Mo's rule).
 GENERIC_CODE = '1'
+# Technical failure message: the reader is told to call the technician who installed the system, not the HR manager role.
 GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.'
 
 

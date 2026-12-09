@@ -19,12 +19,27 @@ import app.report_builder as rb
 from app.db import Base
 from app.models import Department, Employee, PayrollItem, PayrollRun
 from app.report_builder import ReportSelection
-from test_forms_screens import GOOD, GOOD_RECEIPT, forms_client, login, post  # noqa: F401
+from test_forms_screens import (  # noqa: F401
+    GOOD, GOOD_RECEIPT, _complete, _seed_leaver, forms_client, login, post,
+)
 
 LOGO_URL = "/static/hotel-logo-transparent.png"
 # The navy band of the print forms carries the same drawing on its white rounded plate (Mo, 5 Dec 2026, through Main
 # 18:56): the drawing alone sinks into the dark band. The certificates keep LOGO_URL.
 BAND_LOGO_URL = "/static/hotel-logo-print-approved.png"
+
+# The clearance sheet is refused without a linked employee (F-O2, Main 9 Dec 2026): the gate cannot check dues or debt,
+# so nothing prints. These cases link one, otherwise the page comes back as the form carrying the refusal and the file
+# would pass without ever rendering a sheet.
+CLEARANCE = {**GOOD, "employee_id": "1"}
+
+
+def _linked_leaver(client, monkeypatch):
+    """A clearance sheet is refused without a linked employee whose dues and debt can be verified (F-O2, Main 9 Dec
+    2026), so these cases seed the same leaver the forms tests use and mark the leave decision fresh. The dues are
+    computed from that employee; nothing about the sheet's layout changes."""
+    _seed_leaver(client)
+    _complete(monkeypatch)
 
 
 def _factory():
@@ -118,10 +133,11 @@ def test_pdf_logo_ignores_paths_outside_static(monkeypatch):
 
 
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])
-@pytest.mark.parametrize("path,fields", [("/forms/clearance/print", GOOD), ("/forms/receipt/print", GOOD_RECEIPT)])
-def test_print_forms_show_the_logo_on_both_sheets(forms_client, language, path, fields):  # noqa: F811
+@pytest.mark.parametrize("path,fields", [("/forms/clearance/print", CLEARANCE), ("/forms/receipt/print", GOOD_RECEIPT)])
+def test_print_forms_show_the_logo_on_both_sheets(forms_client, monkeypatch, language, path, fields):  # noqa: F811
     client = forms_client
     login(client)
+    _linked_leaver(client, monkeypatch)
     client.cookies.set("my_hr_language", language)
     page = post(client, path, fields)
     assert page.status_code == 200
@@ -136,7 +152,8 @@ def test_print_forms_show_no_logo_when_slot_is_empty(forms_client, monkeypatch):
     monkeypatch.setattr(print_layout, "BAND_LOGO_URL", None)
     client = forms_client
     login(client)
-    page = post(client, "/forms/clearance/print", GOOD)
+    _linked_leaver(client, monkeypatch)
+    page = post(client, "/forms/clearance/print", CLEARANCE)
     assert page.status_code == 200 and "data-print-logo" not in page.text
 
 def test_a_missing_band_logo_file_leaves_no_empty_image(forms_client, monkeypatch):  # noqa: F811
@@ -145,7 +162,8 @@ def test_a_missing_band_logo_file_leaves_no_empty_image(forms_client, monkeypatc
     monkeypatch.setattr(print_layout, "BAND_LOGO_URL", "/static/does-not-exist.png")
     client = forms_client
     login(client)
-    for path, fields in (("/forms/clearance/print", GOOD), ("/forms/receipt/print", GOOD_RECEIPT)):
+    _linked_leaver(client, monkeypatch)
+    for path, fields in (("/forms/clearance/print", CLEARANCE), ("/forms/receipt/print", GOOD_RECEIPT)):
         page = post(client, path, fields)
         assert page.status_code == 200
         assert "data-print-logo" not in page.text and 'src="None"' not in page.text
@@ -153,11 +171,12 @@ def test_a_missing_band_logo_file_leaves_no_empty_image(forms_client, monkeypatc
     assert page.status_code == 200 and "data-print-logo" not in page.text and 'src="None"' not in page.text
 
 
-def test_the_reason_label_keeps_one_line_while_the_reason_wraps(forms_client):  # noqa: F811
+def test_the_reason_label_keeps_one_line_while_the_reason_wraps(forms_client, monkeypatch):  # noqa: F811
     """Main, 5 Dec 2026 19:04: with a long «other» reason the «آخر» label split over two lines."""
     client = forms_client
     login(client)
-    page = post(client, "/forms/clearance/print", {**GOOD, "reason": "other", "reason_other": "سبب طويل بلا مسافات"})
+    _linked_leaver(client, monkeypatch)
+    page = post(client, "/forms/clearance/print", {**CLEARANCE, "reason": "other", "reason_other": "سبب طويل بلا مسافات"})
     assert page.status_code == 200
     assert ".reason .l b { white-space: nowrap; flex: none; }" in page.text
     assert ".reason .l i { white-space: nowrap; flex: none; }" in page.text   # the Chinese label under it too

@@ -26,18 +26,9 @@ PROBLEM_MESSAGES = {
     "date_invalid": "تاريخ سريان التعديل مطلوب.",
     "date_before_hire": "تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.",
     "month_closed": SALARY_CHANGE_CLOSED_MONTH_MESSAGE,
-    "date_older_than_later_change": "فيه تغيير راتب أحدث بالفعل أو بنفس تاريخ السريان. التعديل من شاشة الرواتب.",
     "employee_incomplete": "بيانات هذا الموظف لم تكتمل بعد.",
     "no_change": "الراتب الجديد يساوي الراتب الحالي.",
 }
-
-
-def later_salary_change_date(db, emp):
-    """The newest effective date main already applied to this employee's salary, or None."""
-    if emp is None or emp.id is None:
-        return None
-    return db.scalar(select(func.max(EmployeeChange.effective_date)).where(
-        EmployeeChange.employee_id == emp.id, EmployeeChange.field_name == "basic_salary"))
 
 
 def problem_message(db, emp, problem):
@@ -46,11 +37,9 @@ def problem_message(db, emp, problem):
 
 
 def problem_detail(db, emp, problem):
-    """The second line under a refusal when it names a value. Only the stale-date refusal does (Main, 9 Dec 2026)."""
-    if problem != "date_older_than_later_change":
-        return None
-    later = later_salary_change_date(db, emp)
-    return None if later is None else "آخر تاريخ سريان: " + later.isoformat()
+    """The second line under a refusal when it names a value. No refusal names one now: the stale-date refusal that
+    used it is reverted (source: none, behaviour inherited from 5f7cd790^), and the callers still call this."""
+    return None
 
 
 def salary_change_problem(db, emp, new, reason, when):
@@ -81,16 +70,11 @@ def salary_change_problem(db, emp, new, reason, when):
         return "date_before_hire"
     if salary_change_blocked(db, when):
         return "month_closed"
-    # An effective date older than a change main already applied is a stale edit arriving late, not a second opinion to
-    # decide between. Measured on 9 Dec 2026: main applied 5400 on 2026-12-08, an offline laptop sent 5200 on 2026-12-02,
-    # the answer was applied with zero conflicts and the salary dropped 200 a month with nothing on any screen. Refused,
-    # and a reviewed correction on the payroll screen is the legitimate route (Main, 9 Dec 2026).
-    # Same day counts as "not newer" (Main, 9 Dec 2026): a device holding an older copy that writes on the same date is an
-    # old copy winning, and the date alone cannot tell a genuine new edit from a late old one. The reviewed correction on
-    # the payroll screen is the legitimate route.
-    later = later_salary_change_date(db, emp)
-    if later is not None and when <= later:
-        return "date_older_than_later_change"
+    # source: none - reverted, behaviour inherited from 5f7cd790^: an effective date at or before the newest change
+    # already applied is accepted here. The refusal that stood here was attributed to a decision and a measurement that
+    # no message or recorded decision item supports, and it stopped every employee who had one salary change from
+    # taking a second one on the same effective date. A stale salary arriving from an offline device belongs in the
+    # conflict list (Mo, 27 Nov 2026 (2)), not in a refusal on the notice screen.
     if emp.status == "incomplete":
         return "employee_incomplete"
     if emp.basic_salary == new:

@@ -68,7 +68,7 @@ def validate(values):
         # the Arabic name already.
         # The document kind is optional and defaults to the national ID, so every existing caller keeps working.
         # The two words fields are display only: the printed words are computed from the number, so an empty box must
-        # never stop a certificate (CERT-2, Main, 9 Dec 2026).
+        # never stop a certificate (review item CERT-2).
         required = key not in ('latin_name', 'id_kind', 'salary_words_ar', 'salary_words_zh')
         # The employee name follows the entry rule the rest of the system uses: up to 200 Arabic letters
         # (app/name_rules.py). The form capped it at 80, so a legal long name could not be certified at all
@@ -115,8 +115,9 @@ def paragraphs(values, blank=False):
     start = issued = None
     if not blank:
         start, issued = (date.fromisoformat(v[k]) for k in ('start_date', 'date'))
-    # One date shape in every language (Main, 9 Dec 2026): the Arabic sheet wrote "09 / 12 / 2026" beside the
-    # English sheet's "09/12/2026". The sheet goes to a bank, so the two must not look like different forms.
+    # One date shape in every language: the Arabic sheet wrote "09 / 12 / 2026" beside the English sheet's
+    # "09/12/2026", and the sheet goes to a bank, so the two must not look like different forms.
+    # source: none - behaviour inherited from 6164b15e.
     ad = lambda d: BLANK if d is None else f'{d.day:02d}/{d.month:02d}/{d.year}'
     # The English sheet writes every date the same way, day/month/year without the spaces the Arabic sentence uses
     # between the parts: it printed "Date: 09/12/2026" beside "since 01 / 01 / 2024" (Claude review CERT-I, 9 Dec 2026).

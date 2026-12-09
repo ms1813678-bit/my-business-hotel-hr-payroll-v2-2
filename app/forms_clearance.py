@@ -54,6 +54,30 @@ class ClearanceFormData:
     job_title_zh: str = ""
 
 
+# The server refuses a value past what the screen's own box allows. Nothing checked it before, so a value posted past
+# the box reached the sheet (review item FORMS-4). The limits are the template's own maxlength values - the screen and
+# the server must agree, and the server must never refuse something the screen lets a clerk type
+# (templates/forms_clearance.html: 120 for the names and the other-reason text, 20 for the national id, 13 for the
+# three amounts).
+# source: none for the numbers - they are copied from the screen, not decided here.
+#
+# OPEN: one page is NOT guaranteed at these lengths. Measured by rendering the Word sheet: with all five long text
+# fields at 60 characters at once it is one page, at 80 it is two, and job_title_zh alone breaks at 120. Holding the
+# screen's 120 on one page is a layout change to a printed sheet, which needs a mockup for the owner first; until then
+# this guard stops a paste, and the sheet's own one-page refusal (forms_single_print.html) is what catches the rest.
+_TEXT_FIELDS = {
+    "اسم الموظف": ("employee_name", 120),
+    "المسمى الوظيفي": ("job_title", 120),
+    "الرقم القومي": ("national_id", 20),
+    "اسم الموظف بالحروف اللاتينية": ("employee_name_latin", 120),
+    "المسمى الوظيفي بالصينية": ("job_title_zh", 120),
+    "نص سبب انتهاء الخدمة": ("reason_other", 120),
+    "السلفة المخصومة": ("advance_deduction", 13),
+    "الراتب الأساسي": ("basic_salary", 13),
+    "المبلغ المستلم": ("amount_received", 13),
+}
+
+
 def _validate(data: ClearanceFormData) -> None:
     required = {
         "التاريخ": data.date,
@@ -68,6 +92,10 @@ def _validate(data: ClearanceFormData) -> None:
         raise ClearanceDataError("بيانات نموذج إخلاء الطرف ناقصة: " + "، ".join(missing))
     if data.reason is ClearanceReason.OTHER and not data.reason_other.strip():
         raise ClearanceDataError("سبب انتهاء الخدمة «أخرى» يحتاج نصًا توضيحيًا.")
+    too_long = [f"{label} (حده {limit} حرفًا)" for label, (attribute, limit) in _TEXT_FIELDS.items()
+                if len((getattr(data, attribute) or "").strip()) > limit]
+    if too_long:
+        raise ClearanceDataError("هذه الحقول أطول من المسموح، والورقة لن تبقى في صفحة واحدة: " + "، ".join(too_long))
 
 
 def clearance_values(data: ClearanceFormData) -> dict[str, str]:

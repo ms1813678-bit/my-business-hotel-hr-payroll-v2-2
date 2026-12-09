@@ -35,7 +35,7 @@ from app.lateness_permission_service import (  # noqa: F401 - the single-employe
     load_lateness_waivers,
     load_lateness_waivers_bulk,
 )
-from app.payroll_math import absence_deduction, money, overtime_hourly_rate
+from app.payroll_math import absence_deduction, money, overtime_amount, overtime_hourly_rate
 from app.lateness_rules import month_lateness_limits
 
 
@@ -545,13 +545,36 @@ def overtime_divisor_hours(item: PayrollItem) -> Decimal:
     return Decimal(rate_divisor_for_item(session, item))
 
 
+# Every money column on a payroll item is Numeric(12,2): ten digits before the point. An allowance entry accepts ten
+# digits on its own, and the sum of several lines plus the basic can pass the ceiling, where it used to reach the insert
+# and come back as a database failure the clerk could do nothing with (LIM-1).
+MONEY_COLUMN_CEILING = Decimal("9999999999.99")
+
+
+class PayrollAmountCeilingError(ValueError):
+    """A computed money figure is larger than any money column can hold, so the month is refused before it is written.
+
+    The code is what the allowance page reports; the message is for the log and carries the field and the figure.
+    """
+
+    code = "allowance_ceiling"
+
+    def __init__(self, field, amount):
+        self.field = field
+        self.amount = amount
+        super().__init__(f"{field} is {amount}, above the largest amount a money column holds ({MONEY_COLUMN_CEILING}).")
+
+
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     overtime_rate = overtime_hourly_rate(
         Decimal(item.salary_basis), overtime_divisor_hours(item)
     )
     if item.overtime_daily_digest is None:
+        # Multiply first, round once (ORDER-1): the rounded hourly rate times the hours lost a piastre at an exact
+        # half-piastre. overtime_rate stays for the callers that show a rate.
         item.overtime_amount = (
-            money(overtime_rate * Decimal(item.overtime_hours))
+            overtime_amount(Decimal(item.salary_basis), Decimal(item.overtime_hours),
+                            overtime_divisor_hours(item))
             if item.overtime_approved else Decimal('0.00')
         )
     # Daily-ledger amount already carries its explicit monthly rounding contract.
@@ -594,6 +617,13 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     # (Mo, 8 Dec 2026, through Main). What the payslip's printed lines cannot reach prints on its own
     # «فرق التقريب» line instead of living in a half pound nobody was paid.
     item.net_pay = printed_pounds(net)
+    # No figure above the column ceiling is written: the insert would fail with a database error the clerk cannot act
+    # on. Each field is checked by name so the page can say which one is too large (LIM-1).
+    for field in ("base_salary", "attendance_bonus", "performance_bonus", "occupancy_bonus", "overtime_amount",
+                  "other_bonus", "staff_reward_amount", "absence_deduction", "carried_out_amount", "net_pay"):
+        value = getattr(item, field, None)
+        if value is not None and Decimal(value) > MONEY_COLUMN_CEILING:
+            raise PayrollAmountCeilingError(field, value)
 
 
 def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:

@@ -1,4 +1,4 @@
-"""Reading the recorded «مستحق غير مصروف» lines (Main's queue item 5, 8 Dec 2026).
+"""Reading the recorded «مستحق غير مصروف» lines (source: none - inherited from 8cc10bbd).
 
 Written by hand, read as information. Nothing here pays, deducts, or adds to a balance: the module has no writer that
 touches payroll, and every caller only displays what is stored.
@@ -45,7 +45,7 @@ def unpaid_accruals(db: Session, employee_id: int, year: int) -> tuple[UnpaidAcc
     )
 
 
-# NOT WIRED, ON PURPOSE (Main, 9 Dec 2026): nothing calls this function. There is no route, no screen and no button
+# NOT WIRED, ON PURPOSE (source: none - inherited from 85e92d10): nothing calls this function. There is no route, no screen and no button
 # that reaches it, and no line is written here by payroll, by a clearance or by a report. Mo never asked for this
 # feature, so it is not a gap to close - it stays in the tree so the reader can see what was written and why nothing
 # depends on it. The month-review page reads the table behind it, and its section only renders when a line exists,

@@ -61,11 +61,53 @@ def test_exact_use_negative_adjustment_and_reversal_preserve_fraction(precision_
             transaction_type='adjustment', days_delta=Decimal('-3.12345678901234567890123456789'),
             reason='Synthetic negative correction', actor='synthetic')
         assert leave_balance(db, original.employee_id, kind.id) == Decimal('-2.12345678901234567890123456789')
-        with pytest.raises(RuntimeError, match='Refusing to downgrade: removing sync_uid'):
+        # (Main, 10 Dec 2026 12:38 AM, option A) The chain refuses before 0067 can speak: 0140 refuses first while a
+        # leave row carries an earning year. What this test pins at chain level is that the downgrade is refused; the
+        # sentence it refuses with is printed, not matched, so the test does not pin which migration speaks first.
+        # The sync_uid guard's own sentence is pinned directly in test_0067_refuses_to_drop_sync_uid_while_rows_exist.
+        with pytest.raises(RuntimeError) as refusal:
             migrate(db.connection(), '0046_leave_source_immutable', down=True)
-        discard_sync_uid_for_older_downgrade(db.connection())
+        assert 'Cannot downgrade' in str(refusal.value) or 'Refusing' in str(refusal.value), refusal.value
+        print('downgrade refused with:', refusal.value)
+        # The helper discards sync_uid and then attempts its own downgrade from head, which 0140 refuses for the same
+        # reason: the chain-level fact stays "the downgrade is refused", whatever speaks first.
+        with pytest.raises(RuntimeError) as refusal_after:
+            discard_sync_uid_for_older_downgrade(db.connection())
+        assert 'Cannot downgrade' in str(refusal_after.value) or 'Refusing' in str(refusal_after.value), refusal_after.value
+        print('downgrade still refused with:', refusal_after.value)
+
+
+def test_0047_refuses_to_round_legacy_days_on_downgrade(precision_schema):  # noqa: F811
+    """The precision guard's own sentence, pinned without the chain from head (Main, 10 Dec 2026 12:38 AM).
+
+    Same reason as the sync_uid guard above: from head the chain refuses at 0140 before the precision guard is asked,
+    so the sentence is pinned where it is reachable."""
+    with precision_schema.begin() as connection:
+        migrate(connection, '0047_leave_request_exact_days')
+        seed_legacy(connection, Decimal('1.00'))
+        employee_id, type_id = connection.execute(text(
+            'SELECT employee_id,leave_type_id FROM leave_balance_transactions')).one()
+        connection.execute(text("""INSERT INTO leave_records(employee_id,leave_type_id,
+            start_date,end_date,calendar_days,charged_days,reason,status,created_by,created_at)
+            VALUES (:e,:t,'2026-01-01','2026-01-02',2,1.12345678901234567890123456789,'Synthetic','draft','synthetic',now())"""),
+            {'e': employee_id, 't': type_id})
+    with precision_schema.begin() as connection:
         with pytest.raises(RuntimeError, match='would round'):
-            migrate(db.connection(), '0046_leave_source_immutable', down=True)
+            migrate(connection, '0046_leave_source_immutable', down=True)
+
+
+def test_0067_refuses_to_drop_sync_uid_while_rows_exist(precision_schema):  # noqa: F811
+    """The guard's own sentence, pinned without the rest of the chain in the way (Main, 10 Dec 2026 12:38 AM, option B).
+
+    The chain-level test above can no longer reach 0067's refusal because 0140 refuses first, so the sentence itself
+    would have gone untested. Here the schema is built up to 0067 only, one row exists, and the next step down is
+    0067's own downgrade."""
+    with precision_schema.begin() as connection:
+        migrate(connection, '0067_sync_uid_base_entities')
+        connection.execute(text("INSERT INTO departments(name,active) VALUES ('Synthetic sync uid guard',true)"))
+    with precision_schema.begin() as connection:
+        with pytest.raises(RuntimeError, match='Refusing to downgrade: removing sync_uid'):
+            migrate(connection, '0065_overtime_day_review', down=True)
 
 
 def test_ai_review_uses_same_exact_negative_rule(precision_schema, monkeypatch):  # noqa: F811

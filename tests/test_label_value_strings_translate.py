@@ -2,6 +2,8 @@
 import io
 import re
 import runpy
+
+import pytest
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -26,7 +28,11 @@ def test_every_label_renders_without_arabic_in_en_and_zh():
 def test_audit_reports_no_missing_label_value_string():
     buffer = io.StringIO()
     with redirect_stdout(buffer):
-        runpy.run_path(str(AUDIT), run_name="__main__")
+        # The audit is also the --check gate, so it ends with SystemExit(0) when nothing is missing. This test used to
+        # call it before that exit existed; it now asserts the code as well as the report.
+        with pytest.raises(SystemExit) as finished:
+            runpy.run_path(str(AUDIT), run_name="__main__")
+    assert finished.value.code == 0
     report = buffer.getvalue()
     for title in ("ARABIC SOURCE MISSING EN", "ARABIC SOURCE MISSING ZH"):
         section = report.split(f"===== {title}")[1].split("=====")[0]

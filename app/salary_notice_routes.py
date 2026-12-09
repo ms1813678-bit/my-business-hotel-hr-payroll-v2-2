@@ -18,7 +18,7 @@ from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_payroll_access
 from app.models import AdminAccount, Employee, SalaryChangeNotice
 from app.open_month import today_cairo
-from app.salary_notices import (ADMIN, FINANCE, PROBLEM_MESSAGES, add_notice, apply_salary_change, problem_detail,
+from app.salary_notices import (ADMIN, FINANCE, add_notice, apply_salary_change, problem_detail,
                                 problem_message, salary_change_problem,
                                 seen_column, unseen_count)
 

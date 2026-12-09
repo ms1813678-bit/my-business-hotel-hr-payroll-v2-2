@@ -58,7 +58,6 @@ from app.models import (
     LeaveCashOut,
     PayrollPayment,
     LeaveMonthEarning,
-    LeaveRecord,
     LeaveType,
     PayrollItem,
     PayrollRun,

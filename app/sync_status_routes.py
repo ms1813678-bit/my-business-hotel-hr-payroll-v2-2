@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.csrf import get_csrf_token
+from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_staff_write
 from app.sync_repair import repair_required
@@ -172,13 +172,14 @@ def sync_status_router(templates, *, role: str):
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    @router.post("/sync/conflicts/{conflict_id}/decide")
+    # P0: this route writes, so it carries the CSRF guard like every other unsafe method. It had only the role guard,
+    # so a cross-site form could decide a conflict on the manager's behalf.
+    @router.post("/sync/conflicts/{conflict_id}/decide", dependencies=[Depends(csrf_protect)])
     def decide_conflict(conflict_id: int, request: Request, decision: str = Form(...),
                         db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         """Record the manager's decision on one conflict and apply it where a rule allows."""
         from datetime import datetime, timezone
 
-        from app.models import SyncConflict
         from app.sync_apply_writer import apply_op
         from app.sync_change_log import SyncLogError
         from app.sync_conflict_decisions import apply_decision

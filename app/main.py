@@ -479,12 +479,20 @@ templates.env.filters["fmtcount"] = _report_fmt_count
 
 
 def _fmt_money(value):
-    """Money on screen: thousands separators and always two decimals."""
+    """Money on screen: thousands separators and always two decimals, rounded the way the ledger rounds.
+
+    format() rounds half to even, so a stored 12.125 showed on screen as 12.12 while the payroll stores 12.13
+    (DISP-1, Main 9 Dec 2026). Every screen showing money through this filter now agrees with the stored figure,
+    including the advance ceiling card, which computes its own product in the template.
+    """
     if value is None:
         return "—"
-    from decimal import Decimal as _Decimal, InvalidOperation
+    from decimal import Decimal as _Decimal, InvalidOperation, localcontext
+    from app.payroll_math import money as _money
     try:
-        return f"{_Decimal(str(value)):,.2f}"
+        with localcontext() as _ctx:
+            _ctx.prec = 500
+            return f"{_money(_Decimal(str(value))):,.2f}"
     except (InvalidOperation, ValueError, TypeError):
         return str(value)
 
@@ -3563,7 +3571,7 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
     """Own page for what a leaver still owes (Mo, 29 Nov 2026 2:05:03 AM "توصياتك": own page linked from the payroll page; 2:08:38 AM "توصيتك":
     no write-off inside the system). Four payment methods for the whole system (app/payment_methods.py)."""
     from app.employee_debts import paid_total
-    from app.models import EmployeeDebt, EmployeeDebtPayment, StaffAction
+    from app.models import EmployeeDebt, EmployeeDebtPayment
     part_labels = {"sanction": "جزاء لم يخصم من الأجر", "reward": "مكافأة لم تدفع"}
     with SessionLocal() as db:
         rows = []

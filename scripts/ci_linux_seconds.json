@@ -3,7 +3,8 @@
   "sources": [
     "148fef50/Linux47585886103",
     "590a0650/Linux47643395646",
-    "local wall measurement: tests/test_g8b_ai_page_helpers.py (renamed to tests/g8b_page_helpers.py, a helper pytest does not collect), tests/test_m1a.py, tests/test_session_expiry_answers.py"
+    "local wall measurement: tests/test_g8b_ai_page_helpers.py (renamed to tests/g8b_page_helpers.py, a helper pytest does not collect), tests/test_m1a.py, tests/test_session_expiry_answers.py",
+    "local wall measurement: tests/test_sync_status_sentences_not_codes.py (2 s, interpreter startup excluded)"
   ],
   "seconds": {
     "tests/test_a1_department_asof.py": 8,
@@ -676,8 +677,8 @@
     "tests/test_sync_conflict_decisions_pg.py": 4,
     "tests/test_sync_conflict_unique_reason_downgrade_guard_pg.py": 5,
     "tests/test_sync_conflicts_screen.py": 3,
-    "tests/test_sync_device_cli.py": 6,
     "tests/test_sync_delete_travels.py": 2,
+    "tests/test_sync_device_cli.py": 6,
     "tests/test_sync_device_client.py": 1,
     "tests/test_sync_device_end_to_end.py": 1,
     "tests/test_sync_device_export.py": 1,
@@ -703,6 +704,7 @@
     "tests/test_sync_stage4_pull.py": 1,
     "tests/test_sync_stage4_push.py": 11,
     "tests/test_sync_stage5_now.py": 9,
+    "tests/test_sync_status_sentences_not_codes.py": 2,
     "tests/test_sync_step3_refused_list.py": 3,
     "tests/test_sync_tls_transport.py": 5,
     "tests/test_sync_uid_migration.py": 9,

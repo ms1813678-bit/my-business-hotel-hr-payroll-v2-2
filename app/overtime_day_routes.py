@@ -14,6 +14,7 @@ from app.models import AdminAccount,PayrollItem,PayrollRun
 from app.overtime_day_award import (prepare_day_award,confirm_day_award,authority,lock_scope,
     own_receipt,derive,current_awards,canonical,stage_monthly_totals,verified_day_totals)
 from app.overtime_divisor import rate_divisor_for_item
+from app.payroll_math import money
 from app.refusal_messages import OVERTIME_SENTENCES, owner_message, sentence_for_code
 
 
@@ -23,7 +24,9 @@ def overtime_day_router(templates):
     def daily_display(value):
         with localcontext() as ctx:
             ctx.prec=500
-            return format(Decimal(value),'.2f')
+            # ROUND_HALF_UP through money(), the rounding the payroll itself stores (DISP-1, Main 9 Dec 2026):
+            # format() rounds half to even, so a stored 12.13 overtime figure showed here as 12.12.
+            return format(money(Decimal(value)),'.2f')
     templates.env.filters['daily_ot_display']=daily_display
     def hourly_rate(item,divisor):
         with localcontext() as ctx:

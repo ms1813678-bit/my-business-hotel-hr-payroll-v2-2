@@ -15,7 +15,7 @@ def mk(lang="ar",user="pack-admin"):
     assert r.status_code==303,(r.status_code,r.text[:300])
     c.get(f"/language/{lang}",follow_redirects=False)
     return c
-import subprocess, json, pathlib, hashlib
+import subprocess, pathlib
 OUT=pathlib.Path('/tmp/out'); OUT.mkdir(exist_ok=True)
 def html2pdf(html, dest):
     html=html.replace('"/static/','"file:///tmp/repo/app/static/').replace("'/static/","'file:///tmp/repo/app/static/").replace('url(/static/','url(file:///tmp/repo/app/static/')

@@ -160,18 +160,20 @@ def _load_recompute():
     The net is computed from payroll_workflow.deduction_line_amounts, so the real decision helpers are compiled
     from the same source as well: a stub here would stop the pin from testing what the app actually runs."""
     import json
-    from app.payroll_math import absence_deduction, money, overtime_hourly_rate
+    from app.payroll_math import absence_deduction, money, overtime_amount, overtime_hourly_rate
     from app.print_amounts import printed_pounds
     tree = ast.parse(_read('app/payroll_workflow.py'))
+    # MONEY_COLUMN_CEILING and PayrollAmountCeilingError are loaded from the same source, not stubbed: the real
+    # recompute_payroll_item refuses a figure above the column ceiling and the pin must run that refusal too.
     wanted = ('DEDUCTION_LINES', 'DEDUCTION_LINE_COLUMNS', 'deduction_decisions', 'cancelled_deduction_columns',
               'deduction_line_amounts', 'deduction_line_amount', 'overtime_divisor_hours',
-              'recompute_payroll_item')
+              'MONEY_COLUMN_CEILING', 'PayrollAmountCeilingError', 'recompute_payroll_item')
     nodes = [n for n in tree.body
              if getattr(n, 'name', None) in wanted
              or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in wanted for t in n.targets))]
     assert {getattr(n, 'name', None) or n.targets[0].id for n in nodes} == set(wanted), 'helper set changed'
     ns = dict(PayrollItem=object, PayrollRun=object, Decimal=Decimal, absence_deduction=absence_deduction,
-              money=money, overtime_hourly_rate=overtime_hourly_rate, json=json,
+              money=money, overtime_amount=overtime_amount, overtime_hourly_rate=overtime_hourly_rate, json=json,
               printed_pounds=printed_pounds)
     exec(compile(ast.Module(nodes, []), 'payroll_workflow.recompute_payroll_item', 'exec'), ns)
     return ns['recompute_payroll_item']

@@ -25,6 +25,13 @@ def run(*items):
 
 # ---- the bands ------------------------------------------------------------------------------------------
 
+def test_the_deduction_multiplies_before_rounding_and_keeps_the_half_piastre():
+    """ORDER-1: 3068 basic over 8 daily hours for 18 deducted minutes is exactly 3.835. The rounded hourly rate cut
+    the quotient to 3.8349999 and printed 3.83; it pins 3.84 now."""
+    r = evaluate_month([E(date(2026, 11, 2), EARLY, 18)], Decimal("3068"), H)
+    assert r.deducted_minutes == 18 and r.deduction == Decimal("3.84")
+
+
 @pytest.mark.parametrize("minutes", [1, 2, 3])
 def test_late_one_to_three_minutes_is_never_counted_or_deducted(minutes):
     r = run((1, LATE, minutes))

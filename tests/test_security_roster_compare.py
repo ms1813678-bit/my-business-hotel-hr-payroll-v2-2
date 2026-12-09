@@ -259,11 +259,16 @@ def _evening_shift(**overrides):
 
 
 def test_the_previous_shifts_exit_is_not_the_next_shifts_arrival():
-    """A 06:00-14:00 hands over to B 14:00-22:00. A's exit at 14:05 is inside the handover window, so B reports that it
-    has no arrival punch instead of taking A's exit as one."""
+    """A 06:00-14:00 hands over to B 14:00-22:00. A's exit at 14:05 is inside the handover window, so it is not B's
+    arrival: first_punch is empty and no lateness is counted.
+
+    It pinned the separate "missing arrival punch" mark that stood here (2c88bf3a). That mark was attributed to a
+    decision no message or recorded decision item supports, so it is reverted: a shift whose every punch fell inside a
+    handover window is now reported exactly as a shift with no punch at all - `absence_despite_assigned_shift`.
+    """
     result = _evening_shift()
     types = [item["mismatch_type"] for item in result["mismatches"]]
-    assert "missing_arrival_punch" in types
+    assert types == ["absence_despite_assigned_shift"]
     assert result["first_punch"] is None and result["last_punch"] is None
     assert "late_arrival" not in types, "the handover punch is not judged as B's arrival"
 
@@ -329,7 +334,9 @@ def test_a_punch_from_any_earlier_shift_leaves_the_evidence():
         other_assignments=[(time(6, 0), time(7, 30)), (time(7, 0), time(7, 50))],
     )
     assert result["first_punch"] is None
-    assert [item["mismatch_type"] for item in result["mismatches"]] == ["missing_arrival_punch"]
+    # It pinned missing_arrival_punch; the handover mark is reverted, so the shift reports no punch at all (see
+    # test_the_previous_shifts_exit_is_not_the_next_shifts_arrival).
+    assert [item["mismatch_type"] for item in result["mismatches"]] == ["absence_despite_assigned_shift"]
 
 
 def test_a_handover_across_midnight_is_covered():
@@ -342,7 +349,8 @@ def test_a_handover_across_midnight_is_covered():
         other_shift_windows=[(datetime(2026, 11, 1, 22, 0), datetime(2026, 11, 2, 6, 0))],
     )
     assert result["first_punch"] is None
-    assert [item["mismatch_type"] for item in result["mismatches"]] == ["missing_arrival_punch"]
+    # It pinned missing_arrival_punch; the handover mark is reverted, so the shift reports no punch at all.
+    assert [item["mismatch_type"] for item in result["mismatches"]] == ["absence_despite_assigned_shift"]
 
 
 def test_a_departure_only_punch_is_a_missing_arrival_not_eight_hours_late():
