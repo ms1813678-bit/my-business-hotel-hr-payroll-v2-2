@@ -25,6 +25,21 @@ from app.leave_ledger_read import grouped_ledger_balances, ledger_balance
 
 _LOG = logging.getLogger(__name__)
 
+# How long a screen waits for the startup pass before it says "preparing" instead of showing a number (Main, 9 Dec
+# 2026): the pass finishes in seconds, so a screen opened during a start waits for it. A wrong number is worse than
+# "wait a moment", and the raw ledger is never a fallback.
+LOCK_WAIT_SECONDS = 10.0
+LOCK_RETRY_PAUSE = 0.2
+
+
+def _lock_is_busy(refused):
+    """True when the refusal is the pass lock being held by another pass, not a defect in the engine."""
+    name = refused.__class__.__name__
+    if name in ("LockNotAvailable", "OperationalError"):
+        return True
+    text = str(refused).lower()
+    return "locknotavailable" in text or "lock timeout" in text or "could not obtain lock" in text
+
 
 def _today():
     from app.models import CAIRO_TZ
@@ -36,22 +51,32 @@ def _post_one(db, *, employee_id, leave_type_id, day, result):
     from app.restore_lock import read_restore_epoch
     from app.system_guard import SYSTEM_EXPIRY_PRINCIPAL
 
-    try:
-        db.flush()
-        # The same lock the startup pass holds, so a screen opened while the program is starting waits for that pass
-        # instead of racing it into a lock timeout that reads as "needs review".
-        with _PASS_LOCK:
-            one = expire_due_grants(db, as_of=day, reason=AUTO_REASON_CODE, employee_id=employee_id,
-                leave_type_id=leave_type_id, system_principal=SYSTEM_EXPIRY_PRINCIPAL,
-                expected_epoch=read_restore_epoch(db))
-    except Exception as refused:
-        # The ledger is left exactly as it was, and the reason travels to the screen.
-        db.rollback()
-        _LOG.warning('expiry pass failed for employee %s: %s', employee_id, refused)
-        result['failed'] = str(refused) or refused.__class__.__name__
-        result['needs_review'].append(dict(employee_id=employee_id, leave_type_id=leave_type_id,
-            grant_kind='', grant_id='', refused=result['failed']))
-        return
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            db.flush()
+            # The same lock the startup pass holds, so a screen opened while the program is starting waits for that pass
+            # instead of racing it into a lock timeout that reads as "needs review".
+            with _PASS_LOCK:
+                one = expire_due_grants(db, as_of=day, reason=AUTO_REASON_CODE, employee_id=employee_id,
+                    leave_type_id=leave_type_id, system_principal=SYSTEM_EXPIRY_PRINCIPAL,
+                    expected_epoch=read_restore_epoch(db))
+            break
+        except Exception as refused:
+            db.rollback()
+            if _lock_is_busy(refused) and time.monotonic() < deadline:
+                time.sleep(LOCK_RETRY_PAUSE)
+                continue
+            if _lock_is_busy(refused):
+                # Still running after the whole wait: say so and show no number at all. Never the raw ledger: a wrong
+                # number is worse than "wait a moment" (Main, 9 Dec 2026).
+                _LOG.warning('expiry pass still busy for employee %s after %ss', employee_id, LOCK_WAIT_SECONDS)
+                result['preparing'] = True
+                return
+            # A real failure is not a grant waiting for HR: the two messages are different and must not merge.
+            _LOG.warning('expiry pass failed for employee %s: %s', employee_id, refused)
+            result['failed'] = str(refused) or refused.__class__.__name__
+            return
     for key in ('posted', 'not_due', 'needs_review'):
         result[key].extend(one[key])
 
@@ -67,12 +92,13 @@ def post_due_expiries(*, employee_ids, leave_type_id=None, as_of=None, commit=Tr
     commit=False runs on the session passed in (db=...), which is what a test wants: everything stays in the caller's
     transaction and is rolled back with it.
 
-    Returns {'posted': [...], 'not_due': [...], 'needs_review': [...], 'failed': reason or None}. A failure never raises
+    Returns {'posted': [...], 'not_due': [...], 'needs_review': [...], 'failed': reason or None,
+    'preparing': True when the pass lock was still held after the wait}. A failure never raises
     into a page render: it is reported, because a screen that refuses to open tells HR nothing about the grant that
     needs review.
     """
     day = as_of or _today()
-    result = dict(posted=[], not_due=[], needs_review=[], failed=None)
+    result = dict(posted=[], not_due=[], needs_review=[], failed=None, preparing=False)
     if not commit:
         if db is None:
             raise ValueError('commit=False needs the session to run on.')
@@ -90,7 +116,7 @@ def post_due_expiries(*, employee_ids, leave_type_id=None, as_of=None, commit=Tr
 
 def _review(result):
     return dict(needs_review=result['needs_review'], posted=result['posted'],
-                pass_failed=result['failed'])
+                pass_failed=result['failed'], preparing=bool(result.get('preparing')))
 
 
 def expiry_aware_balance(db, *, employee_id, leave_type_id, as_of=None, commit=True, session_factory=None):
@@ -103,6 +129,9 @@ def expiry_aware_balance(db, *, employee_id, leave_type_id, as_of=None, commit=T
     started = time.monotonic()
     result = post_due_expiries(employee_ids=(employee_id,), leave_type_id=leave_type_id, as_of=as_of,
                                commit=commit, db=db, session_factory=session_factory)
+    if result.get('preparing'):
+        # No balance at all: the screen says "preparing" instead of printing a number that may be too high.
+        return dict(balance=None, **_review(result))
     # The pass may have committed, so the caller must not answer from a stale identity map.
     db.expire_all()
     balance = ledger_balance(db, employee_id, leave_type_id)
@@ -118,6 +147,8 @@ def expiry_aware_grouped_balances(db, *, employee_ids, as_of=None, commit=True, 
     employee_ids = tuple(employee_ids)
     result = post_due_expiries(employee_ids=employee_ids, as_of=as_of, commit=commit, db=db,
                                session_factory=session_factory)
+    if result.get('preparing'):
+        return dict(grouped=None, **_review(result))
     db.expire_all()
     grouped = grouped_ledger_balances(db, employee_ids=list(employee_ids))
     _LOG.info('expiry-aware grouped read employees=%s posted=%s review=%s took_ms=%s',

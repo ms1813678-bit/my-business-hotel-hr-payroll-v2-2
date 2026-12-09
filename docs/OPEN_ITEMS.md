@@ -505,3 +505,16 @@ session refused instead of a row quietly buried.
 - **الصفوف المتخطّاة بسبب أب مش موجود محتاجة مسار إعادة دفع يدوي — العدد والقايمة ظاهرين للمدير على شاشة حالة المزامنة.**
   Nothing retries them automatically yet: after the missing parent arrives, the row has already been passed and has to be
   pushed again from the main device by hand.
+
+## The balance sheet never shows a number it cannot stand behind (9 Dec 2026)
+
+- A screen opened while the startup expiry pass is still running now waits for it (up to 10 seconds) and then reads the
+  right number. If the pass is still busy after that, the sheet prints **no number at all** and says
+  «جارٍ تجهيز الأرصدة، أعد تحميل الصفحة.». The raw ledger is never a fallback: the first sheet after any restart used to
+  show 66.29 instead of 17.14 with a "1 grant needs review" warning, which is the opposite of what item 15 promises.
+- A real failure of the pass and "a grant is waiting for HR" are now two different states with two different sentences.
+  Before this, every failure was also recorded as a review item, so «تعذر تشغيل مراجعة المنح المنتهية» could never appear
+  on any screen: the review count always won.
+- **Still open:** the sheet-level test (start the app, open the form immediately, assert the number or the message) is not
+  written yet. What is proved today is the read path: a busy pass returns no balance and `preparing`, a failed pass returns
+  `pass_failed` with no review item, and both new tests fail if the old behaviour is put back.
