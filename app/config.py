@@ -82,9 +82,13 @@ class Settings(BaseSettings):
         if len(secret) < 32 or secret == "CHANGE_THIS_TO_A_LONG_RANDOM_SECRET" or secret.lower().startswith("change_me"):
             raise ValueError("SESSION_SECRET must be a unique random value of at least 32 characters.")
         self.session_secret = secret
-        self.sync_device_role = self.sync_device_role.strip().lower()
+        # A value typed into .env by hand arrives quoted often enough ("main"), and a quoted value is the same
+        # choice as the bare one. The refusal then names what it actually read: an installer run that failed here
+        # could not say which value it had, and every later message pointed at the wrong cause (Main, 9 Dec 2026).
+        self.sync_device_role = self.sync_device_role.strip().strip('"').strip("'").strip().lower()
         if self.sync_device_role not in {"main", "secondary"}:
-            raise ValueError("SYNC_DEVICE_ROLE must be main or secondary.")
+            raise ValueError(
+                f"SYNC_DEVICE_ROLE must be main or secondary (got {self.sync_device_role!r}).")
         # Device id (writer default): 1 to 64 letters, digits, dot, dash or underscore, starting with a letter or digit.
         self.sync_device_id = self.sync_device_id.strip()
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", self.sync_device_id):

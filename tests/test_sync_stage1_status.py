@@ -43,8 +43,14 @@ def test_register_does_nothing_when_off_and_adds_the_route_when_on():
 def test_device_role_must_be_main_or_secondary():
     base = dict(database_url="postgresql+psycopg://u:p@127.0.0.1/db", session_secret="x" * 40)
     assert Settings(**base, sync_device_role=" Secondary ").sync_device_role == "secondary"
-    with pytest.raises(ValueError):
+    # A value typed into .env by hand arrives quoted often enough, and it is the same choice as the bare one.
+    assert Settings(**base, sync_device_role='"main"').sync_device_role == "main"
+    assert Settings(**base, sync_device_role="'secondary'").sync_device_role == "secondary"
+    # The refusal names the value it read: an installer run that stopped here could not say which value it had, and
+    # every message after it pointed at the wrong cause (Main, 9 Dec 2026).
+    with pytest.raises(ValueError) as refused:
         Settings(**base, sync_device_role="primary")
+    assert 'primary' in str(refused.value)
 
 
 @pytest.fixture()
@@ -115,9 +121,14 @@ def test_device_id_64_chars_is_accepted():
     assert Settings(**_BASE, sync_device_id="a" * 64).sync_device_id == "a" * 64
 
 
-def test_enabled_main_device_must_be_named_main():
-    with pytest.raises(ValueError):
-        Settings(**_BASE, sync_enabled=True, sync_device_role="main", sync_device_id="office-pc")
+def test_the_main_device_may_carry_any_name_and_only_the_others_are_kept_off_main():
+    """The main device names itself whatever the owner chose; a secondary device may not take the name "main".
+
+    This test used to require the main device to be named exactly "main", which the settings no longer do: the
+    installer once wrote a name this check refused and the laptop would not open at all. The rule that matters is
+    the other one, and it is asserted below.
+    """
+    assert Settings(**_BASE, sync_enabled=True, sync_device_role="main", sync_device_id="office-pc").sync_device_id == "office-pc"
     assert Settings(**_BASE, sync_enabled=True, sync_device_role="main").sync_device_id == "main"
 
 

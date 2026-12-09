@@ -142,8 +142,11 @@ def test_every_installer_step_shows_what_it_printed():
         assert f"Invoke-PythonStep @('-m', '{step}')" in SOURCE, step
     assert "Invoke-PythonStep @('-m', 'scripts.create_admin', '--skip-if-exists', '--silent')" in SOURCE
     # The helper keeps stdout and stderr and prints them before any sentence is chosen.
-    helper = SOURCE.split("function Invoke-PythonStep", 1)[1].split("\n}", 1)[0]
+    # The capture lives in Invoke-NativeOutput, which Invoke-PythonStep calls; reading the wrong function made this
+    # assertion pass over nothing.
+    helper = SOURCE.split("function Invoke-NativeOutput", 1)[1].split("\n}", 1)[0]
     assert "2>&1" in helper and "Write-Host $Output" in helper
+    assert "return Invoke-NativeOutput { & $VenvPythonPath @StepArguments }" in SOURCE
     assert "initialize_database exit code: " in SOURCE
 
 

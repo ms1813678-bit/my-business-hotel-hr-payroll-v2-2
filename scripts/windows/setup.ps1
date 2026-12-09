@@ -99,6 +99,7 @@ function Invoke-NativeOutput($Step) {
     } finally {
         $ErrorActionPreference = $previous
     }
+    $script:LastStepOutput = $Output
     if ($Output -and $Output.Trim()) { Write-Host $Output.TrimEnd() }
     return $Code
 }
@@ -257,6 +258,9 @@ if (-not (Test-Path ".env") -and $Silent) {
         'SYNC_DEVICE_ID=' + $SyncDeviceId
     )
     [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), (($EnvLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+    # What the program will read for sync, straight from the file just written. When a wrong value here stopped
+    # startup, nothing printed it and the failure was chased in the wrong place (Main, 9 Dec 2026).
+    Get-Content (Join-Path $ProjectRoot ".env") | Where-Object { $_ -like 'SYNC_*' } | Write-Host
     $ParsedPort, $PortListening = Get-DatabasePortState $env:MYHOTEL_SETUP_DATABASE_URL
     $SilentSecretLength = $env:MYHOTEL_SETUP_SESSION_SECRET.Length
     Show-EnvSummary $env:MYHOTEL_SETUP_DATABASE_URL $SilentSecretLength
@@ -350,6 +354,11 @@ Write-Stage "initialize-database"
 $DbExit = Invoke-PythonStep @('-m', 'scripts.initialize_database')
 if ($DbExit -ne 0) {
     Write-Host ("initialize_database exit code: " + $DbExit)
+    if ($script:LastStepOutput -and $script:LastStepOutput.Trim()) {
+        # The step printed its own reason above, and that reason is the answer. Adding the credentials sentence
+        # here is what hid the real cause on several runs (Main, 9 Dec 2026).
+        throw "initialize_database failed (its own output is above)."
+    }
     if ($null -ne $PortListening) {
         # The port was probed and something answered on it. A server started any other way than
         # a Windows service - pg_ctl, a container, a portable install - still answers, so the
