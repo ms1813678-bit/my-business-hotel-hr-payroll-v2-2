@@ -467,3 +467,19 @@ def test_every_migration_downgrade_does_real_work_or_refuses_by_name():
             if not revision or revision not in message:
                 offenders.append((path.name, "the refusal does not name the revision"))
     assert offenders == [], offenders
+
+
+def test_the_full_suite_runner_gives_the_leave_files_databases_named_for_them():
+    """Seventeen red leave tests were the synthetic-database guard, not defects: the generic runner used one
+    test_full_* database for everything, so the guard refused and twelve assertions passed falsely because they expect
+    ValueError and the guard raised one (triage, 9 Dec 2026). The guard stays strict; the runner gives each group a
+    database named for it and prints the name it actually used."""
+    root = WORKFLOW.parents[2]
+    script = (root / 'scripts/run_full_suite.sh').read_text(encoding='utf-8')
+    assert 'synthetic_leave_full_' in script and 'synthetic_cycle_full_' in script
+    assert 'CYCLE_FILE="tests/test_return_register_cycle.py"' in script
+    assert '"${MAIN_ARGS[@]}" --ignore="${CYCLE_FILE}"' in script
+    assert script.count('suite-database-proof') >= 3
+    # The names above are the fix, not a looser guard.
+    assert "startswith('synthetic_leave_')" in (root / 'app/leave_synthetic_transition.py').read_text(encoding='utf-8')
+    assert "startswith('synthetic_cycle_')" in (root / 'app/leave_synthetic_register.py').read_text(encoding='utf-8')
