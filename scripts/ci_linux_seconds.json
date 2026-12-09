@@ -3,7 +3,7 @@
   "sources": [
     "148fef50/Linux47585886103",
     "590a0650/Linux47643395646",
-    "local wall measurement: tests/test_g8b_ai_page_helpers.py, tests/test_m1a.py, tests/test_session_expiry_answers.py"
+    "local wall measurement: tests/test_g8b_ai_page_helpers.py (renamed to tests/g8b_page_helpers.py, a helper pytest does not collect), tests/test_m1a.py, tests/test_session_expiry_answers.py"
   ],
   "seconds": {
     "tests/test_a1_department_asof.py": 8,
@@ -235,7 +235,6 @@
     "tests/test_g8a_report_period_bases_pg.py": 1,
     "tests/test_g8a_section_warnings_pg.py": 1,
     "tests/test_g8b_ai_local_only_proof.py": 2,
-    "tests/test_g8b_ai_page_helpers.py": 2,
     "tests/test_g8b_ai_page_languages_pg.py": 12,
     "tests/test_g8b_fake_ollama_server.py": 19,
     "tests/test_g8b_fallback_and_oversize_pg.py": 20,
