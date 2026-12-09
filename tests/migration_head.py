@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
-HEAD = '0133_release_reopened'
+HEAD = '0134_overtime_divisor_8_9'
 
 
 def script_directory():

@@ -1731,7 +1731,7 @@ class OvertimeDayAward(Base):
     __table_args__ = (UniqueConstraint('predecessor_id', name='uq_overtime_award_successor'),
         ForeignKeyConstraint(['receipt_id','item_id','work_date'],['overtime_day_review_receipts.id','overtime_day_review_receipts.item_id','overtime_day_review_receipts.work_date'],name='fk_ot_award_receipt_scope'),
         Index('uq_overtime_award_baseline', 'item_id', 'work_date', unique=True, postgresql_where=__import__('sqlalchemy').text('predecessor_id IS NULL')),
-        CheckConstraint('manual_hours >= 0 AND (manual_hours > 0 OR predecessor_id IS NOT NULL) AND rate_divisor IN (8,9,12)', name='ck_overtime_award_values'))
+        CheckConstraint('manual_hours >= 0 AND (manual_hours > 0 OR predecessor_id IS NOT NULL) AND rate_divisor IN (8,9)', name='ck_overtime_award_values'))
     receipt_id: Mapped[str] = mapped_column(ForeignKey('overtime_day_review_receipts.id'), primary_key=True)
     predecessor_id: Mapped[str | None] = mapped_column(ForeignKey('overtime_day_awards.receipt_id'))
     item_id: Mapped[int] = mapped_column(ForeignKey('payroll_items.id'), nullable=False)

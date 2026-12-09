@@ -33,7 +33,7 @@ def preview_overtime_day(*, work_date: date, basic_salary: Decimal,
                          override_reason: str | None = None) -> OvertimeDayPreview:
     if type(work_date) is not date:
         raise ValueError('Explicit work date required.')
-    if type(rate_divisor_hours) is not int or rate_divisor_hours not in {8, 9, 12}:
+    if type(rate_divisor_hours) is not int or rate_divisor_hours not in {8, 9}:
         raise ValueError('Explicit permitted hourly-rate divisor required.')
     basic, hours = map(_nonnegative, (basic_salary, manual_hours))
     # Attendance from another day cannot be silently used as the comparison.

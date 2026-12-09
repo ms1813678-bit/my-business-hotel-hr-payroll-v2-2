@@ -348,6 +348,10 @@ runs on a supported database.
   matched by the reference the reopen wrote, so a reopened run collects them again; a reversed row with any other
   reference is a real return and is left alone. `reversed` stays a valid status, because that state has to remain
   representable.
+- Migration `0134_overtime_divisor_8_9` narrows the daily award divisor to 8 and 9, the owner's rule (5 Dec 2026,
+  through Main). Before narrowing it counts the stored awards and the receipts that carry any other divisor and
+  refuses with the count if there is one: an award is immutable, so those rows are HR's to review, not the
+  migration's to rewrite. No database on this machine has such a row, and no code path writes 12 today.
 
 ## Batch three, first group (9 Dec 2026)
 

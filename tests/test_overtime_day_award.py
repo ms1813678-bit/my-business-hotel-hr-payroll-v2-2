@@ -109,10 +109,11 @@ def test_current_account_rechecked_on_replay(history_context,change):
     with pytest.raises(ValueError):confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
     assert db.scalar(select(func.count()).select_from(OvertimeDayAward))==0
 
-@pytest.mark.parametrize('change',['divisor','fraction','boolean_hours','negative_basis','outside_period'])
+@pytest.mark.parametrize('change',['divisor','twelve','fraction','boolean_hours','negative_basis','outside_period'])
 def test_invalid_proposal_no_receipt(history_context,change):
     db,auth,item,run,a=make(history_context);params=args(auth,item)
     if change=='divisor':params['rate_divisor']=10
+    elif change=='twelve':params['rate_divisor']=12   # the old leftover value: 8 and 9 only (5 Dec 2026, through Main)
     elif change=='fraction':params['manual_hours']=Decimal('0.0000001')
     elif change=='boolean_hours':params['manual_hours']=True
     elif change=='negative_basis':

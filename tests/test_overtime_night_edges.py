@@ -76,7 +76,7 @@ def test_night_shift_across_a_clock_change_is_unknown_not_guessed(work_date, sch
     assert extra is None and issues
 
 
-def preview(work_date, attendance_date, extra, hours="2", divisor=12, reason=None):
+def preview(work_date, attendance_date, extra, hours="2", divisor=8, reason=None):
     return preview_overtime_day(work_date=work_date, basic_salary=Decimal(6000),
                                 rate_divisor_hours=divisor, manual_hours=Decimal(hours), attendance_date=attendance_date,
                                 attendance_extra_hours=None if extra is None else Decimal(extra), override_reason=reason)
@@ -96,16 +96,19 @@ def test_manual_hours_above_the_attendance_surplus_need_authorized_review_at_mon
     assert preview(day, None, None).review_issue == "same_day_attendance_evidence_missing"
 
 
-def test_12_hour_night_rate_is_basic_only_over_30_over_divisor():
-    # Basic only (Mo 29 Nov 2026 12:39:02 AM, 9:06:51 AM "1"): no bonus argument exists. 6000 / 30 / 12 = 16.666...
-    # (was (6000+1200)/30/12 = 20). The function divides with 50 digits, so the expected value is computed with 50 too.
+def test_9_hour_night_rate_is_basic_only_over_30_over_divisor():
+    # Basic only (Mo 29 Nov 2026 12:39:02 AM, 9:06:51 AM "1"): no bonus argument exists. 6000 / 30 / 9 = 22.222...
+    # The function divides with 50 digits, so the expected value is computed with 50 too. The divisor is 9 for the
+    # maintenance departments (the owner's rule of 5 Dec 2026, through Main); 12 is no longer a divisor.
     with localcontext() as context:
         context.prec = 50
-        expected = Decimal(6000) / 30 / 12
+        expected = Decimal(6000) / 30 / 9
         expected_amount = expected * 2
-    result = preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=12)
+    result = preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=9)
     assert result.hourly_rate == expected and result.hourly_rate != Decimal(20)
-    assert result.amount_before_rounding == expected_amount and abs(result.amount_before_rounding - Decimal("33.3333")) < Decimal("0.0001")
+    assert result.amount_before_rounding == expected_amount and abs(result.amount_before_rounding - Decimal("44.4444")) < Decimal("0.0001")
+    with pytest.raises(ValueError):
+        preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=12)
 
 
 def test_8_hour_rate_is_exact_basic_only_and_a_bonus_argument_is_refused():

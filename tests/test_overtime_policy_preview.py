@@ -12,7 +12,7 @@ def args():
         'attendance_date': date(2026,11,23),'attendance_extra_hours': Decimal(2)}
 
 
-@pytest.mark.parametrize('divisor,expected',[(8,Decimal(50)),(9,Decimal(400)/9),(12,Decimal(100)/3)])
+@pytest.mark.parametrize('divisor,expected',[(8,Decimal(50)),(9,Decimal(400)/9)])
 def test_explicit_basic_only_divisor30_then_day_hours(divisor,expected):
     with localcontext() as context:
         context.prec=50
@@ -20,6 +20,13 @@ def test_explicit_basic_only_divisor30_then_day_hours(divisor,expected):
         assert result.hourly_rate==Decimal(9000)/30/divisor  # basic only (Mo 29 Nov 2026 9:06:51 AM, "1")
         assert result.amount_before_rounding==result.hourly_rate*2
         assert result.review_issue is None
+
+
+@pytest.mark.parametrize('divisor',[12,0,7,10,-8,8.0,True])
+def test_only_8_and_9_are_divisors(divisor):
+    # The owner's rule (5 Dec 2026, through Main): 8 for everyone, 9 for maintenance. 12 was a leftover of an earlier rule.
+    with pytest.raises(ValueError):
+        preview_overtime_day(**(args()|{'rate_divisor_hours':divisor}))
 
 
 def test_performance_bonus_can_no_longer_be_passed_in():
