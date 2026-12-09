@@ -156,3 +156,31 @@ def test_malformed_selfhashed_manual_source_refuses_cleanly(history_context,corr
     else: value['entries']=[None]
     row.proposal_json=json.dumps(value);row.proposal_sha256=sha256(row.proposal_json.encode()).hexdigest()
     with pytest.raises(ValueError): review_manual_opening(row)
+
+
+def test_an_opening_basis_before_the_window_is_projected_from_the_window_start(history_context):  # noqa: F811
+    """Main, 9 Dec 2026: an opening entered on 25 Nov 2025 for a month prepared in 2026 is the ordinary case. It used to
+    be refused, and that refusal closed six readers of the same projection: the export, the return register, the leave
+    register, policy impact, the balance explanation, reconciliation and the termination settlement."""
+    import json
+
+    from app.department_workbook_source import WorkbookSourceFacts
+    from app.leave_manual_opening import manual_opening_projection_inputs
+    db, _account, _auth, fact = history_context
+    source = {'window_start': '2026-01-01', 'month_start': '2026-06-01',
+              'employees': [{'id': fact.employee_id}],
+              'service_periods': [{'employee_id': fact.employee_id, 'start_date': '2025-01-01'}]}
+    facts = WorkbookSourceFacts(json.dumps(source), 'a' * 64, (), ())
+    before_window = [{'employee_id': fact.employee_id, 'code': code, 'days': '1',
+                      'effective_start': '2025-11-25'} for code in ('A', 'H', 'W')]
+    values, basis = manual_opening_projection_inputs(facts=facts, reviews=before_window)
+    assert basis == date(2025, 11, 25) and set(values) == {(fact.employee_id, c) for c in ('A', 'H', 'W')}
+    # A basis inside the window is projected too, because a mid-year hire's opening is dated at the hire date and the
+    # projection clips usage from the basis itself (three existing tests measure that). The only basis that cannot be
+    # projected is one after the target month.
+    inside_window = [dict(r, effective_start='2026-03-01') for r in before_window]
+    values_inside, basis_inside = manual_opening_projection_inputs(facts=facts, reviews=inside_window)
+    assert basis_inside == date(2026, 3, 1) and set(values_inside) == {(fact.employee_id, c) for c in ('A', 'H', 'W')}
+    after_the_month = [dict(r, effective_start='2026-07-01') for r in before_window]
+    with pytest.raises(ValueError, match='full YTD addition refused'):
+        manual_opening_projection_inputs(facts=facts, reviews=after_the_month)

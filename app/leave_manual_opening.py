@@ -120,7 +120,16 @@ def manual_opening_projection_inputs(*, reviews, facts):
         if not service:
             raise ServicePeriodMissing((i,))
         basis = date.fromisoformat(review['effective_start'])
-        if basis < max(first, min(service)) or basis > date(target.year, target.month, monthrange(target.year, target.month)[1]):
+        month_end = date(target.year, target.month, monthrange(target.year, target.month)[1])
+        if basis > month_end:
+            # The only basis that cannot be projected is one after the target month. The lower bound that used to be
+            # here (`basis < max(window start, first service day)`) refused every ordinary opening: an opening entered
+            # last November for a month prepared this year, which is the normal case. The projection clips usage from
+            # the basis itself, so a basis before the window start or inside it is projected, not added as a full-year
+            # figure: three existing tests measure exactly that (an opening before the target month counts post-basis
+            # usage once; a February basis releases on 1 March; a basis after hire clips accrual and prior use once).
+            # The wrong refusal closed the export, the return register, the leave register, policy impact, the balance
+            # explanation, reconciliation and the termination settlement at once (Main, 9 Dec 2026).
             raise ValueError('Opening basis needs effective-date clipped projection; full YTD addition refused.')
         amount = Decimal(review['days'])
         from app.department_workbook import _decimal
