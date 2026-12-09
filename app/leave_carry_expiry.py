@@ -37,7 +37,15 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     if grant_kind=='annual' and plan['annual']['late_year_preservation']:
         end=date(row.source_year+1,12,31)
     else:
-        end=date.fromisoformat(plan['available_through'])
+        # A stored plan keeps the date as text, but an annual plan can carry a real date; accept both instead of
+        # crashing on the shape. The automatic pass walks every grant, so a shape it has not met before must be
+        # read correctly rather than abort the whole pass.
+        available_through=plan['available_through']
+        end=date.fromisoformat(available_through) if isinstance(available_through,str) else available_through
+    if end is None:
+        # Not proven, so nothing is posted: the automatic pass reports this grant as needing HR review with this
+        # reason instead of guessing an end date or aborting the pass.
+        raise ValueError('Grant has no recorded window end; needs HR review.')
     # Actual expiry must have happened, not merely a future selected date.
     if not end<evaluated_on<=datetime.now(CAIRO_TZ).date():
         raise ValueError('Grant remains available; no early expiry or presumed erasure.')

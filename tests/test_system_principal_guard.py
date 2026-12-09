@@ -50,7 +50,7 @@ def test_a_principal_cannot_act_outside_its_own_purpose(db):
 
 def test_the_active_principal_passes_its_own_gate(db):
     principal = system_write_guard(db, principal_name=SYSTEM_EXPIRY_PRINCIPAL, purpose=SYSTEM_EXPIRY_PURPOSE)
-    assert principal.name == SYSTEM_EXPIRY_PRINCIPAL
+    assert principal.username == SYSTEM_EXPIRY_PRINCIPAL and principal.role == 'system'
 
 
 def test_a_human_identity_never_reaches_the_system_gate(db):

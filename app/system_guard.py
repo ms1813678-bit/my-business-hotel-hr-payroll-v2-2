@@ -6,6 +6,8 @@ borrow one, so it has its own explicit path here: a named principal from system_
 holding exactly the purpose the action names. It takes the same credential/restore lock, so a restore
 in progress still blocks it and a stale epoch still fails closed.
 """
+from types import SimpleNamespace
+
 from sqlalchemy import select
 
 from app.models import SystemPrincipal
@@ -27,7 +29,23 @@ def system_write_guard(db, *, principal_name, purpose, expected_epoch=_NO_EPOCH_
         .execution_options(populate_existing=True))
     if principal is None or not principal.active or principal.purpose != purpose:
         raise ValueError('Active system principal required for this action.')
-    return principal
+    # The write paths record actor.username on the ledger row and in the audit, so the gate returns an actor
+    # shaped like the one the human guard returns: the name is the principal's name, never a person's.
+    return SimpleNamespace(id=principal.id, username=principal.name, role='system', principal=principal)
+
+
+def resolve_system_actor_id(db, principal_name):
+    """The principal's own id, for the read paths that record who read.
+
+    A system pass reads grant evidence before it writes anything, and those reads record a reader id. Using the
+    principal's own id keeps that record honest instead of borrowing a person's id or inventing one.
+    """
+    principal = db.scalar(select(SystemPrincipal)
+        .where(SystemPrincipal.name == principal_name)
+        .execution_options(populate_existing=True))
+    if principal is None or not principal.active:
+        raise ValueError('Active system principal required for this action.')
+    return principal.id
 
 
 def is_system_identity(identity):

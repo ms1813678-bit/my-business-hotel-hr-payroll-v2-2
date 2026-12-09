@@ -74,6 +74,11 @@ def expire_due_grants(db, *, as_of, reason, **identity):
         raise ValueError('Current date required for due grant exclusion.')
     if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 1000:
         raise ValueError('Bounded reason required for due grant exclusion.')
+    if 'actor_id' not in identity and identity.get('system_principal'):
+        # The read paths record who read the grant evidence; the system pass reads as its own principal, never
+        # as a person and never with an invented id.
+        from app.system_guard import resolve_system_actor_id
+        identity = {**identity, 'actor_id': resolve_system_actor_id(db, identity['system_principal'])}
     posted, not_due, needs_review = [], [], []
     for grant in candidate_grants(db):
         selection = dict(employee_id=grant['employee_id'], leave_type_id=grant['leave_type_id'],
