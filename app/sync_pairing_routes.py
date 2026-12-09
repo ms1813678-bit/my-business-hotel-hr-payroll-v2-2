@@ -44,8 +44,7 @@ class RedeemBody(BaseModel):
     device_id: str
     code: str
     token_hash: str | None = None   # only a RE-pairing needs it: sha256 hex of a token the device made
-    last_counter: int | None = Field(default=None, ge=0, le=10 ** 15)   # the counter this device would push next;
-    # None (absent) means the device did not say, so main takes its own record. A declared 0 is an empty log.
+    last_counter: int = Field(default=0, ge=0, le=10 ** 15)   # the counter this device would push next (0: empty log)
 
 
 class StatusBody(BaseModel):

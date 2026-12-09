@@ -119,9 +119,7 @@ def redeem(db, *, slot, device_id, typed, now, max_failures, credential_hash=Non
     if result != pairing.OK:
         return result, None
     existing = db.get(SyncDeviceState, device_id, with_for_update=True)
-    # Only a counter the device actually declared can be behind main. An absent one is not a claim of an empty log: the
-    # re-pairing flow after a revoke sends none, and main's own record is the truth there (Main, 9 Dec 2026).
-    if existing is not None and device_counter is not None and int(device_counter) < main_counter(db, device_id):
+    if existing is not None and int(device_counter or 0) < main_counter(db, device_id):
         # Refused for good, before anything is parked: SYNC_DESIGN 249-251. The code was already checked above, so a
         # wrong code never reaches this answer and the slot's lockout still counts every guess.
         raise DeviceIdInUse(device_id)

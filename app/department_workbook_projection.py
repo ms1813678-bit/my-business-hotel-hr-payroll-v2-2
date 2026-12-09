@@ -72,8 +72,15 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
     if facts.missing_service_employee_ids:
         raise ValueError('Resolve missing service evidence before projection.')
     basis_start = opening_effective_start or first
-    if type(basis_start) is not date or not first <= basis_start <= date(target.year, target.month, monthrange(target.year, target.month)[1]):
-        raise ValueError('Opening basis must be inside projection year through selected month.')
+    if type(basis_start) is not date:
+        raise ValueError('Opening basis must be a date.')
+    # Main, 9 Dec 2026: a hire in May is an ordinary case, so a basis inside the window is shown from its own date, and a
+    # basis before the window start is shown from the window start. Only a basis AFTER the selected month has no meaning.
+    # Clipping here, before the range check, is the same clipping the month loop already applies: usage after the basis is
+    # still counted once, so clipping adds no accrual.
+    if basis_start > date(target.year, target.month, monthrange(target.year, target.month)[1]):
+        raise ValueError('Opening basis must not be after the selected month.')
+    basis_start = max(basis_start, first)
     ids = {e['id'] for e in source['employees']}
     expected = {(i, c) for i in ids for c in ('A', 'H', 'W')}
     if set(opening) != expected or any(not isinstance(v, Decimal) or not v.is_finite() for v in opening.values()):

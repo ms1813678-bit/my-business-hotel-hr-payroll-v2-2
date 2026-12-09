@@ -126,3 +126,21 @@ def test_projection_digest_binds_the_day_segments_only_when_a_month_really_split
     split_b = digest({key: ((15, 1, 15), (21, 16, 31))})
     assert plain == whole
     assert len({plain, split_a, split_b}) == 3
+
+
+def test_an_opening_basis_before_the_window_is_shown_from_the_window_start(projection_context):
+    """Main, 9 Dec 2026 (the reviewer's case): basis 25 Nov 2025 with a 2026 target was refused by a second guard under the
+    first one. A basis before the window is the same rule as a hire inside it: shown from the window start, and usage
+    after the basis is still counted once, so clipping adds no accrual."""
+    import pytest
+    facts, policy, opening, tiers = projection_context
+    plain = project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers)
+    clipped = project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers,
+                                      opening_effective_start=date(2025, 11, 25))
+    assert clipped.opening_effective_start == date(2026, 1, 1)
+    assert clipped.employees[0].annual.entitled_through_month_end == plain.employees[0].annual.entitled_through_month_end
+    assert clipped.employees[0].annual.carry == plain.employees[0].annual.carry
+    # A basis AFTER the selected month is the one case with no meaning, and it stays refused.
+    with pytest.raises(ValueError):
+        project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers,
+                                opening_effective_start=date(2026, 3, 1))

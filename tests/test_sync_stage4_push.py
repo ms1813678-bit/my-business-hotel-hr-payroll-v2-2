@@ -1056,6 +1056,7 @@ def test_push_after_re_pairing_through_the_approve_flow_continues_the_chain_and_
     try:
         with TestClient(app) as c:
             r = c.post("/sync/pairing/redeem", json={"slot": slot, "device_id": env.adm, "code": code,
+                                                     "last_counter": 1,   # what the real client sends from its state file
                                                      "token_hash": hashlib.sha256(own.encode()).hexdigest()})
             assert r.status_code == 202 and "token" not in r.text
             hdr = {"X-Sync-Device": env.adm, "Authorization": "Bearer " + own}

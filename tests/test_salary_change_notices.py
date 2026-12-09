@@ -166,7 +166,10 @@ def test_finance_form_on_main_applies_at_once_and_on_a_device_only_saves_a_pendi
         _login(c, env.fin_user)
         with env.factory() as db:
             eid = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().id
-        form = dict(employee_id=eid, new_salary="5300", effective_date=today_cairo().isoformat(), reason="raise")
+        # Main, 9 Dec 2026: a notice on the same effective day as an applied change is refused, so the main edit here is
+        # dated two days back and the device's notice carries today.
+        form = dict(employee_id=eid, new_salary="5300", effective_date=(today_cairo() - timedelta(days=2)).isoformat(),
+                    reason="raise")
         bad = c.post("/salary-notices/new", data={**form, "new_salary": "x", "csrf_token": _token(c)})
         assert bad.status_code == 400
         ok = c.post("/salary-notices/new", data={**form, "csrf_token": _token(c)}, follow_redirects=False)
@@ -174,7 +177,13 @@ def test_finance_form_on_main_applies_at_once_and_on_a_device_only_saves_a_pendi
     monkeypatch.setattr(env.screen_settings, "sync_device_role", "secondary")   # the same computer, now a finance device
     with TestClient(app) as c:
         _login(c, env.fin_user)
-        r = c.post("/salary-notices/new", data={**form, "new_salary": "5400", "reason": "device raise", "csrf_token": _token(c)},
+        same_day = c.post("/salary-notices/new",
+                          data={**form, "new_salary": "5350", "reason": "same day", "csrf_token": _token(c)},
+                          follow_redirects=False)
+        assert same_day.status_code == 400      # same effective day as the applied change: refused, the payroll screen decides
+        assert "بنفس تاريخ السريان" in same_day.text
+        r = c.post("/salary-notices/new", data={**form, "new_salary": "5400", "reason": "device raise",
+                                                "effective_date": today_cairo().isoformat(), "csrf_token": _token(c)},
                    follow_redirects=False)
         assert r.status_code == 303 and "done=pending" in r.headers["location"]
         assert "بانتظار المزامنة" in c.get("/salary-notices").text
@@ -243,11 +252,22 @@ def test_a_salary_notice_older_than_an_applied_change_is_refused_and_the_salary_
         assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5400.00")
 
 
-def test_the_stale_date_refusal_names_the_newer_date_on_the_screen(env):
-    """Main, 9 Dec 2026: the person making a reviewed correction needs the newer date in front of them to build on."""
+def test_a_salary_notice_on_the_same_effective_day_as_an_applied_change_is_refused(env):
+    """Main, 9 Dec 2026: a device holding an older copy that writes on the same day would win, and the date alone cannot
+    tell a genuine new edit from a late old one, so the same day is refused too."""
     with env.factory() as db:
         e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
         db.add(EmployeeChange(employee_id=e.id, field_name="basic_salary", old_value="5000.00",
                               new_value="5400.00", effective_date=date(2026, 12, 8), reason="newer change on main"))
+        e.basic_salary = Decimal("5400.00")
         db.commit()
-        assert "2026-12-08" in problem_message(db, e, "date_older_than_later_change")
+    _, u, rows = notice_session(env, env.fin, salary="5500.00", when=date(2026, 12, 8))
+    r = push(env, env.fin, rows)
+    assert r.status_code in (409, 422) and r.json().get("outcome") == "refused", r.text
+    with env.factory() as db:
+        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5400.00")
+    # a NEWER effective date is a normal raise and still applies
+    _, u2, rows2 = notice_session(env, env.fin, salary="5600.00", when=date(2026, 12, 9))
+    assert push(env, env.fin, rows2).json()["outcome"] == "applied"
+    with env.factory() as db:
+        assert db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().basic_salary == Decimal("5600.00")
