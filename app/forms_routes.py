@@ -337,9 +337,6 @@ def forms_router(templates):
             raise HTTPException(404, "سجل الإجازة غير موجود أو ليس مسودة.")
         employee = db.get(Employee, record.employee_id)
         leave_type = db.get(LeaveType, record.leave_type_id)
-        if leave_type is None:
-            # A draft whose leave type is gone cannot be filled: say so instead of failing on an attribute.
-            raise HTTPException(404, "نوع الإجازة في المسودة مش موجود. راجع نوع الإجازة قبل الطباعة.")
         # The balance on the sheet is read after the expiry engine has run for this employee, so an expired grant
         # is not shown as spendable, and a grant it cannot prove is named instead of quietly lowering the number
         # (item 15, Main 9 Dec 2026).

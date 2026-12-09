@@ -1,7 +1,12 @@
 """The leave sheet says when a grant the engine could not prove is waiting for HR.
 
-Item 15 (Main, 9 Dec 2026): a lower balance with no explanation is worse than the number itself, so both notice branches
-are proven on the real route, not on the helper alone.
+Item 15 (Main, 9 Dec 2026): a lower balance with no explanation is worse than the number itself, so both notice branches are
+proven through the real route (GET /forms/leave) instead of by calling the helper.
+
+Scope, stated so nobody reads more into it: these tests run on the SQLite route with `expiry_aware_balance` replaced by a
+dict, so they prove the route reads the engine's result and that the sheet renders each notice - they do not prove the
+engine. The engine's own behaviour on PostgreSQL (one read posts the due expiries, the second read posts nothing new and
+returns the same numbers) is measured separately against the real database.
 """
 import re
 from datetime import date
