@@ -137,6 +137,11 @@ _LOG_FIELDS = {
     "position_en": ("المسمى الوظيفي (إنجليزي)", "Job title (English)", "职位（英文）"),
     "position_zh": ("المسمى الوظيفي (صيني)", "Job title (Chinese)", "职位（中文）"),
     "nationality": ("الجنسية", "Nationality", "国籍"),
+    # The card's change log printed these four as raw column names (reviewer, 9 Dec 2026, CARD-1).
+    "previous_service_years": ("سنوات خدمة سابقة", "Previous service years", "此前服务年限"),
+    "previous_service_as_of": ("تاريخ الاحتساب", "Previous service as of", "此前服务计算日期"),
+    "disability_category": ("فئة الإعاقة", "Disability category", "残疾类别"),
+    "hazardous_work": ("أعمال خطرة", "Hazardous work", "危险作业"),
     "passport_number": ("رقم الباسبور", "Passport no.", "护照号"),
     "probation_start_date": ("بداية فترة الاختبار", "Probation start", "试用期开始"),
     "probation_end_date": ("نهاية فترة الاختبار", "Probation end", "试用期结束"),

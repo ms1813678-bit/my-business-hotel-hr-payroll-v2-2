@@ -19,7 +19,7 @@
 <label>الاسم بالحروف اللاتينية<input name="latin_name" maxlength="80"></label>
 <label>اسم البنك بالعربية<input name="bank_ar" maxlength="80" required></label>
 <label>اسم البنك بالصينية والإنجليزية<input name="bank_zh" maxlength="80" required></label>
-<label>إجمالي الراتب في الشهادة<input type="number" name="salary" min="0" max="9999999999.99" step="0.01" value="{{ values.salary }}" required></label>
+<label>إجمالي الراتب في الشهادة<input type="number" name="salary" min="0" max="{{ max_salary }}" step="0.01" value="{{ values.salary }}" required></label>
 <label>الراتب بالحروف العربية<input name="salary_words_ar" value="{{ values.salary_words_ar }}" maxlength="220" required></label>
 <label>الراتب بالحروف الصينية<input name="salary_words_zh" value="{{ values.salary_words_zh }}" maxlength="150" required></label>
 </div>

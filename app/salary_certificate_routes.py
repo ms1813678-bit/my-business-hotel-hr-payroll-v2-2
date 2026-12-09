@@ -13,6 +13,7 @@ from app.dependencies import require_staff_write
 from app.i18n import translate_text
 from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
+from app.employee_limits import MAX_BASIC_SALARY
 from app.salary_certificate import certificate_source
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
                                          sheets, validate, word_document)
@@ -42,6 +43,9 @@ def certificate_router(templates):
                     error = str(exc)
             response = templates.TemplateResponse(request=request, name='salary_certificate.html', context=dict(
                 employees=employees, selected=employee_id, source=source, values=values, error=error,
+                # The field carried the database's 9,999,999,999.99 while the approved basic-salary ceiling is one
+                # million (employee_limits.py, Mo 6 Dec 2026). The form now stops at the same figure (CERT-H).
+                max_salary=int(MAX_BASIC_SALARY),
                 csrf_token=get_csrf_token(request)))
             response.headers['Cache-Control'] = 'no-store'
             return response
