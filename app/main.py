@@ -3445,6 +3445,31 @@ def payroll_page(request: Request, admin: AdminAccount = Depends(require_payroll
         )
 
 
+def debt_parts(db, debt, part_labels: dict | None = None) -> list[dict]:
+    """What a debt is made of, in money the debt actually holds.
+
+    A debt can cover an entry only in part, so the part it holds is the entry's `settled_by_debt_amount`, never its
+    whole amount: the page must add up to the debt, not to more (review of D11, 9 Dec 2026). Whatever the entries do
+    not explain is the unpaid advance instalments the debt absorbed.
+    """
+    from decimal import Decimal
+    from app.models import StaffAction
+    part_labels = part_labels or {"sanction": "جزاء لم يخصم من الأجر", "reward": "مكافأة لم تدفع"}
+    parts = []
+    for entry in db.scalars(select(StaffAction).where(StaffAction.debt_id == debt.id)
+                            .order_by(StaffAction.id)).all():
+        amount = Decimal(entry.amount or 0)
+        carried = getattr(entry, "settled_by_debt_amount", None)
+        if carried is not None:
+            amount = min(Decimal(carried), amount)
+        parts.append({"label": part_labels.get(entry.kind, entry.kind), "amount": amount})
+    entries_total = sum((part["amount"] for part in parts), Decimal("0.00"))
+    advance_part = Decimal(debt.amount) - entries_total
+    if advance_part > 0:
+        parts.append({"label": "أقساط سلفة غير مسددة", "amount": advance_part})
+    return parts
+
+
 @app.get("/employee-debts", response_class=HTMLResponse)
 def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_payroll_access)):
     """Own page for what a leaver still owes (Mo, 29 Nov 2026 2:05:03 AM "توصياتك": own page linked from the payroll page; 2:08:38 AM "توصيتك":
@@ -3462,13 +3487,7 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
             # What the debt is made of: the entries it carries, and the unpaid advance parts it absorbed. A debt shown
             # as one figure hides that a sanction inside it is settled money, not a sanction that vanished
             # (review D10, 9 Dec 2026).
-            parts = [{"label": part_labels.get(a.kind, a.kind), "amount": Decimal(a.amount or 0)}
-                     for a in db.scalars(select(StaffAction).where(StaffAction.debt_id == debt.id)
-                                         .order_by(StaffAction.id)).all()]
-            entries_total = sum((part["amount"] for part in parts), Decimal("0.00"))
-            advance_part = Decimal(debt.amount) - entries_total
-            if advance_part > 0:
-                parts.append({"label": "أقساط سلفة غير مسددة", "amount": advance_part})
+            parts = debt_parts(db, debt, part_labels)
             rows.append({
                 "id": debt.id, "code": emp.code if emp else "", "name": emp.full_name if emp else "",
                 "month": run.period_start.strftime("%Y-%m") if run else "",

@@ -81,6 +81,9 @@ def _settle_entries_inside_the_debt(db: Session, item, debt: EmployeeDebt, owed:
             break
         capacity = _money(capacity - carried)
         entry.settled_by_debt_amount = carried
+        # Named even when the debt covers only part of it, so the debt's parts can show the money it holds instead of
+        # dropping the entry and calling the whole figure an unpaid advance (review of D11, 9 Dec 2026).
+        entry.debt_id = debt.id
         if carried < remaining:
             db.add(AuditLog(
                 actor=actor, action="staff_action_partly_settled_by_debt", entity_type="staff_action",
