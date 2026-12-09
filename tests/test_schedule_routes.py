@@ -424,3 +424,29 @@ def test_the_wording_is_merged_into_the_app_catalog():
     assert i18n.ZH["جدول الورديات"] == "排班表"
     assert i18n.EN["لم يُصدَّر بعد"] == "Not exported yet"
     assert i18n.ZH["لم يُصدَّر بعد"] == "尚未导出"
+
+
+def test_a_weekly_department_is_matched_by_either_name():
+    """SCH-5 (9 Dec 2026): the screen matched Department.name literally while the workbook matched name or name_en
+    case-insensitively, so a department carrying an Arabic name and the English name Housekeeping exported from one path
+    and was missing from the other."""
+    from app.db import SessionLocal
+    from app.models import Department
+    from app.schedule_workbook import _department
+
+    tag = uuid.uuid4().hex[:8]
+    with SessionLocal() as db:
+        department = Department(name="التدبير المنزلي " + tag, name_en="HOUSEKEEPING", active=True)
+        db.add(department)
+        db.flush()
+        listed = [item.id for item in schedule_routes._weekly_departments(db)]
+        assert department.id in listed, "the screen lists what the export path accepts"
+        assert schedule_routes._weekly_department(db, department.id).id == department.id
+        assert _department(db, department.id).id == department.id, "the workbook accepts the same row"
+        other = Department(name="Other " + tag, name_en="Other", active=True)
+        db.add(other)
+        db.flush()
+        assert other.id not in [item.id for item in schedule_routes._weekly_departments(db)]
+        with pytest.raises(ValueError):
+            _department(db, other.id)
+        db.rollback()

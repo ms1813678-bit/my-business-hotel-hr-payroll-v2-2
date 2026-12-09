@@ -25,6 +25,7 @@ from sqlalchemy import select
 
 from app.print_layout import set_xlsx_page
 from app.department_workbook import CREAM, FIRST_EMPLOYEE_ROW, GOLD, NAVY, _text
+from app.schedule_models import weekly_department_key
 from app.models import Department, Employee, LeaveType
 
 SCHEDULE_SHEET = 'جدول الأسبوع'
@@ -63,8 +64,8 @@ def _department(db, department_id: int) -> Department:
     department = db.get(Department, department_id)
     if department is None:
         raise ValueError('Department not found.')
-    names = {(department.name or '').strip().lower(), (department.name_en or '').strip().lower()}
-    if not names & set(ALLOWED_DEPARTMENTS):
+    # Matched on the Arabic name or the English one, through the same helper the screen uses (SCH-5, 9 Dec 2026).
+    if weekly_department_key(department) is None:
         raise ValueError('Weekly schedule export is for housekeeping and reception only.')
     return department
 

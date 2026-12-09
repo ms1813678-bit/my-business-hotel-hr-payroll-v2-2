@@ -49,7 +49,7 @@ from app.dependencies import require_schedule_access
 from app.i18n import translate_text
 from app.models import AdminAccount, AuditLog, Department, ScheduleExportCounter, ScheduleWeek
 from app.open_month import today_cairo
-from app.schedule_models import is_week_start
+from app.schedule_models import WEEKLY_DEPARTMENT_NAMES, is_week_start, weekly_department_key
 
 # The two departments with a weekly Saturday-to-Friday schedule (Mo, 4 Dec 2026). English in every language.
 WEEKLY_DEPARTMENTS: tuple[str, ...] = ("Housekeeping", "Reception")
@@ -196,9 +196,14 @@ def _month_week_starts(month_start: date) -> list[date]:
 
 
 def _weekly_departments(db: Session) -> list[Department]:
-    found = {department.name: department for department in
-             db.scalars(select(Department).where(Department.name.in_(WEEKLY_DEPARTMENTS))).all()}
-    return [found[name] for name in WEEKLY_DEPARTMENTS if name in found]
+    """The weekly departments, matched the same way the workbook matches them (SCH-5, 9 Dec 2026)."""
+    found: list[tuple[int, str, Department]] = []
+    for department in db.scalars(select(Department)).all():
+        key = weekly_department_key(department)
+        if key is not None:
+            found.append((WEEKLY_DEPARTMENT_NAMES.index(key), (department.name_en or department.name or ""), department))
+    # Every row the workbook would accept is listed, so the screen never hides a department the export path allows.
+    return [department for _, _, department in sorted(found, key=lambda row: (row[0], row[1]))]
 
 
 def _weekly_department(db: Session, value: Any) -> Department:
@@ -209,7 +214,7 @@ def _weekly_department(db: Session, value: Any) -> Department:
     if department_id < 1:
         raise ValueError("A weekly department is required.")
     department = db.get(Department, department_id)
-    if department is None or department.name not in WEEKLY_DEPARTMENTS:
+    if department is None or weekly_department_key(department) is None:
         raise ValueError("A weekly department is required.")
     return department
 
