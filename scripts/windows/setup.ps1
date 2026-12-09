@@ -7,7 +7,11 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 # A setup failure has to be readable afterwards. The installer runs this script inside its own process, so the
 # console text is gone once it exits; the transcript keeps every stage and every sentence in one file that the
 # installer proof uploads. Best effort: a locked or unwritable temp folder must never stop the setup.
-$TranscriptPath = Join-Path $env:TEMP 'hony-setup-ps.log'
+# On a CI runner $env:TEMP and $env:RUNNER_TEMP are different folders (C:\Users\runneradmin\AppData\Local\Temp
+# against D:\a\_temp), so a log written to TEMP was never the one the workflow uploaded: the setup failed and its
+# log existed somewhere nobody read. Prefer RUNNER_TEMP when the runner sets it.
+$TranscriptDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+$TranscriptPath = Join-Path $TranscriptDir 'hony-setup-ps.log'
 try { Start-Transcript -Path $TranscriptPath -Force | Out-Null } catch { }
 function Write-Stage($Name) { Write-Host ("stage: " + $Name) }
 # A silent install (CI, unattended) must never wait at a prompt: credentials come from
@@ -50,6 +54,12 @@ function Test-PortListening($TargetHost, $PortNumber) {
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $ProjectRoot
+# A second copy beside the project, at a path that exists on the hotel device too: if setup fails there, the person
+# installing can send this file without hunting through the Windows temp folder.
+$ProjectTranscriptPath = Join-Path $ProjectRoot 'hony-setup-ps.log'
+function Copy-TranscriptBesideProject {
+    try { Copy-Item -LiteralPath $TranscriptPath -Destination $ProjectTranscriptPath -Force -ErrorAction Stop } catch { }
+}
 Write-Host "M.Y. Business Hotel HR - Windows setup" -ForegroundColor Cyan
 Write-Host "Local-only setup; no Windows auto-start is configured."
 
@@ -92,6 +102,7 @@ function Write-SetupFailure($Case, $Detail = $null) {
     # Flush the transcript before leaving: an abrupt exit otherwise loses the last lines, which are the ones
     # that say what failed.
     try { Stop-Transcript | Out-Null } catch { }
+    Copy-TranscriptBesideProject
     exit 1
 }
 
@@ -327,3 +338,4 @@ Write-Host "The application is local-only and does not auto-start with Windows."
 
 # The successful path closes the transcript too, so a completed setup also leaves a readable log.
 try { Stop-Transcript | Out-Null } catch { }
+Copy-TranscriptBesideProject

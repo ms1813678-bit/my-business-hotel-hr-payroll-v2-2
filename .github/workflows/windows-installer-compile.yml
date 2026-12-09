@@ -452,6 +452,7 @@ jobs:
             ${{ runner.temp }}/hony-install-second.log
             ${{ runner.temp }}/hony-install-postgres.log
             ${{ runner.temp }}/hony-setup-ps.log
+            ${{ github.workspace }}/hony-setup-ps.log
           if-no-files-found: warn
 
       - name: Stop isolated PostgreSQL cluster
