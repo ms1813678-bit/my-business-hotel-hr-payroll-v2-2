@@ -7873,3 +7873,15 @@ for _ar, _en, _zh in [
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
+
+# The five action labels corrected on review (Main, 9 Dec 2026): the label says what happened and what the owner
+# must do next, and an action label starts with a verb.
+for _ar, _en, _zh in [
+    ('قفل حسابات ظهرت بعد الاسترجاع — تُفتح يدوياً', 'Accounts that reappeared after the restore were locked and must be opened by hand', '恢复后出现的账户已锁定，需手动开启'),
+    ('تنبيه بشأن المادة 125 من قانون العمل', 'Warning about Article 125 of the Labour Law', '关于劳动法第 125 条的提示'),
+    ('استبدال قيمة الجهاز بقيمة الجهاز الرئيسي', 'Device value replaced by the main value', '用主库值替换设备值'),
+    ('حفظ أقسام مقسِّم الوقت الإضافي', 'Overtime divisor departments saved', '保存加班除数部门'),
+    ('تعذّر تطبيق بند في المسير', 'A payroll entry could not be applied', '工资条目未能应用'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
