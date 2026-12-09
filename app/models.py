@@ -1066,6 +1066,11 @@ class AttendanceExcelOnly(Base):
     set_by: Mapped[str] = mapped_column(String(80), nullable=False)
     set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     reason: Mapped[str | None] = mapped_column(Text)
+    # The day the flag took effect and the day it was cleared (ATT-1, 9 Dec 2026): a month reads the flag in force in
+    # it, so a flag set now cannot rewrite how an earlier month priced, and clearing keeps the history instead of
+    # deleting it. Migration 0137 adds both and backfills the effective day from set_at.
+    effective_from: Mapped[date | None] = mapped_column(Date)
+    cleared_on: Mapped[date | None] = mapped_column(Date)
 
 
 class LatenessWaiver(Base):

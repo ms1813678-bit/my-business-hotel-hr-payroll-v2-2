@@ -18,6 +18,7 @@ def attendance_excel_only_router(templates):
 
     def render(request, db, admin, error=None, status_code=200):
         rows = db.execute(select(AttendanceExcelOnly, Employee).join(Employee, Employee.id == AttendanceExcelOnly.employee_id)
+                          .where(AttendanceExcelOnly.cleared_on.is_(None))
                           .order_by(Employee.code)).all()
         flagged = {r.employee_id for r, _ in rows}
         employees = [e for e in db.scalars(select(Employee).order_by(Employee.code)).all() if e.id not in flagged]
@@ -37,6 +38,7 @@ def attendance_excel_only_router(templates):
         form = await request.form()
         try:
             svc.set_flag(db, actor=admin, employee_id=int(form.get("employee_id", "")), reason=form.get("reason"))
+            db.commit()
         except svc.ExcelOnlyRefused as exc:
             return render(request, db, admin, str(exc), 400)
         except ValueError:
@@ -50,6 +52,7 @@ def attendance_excel_only_router(templates):
         form = await request.form()
         try:
             svc.clear_flag(db, actor=admin, employee_id=employee_id, reason=form.get("reason"))
+            db.commit()
         except svc.ExcelOnlyRefused as exc:
             return render(request, db, admin, str(exc), 400)
         return RedirectResponse("/attendance/excel-only", status_code=303)

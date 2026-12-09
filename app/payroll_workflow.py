@@ -278,7 +278,7 @@ def employee_month_deductions(db: Session, employee_id: int, *, salary_basis: De
     start, end, _pay_date = payroll_period(year, month)
     days_in_month = monthrange(year, month)[1]
     payable_days = _active_days(periods, start, end)
-    if employee_id in flagged_ids(db):
+    if employee_id in flagged_ids(db, start):  # the flag in force in that month (ATT-1)
         late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
     else:
         records = db.scalars(select(AttendanceDailyRecord).where(
@@ -722,7 +722,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
 
     days_in_month = monthrange(year, month)[1]
     from app.attendance_excel_only import flagged_ids
-    excel_only_ids = flagged_ids(db)
+    excel_only_ids = flagged_ids(db, start)  # the flag in force in this month, not today's (ATT-1)
     included_employee_ids = set()
     # One prefetch per source table instead of one query per employee: the close used to
     # load the employee, their change history, their attendance days, their lateness
@@ -1749,7 +1749,7 @@ def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
     days_in_month = monthrange(start.year, start.month)[1]
     permissions = load_lateness_permissions_bulk(db, employee_ids, start, end)
     waivers = load_lateness_waivers_bulk(db, employee_ids, start, end)
-    excel_only = flagged_ids(db)
+    excel_only = flagged_ids(db, start)  # the flag in force in the month being re-run (ATT-1)
     for item in candidates:
         if item_has_payment(db, item.id):
             continue  # an existing paid snapshot stays frozen
