@@ -404,6 +404,25 @@ jobs:
             Pop-Location
           }
 
+      - name: A silent install with no administrator variables must exit non-zero
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $scratch = Join-Path $env:RUNNER_TEMP "hony-negative-install"
+          if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+          $log = Join-Path $env:RUNNER_TEMP "hony-negative-install.log"
+          Remove-Item Env:\MYHOTEL_SETUP_ADMIN_USER -ErrorAction SilentlyContinue
+          Remove-Item Env:\MYHOTEL_SETUP_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath $env:HONY_SETUP_FILE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log","/DIR=`"$scratch`"" -Wait -PassThru
+          Write-Host "Negative install exited $($proc.ExitCode)."
+          if ($proc.ExitCode -eq 0) { throw "The installer reported success with no administrator variables." }
+          if ((Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -Pattern 'Setup completed successfully' -Quiet)) {
+            throw "The installer log claims success after a failed configuration step."
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $scratch "SETUP-NOT-RUN.txt"))) {
+            throw "The installer left no SETUP-NOT-RUN.txt note after a failed configuration step."
+          }
+
       - name: Upload the proof
         if: always()
         uses: actions/upload-artifact@v4

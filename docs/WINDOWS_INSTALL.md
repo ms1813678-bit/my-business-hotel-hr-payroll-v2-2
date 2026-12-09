@@ -102,10 +102,13 @@ This branch contains reviewed development preparations, but it is not production
 ## Unattended installs
 
 A normal install runs `scripts\windows\setup.ps1` at the end and stops with a message if it fails. The installer reads
-the script's exit code now, so a failed configuration no longer ends with "Setup completed successfully".
+the script's exit code, and a failure ends the installer with a non-zero exit code instead of the "Setup completed
+successfully" page: Inno Setup ignores a non-zero exit code from a `[Run]` entry, and `Abort` does not stop Setup from
+`ssPostInstall`, so the step runs from `[Code]` and calls `ExitProcess(1)`.
 
 An unattended install (`/VERYSILENT`) skips that step. If `MYHOTEL_SETUP_ADMIN_USER` and `MYHOTEL_SETUP_ADMIN_PASSWORD`
 are both set in the environment, the installer runs `setup.ps1 -Silent` and still fails loudly if it returns an error.
-If they are not set, the step is skipped and the installer writes `C:\HotelHR\program\SETUP-NOT-RUN.txt` next to the
-program. Run `scripts\windows\setup.ps1` once, signed in as an administrator, before the program is used: until then
-there is no administrator account and no desktop icon.
+If they are not set, the installer writes `C:\HotelHR\program\SETUP-NOT-RUN.txt` next to the program and exits with a
+non-zero code: a silent install with no administrator is a failed install, not a finished one. Run
+`scripts\windows\setup.ps1` once, signed in as an administrator, before the program is used. The note is written only
+when no administrator was created, and it is deleted when the configuration step succeeds.

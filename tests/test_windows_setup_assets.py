@@ -102,9 +102,26 @@ def test_the_installer_judges_setup_ps1_by_its_exit_code():
     assert "\n[Run]\n" not in iss, "the configuration step must not be a [Run] entry: Inno ignores its exit code"
     assert "ewWaitUntilTerminated" in iss
     assert "ResultCode <> 0" in iss
-    assert "Abort" in iss
+    # Abort does not stop Setup from CurStepChanged(ssPostInstall): the Inno documentation lists the event functions it
+    # works in and ssPostInstall is not one of them (Main, 9 Dec 2026). ExitProcess ends the installer with a code.
+    assert "procedure ExitProcess(exitCode: integer); external 'ExitProcess@kernel32.dll stdcall';" in iss
+    assert "ExitProcess(1)" in iss
+    assert "Abort;" not in iss, "Abort does not stop Setup from ssPostInstall"
     assert "scripts\\windows\\setup.ps1" in iss
     # A silent install skips the step, so it says so where a person will find it afterwards.
     assert "SETUP-NOT-RUN.txt" in iss and "/VERYSILENT" in iss
+    # The note is deleted once the configuration step succeeds, so it cannot outlive the problem it reports.
+    assert "DeleteFile(SetupNotePath())" in iss
     # The silent path passes the same two variables setup.ps1 now requires.
     assert "MYHOTEL_SETUP_ADMIN_USER" in iss and "MYHOTEL_SETUP_ADMIN_PASSWORD" in iss
+
+
+def test_the_ci_proves_a_failed_configuration_ends_the_installer():
+    """Main, 9 Dec 2026: without a failure run in CI the installer fix is not verified - the happy path alone cannot
+    show that a failed configuration stops the installer. The job installs silently with the administrator variables
+    removed and requires a non-zero exit, no "Setup completed successfully" in the log, and the note file."""
+    workflow = (ROOT / ".github" / "workflows" / "windows-installer-compile.yml").read_text(encoding="utf-8")
+    assert "hony-negative-install" in workflow
+    assert "Setup completed successfully" in workflow
+    assert "SETUP-NOT-RUN.txt" in workflow
+    assert "Remove-Item Env:\\MYHOTEL_SETUP_ADMIN_PASSWORD" in workflow
