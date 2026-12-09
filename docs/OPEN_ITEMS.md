@@ -449,3 +449,22 @@ runs on a supported database.
   employee carrying either one shows «استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام» on the leave file
   screen (`/leave/workbench`), in Arabic, English and Chinese. The system neither grants nor refuses silently; the
   notice is the only change and no number moved.
+
+## Annual-leave entitlement under law 14/2025 (9 Dec 2026)
+
+- **The legal position (Main, 9 Dec 2026, after the legal research).** Egyptian labour law 14/2025, article 124, is in
+  force from 1 September 2025 and replaced law 12/2003. It gives 15 days in the first year, 21 from the second, 30
+  after ten completed years **with one employer or more** or past fifty, and **45 days for persons with disabilities
+  and dwarfs** as a category of its own. Less than a year is prorated, with a floor of six months. Decree 49/2026 lists
+  the hazardous, harmful and remote sectors, and hotels and Cairo are not among them.
+- **45-day category restored.** Removing it was contrary to the article for any employee carrying the disability flag.
+  It is a merged category: 45, not 21/30 plus 45, and it does not wait for a year of service. The rule lives in
+  `app/leave_tier_preview.py` and is tested. **Not yet wired:** the four callers of `annual_tier_preview`
+  (`department_workbook_tiers.py`, `leave_month_preview_routes.py`, `leave_preview_segments.py`,
+  `leave_late_year_routes.py`) do not pass the employee's flag yet, so no screen grants 45 until that is done. The
+  manual-confirmation notice stays on both screens until then.
+- **Ten years count previous service.** Service finished outside the hotel now adds to the hotel's completed years for
+  the 30-day category; the insurance years stay a separate qualifying route. Tested, same wiring note as above.
+- **The seven days stay non-automatic.** The flag stays recorded, and the notice on the leave file and the annual
+  settlement keeps saying the entitlement needs a manual confirmation. The system never grants the seven by itself.
+- **Base 15/21/30 unchanged.**

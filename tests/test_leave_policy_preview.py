@@ -49,22 +49,33 @@ def test_insurance_sum_near_tier_threshold_is_not_rounded_by_ambient_context():
             insured_years=total, policy=explicit_policy()).tier == 21
 
 
-def test_previous_service_outside_the_hotel_does_not_count_towards_the_ten_years():
-    """Main, 9 Dec 2026: the ten years that qualify for the 30-day tier are the hotel's own completed years only.
-    Service elsewhere stays recorded on the file and enters through the insurance years and nothing else."""
+def test_previous_service_counts_towards_the_ten_years():
+    """Law 14/2025, article 124, in force from 1 September 2025: the ten completed years are "with one employer or
+    more", so service finished outside the hotel counts towards the 30-day category (Main, 9 Dec 2026).
+
+    The rule this replaces - the hotel's own years only - under-granted every employee who arrived with experience.
+    """
     from app.leave_tier_preview import annual_tier_preview
 
     policy = explicit_policy()
     # service_year counts the year in progress, so 4 means three completed years in the hotel
     assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy).tier == 21
-    # seven recorded years elsewhere no longer make up the difference
+    # three hotel years plus seven recorded elsewhere are ten completed years: the 30-day category opens
     assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy,
-                               previous_service_years=7).tier == 21
+                               previous_service_years=7).tier == 30
+    # the case that used to be wrong: six hotel years and four elsewhere used to stay at 21
+    assert annual_tier_preview(service_year=7, age_years=30, insured_years=None, policy=policy,
+                               previous_service_years=4).tier == 30
+    # below ten it still does not open
+    assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy,
+                               previous_service_years=6).tier == 21
     # ten completed years in the hotel open the 30-day tier on their own
     assert annual_tier_preview(service_year=11, age_years=30, insured_years=None, policy=policy).tier == 30
-    # nine completed years in the hotel stay short whatever else is recorded on the file
+    # nine completed years alone stay short of ten
+    assert annual_tier_preview(service_year=10, age_years=30, insured_years=Decimal(0), policy=policy).tier == 21
+    # nine here plus nine elsewhere are eighteen completed years: the 30-day category opens (article 124, "or more")
     assert annual_tier_preview(service_year=10, age_years=30, insured_years=Decimal(0), policy=policy,
-                               previous_service_years=9).tier == 21
+                               previous_service_years=9).tier == 30
 
 
 def test_previous_service_is_a_third_route_not_a_replacement():
@@ -82,20 +93,31 @@ def test_previous_service_is_a_third_route_not_a_replacement():
 
 
 def test_the_year_carries_the_tier_alone():
-    """Main, 9 Dec 2026: the 45 days for the disability category and the seven days for hazardous work are removed
-    from this version. The register carries 15, 21 and 30 days only, so the entitlement is the tier itself."""
-    from app.leave_tier_preview import annual_entitlement_days
+    """Law 14/2025, article 124: the categories are 15, 21, 30 and 45 days, and the 45 is a category of its own.
+
+    It is not 21 or 30 plus 45, and it does not wait for a year of service. The seven days for hazardous or remote work
+    are not automatic (decree 49/2026 lists the sectors and hotels are not among them), so the flag grants nothing here
+    (Main, 9 Dec 2026).
+    """
+    from app.leave_tier_preview import annual_entitlement_days, annual_tier_preview
 
     assert annual_entitlement_days(tier=15) == 15
     assert annual_entitlement_days(tier=21) == 21
     assert annual_entitlement_days(tier=30) == 30
+    assert annual_entitlement_days(tier=45) == 45
     with pytest.raises(ValueError):
-        annual_entitlement_days(tier=45)
-    # the two removed facts are no longer accepted, so nothing can silently bring them back
-    with pytest.raises(TypeError):
-        annual_entitlement_days(tier=21, disability_category=True)
+        annual_entitlement_days(tier=52)          # 45 + 7 is not a category
+    # the hazardous flag grants nothing by itself
     with pytest.raises(TypeError):
         annual_entitlement_days(tier=21, hazardous_work=True)
+    # the disability flag is a category of its own, from the first year, and it wins over the 30
+    policy = explicit_policy()
+    assert annual_tier_preview(service_year=1, age_years=24, insured_years=None, policy=policy,
+                               disability=True).tier == 45
+    assert annual_tier_preview(service_year=12, age_years=40, insured_years=Decimal(12), policy=policy,
+                               disability=True).tier == 45
+    # and it changes nothing for an employee without the flag
+    assert annual_tier_preview(service_year=1, age_years=24, insured_years=None, policy=policy).tier == 15
 
 
 def test_the_month_accrues_the_tier_and_nothing_else():

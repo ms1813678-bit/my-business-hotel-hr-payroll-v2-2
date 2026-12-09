@@ -12,20 +12,23 @@ class AnnualTierPreview:
 
 
 def annual_entitlement_days(*, tier: int) -> int:
-    """The year's annual entitlement in days: the tier alone (Main, 9 Dec 2026).
+    """The year's annual entitlement in days: the tier alone.
 
-    The 45 days for the disability category and the seven days for hazardous or remote work are removed from this
-    version: the register carries 15, 21 and 30 days only, and neither of those two was a decision of the owner's.
-    The two employee columns stay on the record as recorded facts and change nothing here.
+    Egyptian labour law 14/2025, article 124, in force from 1 September 2025, lists four categories of annual leave:
+    15 days in the first year, 21 from the second, 30 after ten completed years with one employer or more (or past
+    fifty), and 45 for persons with disabilities and dwarfs. The 45 is a category of its own, not an addition to the
+    30. The seven days for hazardous, harmful or remote work are not automatic: decree 49/2026 lists the sectors and
+    hotels are not among them (Main, 9 Dec 2026), so the flag on the record changes nothing here.
     """
-    if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30):
-        raise ValueError('Annual tier must be 15, 21 or 30 days.')
+    if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30, 45):
+        raise ValueError('Annual tier must be 15, 21, 30 or 45 days.')
     return tier
 
 
 def annual_tier_preview(*, service_year: int, age_years: int | None,
                         insured_years: Decimal | None,
-                        policy: LeavePolicy, previous_service_years: int = 0) -> AnnualTierPreview:
+                        policy: LeavePolicy, previous_service_years: int = 0,
+                        disability: bool = False) -> AnnualTierPreview:
     """Caller supplies anniversary-month service-year classification explicitly.
 
     Unknown enabled evidence is visible, not silently assumed below threshold.
@@ -33,8 +36,12 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     Returned provisional tier must not be posted while unresolved evidence
     remains. No birth date/insurance value is derived from national ID/tenure.
     previous_service_years is the finished number HR enters; the date it was recorded (previous_service_as_of)
-    documents the entry and is never part of this sum. Since Main's 9 Dec 2026 decision it does not add to the hotel's
-    own completed years either: service outside the hotel counts only through the insurance years.
+    documents the entry. Article 124 of law 14/2025 counts the ten completed years "with one employer or more", so
+    service finished outside the hotel adds to the hotel's own completed years for the 30-day category (Main,
+    9 Dec 2026, on the legal review). The insurance years stay a separate qualifying route of their own.
+
+    disability is the employee's recorded leave-law flag: article 124 gives persons with disabilities and dwarfs 45
+    days as a category of its own, so it wins over every other category rather than adding to it.
     """
     if isinstance(service_year, bool) or not isinstance(service_year, int) or service_year < 1:
         raise ValueError('Explicit positive service year required.')
@@ -53,7 +60,9 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     # completed outside the hotel never opens the 30-day tier; it enters through the insurance years below and nothing
     # else. service_year counts the year in progress, so completed hotel years is service_year - 1, and a blank field
     # adds nothing.
-    if service_year - 1 >= 10:
+    if disability:
+        return AnnualTierPreview(45, ())
+    if service_year - 1 + previous_service_years >= 10:
         return AnnualTierPreview(30, ())
     if ((policy.tier30_by_age_50 and age_years is not None and age_years >= 50)
             or (policy.tier30_by_insurance_years and insured_years is not None and insured_years >= 10)):
