@@ -84,11 +84,59 @@ _OVERTIME = {
     'Excess hours require explicit reason.': ('reason', 'الساعات أكتر من المتاح في اليوم، فلازم سبب مكتوب.'),
 }
 
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME}
+# The manual opening screen. Its blanket line ("review the values, the employee and the permission") named no rule at all.
+_OPENING = {
+    'Explicit human confirmation and bounded reason required.': (
+        'confirm', 'الحفظ محتاج تأكيد صريح وسبب مكتوب. راجع المجموعة وعلّم على التأكيد.'),
+    'Reviewed source changed.': ('changed', 'مصدر المراجعة اتغيّر بعد ما راجعته. راجع المصدر الحالي من جديد.'),
+    'Stored source integrity mismatch.': (
+        'integrity', 'بيانات المصدر المحفوظة مش مطابقة لبصمتها. أعد مراجعة المصدر قبل الحفظ.'),
+    'Opening source selection changed; review current source first.': (
+        'changed', 'اختيار المصدر اتغيّر. راجع المصدر الحالي الأول وبعدين احفظ.'),
+    'Confirmed current-epoch source required.': (
+        'stale', 'المصدر المعتمد مش من الحالة الحالية للنظام. أعد المراجعة بعد آخر استعادة.'),
+    'Source replaced; explicitly review the current selection.': (
+        'changed', 'المصدر اتبدل. راجع الاختيار الحالي صراحةً قبل الحفظ.'),
+    'Confirmed source integrity mismatch.': (
+        'integrity', 'المصدر المعتمد مش مطابق لبصمته. أعد المراجعة.'),
+    'Malformed opening receipt evidence.': (
+        'receipt', 'إيصال الفتحة المحفوظ تالف. أعد إنشاء المراجعة من المصدر.'),
+    'Current active employee required.': ('employee', 'الموظف لازم يكون موجود وعلى رأس العمل. راجع اختيار الموظف.'),
+    'Canonical leave category changed; reviewed evidence is stale.': (
+        'stale', 'تصنيف الإجازة اتغيّر بعد المراجعة. راجع المصدر من جديد.'),
+    'Existing opening receipt; use a reviewed adjustment.': (
+        'existing', 'فيه إيصال فتحة مسجّل بالفعل للموظف ده. استخدم تعديل مُراجَع بدل فتحة جديدة.'),
+    'Existing ledger evidence for these categories; not treated as equivalent. Use a reviewed adjustment.': (
+        'existing', 'فيه حركات مسجّلة على الأرصدة دي بالفعل، ومش بنعتبرها مكافئة. استخدم تعديل مُراجَع.'),
+    'Existing leave records for these categories; not treated as already reflected.': (
+        'existing', 'فيه سجلات إجازات مسجّلة على الأرصدة دي، ومش بنعتبرها منعكسة. استخدم تعديل مُراجَع.'),
+    'Complete A/W/H confirmed source required.': (
+        'source', 'المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوي، عمل، مرض) كاملة.'),
+    'Confirmed source must share employee, basis date and reason.': (
+        'source', 'المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.'),
+    'Manual opening must be finite and nonnegative.': ('value', 'الرصيد الافتتاحي لازم يكون رقم موجب.'),
+    'Reviewed apply digest required.': ('confirm', 'الاعتماد محتاج بصمة المراجعة. أعد فتح المراجعة وحاول تاني.'),
+    'Confirmed selection id required.': ('reference', 'الاختيار المعتمد مش محدد. افتح الصفحة من جديد.'),
+    'Selection was already applied with different reviewed evidence.': (
+        'existing', 'الاختيار ده اتعمله اعتماد قبل كده بمراجعة مختلفة. راجع الإيصال المحفوظ.'),
+    'Reviewed opening evidence is stale; review again.': ('stale', 'المراجعة قديمة. راجع من جديد قبل الاعتماد.'),
+    'Exact opening operation fields required.': (
+        'fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact opening references required.': (
+        'reference', 'المرجع اللي بتحاول تفتحه مش معروف للنظام. افتح الصفحة من جديد.'),
+    'Exact stored source references required.': (
+        'reference', 'مرجع المصدر المحفوظ مش مطابق. أعد فتح المجموعة من جديد.'),
+    'Unknown opening operation.': ('operation', 'العملية المطلوبة مش معروفة للنظام. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact identity required.': ('identity', 'جلستك اتغيّرت. سجّل الدخول من جديد.'),
+    'Current payroll operator session required.': ('identity', 'جلستك اتغيّرت. سجّل الدخول من جديد.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
 POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
 OVERTIME_SENTENCES = {code: sentence for code, sentence in _OVERTIME.values()}
+OPENING_SENTENCES = {code: sentence for code, sentence in _OPENING.values()}
 SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}
 
 

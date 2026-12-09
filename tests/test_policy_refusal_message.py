@@ -100,4 +100,34 @@ def test_every_overtime_sentence_names_a_refusal_the_engine_really_raises():
     source = open('app/overtime_day_award.py', encoding='utf-8').read()
     texts = set(re.findall(r"raise ValueError\('([^']+)'\)", source))
     mapped = {text for text in OWNER_MESSAGES if text in texts}
-    assert len(mapped) == 13, sorted(mapped)
+    assert len(mapped) == 15, sorted(mapped)
+
+
+# --- the manual opening screen: the blanket line named no rule ------------------------------------------------
+
+@pytest.mark.parametrize('path, payload, code', [
+    # The route takes group_id, policy_id and reason as form fields; a reference that is not a stored hash is refused.
+    ('/leave/opening/confirm-source', {'group_id': 'x', 'policy_id': 'y', 'reason': 'r'}, 'reference'),
+])
+def test_the_opening_routes_send_the_engine_code(advance_client, path, payload, code):
+    c = advance_client; login(c)
+    token = csrf(c.get('/login'))
+    r = c.post(path, data={'csrf_token': token, **payload}, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers['location'] == '/leave/opening?error=' + code, r.headers['location']
+
+
+@pytest.mark.parametrize('code, expected, absent', [
+    ('changed', 'المصدر اتبدل', 'راجع القيم والموظف والصلاحية'),
+    ('1', 'راجع القيم والموظف والصلاحية', 'المصدر اتبدل'),
+])
+def test_the_opening_screen_prints_the_sentence_for_the_code(code, expected, absent):
+    import types
+    from app.refusal_messages import OPENING_SENTENCES, sentence_for_code
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/leave/opening'), session={}, query_params={})
+    html = main.templates.env.get_template('leave_manual_opening.html').render(request=request, admin='a',
+        csrf_token='t', error=True, error_text=sentence_for_code(code, OPENING_SENTENCES) if code != '1' else '',
+        reviews=[], selected_employee=None, recent_groups=[], policies=[], group_id=None, source_review=None,
+        apply_review=None, apply_receipt=None, selection_id=None)
+    assert expected in html and absent not in html
