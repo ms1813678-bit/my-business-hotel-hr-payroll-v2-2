@@ -9,6 +9,7 @@ This module answers one question for the launcher and for the app's own startup:
 When it does not, the launcher prints one sentence in Arabic saying the database needs an upgrade and how to do it,
 and the program does not start. Nothing here prints an exception or SQL.
 """
+import sys
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
@@ -65,7 +66,9 @@ def problem_sentence(state: dict) -> str | None:
         return None
     if not state["initialised"]:
         return MISSING_AR + "\n" + MISSING_EN
-    return UPGRADE_AR + "\n" + UPGRADE_EN + f"\n(database {state['current']}, program {state['head']})"
+    # The sentence is for the person in front of the machine: no revision id, no table name, nothing to look up.
+    # The two revisions go to the log, where whoever supports the machine can read them (Main, 9 Dec 2026).
+    return UPGRADE_AR + "\n" + UPGRADE_EN
 
 
 def check(connection) -> dict:
@@ -73,6 +76,17 @@ def check(connection) -> dict:
     state = schema_state(connection)
     state["problem"] = problem_sentence(state)
     return state
+
+
+def _log_detail(line: str) -> None:
+    """The revision ids go to a log file beside the program, never to the screen the owner reads."""
+    try:
+        folder = ROOT / "var"
+        folder.mkdir(exist_ok=True)
+        with open(folder / "schema-check.log", "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass
 
 
 def main() -> int:
@@ -87,6 +101,7 @@ def main() -> int:
         engine.dispose()
     if state["problem"]:
         print(state["problem"], flush=True)
+        _log_detail(f"schema check: database {state['current']}, program {state['head']}")
         return 1
     return 0
 
