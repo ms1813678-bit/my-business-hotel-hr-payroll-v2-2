@@ -1020,6 +1020,11 @@ EN = _Catalog('EN', {
 "إغلاق مسير رواتب": "Payroll run closed",
 "إنشاء مسير رواتب": "Payroll run created",
 "إقرار مراجعة المصادر الثلاثة": "Three-source review acknowledged",
+# The salary certificate's neutral heading, its passport line and its two refusals (CERT-B/D, 9 Dec 2026).
+"بيان الراتب": "Salary statement",
+"رقم جواز السفر": "Passport No.",
+"رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفا أو رقما.": "A passport number must be 5 to 20 letters or digits.",
+"نوع رقم الهوية غير معروف.": "The identity document kind is not recognised.",
 "إعادة فتح مسير رواتب": "Payroll run reopened",
 "اعتماد مكافأة": "Reward approved",
 "إلغاء مكافأة": "Reward cancelled",
@@ -2137,6 +2142,11 @@ ZH = _Catalog('ZH', {
 "إغلاق مسير رواتب": "工资表已关闭",
 "إنشاء مسير رواتب": "工资表已创建",
 "إقرار مراجعة المصادر الثلاثة": "已确认三来源审核",
+# 工资证明的中性标题、护照号一行及其两条拒绝提示（2026年12月9日）。
+"بيان الراتب": "薪资证明",
+"رقم جواز السفر": "护照号",
+"رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفا أو رقما.": "护照号必须由5至20个字母或数字组成。",
+"نوع رقم الهوية غير معروف.": "证件类型无法识别。",
 "إعادة فتح مسير رواتب": "工资表已重新打开",
 "اعتماد مكافأة": "奖励已批准",
 "إلغاء مكافأة": "奖励已取消",
