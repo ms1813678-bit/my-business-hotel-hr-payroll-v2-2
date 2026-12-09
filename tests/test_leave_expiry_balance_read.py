@@ -80,3 +80,31 @@ def test_a_busy_pass_shows_no_number_at_all_and_never_the_raw_ledger(monkeypatch
     assert view['preparing'] is True
     assert view['balance'] is None                    # no number, not the raw ledger
     assert review_count(view) == 0 and view['pass_failed'] is None
+
+
+def test_a_read_opened_while_the_startup_pass_runs_waits_for_it_instead_of_reading_straight_away():
+    """The reviewer's P2 case: the first screen after any restart raced the startup pass and showed the raw ledger.
+
+    Here the process lock the startup pass really takes is held for half a second and then released, so this proves the
+    read path waits for the pass before it reads. What it does not prove: that the number after the wait is right, which
+    the PostgreSQL fixtures in this file measure separately.
+    """
+    import threading
+    import time as _time
+    import app.leave_carry_expiry_auto as auto
+    from app.db import SessionLocal
+    db = SessionLocal()
+    assert auto._PASS_LOCK.acquire(timeout=1), 'the pass lock should be free in a test'
+    released = threading.Timer(0.5, auto._PASS_LOCK.release)
+    released.start()
+    try:
+        started = _time.monotonic()
+        view = expiry_aware_balance(db, employee_id=1, leave_type_id=1, as_of='2026-05-01', commit=False)
+        waited = _time.monotonic() - started
+    finally:
+        released.cancel()
+        if auto._PASS_LOCK.locked():
+            auto._PASS_LOCK.release()
+        db.close()
+    assert waited >= 0.4, waited          # it waited for the pass instead of reading the ledger straight away
+    assert view['preparing'] is False
