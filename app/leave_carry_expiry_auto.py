@@ -91,9 +91,10 @@ def expire_due_grants(db, *, as_of, reason, **identity):
     return dict(posted=posted, not_due=not_due, needs_review=needs_review)
 
 
-# The reason recorded on an automatically posted exclusion. It is data the ledger and the audit keep, and it
-# appears on screens, so it goes on the wording list for the owner's approval rather than being invented here.
-AUTO_REASON = 'Grant window closed; exclusion posted automatically.'
+# The reason recorded on an automatically posted exclusion is a fixed code, not a sentence: the ledger and the
+# audit then read the same in every language, and the wording comes from the translation catalog
+# (app/audit_display.system_reason maps this code to its label).
+AUTO_REASON_CODE = 'carry_expiry_auto'
 
 
 def run_due_exclusions(*, as_of=None):
@@ -112,7 +113,7 @@ def run_due_exclusions(*, as_of=None):
     day = as_of or datetime.now(CAIRO_TZ).date()
     with SessionLocal() as db:
         try:
-            result = expire_due_grants(db, as_of=day, reason=AUTO_REASON,
+            result = expire_due_grants(db, as_of=day, reason=AUTO_REASON_CODE,
                 system_principal=SYSTEM_EXPIRY_PRINCIPAL, expected_epoch=read_restore_epoch(db))
             db.commit()
             return result

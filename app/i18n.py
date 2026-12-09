@@ -5491,6 +5491,8 @@ for _ar,_en,_zh in [
 ('استبعاد صريح بعد نهاية مدة المنحة فقط، دون تصفير تلقائي أو صرف نقدي.','Explicit exclusion only after the grant window ends. No automatic erasure or cash payment.','仅在额度期限结束后明确排除。不自动清零或支付现金。'),
 ('تحتاج المراجعة إلى كل شهور العمل خلال مدة المنحة وتخصيص كل يوم استعمال مسجل، لمنع خصمه مرتين.','Review requires every employed month in the grant window and allocation of every recorded usage day to prevent a double debit.','审核需要额度期限内所有在职月份及每个已记录使用日的分配，以防重复扣减。'),
 ('تم حفظ استبعاد الترحيل','Carry exclusion saved','结转排除已保存'),
+('استبعاد تلقائي لانتهاء مدة المنحة','Automatic exclusion: the grant window ended','自动排除：额度期限已结束'),
+('نفّذ الاستبعاد المستحق','Post the due exclusion','执行到期排除'),
 ('سقف المنحة الأصلي','Original grant ceiling','原始额度上限'),
 ('الاستعمال المثبت من المنحة','Verified grant usage','已验证额度使用'),
 ('الأيام المستبعدة','Excluded days','排除天数'),
