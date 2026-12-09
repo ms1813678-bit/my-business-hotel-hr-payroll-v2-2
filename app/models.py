@@ -832,6 +832,13 @@ class LeaveBalanceTransaction(Base):
     __table_args__ = (
         UniqueConstraint("source_operation_key", name="uq_leave_ledger_source_operation"),
         CheckConstraint(
+            # A day of leave belongs to an earning year, so a request that crosses the year boundary writes one row per
+            # year. Those two types carry an earning year with no source identity, because they are the hotel's own
+            # money movement, not an imported row. Every other type keeps the full identity requirement below, so the
+            # provenance guarantee on imported and carried rows is unchanged (Main, 9 Dec 2026).
+            "((transaction_type IN ('leave_use', 'leave_reversal')) "
+            "AND source_operation_key IS NULL AND source_digest IS NULL AND released_on IS NULL "
+            "AND (earning_year IS NULL OR earning_year BETWEEN 1 AND 9999)) OR "
             "(source_operation_key IS NULL AND source_digest IS NULL AND earning_year IS NULL AND released_on IS NULL) OR "
             "(source_operation_key IS NOT NULL AND length(trim(source_operation_key)) > 0 "
             "AND source_digest IS NOT NULL AND length(source_digest) = 64 "
