@@ -290,6 +290,10 @@ def _verify_recorded_source(db, *, result, employee_id, leave_type_id):
     proven.update(verified_correction_ledger_ids(db, employee_id))
     from app.leave_month_earning import verified_annual_release_ledger_ids
     proven.update(verified_annual_release_ledger_ids(db, employee_id))
+    # Confirmed and cancelled leave rows are proven by their own request (app.leave_ledger_provenance): they
+    # consume the balance this carry is measured against, and an unproven one refused the carry outright.
+    from app.leave_ledger_provenance import verified_leave_request_ledger_ids
+    proven.update(verified_leave_request_ledger_ids(db, employee_id, leave_type_id))
     from app.models import LeaveCarryExpiry
     from app.leave_carry_expiry import verify_expiry_receipt
     for ledger_id in selected:

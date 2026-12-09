@@ -77,10 +77,12 @@ def review_carry_source(db, *, employee_id, leave_type_id, source_year, reviewed
             key = f'month_earning:{employee_id}:{receipt.month_start.isoformat()}:A:earned'
             if key not in ledger_keys:
                 held.append((receipt.id, canonical_amount(Fraction(source['earned']['A']))))
-    from app.leave_month_correction import verified_correction_ledger_ids
-    proven_ids.update(verified_correction_ledger_ids(db, employee_id))
-    from app.leave_month_earning import verified_annual_release_ledger_ids
-    proven_ids.update(verified_annual_release_ledger_ids(db, employee_id))
+    # Every proven source type in one place: corrections, releases, cash-outs, expiries, reviewed exact
+    # adjustments and, the one that was missing here, the rows of a confirmed or cancelled leave request.
+    # Without the last one every year carrying a confirmed leave looked unproven, so the annual close and
+    # the carry were refused for any employee who had taken leave (review, 9 Dec 2026).
+    from app.leave_ledger_provenance import proven_ledger_ids
+    proven_ids.update(proven_ledger_ids(db, employee_id, leave_type_id))
     # Annual settlement cash debits retain their completed earning-source year,
     # independent of the later review/payment date. A manual all-time cash debit
     # has no such allocation proof and cannot be inferred into a carry year.

@@ -149,6 +149,10 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     from app.leave_month_earning import verified_annual_release_ledger_ids
     from app.leave_opening_receipt import verified_receipt_ledger_ids
     proven.update(verified_annual_release_ledger_ids(db,employee_id))
+    # A confirmed or cancelled leave request proves its own rows (app.leave_ledger_provenance). Those rows consume
+    # other grants, so without them any employee with a confirmed leave could never exclude expired days at all.
+    from app.leave_ledger_provenance import verified_leave_request_ledger_ids
+    proven.update(verified_leave_request_ledger_ids(db,employee_id,leave_type_id))
     ledger=db.scalars(select(LeaveBalanceTransaction).where(LeaveBalanceTransaction.employee_id==employee_id,
         LeaveBalanceTransaction.leave_type_id==leave_type_id).limit(10001)).all()
     for entry in ledger:

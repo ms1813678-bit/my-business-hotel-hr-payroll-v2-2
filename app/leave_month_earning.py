@@ -203,10 +203,9 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
     confirmed_leaves=db.scalars(select(LeaveRecord).where(LeaveRecord.employee_id==employee_id,
         LeaveRecord.leave_type_id.in_(kinds.values()),LeaveRecord.status=='confirmed',
         LeaveRecord.start_date<=end,LeaveRecord.end_date>=month_start)).all()
-    for record in confirmed_leaves:
-        known_ledger.update(db.scalars(select(LeaveBalanceTransaction.id).where(
-            LeaveBalanceTransaction.leave_record_id==record.id,
-            LeaveBalanceTransaction.transaction_type.in_(('leave_use','leave_reversal')))).all())
+    # Proven by the request itself, from the one definition every close and carry path shares.
+    from app.leave_ledger_provenance import verified_leave_request_ledger_ids
+    known_ledger.update(verified_leave_request_ledger_ids(db,employee_id,kinds.values()))
     leave_row_ids={row.id for row in ledger
         if row.transaction_type in ('leave_use','leave_reversal') and row.leave_record_id is not None}
     in_month={record.id for record in confirmed_leaves}
