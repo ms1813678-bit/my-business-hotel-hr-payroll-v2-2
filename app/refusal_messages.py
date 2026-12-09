@@ -131,12 +131,27 @@ _OPENING = {
     'Current payroll operator session required.': ('identity', 'جلستك اتغيّرت. سجّل الدخول من جديد.'),
 }
 
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING}
+# The department-file comparison. Its line named three checks in one sentence ("check the export reference, the department
+# file and the fingerprint file"), so the owner could not tell which one refused.
+_COMPARE = {
+    'Exact export reference required.': ('reference', 'مرجع التصدير مش معروف للنظام. افتح الشاشة من جديد.'),
+    'Bounded original files required.': (
+        'files', 'لازم ترفع ملف القسم وملف البصمة، وحجم كل واحد لحد عشرة ميجا.'),
+    'Fingerprint identity collision requires review.': (
+        'identity', 'ملف البصمة فيه تعارض هوية محتاج مراجعة. راجع الموظفين المتعارضين قبل المقارنة.'),
+    'Comparison exceeds bounded stored review size.': (
+        'size', 'المقارنة أكبر من الحد المسموح للمراجعة المحفوظة. راجع شهر أقصر أو قسم الملف.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
 POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
 OVERTIME_SENTENCES = {code: sentence for code, sentence in _OVERTIME.values()}
 OPENING_SENTENCES = {code: sentence for code, sentence in _OPENING.values()}
+COMPARE_SENTENCES = {code: sentence for code, sentence in _COMPARE.values()}
+# The comparison route also catches a file that is not a readable workbook; it has no engine text, so the route names it.
+COMPARE_SENTENCES.setdefault('file', 'الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.')
 SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}
 
 

@@ -131,3 +131,38 @@ def test_the_opening_screen_prints_the_sentence_for_the_code(code, expected, abs
         reviews=[], selected_employee=None, recent_groups=[], policies=[], group_id=None, source_review=None,
         apply_review=None, apply_receipt=None, selection_id=None)
     assert expected in html and absent not in html
+
+
+# --- the department-file comparison: the line named three checks at once --------------------------------------
+
+def test_the_compare_route_sends_the_reason_code(advance_client):
+    """A reference that is not a stored hash is refused before anything is read, and the refusal carries its code.
+
+    The unreadable-file branch (BadZipFile/OSError -> 'file') is not reached from this harness: two junk uploads stop at
+    the engine's own export check first, so that branch is covered by the screen test and the mapping, not by the route.
+    """
+    c = advance_client; login(c)
+    token = csrf(c.get('/login'))
+    r = c.post('/leave/departments/compare', data={'csrf_token': token, 'export_id': 'x'},
+        files={'department_workbook': ('a.xlsx', b'x'), 'fingerprint_workbook': ('b.xlsx', b'y')},
+        follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers['location'] == '/leave/departments?error=compare&reason=reference', r.headers['location']
+
+
+@pytest.mark.parametrize('code, expected, absent', [
+    ('files', 'لازم ترفع ملف القسم وملف البصمة', 'تعذرت مقارنة الملفين'),
+    ('identity', 'ملف البصمة فيه تعارض هوية', 'تعذرت مقارنة الملفين'),
+    ('file', 'الملف مش مقروء كملف Excel سليم', 'تعذرت مقارنة الملفين'),
+])
+def test_the_department_screen_prints_the_compare_sentence(code, expected, absent):
+    import types
+    from app.refusal_messages import COMPARE_SENTENCES, sentence_for_code
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/leave/departments'), session={}, query_params={})
+    html = main.templates.env.get_template('leave_departments.html').render(request=request, admin='a',
+        csrf_token='t', error='compare', compare_text=sentence_for_code(code, COMPARE_SENTENCES),
+        export_reason=None, export_employees=[], export_more=None, export_basis_text='', months=[], choices=[],
+        receipt=None, comparison=None, receipt_history=[], receipt_history_next=None, history=[], history_next=None,
+        selected_export=None, department_id=None, month=None)
+    assert expected in html and absent not in html
