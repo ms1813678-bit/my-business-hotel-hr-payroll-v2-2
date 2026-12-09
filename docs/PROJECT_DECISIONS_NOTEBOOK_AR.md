@@ -2118,3 +2118,23 @@ Built: one sheet per request form (leave, permission, overtime, advance) with Ar
 - القيمة المرحَّلة تبقى دقيقة في المخزَّن (قرار Mo 8 ديسمبر: 606.78 في حالات فلوس الإجازات صح ومش عيب)، والمطبوعة تمر على `num()` أي جنيه كامل.
 
 **حالة CI:** ليست عندي. pytest لم يُشغَّل هنا.
+
+## الهيد 2ada13d (9 ديسمبر 2026): دفعة غيّرت قواعد كانت مكتوبة في الدليل
+
+**المصدر:** الفحص الدوري أظهر أن origin/ui-overhaul تحرّك من 77967f0 إلى 2ada13d3ec93a5cb4ede7f15ce1325f0bfb4e90f بخمسة كوميتات: a379fad، b66f212، db785c7، 4d23b8a، 2ada13d. الكوميتات دي غيّرت قواعد كان الدليل بيقولها، فعدّلت السطور في مكانها بدل ما أضيف سطورًا مخالفة.
+
+**ما قرأته في الكود (فروق الخمسة، دون تشغيل):**
+- `app/leave_tier_preview.py`: `annual_entitlement_days(*, tier)` بقت ترجع الفئة وحدها؛ 45 يومًا للإعاقة و+7 للخطرة اتشالوا. و`app/leave_day_calculations.py`: `annual_month_accrued` بلا `annual_days`.
+- `app/leave_tier_preview.py`: شرط الثلاثين صار `service_year - 1 >= 10` أي سنوات الفندق وحدها، والخدمة السابقة تدخل من سنوات التأمينات وحدها.
+- `app/salary_certificate.py`: `certificate_source` بقى يقرأ `_employee_snapshot_on_date(db, employee, issued_month)` فالراتب هو الساري في أول يوم من شهر الإصدار، والبديل آخر شهر مقفول ثم ملف الموظف، وسجل غير متسق يُرفض. و`app/salary_certificate_text.py`: كلمات الإنجليزية من الرقم المطبوع. و`app/templates/salary_certificate.html`: المقارنة بالجنيه الكامل.
+- `app/payroll_register.py`: `_with_rounding_gap_line` بتضيف فرق التقريب كسطر داخل المستحقات أو الخصومات مش كعمود، و`num()` بقت تختبر `printed_pounds(value) == 0` فالخانة اللي تطبع صفر تبقى شرطة حتى لو المخزَّن 0.40، والصافي `num(_net_column(item), False)`. والـxlsx بقت تستثني الدفعة المستبدلة (`superseded_by_payment_id IS NULL`).
+- `app/payslip.py`: مفيش سطر فرق تقريب لما `carried_out_amount > 0`.
+- `app/payroll_workflow.py`: كل استعلامات الأقساط بقت `status == "scheduled"`؛ و`_credit_advance_difference` بترجّع الفرق على رصيد السلفة و`_reconcile_future_installments` بتخفّض الأقساط الجاية أو تلغيها، و`_draft_excess_advance_reward` بتعمل مكافأة مسودة بعنوان `EXCESS_ADVANCE_TITLE = "زيادة سداد سلفة مستنية موافقة"`؛ و`_release_advance_installments_for_run` بترجع أقساط المسير إلى `scheduled` عند إعادة الفتح.
+- `app/attendance_reconciliation.py`: `CROSSING_AFTER_START_MINUTES = 12*60` و`CROSSING_MARGIN_MINUTES = 2*60`، فالحد بعد بداية الوردية 14 ساعة وقبلها 12.
+- `alembic/versions/0133_release_reopened.py`: تحرير الصفوف اللي تركها فتح قديم `reversed` بمطابقة المرجع اللي كتبه الفتح.
+
+**تصحيحات في الدليل:** بند 33 (45/+7)، وبند 16 (عشر سنوات)، وبند 3 (مصدر راتب الشهادة)، وبند 8 (كلمات الشهادة)، وبند 29 (فرق السلفة)، وبند 25 (فرق التقريب سطر + شرطة الصفر)، وبند 26 (تاريخ الصرف الفعلي)، وبند 17 (قسيمة بصافي صفر ومرحَّل). ومثيلاتها في BRG.
+
+**فرق أبلغ عنه Main:** عنوان «زيادة سداد سلفة مستنية موافقة» جديد وغير معتمد من المالك، وهو مكتوب في الدليل لأنه اللي HR بيشوفه.
+
+**حالة CI:** ليست عندي. pytest لم يُشغَّل هنا.

@@ -350,7 +350,24 @@ Two of these land on guide lines that exist today and will have to change in pla
 
 - Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
 
-## State after 77967f0 (8 December 2026, the head on origin/ui-overhaul)
+## State after 2ada13d (9 December 2026, the head on origin/ui-overhaul)
+
+Five commits on top of 77967f0: `a379fad`, `b66f212`, `db785c7`, `4d23b8a`, `2ada13d`. This batch changes rules the guide had already stated, so several lines were corrected in place rather than added to.
+
+- The 45-day disability entitlement and the seven extra days for hazardous or remote work are gone: 15, 21 and 30 only, and the year carries the tier alone. The two facts stay recorded on the employee file and change nothing.
+- The ten years that open the 30-day tier are the hotel's own completed years only; previous service enters through the insurance years alone.
+- The salary certificate prints the salary in force on the first day of the month it is issued in, from the salary history snapshot payroll and the clearance prefill read; an inconsistent history refuses the certificate. Its words are built from the printed figure, and the form compares the printed whole pounds.
+- The register prints the rounding gap as a line inside the earnings or the deductions instead of a column, so its deduction total matches the payslip's. A cell that prints zero pounds prints the dash whether it stores zero or 0.40; the net column prints 0. The actual pay date ignores a superseded payment.
+- A payslip whose net stopped at zero with money carried forward prints no rounding-gap line.
+- A difference in the advance deduction after approval now goes back onto the advance's own balance, reducing the coming installments (a row that falls to nothing is cancelled); anything above the whole balance waits as a draft reward for HR, never an approved one. The other direction stays a draft deduction.
+- A reversed installment is never due, and a reopen releases the run's installments back to `scheduled`. Migration `0133_release_reopened` releases the rows an old reopen stranded, matched by the reference the reopen wrote, and refuses its own downgrade while a released row exists.
+- A fingerprint more than twelve hours after a shift start belongs to the started shift, with a two-hour margin: the after-start boundary is fourteen hours, the before-start direction keeps twelve.
+- Open wording: the draft reward's title «زيادة سداد سلفة مستنية موافقة» is new and not yet confirmed by the owner. It is in the guide because it is what HR sees.
+- A cell under half a pound prints a dash in the PDF and a zero in the Excel file; that is a difference between the formats, not a defect.
+- D32 from the muse list does not reproduce: `gcd()` exists in PostgreSQL 13 and later, and 16 is the only supported database.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 77967f0 (8 December 2026)
 
 Two commits on top of 38dae5: `a6a2c45` and `77967f0`.
 

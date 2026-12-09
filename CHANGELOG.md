@@ -1,3 +1,16 @@
+## Batch nine on 2ada13d: the reviewer's eight defects, four settled decisions, and money that goes back to the advance (9 Dec 2026)
+
+- The salary certificate prints the salary in force on the first day of the month it is issued in, from the same history snapshot payroll and the clearance prefill read, so a raise effective on 1 December is no longer ignored; an inconsistent history refuses the certificate instead of printing a stale figure. Its words are built from the figure that is printed, and the form compares the whole pounds it prints.
+- The 45-day disability entitlement and the seven days for hazardous or remote work are removed: the year carries the tier alone, 15, 21 or 30, and the two recorded facts change nothing.
+- The ten years that open the 30-day tier are the hotel's own completed years; service elsewhere enters through the insurance years only.
+- A reversed advance installment is never due, and a reopen now releases the run's installments back to `scheduled`, so a reopened run collects them again when it closes. Migration `0133_release_reopened` releases the rows an old reopen stranded, matched by the reference the reopen wrote.
+- A difference in the advance deduction after approval goes back onto the advance's own balance instead of becoming an approved reward: the month's installment records what the payroll deducted, the balance falls, and coming installments are reduced, with a row that falls to nothing cancelled. A difference bigger than the whole balance waits as a draft reward for HR's approval.
+- The register prints the rounding gap as a line inside the group it belongs to, the way the payslip does, so the same month prints the same deductions total on both. A cell that prints zero pounds prints the dash whether it stores zero or 0.40, the net column prints 0, and the actual pay date ignores a superseded payment.
+- A payslip whose net stopped at zero with money carried forward prints no rounding-gap line.
+- A fingerprint more than twelve hours after a shift start belongs to the started shift, with a two-hour margin: fourteen hours after the start, twelve before it.
+- The four review findings on the previous commit are fixed too: the clearance prefill asks for a scheduled installment only, the new certificate refusal has its English and Chinese, the advance form excludes a reversed installment, and the Arabic and English currency words follow the counted noun and the printed figure.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch eight on 77967f0: a payment is a whole number of pounds (8 Dec 2026)
 
 - A recorded payroll payment must be a whole number of pounds. `add_payroll_payment` refuses a fractional amount before any arithmetic, and `correct_payroll_payment` refuses a fractional correction the same way, with one catalogue sentence «الدفعة لازم تكون جنيه صحيح.» in Arabic, English and Chinese. The run route and the correction route show it as a readable banner, and the payslip receipt route shows it on its own page and records nothing.
