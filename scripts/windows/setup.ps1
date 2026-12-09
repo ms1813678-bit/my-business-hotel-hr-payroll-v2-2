@@ -246,6 +246,14 @@ if ($LASTEXITCODE -ne 0) { throw "Department initialization failed." }
 if ($LASTEXITCODE -ne 0) { throw "Shift initialization failed." }
 
 if ($Silent) {
+    # A silent install has nobody at the console, so the credentials have to arrive in the environment. Checking them
+    # here stops the install with a sentence a person can act on, instead of letting create_admin refuse further down
+    # while the installer still reports success (Main, 9 Dec 2026).
+    $AdminUser = $env:MYHOTEL_SETUP_ADMIN_USER
+    $AdminPassword = $env:MYHOTEL_SETUP_ADMIN_PASSWORD
+    if ([string]::IsNullOrWhiteSpace($AdminUser) -or [string]::IsNullOrWhiteSpace($AdminPassword)) {
+        throw "A silent install needs MYHOTEL_SETUP_ADMIN_USER and MYHOTEL_SETUP_ADMIN_PASSWORD. Set both before running setup.ps1 -Silent; no administrator was created."
+    }
     Write-Host "Creating the first administrator from the silent-install environment (skipped if one already exists)."
     & $VenvPython -m scripts.create_admin --skip-if-exists --silent
 } else {

@@ -63,3 +63,16 @@ def test_the_proof_leaves_nothing_behind_and_cannot_reach_the_real_install():
     assert "The proof changed the real install's .env." in workflow
     assert "Something is listening on 55999 after the proof." in workflow
     assert "The CI PostgreSQL is no longer listening on port $pgPort" in workflow
+
+
+def test_a_silent_install_checks_the_admin_variables_before_creating_the_account():
+    """Main, 9 Dec 2026: setup.ps1 called `create_admin --silent` without ever setting
+    MYHOTEL_SETUP_ADMIN_USER / MYHOTEL_SETUP_ADMIN_PASSWORD, so a silent install with neither variable created no
+    administrator and still finished as if it had. The script now refuses first, in words a person can act on."""
+    text = _setup()
+    guard = text.index("$env:MYHOTEL_SETUP_ADMIN_USER")
+    call = text.index("-m scripts.create_admin --skip-if-exists --silent")
+    assert guard < call, "the variables must be checked before create_admin is called"
+    assert "IsNullOrWhiteSpace($AdminUser)" in text
+    assert "IsNullOrWhiteSpace($AdminPassword)" in text
+    assert "no administrator was created" in text
