@@ -62,10 +62,8 @@ Source: "{#SourceRoot}\USER_GUIDE.md"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{group}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.launcher"; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hony.ico"
 Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\windows\stop.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hony.ico"
 
-[Run]
-; skipifsilent: an unattended (/VERYSILENT) install must not wait on setup.ps1's questions. The CI install
-; test writes .env first and then runs setup.ps1 itself; a normal interactive install still runs it here.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows\setup.ps1"""; Description: "Configure Python, PostgreSQL, the local database, and the first administrator"; Flags: waituntilterminated skipifsilent
+; The configuration step is not a [Run] entry: Inno ignores the exit code there, so a setup.ps1 that died still closed
+; the wizard with "Setup completed successfully". It runs from [Code] below, where the exit code decides the outcome.
 
 [UninstallRun]
 ; Stop the running program first so uninstall is not blocked by files in use. stop.ps1 changes no data.
@@ -73,3 +71,77 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 
 ; Intentionally no UninstallDelete entries: runtime .env, .venv, var data and reports
 ; must not be recursively removed by an application uninstall or upgrade.
+
+
+[Code]
+; Inno Setup does not treat a non-zero exit code from [Run] as a failure: the wizard closed with "Setup completed
+; successfully" while setup.ps1 had stopped, leaving the hotel laptop with no administrator and no desktop icon
+; (Main, 9 Dec 2026). The script runs from here instead, its exit code is read, and a failure stops the wizard.
+
+const
+  SetupNotRunFile = 'SETUP-NOT-RUN.txt';
+
+function SilentSetupSkipped(): Boolean;
+begin
+  Result := WizardSilent and ((GetEnv('MYHOTEL_SETUP_ADMIN_USER') = '')
+                              or (GetEnv('MYHOTEL_SETUP_ADMIN_PASSWORD') = ''));
+end;
+
+procedure WriteSetupNotRunNote();
+var
+  NotePath: String;
+  Lines: TArrayOfString;
+begin
+  NotePath := ExpandConstant('{app}\' + SetupNotRunFile);
+  SetArrayLength(Lines, 3);
+  Lines[0] := 'This install was unattended (/VERYSILENT), so the configuration step did not run.';
+  Lines[1] := 'Run scripts\windows\setup.ps1 once, signed in as an administrator, before the program is used.';
+  Lines[2] := 'Until it runs there is no administrator account and no desktop icon.';
+  SaveStringsToFile(NotePath, Lines, False);
+end;
+
+function RunSetupScript(): Boolean;
+var
+  Parameters: String;
+  ResultCode: Integer;
+begin
+  Parameters := '-NoProfile -ExecutionPolicy Bypass -File "'
+                + ExpandConstant('{app}\scripts\windows\setup.ps1') + '"';
+  if WizardSilent then
+  begin
+    if SilentSetupSkipped() then
+    begin
+      WriteSetupNotRunNote();
+      Log('setup.ps1 skipped: no MYHOTEL_SETUP_ADMIN_USER / MYHOTEL_SETUP_ADMIN_PASSWORD.');
+      Result := True;
+      Exit;
+    end;
+    Parameters := Parameters + ' -Silent';
+  end;
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters,
+              ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+  begin
+    MsgBox('The configuration step could not start, so nothing was configured. Run scripts\windows\setup.ps1 as an '
+           + 'administrator before using the program.', mbCriticalError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if ResultCode <> 0 then
+  begin
+    MsgBox('The configuration step failed (exit code ' + IntToStr(ResultCode) + '). The program is installed but not '
+           + 'configured: there is no administrator account yet. Run scripts\windows\setup.ps1 as an administrator '
+           + 'and read its message before using the program.', mbCriticalError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    if not RunSetupScript() then
+      Abort;
+  end;
+end;

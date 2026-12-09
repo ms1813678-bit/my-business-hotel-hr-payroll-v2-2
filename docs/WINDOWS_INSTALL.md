@@ -98,3 +98,14 @@ Before production use, verify backup creation, SHA-256/integrity validation, tha
 
 ## Release limitation
 This branch contains reviewed development preparations, but it is not production-accepted until the final acceptance gates in docs/PROJECT_HANDOFF.md are executed. Use synthetic records only until then.
+
+## Unattended installs
+
+A normal install runs `scripts\windows\setup.ps1` at the end and stops with a message if it fails. The installer reads
+the script's exit code now, so a failed configuration no longer ends with "Setup completed successfully".
+
+An unattended install (`/VERYSILENT`) skips that step. If `MYHOTEL_SETUP_ADMIN_USER` and `MYHOTEL_SETUP_ADMIN_PASSWORD`
+are both set in the environment, the installer runs `setup.ps1 -Silent` and still fails loudly if it returns an error.
+If they are not set, the step is skipped and the installer writes `C:\HotelHR\program\SETUP-NOT-RUN.txt` next to the
+program. Run `scripts\windows\setup.ps1` once, signed in as an administrator, before the program is used: until then
+there is no administrator account and no desktop icon.

@@ -91,3 +91,20 @@ def test_setup_from_inside_the_hotel_folder_stops_with_a_sentence_when_not_eleva
     assert "Setup needs administrator rights because C:\\HotelHR is a protected folder." in setup
     # the sentence pair goes through the shared failure path, which prints both languages and exits non-zero
     assert 'Write-SetupFailure "elevation"' in setup and setup.count("exit 1") >= 1
+
+
+def test_the_installer_judges_setup_ps1_by_its_exit_code():
+    """Main, 9 Dec 2026: the configuration step was a [Run] entry, and Inno Setup does not treat a non-zero exit code
+    there as a failure - setup.ps1 could die and the wizard still closed with "Setup completed successfully", leaving
+    the laptop with no administrator and no desktop icon. It runs from [Code] now, where the exit code decides."""
+    iss = (ROOT / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
+    assert "[Code]" in iss
+    assert "\n[Run]\n" not in iss, "the configuration step must not be a [Run] entry: Inno ignores its exit code"
+    assert "ewWaitUntilTerminated" in iss
+    assert "ResultCode <> 0" in iss
+    assert "Abort" in iss
+    assert "scripts\\windows\\setup.ps1" in iss
+    # A silent install skips the step, so it says so where a person will find it afterwards.
+    assert "SETUP-NOT-RUN.txt" in iss and "/VERYSILENT" in iss
+    # The silent path passes the same two variables setup.ps1 now requires.
+    assert "MYHOTEL_SETUP_ADMIN_USER" in iss and "MYHOTEL_SETUP_ADMIN_PASSWORD" in iss
