@@ -422,6 +422,16 @@ jobs:
           if (-not (Test-Path -LiteralPath (Join-Path $scratch "SETUP-NOT-RUN.txt"))) {
             throw "The installer left no SETUP-NOT-RUN.txt note after a failed configuration step."
           }
+          # ExitProcess ends Setup at ssPostInstall, so the failed install may have no uninstaller. Record what the
+          # hotel would find, and require the note to say how to remove the folder by hand.
+          $uninstaller = Test-Path -LiteralPath (Join-Path $scratch "unins000.exe")
+          Write-Host "Failed install left an uninstaller: $uninstaller"
+          if (-not $uninstaller) {
+            $note = Get-Content -LiteralPath (Join-Path $scratch "SETUP-NOT-RUN.txt") -Raw
+            if ($note -notmatch 'delete this folder by hand') {
+              throw "The failed install has no uninstaller and its note does not say to delete the folder by hand."
+            }
+          }
 
       - name: Upload the proof
         if: always()

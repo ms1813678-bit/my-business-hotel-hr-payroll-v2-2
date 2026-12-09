@@ -62,8 +62,8 @@ Source: "{#SourceRoot}\USER_GUIDE.md"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{group}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.launcher"; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hony.ico"
 Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\windows\stop.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hony.ico"
 
-; The configuration step is not a [Run] entry: Inno ignores the exit code there, so a setup.ps1 that died still closed
-; the wizard with "Setup completed successfully". It runs from [Code]
+; The configuration step is not a [Run] entry: Inno ignores the exit code there, so a setup.ps1 that died still
+; closed the wizard with "Setup completed successfully". It runs from the [Code] section below.
 ; Inno Setup does not treat a non-zero exit code from [Run] as a failure, and Abort does not stop Setup when it is
 ; called from CurStepChanged(ssPostInstall) - the wizard still reached "Setup completed successfully" with exit code 0
 ; while setup.ps1 had stopped. The Inno documentation for Abort names the event functions it works in, and
@@ -71,6 +71,15 @@ Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powersh
 ; failure ends the installer with a non-zero exit code, in a silent install too.
 ; A /VERYSILENT install has nobody at the console to read a message, so a failure also leaves SETUP-NOT-RUN.txt
 ; beside the program, and that note is deleted as soon as the configuration step succeeds.
+
+[UninstallRun]
+; Stop the running program first so uninstall is not blocked by files in use. stop.ps1 changes no data.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\windows\stop.ps1"""; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "StopMYBusinessHotelHR"
+
+; Intentionally no UninstallDelete entries: runtime .env, .venv, var data and reports
+; must not be recursively removed by an application uninstall or upgrade.
+
+[Code]
 
 const
   SetupNotRunFile = 'SETUP-NOT-RUN.txt';
@@ -90,7 +99,8 @@ begin
   Lines[0] := 'This installation did not finish its configuration step, so there is no administrator account.';
   Lines[1] := 'Run scripts\windows\setup.ps1 once, signed in as an administrator, before the program is used.';
   Lines[2] := 'The installer exited with an error on purpose: a silent install needs MYHOTEL_SETUP_ADMIN_USER and '
-              + 'MYHOTEL_SETUP_ADMIN_PASSWORD, and setup.ps1 must report success.';
+              + 'MYHOTEL_SETUP_ADMIN_PASSWORD, and setup.ps1 must report success. If you do not finish the setup, '
+              + 'delete this folder by hand: the installer stopped before it could write an uninstaller.';
   SaveStringsToFile(SetupNotePath(), Lines, False);
 end;
 

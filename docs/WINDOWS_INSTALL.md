@@ -106,8 +106,9 @@ the script's exit code, and a failure ends the installer with a non-zero exit co
 successfully" page: Inno Setup ignores a non-zero exit code from a `[Run]` entry, and `Abort` does not stop Setup from
 `ssPostInstall`, so the step runs from `[Code]` and calls `ExitProcess(1)`.
 
-An unattended install (`/VERYSILENT`) skips that step. If `MYHOTEL_SETUP_ADMIN_USER` and `MYHOTEL_SETUP_ADMIN_PASSWORD`
-are both set in the environment, the installer runs `setup.ps1 -Silent` and still fails loudly if it returns an error.
+An unattended install (`/VERYSILENT`) runs that step only when it can: with `MYHOTEL_SETUP_ADMIN_USER` and
+`MYHOTEL_SETUP_ADMIN_PASSWORD` both set in the environment it runs `setup.ps1 -Silent` and fails loudly if the script
+returns an error. Without them there is no way to create an administrator, so the install fails rather than skipping.
 If they are not set, the installer writes `C:\HotelHR\program\SETUP-NOT-RUN.txt` next to the program and exits with a
 non-zero code: a silent install with no administrator is a failed install, not a finished one. Run
 `scripts\windows\setup.ps1` once, signed in as an administrator, before the program is used. The note is written only

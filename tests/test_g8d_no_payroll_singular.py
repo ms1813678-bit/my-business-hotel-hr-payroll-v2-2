@@ -121,3 +121,33 @@ def test_view_non_english_count_one_keeps_authored_span(factory):
         response = _payroll_view(factory, language)
         assert response.status_code == 200
         assert f"1 <span>{phrase}</span>" in response.text
+
+
+def test_a_count_on_the_report_page_prints_without_thousands_separators(factory):
+    """REP-2 on the report page (Main, 9 Dec 2026): every numeric column went through the money filter, so late
+    minutes printed "1,235" on the page while the PDF printed "1235" for the same figure."""
+    from app.models import PayrollItem, PayrollRun
+
+    with factory.begin() as db:
+        employee = db.query(Employee).filter(Employee.code == "G8D-0001").one()
+        run = PayrollRun(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30),
+                         pay_date=date(2026, 12, 1), status="approved", created_by="test")
+        db.add(run)
+        db.flush()
+        db.add(PayrollItem(payroll_run_id=run.id, employee_id=employee.id,
+                           employee_name_snapshot=employee.full_name, employee_code_snapshot=employee.code,
+                           department_name_snapshot="G8D قسم", position_snapshot="موظف",
+                           salary_basis=Decimal("6000"), base_salary=Decimal("6000"),
+                           daily_hours=Decimal("8"), net_pay=Decimal("6000"), late_minutes=1235))
+    app.dependency_overrides[get_current_admin] = lambda: AdminAccount(username="g8d-admin", active=True)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/reports/view", params={
+                "report_type": "attendance", "fields": ["emp_name", "att_late"],
+                "period": "custom", "start_date": "2026-11-01", "end_date": "2026-11-30",
+            })
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    assert "1235" in response.text
+    assert "1,235" not in response.text

@@ -98,7 +98,9 @@ def test_the_installer_judges_setup_ps1_by_its_exit_code():
     there as a failure - setup.ps1 could die and the wizard still closed with "Setup completed successfully", leaving
     the laptop with no administrator and no desktop icon. It runs from [Code] now, where the exit code decides."""
     iss = (ROOT / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
-    assert "[Code]" in iss
+    # A real section header, not the word inside a comment: the first version of this test passed while the Pascal sat
+    # with no header above it, because a comment happened to contain "[Code]" (Main, 9 Dec 2026).
+    assert "\n[Code]\n" in iss and "\n[UninstallRun]\n" in iss
     assert "\n[Run]\n" not in iss, "the configuration step must not be a [Run] entry: Inno ignores its exit code"
     assert "ewWaitUntilTerminated" in iss
     assert "ResultCode <> 0" in iss
@@ -125,3 +127,21 @@ def test_the_ci_proves_a_failed_configuration_ends_the_installer():
     assert "Setup completed successfully" in workflow
     assert "SETUP-NOT-RUN.txt" in workflow
     assert "Remove-Item Env:\\MYHOTEL_SETUP_ADMIN_PASSWORD" in workflow
+
+
+def test_the_installer_file_is_structurally_sound():
+    """Main, 9 Dec 2026: the .iss cannot be compiled here, so it gets a structural read before anyone calls it done.
+
+    The Pascal block has to sit under its own [Code] header - ISCC reads everything after a header as that section's
+    entries - the headers have to be the expected ones in order, and begin/end have to balance.
+    """
+    iss = (ROOT / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
+    lines = iss.splitlines()
+    headers = [line.strip() for line in lines if line.strip().startswith("[") and line.strip().endswith("]")]
+    assert headers == ["[Setup]", "[Languages]", "[Dirs]", "[Files]", "[Icons]", "[UninstallRun]", "[Code]"]
+    code_index = next(index for index, line in enumerate(lines) if line.strip() == "[Code]")
+    before, body = "\n".join(lines[:code_index]), "\n".join(lines[code_index:])
+    for keyword in ("procedure ", "function ", "begin", "ExitProcess", "const"):
+        assert keyword not in before, f"{keyword!r} sits outside the [Code] section"
+    assert body.count("begin") == body.count("end;"), "begin/end do not balance"
+    assert "Abort;" not in body

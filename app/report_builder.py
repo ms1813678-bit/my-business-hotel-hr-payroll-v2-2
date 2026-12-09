@@ -1067,21 +1067,23 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
             "items": [
                 # The fifth field says whether the row is money: a count printed with separators read as an amount
                 # beside the same figure printed plain in the PDF (reviewer through Main, 9 Dec 2026, REP-2).
-                ("المستحقات", printed_earnings, previous["earnings"], _pct_change(printed_earnings, previous["earnings"]), True),
-                ("الاستقطاعات", printed_deductions, previous["deductions"], _pct_change(printed_deductions, previous["deductions"]), True),
-                ("الصافي", printed_net, previous["net"], _pct_change(printed_net, previous["net"]), True),
+                # Both sides are printed figures: the current column is the sum of the printed lines, so the previous
+                # column has to be the same shape or one row shows two kinds of number (Main, 9 Dec 2026).
+                ("المستحقات", printed_earnings, printed_pounds(previous["earnings"]), _pct_change(printed_earnings, previous["earnings"]), True),
+                ("الاستقطاعات", printed_deductions, printed_pounds(previous["deductions"]), _pct_change(printed_deductions, previous["deductions"]), True),
+                ("الصافي", printed_net, printed_pounds(previous["net"]), _pct_change(printed_net, previous["net"]), True),
                 ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"])), False),
             ],
             "like_for_like": {
                 "enabled": selection.compare_like_for_like,
                 "continuing_count": len(continuing),
-                "continuing_current_net": cont_cur_net,
-                "continuing_previous_net": cont_prev_net,
+                "continuing_current_net": printed_pounds(cont_cur_net),
+                "continuing_previous_net": printed_pounds(cont_prev_net),
                 "continuing_pct": _pct_change(cont_cur_net, cont_prev_net),
                 "joiners_count": len(joiners),
-                "joiners_net": joiner_net,
+                "joiners_net": printed_pounds(joiner_net),
                 "leavers_count": len(leavers),
-                "leavers_previous_net": leaver_prev_net,
+                "leavers_previous_net": printed_pounds(leaver_prev_net),
                 "still_active_leavers": still_active_leavers,
             },
         }
@@ -1485,6 +1487,8 @@ def report_paper_content(result: ReportResult) -> dict:
     comparison = result.comparison
     return {
         "comparison_items": comparison["items"] if comparison else [],
+        # Which columns are amounts: the page prints a count plain and an amount with separators (Main, 9 Dec 2026).
+        "money_fields": [key for key, _label, numeric in result.columns if numeric and key in MONEY_FIELDS],
         "comparison_period": comparison["period_label"] if comparison else "",
         "like_for_like": (comparison.get("like_for_like")
                           if comparison and (comparison.get("like_for_like") or {}).get("enabled") else None),
@@ -1654,8 +1658,10 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
             cmp_sheet.append([L("مقارنة مثل بمثل (المستمرون في الفترتين)")])
             cmp_sheet[cmp_sheet.max_row][0].font = Font(bold=True)
             cmp_sheet.append([L("عدد المستمرين"), lfl["continuing_count"]])
-            cmp_sheet.append([L("صافي المستمرين — حالية"), float(lfl["continuing_current_net"])])
-            cmp_sheet.append([L("صافي المستمرين — سابقة"), float(lfl["continuing_previous_net"])])
+            cmp_sheet.append([L("صافي المستمرين — حالية"), _money_cell(lfl["continuing_current_net"])])
+            cmp_sheet.append([L("صافي المستمرين — سابقة"), _money_cell(lfl["continuing_previous_net"])])
+            for offset in (1, 2):
+                cmp_sheet.cell(row=cmp_sheet.max_row + 1 - offset, column=2).number_format = "#,##0"
             cmp_sheet.append([L("التغير مثل بمثل"), lfl["continuing_pct"] or "—"])
             cmp_sheet.append([L("منضمون في الفترة الحالية (عدد / صافي)"), f"{lfl['joiners_count']} / {fmt_pounds(lfl['joiners_net'])}"])
             cmp_sheet.append([L("غير موجودين في الفترة الحالية (عدد / صافيهم السابق)"), f"{lfl['leavers_count']} / {fmt_pounds(lfl['leavers_previous_net'])}"])

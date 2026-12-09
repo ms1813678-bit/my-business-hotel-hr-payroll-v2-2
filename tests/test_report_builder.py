@@ -881,3 +881,31 @@ def test_comparison_rows_know_which_are_amounts_and_which_are_counts():
     # The two formatters the rows now choose between.
     assert _fmt_count(Decimal("1235")) == "1235"
     assert _fmt_number(printed_pounds(Decimal("12345.67"))) == "12,346"
+
+
+def test_the_previous_period_column_is_a_printed_figure_too():
+    """Main, 9 Dec 2026: the current column became the sum of the printed lines while the previous column stayed raw,
+    so one comparison row showed two kinds of number. Both sides are printed pounds now."""
+    from sqlalchemy import select
+
+    from app.models import PayrollItem
+
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            _seed(db)
+            item = db.scalars(select(PayrollItem)).first()
+            item.net_pay = Decimal("12000.45")
+            db.commit()
+            result = build_report(db, _november_selection())
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+    money_rows = [row for row in result.comparison["items"] if row[4]]
+    assert money_rows
+    for row in money_rows:
+        for value in (row[1], row[2]):
+            assert Decimal(value) == Decimal(value).to_integral_value(), (row[0], value)
+    like = result.comparison["like_for_like"]
+    for key in ("continuing_current_net", "continuing_previous_net"):
+        assert Decimal(like[key]) == Decimal(like[key]).to_integral_value(), (key, like[key])
