@@ -548,3 +548,7 @@ runs on a supported database.
   client matches the server by construction. Any other machine needs client tools of the server's major on PATH before
   the full suite means anything; the local box used the jammy pgdg packages extracted to a directory and prepended to
   PATH, and the versions were 16.16 against 16.2.
+- **`tests/test_m1a.py` reported "1 skipped" because xlwt was missing, not because it has no tests.** The module calls
+  `pytest.importorskip('xlwt')` at import time, so without the library every test in the file is skipped and the unit
+  reads as exit 5. With xlwt 1.3.0 installed: 10 passed. Nothing to change in the file; the .xls tests are real and run
+  once the library is there.
