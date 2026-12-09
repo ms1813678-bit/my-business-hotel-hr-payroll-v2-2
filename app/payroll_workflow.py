@@ -2276,11 +2276,20 @@ def add_payroll_payment(
     )
     db.add(payment)
     db.flush()
+    # Both directions are recorded. The same settlement used to be audited when HR paid above the stored remainder and
+    # silent when the closing payment left the tolerance behind, so a half pound could vanish with no row and no way to
+    # account for it a year later (reviewer through Main, 9 Dec 2026).
     if amount > remainder:
-        # The difference between the stored remainder and the printed net that was paid: recorded, never silent.
+        settled_difference = money(amount - remainder)
+    elif (remainder > amount
+            and money(paid_total + amount) >= money(Decimal(item.net_pay) - PAYMENT_ROUNDING_TOLERANCE)):
+        settled_difference = money(remainder - amount)
+    else:
+        settled_difference = None
+    if settled_difference is not None:
         _audit(
             db, actor=actor, action="payroll_payment_rounding_settled", entity_type="payroll_payment",
-            entity_id=str(payment.id), old_value=str(remainder), new_value=str(money(amount - remainder)),
+            entity_id=str(payment.id), old_value=str(remainder), new_value=str(settled_difference),
             reason=f"printed net {printed_pounds(Decimal(item.net_pay))} settled a stored remainder of {remainder}",
         )
     _audit(
