@@ -15,7 +15,7 @@ from io import BytesIO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.print_amounts import fmt_pounds, printed_pounds, printed_total
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total, rounding_gap
 from app.print_layout import display_width
 from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
@@ -168,8 +168,8 @@ def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
     carry a second time beside it (reviewer 3 through Main, 8 Dec 2026; the payslip already refused to absorb a gap
     larger than half its lines, app/payslip.py).
     """
-    return (printed_pounds(_dec(item.net_pay)) - _printed_earn(item, earn_cols) + _printed_ded(item, ded_cols)
-            - printed_pounds(_dec(item.carried_out_amount)))
+    return rounding_gap(_dec(item.net_pay), _printed_earn(item, earn_cols), _printed_ded(item, ded_cols),
+                        _dec(item.carried_out_amount))
 
 
 def _with_rounding_gap_line(items, earn_cols, ded_cols):

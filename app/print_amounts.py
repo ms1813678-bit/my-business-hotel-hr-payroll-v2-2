@@ -30,6 +30,17 @@ def printed_pounds(value) -> Decimal:
     return number.quantize(POUND, rounding=ROUND_HALF_UP)
 
 
+def rounding_gap(net, earnings, deductions, carried) -> Decimal:
+    """The pounds whole-pound printing moves, so a row reads across: earnings - deductions + carried + gap = net.
+
+    One equation for every document that prints the gap (the register's own line and the payroll report's column): the
+    carry is part of the row's arithmetic, not rounding, so it is subtracted here - on a shortfall row the net is held
+    at zero and the excess sits in the carried column, and adding the carry instead printed 2,000 of "rounding" on a
+    payroll with no rounding in it at all (reviewer through Main, 9 Dec 2026).
+    """
+    return (printed_pounds(net) - printed_pounds(earnings) + printed_pounds(deductions) - printed_pounds(carried))
+
+
 def printed_total(values) -> Decimal:
     """A total that equals the sum of the printed lines exactly."""
     return sum((printed_pounds(value) for value in values), Decimal(0))

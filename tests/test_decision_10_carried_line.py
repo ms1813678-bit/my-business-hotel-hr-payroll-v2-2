@@ -184,6 +184,10 @@ def test_the_report_prints_the_stored_net_with_the_carry_beside_it(pgapp):
     row = next(row for group in result.groups for row in group.get("rows", ()))
     assert row["pay_net"] == D("0.00"), row          # the stored net, never a rewritten -1,000
     assert row["pay_carried_out"] == D("1000.00"), row
+    # The carry is part of the row's arithmetic, not rounding: adding it here printed 2,000 of "rounding difference" on
+    # a payroll with no rounding in it at all, beside a carried line of 1,000 (reviewer through Main, 9 Dec 2026).
+    assert row["pay_gap"] == D("0"), row
+    assert "pay_gap" not in [key for key, _, _ in result.columns], result.columns
 
 
 def test_the_piastre_net_prints_whole_and_the_row_closes_with_the_gap_column(pgapp):

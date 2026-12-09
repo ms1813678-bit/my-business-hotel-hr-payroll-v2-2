@@ -23,7 +23,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from app.print_amounts import fmt_pounds, printed_pounds, printed_total
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total, rounding_gap
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -956,8 +956,8 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         # may only be whole-pound rounding; a larger difference between the stored net and the row's own lines is a
         # disagreement the register refuses to print and the payslip refuses to absorb, so it stays visible here
         # instead of being folded into a column named rounding (reviewer, 9 Dec 2026).
-        row["pay_gap"] = (row["pay_net"] - row["pay_basic"] - row["pay_allowances"]
-                          + row["pay_deductions"] + row["pay_advances"] + row["pay_carried_out"])
+        row["pay_gap"] = rounding_gap(row["pay_net"], row["pay_basic"] + row["pay_allowances"],
+                                      row["pay_deductions"] + row["pay_advances"], row["pay_carried_out"])
         rows.append(row)
 
     # The gap sits inside its own group, on the earning side when the printed lines are short of the net and on the
