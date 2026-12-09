@@ -394,3 +394,130 @@ def test_the_carried_advance_row_is_in_the_catalog_in_three_languages(db):
     assert pw.CARRIED_ADVANCE_TITLE in EN and pw.CARRIED_ADVANCE_TITLE in ZH
     assert pw.CARRIED_ADVANCE_REASON in EN and pw.CARRIED_ADVANCE_REASON in ZH
     assert EN[pw.CARRIED_ADVANCE_TITLE] != pw.CARRIED_ADVANCE_TITLE
+
+
+@pytest.fixture
+def production_db():
+    """The production shape: a session with autoflush off, as app/db.py builds it."""
+    from sqlalchemy.orm import sessionmaker
+    eng = create_engine("sqlite://")
+    Base.metadata.create_all(eng)
+    factory = sessionmaker(bind=eng, autoflush=False)
+    with factory() as s:
+        dep = Department(name="Reception")
+        s.add(dep)
+        s.flush()
+        s.add(Employee(code="E1", full_name="A", department_id=dep.id, position="p", hire_date=date(2025, 1, 1),
+                       basic_salary=D("6000"), daily_hours=D("8"), sync_uid="11111111-1111-4111-8111-111111111111"))
+        s.add(AttendanceMonth(period_start=NOV, period_end=date(2026, 11, 30), status="approved",
+                              created_by="hr", program_import_batch_id=1, fingerprint_import_batch_id=1))
+        s.flush()
+        s.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1), end_date=None, start_reason="s"))
+        s.flush()
+        yield s
+
+
+def _three_installments(db, amounts):
+    adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("1000"),
+                         salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
+                         paid_at=datetime.utcnow())
+    db.add(adv)
+    db.flush()
+    for number, (month, amount) in enumerate(zip((NOV, DEC, JAN), amounts), 1):
+        db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=number, amount=D(amount),
+                                  payroll_month=month, scheduled_payment_date=date(2026, 12, 5),
+                                  status="scheduled", created_at=datetime.utcnow()))
+    db.flush()
+    return adv
+
+
+def test_the_ai_command_path_closes_the_month_with_the_same_numbers(production_db):
+    """Main, 9 Dec 2026: close_payroll_run has three callers - the button (app/main.py), the register flow and the AI
+    command path (app/ai_agent.py execute_plan), which opens SessionLocal: autoflush off, autocommit off, the same
+    shape as app/db.py. The flush lives inside close_payroll_run and the credit path, so the numbers the AI path
+    writes are the ones the button writes."""
+    from app.ai_agent import execute_plan
+    db = production_db
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    _three_installments(db, ("400", "375", "375"))
+    pw.refresh_draft_for_month(db, NOV, "hr")
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    november = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).first()
+    november.amount = D("250.00")
+    db.flush()
+    execute_plan({"action": "close_payroll_run", "payroll_run_id": run.id}, "hr", db=db)
+    rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
+    assert D(rows[1].amount) == D("225.00")
+    assert rows[0].status == "applied" and rows[1].status == "scheduled"
+    reduced = _audits(db, "advance_difference_credited_to_balance")
+    assert reduced and "225.00" in reduced[0].reason
+
+
+def test_a_difference_bigger_than_the_balance_leaves_the_row_alone_on_a_production_session(production_db):
+    """Main, 9 Dec 2026: when the whole advance is already applied the difference has no room to go back onto.
+    Without the flush the balance reads the 1,000 the row still carries in the database instead of the 0 left after
+    it was applied, so the row is raised to 1,300 on a 1,000 advance: the employee is charged money the advance never
+    had. With the flush the row records the 1,000 the payroll took and the 300 waits as a draft reward for HR."""
+    db = production_db
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("1000"),
+                         salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
+                         paid_at=datetime.utcnow())
+    db.add(adv)
+    db.flush()
+    db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=1, amount=D("1000.00"),
+                              payroll_month=NOV, scheduled_payment_date=date(2026, 12, 5),
+                              status="scheduled", created_at=datetime.utcnow()))
+    db.flush()
+    pw.refresh_draft_for_month(db, NOV, "hr")
+    item = _item(db, run)
+    assert D(item.advance_deduction) == D("1000.00")
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    item.advance_deduction = D("1300.00")                  # the pay took 300 more than the whole advance
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    assert run.status == "closed"
+    row = db.scalar(select(AdvanceInstallment))
+    assert row.status == "applied"
+    assert D(row.amount) == D("1000.00")                    # not 1,300: the balance was already zero
+    assert not _audits(db, "advance_difference_credited_to_balance")
+    reward = db.scalar(select(StaffAction).where(StaffAction.kind == "reward"))
+    assert (D(reward.amount), reward.status, reward.payroll_month) == (D("300.00"), "draft", DEC)
+    assert reward.approved_at is None and reward.approved_by is None
+    assert _audits(db, "payroll_advance_excess_reward_drafted")
+
+
+def test_coming_installments_are_reduced_on_a_production_session(production_db):
+    """Main, 9 Dec 2026, measured on PostgreSQL: the difference returns to the balance but the coming installments do
+    not shrink, so the employee pays it twice. A 1,000 advance on 400 / 375 / 375 closed November at 400 and left
+    December at 375, so 1,150 was collected on a 1,000 advance. The session here is the production shape
+    (autoflush=False): the installment status change is still pending when the loop reads the balance, so without a
+    flush the balance reads 1,000 and no excess is found. This test fails on the code before that flush."""
+    db = production_db
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _item(db, run)
+    _three_installments(db, ("400", "375", "375"))
+    pw.refresh_draft_for_month(db, NOV, "hr")
+    assert D(item.advance_deduction) == D("400.00")
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")
+    # The schedule was revised after the approval, so the approved item still holds 400 while November now records
+    # 250: closing owes the advance a difference of 150 and the coming installments have to fit what is left of it.
+    november = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).first()
+    november.amount = D("250.00")
+    db.flush()
+    pw.close_payroll_run(db, run, "fin")
+    rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
+    # The coming installment is the defect: it stayed at 375 without the flush and reads 225 with it.
+    assert D(rows[1].amount) == D("225.00")
+    assert rows[0].status == "applied" and rows[1].status == "scheduled" and rows[2].status == "scheduled"
+    reduced = _audits(db, "advance_difference_credited_to_balance")
+    assert reduced, "no credited-difference row was written"
+    assert "coming installments reduced" in (reduced[0].reason or "") and "225.00" in reduced[0].reason
+    assert not db.scalars(select(StaffAction).where(StaffAction.kind == "reward")).all()
+    # Reported to Main 9 Dec 2026, not asserted here: in this shape installment #1 keeps the revised 250 instead of
+    # being raised to the 400 the item holds, so the three rows add to 850 on a 1,000 advance. Main's measured run
+    # showed #1 raised ("installment #1 now records ..."), so the difference is in how the close builds `rows`, not in
+    # the flush; it needs its own answer before this test can assert the total.

@@ -190,6 +190,60 @@ def test_pg_close_applies_a_late_reduced_installment_and_names_the_difference(pg
         assert credited is not None and "100" in credited.reason
 
 
+def test_pg_close_reduces_the_coming_installments_when_the_month_took_less(pgapp):
+    """Main, 9 Dec 2026, measured on PostgreSQL: a 1,000 advance on 400 / 375 / 375 closed October at 400 and left
+    November at 375, so 1,150 was collected on a 1,000 advance. The difference goes back onto the balance and the
+    coming installments are reduced to fit it, so the rows add up to the advance again (Mo, 8 Dec 2026)."""
+    from app.models import (AdvanceInstallment, AdvanceRequest, AuditLog, Department, Employee,
+                            EmployeeServicePeriod, PayrollItem, PayrollRun)
+    c = pgapp; _login(c)
+    tok = _csrf(c.get("/payroll"))
+    now = datetime.utcnow()
+    october, november, december = date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1)
+    with c.factory() as db:
+        dep = db.scalar(select(Department.id))
+        emp = Employee(code="MY-PG-0002", full_name="PG Employee 2", department_id=dep, position="p",
+                       hire_date=october, status="active", basic_salary=D("6000.00"), daily_hours=D("8"))
+        db.add(emp); db.flush()
+        db.add(EmployeeServicePeriod(employee_id=emp.id, start_date=october, end_date=None,
+                                     start_reason="synthetic"))
+        adv = AdvanceRequest(employee_id=emp.id, request_date=date(2026, 9, 16), payroll_month=october,
+                             amount=D("1000.00"), salary_basis=D("6000.00"), reason="r", status="paid",
+                             created_by="pg-admin", paid_by="pg-admin", paid_at=now)
+        db.add(adv); db.flush()
+        for number, (month, amount) in enumerate(zip((october, november, december),
+                                                     ("400.00", "375.00", "375.00")), 1):
+            db.add(AdvanceInstallment(advance_request_id=adv.id, installment_number=number, amount=D(amount),
+                                      payroll_month=month, scheduled_payment_date=date(2026, 11, 5),
+                                      status="scheduled", created_at=now))
+        db.commit()
+        adv_id, emp_id = adv.id, emp.id
+    r = c.post("/payroll", data={"csrf_token": tok, "year": "2026", "month": "10"}, follow_redirects=False)
+    run_id = int(r.headers["location"].rsplit("/", 1)[1])
+    with c.factory() as db:
+        held = db.scalar(select(PayrollItem.advance_deduction).where(
+            PayrollItem.payroll_run_id == run_id, PayrollItem.employee_id == emp_id))
+        assert held == D("400.00")
+    assert c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok},
+                  follow_redirects=False).status_code == 303
+    with c.factory() as db:                         # the schedule was revised after the approval
+        db.execute(update(AdvanceInstallment).where(
+            AdvanceInstallment.advance_request_id == adv_id,
+            AdvanceInstallment.payroll_month == october).values(amount=D("250.00")))
+        db.commit()
+    r = c.post(f"/payroll/runs/{run_id}/close", data={"csrf_token": tok}, follow_redirects=False)
+    with c.factory() as db:
+        assert db.get(PayrollRun, run_id).status == "closed"
+        rows = db.scalars(select(AdvanceInstallment).where(AdvanceInstallment.advance_request_id == adv_id)
+                          .order_by(AdvanceInstallment.installment_number)).all()
+        assert [D(row.amount) for row in rows] == [D("400.00"), D("225.00"), D("375.00")]
+        assert [row.status for row in rows] == ["applied", "scheduled", "scheduled"]
+        assert sum(D(row.amount) for row in rows) == D("1000.00")   # the advance is collected once, not 1,150
+        credited = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
+        assert credited is not None
+        assert "coming installments reduced" in credited.reason and "225.00" in credited.reason
+
+
 def test_pg_financial_reward_http_create_approve_enters_payroll(pgapp, monkeypatch):
     from datetime import date as _date
     from app import open_month

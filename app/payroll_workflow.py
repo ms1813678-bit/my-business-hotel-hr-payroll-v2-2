@@ -1348,6 +1348,9 @@ def _reconcile_future_installments(db: Session, advance, run: PayrollRun) -> lis
     After a difference is credited the plan can collect more than the balance; the earliest coming installments are
     reduced by the excess, and a row that would fall to nothing is cancelled instead of carrying a zero amount.
     """
+    # The installment status changes made just above are pending on a session with autoflush off, so the balance would
+    # count only what the database already holds and the excess would come out zero (Main, 9 Dec 2026).
+    db.flush()
     balance = _advance_outstanding(db, advance)
     future = db.scalars(
         select(AdvanceInstallment).where(
@@ -1414,6 +1417,9 @@ def _credit_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, 
     difference bigger than the whole remaining balance does not stop the close: the balance is taken to zero and the
     rest waits as a draft reward for HR (Mo, 8 Dec 2026, through Main).
     """
+    # The caller changed installment rows and, on a session with autoflush off (app/db.py), those changes are still
+    # pending, so every read below would see the state before them (Main, 9 Dec 2026).
+    db.flush()
     remaining = money(amount)
     credited = money(Decimal("0.00"))
     touched = []
@@ -1599,6 +1605,10 @@ def _seen_entry_keys(db: Session, run: PayrollRun) -> str:
     entries are created, so they order "before" and "after" the screen without comparing clocks across columns and
     drivers, which was wrong when it was tried.
     """
+    # The watermark is only as good as the database's view: a StaffAction or an AdvanceInstallment added in this
+    # request and not yet flushed would be invisible here, so the watermark would come out lower than the truth and
+    # the later approval would refuse a change nobody made. The flush belongs to this function, not to its callers.
+    db.flush()
     action_max = db.scalar(select(func.max(StaffAction.id))) or 0
     installment_max = db.scalar(select(func.max(AdvanceInstallment.id))) or 0
     return json.dumps({"sa": int(action_max), "ai": int(installment_max)})
@@ -1984,6 +1994,9 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         installment.applied_payroll_run_id = run.id
         installment.applied_at = now
         installment.reversal_reference = None
+    # The installment status changes above are still pending on a session with autoflush off, and the carry reads the
+    # balance of every advance it touches (Main, 9 Dec 2026).
+    db.flush()
     for item, difference, rows in differences:
         _carry_advance_difference(db, run, item, difference, actor, rows)
 
