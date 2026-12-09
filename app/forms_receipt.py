@@ -43,7 +43,10 @@ def receipt_values(data: WorkStartReceiptData) -> dict[str, str]:
     values = {
         "date": display_date(data.date.strip()),
         "employee_name": data.employee_name.strip(),
-        "employee_name_latin": data.employee_name_latin.strip() or data.employee_name.strip(),
+        # The Chinese section prints the Latin name or a neutral dash, never the Arabic (Mo's rule: every page is one
+        # language). It used to fall back to the Arabic name here, which put Arabic letters in the Chinese block of the
+        # printed receipt and made the "—" branch on the print sheet dead (FORMS-3, 9 Dec 2026).
+        "employee_name_latin": data.employee_name_latin.strip() or "—",
         "job_title": data.job_title.strip(),
         "job_title_zh": data.job_title_zh.strip() or "—",  # item AA: the Chinese block never prints the Arabic title
         "national_id": data.national_id.strip(),
