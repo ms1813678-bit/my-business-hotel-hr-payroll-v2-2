@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.db import get_db
@@ -49,17 +49,25 @@ def env(monkeypatch):
     tag = uuid.uuid4().hex[:6]
     factory.main_id, factory.asst, factory.fin = "main-" + tag, "asst-" + tag, "fin-" + tag
     with factory() as db:
-        base = stamp_main_seq(db, [])
         db.add(SyncDeviceState(device_id=factory.asst, role="assistant_manager", credential_hash=hash_token("tok-a")))
         db.add(SyncDeviceState(device_id=factory.fin, role="finance", credential_hash=hash_token("tok-f")))
         db.commit()
-    factory.base = base
 
     def override_get_db():
         with factory() as db:
             yield db
 
     app.dependency_overrides[get_db] = override_get_db
+    # Starting the app writes the seeded reference data (the six default leave types) through the journal, unnumbered.
+    # That is the product working: every device needs that reference data, so the pull numbers it and delivers it. These
+    # tests are about what the pull does with the rows each test writes, so the startup rows are written and numbered up
+    # to `base` here first. Numbering unnumbered rows has its own test below.
+    with TestClient(app) as started:
+        started.get("/login")
+    with factory() as db:
+        stamp_main_seq(db, db.query(SyncChangeLog).filter(SyncChangeLog.main_seq.is_(None))
+                       .order_by(SyncChangeLog.id).all())
+        factory.base = stamp_main_seq(db, [])
     before = len(app.router.routes)
     register_sync_pull_routes(app, enabled=True, main_device_id=factory.main_id)
     try:
@@ -81,6 +89,12 @@ def F(env):
 
 def add(db, device, field, old, new, entity="employees", uid=EMP):
     return record_change(db, device_id=device, entity=entity, uid=uid, field=field, old=old, new=new, local_time=T0)
+
+
+def mine(rows, uid=EMP):
+    """Only the rows this test wrote. The app journals its own seeded reference data on first use, so a fixed total
+    count pinned the database's contents instead of the pull's behaviour."""
+    return [r for r in rows if r["uid"] == uid]
 
 
 def stamp_all(db, device):
@@ -110,8 +124,15 @@ def test_role_filtering_and_no_old_values(env):
         asst = c.get(f"/sync/pull?since={env.base}", headers=A(env)).json()
         fin_response = c.get(f"/sync/pull?since={env.base}", headers=F(env))
     fin = fin_response.json()
-    assert {r["field"] for r in asst["rows"]} == {"full_name", "status"}      # salary is not visible to the assistant
-    assert {r["field"] for r in fin["rows"]} == {"full_name", "basic_salary", "status"}
+    assert {r["field"] for r in asst["rows"] if r["entity"] == "employees"} == {"full_name", "status"}
+    assert {r["field"] for r in fin["rows"] if r["entity"] == "employees"} == {"full_name", "basic_salary", "status"}
+    # Every row, whatever it is, must be one this role may read, and salary must never reach the assistant.
+    from app.sync_device_export import can_read
+    assert all(can_read("assistant_manager", r["entity"], r["field"]) for r in asst["rows"])
+    assert all(can_read("finance", r["entity"], r["field"]) for r in fin["rows"])
+    assert not any(r["field"] in {"basic_salary", "daily_hours"} for r in asst["rows"]), \
+        "the assistant never sees salary, in any entity"
+    assert "basic_salary" not in str(asst)
     assert SECRET_OLD not in fin_response.text and "old_value" not in fin_response.text
     assert asst["protocol_version"] == 1 and "main_epoch" in asst
     seqs = [r["main_seq"] for r in fin["rows"]]
@@ -125,7 +146,11 @@ def test_main_unnumbered_journal_rows_get_numbered_once(env):
         first = c.get(f"/sync/pull?since={b}", headers=F(env)).json()
         again = c.get(f"/sync/pull?since={b}", headers=F(env)).json()
         later = c.get(f"/sync/pull?since={first['last_main_seq']}", headers=F(env)).json()
-    assert [r["main_seq"] for r in first["rows"]] == [b + 1, b + 2, b + 3] and again["rows"] == first["rows"]
+    ours = mine(first["rows"])
+    assert [r["field"] for r in ours] == ["full_name", "basic_salary", "status"], "each row once"
+    seqs = [r["main_seq"] for r in ours]
+    assert seqs == sorted(seqs) and len(set(seqs)) == 3 and all(s > b for s in seqs), "numbered once, after base"
+    assert again["rows"] == first["rows"]
     assert later["rows"] == [] and later["last_main_seq"] == first["last_main_seq"] and later["has_more"] is False
 
 
@@ -139,8 +164,11 @@ def test_device_does_not_get_its_own_rows_back(env):
         db.commit()
     with TestClient(app) as c:
         body = c.get(f"/sync/pull?since={b}", headers=F(env)).json()
-    assert [r["field"] for r in body["rows"]] == ["status"]
-    assert body["last_main_seq"] == b + 2          # moves past its own row too
+    assert [r["field"] for r in mine(body["rows"])] == ["status"]
+    with env() as db:
+        own = db.scalar(select(SyncChangeLog.main_seq).where(SyncChangeLog.origin_device_id == env.fin))
+    assert body["last_main_seq"] >= own, "moves past its own row too"
+    assert not any(r["origin_device_id"] == env.fin for r in body["rows"])
 
 
 def test_paging_delivers_each_row_once_in_order(env):
@@ -157,7 +185,8 @@ def test_paging_delivers_each_row_once_in_order(env):
             since = body["last_main_seq"]
             if not body["has_more"]:
                 break
-    assert seen == [b + i for i in range(1, 6)]
+    assert len(seen) == len(set(seen)) and seen == sorted(seen), "each row once, in order"
+    assert len(seen) >= 5 and min(seen) > b
 
 
 def test_batch_of_only_hidden_rows_still_advances(env):
@@ -168,7 +197,11 @@ def test_batch_of_only_hidden_rows_still_advances(env):
         db.commit()
     with TestClient(app) as c:
         body = c.get(f"/sync/pull?since={b}", headers=A(env)).json()
-    assert body["rows"] == [] and body["last_main_seq"] == b + 2
+    assert mine(body["rows"]) == [], "neither hidden row reaches the assistant"
+    with env() as db:
+        hidden = db.scalar(select(func.max(SyncChangeLog.main_seq))
+                           .where(SyncChangeLog.entity == "employees", SyncChangeLog.field == "basic_salary"))
+    assert body["last_main_seq"] >= hidden, "the counter moved past rows the role may not see"
 
 
 def test_since_ahead_of_main_is_refused_and_nothing_changes(env):
@@ -275,7 +308,8 @@ def test_two_first_pulls_at_once_do_not_fail_on_the_numbering_lock():
     assert [r["main_seq"] for r in results[dev_a].json()["rows"] if r["origin_device_id"] == main_id] == \
            [r["main_seq"] for r in results[dev_b].json()["rows"] if r["origin_device_id"] == main_id]
     with SessionLocal() as db:
-        seqs = db.scalars(select(SyncChangeLog.main_seq).where(SyncChangeLog.origin_device_id == main_id)).all()
+        seqs = db.scalars(select(SyncChangeLog.main_seq).where(SyncChangeLog.origin_device_id == main_id,
+                                                               SyncChangeLog.entity == "departments")).all()
         assert len(seqs) == 25 and len(set(seqs)) == 25 and None not in seqs
         for d in (dev_a, dev_b):
             db.delete(db.get(SyncDeviceState, d))
