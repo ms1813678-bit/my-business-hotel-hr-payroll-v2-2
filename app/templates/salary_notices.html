@@ -2,7 +2,7 @@
 <h1>إشعارات تعديل الرواتب</h1>
 {% if done == 'applied' %}<p class="alert-panel" style="border-color:#14532d;color:#14532d">تم تعديل الراتب وإرسال إشعار للطرف الآخر.</p>{% endif %}
 {% if done == 'pending' %}<p class="alert-panel" style="border-color:#664d03;color:#664d03">تم حفظ طلب تعديل الراتب على هذا الجهاز. سيسري على الجهاز الرئيسي عند المزامنة القادمة، ويصل الإشعار للطرف الآخر وقتها.</p>{% endif %}
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}{% if error_detail %}<br>{{ error_detail }}{% endif %}</p>{% endif %}
 <section class="notice">
   {% if not rows %}<p>لا توجد إشعارات.</p>{% else %}
   <div class="table-scroll"><table class="data-table">

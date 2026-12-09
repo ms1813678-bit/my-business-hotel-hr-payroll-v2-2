@@ -182,6 +182,7 @@ def test_finance_form_on_main_applies_at_once_and_on_a_device_only_saves_a_pendi
                           follow_redirects=False)
         assert same_day.status_code == 400      # same effective day as the applied change: refused, the payroll screen decides
         assert "بنفس تاريخ السريان" in same_day.text
+        assert "آخر تاريخ سريان: " + (today_cairo() - timedelta(days=2)).isoformat() in same_day.text
         r = c.post("/salary-notices/new", data={**form, "new_salary": "5400", "reason": "device raise",
                                                 "effective_date": today_cairo().isoformat(), "csrf_token": _token(c)},
                    follow_redirects=False)

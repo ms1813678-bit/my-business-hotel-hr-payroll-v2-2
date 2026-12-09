@@ -45,6 +45,14 @@ def problem_message(db, emp, problem):
     return PROBLEM_MESSAGES[problem]
 
 
+def problem_detail(db, emp, problem):
+    """The second line under a refusal when it names a value. Only the stale-date refusal does (Main, 9 Dec 2026)."""
+    if problem != "date_older_than_later_change":
+        return None
+    later = later_salary_change_date(db, emp)
+    return None if later is None else "آخر تاريخ سريان: " + later.isoformat()
+
+
 def salary_change_problem(db, emp, new, reason, when):
     """None when the change is acceptable, else a short name (key of PROBLEM_MESSAGES). No values."""
     if emp is None:

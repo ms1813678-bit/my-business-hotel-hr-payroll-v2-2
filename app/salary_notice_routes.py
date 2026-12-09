@@ -18,7 +18,8 @@ from app.db import get_db
 from app.dependencies import ROLE_LABELS, require_payroll_access
 from app.models import AdminAccount, Employee, SalaryChangeNotice
 from app.open_month import today_cairo
-from app.salary_notices import (ADMIN, FINANCE, PROBLEM_MESSAGES, add_notice, apply_salary_change, problem_message, salary_change_problem,
+from app.salary_notices import (ADMIN, FINANCE, PROBLEM_MESSAGES, add_notice, apply_salary_change, problem_detail,
+                                problem_message, salary_change_problem,
                                 seen_column, unseen_count)
 
 SHOW = 200
@@ -44,13 +45,14 @@ def salary_notice_router(templates, settings):
                             seen_by=n.hr_seen_by if role == FINANCE else n.finance_seen_by))
         return out
 
-    def _page(request, db, admin, error=None, done=None, status_code=200):
+    def _page(request, db, admin, error=None, done=None, status_code=200, error_detail=None):
         employees = []
         if admin.role == FINANCE:
             employees = db.scalars(select(Employee).where(Employee.status == "active").order_by(Employee.code)).all()
         response = templates.TemplateResponse(request=request, name="salary_notices.html", status_code=status_code, context=dict(
             admin=admin.username, role=admin.role, csrf_token=get_csrf_token(request), rows=_rows(db, admin.role),
-            unread=unseen_count(db, admin.role), employees=employees, error=error, done=done, on_device=is_device(),
+            unread=unseen_count(db, admin.role), employees=employees, error=error, error_detail=error_detail,
+            done=done, on_device=is_device(),
             today=today_cairo().isoformat()))
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -86,7 +88,8 @@ def salary_notice_router(templates, settings):
             new = None
         problem = "amount_invalid" if new is None else salary_change_problem(db, emp, new, reason, effective_date)
         if problem:
-            return _page(request, db, admin, error=problem_message(db, emp, problem), status_code=400)
+            return _page(request, db, admin, error=problem_message(db, emp, problem), status_code=400,
+                         error_detail=problem_detail(db, emp, problem))
         if is_device():   # main applies it at the next sync; nothing about the salary changes here
             add_notice(db, emp, None, new, effective_date, reason, actor_role=FINANCE, actor_label=admin.username,
                        status="pending")
