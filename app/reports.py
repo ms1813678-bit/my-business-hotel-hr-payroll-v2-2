@@ -4,6 +4,7 @@ from io import BytesIO
 
 from app.digits import western_digits
 
+from app.print_amounts import printed_pounds
 from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
 
 from openpyxl import Workbook, load_workbook
@@ -357,6 +358,15 @@ def build_hr_workbook(
     )
     from app.allowance_catalog import total as allowance_total
 
+    def money(value):
+        """A money cell holds the pounds it prints (Mo, 5 Dec 2026).
+
+        The sheet wrote the exact piastre figures beside a net that was already whole, so a row's components did not add
+        up to the net printed on the same row (reviewer, 9 Dec 2026, REP-1). Only the printed figure changes; the stored
+        amounts are untouched.
+        """
+        return float(printed_pounds(value))
+
     sheet(
         "Payroll",
         ["Month", "Period", "Pay date", "Run status", "Employee code", "Employee", "Basic", "Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime", "Other bonus", "Allowances", "Absence deduction", "Lateness deduction", "Insurance", "Taxes", "Other deductions", "Advance", "Financial reward", "Financial sanction", "Leave cash payout", "Carried in deduction", "Carried out (unabsorbed)", "Net pay", "Paid", "Remaining"],
@@ -368,28 +378,28 @@ def build_hr_workbook(
                 run.status,
                 item.employee_code_snapshot,
                 _local_item_name(item),
-                float(item.salary_basis),
-                float(item.base_salary),
-                float(item.attendance_bonus),
-                float(item.performance_bonus),
-                float(item.occupancy_bonus),
-                float(item.overtime_amount),
-                float(item.other_bonus),
-                float(allowance_total(item)),
-                float(deduction_line_amount(item, "absence_deduction")),
-                float(deduction_line_amount(item, "lateness_deduction")),
-                float(deduction_line_amount(item, "insurance_share")),
-                float(deduction_line_amount(item, "taxes")),
-                float(deduction_line_amount(item, "other_deductions")),
-                float(deduction_line_amount(item, "advance_deduction")),
-                float(item.staff_reward_amount),
-                float(deduction_line_amount(item, "staff_sanction_amount")),
-                float(item.leave_cash_amount),
-                float(deduction_line_amount(item, "carried_in_deduction")),
-                float(item.carried_out_amount),
-                float(item.net_pay),
-                float(payment_sums.get(item.id, 0)),
-                float(max(0, item.net_pay - payment_sums.get(item.id, 0))),
+                money(item.salary_basis),
+                money(item.base_salary),
+                money(item.attendance_bonus),
+                money(item.performance_bonus),
+                money(item.occupancy_bonus),
+                money(item.overtime_amount),
+                money(item.other_bonus),
+                money(allowance_total(item)),
+                money(deduction_line_amount(item, "absence_deduction")),
+                money(deduction_line_amount(item, "lateness_deduction")),
+                money(deduction_line_amount(item, "insurance_share")),
+                money(deduction_line_amount(item, "taxes")),
+                money(deduction_line_amount(item, "other_deductions")),
+                money(deduction_line_amount(item, "advance_deduction")),
+                money(item.staff_reward_amount),
+                money(deduction_line_amount(item, "staff_sanction_amount")),
+                money(item.leave_cash_amount),
+                money(deduction_line_amount(item, "carried_in_deduction")),
+                money(item.carried_out_amount),
+                money(item.net_pay),
+                money(payment_sums.get(item.id, 0)),
+                money(max(0, item.net_pay - payment_sums.get(item.id, 0))),
             )
             for run, item, employee in payroll_rows
         ],
@@ -429,9 +439,14 @@ def build_hr_workbook(
         # was clipped to "الفترة:" in print (render check, 5 Dec 2026).
         sheet.cell(row=2, column=1).alignment = Alignment(
             horizontal="right" if language == "ar" else "left", vertical="center")
+        # Only a column that holds a stored status or type code is translated. The pass used to run on every string
+        # cell, so a note or a name that happened to read "closed" came out as the translated status word (reviewer,
+        # 9 Dec 2026, REP-3).
+        enum_columns = {index for index, header in enumerate(sheet[_TITLE_BLOCK_ROWS + 1], start=1)
+                        if isinstance(header.value, str) and header.value in _ENUM_COLUMNS}
         for data_row in sheet.iter_rows(min_row=_TITLE_BLOCK_ROWS + 2):
             for data_cell in data_row:
-                if isinstance(data_cell.value, str):
+                if data_cell.column in enum_columns and isinstance(data_cell.value, str):
                     data_cell.value = _legacy_enum(data_cell.value, language)
 
     # Every sheet carries the title block, so the transparent logo sits in A1 beside the sheet
@@ -661,6 +676,17 @@ _LEGACY_ENUMS = {
     "absent": ("غائب", "Absent", "缺勤"),
 }
 _LEGACY_ENUM_INDEX = {"ar": 0, "en": 1, "zh": 2}
+# The headers whose cells hold one of those stored codes. Nothing else is translated by the export pass.
+_ENUM_COLUMNS = {"Status", "Run status", "Type"}
+# The columns that carry money, in the authored English headers the sheets are built with. A number in any other
+# column is a count, a number of days or a number of years and prints without thousands separators (REP-2).
+_MONEY_HEADERS = {
+    "Basic", "Base after proration", "Attendance bonus", "Performance bonus", "Occupancy bonus", "Overtime",
+    "Other bonus", "Allowances", "Absence deduction", "Lateness deduction", "Insurance", "Taxes",
+    "Other deductions", "Advance", "Financial reward", "Financial sanction", "Leave cash payout",
+    "Carried in deduction", "Carried out (unabsorbed)", "Net pay", "Paid", "Remaining", "Amount", "Salary basis",
+    "Basic salary", "Current monthly basic payroll",
+}
 
 # Leave ledger movement codes, in the three report languages. "opening" and "adjustment" reuse the
 # catalog's approved wording (i18n: "رصيد افتتاحي" / "Opening balance" / "期初余额", "تسوية" /
@@ -950,7 +976,7 @@ def build_hr_pdf(
         intro_note = "هذا التقرير للعرض والطباعة فقط، ولا يغيّر أي بيانات داخل النظام."
     from app.print_layout import pdf_logo
 
-    def _print_cell(value):
+    def _print_cell(value, is_money):
         """A date column prints a date: the workbook holds a datetime and str() gave "2024-01-01 00:00:00"."""
         # A yes/no column prints a word, not True/False (Main, 7 Dec 2026, batch 50 item 3).
         if isinstance(value, bool):
@@ -963,10 +989,14 @@ def build_hr_pdf(
             return value.date().strftime("%d/%m/%Y")
         if isinstance(value, date):
             return value.strftime("%d/%m/%Y")
-        # Thousands separators and whole hours, as the register and the payslip print them (Main, 7 Dec 2026, item O).
+        # Thousands separators and whole hours, as the register and the payslip print them (Main, 7 Dec 2026, item O),
+        # for money only: a count or a number of years printed "1,234" beside figures that were money, and the
+        # separator made a headcount read as an amount (reviewer, 9 Dec 2026, REP-2).
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            from app.report_builder import _fmt_number
-            return _fmt_number(value)
+            if is_money:
+                from app.report_builder import _fmt_number
+                return _fmt_number(value)
+            return f"{value:,}" if isinstance(value, int) else f"{value:g}"
         return value
 
     story = pdf_logo() + [
@@ -979,11 +1009,15 @@ def build_hr_pdf(
         rows = list(sheet.iter_rows(values_only=True))[_TITLE_BLOCK_ROWS:]  # the PDF has its own title
         if not rows:
             continue
+        # Which columns carry money, read from the sheet's own header row in the language it printed in (REP-2).
+        money_headers = {_legacy_L(name, language) for name in _MONEY_HEADERS}
+        money_columns = {index for index, name in enumerate(rows[0]) if name in money_headers}
         story.append(_cell_paragraph(cell(sheet.title), section_style))
         formatted = []
         for row_index, row in enumerate(rows):
             style = header_style if row_index == 0 else cell_style
-            formatted.append([_cell_paragraph(cell(_print_cell(value)), style) for value in row])
+            formatted.append([_cell_paragraph(cell(_print_cell(value, index in money_columns)), style)
+                              for index, value in enumerate(row)])
         col_count = max(1, len(rows[0]))
         available_width = page_size[0] - document.leftMargin - document.rightMargin
         widths = _report_column_widths(rows, col_count, available_width, font_name, cell_style.fontSize)
