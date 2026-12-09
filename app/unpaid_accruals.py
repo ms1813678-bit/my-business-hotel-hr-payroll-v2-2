@@ -45,9 +45,16 @@ def unpaid_accruals(db: Session, employee_id: int, year: int) -> tuple[UnpaidAcc
     )
 
 
+# NOT WIRED, ON PURPOSE (Main, 9 Dec 2026): nothing calls this function. There is no route, no screen and no button
+# that reaches it, and no line is written here by payroll, by a clearance or by a report. Mo never asked for this
+# feature, so it is not a gap to close - it stays in the tree so the reader can see what was written and why nothing
+# depends on it. The month-review page reads the table behind it, and its section only renders when a line exists,
+# so with no writer that section never appears: that is correct behaviour, not a missing screen.
 def record_unpaid_accrual(db: Session, *, employee_id: int, year: int, days: Decimal, amount: Decimal,
                           reason: str, recorded_by: str) -> EmployeeUnpaidAccrual:
-    """Write one line. It is information only: no balance, payroll run or clearance reads it as money."""
+    """Write one line. It is information only: no balance, payroll run or clearance reads it as money.
+
+    Unwired on purpose (see the comment above); tests call it, nothing in the app does."""
     if days <= 0:
         raise ValueError("Unpaid accrual days must be positive.")
     if amount < 0:
