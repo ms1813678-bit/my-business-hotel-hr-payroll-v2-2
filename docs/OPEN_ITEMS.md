@@ -465,3 +465,14 @@ All three are still present on `d8e79d8`.
 - «007», «7», 7.0 and ٧ are one employee in the fingerprint match, and two employees coded «007» and «7» are refused as a clash.
 - A fresh install holds zero business rows, exactly the eight seeded departments and one administrator, checked by `scripts/windows_install_proof.py`. Migrations run in `setup.ps1` at install or upgrade; `start.ps1` runs no check, so the line in `docs/WINDOWS_INSTALL.md` that said the program applies migrations at startup was corrected.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## Sync: what is recorded where, and what is deferred (9 Dec 2026)
+
+- A pull row the device's own database refuses (a local UNIQUE, for example) is isolated in its own savepoint, recorded in
+  `sync_conflicts` with status `pending` and reason `unique_collision`, and the page continues with the checkpoint moving past
+  it (Main, 9 Dec 2026). The full record lives there and that is where the manager decides it.
+- `SyncRefusedPush` cannot carry that reason: `ck_sync_refused_pushes_reason` allows only the four restore reasons, and no
+  migration widens it before delivery (Main's decision, 9 Dec 2026). The record in `sync_conflicts` is the record.
+- **Blocker for adding the second device: deletion does not travel through sync.** The device pull refuses an `op` of
+  `delete` as `unsupported_row`, so a row deleted on one device stays visible on the other and keeps counting in its balances.
+  Safe while the hotel runs on the main device alone; it must be built before a second device is paired.
