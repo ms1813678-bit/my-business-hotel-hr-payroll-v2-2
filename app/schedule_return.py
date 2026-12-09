@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from io import BytesIO
+from zipfile import BadZipFile
 
 from openpyxl import load_workbook
 from sqlalchemy import delete, select
@@ -304,6 +305,10 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
         raise
     except ValueError as exc:
         raise ScheduleReturnRefused("unsafe_workbook") from exc
+    except (BadZipFile, OSError) as exc:
+        # A PDF, a photo or an empty "PK" is not a workbook at all: HR gets the unreadable-file sentence, not a
+        # server error page (Main, 9 Dec 2026).
+        raise ScheduleReturnRefused("unreadable_workbook") from exc
     try:
         workbook = load_workbook(BytesIO(payload), data_only=False, keep_links=False)
     except Exception as exc:

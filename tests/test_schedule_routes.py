@@ -457,3 +457,14 @@ def test_a_weekly_department_is_matched_by_either_name():
         with pytest.raises(ValueError):
             _department(db, other.id)
         db.rollback()
+
+
+def test_a_file_that_is_not_a_workbook_gets_the_unreadable_sentence_not_a_server_error(schedule_client):
+    """Main, 9 Dec 2026: a PDF or an empty "PK" came back as a 500 because BadZipFile is not a ValueError."""
+    client = schedule_client
+    login(client)
+    from app.attendance_reasons import reason_text
+    for payload in (b"%PDF-1.7 this is not a workbook", b"PK"):
+        response = upload(client, payload)
+        assert response.status_code == 200, response.text
+        assert reason_text("unreadable_workbook", "ar") in response.text

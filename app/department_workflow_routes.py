@@ -7,6 +7,7 @@ import re
 from datetime import date
 from decimal import Decimal
 
+from zipfile import BadZipFile
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select, or_, and_
@@ -246,7 +247,7 @@ def department_workflow_router(templates):
                 receipt=review_confirmed_department_return(db,export_id=export_id,payload=payload,**identity(request,admin))
                 receipt_id=receipt.id
             return RedirectResponse('/leave/departments?receipt='+str(receipt_id),status_code=303)
-        except (ValueError,SQLAlchemyError):
+        except (ValueError,SQLAlchemyError,BadZipFile,OSError):
             return RedirectResponse('/leave/departments?error=return',status_code=303)
 
     @router.post('/leave/departments/compare',dependencies=[Depends(csrf_protect)])
@@ -265,7 +266,7 @@ def department_workflow_router(templates):
                     fingerprint_bytes=fingerprint_bytes,fingerprint_filename=fingerprint_workbook.filename or '',**identity(request,admin))
                 review_id=row.id
             return RedirectResponse('/leave/departments?comparison='+review_id,status_code=303)
-        except (ValueError,SQLAlchemyError):
+        except (ValueError,SQLAlchemyError,BadZipFile,OSError):
             return RedirectResponse('/leave/departments?error=compare',status_code=303)
     @router.post('/leave/departments/receipts/{receipt_id}/import',dependencies=[Depends(csrf_protect)])
     def import_receipt(receipt_id: int,request: Request,admin: AdminAccount=Depends(require_staff_write)):
@@ -281,7 +282,7 @@ def department_workflow_router(templates):
                 outcome=auto_handle_returned_file(db,preparation=row,actor=admin.username)
                 counts='&'.join(k+'='+str(outcome.count(k)) for k in ('auto','review','unchanged','refused'))
             return RedirectResponse('/leave/departments?receipt='+str(receipt_id)+'&'+counts,status_code=303)
-        except (ValueError,SQLAlchemyError):
+        except (ValueError,SQLAlchemyError,BadZipFile,OSError):
             return RedirectResponse('/leave/departments?receipt='+str(receipt_id)+'&error=import',status_code=303)
 
     @router.post('/leave/departments/review/{record_id}/resolve',dependencies=[Depends(csrf_protect)])
@@ -293,6 +294,6 @@ def department_workflow_router(templates):
             with SessionLocal() as db,db.begin():
                 resolve_review_day(db,record_id=record_id,code=code,actor=admin.username,reason=reason)
             return RedirectResponse('/leave/departments?resolved='+str(record_id),status_code=303)
-        except (ValueError,SQLAlchemyError):
+        except (ValueError,SQLAlchemyError,BadZipFile,OSError):
             return RedirectResponse('/leave/departments?error=resolve',status_code=303)
     return router
