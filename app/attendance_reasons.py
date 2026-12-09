@@ -409,17 +409,17 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "The export number in the file does not match the file. Download it from the screen again.",
         "文件中的导出编号与文件不符。请从页面重新下载。"),
     "manifest_department": (
-        "القسم في بيانات التصدير لا يطابق القسم المطلوب.",
-        "The department in the export record does not match the one required.",
-        "导出信息中的部门与所需部门不符。"),
+        "القسم في بيانات التصدير لا يطابق القسم المطلوب. نزّل الأسبوع من الشاشة من جديد.",
+        "The department in the export record does not match the one required. Download the week from the screen again.",
+        "导出信息中的部门与所需部门不符。请从页面重新下载本周。"),
     "manifest_employees": (
         "قائمة الموظفين في الملف تغيّرت. نزّل الأسبوع من جديد.",
         "The employee list in the file has changed. Download the week again.",
         "文件中的员工名单已变更。请重新下载该周。"),
     "manifest_week_start": (
-        "تاريخ بداية الأسبوع في بيانات التصدير لا يطابق الملف.",
-        "The week start in the export record does not match the file.",
-        "导出信息中的周起始日期与文件不符。"),
+        "تاريخ بداية الأسبوع في بيانات التصدير لا يطابق الملف. نزّل الأسبوع من الشاشة من جديد.",
+        "The week start in the export record does not match the file. Download the week from the screen again.",
+        "导出信息中的周起始日期与文件不符。请从页面重新下载本周。"),
     "manifest_sheet_missing": (
         "ورقة بيانات التصدير غير موجودة في الملف. لا تحذف أي ورقة.",
         "The export record sheet is missing from the file. Do not delete any sheet.",
