@@ -7582,3 +7582,6 @@ ZH.update({
 # computed and never shown). New wording for Mo to approve.
 EN['مصدر الراتب'] = 'Salary source'
 ZH['مصدر الراتب'] = '工资来源'
+# The certificate refuses a salary above the approved ceiling; new wording for Mo to approve (number 10).
+EN['الراتب أكبر من الحد المسموح'] = 'The salary is above the permitted limit'
+ZH['الراتب أكبر من الحد المسموح'] = '工资超过允许上限'

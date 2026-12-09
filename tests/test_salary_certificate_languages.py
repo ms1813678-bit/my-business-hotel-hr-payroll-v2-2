@@ -142,3 +142,22 @@ def test_the_form_asks_for_a_passport_when_the_employee_is_not_egyptian():
     assert 'maxlength="20"' in script
     # The printed sheets carry the line in the three languages; the page itself is Arabic.
     assert ID_LABELS['passport'] == {'ar': 'رقم جواز السفر', 'en': 'Passport No.', 'zh': '护照号'}
+
+
+def test_a_salary_above_the_approved_ceiling_is_refused():
+    """CERT-H (reviewer, 9 Dec 2026): the form's field accepted up to 9,999,999,999.99 against the approved one-million
+    basic-salary ceiling, and the server accepted whatever the field sent. The ceiling is checked on the same source the
+    employee routes use, so a request that never went through the form is refused too."""
+    from decimal import Decimal
+
+    from app.employee_limits import MAX_BASIC_SALARY
+    from app.salary_certificate_text import validate
+
+    base = dict(employee_name='اسم الموظف', national_id='12345678901234', start_date='2024-01-01',
+                date='2026-12-09', salary='8000', salary_words_ar='ثمانية آلاف', salary_words_zh='八千',
+                latin_name='', bank_ar='بنك', bank_zh='银行', id_kind='national')
+    assert validate(dict(base, salary=str(MAX_BASIC_SALARY)))['salary'] == str(MAX_BASIC_SALARY)
+    with pytest.raises(ValueError) as raised:
+        validate(dict(base, salary='9999999999.99'))
+    assert str(raised.value) == 'الراتب أكبر من الحد المسموح'
+    assert MAX_BASIC_SALARY == Decimal('1000000')

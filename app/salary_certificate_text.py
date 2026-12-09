@@ -75,9 +75,14 @@ def validate(values):
     if start > issued:
         raise ValueError('تاريخ بداية الخدمة بعد تاريخ الشهادة.')
     try:
-        parse_amount(result['salary'])
+        amount = parse_amount(result['salary'])
     except ValueError as exc:
         raise ValueError('أدخل إجمالي راتب صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.') from exc
+    # The ceiling is the approved basic-salary limit (app/employee_limits.py, Mo 6 Dec 2026). The form's max attribute
+    # stops the browser; this stops a request that never went through it (CERT-H, reviewer 9 Dec 2026).
+    from app.employee_limits import MAX_BASIC_SALARY
+    if amount > MAX_BASIC_SALARY:
+        raise ValueError('الراتب أكبر من الحد المسموح')
     return result
 
 
