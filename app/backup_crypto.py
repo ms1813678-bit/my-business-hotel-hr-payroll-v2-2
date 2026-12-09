@@ -245,6 +245,26 @@ def _chunk_nonce(base: bytes, index: int) -> bytes:
     return base + index.to_bytes(4, "big")
 
 
+HEADER_LEN = len(MAGIC) + NONCE_BASE_LEN + 4
+
+
+def _segment_layout(body: int, block: int) -> tuple[int, int]:
+    """How an archive's body splits, read from its own length: full chunks, then the final short chunk's bytes.
+
+    The writer always closes the body with a 16-byte end marker, so the length alone says where the last short chunk
+    starts. Reading a fixed `chunk_size + 16` per segment instead let a final chunk of chunk_size-16 to chunk_size-1
+    plaintext bytes swallow the marker and fail its own integrity check: 16 lengths out of every 4 MiB, about one
+    backup in 262,000, and it surfaced only at restore (Claude review BK-1, 9 Dec 2026).
+    """
+    if body < 16:
+        raise ValueError("Encrypted backup archive is truncated or corrupt.")
+    data = body - 16
+    full, remainder = divmod(data, block)
+    if remainder and remainder < 16:
+        raise ValueError("Encrypted backup archive is truncated or corrupt.")
+    return full, remainder
+
+
 def encrypted_archive_accepts_key(data_key: bytes, path: str | Path) -> bool:
     """True when the data key decrypts the archive's first chunk.
 
@@ -262,27 +282,35 @@ def encrypted_archive_accepts_key(data_key: bytes, path: str | Path) -> bool:
             chunk_size = int.from_bytes(reader.read(4), "big")
             if not (1024 <= chunk_size <= 64 * 1024 * 1024):
                 return False
-            segment = reader.read(chunk_size + 16)
-            if len(segment) < 16:
-                return False
-            if len(segment) == chunk_size + 16:
-                # A full first chunk.
+            block = chunk_size + 16
+            body = Path(path).stat().st_size - HEADER_LEN
+            full, remainder = _segment_layout(body, block)
+            if full == 0 and remainder == 0:
+                # An empty archive: the body is the end marker alone.
+                marker = reader.read(16)
+                try:
+                    aes.decrypt(_chunk_nonce(nonce_base, 0), marker, END_AAD + (0).to_bytes(8, "big"))
+                except InvalidTag:
+                    return False
+                return True
+            if full:
+                # A full first chunk, and the length says the body carries more after it.
+                segment = reader.read(block)
                 try:
                     aes.decrypt(_chunk_nonce(nonce_base, 0), segment, (0).to_bytes(8, "big"))
                 except InvalidTag:
                     return False
                 return True
-            # Short first segment: last data chunk plus the end marker.
-            chunk_ct, marker = segment[:-16], segment[-16:]
+            # The first segment is also the last: one short data chunk, tag included, then the end marker.
+            segment = reader.read(remainder)
+            if len(segment) != remainder:
+                return False
             try:
-                if chunk_ct:
-                    aes.decrypt(_chunk_nonce(nonce_base, 0), chunk_ct, (0).to_bytes(8, "big"))
-                else:
-                    aes.decrypt(_chunk_nonce(nonce_base, 0), marker, END_AAD + (0).to_bytes(8, "big"))
+                aes.decrypt(_chunk_nonce(nonce_base, 0), segment, (0).to_bytes(8, "big"))
             except InvalidTag:
                 return False
             return True
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 
@@ -316,31 +344,31 @@ def decrypt_file(data_key: bytes, source: Path, destination: Path) -> None:
         if not (1024 <= chunk_size <= 64 * 1024 * 1024):
             raise ValueError("Encrypted backup header is invalid.")
         block = chunk_size + 16  # one full encrypted chunk: ciphertext bytes plus its 16-byte GCM tag
+        # The layout comes from the file's own length, not from guessing at each read: a final chunk only 16 bytes
+        # short of full used to be read as a full one and swallow the end marker (BK-1, 9 Dec 2026).
+        full, remainder = _segment_layout(Path(source).stat().st_size - HEADER_LEN, block)
         index = 0
-        while True:
+        for _ in range(full):
             segment = reader.read(block)
-            if len(segment) == block:
-                # A full data chunk; the 16-byte end marker always follows the last one.
-                try:
-                    plain = aes.decrypt(_chunk_nonce(nonce_base, index), segment, index.to_bytes(8, "big"))
-                except InvalidTag as exc:
-                    raise ValueError("Encrypted backup integrity check failed.") from exc
-                writer.write(plain)
-                index += 1
-                continue
-            # Short final segment: last (possibly empty) data chunk + 16-byte end marker.
-            if len(segment) < 16:
-                raise ValueError("Encrypted backup archive is truncated or corrupt.")
-            chunk_ct, marker = segment[:-16], segment[-16:]
-            if chunk_ct:
-                try:
-                    plain = aes.decrypt(_chunk_nonce(nonce_base, index), chunk_ct, index.to_bytes(8, "big"))
-                except InvalidTag as exc:
-                    raise ValueError("Encrypted backup integrity check failed.") from exc
-                writer.write(plain)
-                index += 1
             try:
-                aes.decrypt(_chunk_nonce(nonce_base, index), marker, END_AAD + index.to_bytes(8, "big"))
+                plain = aes.decrypt(_chunk_nonce(nonce_base, index), segment, index.to_bytes(8, "big"))
             except InvalidTag as exc:
-                raise ValueError("Encrypted backup end marker is missing or corrupt.") from exc
-            break
+                raise ValueError("Encrypted backup integrity check failed.") from exc
+            writer.write(plain)
+            index += 1
+        if remainder:
+            # The short final chunk, ciphertext and its own tag together; the end marker is read after it.
+            segment = reader.read(remainder)
+            if len(segment) != remainder:
+                raise ValueError("Encrypted backup archive is truncated or corrupt.")
+            try:
+                plain = aes.decrypt(_chunk_nonce(nonce_base, index), segment, index.to_bytes(8, "big"))
+            except InvalidTag as exc:
+                raise ValueError("Encrypted backup integrity check failed.") from exc
+            writer.write(plain)
+            index += 1
+        marker = reader.read(16)
+        try:
+            aes.decrypt(_chunk_nonce(nonce_base, index), marker, END_AAD + index.to_bytes(8, "big"))
+        except InvalidTag as exc:
+            raise ValueError("Encrypted backup end marker is missing or corrupt.") from exc
