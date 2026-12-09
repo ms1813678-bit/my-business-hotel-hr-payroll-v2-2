@@ -57,7 +57,7 @@ fresh_db synthetic_archive_rotation_target
 run "rotated actual CLI" synthetic_archive_rotated_cli "$ARCH ROTATION_TARGET_DATABASE_URL=$(url synthetic_archive_rotation_target)" tests/test_rotated_actual_cli.py
 
 run "synthetic month cycle" synthetic_cycle_month "MANUAL_SYNTHETIC_MONTH_CYCLE=1" tests/test_synthetic_month_cycle.py
-run "return register cycle" synthetic_cycle_return "MANUAL_RETURN_REGISTER_CYCLE=1" \
+run "return register cycle" synthetic_cycle_return "MANUAL_RETURN_REGISTER_CYCLE=1 LEAVE_SYNTHETIC_REGISTER_ENABLED=true" \
   "tests/test_return_register_cycle.py::test_actual_return_attendance_register_close_next_export"
 run "global readiness concurrency" synthetic_cycle_readiness "MANUAL_GLOBAL_READINESS_CONCURRENCY=1" \
   "tests/test_leave_month_close_readiness.py::test_actual_two_sessions_no_shared_to_exclusive_upgrade_deadlock"

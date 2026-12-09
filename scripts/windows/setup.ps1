@@ -243,8 +243,15 @@ if (-not (Test-Path ".env") -and $Silent) {
     # it months later. So sync is switched on here, with a named device id, instead of leaving a line the owner
     # has to remember. A secondary device is installed with MYHOTEL_SETUP_SYNC_ROLE=secondary and its own
     # MYHOTEL_SETUP_SYNC_DEVICE_ID (docs/WINDOWS_INSTALL.md lists the steps).
+    # The if-expression keeps its literal fallback, and the guard below makes the value non-empty by construction: the
+    # .env the installer wrote on CI run #126 (b3278622) had SYNC_DEVICE_ROLE= and SYNC_DEVICE_ID= empty, and the
+    # program refused to start on a device that had just been installed. The printed line says what was written, so a
+    # repeat is visible before the file is read by the program.
     $SyncRole = if ($env:MYHOTEL_SETUP_SYNC_ROLE) { $env:MYHOTEL_SETUP_SYNC_ROLE } else { 'main' }
     $SyncDeviceId = if ($env:MYHOTEL_SETUP_SYNC_DEVICE_ID) { $env:MYHOTEL_SETUP_SYNC_DEVICE_ID } else { 'main' }
+    if (-not $SyncRole) { $SyncRole = 'main' }
+    if (-not $SyncDeviceId) { $SyncDeviceId = 'main' }
+    Write-Host ("sync vars before write: role=[{0}] id=[{1}]" -f $SyncRole, $SyncDeviceId)
     $EnvLines = @(
         'APP_NAME="M.Y. Business Hotel HR"',
         'APP_ENV=production',
@@ -322,6 +329,9 @@ elseif (-not (Test-Path ".env")) {
     # the owner would only find out months later, when pairing the second device, that sync was never there.
     $SyncRole = if ($env:MYHOTEL_SETUP_SYNC_ROLE) { $env:MYHOTEL_SETUP_SYNC_ROLE } else { 'main' }
     $SyncDeviceId = if ($env:MYHOTEL_SETUP_SYNC_DEVICE_ID) { $env:MYHOTEL_SETUP_SYNC_DEVICE_ID } else { 'main' }
+    if (-not $SyncRole) { $SyncRole = 'main' }
+    if (-not $SyncDeviceId) { $SyncDeviceId = 'main' }
+    Write-Host ("sync vars before write: role=[{0}] id=[{1}]" -f $SyncRole, $SyncDeviceId)
     $EnvContent = @"
 APP_NAME="M.Y. Business Hotel HR"
 APP_ENV=production
