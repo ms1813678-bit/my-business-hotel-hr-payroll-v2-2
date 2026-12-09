@@ -36,9 +36,11 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     Returned provisional tier must not be posted while unresolved evidence
     remains. No birth date/insurance value is derived from national ID/tenure.
     previous_service_years is the finished number HR enters; the date it was recorded (previous_service_as_of)
-    documents the entry. Article 124 of law 14/2025 counts the ten completed years "with one employer or more", so
-    service finished outside the hotel adds to the hotel's own completed years for the 30-day category (Main,
-    9 Dec 2026, on the legal review). The insurance years stay a separate qualifying route of their own.
+    documents the entry. It does NOT open the 30-day category: Mo decided on 30 Nov 2026 that the ten years are ten
+    years of service in the hotel, and service with another employer reaches the tier through the insurance-years
+    counter, which is its own route. The parameter stays in the signature because every caller supplies it, and it is
+    deliberately not used here; `day_tier`, which earns the month, never counted it either, and the two must agree
+    (Main, 9 Dec 2026).
 
     disability is the employee's recorded leave-law flag: article 124 gives persons with disabilities and dwarfs 45
     days as a category of its own, so it wins over every other category rather than adding to it.
@@ -56,14 +58,13 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     # Mo, 30 Nov 2026: ten completed service years in the hotel give the 30-day tier on their own, independent of
     # the age and insurance switches and even when that evidence is unknown. Same rule as day_tier; the service
     # year here is the anniversary-month classification, so ten completed years is service year 11 and up (H1/H2).
-    # service_year counts the year in progress, so the hotel's own completed years is service_year - 1, and a blank
-    # previous-service field adds nothing. The ten years that open the 30-day tier are the hotel's own completed years
-    # PLUS the finished years HR records as previous service: article 124 counts them "with one employer or more", so
-    # service finished elsewhere is not a separate route - it adds to the same count (Main, 9 Dec 2026, on the legal
-    # review). This comment used to say the opposite of the code below it, which is a trap for the next reader.
+    # service_year counts the year in progress, so the hotel's own completed years is service_year - 1. Service with
+    # another employer is not added here: Mo decided the ten years are ten years in the hotel, and that service reaches
+    # the tier through the insurance-years counter instead. `day_tier` never counted it, and this used to, so the
+    # workbook printed one tier while the month was earned from another (Main, 9 Dec 2026).
     if disability:
         return AnnualTierPreview(45, ())
-    if service_year - 1 + previous_service_years >= 10:
+    if service_year - 1 >= 10:
         return AnnualTierPreview(30, ())
     if ((policy.tier30_by_age_50 and age_years is not None and age_years >= 50)
             or (policy.tier30_by_insurance_years and insured_years is not None and insured_years >= 10)):

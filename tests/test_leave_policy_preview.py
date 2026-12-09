@@ -49,33 +49,34 @@ def test_insurance_sum_near_tier_threshold_is_not_rounded_by_ambient_context():
             insured_years=total, policy=explicit_policy()).tier == 21
 
 
-def test_previous_service_counts_towards_the_ten_years():
-    """Law 14/2025, article 124, in force from 1 September 2025: the ten completed years are "with one employer or
-    more", so service finished outside the hotel counts towards the 30-day category (Main, 9 Dec 2026).
+def test_previous_service_does_not_count_towards_the_ten_years():
+    """Mo, 30 Nov 2026: the ten completed years that open the 30-day category are ten years in the hotel.
 
-    The rule this replaces - the hotel's own years only - under-granted every employee who arrived with experience.
+    Service with another employer reaches the tier through the insurance-years counter, which is its own route. The
+    first version of this test asserted the opposite reading of article 124; Main corrected it on 9 Dec 2026.
     """
     from app.leave_tier_preview import annual_tier_preview
 
     policy = explicit_policy()
     # service_year counts the year in progress, so 4 means three completed years in the hotel
     assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy).tier == 21
-    # three hotel years plus seven recorded elsewhere are ten completed years: the 30-day category opens
+    # Mo, 30 Nov 2026: the ten years are ten years in the hotel, so years recorded elsewhere do not open the 30-day
+    # category here. That service reaches the tier through the insurance-years counter, which has its own route
+    # (Main, 9 Dec 2026, correcting the earlier reading).
     assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy,
-                               previous_service_years=7).tier == 30
-    # the case that used to be wrong: six hotel years and four elsewhere used to stay at 21
+                               previous_service_years=7).tier == 21
     assert annual_tier_preview(service_year=7, age_years=30, insured_years=None, policy=policy,
-                               previous_service_years=4).tier == 30
-    # below ten it still does not open
+                               previous_service_years=4).tier == 21
     assert annual_tier_preview(service_year=4, age_years=30, insured_years=Decimal(2), policy=policy,
                                previous_service_years=6).tier == 21
     # ten completed years in the hotel open the 30-day tier on their own
     assert annual_tier_preview(service_year=11, age_years=30, insured_years=None, policy=policy).tier == 30
-    # nine completed years alone stay short of ten
+    # nine completed years alone stay short of ten, and the eleventh service year opens it
     assert annual_tier_preview(service_year=10, age_years=30, insured_years=Decimal(0), policy=policy).tier == 21
-    # nine here plus nine elsewhere are eighteen completed years: the 30-day category opens (article 124, "or more")
+    assert annual_tier_preview(service_year=11, age_years=30, insured_years=Decimal(0), policy=policy).tier == 30
+    # nine here plus nine elsewhere stay at 21: the years elsewhere reach the tier through the insurance counter
     assert annual_tier_preview(service_year=10, age_years=30, insured_years=Decimal(0), policy=policy,
-                               previous_service_years=9).tier == 30
+                               previous_service_years=9).tier == 21
 
 
 def test_previous_service_is_a_third_route_not_a_replacement():

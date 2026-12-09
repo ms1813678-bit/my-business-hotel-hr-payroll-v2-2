@@ -272,10 +272,31 @@ def cancel_leave(db: Session, record: LeaveRecord, actor: str, reason: str) -> N
     if record.status == "confirmed":
         leave_type = db.get(LeaveType, record.leave_type_id)
         if leave_type and leave_type.tracks_balance:
-            _post_leave_days_by_earning_year(db, record=record, leave_type=leave_type,
-                                             transaction_type="leave_reversal", sign=1,
-                                             reason=f"Cancellation of leave record #{record.id}: {reason.strip()}",
-                                             actor=actor)
+            # Reverse what was actually posted, not what the record would post today. Recomputing the split uses the
+            # record's current dates, so a record whose dates changed between confirmation and cancellation would
+            # reverse a different split and leave part of the original in the ledger (review, 9 Dec 2026).
+            posted = db.scalars(select(LeaveBalanceTransaction).where(
+                LeaveBalanceTransaction.leave_record_id == record.id,
+                LeaveBalanceTransaction.transaction_type == "leave_use",
+            ).order_by(LeaveBalanceTransaction.id)).all()
+            if posted:
+                for row in posted:
+                    add_balance_entry(
+                        db,
+                        employee_id=record.employee_id,
+                        leave_type=leave_type,
+                        transaction_type="leave_reversal",
+                        days_delta=Decimal(row.days_delta).copy_negate(),
+                        reason=f"Cancellation of leave record #{record.id}: {reason.strip()}",
+                        actor=actor,
+                        leave_record_id=record.id,
+                        earning_year=row.earning_year,
+                    )
+            else:
+                _post_leave_days_by_earning_year(db, record=record, leave_type=leave_type,
+                                                 transaction_type="leave_reversal", sign=1,
+                                                 reason=f"Cancellation of leave record #{record.id}: "
+                                                        f"{reason.strip()}", actor=actor)
     old_status = record.status
     record.status = "cancelled"
     record.cancelled_by = actor

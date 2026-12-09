@@ -1,10 +1,9 @@
-"""D6 - previous service outside the hotel must reach the 30-day tier, both in the tier the workbook
-prints and in the day segments the month is actually earned from.
+"""D6, corrected by Main on 9 Dec 2026: the ten years that open the 30-day category are ten years in the hotel.
 
-Article 124 of law 14/2025 counts ten completed years "with one employer or more", so five finished
-years elsewhere plus six in the hotel is the 30-day category. The test states the two numbers a person
-sees and is paid by: the resolved tier for the month, and the (tier, from_day, to_day) runs the accrual
-is computed from. It does not assert which function produced them.
+Mo decided on 30 Nov 2026 that ten years of service in the hotel, age 50, or ten insurance years open the 30-day
+tier, and that service with another employer reaches the tier through the insurance-years counter rather than by being
+added to the hotel's years. The first version of this test asserted the opposite, so it is rewritten here to state the
+owner's rule: the tier the workbook prints and the runs the month is earned from must both carry it.
 """
 from datetime import date
 from decimal import Decimal
@@ -14,27 +13,41 @@ from app.department_workbook_tiers import resolve_workbook_tiers
 from app.leave_policy_preview import LeavePolicy
 from tests.test_department_workbook_source import source_context  # noqa: F401
 
+MONTH = date(2026, 1, 1)
+POLICY = LeavePolicy(True, True, True, False, 'calendar', 'prorated', False, (90, 180))
 
-def test_previous_service_gives_tier_30_in_the_printed_tier_and_in_the_earned_segments(source_context):  # noqa: F811
-    db, employee, args = source_context
-    args = {**args, 'month_start': date(2026, 1, 1)}
-    employee.hire_date = date(2020, 1, 1)          # 6 completed years in the hotel at January 2026
-    employee.birth_date = date(1990, 1, 1)         # 35: the age route is not what qualifies here
-    employee.prior_insurance_years = Decimal(0)    # and neither is the insurance route
-    employee.previous_service_years = 5            # 5 finished years with another employer
+
+def _evidence(db, employee, args):
+    employee.birth_date = date(1990, 1, 1)   # 35: the age route is not what qualifies in these cases
     db.flush()
-
-    policy = LeavePolicy(True, True, True, False, 'calendar', 'prorated', False, (90, 180))
-    month = date(2026, 1, 1)
-    evidence = resolve_workbook_tiers(
-        facts=read_workbook_source(db, **args),
-        policy=policy,
-        age_evaluation_dates={month: month},
-        current_insurance_years={(employee.id, month): Decimal(0)},
+    return resolve_workbook_tiers(
+        facts=read_workbook_source(db, **{**args, 'month_start': MONTH}),
+        policy=POLICY,
+        age_evaluation_dates={MONTH: MONTH},
+        current_insurance_years={(employee.id, MONTH): Decimal(0)},
     )
 
-    # 6 + 5 = 11 completed years with one employer or more: the 30-day category.
-    assert evidence.tiers[employee.id, month] == 30
-    # The month is earned from these runs. They must carry the same 30, or the workbook prints one
-    # tier while the accrual pays another.
-    assert evidence.segments[employee.id, month] == ((30, 1, 31),)
+
+def test_ten_years_in_the_hotel_open_the_thirty_day_tier(source_context):  # noqa: F811
+    db, employee, args = source_context
+    employee.hire_date = date(2015, 1, 1)      # 11 completed years in the hotel at January 2026
+    employee.prior_insurance_years = Decimal(0)
+    employee.previous_service_years = 0
+    evidence = _evidence(db, employee, args)
+    assert evidence.tiers[employee.id, MONTH] == 30
+    assert evidence.segments[employee.id, MONTH] == ((30, 1, 31),), (
+        "the month must be earned from the same tier the workbook prints")
+
+
+def test_previous_service_alone_does_not_open_it(source_context):  # noqa: F811
+    db, employee, args = source_context
+    employee.hire_date = date(2020, 1, 1)      # 6 completed years in the hotel at January 2026
+    employee.prior_insurance_years = Decimal(0)
+    employee.previous_service_years = 5        # five finished years elsewhere: the insurance route, not this one
+    evidence = _evidence(db, employee, args)
+    assert evidence.tiers[employee.id, MONTH] == 21
+    assert evidence.segments[employee.id, MONTH] == ((21, 1, 31),)
+
+
+# The insurance-years route is checked against both rules in tests/test_tier_rules_agree.py, which needs no workbook
+# source and states the two numbers directly.
