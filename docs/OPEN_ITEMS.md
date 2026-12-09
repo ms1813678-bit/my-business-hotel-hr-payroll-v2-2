@@ -338,10 +338,15 @@ Open: Mo's wording for the new refusal sentences is still not decided. The remai
 
 Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:47-8:48, relayed by Main at 9:03:14. The notebook holds the item-by-item record with the code evidence; this is the work list on head `0c65975`.
 
+**Superseded in part on 9 December 2026.** Three of the bullets below were built after this list was written, and all three changed again on the head of 9 December: the salary certificate's source, the previous-service field, and the two leave flags. Read the bullets as the record of what was missing on `0c65975`; the current rule is in «State after 2ada13d».
+
 - Certificate permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المالية أو مدير النظام فقط.» is not in `app/i18n.py` or the certificate templates; the route is guarded by `require_staff_write`.
 - The salary certificate must print the salary on the employee's file today, falling back to the last closed month. `certificate_source` reads only the last closed month and refuses when there is none.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the certificate prints the salary in force on the first day of the month it is issued in, from the salary history, then the last closed month, then the basic salary on the file.
 - Prior service at any employer as the basis of the ten years needs a new optional field; no such field exists, and the 30-day tier keys off hotel service plus the insurance counter.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the field exists since `d8e79d8` (`0130_previous_service`) and it does not add to the ten years, which are the hotel's own completed years only.
 - The 45-day category for persons with disability and the +7 days for hazardous or remote work need two optional flags, default off; neither exists in `app/`. The 45-day tier is an annual entitlement like 15/21/30, computed the same way and unrelated to the balance or cash payout; the year's balance is the annual entitlement minus what was used (Main corrected the question on 8 Dec 2026).
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** both flags exist since `d8e79d8` (`0131`) and both entitlements are removed; the year carries 15, 21 or 30 days alone, and the two recorded facts change nothing.
 - The Article 125 warning before any cash payout or annual settlement (15 days actually taken, or 6 of them consecutive) does not exist in `app/`. It applies from the decision date, 8 December 2026, to any cash payout or annual settlement after it, including the 2026 settlement in January.
 - Leave cash must stay outside the salary: it is inside the gross and the net today (`leave_cash_amount` at `app/payroll_workflow.py:574`), though it prints as its own line.
 - The net must round to a whole pound and be stored that way: `money()` quantises to two places and `net_pay` stores piastres.
@@ -382,7 +387,7 @@ Two commits on top of 38dae5: `a6a2c45` and `77967f0`.
 Two commits on top of 4502c8b: `ffa3b91` and `38dae50`.
 
 - The row payroll writes into the staff-actions table when an advance difference is carried now reads in the page language: its title and reason are catalogue entries with English and Chinese, the phrase stays an exact catalogue key, and the month it came from prints beside the title from the row's retroactive month. The reason cell is its own element so it translates. Before this the row was English inside an Arabic-first table.
-- A zero net now prints `0` in the register instead of a dash. The «فرق التقريب» column keeps its dash. The Excel copy keeps plain numbers.
+- A zero net now prints `0` in the register instead of a dash. The «فرق التقريب» column keeps its dash (it prints as a line inside its group since 9 December 2026). The Excel copy keeps plain numbers.
 - Checked on this head: no line in the guide, the business rules guide or OPEN_ITEMS still says the approval stays refused for a paid item. The correction of 8 December stands.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
@@ -394,6 +399,7 @@ Five commits on top of 8733cba: `2e7ce85`, `87f7d60`, `63ad34a`, `3ffd84b`, `450
 - An advance installment is never split: it moves to the next month whole and stays scheduled, never applied.
 - The close refusal now has one cause, a carry that cannot be recorded (the next month already holds an applied installment of the same advance), with the sentence «تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.» The 91fbd4a wording is superseded.
 - A difference between the advance the item holds and the month's installments after approval becomes an approved reward (the employee paid over) or a draft deduction waiting for HR's approval in the next month, carrying the source month as its retroactive month. It is no longer left in the audit alone.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** money the employee paid over goes back onto the advance's own balance instead of becoming an approved reward, the month's installment records what the payroll deducted, and only what is left after the balance reaches zero waits as a draft reward for HR. The other direction stays a draft deduction.
 - A sanction carried out of an earlier month is marked applied by the month that collects it, with an audit row naming the employee, the amount and the run.
 - The carried-difference entry's title and reason were English strings at 4502c8b, printed as-is in the Arabic entries table. Fixed in `ffa3b91` on the next head: catalogue entries in three languages, with the source month beside the title.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
@@ -402,7 +408,7 @@ Five commits on top of 8733cba: `2e7ce85`, `87f7d60`, `63ad34a`, `3ffd84b`, `450
 
 Two commits landed on top of 238802d, both marked "CI to confirm; not acceptance": `91fbd4a` and `8733cba`.
 
-- The register's «فرق التقريب» column and its net column now print a zero as the muted dash every other money column uses. The Excel copy keeps plain numbers because it is read and summed. Written into the guide's register item.
+- The register's «فرق التقريب» column (a line inside its group since 9 December 2026) and its net column now print a zero as the muted dash every other money column uses. The Excel copy keeps plain numbers because it is read and summed. Written into the guide's register item.
 - The close refusal for a changed advance deduction now says the deduction or the entry's effect changed after the run was prepared and needs a settlement, instead of telling HR to reopen the run: the run is approved at that point, and only a closed run can be reopened. Arabic, English and Chinese.
 - An approved entry on an item that already carries a payment is now linked and evaluated instead of skipped. The item takes the amount off its unpaid remainder, or the audit row names the employee, the amount and the entry ids and leaves the entry unapplied. The close marks an entry applied only when the item's figures absorbed it and names the ones that were not, so the record never says an amount moved when it did not.
 - Corrected in the guide and the business rules guide: the paid-item item said the approval stays refused until the month is reopened. No code path refuses the approval for that case; the audit row is the whole record. The item also called that row «سجل المراجعة»; it is the audit log.
@@ -410,7 +416,7 @@ Two commits landed on top of 238802d, both marked "CI to confirm; not acceptance
 
 ## State after 238802d (8 December 2026)
 
-The four items held back from d8e79d8 are now in code and written into the guide: the monthly overtime gate with the «سبب تجاوز زيادة الحضور» field, the paid-item deduction coming off the unpaid remainder, the register refusing a row it cannot read across (with the «فرق التقريب» column), and the close refusal when the advance deduction changed after the run was prepared. Also documented from this head: leave cash outside the gross and the net, the net stored in whole pounds, the register's «الأساسي المستحق» and «تاريخ الصرف الفعلي» columns, the signature labels on their own column blocks, the employees «غير مكتمل» filter, the archive refusing an open advance installment, and the transfer refusing a closed month.
+The four items held back from d8e79d8 are now in code and written into the guide: the monthly overtime gate with the «سبب تجاوز زيادة الحضور» field, the paid-item deduction coming off the unpaid remainder, the register refusing a row it cannot read across (with the «فرق التقريب» column, a line inside its group since 9 December 2026), and the close refusal when the advance deduction changed after the run was prepared. Also documented from this head: leave cash outside the gross and the net, the net stored in whole pounds, the register's «الأساسي المستحق» and «تاريخ الصرف الفعلي» columns, the signature labels on their own column blocks, the employees «غير مكتمل» filter, the archive refusing an open advance installment, and the transfer refusing a closed month.
 
 The three latent defects of the earlier review are fixed in this head: `d40edbe` reads both shapes of the seen-entry column, refuses the approval with the items named when any item has no review record, and the run screen returns a retry page instead of letting the approval continue; `238802d` replaced the source-reading test with a behavioural one.
 
@@ -419,7 +425,9 @@ The three latent defects of the earlier review are fixed in this head: `d40edbe`
 Documented in the guide from the code on `d8e79d8`, each verified in the diff and the file:
 
 - Previous service: `0130_previous_service`, the optional whole-years field with the date it was recorded, read by `annual_tier_preview`, a year without its date refused, blank adds nothing. The ten-year tier is hotel years plus previous years; age and insurance stay alternatives.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the ten years are the hotel's own completed years only; the field stays recorded and verified with its date and adds nothing.
 - The 45-day annual entitlement for the disability category and the +7 days for hazardous or remote work: `0131`, both flags off by default, `annual_entitlement_days` turning the tier and the two flags into the year's days, the same daily accrual, the balance still entitlement minus what was used.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the entitlement is 15, 21 or 30 days alone; the two flags stay recorded on the employee file and change no entitlement, balance or payout.
 - The Article 125 warning: `app/article_125.py`, 15 days or 6 consecutive in the leave year being settled, from 8 December 2026, a warning and not a block, written to the audit log when the sheet is printed or issued as Word and when the cash payment is confirmed, never on a screen view alone.
 - The recorded «مستحق غير مصروف» line: `0132`, exact days and amount with the reason and the recorder, read only in the month review, and nothing reads it as money.
 - The salary certificate printing today's salary from the employee file with the last closed month as the fallback for the basic salary, and refusing only when neither source has one.
@@ -430,6 +438,7 @@ Held back on Main's instruction of 8 December 2026 12:09, because a local batch 
 - Monthly overtime: the new rule adds the field «سبب تجاوز زيادة الحضور» on the run screen, and the approval and the payment refuse without it when the monthly overtime exceeds the recorded attendance increase day by day.
 - Leave cash outside the gross and the net: `d8e79d8` still counts it inside the gross, and the next batch moves it to its own line.
 - The register's rounding-gap column and the signature labels (columns 1/4/7): changing, so the old and the new are both unwritten.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the rounding gap is written now, as a line inside the earnings or the deductions, and the signature labels are on their own column blocks.
 - Employees: archive taking a last working day, rehire keeping the old hire date, and the «غير مكتمل» filter are not in `d8e79d8`.
 
 ## Latent defects recorded on d8e79d8, not fixed (each checked in the code, 8 December 2026)

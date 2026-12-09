@@ -1,3 +1,12 @@
+## Batch ten: the older open items now say which rule replaced them (9 Dec 2026)
+
+- Six open-item bullets that still stated a rule the 2ada13d batch changed now carry a dated line under them: the advance difference as an approved reward, the ten-year tier counting previous service, the 45-day and seven-day entitlements, the certificate's source, the previous-service field, and the register's rounding-gap column. No line was removed.
+- The 8 December list of decisions the code did not carry says at its head that three of its bullets were built and then changed, so the list is not all still outstanding.
+- Where the old text still called the rounding gap a column, the line now names it a line inside its group.
+- Three items in the decisions notebook carry the same dated line.
+- The user guide and the business rules guide needed no change: their lines already state the current rule.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch nine on 2ada13d: the reviewer's eight defects, four settled decisions, and money that goes back to the advance (9 Dec 2026)
 
 - The salary certificate prints the salary in force on the first day of the month it is issued in, from the same history snapshot payroll and the clearance prefill read, so a raise effective on 1 December is no longer ignored; an inconsistent history refuses the certificate instead of printing a stale figure. Its words are built from the figure that is printed, and the form compares the whole pounds it prints.
