@@ -340,7 +340,7 @@ Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:
 
 **Superseded in part on 9 December 2026.** Three of the bullets below were built after this list was written, and all three changed again on the head of 9 December: the salary certificate's source, the previous-service field, and the two leave flags. Read the bullets as the record of what was missing on `0c65975`; the current rule is in «State after 2ada13d».
 
-- Certificate permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المالية أو مدير النظام فقط.» is not in `app/i18n.py` or the certificate templates; the route is guarded by `require_staff_write`.
+- Certificate permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المدير المالي فقط.» is not in `app/i18n.py` or the certificate templates; the route is guarded by `require_staff_write`. The earlier draft of that sentence named a third role under a title the screens no longer use, so it is quoted here in the form the screens and `require_staff_write` share (9 December 2026).
 - The salary certificate must print the salary on the employee's file today, falling back to the last closed month. `certificate_source` reads only the last closed month and refuses when there is none.
   **Superseded 9 December 2026 — see «State after 2ada13d»:** the certificate prints the salary in force on the first day of the month it is issued in, from the salary history, then the last closed month, then the basic salary on the file.
 - Prior service at any employer as the basis of the ten years needs a new optional field; no such field exists, and the 30-day tier keys off hotel service plus the insurance counter.
