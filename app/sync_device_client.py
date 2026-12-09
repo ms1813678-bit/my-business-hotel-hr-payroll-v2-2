@@ -252,7 +252,7 @@ def _record_snapshots(db, rows):
 
     The device cannot know which of its rows main will refuse as an edit on a record main deleted, so every record the
     session touches travels with its whole copy. Main keeps it with the conflict, and an accepted undelete rebuilds the
-    record from it (Main, 9 Dec 2026, decision (ج)). A record this device does not hold is left out: there is nothing
+    record from it (Main, 9 Dec 2026, decision (c)). A record this device does not hold is left out: there is nothing
     to send, and the accept stays closed with a clear reason instead of rebuilding half a record.
     """
     from app.snapshot_codec import SnapshotCodecError, encode_snapshot

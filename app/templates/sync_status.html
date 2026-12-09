@@ -5,7 +5,7 @@
 <p><span>دور هذا الجهاز</span>: <strong>{% if device_role == 'main' %}<span>الجهاز الرئيسي</span>{% else %}<span>جهاز ثانوي</span>{% endif %}</strong></p>
 <p><span>رقم عصر الاستعادة</span>: <span dir="ltr">{{ restore_epoch or '—' }}</span></p></section>
 {% if scope_changed %}<section class="notice error">
-<p>هناك بيانات أصبح مسموحًا لهذا الجهاز بالوصول إليها ولم تُنزَّل عليه بعد.</p>
+<p>توجد بيانات جديدة لم تُنزَّل على هذا الجهاز بعد.</p>
 <p>اضغط «تحديث بيانات الجهاز» لتنزيلها كاملة. أي عمل مسجَّل على هذا الجهاز يُرسَل إلى الجهاز الرئيسي أولًا، ولا يُفقد منه شيء.</p>
 {% if can_refresh %}<form method="post" action="/sync/now/refresh" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn-primary">تحديث بيانات الجهاز</button></form>{% endif %}
 </section>{% endif %}

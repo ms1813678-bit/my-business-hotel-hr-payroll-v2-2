@@ -168,18 +168,20 @@ def test_the_department_screen_prints_the_compare_sentence(code, expected, absen
     assert expected in html and absent not in html
 
 
-def test_a_refusal_with_no_sentence_still_prints_one_generic_line():
-    """Main's decision (9 Dec 2026): every screen keeps its own specific sentence, and the refusal with none of its own
-    gets one generic line saying what to do - never an empty badge and never a raw engine text.
+def test_an_unmapped_refusal_leaves_the_sentence_to_the_screen_and_the_generic_line_is_the_screen_s_own():
+    """Main's decision (9 Dec 2026), corrected the same day: it used to pin that the unmapped code `1` always gets the
+    generic line. That made the screen's own sentence dead code - every refusal read "unexpected error" even where the
+    screen knew what to tell the manager. It pins the other way round now: an unmapped code returns no sentence, so the
+    screen prints its own, and the generic line is what a screen prints when it has nothing better.
 
     What it does not prove: which sentence a given route prints, which is each screen's own test.
     """
     from app import i18n
     from app.refusal_messages import GENERIC_SENTENCE, OPENING_SENTENCES, sentence_for_code
-    # The code `owner_message` returns for a refusal it cannot map, on a screen with its own table and without one.
-    assert sentence_for_code('1') == GENERIC_SENTENCE
-    assert sentence_for_code('1', OPENING_SENTENCES) == GENERIC_SENTENCE
-    assert sentence_for_code(None, OPENING_SENTENCES) == GENERIC_SENTENCE
+    # The code `owner_message` returns for a refusal it cannot map leaves the sentence to the screen.
+    assert sentence_for_code('1') == ''
+    assert sentence_for_code('1', OPENING_SENTENCES) == ''
+    assert sentence_for_code(None, OPENING_SENTENCES) == ''
     # A screen's own sentence is untouched.
     assert sentence_for_code('fields', OPENING_SENTENCES) and sentence_for_code('fields', OPENING_SENTENCES) != GENERIC_SENTENCE
     # And the owner reads it in the language of the page: the catalog carries both other languages.

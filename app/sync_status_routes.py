@@ -20,6 +20,8 @@ from app.sync_skip_labels import skip_reason_sentence
 # A decision can only be applied where a rule exists for it: accept has meaning for a changed field and for a delete
 # against an edit. Everything else is reject-only, which is what the screen offers (SYNC_DESIGN D4).
 ACCEPT_REASONS = frozenset({"same_field_changed", "delete_against_edit"})
+# Reasons whose accept is an explicit undelete, built from the copy the device sent.
+UNDELETE_REASONS = frozenset({"edit_on_deleted", "create_on_deleted"})
 
 
 def _devices(db):
@@ -163,8 +165,8 @@ def sync_status_router(templates, *, role: str):
                             # device sent. With no stored copy there is nothing to rebuild the record from, so the
                             # button is closed and the row says why instead of half working (Main, 9 Dec 2026, (ج)).
                             can_accept=r.reason in ACCEPT_REASONS or (
-                                r.reason == "edit_on_deleted" and bool(r.record_snapshot)),
-                            accept_closed_reason=(r.reason == "edit_on_deleted" and not r.record_snapshot))
+                                r.reason in UNDELETE_REASONS and bool(r.record_snapshot)),
+                            accept_closed_reason=(r.reason in UNDELETE_REASONS and not r.record_snapshot))
                        for r in rows],
             decision_error=request.query_params.get("error")))
         response.headers["Cache-Control"] = "no-store"

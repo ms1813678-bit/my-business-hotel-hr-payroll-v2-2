@@ -145,3 +145,16 @@ def test_a_changed_permission_definition_is_recorded_once_and_never_stops_the_de
     assert apply_pull_page(env.factory, state, page).kind == APPLIED
     with env.factory() as db:
         assert len(db.scalars(select(AuditLog).where(AuditLog.action == "sync_scope_changed")).all()) == 1
+
+
+def test_an_unknown_refusal_code_leaves_the_sentence_to_the_screen():
+    """Main, 9 Dec 2026: the generic line used to be returned for the unmapped code '1', so a screen's own sentence
+    never appeared and every refusal read "unexpected error". The screen's sentence comes first; the generic line is
+    for a screen that has none."""
+    from app.refusal_messages import GENERIC_CODE, GENERIC_SENTENCE, sentence_for_code
+    screen_table = {"leave_overdraft": "الرصيد لا يكفي."}
+    assert sentence_for_code("leave_overdraft", screen_table) == "الرصيد لا يكفي."
+    assert sentence_for_code(GENERIC_CODE, screen_table) == "", "the screen's own sentence shows instead"
+    assert sentence_for_code(None, screen_table) == ""
+    assert sentence_for_code("nobody_mapped_this", {}) == ""
+    assert sentence_for_code("leave_overdraft", {"leave_overdraft": GENERIC_SENTENCE}) == GENERIC_SENTENCE
