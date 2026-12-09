@@ -1,5 +1,6 @@
 ; M.Y. Business Hotel HR/Payroll 2.2
-; Draft Inno Setup definition. Must be compiled and tested on Windows 10 before release.
+; Inno Setup definition for the hotel workstation. Compiled by the windows-installer-compile workflow on a
+; Windows runner. A configuration step that fails exits non-zero and leaves SETUP-NOT-RUN.txt in the install folder.
 
 #define AppName "M.Y. Business Hotel HR"
 #define AppVersion "2.2.0"
@@ -96,11 +97,13 @@ var
   Lines: TArrayOfString;
 begin
   SetArrayLength(Lines, 3);
-  Lines[0] := 'This installation did not finish its configuration step, so there is no administrator account.';
-  Lines[1] := 'Run scripts\windows\setup.ps1 once, signed in as an administrator, before the program is used.';
+  Lines[0] := 'The configuration step did not finish.';
+  Lines[1] := 'Run this installer again to finish it. If that does not work, run scripts\windows\setup.ps1 once, '
+              + 'signed in as an administrator, before the program is used.';
   Lines[2] := 'The installer exited with an error on purpose: a silent install needs MYHOTEL_SETUP_ADMIN_USER and '
-              + 'MYHOTEL_SETUP_ADMIN_PASSWORD, and setup.ps1 must report success. If you do not finish the setup, '
-              + 'delete this folder by hand: the installer stopped before it could write an uninstaller.';
+              + 'MYHOTEL_SETUP_ADMIN_PASSWORD, and setup.ps1 must report success. If this was a first install, there '
+              + 'may be no uninstaller yet, and you can delete this folder by hand. If the program was already '
+              + 'installed before, do not delete the folder: run the installer again.';
   SaveStringsToFile(SetupNotePath(), Lines, False);
 end;
 
@@ -118,7 +121,8 @@ end;
 procedure FailInstall(const Reason: String);
 begin
   WriteSetupNotRunNote();
-  MsgBox(Reason, mbCriticalError, MB_OK);
+  if not WizardSilent then
+    MsgBox(Reason, mbCriticalError, MB_OK);
   ExitProcess(1);
 end;
 
@@ -133,9 +137,9 @@ begin
   begin
     if SilentSetupVariablesMissing() then
     begin
-      FailInstall('A silent install needs MYHOTEL_SETUP_ADMIN_USER and MYHOTEL_SETUP_ADMIN_PASSWORD. No administrator '
-                  + 'was created, so the installation did not complete. Run scripts\windows\setup.ps1 as an '
-                  + 'administrator.');
+      FailInstall('The configuration step did not finish. A silent install needs MYHOTEL_SETUP_ADMIN_USER and '
+                  + 'MYHOTEL_SETUP_ADMIN_PASSWORD. Run this installer again to finish it, or run '
+                  + 'scripts\windows\setup.ps1 as an administrator.');
       Exit;
     end;
     Parameters := Parameters + ' -Silent';
@@ -143,14 +147,14 @@ begin
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters,
               ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
   begin
-    FailInstall('The configuration step could not start, so nothing was configured and no administrator was created. '
-                + 'Run scripts\windows\setup.ps1 as an administrator before using the program.');
+    FailInstall('The configuration step could not start, so the program is not configured. Run this installer again '
+                + 'to finish it, or run scripts\windows\setup.ps1 as an administrator before using the program.');
     Exit;
   end;
   if ResultCode <> 0 then
   begin
     FailInstall('The configuration step failed (exit code ' + IntToStr(ResultCode) + '). The program is installed but '
-                + 'not configured: there is no administrator account yet. Run scripts\windows\setup.ps1 as an '
+                + 'not configured. Run this installer again to finish it, or run scripts\windows\setup.ps1 as an '
                 + 'administrator and read its message before using the program.');
     Exit;
   end;
