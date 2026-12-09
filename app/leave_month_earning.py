@@ -50,7 +50,16 @@ def digest(value):
 def _locks(db,identity):
     if db.get_bind().dialect.name != 'postgresql':
         raise ValueError('Exact monthly posting requires migrated PostgreSQL.')
-    actor=leave_write_guard(db,**identity)
+    if 'system_principal' in identity:
+        # Explicit system path (Main, 9 Dec 2026): a named principal from system_principals, never a
+        # borrowed human session. The human branch below is unchanged.
+        from app.restore_lock import _NO_EPOCH_CHECK
+        from app.system_guard import SYSTEM_EXPIRY_PURPOSE, system_write_guard
+        actor=system_write_guard(db,principal_name=identity['system_principal'],
+            purpose=identity.get('system_purpose',SYSTEM_EXPIRY_PURPOSE),
+            expected_epoch=identity.get('expected_epoch',_NO_EPOCH_CHECK))
+    else:
+        actor=leave_write_guard(db,**identity)
     _lock_source_tables(db)
     return actor
 

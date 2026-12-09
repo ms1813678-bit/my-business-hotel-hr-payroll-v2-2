@@ -177,7 +177,8 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
 @bounded_workbook_operation
 def review_carry_expiry(db, **selection):
     if db.new or db.dirty or db.deleted:raise ValueError('Clean expiry review transaction required.')
-    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch')}
+    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch',
+        'system_principal','system_purpose') if k in selection}
     _locks(db,identity)
     db.execute(text('LOCK TABLE leave_carry_consumptions,leave_carry_expiries IN SHARE ROW EXCLUSIVE MODE'))
     plan=_derive(db,identity=identity,**selection)
@@ -259,7 +260,8 @@ def apply_carry_expiry(db, *, operation_id,reviewed_digest,human_confirmed,**sel
     if (not isinstance(operation_id,str) or re.fullmatch('[0-9a-f]{64}',operation_id) is None
             or not isinstance(reviewed_digest,str) or re.fullmatch('[0-9a-f]{64}',reviewed_digest) is None
             or human_confirmed is not True):raise ValueError('Explicit confirmed grant exclusion required.')
-    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch')}
+    identity={k:selection.pop(k) for k in ('actor_id','session_id','session_version','expected_epoch',
+        'system_principal','system_purpose') if k in selection}
     actor=_locks(db,identity)
     db.execute(text('LOCK TABLE leave_carry_consumptions,leave_carry_expiries IN SHARE ROW EXCLUSIVE MODE'))
     old=db.get(LeaveCarryExpiry,operation_id,populate_existing=True)
