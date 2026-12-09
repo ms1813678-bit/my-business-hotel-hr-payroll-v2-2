@@ -84,3 +84,45 @@ def test_a_real_sized_month_sheet_parses_in_seconds():
     elapsed = time.monotonic() - started
     assert len(result.days) == 400 * 365, len(result.days)
     assert elapsed < 10, elapsed
+
+
+def _without_end_work_column(payload):
+    """The same workbook with the optional End Work column removed from Employee_List."""
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(BytesIO(payload))
+    sheet = workbook['Employee_List']
+    sheet.delete_cols(4)
+    out = BytesIO()
+    workbook.save(out)
+    workbook.close()
+    return out.getvalue()
+
+
+def test_an_employee_list_without_an_end_work_column_still_imports():
+    """The End Work column is optional. A regression in the single-pass rewrite read it unconditionally and raised
+    KeyError on every file that leaves it out, which the route did not catch (reviewer, 9 Dec 2026)."""
+    payload = _without_end_work_column(sample())
+    result = parse_legacy_department(payload, source_identity='synthetic:no-end-work', year=2026)
+    assert len(result.employees) == 1
+    assert result.employees[0]['end_work_date'] is None
+    assert len(result.days) == 365
+
+
+def test_an_employee_list_with_only_a_header_is_refused_with_a_message():
+    """An empty Employee_List raised IndexError and the route answered 500. It is a refused file, with a message."""
+    workbook = Workbook(); sheet = workbook.active; sheet.title = 'Employee_List'
+    sheet.append(['Synthetic']); sheet.append(['ID', 'Name', 'Hiring Date', 'End Work'])
+    out = BytesIO(); workbook.save(out); workbook.close()
+    with pytest.raises(ValueError) as raised:
+        parse_legacy_department(out.getvalue(), source_identity='synthetic:header-only', year=2026)
+    assert 'no employees' in str(raised.value)
+
+
+def test_an_employee_list_with_no_rows_at_all_is_refused_with_a_message():
+    """A sheet with no rows raised IndexError on the header lookup, and the route answered 500."""
+    workbook = Workbook(); sheet = workbook.active; sheet.title = 'Employee_List'
+    out = BytesIO(); workbook.save(out); workbook.close()
+    with pytest.raises(ValueError) as raised:
+        parse_legacy_department(out.getvalue(), source_identity='synthetic:empty', year=2026)
+    assert 'headers' in str(raised.value)

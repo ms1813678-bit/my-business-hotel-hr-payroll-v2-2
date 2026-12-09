@@ -86,7 +86,9 @@ def legacy_import_router(templates):
                 truncated=len(review_bundle.days) > 200)
         # Preserving the original bytes can fail on the host (read-only tree, permissions, full disk); that is a
         # refused upload the user can act on, not a server error.
-        except (ValueError, TypeError, SQLAlchemyError, OSError):
+        # KeyError and IndexError are here so a shape the parser did not expect still reads as a refused file
+        # rather than a server error (reviewer, 9 Dec 2026).
+        except (ValueError, TypeError, KeyError, IndexError, SQLAlchemyError, OSError):
             return render(request, admin.username, 400,
                 error='تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.', year=year)
     return router

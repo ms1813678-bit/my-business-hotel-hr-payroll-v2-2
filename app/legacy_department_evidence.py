@@ -109,6 +109,10 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
                 raise ValueError('Legacy source dimensions exceed bound.')
         ws = wb['Employee_List']
         employee_rows = sheet_rows(ws)
+        # A workbook that is empty, or carries nothing but a header, is a refused file with a readable message,
+        # not an IndexError behind a server error (reviewer, 9 Dec 2026).
+        if len(employee_rows) < 2:
+            raise ValueError('Recognized employee source headers required.')
         headers = {str(cell.value).strip(): index for index, cell in enumerate(employee_rows[1], start=1) if cell.value is not None}
         if any(h not in headers for h in ('ID', 'Name', 'Hiring Date')):
             raise ValueError('Recognized employee source headers required.')
@@ -127,7 +131,9 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
             id_at = cell_at(id_cell, row, headers['ID'])
             name_at = cell_at(name_cell, row, headers['Name'])
             hire_at = cell_at(hire_cell, row, headers['Hiring Date'])
-            end_at = cell_at(end_cell, row, headers['End Work'])
+            # The End Work column is optional: a sheet without it is a normal file, not a KeyError (reviewer,
+            # 9 Dec 2026).
+            end_at = cell_at(end_cell, row, headers.get('End Work', 1))
             if code is None: issue('missing_employee_code', ws.title, id_at)
             elif code in seen: issue('duplicate_employee_code', ws.title, id_at)
             if name is None: issue('missing_employee_name', ws.title, name_at)
@@ -144,6 +150,10 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
             employees.append(entry)
             if code is not None: seen.setdefault(code, entry)
             if name is not None: names[name] = row
+        # A file whose Employee_List holds a header and nothing else imports nothing; say so plainly instead of
+        # presenting an empty review (reviewer, 9 Dec 2026).
+        if not employees:
+            raise ValueError('Employee_List carries no employees.')
         for month, sheet in enumerate(MONTHS, 1):
             if sheet not in wb.sheetnames:
                 issue('missing_month_sheet', sheet, 'A1'); continue
