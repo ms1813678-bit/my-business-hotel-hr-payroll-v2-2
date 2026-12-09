@@ -29,10 +29,10 @@ def preparation_store(adjustment_store):  # noqa: F811
     engine, adjustment, kwargs = adjustment_store
     edit = RegisterEdit(adjustment.employee_id, date(2026, 1, 2), None, None, None,
                         'synthetic_register', date(2026, 1, 1), date(2026, 1, 31))
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         db.add(EmployeeServicePeriod(employee_id=edit.employee_id, start_date=date(2026, 1, 1),
                                     end_date=None, start_reason='Synthetic'))
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         kwargs['reviewed_digest'] = prepare_register_edit(db, edit).source_digest
     return engine, edit, kwargs
 
@@ -41,7 +41,7 @@ def test_unknown_present_update_audit_and_no_ledger_effect(preparation_store):
     engine, edit, kwargs = preparation_store
     first, rev = save_reviewed_register_preparation(engine, edit=edit, **kwargs)
     assert rev == 1
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.get(LeaveRegisterEntry, first).code is None
         unchanged = prepare_register_edit(db, edit)
         assert unchanged.unchanged
@@ -51,11 +51,11 @@ def test_unknown_present_update_audit_and_no_ledger_effect(preparation_store):
     with pytest.raises(ValueError, match='stale'):
         save_reviewed_register_preparation(engine, edit=edit, **kwargs)
     present = replace(edit, code='')
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         digest = prepare_register_edit(db, present).source_digest
     assert save_reviewed_register_preparation(engine, edit=present,
         **{**kwargs, 'reviewed_digest': digest}) == (first, 2)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.get(LeaveRegisterEntry, first).code == ''
         assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == 1
         assert db.scalar(select(func.count()).select_from(AuditLog).where(
@@ -65,7 +65,7 @@ def test_unknown_present_update_audit_and_no_ledger_effect(preparation_store):
 @pytest.mark.parametrize('change', ['assistant_manager', 'finance', 'inactive', 'reset', 'password', 'version', 'session'])
 def test_live_preparer_authority(preparation_store, change):
     engine, edit, kwargs = preparation_store
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         actor = db.get(AdminAccount, kwargs['actor_id'])
         if change in ('assistant_manager', 'finance'):
             actor.role = change
@@ -88,7 +88,7 @@ def test_live_preparer_authority(preparation_store, change):
 
 def test_closure_after_review_refuses_without_reopening(preparation_store):
     engine, edit, kwargs = preparation_store
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         backup = BackupRun(backup_type='manual', status='failed', size_bytes=0, initiated_by='synthetic')
         db.add(backup)
         db.flush()
@@ -96,7 +96,7 @@ def test_closure_after_review_refuses_without_reopening(preparation_store):
             closed_by='synthetic', closed_at=utcnow(), policy_snapshot_json='{}'))
     with pytest.raises(ValueError, match='closed_month'):
         save_reviewed_register_preparation(engine, edit=edit, **kwargs)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 0
 
 
@@ -112,7 +112,7 @@ def test_injected_audit_failure_rolls_back_cell_and_revision(preparation_store):
             save_reviewed_register_preparation(engine, edit=edit, **kwargs)
     finally:
         event.remove(AuditLog, 'before_insert', fail)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 0
     assert save_reviewed_register_preparation(engine, edit=edit, **kwargs)[1] == 1
 
@@ -130,7 +130,7 @@ def test_concurrent_same_review_has_one_success_and_one_stale(preparation_store)
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: attempt(), range(2)))
     assert results.count('stale') == 1
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 1
         assert db.scalar(select(func.count()).select_from(AuditLog).where(
             AuditLog.action == 'leave_register_prepared')) == 1
@@ -140,17 +140,17 @@ def test_stale_revision_after_another_edit_cannot_overwrite(preparation_store):
     engine, edit, kwargs = preparation_store
     first, _ = save_reviewed_register_preparation(engine, edit=edit, **kwargs)
     proposed = replace(edit, code='A')
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         digest = prepare_register_edit(db, proposed).source_digest
     competing = replace(edit, code='U')
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         other_digest = prepare_register_edit(db, competing).source_digest
     save_reviewed_register_preparation(engine, edit=competing,
         **{**kwargs, 'reviewed_digest': other_digest})
     with pytest.raises(ValueError, match='stale'):
         save_reviewed_register_preparation(engine, edit=proposed,
             **{**kwargs, 'reviewed_digest': digest})
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         row = db.get(LeaveRegisterEntry, first)
         assert row.code == 'U' and row.revision == 2
 
@@ -159,7 +159,7 @@ def test_failed_update_preserves_previous_cell_and_revision(preparation_store):
     engine, edit, kwargs = preparation_store
     first, _ = save_reviewed_register_preparation(engine, edit=edit, **kwargs)
     changed = replace(edit, code='S', certificate_attached=True)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         digest = prepare_register_edit(db, changed).source_digest
 
     def fail(mapper, connection, target):
@@ -172,7 +172,7 @@ def test_failed_update_preserves_previous_cell_and_revision(preparation_store):
                 **{**kwargs, 'reviewed_digest': digest})
     finally:
         event.remove(AuditLog, 'before_insert', fail)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         row = db.get(LeaveRegisterEntry, first)
         assert row.code is None and row.certificate_attached is None and row.revision == 1
 
@@ -218,7 +218,7 @@ def test_deterministic_lock_wait_rechecks_source_and_authority(preparation_store
             transaction.rollback()
         blocker.close()
         event.remove(engine, 'before_cursor_execute', observe)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 0
         assert db.scalar(select(func.count()).select_from(AuditLog).where(
             AuditLog.action == 'leave_register_prepared')) == 0
@@ -237,7 +237,7 @@ def test_database_deferred_audit_failure_at_commit_rolls_back(preparation_store)
             FOR EACH ROW EXECUTE FUNCTION synthetic_register_commit_fault()'''))
     with pytest.raises(DBAPIError, match='deferred audit fault'):
         save_reviewed_register_preparation(engine, edit=edit, **kwargs)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 0
         assert db.scalar(select(func.count()).select_from(AuditLog).where(
             AuditLog.action == 'leave_register_prepared')) == 0

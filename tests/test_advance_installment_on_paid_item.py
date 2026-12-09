@@ -27,7 +27,7 @@ JAN = date(2027, 1, 1)
 def db():
     eng = create_engine("sqlite://")
     Base.metadata.create_all(eng)
-    with Session(eng) as s:
+    with Session(eng, autoflush=False) as s:
         dep = Department(name="Reception")
         s.add(dep)
         s.flush()
@@ -80,6 +80,9 @@ def _close_cleanly(db, run):
 
 
 def _audits(db, action):
+    # Sessions run with autoflush off, the way production does: the audit the workflow just added is still in the
+    # session, so it must be flushed before a query can see it (autoflush review, Main, 9 Dec 2026).
+    db.flush()
     return db.scalars(select(AuditLog).where(AuditLog.action == action)).all()
 
 
@@ -199,12 +202,14 @@ def test_a_sanction_bigger_than_the_remainder_is_deducted_as_far_as_the_item_tak
     assert D(item.staff_sanction_amount) == D("250.00")   # the month's charge stays whole on the item
     assert D(item.net_pay) == D("5900.00")                # the net never prints below what was paid
     assert D(item.carried_out_amount) == D("150.00")      # what the payment left undeducted, on the existing column
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_carried"))
     assert audit is not None and "E1" in audit.reason and "150" in audit.reason and f"#{action.id}" in audit.reason
     _close_cleanly(db, run)
     assert run.status == "closed"                         # the carry does not stop the lock
     # Only 100 of the 250 came off the pay, so the entry is not recorded as deducted.
     assert action.payroll_applied_at is None
+    db.flush()
     not_applied = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_entry_not_applied"))
     assert not_applied is not None and f"#{action.id}" in not_applied.reason
 
@@ -222,6 +227,7 @@ def test_the_next_month_takes_the_carried_amount_once_and_records_it_applied(db)
     _close_cleanly(db, december)
     # The money was collected, so the record says so: the November entry is applied and the audit names the run.
     assert action.payroll_applied_at is not None
+    db.flush()
     collected = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_carried_sanction_collected"))
     assert collected is not None and "E1" in collected.reason and "150" in collected.reason
     assert f"#{december.id}" in collected.reason
@@ -257,6 +263,7 @@ def test_the_audit_numbers_come_from_the_live_figures_not_a_stale_net(db):
     assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
     assert D(item.carried_out_amount) == D("150.00")      # the real carry
     assert D(item.net_pay) == D("5900.00")                # never below what was paid
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_paid_item_deduction_carried"))
     assert "100" in audit.reason and "150" in audit.reason
     assert "250 is carried" not in audit.reason
@@ -288,6 +295,7 @@ def test_a_late_reduced_installment_returns_the_difference_to_the_advance_balanc
     assert row.status == "applied"
     assert D(row.amount) == D("1000.00")                    # the row records what the payroll took
     assert db.scalar(select(StaffAction)) is None           # no automatic reward anywhere
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
     assert audit is not None and "100" in audit.reason and f"#{row.id}" in audit.reason
     # December takes nothing and pays nothing extra: the advance is settled.
@@ -313,6 +321,7 @@ def test_a_difference_bigger_than_the_whole_balance_waits_as_a_draft_reward(db):
     assert reward.approved_at is None and reward.approved_by is None
     assert reward.title == pw.EXCESS_ADVANCE_TITLE
     assert reward.reason == pw.EXCESS_ADVANCE_REASON
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_advance_excess_reward_drafted"))
     assert audit is not None and "300" in audit.reason and f"#{reward.id}" in audit.reason
     # December does not pay it until HR approves.
@@ -384,6 +393,7 @@ def test_the_owner_example_a_thousand_reduced_to_eight_hundred_lowers_the_balanc
                         .order_by(AdvanceInstallment.installment_number)).all()
     assert [D(row.amount) for row in coming] == [D("1000.00"), D("1000.00")]   # equal to the balance
     assert db.scalar(select(StaffAction)) is None
+    db.flush()
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "advance_difference_credited_to_balance"))
     assert audit is not None and "200" in audit.reason
 
@@ -607,6 +617,7 @@ def test_an_unapplied_entry_leaves_the_locked_month_and_is_collected_next_month(
     assert action.payroll_applied_at is None
     assert action.payroll_run_id is None, "it must not stay pinned to the run that could not apply it"
     assert action.payroll_month == NOV and action.retroactive_for_month == NOV
+    db.flush()
     moved = db.scalar(select(AuditLog).where(AuditLog.action == "sanction_month_moved"))
     assert moved is not None and f"#{action.id}" in moved.reason and "E1" in moved.reason
     _month(db, DEC, date(2026, 12, 31), 2)

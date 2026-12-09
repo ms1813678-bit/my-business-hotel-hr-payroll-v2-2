@@ -24,12 +24,12 @@ from tests.test_payroll_guards import (  # noqa: F401
 @pytest.mark.parametrize('status', ['approved', 'closed'])
 def test_register_preparation_refused_under_approved_or_closed_payroll(preparation_store, status):  # noqa: F811
     engine, edit, kwargs = preparation_store
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         db.add(PayrollRun(period_start=date(2026, 1, 1), period_end=date(2026, 1, 31),
                           pay_date=date(2026, 2, 5), status=status, created_by='synthetic'))
     with pytest.raises(ValueError, match='payroll'):
         save_reviewed_register_preparation(engine, edit=edit, **kwargs)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(LeaveRegisterEntry.id).where(
             LeaveRegisterEntry.employee_id == edit.employee_id)) is None
 
@@ -37,7 +37,7 @@ def test_register_preparation_refused_under_approved_or_closed_payroll(preparati
 @pytest.mark.parametrize('status', ['draft', 'reopened'])
 def test_register_preparation_allowed_under_draft_or_reopened_payroll(preparation_store, status):  # noqa: F811
     engine, edit, kwargs = preparation_store
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         db.add(PayrollRun(period_start=date(2026, 1, 1), period_end=date(2026, 1, 31),
                           pay_date=date(2026, 2, 5), status=status, created_by='synthetic'))
     _id, rev = save_reviewed_register_preparation(engine, edit=edit, **kwargs)
@@ -46,7 +46,7 @@ def test_register_preparation_allowed_under_draft_or_reopened_payroll(preparatio
 
 def test_other_month_payroll_does_not_block_register_preparation(preparation_store):  # noqa: F811
     engine, edit, kwargs = preparation_store
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         db.add(PayrollRun(period_start=date(2026, 2, 1), period_end=date(2026, 2, 28),
                           pay_date=date(2026, 3, 5), status='closed', created_by='synthetic'))
     assert save_reviewed_register_preparation(engine, edit=edit, **kwargs)[1] == 1
@@ -119,10 +119,10 @@ def test_register_alone_never_creates_a_conflict_or_changes_absence(guard_client
 
 def test_uncommitted_payroll_approval_blocks_then_refuses(preparation_store):  # noqa: F811
     engine, edit, kwargs = preparation_store
-    with Session(engine) as db, db.begin():
+    with Session(engine, autoflush=False) as db, db.begin():
         db.add(PayrollRun(period_start=date(2026, 1, 1), period_end=date(2026, 1, 31),
                           pay_date=date(2026, 2, 5), status='draft', created_by='s'))
-    a = Session(engine)
+    a = Session(engine, autoflush=False)
     a.begin()
     run = a.scalar(select(PayrollRun).with_for_update())   # what the approve route does
     run.status = 'approved'
@@ -135,7 +135,7 @@ def test_uncommitted_payroll_approval_blocks_then_refuses(preparation_store):  #
         a.close()
     with pytest.raises(ValueError, match='payroll'):
         save_reviewed_register_preparation(engine, edit=edit, **kwargs)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         assert db.scalar(select(LeaveRegisterEntry.id)) is None
 
 
@@ -170,7 +170,7 @@ def test_forced_interleave_approve_scope_vs_register_preparation_no_deadlock(pre
 
     def approve_side():
         try:
-            with Session(engine) as db, db.begin():
+            with Session(engine, autoflush=False) as db, db.begin():
                 db.execute(text("SET LOCAL lock_timeout = '8s'"))
                 lock_scope(db)
                 out['A'] = 'ok'

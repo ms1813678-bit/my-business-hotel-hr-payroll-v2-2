@@ -12,7 +12,7 @@ from app.leave_workflow import LeaveDraftError, create_leave_draft
 def draft_db():
     engine=create_engine('sqlite://')
     Base.metadata.create_all(engine)
-    with Session(engine) as db:
+    with Session(engine, autoflush=False) as db:
         department=Department(name='Synthetic');db.add(department);db.flush()
         employee=Employee(code='TEST',full_name='Synthetic',department_id=department.id,position='Testing',hire_date=date(2020,1,1),status='active',basic_salary=100,daily_hours=8)
         types=[LeaveType(code=code,name_ar=code,name_en=code,active=True) for code in ('annual','sick','casual')]
@@ -28,12 +28,15 @@ def command(db,employee,typ,**kw):
 def test_record_creates_draft_audit_no_ledger(draft_db):
     db,e,types=draft_db;r=command(db,e,types[0])
     assert r.status=='draft' and r.reason=='Synthetic reason'
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==0
     audit=db.scalars(select(AuditLog)).one()
     assert (audit.actor,audit.action,audit.entity_id,audit.reason)==('test-admin','leave_record_created',str(r.id),'Synthetic reason')
     assert audit.new_value=='2026-12-10|2026-12-11|2'
     db.rollback()
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveRecord))==0
+    db.flush()
     assert db.scalar(select(func.count()).select_from(AuditLog))==0
 
 # Rule 2 moved the old pre-hire/previous-year pin (date(2020,2,1)) to test_leave_draft_floor below: a draft may no
@@ -111,7 +114,9 @@ def test_ai_and_route_share_historical_recording_rules_and_keep_audits(draft_db)
             result=execute_plan(dict(action='create_leave',employee_id=e.id,leave_type_id=t[0].id,start_date=past.isoformat(),end_date=past.isoformat(),charged_days='1',reason='Synthetic historical entry'),actor='ai-admin',db=db)
             record=db.get(LeaveRecord,result.params['record_id'])
         assert record.status=='draft' and record.start_date==past
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==0
+    db.flush()
     assert set(db.scalars(select(AuditLog.action)))=={'leave_record_created','ai_leave_record_created'}
 
 @pytest.mark.parametrize('which',['employee','type'])
@@ -122,6 +127,7 @@ def test_inactive_employee_or_type_refused(draft_db,which):
     db.flush()
     with pytest.raises(LeaveDraftError) as err:command(db,e,t[0])
     assert err.value.code=='employee'
+    db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveRecord))==0
 
 

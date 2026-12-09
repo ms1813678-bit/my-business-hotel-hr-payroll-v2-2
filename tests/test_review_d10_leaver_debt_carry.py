@@ -35,7 +35,7 @@ NOV, DEC, JAN = date(2026, 11, 1), date(2026, 12, 1), date(2027, 1, 1)
 def db():
     eng = create_engine("sqlite://")
     Base.metadata.create_all(eng)
-    with Session(eng) as s:
+    with Session(eng, autoflush=False) as s:
         dep = Department(name="Reception")
         s.add(dep)
         s.flush()
