@@ -2,6 +2,7 @@
 import json
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -482,3 +483,57 @@ def test_shift_touching_the_repeated_fall_back_hour_goes_to_hr_instead_of_auto_a
     assert result[back] == ("review", "presence_not_clean")
     db.refresh(record)
     assert record.status == "needs_review"      # never auto-approved
+
+
+def test_a_listed_p_day_gets_a_decision_form_with_present_absence_and_leave(db):
+    """HR must have a decision on a P day the fingerprint does not cover (Main, 9 Dec 2026).
+
+    The screen used to draw the decision form only for file codes A, S, U, H and W, so a present day with no punch
+    was listed with an empty decision column: the day could never be closed, the month never approved and payroll
+    never produced. The form now exists on every listed day and carries a manual-present choice of its own.
+    """
+    import json as _json
+    from types import SimpleNamespace
+
+    from jinja2 import Environment, FileSystemLoader
+
+    source = (Path(__file__).resolve().parents[1] / "app/templates/leave_departments.html").read_text(encoding="utf-8")
+    start = source.index('<section class="notice" id="department-file-import">')
+    end = source.index("</section>", source.index("receipt.listed")) + len("</section>")
+    environment = Environment()
+    template = environment.from_string(source[start:end])
+    listed = [dict(id=7, employee_id=1, date="2026-10-11", kind="presence_without_punch", code="P",
+                   detail="", balance=None)]
+    html = template.render(receipt=SimpleNamespace(id=3, days=1, listed=listed),
+                           request=SimpleNamespace(query_params={}), csrf_token="t")
+    assert 'name="code" value="PRESENT"' in html
+    assert 'name="code" value="U"' in html and 'name="code" value="A"' in html
+    assert "مفيش بصمة مسجلة يوم" in html and "2026-10-11" in html
+
+
+def test_hr_can_record_manual_presence_on_a_day_with_no_punch(db):
+    from app.models import AuditLog
+
+    _run(db, [(D, "P")])                      # no attendance record at all: listed as presence_without_punch
+    row = db.scalar(select(AttendanceDailyRecord))
+    assert _json_kind(row) == "presence_without_punch"
+    resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="الموظف حضر والبصمة مش مقروءة")
+    entry = db.scalar(select(LeaveRegisterEntry))
+    assert entry.code == ""                   # explicit present, never an absence
+    assert entry.notes and entry.notes.startswith("HR manual present:")
+    assert row.status == "rejected"           # resolved, so the month can be approved
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "department_file_review_resolved"))
+    assert audit is not None and audit.new_value == "PRESENT" and audit.actor == "hr"
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id)).where(LeaveRegisterEntry.code == "U")) == 0
+
+
+def test_hr_can_choose_absence_explicitly_on_a_day_with_no_punch(db):
+    _run(db, [(D, "P")])
+    row = db.scalar(select(AttendanceDailyRecord))
+    resolve_review_day(db, record_id=row.id, code="U", actor="hr", reason="تأكد إن الموظف ما جاش")
+    assert db.scalar(select(LeaveRegisterEntry.code)) == "U"
+
+
+def _json_kind(record):
+    import json as _json
+    return _json.loads(record.review_notes)["kind"]

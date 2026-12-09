@@ -39,6 +39,10 @@ IMPORT_AUDIT_ACTION = 'department_file_imported'
 AUTO_AUDIT_ACTION = 'department_file_auto_handled'
 SHORT_DAY_MAX_WORKED_MINUTES = 300  # Mo 18:39: a P day with 5 hours or less worked goes to HR; above 5 hours auto-approves
 LEAVE_CODES = ('A', 'S', 'U', 'H', 'W')
+# HR's own statement that the employee attended a day the file marks present but the fingerprint does not cover.
+# It writes an explicit present register entry (code ''), never an absence: without it the only decisions open to HR
+# on such a day were a manual attendance entry on another screen or an absence that deducts a day (Main, 9 Dec 2026).
+PRESENT_CODE = 'PRESENT'
 
 
 @dataclass
@@ -277,7 +281,7 @@ def resolve_review_day(db, *, record_id, code, actor, reason):
     once; a negative balance is then HR's visible decision). The listed row is marked rejected, which the month
     approval treats as resolved, so an unregistered day never blocks the month forever and never becomes U.
     """
-    if code not in LEAVE_CODES:
+    if code not in LEAVE_CODES and code != PRESENT_CODE:
         raise ValueError('A register code is required.')
     if not reason or not reason.strip():
         raise ValueError('A reason is required.')
@@ -294,7 +298,9 @@ def resolve_review_day(db, *, record_id, code, actor, reason):
             raise ValueError('Only a listed department file day can be resolved here.')
     if _locked(db, record.work_date):
         raise ValueError('The month is closed or approved.')
-    issues = _write_register(db, record.employee_id, record.work_date, code, actor, note=reason.strip()[:400])
+    register_code = '' if code == PRESENT_CODE else code
+    note = ('HR manual present: ' + reason.strip())[:400] if code == PRESENT_CODE else reason.strip()[:400]
+    issues = _write_register(db, record.employee_id, record.work_date, register_code, actor, note=note)
     if issues:
         raise ValueError('Register blocked: ' + ','.join(issues))
     record.status = 'rejected'
