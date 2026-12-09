@@ -75,7 +75,11 @@ def create_leave_draft(
     if employee is not None and start_date < leave_draft_floor(employee.hire_date):
         raise LeaveDraftError("dates")
     draft_year = leave_draft_year()
-    if start_date.year != draft_year or end_date.year != draft_year:
+    # A leave request may end in the coming year. A hotel cannot refuse 29 December to 3 January: HR would file two
+    # invented requests instead of the real one, and the ledger could not say which year the days came from
+    # (Main, 9 Dec 2026). The start still has to sit inside the draft year, and a request lying wholly in the coming
+    # year is refused because that year is not open yet.
+    if start_date.year != draft_year or end_date.year not in (draft_year, draft_year + 1):
         raise LeaveDraftError("year")
     overlap = db.scalar(select(LeaveRecord.id).where(
         LeaveRecord.employee_id == employee_id,
