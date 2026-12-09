@@ -47,6 +47,19 @@ def exercise_annual_http(prior_year,shown=('7.50','1.50'),kept='1.5',monkeypatch
         page=client.get(root);assert page.status_code==200
         assert page.headers['content-language']=={'ar':'ar','en':'en','zh':'zh-CN'}[lang]
         assert {'ar':'المخالصة السنوية','en':'Annual Leave Settlement','zh':'年假结算'}[lang] in page.text
+        # A leave-law flag: the settlement page says the entitlement needs a manual confirmation before it is used
+        # (Main, 9 Dec 2026), and says nothing when the flag is off.
+        from app.models import Employee
+        notice={'ar':'استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام',
+                'en':'needs a manual confirmation before it is used','zh':'该员工的休假额度在使用前需要人工确认。'}[lang]
+        assert notice not in page.text
+        with SessionLocal() as flag_db, flag_db.begin():
+            flag_db.get(Employee,employee_id).hazardous_work=True
+        flagged=client.get(root)
+        assert flagged.status_code==200 and notice in flagged.text
+        with SessionLocal() as flag_db, flag_db.begin():
+            flag_db.get(Employee,employee_id).hazardous_work=False
+        assert notice not in client.get(root).text
         work=client.get('/leave/workbench',params={'employee_id':employee_id})
         assert work.status_code==200 and root in work.text
 
