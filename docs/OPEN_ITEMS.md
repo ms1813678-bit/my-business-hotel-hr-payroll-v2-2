@@ -400,3 +400,16 @@ runs on a supported database.
   its 40 mm, and the figures take the rest.
 - **REG-C fixed.** The refusal message was Egyptian colloquial inside the code; it is now formal Arabic, and its two
   translation keys in `app/i18n.py` were moved with it, so the English and Chinese pages get their own sentence.
+
+## Batch three, the payslip (9 Dec 2026)
+
+- **PS-1 not reproducible.** The rounding-gap line is already suppressed whenever money is carried forward: the printed
+  payslip computes it only when `carried_out <= 0`, and the workbook forces the gap to zero when `carried_out_amount >
+  0` (both carry the PAY-5 note from the 8 Dec batch). So a net held at zero by a shortfall cannot also print a
+  positive gap line.
+- **PS-2 needs a decision, and it moves stored money.** No migration rounds a stored `net_pay`: only
+  `0019_payroll_runs` mentions the column, and it does not round. A run closed before 8 Dec 2026 can therefore hold
+  6,000.50 while the payslip prints 6,001, and the half pound never reaches the employee, so the item never reads as
+  fully paid. Two ways out, and both change stored money or a payment rule, so neither is mine to run: a migration
+  that rounds the stored net on closed items of that era (and says what happens to the 0.50), or a payment rule that
+  treats a remainder under half a pound as settled. Recorded for Main.
