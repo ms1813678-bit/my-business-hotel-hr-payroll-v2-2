@@ -708,3 +708,21 @@ def test_a_wrong_pin_over_real_tls_changes_nothing_and_reaches_no_one(env, tmp_p
             assert c == 1, (cmd, said)
         assert (tmp_path / "state.json").read_text() == before
         assert srv.standin.requests == []
+
+
+def test_an_applied_push_that_recorded_conflicts_does_not_report_plain_success(env, tmp_path, wired):
+    """Main, 9 Dec 2026: the session applies and the counter moves, but those edits wait for the administrator. The
+    device used to print kind applied and the operator believed the change landed on main."""
+    env = wired
+    with env.factory() as db:
+        record_change(db, device_id=env.adm, entity="employees", uid=env.emp_uid, field="full_name", old="Ann", new="Ann Q")
+        db.commit()
+        top = db.scalar(select(func.max(SyncChangeLog.main_seq))) or 0
+    write_state(tmp_path, env.adm, last_main_seq=top)
+    spy = Spy(canned=lambda m, p: (200, {"outcome": "applied", "last_counter": 1, "conflicts": 2}) if m == "POST" else None)
+    c, said, _ = go(["sync"], env, tmp_path, spy=spy)
+    assert c == 0, said                                                   # nothing to retry
+    assert said["push"]["kind"] == "applied_with_conflicts" and said["push"]["waiting_for_admin"] == 2, said
+    assert said["push"]["conflicts"] == 2
+    assert [x[1] for x in spy.calls] == ["/sync/push", "/sync/pull"]      # the pull is not blocked by a conflict
+    assert json.loads((tmp_path / "state.json").read_text())["last_synced_counter"] == 1

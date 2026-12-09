@@ -247,6 +247,9 @@ def _pair(args, path, settings, transport_factory, stdin, out):
     return 0
 
 
+APPLIED_WITH_CONFLICTS = "applied_with_conflicts"
+
+
 def sync_cycle(cmd, path, state, url, pin, transport, session_factory):
     """push, pull or sync (push, then pull only if the push applied). One function for the CLI, the button and the timer.
     Returns (exit code, results). A refused or unreachable step changes nothing but what the step itself records."""
@@ -259,6 +262,12 @@ def sync_cycle(cmd, path, state, url, pin, transport, session_factory):
         note_push(state, res)
         results["push"] = asdict(res)
         _save(path, state, url, pin)   # the counter moves only on an applied answer
+        if res.kind == APPLIED and res.conflicts:
+            # The session applied and the counter moved, but these edits were recorded on main as conflicts and the
+            # business rows kept main's values. Saying "applied" alone tells the operator the edit landed when it did not
+            # (Main, 9 Dec 2026). Exit stays 0: re-sending the same rows would be wrong, and the pull still runs.
+            results["push"]["kind"] = APPLIED_WITH_CONFLICTS
+            results["push"]["waiting_for_admin"] = res.conflicts
         if res.kind != APPLIED:
             code = 1
     if cmd == "pull" or (cmd == "sync" and code == 0):
