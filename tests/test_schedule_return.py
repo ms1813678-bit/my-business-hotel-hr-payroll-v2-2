@@ -268,3 +268,15 @@ def test_a_manifest_in_the_department_codec_shape_is_accepted(db):
     assert parsed.issues == ()
     sr.store_returned_week(session, parsed, actor())
     assert [(row.shift_start, row.work_date.day) for row in _cells(session, week_id)] == [(time(9, 0), 5)]
+
+
+def test_a_cell_just_before_midnight_clips_to_the_last_minute():
+    """SCH-2 (9 Dec 2026): 0.9999 is 23:59:51 in Excel. It used to round to 1440 minutes and time(24, 0) raised a raw
+    English ValueError that reached the user as the issue code."""
+    from datetime import time
+
+    assert sr._cell_time(0.9999) == time(23, 59)
+    assert sr._cell_time(0.999999) == time(23, 59)
+    assert sr._cell_time(0.5) == time(12, 0)
+    for fraction in (0.99999, 0.9999, 0.9995, 0.9986, 0.0, 0.25):
+        assert sr._cell_time(fraction) is not None, f"{fraction} is a clock time, not a refusal"

@@ -200,7 +200,10 @@ def _cell_time(value):
     if isinstance(value, datetime):
         return value.time().replace(microsecond=0)
     if isinstance(value, float) and 0 <= value < 1:
-        minutes = round(value * 24 * 60)
+        # SCH-2 (9 Dec 2026): an Excel time fraction just under 1 (0.9999 = 23:59:51) rounds to 1440 minutes, and
+        # time(24, 0) raised a raw English ValueError that reached the user as the issue's code. The comparison works to
+        # the minute, so the value clips to the last minute of the day instead of failing.
+        minutes = min(round(value * 24 * 60), 23 * 60 + 59)
         return time(minutes // 60, minutes % 60)
     return None
 
