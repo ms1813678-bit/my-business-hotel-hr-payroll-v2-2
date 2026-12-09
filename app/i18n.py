@@ -1020,6 +1020,8 @@ EN = _Catalog('EN', {
 "إغلاق مسير رواتب": "Payroll run closed",
 "إنشاء مسير رواتب": "Payroll run created",
 "إقرار مراجعة المصادر الثلاثة": "Three-source review acknowledged",
+# Article 124 of law 14/2025: under six months of service there is no annual-leave entitlement (Main, 9 Dec 2026).
+"لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية": "The statutory minimum service for annual-leave entitlement is not complete.",
 # A leave-law flag on the employee file: the entitlement needs a manual confirmation before it is used
 # (Main, 9 Dec 2026, while the statutory review is open).
 "استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "This employee's leave entitlement needs a manual confirmation before it is used.",
@@ -2145,6 +2147,8 @@ ZH = _Catalog('ZH', {
 "إغلاق مسير رواتب": "工资表已关闭",
 "إنشاء مسير رواتب": "工资表已创建",
 "إقرار مراجعة المصادر الثلاثة": "已确认三来源审核",
+# 第124条：服务不满六个月不享有年休假（2026年12月9日）。
+"لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية": "尚未满足享有年休假所需的法定最低服务期限。",
 # 员工档案中的休假法分类：使用前需人工确认该员工的休假额度（2026年12月9日）。
 "استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "该员工的休假额度在使用前需要人工确认。",
 # 工资证明的中性标题、护照号一行及其两条拒绝提示（2026年12月9日）。

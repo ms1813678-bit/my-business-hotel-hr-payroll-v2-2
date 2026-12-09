@@ -66,3 +66,21 @@ def test_posted_month_shows_the_ledger_instead_of_counting_the_month_twice():
     # The old arithmetic added the month on top of a ledger that already held it: 1 + 1.
     assert shown_balance(ledger_balance=Fraction(1), month_contribution=month, posted=False) == Fraction(2)
     assert shown_balance(ledger_balance=Decimal('2.5'), month_contribution=Decimal('0.25'), posted=True) == Fraction(5, 2)
+
+
+def test_the_screen_refuses_the_annual_figure_under_six_months():
+    """Article 124 of law 14/2025 (Main, 9 Dec 2026): under six months of service there is no annual-leave
+    entitlement, and the screen says so in words instead of printing a number.
+
+    This pins the wiring - both annual cells print the refusal when the row is under six months, and the route hands
+    the sentence to the page - because the rendered page needs a seeded database this module does not carry.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    page = (root / 'app' / 'templates' / 'leave_month_preview.html').read_text(encoding='utf-8')
+    assert page.count('{% if r.under_six %}<span class="badge badge-warning">{{ annual_refusal }}</span>') == 2
+    assert '<bdi>{{ r.annual_accrued }}</bdi>' in page and '<bdi>{{ r.annual_balance }}</bdi>' in page
+    route = (root / 'app' / 'leave_month_preview_routes.py').read_text(encoding='utf-8')
+    assert 'annual_refusal=' in route
+    assert 'لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية' in route
