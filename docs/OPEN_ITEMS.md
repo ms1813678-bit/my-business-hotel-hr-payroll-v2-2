@@ -534,3 +534,17 @@ runs on a supported database.
   nine pairs the server actually produces (6,000.40 / 6,000.50 / 6,000.75 / 6,100.70 / 8,000.75 / 9,999.99 / 6,000 /
   1,000 / 0): in all nine the warning stays hidden on open, and no figure differs between `printed_pounds` and the
   page's `Math.round`. Recorded here rather than changed, so no code moves on a report that does not reproduce.
+
+## PostgreSQL client version must match the server (9 Dec 2026)
+
+- **Four dump tests went red for the client's version, not the product.** `app/backup_workflow.py:584 _find_pg_tool`
+  returns the first `pg_dump` on PATH. With a 14.24 client against a 16.2 server, `pg_dump` aborts with "aborting
+  because of server version mismatch" before it reads anything, so
+  `tests/test_g8b_injection_budget_memory.py::test_conversation_memory_is_in_every_database_dump`,
+  `tests/test_sync_uid_roundtrip.py` and the two `tests/test_restore_fresh_install_passphrase_message.py` tests were
+  red in every full run from 4 December. Measured on 9 Dec with a 16.16 client on PATH: 17 passed across the injection
+  and sync files, 2 passed on the restore file, all four green.
+- **This is an environment requirement, not a code change.** The CI job runs against a `postgres:16` service, so its
+  client matches the server by construction. Any other machine needs client tools of the server's major on PATH before
+  the full suite means anything; the local box used the jammy pgdg packages extracted to a directory and prepended to
+  PATH, and the versions were 16.16 against 16.2.
