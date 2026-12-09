@@ -1,3 +1,13 @@
+## Batch eleven on 225b2b6: the 45-day category returns, a half pound counts as settled, and the installer owns the migrations (9 Dec 2026)
+
+- The 45-day annual category for persons with disabilities is back as its own category under law 14/2025: it replaces the tier rather than adding to it, and it needs no year of service. The seven days for hazardous work stay a manual decision and show a notice.
+- A payment within half a pound of the stored net settles the item, and the difference is recorded with its direction.
+- The salary certificate's review section is titled «بيان الراتب», a passport is accepted with «رقم جواز السفر», and the amount in words no longer repeats the currency inside the parenthesis.
+- The printed register carries «تاريخ الصرف» and the workbook's notes in three languages; the advances and staff-actions totals are the sums of the printed lines.
+- A fingerprint code of «007» and «7» now meet as one employee.
+- A fresh install is empty by measurement: no business rows, eight departments, one administrator. Database updates are applied by the installer, not at startup, and the install guide says so.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch ten: the older open items now say which rule replaced them (9 Dec 2026)
 
 - Six open-item bullets that still stated a rule the 2ada13d batch changed now carry a dated line under them: the advance difference as an approved reward, the ten-year tier counting previous service, the 45-day and seven-day entitlements, the certificate's source, the previous-service field, and the register's rounding-gap column. No line was removed.

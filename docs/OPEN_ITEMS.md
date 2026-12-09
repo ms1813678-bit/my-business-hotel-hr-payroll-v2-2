@@ -450,3 +450,18 @@ The builder recorded three items in its own copy of this file; I verified each h
 - **A test reads source text.** `tests/test_decision_11_figures_changed.py:174` uses `inspect.getsource` at `:190` on four functions, so a rename breaks it with no behaviour change. Confirm by renaming `_refresh_item_absence_days` and running the test.
 
 All three are still present on `d8e79d8`.
+
+## State after 225b2b6 (9 December 2026)
+
+121 commits on top of 2ada13d. Read in the diffs; nothing was run.
+
+- The 45-day category for persons with disabilities is back as its own category (law 14/2025, article 124, in force from 1 September 2025): `annual_tier_preview` returns 45 when the flag is set, merged rather than 21/30 plus 45, with no year of service needed, and the four calculation paths accept 45. This reverses the 2ada13d bullet above; the older line stays as the record of that head.
+- The seven days for hazardous, harmful or remote work stay non-automatic: only that flag raises `needs_manual_confirmation`, and the notice «استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام» prints on the leave file and the annual settlement. Decree 49/2026 lists the sectors and hotels are not among them.
+- The ten years are still the hotel's own completed years: every caller passes `previous_service_years`, the value is validated, and it is deliberately unused; service elsewhere reaches the tier through the insurance counter only, and `11a79b6` made `day_tier` and the tier preview agree. **Conflict to settle:** the builder's own copy of this file says "Ten years count previous service"; the code says the opposite and cites the 9 December decision. The guide keeps the code's rule.
+- A payment within half a pound of the stored net counts as settled (`PAYMENT_ROUNDING_TOLERANCE`), and the difference is audited as `payroll_payment_rounding_settled` with its sign.
+- The certificate's review section is titled «بيان الراتب»; a foreign employee is certified with «رقم جواز السفر» (5 to 20 letters or digits); the name is accepted up to 200 Arabic letters; the words in the parenthesis no longer name the currency.
+- The printed register carries the pay-date column under «تاريخ الصرف» and prints the workbook's two notes in three languages.
+- The advances report and the staff-actions report print totals taken from the printed lines, and the staff-actions total says «إجمالي الإجراءات المعروضة (يشمل المسودات)» when drafts are on the sheet; the page prints the same label.
+- «007», «7», 7.0 and ٧ are one employee in the fingerprint match, and two employees coded «007» and «7» are refused as a clash.
+- A fresh install holds zero business rows, exactly the eight seeded departments and one administrator, checked by `scripts/windows_install_proof.py`. Migrations run in `setup.ps1` at install or upgrade; `start.ps1` runs no check, so the line in `docs/WINDOWS_INSTALL.md` that said the program applies migrations at startup was corrected.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
