@@ -32,6 +32,26 @@ def test_original_bytes_coordinates_blanks_and_codes_retained():
     assert len(result.days) == 365
 
 
+def _sample_without_any_day_code():
+    """The same twelve month sheets with the employee present and every day cell left empty."""
+    wb = Workbook(); ws = wb.active; ws.title = 'Employee_List'
+    ws.append(['Synthetic']); ws.append(['ID', 'Name', 'Hiring Date', 'End Work'])
+    ws.append([1, 'Synthetic employee', date(2026, 1, 2), None])
+    for month, name in enumerate(MONTHS, 1):
+        ws = wb.create_sheet(name); ws.append([f'ATTENDANCE {name} 2026'])
+        ws.append(['ID', 'Name', *range(1, monthrange(2026, month)[1]+1)])
+        ws.append([1, 'Synthetic employee'])
+        ws.append(['TOTAL'])
+    out = BytesIO(); wb.save(out); wb.close(); return out.getvalue()
+
+
+def test_a_twelve_month_file_with_no_day_code_anywhere_is_refused():
+    """Independent reviewer through Main, 9 Dec 2026: twelve month sheets, the employee present, every day cell empty
+    was accepted - 1,095 day cells, zero codes, zero issues - because the refusal only covered sheets empty of rows."""
+    with pytest.raises(ValueError, match='No day codes were read'):
+        parse_legacy_department(_sample_without_any_day_code(), source_identity='synthetic:blank', year=2026)
+
+
 def test_corrupt_container_refuses():
     with pytest.raises(ValueError): parse_legacy_department(b'badzip', source_identity='synthetic', year=2026)
 

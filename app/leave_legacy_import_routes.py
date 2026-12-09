@@ -8,11 +8,41 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_staff_write
-from app.legacy_department_evidence import parse_legacy_department, prepare_import_review
+from app.i18n import translate_text as _translate_text
+from app.legacy_department_evidence import (
+    AmbiguousMonthSheets, MissingMonthSheets, parse_legacy_department, prepare_import_review)
 from app.leave_identity_preview import EmployeeIdentity
 from app.models import AdminAccount, Employee
 
 LEGACY_EVIDENCE_DIR = Path('var') / 'legacy_leave_evidence'
+
+# Arabic month names, the same twelve the rest of the program prints. Sheet names in the file are data and stay
+# exactly as the file spells them.
+AR_MONTHS = ('يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر',
+             'ديسمبر')
+MISSING_MONTHS_REASON = 'لازم شيت لكل شهر من الاثناشر. الناقص: {months}. الشيتات اللي في الملف: {found}.'
+AMBIGUOUS_MONTH_REASON = 'أكتر من شيت لنفس الشهر: {pairs}.'
+AMBIGUOUS_MONTH_PAIR = '{month}: {first} و {second}'
+
+
+def _language(request):
+    return getattr(request.state, 'language', 'ar') or 'ar'
+
+
+def _missing_month_reason(exc, request):
+    language = _language(request)
+    months = '، '.join(_translate_text(AR_MONTHS[month - 1], language) for month in exc.missing)
+    found = '، '.join(repr(name) for name in exc.found)
+    return _translate_text(MISSING_MONTHS_REASON, language).format(months=months, found=found)
+
+
+def _ambiguous_month_reason(exc, request):
+    language = _language(request)
+    pairs = '؛ '.join(
+        _translate_text(AMBIGUOUS_MONTH_PAIR, language).format(
+            month=_translate_text(AR_MONTHS[month - 1], language), first=repr(first), second=repr(second))
+        for month, first, second in exc.collisions)
+    return _translate_text(AMBIGUOUS_MONTH_REASON, language).format(pairs=pairs)
 MAX_BYTES = 10_000_000
 
 # Register day-code readings shown for normalized host codes.
@@ -88,6 +118,10 @@ def legacy_import_router(templates):
         # refused upload the user can act on, not a server error.
         # KeyError and IndexError are here so a shape the parser did not expect still reads as a refused file
         # rather than a server error (reviewer, 9 Dec 2026).
+        except MissingMonthSheets as exc:
+            return render(request, admin.username, 400, error=_missing_month_reason(exc, request), year=year)
+        except AmbiguousMonthSheets as exc:
+            return render(request, admin.username, 400, error=_ambiguous_month_reason(exc, request), year=year)
         except (ValueError, TypeError, KeyError, IndexError, SQLAlchemyError, OSError):
             return render(request, admin.username, 400,
                 error='تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.', year=year)

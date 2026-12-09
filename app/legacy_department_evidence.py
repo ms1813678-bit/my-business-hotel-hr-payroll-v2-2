@@ -63,6 +63,32 @@ class LegacyDepartmentEvidence:
     issues: tuple[dict, ...]
 
 
+class MissingMonthSheets(ValueError):
+    """The workbook does not carry a sheet for all twelve months.
+
+    The facts travel with the exception because the route has to tell the user which months are missing and which
+    sheets the file really carries; a bare ValueError left it showing one generic sentence (independent reviewer
+    through Main, 9 Dec 2026).
+    """
+
+    def __init__(self, missing, found):
+        self.missing = tuple(missing)
+        self.found = tuple(found)
+        super().__init__('All twelve month sheets are required; missing '
+                         + ', '.join(MONTHS[month - 1] for month in self.missing)
+                         + '. Sheet names found: ' + ', '.join(repr(name) for name in self.found))
+
+
+class AmbiguousMonthSheets(ValueError):
+    """Two sheets claim the same month, so the file cannot say which one is the month."""
+
+    def __init__(self, collisions):
+        self.collisions = tuple(collisions)
+        super().__init__('Ambiguous month sheets: ' + '; '.join(
+            f'{MONTHS[month - 1]} is both {first!r} and {second!r}'
+            for month, first, second in self.collisions))
+
+
 def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) -> LegacyDepartmentEvidence:
     if not isinstance(payload, bytes) or not 1 <= len(payload) <= 10_000_000:
         raise ValueError('Bounded original source bytes required.')
@@ -202,13 +228,10 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
             else:
                 matched_months[month] = candidate
         if collisions:
-            raise ValueError('Ambiguous month sheets: ' + '; '.join(
-                f'{MONTHS[month - 1]} is both {first!r} and {second!r}'
-                for month, first, second in collisions))
-        lost = [MONTHS[month - 1] for month in range(1, 13) if month not in matched_months]
+            raise AmbiguousMonthSheets(collisions)
+        lost = [month for month in range(1, 13) if month not in matched_months]
         if lost:
-            raise ValueError('All twelve month sheets are required; missing ' + ', '.join(lost)
-                             + '. Sheet names found: ' + ', '.join(repr(n) for n in wb.sheetnames))
+            raise MissingMonthSheets(lost, wb.sheetnames)
         for month, _canonical in enumerate(MONTHS, 1):
             sheet = matched_months[month]
             ws = wb[sheet]
@@ -258,6 +281,12 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
                                  'code': recognized, 'sheet': sheet, 'cell': day_at})
         if not days:
             raise ValueError('No day cells were read from the month sheets, so the file carries no attendance to '
+                             'import.')
+        # Twelve month sheets with the employees present and every day cell empty read as 1,095 days and zero codes and
+        # were accepted, so the refusal above only covered sheets empty of rows (independent reviewer through Main,
+        # 9 Dec 2026). A file with no day code in it is not data, whatever leaves the cells blank.
+        if not any(day['code'] is not None for day in days):
+            raise ValueError('No day codes were read from the month sheets, so the file carries no attendance to '
                              'import.')
         return LegacyDepartmentEvidence(source_identity, sha256(payload).hexdigest(), payload,
                                         tuple(employees), tuple(days), tuple(issues))

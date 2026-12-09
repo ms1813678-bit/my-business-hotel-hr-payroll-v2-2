@@ -483,3 +483,70 @@ def test_the_full_suite_runner_gives_the_leave_files_databases_named_for_them():
     # The names above are the fix, not a looser guard.
     assert "startswith('synthetic_leave_')" in (root / 'app/leave_synthetic_transition.py').read_text(encoding='utf-8')
     assert "startswith('synthetic_cycle_')" in (root / 'app/leave_synthetic_register.py').read_text(encoding='utf-8')
+
+
+class _FakeDatabase:
+    """Only what the synthetic guards read: the bind's dialect and the database name."""
+
+    def __init__(self, name):
+        from types import SimpleNamespace
+        self.new = self.dirty = self.deleted = False
+        self._bind = SimpleNamespace(dialect=SimpleNamespace(name='sqlite'),
+                                     url=SimpleNamespace(database=name))
+
+    def get_bind(self):
+        return self._bind
+
+
+@pytest.mark.parametrize('database,app_env,enabled', [
+    ('hotel_hr_payroll', 'test', True),             # a real hotel database name
+    ('synthetic_leave_probe', 'production', True),  # the right name in a production environment
+    ('synthetic_leave_probe', 'test', False),       # the right name with the flag off
+])
+def test_the_synthetic_transition_guard_refuses_by_behaviour(monkeypatch, database, app_env, enabled):
+    """The guard was pinned by text: a test asserted the file contains startswith('synthetic_leave_'), so an added
+    `or os.environ.get('ALLOW_ANY_DB')` kept that test green while opening the guard on a real hotel database
+    (independent reviewer through Main, 9 Dec 2026). This calls the guard and watches it refuse."""
+    from app import leave_synthetic_transition as module
+    from app.config import settings
+    monkeypatch.setattr(settings, 'app_env', app_env)
+    monkeypatch.setattr(settings, 'leave_synthetic_transition_enabled', enabled)
+    with pytest.raises(ValueError, match='Local synthetic transition is disabled'):
+        module._synthetic(_FakeDatabase(database))
+
+
+def test_the_synthetic_transition_guard_allows_the_synthetic_name_it_names(monkeypatch):
+    from app import leave_synthetic_transition as module
+    from app.config import settings
+    monkeypatch.setattr(settings, 'app_env', 'test')
+    monkeypatch.setattr(settings, 'leave_synthetic_transition_enabled', True)
+    assert module._synthetic(_FakeDatabase('synthetic_leave_probe')) is None
+
+
+@pytest.mark.parametrize('database,app_env,enabled', [
+    ('hotel_hr_payroll', 'test', True),
+    ('synthetic_cycle_probe', 'production', True),
+    ('synthetic_cycle_probe', 'test', False),
+])
+def test_the_synthetic_register_guard_refuses_by_behaviour(monkeypatch, database, app_env, enabled):
+    from app.config import settings
+    from app.leave_synthetic_register import consume_synthetic_register
+    monkeypatch.setattr(settings, 'app_env', app_env)
+    monkeypatch.setattr(settings, 'leave_synthetic_register_enabled', enabled)
+    with pytest.raises(ValueError, match='Local synthetic register bridge disabled'):
+        consume_synthetic_register(_FakeDatabase(database), operation_id='0' * 64, comparison_id=1,
+                                   employee_id=1, reviewed_digest='0' * 64, human_confirmed=True,
+                                   reason='synthetic guard probe')
+
+
+def test_the_synthetic_register_guard_lets_the_synthetic_name_through(monkeypatch):
+    """Control: the same call on the name the guard names gets past the guard, whatever stops it afterwards."""
+    from app.config import settings
+    from app.leave_synthetic_register import consume_synthetic_register
+    monkeypatch.setattr(settings, 'app_env', 'test')
+    monkeypatch.setattr(settings, 'leave_synthetic_register_enabled', True)
+    with pytest.raises(Exception) as caught:
+        consume_synthetic_register(_FakeDatabase('synthetic_cycle_probe'), operation_id='0' * 64, comparison_id=1,
+                                   employee_id=1, reviewed_digest='0' * 64, human_confirmed=True,
+                                   reason='synthetic guard probe')
+    assert 'synthetic register bridge disabled' not in str(caught.value)
