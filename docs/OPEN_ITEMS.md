@@ -486,7 +486,19 @@ All three are still present on `d8e79d8`.
 - A pull row the device's own database refuses is isolated in its own savepoint, recorded in `sync_conflicts` as pending with reason `unique_collision`, and the page continues past it. Pull-side rows that cannot be used (`parent_not_found`, `value_not_decodable`, `wrong_value_type`, `unsupported_row`, `field_not_synced`) are skipped, named in `audit_logs` as `sync_pull_row_skipped`, and counted on the sync status screen; skipped rows need a manual re-push and nothing retries them yet.
 - A device that has never pulled gets the current state first.
 - A manager screen for sync conflicts exists, and a unique collision is rejected into it rather than applied.
-- **Deletion does not travel through sync**: the device pull refuses a `delete` op as `unsupported_row`, so a row deleted on one device stays on the other and keeps counting in its balances. Safe on the main device alone, and a blocker before a second device is paired. Written into the guide as a limitation.
+- **Deletion does not travel through sync, so a record removed on one device stays on the other.** Rewritten on 9 Dec
+  2026 to state what a manager sees rather than the mechanism. What sync covers: five record types only, departments,
+  employees, leave types, leave records and salary change notices (`app/sync_uid.py`). What a manager can reach today: no
+  screen deletes any of those five. An employee is archived, not deleted, and archiving travels to the other device as a
+  status change; a leave record is cancelled, not deleted; the only delete buttons in the app are for report presets and
+  backup archives, and neither is synced. So nothing on a screen can hit this today. What would happen if a synced row
+  were removed on the main device anyway (a future delete screen, or a hand edit in the database): the secondary device
+  keeps it. The employee, department, leave type or leave record stays in that device's lists, its days and amounts still
+  count in that device's balances, payslips and reports, and nothing on the screen says it was removed. If the manager
+  then edits that record on the secondary device, the push is refused as `record_not_found` because main no longer holds
+  the record, and nothing is applied on main; the device keeps its own copy with the edit. Not verified: the exact
+  sentence the device shows for that refusal (the "refused" badge on the sync status screen is the after-restore case).
+  This stays a blocker before a second device is used for real work.
 - A new deduction larger than the days the employee has needs HR's explicit approval (`OverdraftApprovalRequired` in `app/leave_workflow.py`), naming both numbers; reversing or adjusting already recorded days never asks.
 - The installer keeps a failed step's own reason visible and still prints the Arabic and English sentence for a wrong database password.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
