@@ -41,7 +41,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.sync_apply_writer import (EMPLOYEE_REQUIRED_FROM_DEVICE, PLACEHOLDER_HOURS, PLACEHOLDER_POSITION,
@@ -229,6 +229,11 @@ def _apply_marker(db, entity, uid, op, row):
     """
     canonical_uid(uid)
     if op == "create":
+        # A record coming back (an accepted undelete on main) is the one case where this device must forget that the
+        # record was deleted: the tombstone goes before the record's rows arrive, otherwise they would be refused as
+        # rows for a deleted record and the record would never reappear here (Main, 9 Dec 2026, decision (ج)).
+        db.execute(delete(SyncDeviceTombstone).where(SyncDeviceTombstone.entity == entity,
+                                                     SyncDeviceTombstone.uid == uid))
         return False
     obj = _find(db, entity, uid)
     if obj is not None:

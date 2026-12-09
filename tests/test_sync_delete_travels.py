@@ -68,3 +68,56 @@ def test_a_delete_for_a_record_this_device_never_had_still_leaves_a_tombstone(en
         db.commit()
     with env.factory() as db:
         assert db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.uid == missing)) is not None
+
+
+def test_main_deletes_through_the_orm_and_the_device_removes_the_record_and_cannot_rebuild_it(wired):
+    env = wired
+    """From the other end: an ORM delete on main becomes a marker in the pull answer, the device removes the record, and
+    a second device starting from zero does not build it either (Mo, 5 Dec 2026 (50))."""
+    from app.models import Employee
+    from app.sync_device_pull import apply_pull_page
+    from app.sync_device_client import APPLIED, DeviceState
+
+    hdr = {"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}
+    base = _main_edits_base(env)
+    with env.factory() as db:
+        emp = db.scalar(select(Employee).where(Employee.sync_uid == env.emp_uid))
+        db.delete(emp)
+        db.commit()
+    status, body = real("GET", "/sync/pull", params={"since": base, "limit": 1000}, headers=hdr)
+    assert status == 200, body
+    # The record was created earlier in this database, so its create marker is in the same range; the delete is the one
+    # this test made, and it comes last.
+    marker = [r for r in body["rows"] if r["uid"] == env.emp_uid and r["field"] == "*" and r["op"] == "delete"]
+    assert len(marker) == 1, body["rows"]
+
+    # A device that already holds the record applies the page and loses it.
+    state = st(env.asst, last_main_seq=base)
+    state.role = "assistant_manager"
+    assert apply_pull_page(env.factory, state, body).kind == APPLIED
+    with env.factory() as db:
+        assert db.scalar(select(Employee).where(Employee.sync_uid == env.emp_uid)) is None
+        assert db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.uid == env.emp_uid)) is not None
+
+
+def _main_edits_base(env):
+    """The counter a device would hold before this delete: everything main already numbered."""
+    from sqlalchemy import func
+    from app.models import SyncChangeLog
+    with env.factory() as db:
+        return db.scalar(select(func.max(SyncChangeLog.main_seq))) or 0
+
+
+def test_a_create_marker_clears_the_tombstone_so_the_record_can_come_back(env):
+    """An accepted undelete on main sends a marked create; the device must forget the delete first, or its own
+    tombstone keeps the record away forever (Main, 9 Dec 2026, decision (ج))."""
+    with env.factory() as db:
+        _apply_row(db, _row("*", "delete", uid=env.emp_uid), {}, None)
+        db.commit()
+    with env.factory() as db:
+        assert db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.uid == env.emp_uid)) is not None
+        assert _apply_row(db, _row("*", "create", uid=env.emp_uid), {}, None) is False
+        db.commit()
+    with env.factory() as db:
+        assert db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.uid == env.emp_uid)) is None, \
+            "the tombstone is gone, so the record's rows can rebuild it"
