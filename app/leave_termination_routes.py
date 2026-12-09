@@ -24,6 +24,26 @@ ISSUE_ALERTS = {
 }
 
 
+# A refusal names the person, the day and the next step, in the hotel's language. The engine's own sentence is
+# kept underneath as the detail, so nothing is hidden and a reviewer can still find it (Main, 9 Dec 2026).
+OUTSIDE_SERVICE = re.compile(r'employee (\d+), day (\d{4}-\d{2}-\d{2})')
+
+
+def refusal_text(exc, employee):
+    """(hotel-facing sentence, engine detail) for a refusal that is not a date mismatch."""
+    detail = str(exc).strip()
+    outside = OUTSIDE_SERVICE.search(detail)
+    if outside:
+        number, day = outside.groups()
+        return ('الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. '
+                'شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.' % (number, day), detail)
+    if not detail:
+        return '', ''
+    name = getattr(employee, 'code', None) or getattr(employee, 'id', None) or ''
+    return ('تعذر عرض أدلة الإنهاء للموظف %s: بيانات الإثبات ناقصة أو غير مقروءة. '
+            'راجع تاريخ نهاية العمل وفترة الخدمة والسجل، وبعدها اعرض تاني.' % name, detail)
+
+
 def termination_router(templates):
     router = APIRouter()
 
@@ -34,8 +54,8 @@ def termination_router(templates):
 
     def render(request, actor, **values):
         context = dict(admin=actor, selection_id='', employee=None, evidence=None,
-            end_work_date='', mismatch=False, unavailable=False, hire_date='',
-            service_days=0, annual_taken=None, unknown_days=0, alerts=())
+            end_work_date='', mismatch=False, unavailable=False, refusal='', refusal_detail='',
+            hire_date='', service_days=0, annual_taken=None, unknown_days=0, alerts=())
         context.update(values)
         response = templates.TemplateResponse(request=request,
             name='leave_termination.html', context=context)
@@ -84,11 +104,17 @@ def termination_router(templates):
                         release_evaluated_on=today_cairo(),
                         **identity(request, admin))
                 except ValueError as exc:
-                    # Decision 17: only a real date disagreement is a mismatch; anything
-                    # else means the evidence itself is unavailable.
+                    # Decision 17: only a real date disagreement is a mismatch. Every other refusal is shown
+                    # with its own reason: "the evidence is unavailable, and it is not a date difference" told
+                    # HR nothing about which day to fix or what to do (Main, 9 Dec 2026).
                     if 'matching final recorded service end' in str(exc):
                         return render(request, admin.username, selection_id=selection_id,
                             employee=employee, end_work_date=end.isoformat(), mismatch=True)
+                    reason, detail = refusal_text(exc, employee)
+                    if reason:
+                        return render(request, admin.username, selection_id=selection_id,
+                            employee=employee, end_work_date=end.isoformat(), refusal=reason,
+                            refusal_detail=detail)
                     return render(request, admin.username, selection_id=selection_id,
                         employee=employee, end_work_date=end.isoformat(), unavailable=True)
                 alerts = [ISSUE_ALERTS[i] for i in evidence.issues if i in ISSUE_ALERTS]

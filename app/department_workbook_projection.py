@@ -103,6 +103,10 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
         periods = [(date.fromisoformat(p['start_date']), date.fromisoformat(p['end_date']) if p['end_date'] else None)
                    for p in source['service_periods'] if p['employee_id'] == i]
         entries = {date.fromisoformat(r['work_date']): r['code'] for r in source['register'] if r['employee_id'] == i}
+        # The last day this employee is recorded as serving. A code after it is evidence the termination review
+        # reports (register_evidence_after_final_service_end_requires_review), not a conflict, and it is read the
+        # same way whichever month is projected (Main, 9 Dec 2026: same input, same treatment).
+        final_service_end = max((end for _start, end in periods if end is not None), default=None)
         heavy = {date.fromisoformat(r['work_date']) for r in source.get('absence_weights', []) if r['employee_id'] == i}
         earned = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
         used_before = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
@@ -131,8 +135,14 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
                     raise UnknownEmployedDay((i,), basis_claimed)
                 if month == target:
                     unresolved.append((i, len(unknown)))
-                if any(max(month, basis_start) <= day <= end and day not in service and code not in (None, '—') for day, code in entries.items()):
-                    raise ValueError('Day evidence outside service conflicts with source.')
+                conflict = sorted(day for day, code in entries.items()
+                    if max(month, basis_start) <= day <= end and day not in service
+                    and code not in (None, '—')
+                    and not (final_service_end is not None and day > final_service_end))
+                if conflict:
+                    raise ValueError(
+                        f'Day evidence outside service conflicts with source: employee {i}, day '
+                        f'{conflict[0].isoformat()}. Remove the code on that day or correct the service period.')
                 counts = {code: sum(entries.get(d) == code for d in service) for code in ('U', 'S', 'W', 'H', 'A')}
                 extra = extra_unpaid(heavy, [d for d in service if entries.get(d) == 'U'])
                 earned['W'] += weekly_accrued(len(service), counts['U'] + extra, counts['S'])
