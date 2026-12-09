@@ -89,11 +89,12 @@ class Settings(BaseSettings):
         self.sync_device_id = self.sync_device_id.strip()
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", self.sync_device_id):
             raise ValueError("SYNC_DEVICE_ID must be 1 to 64 letters, digits, dot, dash or underscore.")
-        # With sync on, the id names this device in every journal row: the main device is "main" and no
-        # other device may use that name. (Not checked while sync is off, so an unused default never blocks startup.)
+        # With sync on, the id names this device in every journal row. The main device may carry any name the owner
+        # chose (the installer writes "main", but "hotel-main" or "reception" must not stop the program from
+        # starting: the installer used to write a name this check refused, and the laptop would not open at all).
+        # Only the other devices are held back from taking the name "main", which belongs to the main device.
+        # (Not checked while sync is off, so an unused default never blocks startup.)
         if self.sync_enabled:
-            if self.sync_device_role == "main" and self.sync_device_id != "main":
-                raise ValueError("SYNC_DEVICE_ID must be main on the main device.")
             if self.sync_device_role == "secondary" and self.sync_device_id == "main":
                 raise ValueError("SYNC_DEVICE_ID of a secondary device must not be main.")
         if self.sync_lan_enabled:

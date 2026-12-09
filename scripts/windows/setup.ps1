@@ -156,7 +156,7 @@ if (-not (Test-Path ".env") -and $Silent) {
     # has to remember. A secondary device is installed with MYHOTEL_SETUP_SYNC_ROLE=secondary and its own
     # MYHOTEL_SETUP_SYNC_DEVICE_ID (docs/WINDOWS_INSTALL.md lists the steps).
     $SyncRole = if ($env:MYHOTEL_SETUP_SYNC_ROLE) { $env:MYHOTEL_SETUP_SYNC_ROLE } else { 'main' }
-    $SyncDeviceId = if ($env:MYHOTEL_SETUP_SYNC_DEVICE_ID) { $env:MYHOTEL_SETUP_SYNC_DEVICE_ID } else { 'hotel-main' }
+    $SyncDeviceId = if ($env:MYHOTEL_SETUP_SYNC_DEVICE_ID) { $env:MYHOTEL_SETUP_SYNC_DEVICE_ID } else { 'main' }
     $EnvLines = @(
         'APP_NAME="M.Y. Business Hotel HR"',
         'APP_ENV=production',
@@ -223,6 +223,11 @@ elseif (-not (Test-Path ".env")) {
         throw "Could not generate session secret."
     }
 
+    # The same lines the silent branch writes, sync included. Before this, the interactive install wrote seven lines
+    # and no sync at all: the program opened fine with sync_enabled=False, so /sync routes were never registered and
+    # the owner would only find out months later, when pairing the second device, that sync was never there.
+    $SyncRole = if ($env:MYHOTEL_SETUP_SYNC_ROLE) { $env:MYHOTEL_SETUP_SYNC_ROLE } else { 'main' }
+    $SyncDeviceId = if ($env:MYHOTEL_SETUP_SYNC_DEVICE_ID) { $env:MYHOTEL_SETUP_SYNC_DEVICE_ID } else { 'main' }
     $EnvContent = @"
 APP_NAME="M.Y. Business Hotel HR"
 APP_ENV=production
@@ -231,6 +236,9 @@ APP_HOST=127.0.0.1
 APP_PORT=8000
 DATABASE_URL="$DatabaseUrl"
 SESSION_SECRET="$SessionSecret"
+SYNC_ENABLED=true
+SYNC_DEVICE_ROLE=$SyncRole
+SYNC_DEVICE_ID=$SyncDeviceId
 "@
     [System.IO.File]::WriteAllText(
         (Join-Path $ProjectRoot ".env"),

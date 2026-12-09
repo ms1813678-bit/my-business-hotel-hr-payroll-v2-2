@@ -123,7 +123,7 @@ when no administrator was created, and it is deleted when the configuration step
 1. شغّل المثبّت على ويندوز وأنت داخل بحساب مدير. المثبّت بيعمل كل حاجة من غير أسئلة.
 2. المثبّت بيسأل نفسه سؤالين لازم يكونوا متوفرين قبل التشغيل: رابط قاعدة البيانات (`MYHOTEL_SETUP_DATABASE_URL`) ومفتاح الجلسات (`MYHOTEL_SETUP_SESSION_SECRET`، ٣٢ حرف على الأقل). لو أي واحد منهم ناقص، التركيب بيفشل وبيتكتب ملف `SETUP-NOT-RUN.txt` جنب البرنامج، ومفيش مدير بيتعمل. **ده مقصود:** تركيب من غير مدير = تركيب فاشل، مش تركيب ناقص.
 3. المثبّت بيكتب ملف `.env` جاهز على الإنتاج: `APP_ENV=production`، الكوكيز مش insecure، والبرنامج سامع على `127.0.0.1` بس.
-4. المثبّت بيكتب كمان سطور المزامنة: `SYNC_ENABLED=true`، `SYNC_DEVICE_ROLE=main`، `SYNC_DEVICE_ID=hotel-main`. يعني اللابتوب بيبقى **الجهاز الرئيسي** من أول لحظة، من غير سطر يدوي.
+4. المثبّت بيكتب كمان سطور المزامنة: `SYNC_ENABLED=true`، `SYNC_DEVICE_ROLE=main`، `SYNC_DEVICE_ID=main`. يعني اللابتوب بيبقى **الجهاز الرئيسي** من أول لحظة، من غير سطر يدوي.
 5. بعد التركيب: افتح البرنامج، اعمل أول مدير، وادخل. خد نسخة احتياطية قبل أي إدخال حقيقي.
 
 > ليه الخطوة ٤ مهمة: لو المزامنة مقفولة، مسارات المزامنة مش موجودة أصلاً في البرنامج، وأي جهاز تاني مش هيلاقي حاجة يكلّمها. من غير السطور دي محمد مش هيعرف سبب المشكلة، لأن كل جهاز هيشتغل لوحده عادي.
@@ -154,7 +154,7 @@ when no administrator was created, and it is deleted when the configuration step
 ## Adding the second and third device (sync)
 
 The hotel laptop is installed first and alone. It is the main device: the installer writes
-`SYNC_ENABLED=true`, `SYNC_DEVICE_ROLE=main` and `SYNC_DEVICE_ID=hotel-main` into its `.env`. With sync off
+`SYNC_ENABLED=true`, `SYNC_DEVICE_ROLE=main` and `SYNC_DEVICE_ID=main` into its `.env`. With sync off
 the sync routes do not exist at all, so a second device would have nothing to talk to; that is why it is
 switched on at the first install rather than later by hand.
 
