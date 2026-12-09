@@ -80,6 +80,8 @@ ALLOW_DESELECT=1 run "manual opening full path" synthetic_fullpath_main "MANUAL_
 run "manual opening overtime day" synthetic_fullpath_ot "MANUAL_FULLPATH_ACCEPTANCE=1" \
   tests/test_manual_opening_fullpath.py::test_ot_day_real_main_no_award_or_source_write
 run "report presets" synth "PRESET_QUALIFICATION=1 EXPECT=patched" tests/test_report_preset_pg_qualified.py
+# The test that guards migration 0133 has to run in the gate that guards the migrations (Main, 9 Dec 2026).
+run "reopened installment migration" synthetic_reopened_migration "" tests/test_reopened_installment_migration_pg.py
 
 echo; echo "=== summary"; printf '%s\n' "${summary[@]}"
 exit $fail

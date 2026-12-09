@@ -39,7 +39,9 @@ def words_from_amount(salary):
     """
     from app.salary_words import currency_words
 
-    return currency_words(printed_pounds(Decimal(salary)))
+    # No currency name inside the words: the sentence around them already says «جنيه مصري فقط» / "Egyptian Pounds" /
+    # «埃及镑», and printing it twice is the defect the review called CERT-F (Mo through Main, 9 Dec 2026).
+    return currency_words(printed_pounds(Decimal(salary)), unit=False)
 
 
 def validate(values):
@@ -116,7 +118,7 @@ def paragraphs(values, blank=False):
         f"The employee's monthly salary is {amount} Egyptian Pounds "
         # The words describe the figure that is printed, not the raw form value: 5,000.50 prints 5,001, so it cannot
         # read "...and Fifty Piastres" beside it (review of 8 Dec 2026, CERT-2).
-        f"({BLANK if blank else currency_words_en(Decimal(str(amount).replace(',', '')))}), "
+        f"({BLANK if blank else currency_words_en(Decimal(str(amount).replace(',', '')), unit=False)}), "
         f"including all allowances.",
     ]
     return ar, zh, en

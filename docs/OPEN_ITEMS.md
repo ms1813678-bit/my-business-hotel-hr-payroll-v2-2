@@ -371,13 +371,15 @@ runs on a supported database.
   the English sheet wrote its two dates two different ways ("Date: 09/12/2026" beside "since 01 / 01 / 2024"). CERT-B,
   the part that prints: the review page printed «الشهر المصدر: None» on the employee-file path, and the month is now
   left out when there is none.
-- **CERT-B, the rest, needs wording.** The section heading still says «الراتب من آخر شهر مقفول» although the source can
-  now be the salary history, the last closed month or the employee file, and the three computed source fields
-  (`basic_field`, `salary_source`, `allowances_source`) are still not shown. Showing them needs new Arabic labels, which
-  the owner approves, so they are not written here.
+- **CERT-B, the rest, deferred by Main (9 Dec 2026).** The section heading is now the neutral «بيان الراتب», because the
+  source can be the salary history, the last closed month or the employee file. The three computed source fields
+  (`basic_field`, `salary_source`, `allowances_source`) are deliberately not shown: that is an addition to the review
+  page, and it waits to be gathered with every other new Arabic label into one list for the owner.
 - **CERT-D needs a decision.** A foreign employee cannot be certified: the form requires a 14-digit national ID, while
   the system stores a passport for a foreign employee and allows no national ID. Printing a passport in the line the
   sheet calls "national ID" would mislabel an official paper, so the fix needs the owner's wording for that line.
-- **CERT-F needs wording.** The Arabic sentence prints the currency twice: «5,001 جنيه مصري فقط (خمسة آلاف جنيه وجنيه
-  واحد لا غير)». The words repeat «جنيه» and the sentence already says «جنيه مصري فقط». Removing the repetition changes
-  the sentence a bank reads, so it waits for the owner.
+- **CERT-F fixed (Mo through Main, 9 Dec 2026).** The sentence named the currency twice: «5,001 جنيه مصري فقط (خمسة
+  آلاف جنيه وجنيه واحد لا غير)». The words inside the parenthesis now carry no currency name, so it reads «5,001 جنيه
+  مصري فقط (خمسة آلاف وجنيه واحد لا غير)». The same rule went to the English and Chinese sheets, which had the same
+  repetition: "(Five Thousand and One)" and «伍仟零壹整». A piastre amount keeps the names, because they are what tells
+  pounds from piastres inside one parenthesis.

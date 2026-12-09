@@ -5,7 +5,7 @@
 <section class="notice"><form method="get"><label>الموظف<select name="employee_id" required><option value="">اختر</option>{% for e in employees %}<option value="{{ e.id }}"{% if e.id == selected %} selected{% endif %}>{{ e.code }} · {{ e.full_name }}</option>{% endfor %}</select></label><button type="submit">مراجعة البيانات</button></form></section>
 {% if error %}<section class="notice error"><p role="alert">{{ error }}</p></section>{% endif %}
 {% if source %}
-<section class="notice"><h2>الراتب من آخر شهر مقفول</h2><p>{% if source.month %}<span>الشهر المصدر</span>: {{ source.month }} · {% endif %}<span>الأساسي</span>: {{ source.basic }} · <span>البدلات</span>: {{ source.allowances }}</p><p>الشهادة المطبوعة فيها الإجمالي فقط. التفاصيل هنا للمراجعة فقط.</p></section>
+<section class="notice"><h2>بيان الراتب</h2><p>{% if source.month %}<span>الشهر المصدر</span>: {{ source.month }} · {% endif %}<span>الأساسي</span>: {{ source.basic }} · <span>البدلات</span>: {{ source.allowances }}</p><p>الشهادة المطبوعة فيها الإجمالي فقط. التفاصيل هنا للمراجعة فقط.</p></section>
 <section class="notice"><form method="post" action="/forms/salary-certificate/issue">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ selected }}"><input type="hidden" name="digest" value="{{ source.digest }}">
 <div class="form-grid">

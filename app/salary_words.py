@@ -82,7 +82,7 @@ def _ar_construct(n):
     return ' '.join(words)
 
 
-def _ar_counted(n, singular, dual, plural, accusative):
+def _ar_counted(n, singular, dual, plural, accusative, unit=True):
     """A number with the counted noun in the case Arabic gives it (Mo through Main, 8 Dec 2026).
 
     1 -> جنيه واحد, 2 -> جنيهان, 3..10 -> ثلاثة جنيهات, 11..99 -> خمسة وأربعون جنيهًا, and a number that ends in a
@@ -90,35 +90,42 @@ def _ar_counted(n, singular, dual, plural, accusative):
     A number that splits into a head and a one or two tail is two counted amounts and each carries its own noun:
     101 is مائة جنيه وجنيه واحد, 201 is مائتا جنيه وجنيه واحد (Mo through Main, 9 Dec 2026).
     """
+    # unit=False leaves the currency name out where it stands beside the number, for a sentence that already names the
+    # currency around the words: 5,001 prints «خمسة آلاف وجنيه واحد», not «خمسة آلاف جنيه وجنيه واحد» inside a
+    # parenthesis that follows «5,001 جنيه مصري فقط» (Mo through Main, 9 Dec 2026). The one-pound tail keeps its noun,
+    # because there it is the amount, not the unit of the sentence.
     if n <= 0:
         return ''
     if n == 1:
-        return f'{singular} واحد'
+        return f'{singular} واحد' if unit else _ar(1)
     if n == 2:
-        return dual
+        return dual if unit else _ar(2)
     last2 = n % 100
     if 3 <= last2 <= 10:
-        return f'{_ar(n)} {plural}'
+        return f'{_ar(n)} {plural}' if unit else _ar(n)
     if 11 <= last2 <= 99:
-        return f'{_ar(n)} {accusative}'
+        return f'{_ar(n)} {accusative}' if unit else _ar(n)
     if last2 in (1, 2):                      # 101, 201, 1,002: two counted amounts, so each carries its own noun
-        return f'{_ar_counted(n - last2, singular, dual, plural, accusative)} و' \
+        return f'{_ar_counted(n - last2, singular, dual, plural, accusative, unit)} و' \
                f'{_ar_counted(last2, singular, dual, plural, accusative)}'
-    return f'{_ar_construct(n)} {singular}'
+    return f'{_ar_construct(n)} {singular}' if unit else _ar_construct(n)
 
 
-def currency_words(amount):
+def currency_words(amount, unit=True):
     amount = Decimal(amount)
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Exact nonnegative currency amount required.')
     pounds, cents = divmod(int(amount * 100), 100)
-    ar = _ar_counted(pounds, 'جنيه', 'جنيهان', 'جنيهات', 'جنيهًا') or 'صفر جنيه'
+    # A piastre amount keeps the currency names even when the sentence carries them, because the two names are what
+    # tells pounds from piastres in the same parenthesis.
+    named = unit or bool(cents)
+    ar = _ar_counted(pounds, 'جنيه', 'جنيهان', 'جنيهات', 'جنيهًا', named) or ('صفر جنيه' if named else 'صفر')
     if cents:
-        ar += ' و' + _ar_counted(cents, 'قرش', 'قرشان', 'قروش', 'قرشًا')
+        ar += ' و' + _ar_counted(cents, 'قرش', 'قرشان', 'قروش', 'قرشًا', named)
     ar += ' لا غير'
-    zh = _zh(pounds) + '埃及镑'
+    zh = _zh(pounds) + ('埃及镑' if named else '')
     if cents:
-        zh += _zh(cents) + '皮阿斯特'
+        zh += _zh(cents) + ('皮阿斯特' if named else '')
     else:
         zh += '整'
     return ar, zh
@@ -147,14 +154,18 @@ def _en(n):
             return _en_small(count) + ' ' + name + tail
 
 
-def currency_words_en(amount):
-    """The amount in English words, for the payslip line 'Only <words>' (Mo through Main, 5 Dec 2026)."""
+def currency_words_en(amount, unit=True):
+    """The amount in English words, for the payslip line 'Only <words>' (Mo through Main, 5 Dec 2026).
+
+    unit=False leaves "Egyptian Pounds" out, for a sentence that already names the currency beside the words.
+    """
     amount = Decimal(amount)
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Exact nonnegative currency amount required.')
     pounds, cents = divmod(int(amount * 100), 100)
+    named = unit or bool(cents)
     # One pound is a pound, two are pounds: the words follow the figure that is printed (review of 8 Dec 2026).
-    words = _en(pounds) + (' Egyptian Pound' if pounds == 1 else ' Egyptian Pounds')
+    words = _en(pounds) + ((' Egyptian Pound' if pounds == 1 else ' Egyptian Pounds') if named else '')
     if cents:
-        words += ' and ' + _en(cents) + (' Piastre' if cents == 1 else ' Piastres')
+        words += ' and ' + _en(cents) + ((' Piastre' if cents == 1 else ' Piastres') if named else '')
     return words
