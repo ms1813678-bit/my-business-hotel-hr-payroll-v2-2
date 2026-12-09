@@ -77,7 +77,11 @@ def resolve_conflict(conflict, decision):
     if not isinstance(conflict, dict):
         raise SyncLogError("conflict must be a dict")
     reason = conflict.get("reason")
-    if reason not in ("same_field_changed", "delete_against_edit", "edit_on_deleted", "create_on_deleted"):
+    # unique_collision is rejectable: the device's value collided with a unique field of another record, and rejecting it
+    # (main's value stays) is a decision the manager can make. Accept has no rule for it and is refused below
+    # (Main, 9 Dec 2026: the manager decides in the list, so every recorded reason needs at least one decision).
+    if reason not in ("same_field_changed", "delete_against_edit", "edit_on_deleted", "create_on_deleted",
+                      "unique_collision"):
         raise SyncLogError("unknown conflict reason")
     if decision == REJECT:
         return ()

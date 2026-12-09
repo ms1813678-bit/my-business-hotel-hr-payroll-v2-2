@@ -2,7 +2,8 @@
 """Stage 1 of device sync: an admin-only status page. No data moves, nothing is read from or written to sync tables.
 
 The router is registered only when SYNC_ENABLED is true (default false). When off, the route does not exist."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +13,10 @@ from app.dependencies import ROLE_LABELS, require_staff_write
 from app.sync_repair import repair_required
 from app.models import AdminAccount, SyncDeviceState, SyncRefusedPush
 from app.sync_auto import CAIRO
+
+# A decision can only be applied where a rule exists for it: accept has meaning for a changed field and for a delete
+# against an edit. Everything else is reject-only, which is what the screen offers (SYNC_DESIGN D4).
+ACCEPT_REASONS = frozenset({"same_field_changed", "delete_against_edit"})
 
 
 def _devices(db):
@@ -40,23 +45,56 @@ def sync_status_router(templates, *, role: str):
         return response
 
     @router.get("/sync/conflicts")
-    def sync_conflicts(db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
-        """Every conflict waiting for the manager's decision, newest first. Names and both values, because this list exists
-        to let one person decide; it is served on the main device only (the table is never exported to a device).
+    def sync_conflicts(request: Request, format: str = "", db: Session = Depends(get_db),
+                       admin: AdminAccount = Depends(require_staff_write)):
+        """Every conflict waiting for the manager's decision, newest first (Main, 9 Dec 2026).
 
-        Main, 9 Dec 2026: a row a device could not apply is recorded here as pending instead of wedging the device, and the
-        list has to be readable before anyone can decide it.
+        A row a device could not apply is recorded here as pending instead of wedging the device, and the manager decides it
+        on this screen: reject is always offered, accept only where a rule exists to apply it. `?format=json` gives the same
+        list to a script.
         """
         from app.models import SyncConflict
         rows = db.scalars(select(SyncConflict).where(SyncConflict.status == "pending")
                           .order_by(SyncConflict.received_at.desc(), SyncConflict.id.desc()).limit(500)).all()
-        return {"count": len(rows), "conflicts": [
-            {"id": r.id, "device_id": r.device_id, "origin_counter": r.origin_counter, "entity": r.entity,
-             "uid": r.uid, "field": r.field, "reason": r.reason, "status": r.status,
-             "device_old_value": r.device_old_value, "device_new_value": r.device_new_value,
-             "main_value": r.main_value,
-             "received_at": r.received_at.isoformat() if r.received_at else None}
-            for r in rows]}
+        if format == "json":
+            return {"count": len(rows), "conflicts": [
+                {"id": r.id, "device_id": r.device_id, "origin_counter": r.origin_counter, "entity": r.entity,
+                 "uid": r.uid, "field": r.field, "reason": r.reason, "status": r.status,
+                 "device_old_value": r.device_old_value, "device_new_value": r.device_new_value,
+                 "main_value": r.main_value,
+                 "received_at": r.received_at.isoformat() if r.received_at else None}
+                for r in rows]}
+        response = templates.TemplateResponse(request=request, name="sync_conflicts.html", context=dict(
+            admin=admin.username, csrf_token=get_csrf_token(request), device_role=role,
+            conflicts=[dict(id=r.id, device_id=r.device_id, origin_counter=r.origin_counter, entity=r.entity,
+                            uid=r.uid, field=r.field, reason=r.reason,
+                            device_old_value=r.device_old_value, device_new_value=r.device_new_value,
+                            main_value=r.main_value,
+                            received_at=r.received_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if r.received_at else None,
+                            can_accept=r.reason in ACCEPT_REASONS)
+                       for r in rows],
+            decision_error=request.query_params.get("error")))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @router.post("/sync/conflicts/{conflict_id}/decide")
+    def decide_conflict(conflict_id: int, request: Request, decision: str = Form(...),
+                        db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
+        """Record the manager's decision on one conflict and apply it where a rule allows."""
+        from datetime import datetime, timezone
+
+        from app.models import SyncConflict
+        from app.sync_apply_writer import apply_op
+        from app.sync_change_log import SyncLogError
+        from app.sync_conflict_decisions import apply_decision
+        try:
+            apply_decision(db, conflict_id, decision=decision, decided_by=admin.username, apply_op=apply_op,
+                           now=datetime.now(timezone.utc))
+            db.commit()
+        except (SyncLogError, ValueError):
+            db.rollback()
+            return RedirectResponse("/sync/conflicts?error=decision", status_code=303)
+        return RedirectResponse("/sync/conflicts", status_code=303)
 
     return router
 
