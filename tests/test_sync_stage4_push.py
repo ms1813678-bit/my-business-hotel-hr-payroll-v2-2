@@ -214,7 +214,9 @@ def test_assistant_cannot_edit_employees_or_departments(env):
 
 
 @pytest.mark.parametrize("maker,reason", [
-    (lambda e, d: d.row("delete", "leave_records", str(uuid.uuid4())), "delete_not_supported_yet"),
+    # It used to pin delete_not_supported_yet: no device delete was accepted at all. A delete is accepted now, so what
+    # this row pins is the one case that still fails - a record main does not have (Main, 9 Dec 2026).
+    (lambda e, d: d.row("delete", "leave_records", str(uuid.uuid4())), "record_not_found"),
     (lambda e, d: d.row("create", "employees", str(uuid.uuid4())), "employee_create_not_supported_yet"),
     (lambda e, d: d.row("set", "employees", e.emp_uid, "basic_salary", Decimal("5000"), Decimal("9000")),
      "salary_needs_effective_date_and_reason"),
@@ -358,13 +360,20 @@ def test_policy_table():
     assert not may_edit("system_admin", "employees", "position")
     assert not may_edit("system_admin", "employees", "department_uid")
     assert not may_edit("system_admin", "employees", "daily_hours")
+    # Unchanged: may_edit judges a marker by what the role may CREATE. A delete is judged by what the role may SEE, in
+    # plan_session, so the assistant may delete a department and never a salary notice (Main, 9 Dec 2026).
     assert may_edit("assistant_manager", "leave_records", "*") and not may_edit("assistant_manager", "departments", "*")
     assert not may_edit("system_admin", "employees", "*") and not may_edit("nobody", "leave_records", "reason")
 
 
 def test_precheck_returns_names_only():
-    rows = [dict(origin_counter=3, op="delete", entity="leave_records", field="*", uid="u", new_value=None)]
-    assert precheck("system_admin", rows) == {"reason": "delete_not_supported_yet", "origin_counter": 3}
+    """It used to pin that any device delete is refused with delete_not_supported_yet. Deletes are accepted now, so this
+    pins the rule that replaced it: a delete of an entity the role may not see is refused, and one it may see passes
+    precheck (Main, 9 Dec 2026)."""
+    refused = [dict(origin_counter=3, op="delete", entity="salary_change_notices", field="*", uid="u", new_value=None)]
+    assert precheck("assistant_manager", refused) == {"reason": "delete_not_allowed", "origin_counter": 3}
+    allowed = [dict(origin_counter=3, op="delete", entity="leave_records", field="*", uid="u", new_value=None)]
+    assert precheck("system_admin", allowed) is None
 
 
 def test_epoch_number():

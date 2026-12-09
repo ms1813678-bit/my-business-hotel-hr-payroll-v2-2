@@ -34,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.national_id import ERROR_MESSAGE as NATIONAL_ID_ERROR, is_valid_egyptian_national_id
 from app.sync_change_log import MARKER_FIELD, SyncLogError, field_is_syncable, value_of
+from app.sync_device_export import marker_entities
 from app.sync_apply_ops import PLAN_BASES_KEY, BaseMoved, CreateInsertFailed
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
@@ -107,7 +108,9 @@ def may_edit(role, entity, field):
         return False
     if entity == NOTICES:   # only a finance device writes one, as a NEW record; nobody edits a notice afterwards
         return role == FINANCE and (field == MARKER_FIELD or field in NOTICE_DEVICE_FIELDS)
-    if field == MARKER_FIELD:  # create or delete marker; delete is refused earlier by precheck
+    if field == MARKER_FIELD:
+        # A create marker: only the entities this role may create. A delete marker: any entity the role may see at all,
+        # because what it may delete is what it may hold (Main, 9 Dec 2026); precheck enforces the same rule.
         return entity in CREATABLE.get(role, set())
     if (entity, field) in SALARY_FIELDS or (entity, field) in INSURANCE_MAIN_ONLY_FIELDS:
         return False
@@ -137,8 +140,10 @@ def precheck(role, rows):
             return {"reason": "employee_edit_not_allowed", "origin_counter": r["origin_counter"]}
         if entity == NOTICES and op == "set" and r["uid"] not in new_notices:
             return {"reason": "salary_notice_not_editable", "origin_counter": r["origin_counter"]}
-        if op == "delete":
-            return {"reason": "delete_not_supported_yet", "origin_counter": r["origin_counter"]}
+        if op == "delete" and entity not in marker_entities(role):
+            # A device deletes only what its role may see at all (Main, 9 Dec 2026). The same rule decides which
+            # markers travel to it, so a role cannot delete a record it would never have received.
+            return {"reason": "delete_not_allowed", "origin_counter": r["origin_counter"]}
         if op == "set" and not field_is_syncable(entity, field):
             return {"reason": "field_not_synced", "origin_counter": r["origin_counter"]}
         if op == "set" and entity == "leave_records" and field in LEAVE_AUTHORSHIP_FIELDS:
@@ -318,7 +323,15 @@ def apply_op(db, op, as_decided=False):
     pending = db.info.setdefault(PENDING_KEY, {})
     key = (entity, uid)
     if op.kind == "delete":
-        raise OpRefused("delete_not_supported_yet", op.origin_counter)
+        # A delete made on another device is a real delete here: the row goes, and the caller records the marker in the
+        # change log so every other device removes the record and keeps it removed (Main, 9 Dec 2026). A record that is
+        # already gone never reaches this point - plan_session counts it as already deleted, not as a conflict.
+        obj = _find(db, entity, uid)
+        if obj is None:
+            raise OpRefused("record_not_found", op.origin_counter)
+        db.delete(obj)
+        db.flush()
+        return
     if key in db.info.get(FAILED_INSERTS_KEY, ()):
         # forgiving (reviewer 2, 29 Nov 2026, relayed via main): the record's insert already became
         # a unique_collision conflict this session; consume follow-up rows for it the same way so
