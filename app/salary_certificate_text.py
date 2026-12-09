@@ -50,7 +50,11 @@ def validate(values):
         # 7 Dec 2026). The English sheet prints the Arabic name in its place, and the Arabic + Chinese sheet prints
         # the Arabic name already.
         required = key != 'latin_name'
-        if not isinstance(value, str) or (required and not value.strip()) or len(value) > (220 if key == 'salary_words_ar' else 150 if key == 'salary_words_zh' else 80) or any(ord(c) < 32 for c in value):
+        # The employee name follows the entry rule the rest of the system uses: up to 200 Arabic letters
+        # (app/name_rules.py). The form capped it at 80, so a legal long name could not be certified at all
+        # (Claude review CERT-H, 9 Dec 2026).
+        limits = {'salary_words_ar': 220, 'salary_words_zh': 150, 'employee_name': 200}
+        if not isinstance(value, str) or (required and not value.strip()) or len(value) > limits.get(key, 80) or any(ord(c) < 32 for c in value):
             raise ValueError('راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.')
         result[key] = value.strip()
     if re.fullmatch(r'[0-9]{14}', result['national_id']) is None:
@@ -76,6 +80,9 @@ def paragraphs(values, blank=False):
     if not blank:
         start, issued = (date.fromisoformat(v[k]) for k in ('start_date', 'date'))
     ad = lambda d: BLANK if d is None else f'{d.day:02d} / {d.month:02d} / {d.year}'
+    # The English sheet writes every date the same way, day/month/year without the spaces the Arabic sentence uses
+    # between the parts: it printed "Date: 09/12/2026" beside "since 01 / 01 / 2024" (Claude review CERT-I, 9 Dec 2026).
+    ed = lambda d: BLANK if d is None else f'{d.day:02d}/{d.month:02d}/{d.year}'
     zd = lambda d: BLANK if d is None else f'{d.year}年{d.month}月{d.day}日'
     if blank:
         amount = words_ar = words_zh = BLANK
@@ -103,9 +110,9 @@ def paragraphs(values, blank=False):
     latin = v['latin_name'].strip()
     named = f"{latin} ({v['employee_name']})" if latin else v['employee_name']
     en = [
-        f"Date: {BLANK if issued is None else issued.strftime('%d/%m/%Y')}",
+        f"Date: {ed(issued)}",
         f"This is to certify that {named}, national ID {v['national_id']}, "
-        f"has been working at our hotel since {ad(start)} and remains employed as of the date of this certificate.",
+        f"has been working at our hotel since {ed(start)} and remains employed as of the date of this certificate.",
         f"The employee's monthly salary is {amount} Egyptian Pounds "
         # The words describe the figure that is printed, not the raw form value: 5,000.50 prints 5,001, so it cannot
         # read "...and Fifty Piastres" beside it (review of 8 Dec 2026, CERT-2).

@@ -5,11 +5,11 @@
 <section class="notice"><form method="get"><label>الموظف<select name="employee_id" required><option value="">اختر</option>{% for e in employees %}<option value="{{ e.id }}"{% if e.id == selected %} selected{% endif %}>{{ e.code }} · {{ e.full_name }}</option>{% endfor %}</select></label><button type="submit">مراجعة البيانات</button></form></section>
 {% if error %}<section class="notice error"><p role="alert">{{ error }}</p></section>{% endif %}
 {% if source %}
-<section class="notice"><h2>الراتب من آخر شهر مقفول</h2><p><span>الشهر المصدر</span>: {{ source.month }} · <span>الأساسي</span>: {{ source.basic }} · <span>البدلات</span>: {{ source.allowances }}</p><p>الشهادة المطبوعة فيها الإجمالي فقط. التفاصيل هنا للمراجعة فقط.</p></section>
+<section class="notice"><h2>الراتب من آخر شهر مقفول</h2><p>{% if source.month %}<span>الشهر المصدر</span>: {{ source.month }} · {% endif %}<span>الأساسي</span>: {{ source.basic }} · <span>البدلات</span>: {{ source.allowances }}</p><p>الشهادة المطبوعة فيها الإجمالي فقط. التفاصيل هنا للمراجعة فقط.</p></section>
 <section class="notice"><form method="post" action="/forms/salary-certificate/issue">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ selected }}"><input type="hidden" name="digest" value="{{ source.digest }}">
 <div class="form-grid">
-<label>اسم الموظف<input name="employee_name" value="{{ values.employee_name }}" maxlength="80" required></label>
+<label>اسم الموظف<input name="employee_name" value="{{ values.employee_name }}" maxlength="200" required></label>
 <label>الرقم القومي<input name="national_id" value="{{ values.national_id }}" maxlength="14" required></label>
 <label>تاريخ بداية الخدمة<input type="date" name="start_date" value="{{ values.start_date }}" required></label>
 <label>تاريخ الشهادة<input type="date" name="date" value="{{ values.date }}" required></label>

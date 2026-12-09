@@ -1,5 +1,6 @@
 """Salary certificate: Arabic and Chinese UIs print the same one Arabic + Chinese sheet, English UI the English one.
 The Latin name is only in the English text. Synthetic values."""
+import pytest
 from app.salary_certificate_text import (SIGNATURES, TITLES, blank_sheets, language_of, paragraphs, sheets,
                                          word_document)
 
@@ -73,3 +74,32 @@ def test_the_certificate_refusal_sentence_is_the_approved_one_in_all_three_langu
     assert "لا يوجد شهر رواتب مقفول لهذا الموظف" not in source
     certificate = Path('app/salary_certificate.py').read_text(encoding='utf-8')
     assert '"' + ar + '"' in certificate
+
+
+def test_a_long_legal_name_can_be_certified():
+    """CERT-H, 9 Dec 2026: the form and the validator capped the name at 80 while the entry rule allows 200."""
+    from app.salary_certificate_text import validate
+
+    long_name = " ".join(["محمد"] * 30)          # 149 characters of Arabic letters, well inside the 200 rule
+    assert 80 < len(long_name) <= 200
+    assert validate(dict(VALUES, employee_name=long_name))["employee_name"] == long_name
+    too_long = " ".join(["محمد"] * 41)           # 204 characters, past the rule
+    assert len(too_long) > 200
+    with pytest.raises(ValueError):
+        validate(dict(VALUES, employee_name=too_long))
+
+
+def test_the_english_sheet_writes_every_date_the_same_way():
+    """CERT-I, 9 Dec 2026: "Date: 09/12/2026" sat beside "since 01 / 01 / 2024" on the same English sheet."""
+    english = " ".join(sheets(VALUES, "en")[0][1])
+    assert "Date: 05/12/2026" in english
+    assert "since 01/01/2024" in english
+    assert " / " not in english
+
+
+def test_the_review_page_does_not_print_a_missing_source_month():
+    """CERT-B, 9 Dec 2026: on the employee-file path source.month is None and the page printed "الشهر المصدر: None"."""
+    from pathlib import Path
+
+    template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "salary_certificate.html").read_text(encoding="utf-8")
+    assert "{% if source.month %}" in template

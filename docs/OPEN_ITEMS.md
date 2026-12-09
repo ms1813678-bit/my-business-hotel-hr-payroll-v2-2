@@ -363,3 +363,21 @@ runs on a supported database.
   `Employee.hire_date`, which is not nullable and has no null path, so the `AttributeError` the review describes
   cannot happen. A salary basis of zero already refuses with its own message instead of printing 0, which is the
   second half of the same item.
+
+## Batch three, the certificate (9 Dec 2026)
+
+- **Fixed.** CERT-H, the name cap: the form and the validator held the employee name at 80 characters while the entry
+  rule (`app/name_rules.py`) allows 200 Arabic letters, so a legal long name could not be certified at all. CERT-I:
+  the English sheet wrote its two dates two different ways ("Date: 09/12/2026" beside "since 01 / 01 / 2024"). CERT-B,
+  the part that prints: the review page printed «الشهر المصدر: None» on the employee-file path, and the month is now
+  left out when there is none.
+- **CERT-B, the rest, needs wording.** The section heading still says «الراتب من آخر شهر مقفول» although the source can
+  now be the salary history, the last closed month or the employee file, and the three computed source fields
+  (`basic_field`, `salary_source`, `allowances_source`) are still not shown. Showing them needs new Arabic labels, which
+  the owner approves, so they are not written here.
+- **CERT-D needs a decision.** A foreign employee cannot be certified: the form requires a 14-digit national ID, while
+  the system stores a passport for a foreign employee and allows no national ID. Printing a passport in the line the
+  sheet calls "national ID" would mislabel an official paper, so the fix needs the owner's wording for that line.
+- **CERT-F needs wording.** The Arabic sentence prints the currency twice: «5,001 جنيه مصري فقط (خمسة آلاف جنيه وجنيه
+  واحد لا غير)». The words repeat «جنيه» and the sentence already says «جنيه مصري فقط». Removing the repetition changes
+  the sentence a bank reads, so it waits for the owner.
