@@ -332,30 +332,38 @@ def main():
         raise RuntimeError('Explicit loopback PostgreSQL test source required.')
     plan=assignments(root)
     admin=url.set(database='postgres',drivername='postgresql').render_as_string(hide_password=False)
+    # One database per SESSION, not one per shard (Main, 9 Dec 2026). Sessions in one database pollute each other: a file
+    # that leaves a register row or an open service period makes a later file fail with a shape it never creates itself
+    # (uq_employee_one_open_service_period, "Existing opening receipt", "Opening source selection changed", and the 37
+    # register rows in test_threeway_adapter_department). The file that fails is not the file that is wrong, so fixing
+    # them one at a time would hide the cause. Each session starts from its own freshly migrated database instead.
+    sessions=[]
+    for name,files in plan:
+        groups=session_groups(files)
+        for number,group in enumerate(groups,1):
+            sessions.append((f'{name}_s{number}',name,number,group,len(groups)))
     # Refuse collisions before doing any work or dropping anything.
     created=[]
     failure=None
     suite_failures=[]
     try:
         with psycopg.connect(admin,autocommit=True) as db:
-            for name,_ in plan:
-                if db.execute('SELECT 1 FROM pg_database WHERE datname=%s',(name,)).fetchone():
+            for database,_,_,_,_ in sessions:
+                if db.execute('SELECT 1 FROM pg_database WHERE datname=%s',(database,)).fetchone():
                     raise RuntimeError('Fresh isolated CI databases required; name already exists.')
-            for name,_ in plan:
-                db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(name)));created.append(name)
-        for name,files in plan:
-            env=dict(os.environ,DATABASE_URL=url.set(database=name).render_as_string(hide_password=False))
-            print(f'Full migrated CI shard {name}: {len(files)} test files',flush=True)
+            for database,_,_,_,_ in sessions:
+                db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(database)));created.append(database)
+        for database,name,number,group,total in sessions:
+            env=dict(os.environ,DATABASE_URL=url.set(database=database).render_as_string(hide_password=False))
+            print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
             subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
-            groups=session_groups(files)
-            for number,group in enumerate(groups,1):
-                print(f'  session {number}/{len(groups)}: {len(group)} test files',flush=True)
-                try:
-                    subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,check=True,timeout=SESSION_TIMEOUT)
-                except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
-                    # A failing session must not silently leave later chunks unrun.
-                    suite_failures.append((name,number,exc))
-                    print(f'CI session failed: {name} {number}/{len(groups)} ({type(exc).__name__})',file=sys.stderr,flush=True)
+            print(f'  session {number}/{total}: {len(group)} test files',flush=True)
+            try:
+                subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,check=True,timeout=SESSION_TIMEOUT)
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                # A failing session must not silently leave later chunks unrun.
+                suite_failures.append((name,number,exc))
+                print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__})',file=sys.stderr,flush=True)
         if suite_failures:
             raise RuntimeError('CI suite failed in sessions: '+', '.join(f'{name}:{number}' for name,number,_ in suite_failures))
     except BaseException as exc:

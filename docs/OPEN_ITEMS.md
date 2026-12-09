@@ -529,3 +529,18 @@ session refused instead of a row quietly buried.
 - **Still open:** the route-level test (POST /review answering the mapped sentence) needs the full carry-expiry HTTP
   acceptance run (`tests/test_carry_expiry_http_pg.py`, which creates its own database). What is proved today is the
   mapping: 19 refusals, none of them carrying English beyond the «HR» abbreviation the Arabic screens already use.
+
+## One database per CI session (9 Dec 2026)
+
+- `scripts/run_ci_suite.py` gave every session in a shard the same database, so files polluted each other: an open service
+  period, an opening receipt or a leftover register row from one file failed a later file with a shape it never creates.
+  That is the same cause behind `test_leave_carry_consumption` refusing a second run on a reused database. Every session
+  now gets its own freshly migrated database (`<shard>_s<number>`), created and dropped by the same runner.
+- Evidence for (3): `tests/test_threeway_adapter_department.py` (the 37 `LeaveRegisterEntry` rows in CI) passes 14/14 both
+  on the working database and on a database created for the run, so the failure is the file that ran before it, not this
+  file's contract.
+- The CI contract tests were updated to the new design, and each one says what it used to pin: two databases and two
+  initialisers, now one per session. The Linux plan bound moved to 583 s with a dated comment because three new test files
+  joined the inventory.
+- **Not proved here:** a full `run_ci_suite.py` run (73 minutes) cannot finish in this session. What is proved is the plan,
+  the database lifecycle and the cleanup, through `tests/test_ci_source_contract.py` (42 passed).

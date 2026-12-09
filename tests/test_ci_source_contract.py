@@ -74,7 +74,10 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     runner.main()
     pytest_runs=[c for c in commands if c[0][2:3]==['pytest']]
     inits=[c for c in commands if c[0][-1]=='scripts.initialize_database']
-    assert len(inits)==2 and len(pytest_runs)==len(runner.session_groups(runner.assignments(WORKFLOW.parents[2])[0][1]))+1 and len(commands)==2+len(pytest_runs)
+    # One database per session (Main, 9 Dec 2026): sessions in one database polluted each other, so every session is
+    # initialised on its own database. This used to pin two databases and two initialisers.
+    sessions=sum(len(runner.session_groups(files)) for _,files in runner.assignments(WORKFLOW.parents[2]))
+    assert len(inits)==sessions and len(pytest_runs)==sessions and len(commands)==sessions+len(pytest_runs)
     assert commands[0][0][-1]=='scripts.initialize_database'
     assert all('synthetic_leave_ci' in c[1]['env']['DATABASE_URL'] for c in pytest_runs[:-1])
     assert 'synthetic_cycle_ci' in pytest_runs[-1][1]['env']['DATABASE_URL']
@@ -82,8 +85,13 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     actual=[f for c in pytest_runs for f in c[0][4:]]
     assert sorted(actual)==sorted(f for _,files in runner.assignments(WORKFLOW.parents[2]) for f in files)
     assert len(actual)==len(set(actual))
-    assert sum('CREATE DATABASE' in query for query,_ in calls)==2
-    assert sum('DROP DATABASE' in query for query,_ in calls)==2
+    assert sum('CREATE DATABASE' in query for query,_ in calls)==sessions
+    assert sum('DROP DATABASE' in query for query,_ in calls)==sessions
+
+
+def sessions_expected(runner):
+    """How many databases the runner must create and drop: one per session (Main, 9 Dec 2026)."""
+    return sum(len(runner.session_groups(files)) for _,files in runner.assignments(WORKFLOW.parents[2]))
 
 
 def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):
@@ -101,7 +109,10 @@ def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):
     def failure(*a,**k):raise subprocess.CalledProcessError(1,a[0])
     monkeypatch.setattr(runner.subprocess,'run',failure)
     with pytest.raises(subprocess.CalledProcessError):runner.main()
-    assert sum('DROP DATABASE' in query for query in calls)==2
+    # One database per session, not one per shard (Main, 9 Dec 2026): sessions in one database polluted each other, so
+    # every session now gets its own freshly migrated database and the runner drops exactly the ones it created.
+    expected=sessions_expected(runner)
+    assert expected>2 and sum('DROP DATABASE' in query for query in calls)==expected
 
 
 
@@ -167,7 +178,7 @@ def test_drop_failure_preserves_primary_child_error(monkeypatch,capsys):
     def fail(*a,**k):raise original
     monkeypatch.setattr(runner.subprocess,'run',fail)
     with pytest.raises(subprocess.CalledProcessError) as caught:runner.main()
-    assert caught.value is original and len(drops)==2
+    assert caught.value is original and len(drops)==sessions_expected(runner)
     assert 'cleanup failed for owned databases' in capsys.readouterr().err
 
 
@@ -353,7 +364,10 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, item 2 and the leave-sheet notices: tests/test_leave_overdraft_approval_pg.py,
     # tests/test_leave_sheet_expiry_notice.py and tests/test_leave_type_in_use_cannot_be_deleted_pg.py joined the inventory,
     # and the 12-chunk optimum measures 582 s, so the bound moves to 582 s (64.7% of the cap); 13 chunks stays refused.
-    assert max(weights)<=582 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026, sync baseline and skipped-rows screen: tests/test_sync_baseline_pg.py, tests/test_sync_conflicts_screen.py
+    # and tests/test_carry_expiry_owner_messages.py joined the inventory (each measured on Linux), and the 12-chunk
+    # optimum measures 583 s, so the bound moves to 583 s (64.8% of the cap); 13 chunks stays refused.
+    assert max(weights)<=583 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():
@@ -389,7 +403,7 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
     actual=[f for c,_ in commands if c[2:3] == ['pytest'] for f in c[4:]]
     expected=[f for _,files in runner.assignments(WORKFLOW.parents[2]) for f in files]
     assert sorted(actual)==sorted(expected) and len(actual)==len(set(actual))
-    assert sum('DROP DATABASE' in q for q in queries)==2
+    assert sum('DROP DATABASE' in q for q in queries)==sessions_expected(runner)
 
 
 def test_linux_five_sessions_preserve_exact_tracked_inventory_and_cycle(monkeypatch):
