@@ -3450,7 +3450,8 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
     """Own page for what a leaver still owes (Mo, 29 Nov 2026 2:05:03 AM "توصياتك": own page linked from the payroll page; 2:08:38 AM "توصيتك":
     no write-off inside the system). Four payment methods for the whole system (app/payment_methods.py)."""
     from app.employee_debts import paid_total
-    from app.models import EmployeeDebt, EmployeeDebtPayment
+    from app.models import EmployeeDebt, EmployeeDebtPayment, StaffAction
+    part_labels = {"sanction": "جزاء لم يخصم من الأجر", "reward": "مكافأة لم تدفع"}
     with SessionLocal() as db:
         rows = []
         for debt in db.scalars(select(EmployeeDebt).order_by(EmployeeDebt.status.desc(), EmployeeDebt.id.desc())).all():
@@ -3458,11 +3459,22 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
             item = db.get(PayrollItem, debt.payroll_item_id)
             run = db.get(PayrollRun, item.payroll_run_id) if item is not None else None
             paid = paid_total(db, debt.id)
+            # What the debt is made of: the entries it carries, and the unpaid advance parts it absorbed. A debt shown
+            # as one figure hides that a sanction inside it is settled money, not a sanction that vanished
+            # (review D10, 9 Dec 2026).
+            parts = [{"label": part_labels.get(a.kind, a.kind), "amount": Decimal(a.amount or 0)}
+                     for a in db.scalars(select(StaffAction).where(StaffAction.debt_id == debt.id)
+                                         .order_by(StaffAction.id)).all()]
+            entries_total = sum((part["amount"] for part in parts), Decimal("0.00"))
+            advance_part = Decimal(debt.amount) - entries_total
+            if advance_part > 0:
+                parts.append({"label": "أقساط سلفة غير مسددة", "amount": advance_part})
             rows.append({
                 "id": debt.id, "code": emp.code if emp else "", "name": emp.full_name if emp else "",
                 "month": run.period_start.strftime("%Y-%m") if run else "",
                 "amount": Decimal(debt.amount), "paid": paid, "remaining": Decimal(debt.amount) - paid,
                 "open": debt.status == "open",
+                "parts": parts,
             })
         codes = {r["id"]: r["code"] for r in rows}
         pays = db.scalars(select(EmployeeDebtPayment).order_by(EmployeeDebtPayment.id.desc())).all()
@@ -3769,6 +3781,12 @@ def payroll_run_page(
         )
 
 
+def _carried_amount_is_debt(db, item) -> bool:
+    """A carried amount that is a recorded debt is not money carried to a next month the employee does not have."""
+    from app.models import EmployeeDebt
+    return db.scalar(select(EmployeeDebt.id).where(EmployeeDebt.payroll_item_id == item.id).limit(1)) is not None
+
+
 def _payslip_item(db, run_id: int, item_id: int):
     run = db.get(PayrollRun, run_id)
     item = db.get(PayrollItem, item_id)
@@ -3796,7 +3814,7 @@ def payroll_item_payslip(
         # blank=1 prints the same payslip with every value left empty, to be filled by hand
         # (Mo through Main, 5 Dec 2026: blank printing of the payslip).
         pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
-                                blank=blank)
+                                blank=blank, settled_by_debt=_carried_amount_is_debt(db, item))
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -3820,7 +3838,8 @@ def payroll_item_payslip_xlsx(
         if not payslip_allowed(run):
             raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.")
         totals = payment_totals(db, item)
-        content = build_payslip_xlsx(run, item, totals, datetime.now(timezone.utc), language=request.state.language)
+        content = build_payslip_xlsx(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
+                                     settled_by_debt=_carried_amount_is_debt(db, item))
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,

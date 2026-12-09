@@ -97,7 +97,8 @@ def printed_remaining(printed_net, paid_total):
     return max(printed_net - printed_pounds(paid_total), Decimal("0"))
 
 
-def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False) -> bytes:
+def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False,
+                      settled_by_debt: bool = False) -> bytes:
     """Render one employee's payroll item as an A4 portrait payslip.
 
     ``payment_totals`` is the (paid, remaining, status) triple from
@@ -466,7 +467,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if Decimal(str(item.carried_out_amount or 0)):
         carried_line = LongTable(
             [_row(Paragraph(_fmt(item.carried_out_amount), net_value_style),
-                  line_label("مرحَّل إلى الشهر التالي", carried_label_style))],
+                  line_label("مديونية" if settled_by_debt else "مرحَّل إلى الشهر التالي", carried_label_style))],
             colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
         )
         carried_line.setStyle(TableStyle([
@@ -602,7 +603,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     return output.getvalue()
 
 
-def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = "ar") -> bytes:
+def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = "ar",
+                       settled_by_debt: bool = False) -> bytes:
     """The same payslip as the PDF, as an Excel workbook: same blocks, same order, same labels.
 
     ``payment_totals`` is the (paid, remaining, status) triple; paid and remaining print under the net row, as on
@@ -706,7 +708,9 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # the PDF prints it: the cell used to carry the raw 6,500.50 under a whole-pound display format, so the sheet read
     # 6,501 while the words said "and fifty piastres" and Remaining came out 6,500.5 (reviewer3, 8 Dec 2026).
     if Decimal(str(item.carried_out_amount or 0)):
-        sheet.append([L("مرحَّل إلى الشهر التالي"), float(printed_pounds(item.carried_out_amount))])
+        # A leaver has no next month: the amount is a recorded debt, and the sheet says so (review D10, 9 Dec 2026).
+        sheet.append([L("مديونية" if settled_by_debt else "مرحَّل إلى الشهر التالي"),
+                      float(printed_pounds(item.carried_out_amount))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
     net = printed_pounds(max(_stored_net(item), Decimal("0")))
     sheet.append([L("صافي المستحق"), float(net)])

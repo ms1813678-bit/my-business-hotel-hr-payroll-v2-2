@@ -14,9 +14,9 @@
   <section class="notice">
     <h2>المديونيات</h2>
     {% if debts %}
-    <div class="table-wrap"><table class="wide-table"><thead><tr><th>الموظف</th><th>شهر آخر راتب</th><th>قيمة المديونية</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="wide-table"><thead><tr><th>الموظف</th><th>شهر آخر راتب</th><th>أجزاء المديونية</th><th>قيمة المديونية</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody>
       {% for d in debts %}
-      <tr><td><bdi>{{ d.code }}</bdi> — {{ d.name }}</td><td><bdi>{{ d.month }}</bdi></td><td>{{ "%.2f"|format(d.amount) }} <span>ج</span></td><td>{{ "%.2f"|format(d.paid) }} <span>ج</span></td><td><b>{{ "%.2f"|format(d.remaining) }} <span>ج</span></b></td><td>{% if d.open %}مفتوحة{% else %}مسددة{% endif %}</td></tr>
+      <tr><td><bdi>{{ d.code }}</bdi> — {{ d.name }}</td><td><bdi>{{ d.month }}</bdi></td><td><ul class="debt-parts">{% for part in d.parts %}<li>{{ part.label }}: <bdi>{{ "%.2f"|format(part.amount) }}</bdi> <span>ج</span></li>{% endfor %}</ul></td><td>{{ "%.2f"|format(d.amount) }} <span>ج</span></td><td>{{ "%.2f"|format(d.paid) }} <span>ج</span></td><td><b>{{ "%.2f"|format(d.remaining) }} <span>ج</span></b></td><td>{% if d.open %}مفتوحة{% else %}مسددة{% endif %}</td></tr>
       {% endfor %}
     </tbody></table></div>
     {% else %}<p class="muted">لا توجد مديونيات.</p>{% endif %}
