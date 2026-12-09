@@ -119,7 +119,10 @@ NUMERIC_FIELDS = {
     "att_overtime",
 }
 # Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 5 Dec 2026).
-MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net"}
+# "amount" is the money column of the advances and staff-action reports. Without it those cells printed piastres
+# while their total printed whole pounds, so 333.34 + 333.33 + 333.33 printed 1,000.00 against a total of 999
+# (reviewer, 9 Dec 2026). Each line rounds on its own and the total is the sum of the printed lines.
+MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net", "amount"}
 
 # The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
 # landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.

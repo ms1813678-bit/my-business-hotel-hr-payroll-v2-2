@@ -183,3 +183,20 @@ def test_creating_an_employee_stores_the_typed_english_and_chinese_titles(client
     employee = create(client)
     assert employee.position_en == "Maintenance Technician"
     assert employee.position_zh == "维修技术员"
+
+
+def test_the_amount_column_prints_whole_pounds_like_its_total():
+    """REPORT-3 (reviewer, 9 Dec 2026): the advances and staff-action 'amount' column was not in MONEY_FIELDS, so its
+    cells printed piastres while the total printed whole pounds - 333.34 + 333.33 + 333.33 printed 1,000.00 against a
+    total of 999. The column rounds on its own now and the total is the sum of those printed lines."""
+    from decimal import Decimal as D
+
+    from app.print_amounts import fmt_pounds, printed_total
+    from app.report_builder import MONEY_FIELDS
+
+    assert "amount" in MONEY_FIELDS
+    lines = [D("333.34"), D("333.33"), D("333.33")]
+    printed = [fmt_pounds(value) for value in lines]
+    assert printed == ["333", "333", "333"], printed
+    assert fmt_pounds(printed_total(lines)) == "999"
+    assert sum(int(text) for text in printed) == int(fmt_pounds(printed_total(lines)))
