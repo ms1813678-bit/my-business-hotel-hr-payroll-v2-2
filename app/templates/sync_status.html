@@ -4,8 +4,11 @@
 <section class="notice"><p>مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.</p>
 <p><span>دور هذا الجهاز</span>: <strong>{% if device_role == 'main' %}<span>الجهاز الرئيسي</span>{% else %}<span>جهاز ثانوي</span>{% endif %}</strong></p>
 <p><span>رقم عصر الاستعادة</span>: <span dir="ltr">{{ restore_epoch or '—' }}</span></p></section>
-{% if scope_changed %}<section class="notice error"><p>تعريف الصلاحيات اتغيّر، محتاج تحديث كامل.</p>
-<p class="muted">الجهاز مكمل شغله عادي، بس ممكن يكون ناقصه عمود أو سجل كان مخفي في التعريف القديم.</p></section>{% endif %}
+{% if scope_changed %}<section class="notice error">
+<p>هناك بيانات أصبح مسموحًا لهذا الجهاز بالوصول إليها ولم تُنزَّل عليه بعد.</p>
+<p>اضغط «تحديث بيانات الجهاز» لتنزيلها كاملة. أي عمل مسجَّل على هذا الجهاز يُرسَل إلى الجهاز الرئيسي أولًا، ولا يُفقد منه شيء.</p>
+{% if can_refresh %}<form method="post" action="/sync/now/refresh" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn-primary">تحديث بيانات الجهاز</button></form>{% endif %}
+</section>{% endif %}
 {% if repair_required %}<section class="notice error"><p>هذا الجهاز يحتاج إلى إعادة ربط بالجهاز الرئيسي قبل أن تعمل المزامنة مرة أخرى.</p></section>{% endif %}
 <section class="notice">
   <p><span>صفوف مستنية</span>: <strong>{{ skipped|length }}</strong> صف نزل من الرئيسي ولم يستطع هذا الجهاز استخدامه، ولم يوقف بقية المزامنة.</p>

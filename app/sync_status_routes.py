@@ -15,6 +15,7 @@ from app.dependencies import ROLE_LABELS, require_staff_write
 from app.sync_repair import repair_required
 from app.models import AdminAccount, AuditLog, SyncDeviceState, SyncRefusedPush
 from app.sync_auto import CAIRO
+from app.sync_skip_labels import skip_reason_sentence
 
 # A decision can only be applied where a rule exists for it: accept has meaning for a changed field and for a delete
 # against an edit. Everything else is reject-only, which is what the screen offers (SYNC_DESIGN D4).
@@ -53,7 +54,8 @@ def _skipped_rows(db, limit=50):
         except ValueError:
             field = None
         out.append(dict(entity=row.entity_type, uid=row.entity_id, field=field or "—",
-                        reason=row.reason or "—",
+                        # The code never reaches the screen: the manager reads a sentence (Main, 9 Dec 2026).
+                        reason=skip_reason_sentence(row.reason),
                         when=row.created_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if row.created_at else None))
     return out
 
@@ -76,6 +78,16 @@ def _overwrites(db, limit=50):
                         device_old_value=data.get("device_old_value"), main_value=data.get("main_value"),
                         when=row.created_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if row.created_at else None))
     return out
+
+
+def _serves_auto_sync():
+    """The refresh button exists only where the sync-now page exists (a secondary device with sync on)."""
+    try:
+        from app.config import settings as app_settings
+        from app.sync_auto import serves_auto_sync
+        return bool(serves_auto_sync(app_settings))
+    except Exception:
+        return False
 
 
 def _scope_changed(db):
@@ -103,6 +115,7 @@ def sync_status_router(templates, *, role: str):
             overwrites=_overwrites(db),
             repair_required=repair_required(db),
             scope_changed=_scope_changed(db),
+            can_refresh=_serves_auto_sync(),
             restore_epoch=getattr(request.state, "restore_epoch", None)))
         response.headers["Cache-Control"] = "no-store"
         return response

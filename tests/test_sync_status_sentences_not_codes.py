@@ -1,0 +1,64 @@
+"""The sync screen shows sentences, never refusal codes - in Arabic, English and Chinese, with rows on the page.
+
+Main, 9 Dec 2026. The gate rendered the page empty, so the skipped-rows table never showed a code and the gate passed
+while the manager was reading `record_deleted_on_main` in all three languages. This renders the page with data and
+fails on any code.
+"""
+import re
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.i18n import translate_html
+from app.main import app, templates
+from app.models import AuditLog, SyncConflict
+from app.sync_skip_labels import SKIP_REASON_SENTENCES, UNKNOWN_SKIP_REASON, skip_reason_sentence
+from app.sync_status_routes import register_sync_routes
+from tests.test_sync_stage4_push import env  # noqa: F401
+from tests.test_sync_step3_refused_list import _login, lst  # noqa: F401
+
+CODES = sorted(SKIP_REASON_SENTENCES) + ["a_code_nobody_mapped"]
+
+
+def test_every_refusal_code_has_a_sentence_and_an_unknown_one_says_so_without_the_code():
+    assert all(sentence.strip() for sentence in SKIP_REASON_SENTENCES.values())
+    assert skip_reason_sentence("a_code_nobody_mapped") == UNKNOWN_SKIP_REASON
+    assert "a_code_nobody_mapped" not in UNKNOWN_SKIP_REASON
+
+
+@pytest.fixture()
+def page_with_rows(lst):  # noqa: F811
+    """A skipped row for every code, plus a pending conflict, so the page is rendered the way a manager sees it."""
+    env = lst
+    before = len(app.router.routes)
+    assert register_sync_routes(app, templates, enabled=True, role="main")
+    now = datetime.now(timezone.utc)
+    with env.factory() as db:
+        for index, code in enumerate(CODES):
+            db.add(AuditLog(actor="sync", action="sync_pull_row_skipped", entity_type="employees",
+                            entity_id=env.emp_uid, new_value='{"field": "full_name"}', reason=code,
+                            created_at=now))
+        db.add(SyncConflict(device_id=env.asst, origin_counter=900, entity="employees", uid=env.emp_uid,
+                            field="full_name", reason="edit_on_deleted", status="pending",
+                            device_new_value="Edited", received_at=now, record_snapshot=None))
+        db.commit()
+    try:
+        yield env
+    finally:
+        del app.router.routes[before:]
+
+
+def test_the_sync_screen_shows_no_refusal_code_in_any_language(page_with_rows):
+    with TestClient(app) as c:
+        _login(c, page_with_rows.admin)
+        arabic = c.get("/sync/status").text
+    assert any(sentence in arabic for sentence in SKIP_REASON_SENTENCES.values())
+    for language in ("ar", "en", "zh"):
+        rendered = arabic if language == "ar" else translate_html(arabic, language)
+        for code in CODES:
+            assert code not in rendered, f"{code} reached the {language} page as a code"
+        for sentence in SKIP_REASON_SENTENCES.values():
+            expected = sentence if language == "ar" else translate_html(sentence, language)
+            assert expected.split("<")[0][:20] in rendered, f"missing the {language} sentence for one code"

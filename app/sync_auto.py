@@ -21,9 +21,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from app.models import SyncChangeLog
+from app.models import AuditLog, SyncChangeLog
 from app.sync_device_client import APPLIED, DeviceClientError, NETWORK, urllib_transport
-from app.sync_device_cli import Setup, _check_settings, _load_all, _state_path, _transport, sync_cycle
+from app.sync_device_cli import Setup, _check_settings, _load_all, _save, _state_path, _transport, sync_cycle
 
 CAIRO = ZoneInfo("Africa/Cairo")
 INTERVAL_MINUTES = 30
@@ -120,6 +120,35 @@ class SyncRunner:
             return "partial"
         kinds = [r.get("kind") for r in results.values()]
         return "network" if kinds and kinds[-1] == NETWORK else "attention"
+
+    def refresh_scope(self):
+        """The button behind the permission-definition banner: send what is pending, then ask for everything again.
+
+        Main, 9 Dec 2026. The order is the whole point: one ordinary sync runs first, so any change written on this
+        device reaches main before the cursor moves, and the manager is told nothing is lost. Only when that sync
+        applied does the pull cursor go back to zero and the audit row that clears the banner get written; the next
+        sync then pulls the whole definition again. A sync that did not apply changes nothing here.
+        """
+        kind = self.run_once()
+        if kind != "applied":
+            return kind
+        try:
+            path = _state_path(self.env)
+            state, url, pin = _load_all(path)
+            state.last_main_seq = 0
+            _save(path, state, url, pin)
+        except (Setup, DeviceClientError):
+            return "setup"
+        except Exception:
+            return "attention"
+        try:
+            with self.session_factory() as db:
+                db.add(AuditLog(actor="sync", action="sync_scope_refreshed", entity_type="sync_scope",
+                                entity_id=self.settings.sync_device_id[:80], reason="full_refresh_requested"))
+                db.commit()
+        except Exception:
+            return "attention"
+        return "applied"
 
     def unsent(self):
         """How many local change rows main has not applied yet, or None when the device is not set up."""
