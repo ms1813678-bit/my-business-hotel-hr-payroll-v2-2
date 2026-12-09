@@ -242,7 +242,31 @@ def _post_leave_days_by_earning_year(db: Session, *, record, leave_type: LeaveTy
         )
 
 
-def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dict) -> None:
+class OverdraftApprovalRequired(ValueError):
+    """A new deduction is larger than the days the employee has: HR has to approve it explicitly.
+
+    Carries the two numbers so the screen can name them without re-reading the ledger. A negative balance produced by
+    reversing or adjusting days that are already recorded is a different case and never asks for approval (Main, 9 Dec 2026).
+    """
+
+    def __init__(self, available, needed):
+        # Kept exactly as read: the ledger returns Decimal or Fraction and converting would lose the exact amount.
+        self.available = available
+        self.needed = needed
+        super().__init__(f"overdraft_approval_required: needed {_exact_text(needed)}, available {_exact_text(available)}")
+
+
+def _exact_text(value) -> str:
+    """The exact amount as text, for an audit value or a message. Never a rounded float."""
+    from fractions import Fraction
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    exact = Fraction(value)
+    return str(exact.numerator) if exact.denominator == 1 else f"{exact.numerator}/{exact.denominator}"
+
+
+def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dict,
+                  overdraft_approval: dict | None = None) -> None:
     if record.status != "draft":
         raise ValueError("Only a draft leave record can be confirmed.")
     leave_type = db.get(LeaveType, record.leave_type_id)
@@ -254,6 +278,27 @@ def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dic
         from app.leave_year_transition import require_transition_before_money
         require_transition_before_money(db, employee_id=record.employee_id,
                                         month_start=record.start_date.replace(day=1), identity=identity)
+        # A new deduction above the days available is HR's decision, not a silent negative balance. The check lives here,
+        # in the service, so every entry point obeys it; the screen only asks the question (Main, 9 Dec 2026).
+        needed = Decimal(record.charged_days)
+        available = leave_balance(db, record.employee_id, leave_type.id)
+        if needed > available:
+            if overdraft_approval is None:
+                raise OverdraftApprovalRequired(available, needed)
+            reason = str(overdraft_approval.get("reason") or "").strip()
+            if not reason:
+                raise ValueError("A reason is required to approve a deduction above the available balance.")
+            approved_by = str(overdraft_approval.get("approved_by") or actor)
+            db.add(AuditLog(
+                actor=approved_by,
+                action="leave_overdraft_approved",
+                entity_type="leave_record",
+                entity_id=str(record.id),
+                old_value=f"available={_exact_text(available)}|deducted={_exact_text(needed)}",
+                new_value=f"balance_after={_exact_text(__import__('fractions').Fraction(available) - __import__('fractions').Fraction(needed))}",
+                reason=reason,
+            ))
+            db.flush()
         _post_leave_days_by_earning_year(db, record=record, leave_type=leave_type, transaction_type="leave_use",
                                          sign=-1, reason=f"Confirmed leave record #{record.id}", actor=actor)
     record.status = "confirmed"

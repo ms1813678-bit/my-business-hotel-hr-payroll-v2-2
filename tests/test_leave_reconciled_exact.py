@@ -46,7 +46,10 @@ def test_exact_use_negative_adjustment_and_reversal_preserve_fraction(precision_
         assert record.charged_days == amount
         with localcontext() as context:
             context.prec = 4
-            confirm_leave(db, record, 'synthetic', identity=dict(actor_id=1, session_id='reconciled', session_version=1, expected_epoch=None))
+            # Above the 1 day available on purpose, so the exactness of a negative balance is what is under test: HR's
+            # explicit approval is what the service now requires for that (Main, 9 Dec 2026).
+            confirm_leave(db, record, 'synthetic', identity=dict(actor_id=1, session_id='reconciled', session_version=1, expected_epoch=None),
+                          overdraft_approval=dict(reason='Synthetic HR approval of a precise above-balance request', approved_by='synthetic'))
         use = db.scalar(select(LeaveBalanceTransaction).where(
             LeaveBalanceTransaction.transaction_type == 'leave_use'))
         assert use.days_delta == amount.copy_negate()

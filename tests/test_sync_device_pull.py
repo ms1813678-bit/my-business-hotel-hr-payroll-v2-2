@@ -128,16 +128,34 @@ def test_a_row_that_cannot_be_applied_refuses_the_whole_page(wired):
     (lambda b: b["rows"][0].update(field="*"), "unsupported_row"),
     (lambda b: b["rows"][0].update(entity="nope"), "unsupported_row"),
     (lambda b: b["rows"][0].update(field="id"), "field_not_synced"),
-    (lambda b: b["rows"].insert(0, "text"), "row_not_acceptable"),
     (lambda b: b["rows"][0].update(uid="not-a-uid"), "value_not_decodable"),
 ])
-def test_malformed_rows_refuse_the_page_with_a_reason(wired, mutate, reason):
+def test_a_row_the_device_cannot_use_is_skipped_audited_and_the_page_continues(wired, mutate, reason):
+    """One unusable row no longer stops the page (Main, 9 Dec 2026, decision (ب)): it is skipped, named in the audit
+    with its reason, and the counter moves past it, so the device is never wedged on the same rows for ever."""
+    from app.models import AuditLog
     env = wired
     state, body, before = _main_edits(env)
     bad = copy.deepcopy(body)
     mutate(bad)
     res = apply_pull_page(env.factory, state, bad)
-    assert (res.kind, res.reason) == (REFUSED, reason), res
+    assert res.kind == APPLIED, res
+    assert state.last_main_seq == bad["last_main_seq"]
+    # The other row of the page did land; the unusable one did not, so the device never holds a value it refused.
+    assert _local(env) in (("Ann", "Kenyan"), ("Zed", "egyptian"))
+    with env.factory() as db:
+        audited = db.scalars(select(AuditLog).where(AuditLog.action == "sync_pull_row_skipped")).all()
+    assert [a.reason for a in audited] == [reason]
+
+
+def test_a_row_that_is_not_even_a_row_still_refuses_the_page(wired):
+    """A broken answer is not one bad row: the shape itself is wrong, so the page is refused and nothing moves."""
+    env = wired
+    state, body, before = _main_edits(env)
+    bad = copy.deepcopy(body)
+    bad["rows"].insert(0, "text")
+    res = apply_pull_page(env.factory, state, bad)
+    assert (res.kind, res.reason) == (REFUSED, "row_not_acceptable"), res
     assert _local(env) == before
 
 
@@ -223,17 +241,25 @@ def _row(body, field):
     return next(r for r in body["rows"] if r["entity"] == "employees" and r["field"] == field)
 
 
-def test_a_value_of_the_wrong_type_refuses_the_page(wired):
+def test_a_value_of_the_wrong_type_is_skipped_and_audited(wired):
+    """One unusable value no longer refuses the page: it is skipped with its reason and the rest lands."""
+    from app.models import AuditLog
     env = wired
     state, body, before = _main_edits(env)
     bad = copy.deepcopy(body)
     _row(bad, "full_name")["value"] = _encode("employees", env.emp_uid, "full_name", 5)
     res = apply_pull_page(env.factory, state, bad)
-    assert res.kind == REFUSED and res.reason and _local(env) == before
+    assert res.kind == APPLIED
+    assert _local(env) == ("Ann", "Kenyan")          # the wrong-typed name did not land; the other row did
+    with env.factory() as db:
+        audited = db.scalars(select(AuditLog).where(AuditLog.action == "sync_pull_row_skipped")).all()
+    assert [a.reason for a in audited] == ["wrong_value_type"]
 
 
-def test_a_department_change_arrives_as_a_uid_and_an_unknown_parent_refuses_the_page(wired):
-    from app.models import Department
+def test_a_department_change_arrives_as_a_uid_and_an_unknown_parent_is_skipped_and_audited(wired):
+    """A row whose parent the device never received is skipped, audited and the page continues (Main, 9 Dec 2026,
+    decision (ب)). It used to refuse the whole page, which wedged the device on the same rows for ever."""
+    from app.models import AuditLog, Department
     env = wired
     hdr = {"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}
     real("GET", "/sync/pull", params={"since": _base(env), "limit": 1000}, headers=hdr)
@@ -258,13 +284,36 @@ def test_a_department_change_arrives_as_a_uid_and_an_unknown_parent_refuses_the_
     next(r for r in ghost["rows"] if r["field"] == "department_uid" and r["uid"] == env.emp_uid)["value"] = _encode(
         "employees", env.emp_uid, "department_uid", "00000000-0000-4000-8000-0000000000aa")
     res = apply_pull_page(env.factory, state, ghost)
-    assert (res.kind, res.reason) == (REFUSED, "parent_not_found")
+    assert res.kind == APPLIED and state.last_main_seq == ghost["last_main_seq"]   # the page was not blocked
     with env.factory() as db:
-        assert _emp(db, env).department_id == _dept_id(db, env.dept_uid)
+        assert _emp(db, env).department_id == _dept_id(db, env.dept_uid)           # the unusable value was not written
+        audited = db.scalars(select(AuditLog).where(AuditLog.action == "sync_pull_row_skipped")).all()
+    assert len(audited) == 1
+    assert audited[0].entity_type == "employees" and audited[0].entity_id == env.emp_uid
+    assert audited[0].reason == "parent_not_found" and env.emp_uid in audited[0].entity_id
     res = apply_pull_page(env.factory, state, body)
     assert res.kind == APPLIED
     with env.factory() as db:
         assert _emp(db, env).department_id == other_id
+
+
+def test_one_refused_row_does_not_stop_the_rows_around_it(wired):
+    """The row in the middle is unusable; the rows before and after it still land, and the counter moves past all three."""
+    from app.models import AuditLog
+    env = wired
+    state, body, before = _main_edits(env)
+    broken = copy.deepcopy(body)
+    rows = [r for r in broken["rows"] if r["uid"] == env.emp_uid]
+    assert len(rows) == 2
+    broken["rows"].insert(1, dict(rows[0], field="department_uid",
+                                  value=_encode("employees", env.emp_uid, "department_uid",
+                                                "00000000-0000-4000-8000-0000000000bb")))
+    res = apply_pull_page(env.factory, state, broken)
+    assert res.kind == APPLIED
+    assert _local(env) == ("Zed", "Kenyan")          # the two good rows landed
+    with env.factory() as db:
+        audited = db.scalars(select(AuditLog).where(AuditLog.action == "sync_pull_row_skipped")).all()
+    assert [a.reason for a in audited] == ["parent_not_found"]
 
 
 def _dept_id(db, uid):
@@ -308,8 +357,14 @@ def test_the_previous_suppress_flag_is_restored_not_dropped():
     assert res.kind == APPLIED and f.session.info[SUPPRESS_KEY] == "caller-set"
 
 
-def test_a_database_error_comes_back_as_a_reason_and_pull_once_does_not_raise(wired):
-    from app.models import Department
+def test_a_row_the_database_refuses_is_isolated_recorded_and_the_page_still_applies(wired):
+    """Decision 54, and the defect Main found on 9 Dec 2026: one rejected row must not stop the page.
+
+    Before the per-row savepoint the whole page was refused and `last_main_seq` stayed put, so the same page came back
+    forever and the device stopped syncing anything at all. Now the refused row is recorded as a pending conflict for the
+    manager, the rest of the page applies, and the checkpoint moves past it.
+    """
+    from app.models import SyncConflict
     env = wired
     state, body, before = _main_edits(env)
     with env.factory() as db:
@@ -319,13 +374,21 @@ def test_a_database_error_comes_back_as_a_reason_and_pull_once_does_not_raise(wi
         db.commit()
     bad = copy.deepcopy(body)
     bad["rows"].append({"entity": "employees", "uid": env.emp_uid, "field": "code",
-                        "value": _encode("employees", env.emp_uid, "code", "DUP" + env.tag)})
+                        "value": _encode("employees", env.emp_uid, "code", "DUP" + env.tag),
+                        "origin_counter": 424242})
     res = apply_pull_page(env.factory, state, bad)
-    assert (res.kind, res.reason) == (REFUSED, "database_rejected_a_value")
-    assert _local(env) == before and state.last_main_seq < body["last_main_seq"]
-    answer = lambda *a, **k: (200, bad)  # noqa: E731
+    assert (res.kind, res.reason) == (APPLIED, None)          # the page applies, the refused row does not stop it
+    assert state.last_main_seq == body["last_main_seq"]        # the checkpoint moves past the refused row
+    assert _local(env) != before                              # the other rows in the page did land
+    with env.factory() as db:
+        conflict = db.scalar(select(SyncConflict).where(SyncConflict.origin_counter == 424242))
+        assert conflict is not None and conflict.status == "pending" and conflict.reason == "unique_collision"
+        assert conflict.entity == "employees" and conflict.uid == env.emp_uid and conflict.field == "code"
+    # A second pull at the new checkpoint has nothing left to do: the device is not wedged.
+    answer = lambda *a, **k: (200, {"protocol_version": bad["protocol_version"], "main_epoch": bad["main_epoch"],  # noqa: E731
+                                   "last_main_seq": bad["last_main_seq"], "rows": [], "has_more": False})
     out = pull_once(answer, env.factory, state)
-    assert (out.kind, out.reason) == (REFUSED, "database_rejected_a_value")
+    assert (out.kind, out.reason, out.rows_applied) == (APPLIED, None, 0)
 
 
 # ---- P2 follow-up tests (reviewer 2): boundaries and normalisation ----

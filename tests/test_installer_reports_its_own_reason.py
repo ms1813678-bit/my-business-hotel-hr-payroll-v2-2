@@ -37,3 +37,12 @@ def test_a_failing_database_step_is_not_reported_as_a_credentials_problem():
 
 def test_every_step_output_is_kept_for_the_caller():
     assert "$script:LastStepOutput = $Output" in SOURCE
+
+
+def test_a_wrong_password_still_gets_the_sentence_that_says_what_to_check():
+    """The raw step output stays visible, and the person installing still reads what to do about it."""
+    block = SOURCE.split("$DbExit = Invoke-PythonStep @('-m', 'scripts.initialize_database')", 1)[1]
+    block = block.split('Write-Stage "seed"', 1)[0]
+    auth = block.split('if ($script:LastStepOutput -and $script:LastStepOutput.Trim())', 1)[1]
+    assert "password authentication failed" in auth
+    assert 'Write-SetupFailure "credentials"' in auth.split('throw', 1)[0]

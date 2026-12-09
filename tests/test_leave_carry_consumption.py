@@ -219,3 +219,48 @@ def test_normal_annual_grant_window_includes_both_ends_and_excludes_adjacent_day
     for valid in (date(2026,1,1),date(2026,4,30)):assert _grant(db,work_date=valid,**grant)['ceiling']=='3/2'
     for invalid in (date(2025,12,31),date(2026,5,1)):
         with pytest.raises(ValueError,match='unavailable'):_grant(db,work_date=invalid,**grant)
+
+
+@pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
+def test_the_service_picks_the_oldest_grant_when_the_caller_names_none(prior_year):
+    """FIFO (Main, 9 Dec 2026): a day comes off the oldest grant that can still carry it, chosen by the service."""
+    db,call=ready(prior_year)
+    chosen=call['grant_id']
+    unqueued={k:v for k,v in call.items() if k not in ('grant_kind','grant_id')}
+    reviewed=review_carry_consumption(db,**unqueued)
+    assert reviewed['plan']['grant_kind']==call['grant_kind'] and reviewed['plan']['grant_id']==chosen
+    recorded=record_carry_consumption(db,operation_id='d'*64,reviewed_digest=reviewed['reviewed_digest'],
+        human_confirmed=True,**unqueued)
+    assert recorded['plan']['grant_id']==chosen and recorded['plan']['grant_attributed_after']=='1/1'
+    assert reviewed['plan']['grant']['available_from'] is not None
+
+
+@pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
+def test_a_caller_cannot_skip_an_older_grant_that_still_has_days(prior_year,monkeypatch):
+    """The queue cannot be skipped by naming a newer grant while an older one still has days."""
+    from fractions import Fraction as F
+    import app.leave_carry_consumption as consumption
+    db,call=ready(prior_year)
+    real=consumption.ordered_grants
+    def with_an_older_grant(db_,**kw):
+        older=dict(kind=call['grant_kind'],id='f'*64,employee_id=call['employee_id'],leave_type_id=call['leave_type_id'],
+            ceiling=F(2),available_from=date(2020,1,1),available_through=date(2030,12,31),source_digest='x')
+        older['attributed']=F(0);older['remaining']=F(2)
+        return [older]+real(db_,**kw)
+    monkeypatch.setattr(consumption,'ordered_grants',with_an_older_grant)
+    with pytest.raises(ValueError,match='An older grant still has days'):
+        review_carry_consumption(db,**call)
+
+
+@pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
+def test_ordered_grants_reports_the_remaining_days_after_an_attribution(prior_year):
+    from app.leave_carry_consumption import ordered_grants
+    db,call=ready(prior_year)
+    auth={k:call[k] for k in ('actor_id','session_id','session_version','expected_epoch')}
+    review=review_carry_consumption(db,**{**call,'quantity':Fraction(2,7)})
+    record_carry_consumption(db,operation_id='e'*64,reviewed_digest=review['reviewed_digest'],human_confirmed=True,
+        **{**call,'quantity':Fraction(2,7)})
+    grants=ordered_grants(db,employee_id=call['employee_id'],leave_type_id=call['leave_type_id'],
+        work_date=call['work_date'],identity=auth)
+    assert [g['id'] for g in grants]==[call['grant_id']]
+    assert grants[0]['remaining']==Fraction(grants[0]['ceiling'])-Fraction(2,7)

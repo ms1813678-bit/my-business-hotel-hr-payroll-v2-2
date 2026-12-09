@@ -373,8 +373,12 @@ $DbExit = Invoke-PythonStep @('-m', 'scripts.initialize_database')
 if ($DbExit -ne 0) {
     Write-Host ("initialize_database exit code: " + $DbExit)
     if ($script:LastStepOutput -and $script:LastStepOutput.Trim()) {
-        # The step printed its own reason above, and that reason is the answer. Adding the credentials sentence
-        # here is what hid the real cause on several runs (Main, 9 Dec 2026).
+        # The step printed its own reason above, and that reason stays visible. But a wrong database password is the
+        # case the person installing can actually fix, so it still gets the Arabic and English line that says what to
+        # check; the raw psycopg text alone would leave the hotel laptop with an English stack line (Main, 9 Dec 2026).
+        if ($script:LastStepOutput -match 'password authentication failed|authentication failed|كلمة المرور') {
+            Write-SetupFailure "credentials"
+        }
         throw "initialize_database failed (its own output is above)."
     }
     if ($null -ne $PortListening) {

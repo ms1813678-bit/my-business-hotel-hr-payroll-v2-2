@@ -11,7 +11,8 @@
   {% if error %}
   <section class="notice error">
     {% if error == "balance" %}تعذر تسجيل حركة الرصيد. راجع الموظف ونوع الإجازة والقيمة والسبب، وتأكد من عدم تكرار الرصيد الافتتاحي.
-    {% elif error == "confirm" %}تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات. الرصيد السالب مسموح ولا يمنع الاعتماد.
+    {% elif error == "overdraft" %}الخصم أكبر من الرصيد المتاح. لازم موافقة HR صريحة وسبب مكتوب.
+    {% elif error == "confirm" %}تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات.
     {% elif error == "cancel" %}تعذر إلغاء الإجازة. أدخل سببًا واضحًا وتأكد أن السجل غير ملغى بالفعل.
     {% elif error == "dates" %}راجع تاريخ البداية والنهاية والسبب.
     {% elif error == "year" %}مسودة الإجازة تبدأ داخل السنة الحالية، ويجوز أن تنتهي في السنة التالية. لا يمكن تسجيل تاريخ في سنة سابقة، ولا طلب كامل في سنة لم تبدأ بعد.
@@ -99,10 +100,19 @@
       
       <td>
         {% if r.status == "draft" %}
+        {% if r.id in negative_after %}
+        <form method="post" action="/leave/records/{{ r.id }}/confirm" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="warning-text" style="color:#b45309">الرصيد المتاح صفر. الخصم من السنة دي محتاج موافقة HR صريحة.</div>
+          <label>سبب الموافقة <input type="text" name="overdraft_reason" required></label>
+          <button type="submit">أوافق على الخصم فوق الرصيد</button>
+        </form>
+        {% else %}
         <form method="post" action="/leave/records/{{ r.id }}/confirm" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">تأكيد الإجازة وخصم الرصيد</button></form>
-        {% if r.id in after_confirm %}<div class="muted"><span>الرصيد بعد التأكيد</span>: <bdi>{{ after_confirm[r.id] }}</bdi>{% if r.id in negative_after %} <strong class="warning-text" style="color:#b45309">تنبيه: سيصبح الرصيد سالبًا. يمكنك الاعتماد رغم ذلك.</strong></div>{% endif %}
         {% endif %}
+        {% if r.id in after_confirm %}<div class="muted"><span>الرصيد بعد التأكيد</span>: <bdi>{{ after_confirm[r.id] }}</bdi>{% if r.id in negative_after %} <strong class="warning-text" style="color:#b45309">سيصبح الرصيد سالبًا، ولا يتم إلا بموافقة HR وسبب مكتوب.</strong>{% endif %}</div>{% endif %}
         {% endif %}
+        {% if r.id in overdraft_reasons %}<div class="muted">مخصوم بموافقة HR — {{ overdraft_reasons[r.id] }}</div>{% endif %}
         {% if r.status != "cancelled" %}
         <form method="post" action="/leave/records/{{ r.id }}/cancel" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input name="reason" placeholder="سبب الإلغاء" required><button type="submit">إلغاء الإجازة</button></form>
         {% endif %}

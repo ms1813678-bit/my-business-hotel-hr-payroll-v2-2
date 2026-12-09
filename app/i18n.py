@@ -7626,3 +7626,47 @@ def format_arabic_date(value):
     if value is None:
         return ""
     return f"{value.day} {ARABIC_MONTHS[value.month - 1]} {value.year}"
+
+EN.update({
+    'الرصيد المتاح صفر. الخصم من السنة دي محتاج موافقة HR صريحة.':
+        'No days are available. Deducting from this year needs HR\'s explicit approval.',
+    'سبب الموافقة': 'Approval reason',
+    'أوافق على الخصم فوق الرصيد': 'I approve the deduction above the balance',
+    'سيصبح الرصيد سالبًا، ولا يتم إلا بموافقة HR وسبب مكتوب.':
+        'Warning: the balance will become negative; this only happens with HR approval and a written reason.',
+    'مخصوم بموافقة HR —': 'Deducted with HR approval —',
+    'الخصم أكبر من الرصيد المتاح. لازم موافقة HR صريحة وسبب مكتوب.':
+        'The deduction is larger than the available balance. HR approval and a written reason are required.',
+})
+ZH.update({
+    'الرصيد المتاح صفر. الخصم من السنة دي محتاج موافقة HR صريحة.': '可用余额为零。从今年扣减需要 HR 明确批准。',
+    'أوافق على الخصم فوق الرصيد': '我批准超出余额的扣减',
+    'سيصبح الرصيد سالبًا، ولا يتم إلا بموافقة HR وسبب مكتوب.': '余额将变为负数；仅在 HR 批准并写明原因时才会发生。',
+    'مخصوم بموافقة HR —': '经 HR 批准扣减 —',
+    'الخصم أكبر من الرصيد المتاح. لازم موافقة HR صريحة وسبب مكتوب.': '扣减大于可用余额。需要 HR 批准并写明原因。',
+})
+
+EN.update({
+    'صراعات المزامنة': 'Sync conflicts',
+    'كل صف رفضه جهاز أو اختلف مع الرئيسي بيظهر هنا، والقرار قرارك: ترفضه أو تقبله لو فيه قاعدة تطبّقه.':
+        'Every row a device rejected, or that disagrees with the main device, is listed here. The decision is yours: reject it, or accept it where a rule can apply it.',
+    'تعذر تسجيل القرار. راجع الصف وحاول تاني.': 'The decision could not be recorded. Check the row and try again.',
+    'قيمة الجهاز': 'Device value',
+    'قيمة الرئيسي': 'Main value',
+    'اقبل قيمة الجهاز': 'Accept the device value',
+    'ارفض قيمة الجهاز': 'Reject the device value',
+    'مفيش صراعات منتظرة قرار.': 'No conflicts are waiting for a decision.',
+    'رجوع إلى حالة الأجهزة': 'Back to device status',
+})
+ZH.update({
+    'صراعات المزامنة': '同步冲突',
+    'كل صف رفضه جهاز أو اختلف مع الرئيسي بيظهر هنا، والقرار قرارك: ترفضه أو تقبله لو فيه قاعدة تطبّقه.':
+        '每个被设备拒绝或与主设备不一致的行都会显示在这里。决定由您做出：拒绝，或在有规则可执行时接受。',
+    'تعذر تسجيل القرار. راجع الصف وحاول تاني.': '无法记录决定。请检查该行后重试。',
+    'قيمة الجهاز': '设备值',
+    'قيمة الرئيسي': '主设备值',
+    'اقبل قيمة الجهاز': '接受设备值',
+    'ارفض قيمة الجهاز': '拒绝设备值',
+    'مفيش صراعات منتظرة قرار.': '没有等待决定的冲突。',
+    'رجوع إلى حالة الأجهزة': '返回设备状态',
+})

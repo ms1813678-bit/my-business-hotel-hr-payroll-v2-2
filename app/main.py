@@ -2849,6 +2849,13 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 after_confirm[r.id] = display_days(after)
                 if after < 0:
                     negative_after.add(r.id)
+        # Which confirmed deductions HR approved above the available days, and why. The screen keeps the reason next to the
+        # deduction, so an overdraft never looks like an ordinary charge (Main, 9 Dec 2026).
+        overdraft_reasons = {}
+        for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
+                AuditLog.action == "leave_overdraft_approved").order_by(AuditLog.id)).all():
+            if str(entity_id).isdigit():
+                overdraft_reasons[int(entity_id)] = reason
         from app.leave_sick_counter_view import sick_counter_by_employee
         sick_year = today_cairo()
         sick_counter = sick_counter_by_employee(db, [e.id for e in employees], sick_year)
@@ -2873,9 +2880,11 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 "type_names": {item.id: _leave_type_name(item, request.state.language) for item in db.scalars(select(LeaveType)).all()},
                 "balances": balances,
                 "after_confirm": after_confirm, "negative_after": negative_after,
+                "overdraft_reasons": overdraft_reasons,
                 "transactions": transactions,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "overdraft_id": request.query_params.get("overdraft"),
             },
         )
 
@@ -3001,8 +3010,10 @@ def create_leave_record(
 def confirm_leave_record(
     record_id: int,
     request: Request,
+    overdraft_reason: str = Form(""),
     admin: AdminAccount = Depends(require_staff_write),
 ):
+    from app.leave_workflow import OverdraftApprovalRequired
     try:
         with SessionLocal.begin() as db:
             record = db.scalar(
@@ -3018,7 +3029,14 @@ def confirm_leave_record(
                 .where(Employee.id == record.employee_id)
                 .with_for_update()
             )
-            confirm_leave(db, record, admin.username, identity=_write_identity(request, admin))
+            approval = None
+            if overdraft_reason.strip():
+                approval = {"reason": overdraft_reason, "approved_by": admin.username}
+            confirm_leave(db, record, admin.username, identity=_write_identity(request, admin),
+                          overdraft_approval=approval)
+    except OverdraftApprovalRequired:
+        # Not a failure: the screen has to ask HR, name the numbers and take a reason before this is committed.
+        return RedirectResponse(f"/leave?overdraft={record_id}", status_code=303)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse("/leave?error=confirm", status_code=303)
     return RedirectResponse("/leave", status_code=303)

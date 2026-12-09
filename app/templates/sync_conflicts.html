@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>صراعات المزامنة</h2>
+<p class="muted">كل صف رفضه جهاز أو اختلف مع الرئيسي بيظهر هنا، والقرار قرارك: ترفضه أو تقبله لو فيه قاعدة تطبّقه.</p>
+{% if decision_error %}<div class="warning-text" style="color:#b45309">تعذر تسجيل القرار. راجع الصف وحاول تاني.</div>{% endif %}
+{% if conflicts %}
+<div class="table-wrap"><table>
+  <thead><tr><th>الجهاز</th><th>العنصر</th><th>الحقل</th><th>السبب</th><th>قيمة الجهاز</th><th>قيمة الرئيسي</th><th>الوقت</th><th>القرار</th></tr></thead>
+  <tbody>
+  {% for c in conflicts %}
+  <tr>
+    <td>{{ c.device_id }} (#{{ c.origin_counter }})</td>
+    <td>{{ c.entity }}<div class="muted">{{ c.uid }}</div></td>
+    <td>{{ c.field }}</td>
+    <td>{{ c.reason|status_label }}</td>
+    <td><bdi>{{ c.device_new_value or "—" }}</bdi></td>
+    <td><bdi>{{ c.main_value or "—" }}</bdi></td>
+    <td>{{ c.received_at or "—" }}</td>
+    <td>
+      {% if c.can_accept %}
+      <form method="post" action="/sync/conflicts/{{ c.id }}/decide" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="decision" value="accept"><button type="submit">اقبل قيمة الجهاز</button></form>
+      {% endif %}
+      <form method="post" action="/sync/conflicts/{{ c.id }}/decide" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="decision" value="reject"><button type="submit">ارفض قيمة الجهاز</button></form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p>مفيش صراعات منتظرة قرار.</p>
+{% endif %}
+<p><a href="/sync/status">رجوع إلى حالة الأجهزة</a></p>
+{% endblock %}

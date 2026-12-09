@@ -1,0 +1,86 @@
+"""The manager's conflict list: every pending conflict is visible, and only the decisions a rule can apply are offered.
+
+Main, 9 Dec 2026: a row a device could not apply is recorded as pending instead of wedging the device, and the manager
+decides it on a screen. Accept exists only where a rule can apply it; a unique collision is reject-only.
+"""
+import re
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.main import app, templates
+from app.models import SyncConflict
+from app.security import hash_password
+from app.sync_status_routes import register_sync_routes
+from tests.test_sync_stage4_push import env  # noqa: F401
+from tests.test_sync_step3_refused_list import _login, lst  # noqa: F401
+
+PW = "Sync-Conflicts-Admin-Pass-123!"
+
+
+@pytest.fixture()
+def screen(lst):  # noqa: F811
+    env = lst
+    before = len(app.router.routes)
+    assert register_sync_routes(app, templates, enabled=True, role="main")
+    with env.factory() as db:
+        db.add(SyncConflict(device_id=env.asst, origin_counter=707, entity="employees", uid=env.emp_uid, field="code",
+                            reason="unique_collision", status="pending", device_new_value="DUP1",
+                            main_value="DUP1", received_at=datetime.now(timezone.utc)))
+        db.add(SyncConflict(device_id=env.asst, origin_counter=708, entity="employees", uid=env.emp_uid, field="full_name",
+                            reason="same_field_changed", status="pending", device_new_value="From the device",
+                            main_value="From main", received_at=datetime.now(timezone.utc)))
+        db.commit()
+    try:
+        yield env
+    finally:
+        del app.router.routes[before:]
+
+
+def _csrf(c):
+    return re.search(r'name="csrf_token" value="([^"]+)"', c.get("/sync/conflicts").text).group(1)
+
+
+def test_the_list_shows_every_pending_conflict_and_offers_only_the_decisions_that_apply(screen):
+    with TestClient(app) as c:
+        _login(c, screen.admin)
+        text = c.get("/sync/conflicts").text
+    assert screen.emp_uid in text and "unique_collision" in text.replace(" ", "_") or "unique" in text.lower()
+    assert "DUP1" in text and "From the device" in text and "From main" in text
+    assert text.count("ارفض قيمة الجهاز") == 2          # reject is always offered
+    assert text.count("اقبل قيمة الجهاز") == 1          # accept only for the changed field, never for a collision
+
+
+def test_reject_records_the_decision_and_the_row_leaves_the_list(screen):
+    with TestClient(app) as c:
+        _login(c, screen.admin)
+        token = _csrf(c)
+        with screen.factory() as db:
+            conflict_id = db.scalar(select(SyncConflict.id).where(SyncConflict.origin_counter == 707))
+        done = c.post(f"/sync/conflicts/{conflict_id}/decide",
+                      data={"csrf_token": token, "decision": "reject"}, follow_redirects=False)
+        assert done.status_code == 303 and done.headers["location"] == "/sync/conflicts"
+        with screen.factory() as db:
+            row = db.scalar(select(SyncConflict).where(SyncConflict.origin_counter == 707))
+            assert row.status == "rejected" and row.decided_by == screen.admin and row.decided_at is not None
+        assert "DUP1" not in c.get("/sync/conflicts").text
+
+
+def test_the_status_page_counts_and_lists_the_rows_this_device_could_not_use(screen):
+    """A skipped pull row is named on the status page, not only counted (Main, 9 Dec 2026, decision (ب))."""
+    from app.models import AuditLog
+    with screen.factory() as db:
+        db.add(AuditLog(actor="sync", action="sync_pull_row_skipped", entity_type="employees",
+                        entity_id="11111111-1111-4111-8111-111111111111",
+                        new_value='{"field": "department_uid", "main_seq": 41, "device": "d1"}',
+                        reason="parent_not_found"))
+        db.commit()
+    with TestClient(app) as c:
+        _login(c, screen.admin)
+        text = c.get("/sync/status").text
+    assert "صفوف مستنية" in text and "11111111-1111-4111-8111-111111111111" in text
+    assert "parent_not_found" in text and "department_uid" in text
+    assert "اعرض الصفوف المستنية" in text          # the list is behind a control, not a bare number

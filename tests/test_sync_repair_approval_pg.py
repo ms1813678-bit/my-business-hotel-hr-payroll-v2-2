@@ -49,9 +49,20 @@ def revoked_device(db, slot, device, role="finance"):
     revoke_device(db, device_id=device, revoked_by="system_admin", now=T0)
 
 
+def held_counter(db, device):
+    """The counter main already holds for the device. A re-pairing that arrives behind it is refused for good by
+    redeem() (SYNC_DESIGN 249-251); these tests are about parking, so they redeem with the counter the device really has."""
+    st = db.get(SyncDeviceState, device)
+    return st.last_counter_received if st is not None else 0
+
+
 def park(db, slot, device, role="assistant_manager", now=T0 + 5 * MIN, credential_hash=H):
     code = issue_slot(db, slot=slot, intended_role=role, now=now, lifetime_minutes=10)
-    return code, redeem(db, slot=slot, device_id=device, typed=code, now=now, max_failures=5, credential_hash=credential_hash)
+    # The device redeems with the counter main already holds for it. A re-pairing that arrives behind main's counter is
+    # refused for good by redeem() (SYNC_DESIGN 249-251), which is the rule under test elsewhere - not the parking these
+    # tests are about (Main, 9 Dec 2026).
+    return code, redeem(db, slot=slot, device_id=device, typed=code, now=now, max_failures=5,
+                        credential_hash=credential_hash, device_counter=held_counter(db, device))
 
 
 @pytest.mark.parametrize("new_role", ["assistant_manager", "finance", "system_admin"])
@@ -126,7 +137,7 @@ def test_5_no_token_is_released_while_the_request_waits(db, slot, device):
     revoked_device(db, slot, device)
     code = issue_slot(db, slot=slot, intended_role="finance", now=T0 + MIN, lifetime_minutes=10)
     result, token = redeem_with_credential(db, slot=slot, device_id=device, typed=code, now=T0 + MIN, max_failures=5,
-                                           credential_hash=H)
+                                           credential_hash=H, device_counter=held_counter(db, device))
     assert (result, token) == (PENDING, None)
     st = db.get(SyncDeviceState, device)
     assert st.status == "revoked" and st.credential_hash == "x" * 64
@@ -138,8 +149,10 @@ def test_a_re_pairing_without_the_devices_own_credential_hash_is_refused_and_the
     for bad in (None, "", "short", "G" * 64, "A" * 64, 5):
         with pytest.raises(SyncLogError):
             with db.begin_nested():            # the route rolls back on the error; a savepoint does the same here
-                redeem(db, slot=slot, device_id=device, typed=code, now=T0 + MIN, max_failures=5, credential_hash=bad)
-    assert redeem(db, slot=slot, device_id=device, typed=code, now=T0 + MIN, max_failures=5, credential_hash=H)[0] == PENDING
+                redeem(db, slot=slot, device_id=device, typed=code, now=T0 + MIN, max_failures=5, credential_hash=bad,
+                       device_counter=held_counter(db, device))
+    assert redeem(db, slot=slot, device_id=device, typed=code, now=T0 + MIN, max_failures=5, credential_hash=H,
+                  device_counter=held_counter(db, device))[0] == PENDING
 
 
 def test_6_the_fingerprint_binds_slot_device_code_and_credential_and_ignores_how_the_code_was_typed(db):

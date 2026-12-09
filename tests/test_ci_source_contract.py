@@ -350,7 +350,10 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, overtime divisor migration: tests/test_overtime_divisor_migration_pg.py joined the inventory at a
     # measured 4 s (Linux; the Windows map has no measurement for it yet and weighs it at the default 2 s), and the
     # 12-chunk optimum measures 569 s, so the bound moves to 569 s (63.2% of the cap); 13 chunks stays refused.
-    assert max(weights)<=569 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026, item 2 and the leave-sheet notices: tests/test_leave_overdraft_approval_pg.py,
+    # tests/test_leave_sheet_expiry_notice.py and tests/test_leave_type_in_use_cannot_be_deleted_pg.py joined the inventory,
+    # and the 12-chunk optimum measures 582 s, so the bound moves to 582 s (64.7% of the cap); 13 chunks stays refused.
+    assert max(weights)<=582 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():

@@ -94,6 +94,35 @@ def setup_return_chain(history_context,*,returned_code='P',punches=True,multi=Fa
 
 @pytest.mark.skipif(__import__('os').environ.get('MANUAL_RETURN_REGISTER_CYCLE')!='1',reason='Dedicated synthetic_cycle DB, real compatible clients')
 @needs_bridge
+def test_month_summary_refuses_unknown_days_before_the_opening_basis(history_context):
+    """The payroll reader's own register/service guard, reached where the two readers disagree.
+
+    The selected-balance projection counts service days from the opening basis, the payroll reader counts them from the
+    first of the month. A service period that starts before the opening basis therefore leaves the projection with nothing
+    unknown while the payroll reader still sees unexplained employed days - the one shape in which its own guard speaks
+    first (Main, 9 Dec 2026: the call order in get_month_summary stays as it is, so this guard needs a test that reaches it).
+    """
+    from datetime import date
+    from app.leave_payroll_read import get_month_summary
+    from app.models import EmployeeServicePeriod, LeaveRegisterEntry
+    from sqlalchemy import select
+    ctx=setup_return_chain(history_context,multi=True)
+    db=ctx['db'];employee=ctx['employee'];auth=ctx['auth'];selection=dict(selection_ids=(ctx['selected'].id,),
+        department_id=employee.department_id,month_start=date(2026,5,1),
+        current_insurance_years={(employee.id,date(2026,m,1)):None for m in range(1,6)},
+        age_evaluation_dates={date(2026,m,1):date(2026,m,1) for m in range(1,6)},release_evaluated_on=date(2026,5,31))
+    period=db.scalar(select(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id==employee.id,
+        EmployeeServicePeriod.end_date.is_(None)))
+    period.start_date=date(2026,5,1)
+    for day in (date(2026,5,30),date(2026,5,31)):
+        db.add(LeaveRegisterEntry(employee_id=employee.id,work_date=day,code='W',source='synthetic',recorded_by='synthetic'))
+    db.flush()
+    with pytest.raises(ValueError,match='Unresolved register/service evidence blocks final monthly handoff'):
+        get_month_summary(db,employee_id=employee.id,year=2026,month=5,**selection,**auth)
+
+
+@pytest.mark.skipif(__import__('os').environ.get('MANUAL_RETURN_REGISTER_CYCLE')!='1',reason='Dedicated synthetic_cycle DB, real compatible clients')
+@needs_bridge
 def test_actual_return_attendance_register_close_next_export(history_context,monkeypatch,tmp_path):
     from app.config import settings
     from app import backup_workflow as b
@@ -119,10 +148,11 @@ def test_actual_return_attendance_register_close_next_export(history_context,mon
     selection=dict(selection_ids=(ctx['selected'].id,),department_id=employee.department_id,month_start=date(2026,5,1),
         current_insurance_years={(employee.id,date(2026,m,1)):None for m in range(1,6)},
         age_evaluation_dates={date(2026,m,1):date(2026,m,1) for m in range(1,6)},release_evaluated_on=date(2026,5,31))
-    # Pinned to the refusal this call is meant to hit: before registration the month summary is blocked by missing
-    # register/service evidence. A bare pytest.raises(ValueError) would pass on any ValueError from anywhere (Main,
-    # 9 Dec 2026).
-    with pytest.raises(ValueError,match='Unresolved register/service evidence blocks final monthly handoff'):
+    # Pinned to the refusal this call really hits: the month summary explains the selected balance first, and that
+    # projection refuses on the same unknown employed days before the payroll reader's own evidence guard can speak.
+    # Pinning the payroll message here made the test red against correct code (Main, 9 Dec 2026: fix the test, not the
+    # order of the guards). A bare pytest.raises(ValueError) would pass on any ValueError from anywhere.
+    with pytest.raises(ValueError,match='Unknown employed days prevent final earned reconciliation'):
         get_month_summary(db,employee_id=employee.id,year=2026,month=5,**selection,**auth)
     before=[db.scalar(select(func.count()).select_from(m)) for m in (LeaveBalanceTransaction,PayrollItem)]
     proposals,digest=preview_synthetic_register(db,comparison_id=comparison.id,employee_id=employee.id,**auth)
