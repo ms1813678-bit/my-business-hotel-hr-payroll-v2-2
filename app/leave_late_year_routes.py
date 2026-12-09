@@ -150,9 +150,13 @@ def late_year_router(templates):
                                             'adjustment'):
                                         attribution_confirmed = False
                                     continue
+                                # An exact adjustment that names its earning year is money out of that year just
+                                # as a confirmed leave is, but only when it is a debit: the month-earning credits
+                                # are adjustments too, and counting those as usage turned the year's own earning
+                                # into a negative balance and blanked the preserved remainder (review D7, 9 Dec 2026).
                                 if (entry.earning_year == earning_year
-                                        and entry.transaction_type in ('leave_use',
-                                                'leave_reversal')):
+                                        and (entry.transaction_type in ('leave_use', 'leave_reversal')
+                                            or (entry.transaction_type == 'adjustment' and amount < 0))):
                                     attributed += amount
                             used = -attributed
                             if used < 0:
