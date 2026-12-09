@@ -72,15 +72,35 @@ def test_the_screen_refuses_the_annual_figure_under_six_months():
     """Article 124 of law 14/2025 (Main, 9 Dec 2026): under six months of service there is no annual-leave
     entitlement, and the screen says so in words instead of printing a number.
 
-    This pins the wiring - both annual cells print the refusal when the row is under six months, and the route hands
-    the sentence to the page - because the rendered page needs a seeded database this module does not carry.
+    Asserted on the rendered row, not on the template's own text (Main, 9 Dec 2026): the refusal badge prints in both
+    annual cells, and the six-month star prints once per under-six row in the annual balance - the same star the
+    acceptance page counts for its two under-six hires. A row above six months prints the numbers and neither mark.
     """
     from pathlib import Path
+    from types import SimpleNamespace
+
+    import jinja2
 
     root = Path(__file__).resolve().parents[1]
-    page = (root / 'app' / 'templates' / 'leave_month_preview.html').read_text(encoding='utf-8')
-    assert page.count('{% if r.under_six %}<span class="badge badge-warning">{{ annual_refusal }}</span>') == 2
-    assert '<bdi>{{ r.annual_accrued }}</bdi>' in page and '<bdi>{{ r.annual_balance }}</bdi>' in page
+    source = (root / 'app' / 'templates' / 'leave_month_preview.html').read_text(encoding='utf-8')
+    env = jinja2.Environment(loader=jinja2.DictLoader({
+        'base.html': '{% block content %}{% endblock %}',
+        'leave_month_preview.html': source,
+    }), autoescape=True)
+    env.globals.update(page_intro=lambda key: '', field_hint=lambda key, name: '', annual_refusal='REFUSED')
+
+    def row(under_six, annual_accrued='0', annual_balance='0'):
+        return SimpleNamespace(code='E1', name='A', blocked=False, worked='31', weekly_accrued='4',
+                               holiday_accrued='1', under_six=under_six, annual_accrued=annual_accrued,
+                               weekly_balance='4', holiday_balance='1', annual_balance=annual_balance,
+                               tier_unresolved=False, note='')
+
+    page = env.get_template('leave_month_preview.html').render(rows=[row(True), row(True)], month_label='2026-01')
+    assert page.count('REFUSED') == 4          # the badge in both annual cells of both under-six rows
+    assert page.count('six-month-star') == 2   # one star per under-six row, in the annual balance
+    above = env.get_template('leave_month_preview.html').render(
+        rows=[row(False, '1.25', '1.25')], month_label='2026-01')
+    assert 'REFUSED' not in above and 'six-month-star' not in above and '1.25' in above
     route = (root / 'app' / 'leave_month_preview_routes.py').read_text(encoding='utf-8')
     assert 'annual_refusal=' in route
     assert 'لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية' in route

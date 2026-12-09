@@ -431,27 +431,52 @@ def _three_installments(db, amounts):
     return adv
 
 
-def test_the_ai_command_path_closes_the_month_with_the_same_numbers(production_db):
+def test_the_ai_command_path_closes_the_month_with_the_same_numbers(tmp_path, monkeypatch):
     """Main, 9 Dec 2026: close_payroll_run has three callers - the button (app/main.py), the register flow and the AI
-    command path (app/ai_agent.py execute_plan), which opens SessionLocal: autoflush off, autocommit off, the same
-    shape as app/db.py. The flush lives inside close_payroll_run and the credit path, so the numbers the AI path
-    writes are the ones the button writes."""
+    command path. Passing a session to execute_plan takes the nullcontext branch and never opens SessionLocal, so it
+    proves nothing about the path it is named for. This one calls execute_plan without a session, so
+    SessionLocal.begin() runs, with app.ai_agent.SessionLocal pointed at a database of this test's own, and it pins the
+    production session shape first: autoflush off, the same as app/db.py."""
+    from sqlalchemy.orm import sessionmaker
+
+    import app.ai_agent as ai_agent
     from app.ai_agent import execute_plan
-    db = production_db
-    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
-    _three_installments(db, ("400", "375", "375"))
-    pw.refresh_draft_for_month(db, NOV, "hr")
-    pw.capture_reviewed_figures(db, run, "hr")
-    pw.approve_payroll_run(db, run, "hr")
-    november = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).first()
-    november.amount = D("250.00")
-    db.flush()
-    execute_plan({"action": "close_payroll_run", "payroll_run_id": run.id}, "hr", db=db)
-    rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
-    assert D(rows[1].amount) == D("225.00")
-    assert rows[0].status == "applied" and rows[1].status == "scheduled"
-    reduced = _audits(db, "advance_difference_credited_to_balance")
-    assert reduced and "225.00" in reduced[0].reason
+    from app.db import SessionLocal
+
+    assert SessionLocal.kw.get("autoflush") is False        # the shape the app really runs on
+    engine = create_engine(f"sqlite:///{tmp_path / 'ai_close.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    monkeypatch.setattr(ai_agent, "SessionLocal", factory)
+    with factory() as db:
+        dep = Department(name="Reception")
+        db.add(dep)
+        db.flush()
+        db.add(Employee(code="E1", full_name="A", department_id=dep.id, position="p", hire_date=date(2025, 1, 1),
+                        basic_salary=D("6000"), daily_hours=D("8"),
+                        sync_uid="11111111-1111-4111-8111-111111111111"))
+        db.add(AttendanceMonth(period_start=NOV, period_end=date(2026, 11, 30), status="approved", created_by="hr",
+                               program_import_batch_id=1, fingerprint_import_batch_id=1))
+        db.flush()
+        db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1), end_date=None, start_reason="s"))
+        db.flush()
+        run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+        _three_installments(db, ("400", "375", "375"))
+        pw.refresh_draft_for_month(db, NOV, "hr")
+        pw.capture_reviewed_figures(db, run, "hr")
+        pw.approve_payroll_run(db, run, "hr")
+        november = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).first()
+        november.amount = D("250.00")
+        db.commit()
+        run_id = run.id
+    execute_plan({"action": "close_payroll_run", "payroll_run_id": run_id}, "hr")
+    with factory() as db:
+        rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
+        assert [D(row.amount) for row in rows] == [D("400.00"), D("225.00"), D("375.00")]
+        assert rows[0].status == "applied" and rows[1].status == "scheduled"
+        reduced = db.scalars(select(AuditLog).where(
+            AuditLog.action == "advance_difference_credited_to_balance")).all()
+        assert reduced and "225.00" in reduced[0].reason
 
 
 def test_a_difference_bigger_than_the_balance_leaves_the_row_alone_on_a_production_session(production_db):
@@ -521,3 +546,20 @@ def test_coming_installments_are_reduced_on_a_production_session(production_db):
     # so the advance is collected once and the month's own row records what the payroll took.
     assert D(rows[0].amount) == D("400.00")
     assert sum(D(row.amount) for row in rows) == D("1000.00")
+
+
+def test_an_entry_added_before_the_screen_is_recorded_is_not_a_change_on_a_production_session(production_db):
+    """Main, 9 Dec 2026: the watermark is only as good as the database's view. An entry added in the same request and
+    not yet flushed is invisible to the two max() queries, so its id sits above the watermark and the approval refuses
+    a change nobody made - a refusal HR cannot get past. The flush lives inside _seen_entry_keys for that reason, and
+    this test adds the entry without flushing it."""
+    db = production_db
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    db.add(StaffAction(employee_id=1, kind="reward", category="financial_reward", title="extra", is_financial=True,
+                       amount=D("50.00"), payroll_month=NOV, reason="r", status="approved", created_by="hr",
+                       approved_by="hr", approved_at=datetime.utcnow(), acknowledgement_status="pending"))
+    # deliberately not flushed: the watermark has to flush it itself
+    pw.capture_reviewed_figures(db, run, "hr")
+    pw.approve_payroll_run(db, run, "hr")           # must not raise PayrollFiguresChangedError
+    assert run.status == "approved"
+    assert D(_item(db, run).staff_reward_amount or 0) == D("50.00")
