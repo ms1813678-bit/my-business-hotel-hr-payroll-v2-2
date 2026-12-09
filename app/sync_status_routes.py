@@ -6,7 +6,7 @@ import json
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.csrf import get_csrf_token
@@ -15,10 +15,13 @@ from app.dependencies import ROLE_LABELS, require_staff_write
 from app.sync_repair import repair_required
 from app.models import AdminAccount, AuditLog, SyncDeviceState, SyncRefusedPush
 from app.sync_auto import CAIRO
+from app.sync_skip_labels import skip_reason_sentence
 
 # A decision can only be applied where a rule exists for it: accept has meaning for a changed field and for a delete
 # against an edit. Everything else is reject-only, which is what the screen offers (SYNC_DESIGN D4).
 ACCEPT_REASONS = frozenset({"same_field_changed", "delete_against_edit"})
+# Reasons whose accept is an explicit undelete, built from the copy the device sent.
+UNDELETE_REASONS = frozenset({"edit_on_deleted", "create_on_deleted"})
 
 
 def _devices(db):
@@ -53,7 +56,8 @@ def _skipped_rows(db, limit=50):
         except ValueError:
             field = None
         out.append(dict(entity=row.entity_type, uid=row.entity_id, field=field or "—",
-                        reason=row.reason or "—",
+                        # The code never reaches the screen: the manager reads a sentence (Main, 9 Dec 2026).
+                        reason=skip_reason_sentence(row.reason),
                         when=row.created_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if row.created_at else None))
     return out
 
@@ -78,6 +82,29 @@ def _overwrites(db, limit=50):
     return out
 
 
+def _serves_auto_sync():
+    """The refresh button exists only where the sync-now page exists (a secondary device with sync on)."""
+    try:
+        from app.config import settings as app_settings
+        from app.sync_auto import serves_auto_sync
+        return bool(serves_auto_sync(app_settings))
+    except Exception:
+        return False
+
+
+def _scope_changed(db):
+    """True while the permission definition changed after this device's last full refresh.
+
+    Main, 9 Dec 2026: the device keeps working, but the manager has to see that rows were filtered out under an older
+    definition. Nothing clears this except a full refresh, so it cannot be missed by accident.
+    """
+    changed = db.scalar(select(func.max(AuditLog.id)).where(AuditLog.action == "sync_scope_changed"))
+    if changed is None:
+        return False
+    refreshed = db.scalar(select(func.max(AuditLog.id)).where(AuditLog.action == "sync_scope_refreshed"))
+    return refreshed is None or changed > refreshed
+
+
 def sync_status_router(templates, *, role: str):
     router = APIRouter()
 
@@ -89,6 +116,8 @@ def sync_status_router(templates, *, role: str):
             skipped=_skipped_rows(db),
             overwrites=_overwrites(db),
             repair_required=repair_required(db),
+            scope_changed=_scope_changed(db),
+            can_refresh=_serves_auto_sync(),
             restore_epoch=getattr(request.state, "restore_epoch", None)))
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -136,8 +165,8 @@ def sync_status_router(templates, *, role: str):
                             # device sent. With no stored copy there is nothing to rebuild the record from, so the
                             # button is closed and the row says why instead of half working (Main, 9 Dec 2026, (ج)).
                             can_accept=r.reason in ACCEPT_REASONS or (
-                                r.reason == "edit_on_deleted" and bool(r.record_snapshot)),
-                            accept_closed_reason=(r.reason == "edit_on_deleted" and not r.record_snapshot))
+                                r.reason in UNDELETE_REASONS and bool(r.record_snapshot)),
+                            accept_closed_reason=(r.reason in UNDELETE_REASONS and not r.record_snapshot))
                        for r in rows],
             decision_error=request.query_params.get("error")))
         response.headers["Cache-Control"] = "no-store"

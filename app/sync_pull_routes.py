@@ -32,6 +32,7 @@ from app.restore_lock import read_restore_epoch
 from app.sync_baseline import ensure_baseline
 from app.sync_change_log import export_changes, stamp_main_seq
 from app.sync_device_export import filter_rows, marker_entities
+from app.sync_visibility import scope_version
 from app.sync_executor import PROTOCOL_VERSION
 from app.sync_pairing_routes import require_sync_device
 
@@ -99,6 +100,9 @@ def sync_pull_router(*, main_device_id: str):
                            branch_name_for=_branch_name_for(db), markers=marker_entities(state.role))
         state.last_main_seq_acked = max(state.last_main_seq_acked, since)
         body = {"protocol_version": PROTOCOL_VERSION, "main_epoch": main_epoch,
+                # What this answer was built from: a device that pulled under another definition has silently missed
+                # the rows that were filtered out in between, and this is how it finds out (Main, 9 Dec 2026).
+                "scope_version": scope_version(state.role),
                 "rows": rows, "last_main_seq": last, "has_more": has_more}
         db.commit()
         return JSONResponse(body, headers={"Cache-Control": "no-store"})

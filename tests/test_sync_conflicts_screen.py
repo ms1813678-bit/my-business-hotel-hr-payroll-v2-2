@@ -82,7 +82,11 @@ def test_the_status_page_counts_and_lists_the_rows_this_device_could_not_use(scr
         _login(c, screen.admin)
         text = c.get("/sync/status").text
     assert "صفوف مستنية" in text and "11111111-1111-4111-8111-111111111111" in text
-    assert "parent_not_found" in text and "department_uid" in text
+    # It used to pin the refusal code itself on the screen (`parent_not_found`). The screen shows the manager's sentence
+    # now and the code never reaches it (Main, 9 Dec 2026); the code is still the stored reason, which the audit keeps.
+    from app.sync_skip_labels import skip_reason_sentence
+    assert skip_reason_sentence("parent_not_found") in text and "parent_not_found" not in text
+    assert "department_uid" in text
     assert "اعرض الصفوف المستنية" in text          # the list is behind a control, not a bare number
 
 

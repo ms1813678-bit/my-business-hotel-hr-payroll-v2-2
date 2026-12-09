@@ -57,6 +57,10 @@ class DeviceState:
     # device says why. Cleared by an applied push and by a new pairing. Writer default; no text, codes only.
     last_push_kind: str | None = None
     last_push_reason: str | None = None
+    # The permission definition the last applied answer was built from (app.sync_visibility.scope_version). When main
+    # sends a different one, rows this device never received were filtered out in between, and the sync screen asks the
+    # manager for a full refresh instead of leaving the device quietly short of a column (Main, 9 Dec 2026).
+    scope_version: str | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)
@@ -248,7 +252,7 @@ def _record_snapshots(db, rows):
 
     The device cannot know which of its rows main will refuse as an edit on a record main deleted, so every record the
     session touches travels with its whole copy. Main keeps it with the conflict, and an accepted undelete rebuilds the
-    record from it (Main, 9 Dec 2026, decision (ج)). A record this device does not hold is left out: there is nothing
+    record from it (Main, 9 Dec 2026, decision (c)). A record this device does not hold is left out: there is nothing
     to send, and the accept stays closed with a clear reason instead of rebuilding half a record.
     """
     from app.snapshot_codec import SnapshotCodecError, encode_snapshot

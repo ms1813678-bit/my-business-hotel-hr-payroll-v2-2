@@ -300,8 +300,9 @@ GENERIC_ON_PURPOSE = {
 def owner_message(exc: BaseException) -> tuple[str, str]:
     """(code, Arabic sentence) for a refusal; ('1', '') when the engine's text has no sentence yet.
 
-    '1' is the code the screens already used for "the operation was refused": an unmapped refusal keeps that URL and the
-    screen's own blanket sentence, so nothing that read the old link changes meaning.
+    '1' is the code the screens already used for "the operation was refused": an unmapped refusal keeps that URL, and
+    the screen prints its own sentence for it (app.refusal_messages.sentence_for_code returns '' for a code the screen's
+    table does not know), so nothing that read the old link changes meaning.
     """
     text = str(exc).strip()
     hit = OWNER_MESSAGES.get(text)
@@ -319,13 +320,12 @@ GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، �
 
 
 def sentence_for_code(code: str | None, table: dict | None = None) -> str:
-    """The sentence a screen prints for a code in its URL.
+    """The sentence a screen prints for a code in its URL, or '' when its own table has none.
 
-    A code the screen's own table does not know still gets the one generic line, so a refusal can never print an empty
-    badge with no words at all.
+    Main, 9 Dec 2026: the generic line used to be returned for the unmapped code '1', so the screen's own sentence -
+    the one that tells the manager what to check - never appeared in the refusal path at all, and every refusal read
+    "unexpected error". The decision is the other way round: an unknown code leaves the sentence to the screen, and the
+    generic line is for a screen that has no sentence of its own.
     """
     code = code or GENERIC_CODE
-    hit = (SENTENCES if table is None else table).get(code, '')
-    if hit:
-        return hit
-    return GENERIC_SENTENCE if code == GENERIC_CODE else ''
+    return (SENTENCES if table is None else table).get(code, '')

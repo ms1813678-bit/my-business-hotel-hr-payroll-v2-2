@@ -39,6 +39,15 @@ def sync_now_router(templates, runner: SyncRunner):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @router.post("/sync/now/refresh", dependencies=[Depends(csrf_protect)])
+    def refresh(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_attendance_write)):
+        """The button that clears the permission-definition banner: send pending work, then pull everything again."""
+        db.add(AuditLog(actor=admin.username[:80], action="sync_scope_refresh_pressed", entity_type="sync_device",
+                        entity_id="self"))
+        db.commit()
+        request.session["sync_now_result"] = runner.refresh_scope()
+        return RedirectResponse("/sync/now", status_code=303)
+
     @router.post("/sync/now", dependencies=[Depends(csrf_protect)])
     def press(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_attendance_write)):
         db.add(AuditLog(actor=admin.username[:80], action="sync_now_pressed", entity_type="sync_device", entity_id="self"))

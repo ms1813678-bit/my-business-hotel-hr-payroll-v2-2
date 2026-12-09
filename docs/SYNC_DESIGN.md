@@ -389,3 +389,20 @@ mockup. The migration number is the writer's to re-chain at assembly.
 - Read marks (`hr_seen_*`, `finance_seen_*`) are local to each database and never sync. A finance device user's read mark does not reach main (writer default).
 - Offline finance edit: the notice reaches the HR manager only at the device's next sync (Mo, 30 Nov 2026: fine).
 - Nobody edits a notice after it exists (refused `salary_notice_not_editable`). Only a finance device may create one; admin and assistant devices cannot.
+
+## Changing the permission definition (Main, 9 Dec 2026)
+
+What a role may receive is defined in two places: `app/sync_visibility.visible_columns` (the columns) and
+`app/sync_device_export.marker_entities` (the entities whose create/delete markers travel). Changing either changes
+what every device should hold, and a device that pulled under the old definition has already skipped the rows that were
+filtered out then - nothing brings them back on its own.
+
+So the two sides compare `scope_version(role)` (a hash over both definitions) on every pull answer. A device that sees
+a different value records the change, keeps syncing, and shows the manager a banner with the refresh button until a
+full refresh has run. The banner never blocks syncing: a device on the hotel's own network that nobody refreshed is
+better off one column short than standing still.
+
+Rule for anyone changing either definition: the change ships with a test that covers the banner - the device records
+the change once, the pull still applies, and the sync screen shows the sentence (`tests/test_sync_delete_travels.py`
+and `tests/test_sync_status_sentences_not_codes.py` show the shape). A change without that test is incomplete, the same
+way a new screen sentence without its English and Chinese entries is.

@@ -111,7 +111,7 @@ def _adopt_local_reference(db, entity, uid, values):
     and count the references before and after - a table that pointed at the local row must point at main's row the same
     number of times, and nothing may point at the local row afterwards. Any failure rolls the whole thing back and the
     caller names a conflict instead. The uid guard is untouched: this never changes a sync_uid, it replaces a row (Main,
-    9 Dec 2026, decision (ب): one path for reference data only).
+    9 Dec 2026, decision (b): one path for reference data only).
     """
     column = _NATURAL_KEY.get(entity)
     if column is None or values.get(column) is None:
@@ -231,7 +231,7 @@ def _apply_marker(db, entity, uid, op, row):
     if op == "create":
         # A record coming back (an accepted undelete on main) is the one case where this device must forget that the
         # record was deleted: the tombstone goes before the record's rows arrive, otherwise they would be refused as
-        # rows for a deleted record and the record would never reappear here (Main, 9 Dec 2026, decision (ج)).
+        # rows for a deleted record and the record would never reappear here (Main, 9 Dec 2026, decision (c)).
         db.execute(delete(SyncDeviceTombstone).where(SyncDeviceTombstone.entity == entity,
                                                      SyncDeviceTombstone.uid == uid))
         return False
@@ -474,7 +474,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                         nested.commit()
                     except _Refused as exc:
                         # A row this device cannot use (its parent never arrived, a value it cannot decode) is skipped
-                        # and audited instead of stopping the page (Main, 9 Dec 2026, decision (ب)): a device wedged
+                        # and audited instead of stopping the page (Main, 9 Dec 2026, decision (b)): a device wedged
                         # on one row stops everything and nobody can see why, which is worse than a recorded gap.
                         # The row is named in the audit with its table, uid, field and the reason, and the counter
                         # moves past it so the same page is not fetched again.
@@ -541,7 +541,29 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
             else:
                 db.info[SUPPRESS_KEY] = previous
     state.last_main_seq = checkpoint
+    _note_scope_version(db, state, body.get("scope_version"))
     return PullResult(APPLIED, None, len(rows), 1)
+
+
+def _note_scope_version(db, state, seen):
+    """Remember the permission definition the applied answer was built from, and record a change of it once.
+
+    The device does not stop: a device on the hotel's own network that nobody refreshed is better off with one column
+    missing than standing still (Main, 9 Dec 2026). What it must not do is stay quiet about it, so the change is written
+    where the sync screen reads it.
+    """
+    from app.models import AuditLog
+    if not isinstance(seen, str) or not seen:
+        return
+    previous = getattr(state, "scope_version", None)
+    if previous == seen:
+        return
+    if previous is not None:
+        db.add(AuditLog(actor="sync", action="sync_scope_changed", entity_type="sync_scope",
+                        entity_id=state.device_id[:80], old_value=previous, new_value=seen,
+                        reason="permission_definition_changed"))
+        db.commit()
+    state.scope_version = seen
 
 
 def pull_once(transport, session_factory, state: DeviceState, *, limit: int = DEFAULT_LIMIT, max_pages: int = MAX_PAGES,

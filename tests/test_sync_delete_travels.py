@@ -121,3 +121,40 @@ def test_a_create_marker_clears_the_tombstone_so_the_record_can_come_back(env):
     with env.factory() as db:
         assert db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.uid == env.emp_uid)) is None, \
             "the tombstone is gone, so the record's rows can rebuild it"
+
+
+def test_a_changed_permission_definition_is_recorded_once_and_never_stops_the_device(env):
+    """Main, 9 Dec 2026: the device keeps syncing, but the change is recorded where the sync screen shows it."""
+    from app.models import AuditLog
+    from app.sync_device_pull import apply_pull_page
+    from app.sync_device_client import APPLIED
+
+    state = st(env.asst, last_main_seq=0)
+    state.role = "assistant_manager"
+    state.scope_version = "old-definition"
+    page = {"protocol_version": 1, "main_epoch": None, "rows": [], "last_main_seq": 0, "has_more": False,
+            "scope_version": "new-definition"}
+    assert apply_pull_page(env.factory, state, page).kind == APPLIED
+    assert state.scope_version == "new-definition"
+    assert state.last_main_seq == 0, "the device moved on: the banner never blocks a pull"
+    with env.factory() as db:
+        rows = db.scalars(select(AuditLog).where(AuditLog.action == "sync_scope_changed")).all()
+        assert len(rows) == 1 and rows[0].old_value == "old-definition" and rows[0].new_value == "new-definition"
+    # The same answer again is not a second change.
+    state.scope_version = "new-definition"
+    assert apply_pull_page(env.factory, state, page).kind == APPLIED
+    with env.factory() as db:
+        assert len(db.scalars(select(AuditLog).where(AuditLog.action == "sync_scope_changed")).all()) == 1
+
+
+def test_an_unknown_refusal_code_leaves_the_sentence_to_the_screen():
+    """Main, 9 Dec 2026: the generic line used to be returned for the unmapped code '1', so a screen's own sentence
+    never appeared and every refusal read "unexpected error". The screen's sentence comes first; the generic line is
+    for a screen that has none."""
+    from app.refusal_messages import GENERIC_CODE, GENERIC_SENTENCE, sentence_for_code
+    screen_table = {"leave_overdraft": "الرصيد لا يكفي."}
+    assert sentence_for_code("leave_overdraft", screen_table) == "الرصيد لا يكفي."
+    assert sentence_for_code(GENERIC_CODE, screen_table) == "", "the screen's own sentence shows instead"
+    assert sentence_for_code(None, screen_table) == ""
+    assert sentence_for_code("nobody_mapped_this", {}) == ""
+    assert sentence_for_code("leave_overdraft", {"leave_overdraft": GENERIC_SENTENCE}) == GENERIC_SENTENCE
