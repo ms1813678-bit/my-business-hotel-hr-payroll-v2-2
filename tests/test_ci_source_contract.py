@@ -423,6 +423,56 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
     assert sum('DROP DATABASE' in q for q in queries)==sessions_expected(runner)
 
 
+@pytest.mark.parametrize("retry_codes,expect_raise,expect_retried", [((0, 0), False, 2), ((0, 1), True, 1)])
+def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys, retry_codes, expect_raise, expect_retried):
+    """A file that died because the same row was already there is re-run alone; one that fails alone stays red.
+
+    Main, 9 Dec 2026: the marker files cannot predict a file that builds a payroll run through a helper, so the fallback
+    is by execution. A real failure must never be hidden by it.
+    """
+    from scripts import run_ci_suite as runner
+    import psycopg, subprocess, pytest as pytest_module
+    from types import SimpleNamespace
+    calls, init_calls = [], []
+    class Cursor:
+        def fetchone(self): return None
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def execute(self,query,params=None): return Cursor()
+    monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
+    monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    pending_retries = ['tests/a_workflow.py','tests/b_workflow.py']
+    collided = []
+    def fake_run(args,**kw):
+        if args[2:3] == ['pytest']:
+            files = list(args[4:])
+            if pending_retries and files == [pending_retries[0]]:
+                calls.append(files)
+                pending_retries.pop(0)
+                return SimpleNamespace(returncode=retry_codes[len(calls)-1],stdout='',stderr='')
+            if not collided:
+                collided.append(files)
+                raise subprocess.CalledProcessError(1,args,output=(
+                    'FAILED tests/a_workflow.py::test_one\nFAILED tests/b_workflow.py::test_two\n'
+                    'duplicate key value violates unique constraint "uq_payroll_runs_period_start"\n'))
+            return SimpleNamespace(returncode=0,stdout='',stderr='')
+        init_calls.append(args)
+        return None
+    monkeypatch.setattr(runner.subprocess,'run',fake_run)
+    if expect_raise:
+        with pytest_module.raises(RuntimeError,match='CI suite failed in sessions: synthetic_leave_ci:1'):
+            runner.main()
+    else:
+        runner.main()
+    captured = capsys.readouterr()
+    assert f'{expect_retried} isolated on retry' in captured.out, captured.out[-400:]
+    if expect_raise:
+        assert 'files still failing alone: tests/b_workflow.py' in captured.err, "the real failure is named"
+    # The retried files each ran alone, one per fresh database.
+    assert calls == [['tests/a_workflow.py'],['tests/b_workflow.py']]
+
+
 def test_linux_five_sessions_preserve_exact_tracked_inventory_and_cycle(monkeypatch):
     from scripts import run_ci_suite as runner
     import subprocess

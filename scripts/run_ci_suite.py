@@ -356,6 +356,46 @@ def database_runs(name,group,isolated=frozenset()):
     return runs
 
 
+# A database refusing a row because the same data is already there, from an earlier file in the same database. The marker
+# set is a fallback for the collision class the marker files cannot predict: a file that builds a payroll run through a
+# helper does not name PayrollRun, so it is not isolated up front and collides at run time (Main, 9 Dec 2026).
+COLLISION_MARKERS=('duplicate key value violates unique constraint','already exists','Existing opening receipt')
+
+
+def failed_files(output):
+    """The test files pytest named as failed, in order, without duplicates."""
+    import re
+    seen=[]
+    for match in re.finditer(r'^FAILED ([^\s:]+)',output or '',re.M):
+        if match.group(1) not in seen:
+            seen.append(match.group(1))
+    return seen
+
+
+def retry_alone(root,url,database,files,created,admin_dsn):
+    """Run each failed file alone on a database of its own. Returns (files that pass alone, files that fail again)."""
+    import psycopg
+    from psycopg import sql
+    passed,still_failing=[],[]
+    for number,file in enumerate(files,1):
+        retry_database=f'{database}_r{number}'
+        with psycopg.connect(admin_dsn,autocommit=True) as db:
+            db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(retry_database)))
+        created.append(retry_database)
+        env=dict(os.environ,DATABASE_URL=url.set(database=retry_database).render_as_string(hide_password=False))
+        print(f'  collision retry: {file} alone in {retry_database}',flush=True)
+        subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
+        result=subprocess.run([sys.executable,'-m','pytest','-v',file],cwd=root,env=env,timeout=SESSION_TIMEOUT,
+                              capture_output=True,text=True)
+        print(result.stdout,flush=True)
+        if result.returncode==0:
+            passed.append(file)
+        else:
+            print(result.stderr,file=sys.stderr,flush=True)
+            still_failing.append(file)
+    return passed,still_failing
+
+
 def main():
     import psycopg
     from psycopg import sql
@@ -381,6 +421,8 @@ def main():
                 sessions.append((database,name,number,subset,len(groups)))
     # Refuse collisions before doing any work or dropping anything.
     created=[]
+    isolated_by_marker=sum(len(subset) for _,_,_,subset,_ in sessions if len(subset)==1)
+    isolated_on_retry=[]
     failure=None
     suite_failures=[]
     try:
@@ -396,11 +438,30 @@ def main():
             subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
             print(f'  session {number}/{total}: {len(group)} test files',flush=True)
             try:
-                subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,check=True,timeout=SESSION_TIMEOUT)
+                subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
+                               capture_output=True,text=True,check=True,timeout=SESSION_TIMEOUT)
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
                 # A failing session must not silently leave later chunks unrun.
+                output=getattr(exc,'stdout','') or ''
+                if output:
+                    print(output,flush=True)
+                # A file that died because another file in the same database already wrote the same row is an
+                # environment collision, not a product failure: run it alone on a fresh database before calling the
+                # session red. A file that fails alone stays red, with its own output printed (Main, 9 Dec 2026).
+                retried=set()
+                if output and any(marker in output for marker in COLLISION_MARKERS):
+                    retried_now,still_failing=retry_alone(root,url,database,failed_files(output),created,admin)
+                    retried.update(retried_now)
+                    isolated_on_retry.extend(retried_now)
+                    if not still_failing:
+                        print(f'CI session recovered after retry: {name} {number}/{total} '
+                              f'({len(retried_now)} file(s) passed alone)',flush=True)
+                        continue
+                    exc=RuntimeError(f'files still failing alone: {", ".join(still_failing)}')
                 suite_failures.append((name,number,exc))
-                print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__})',file=sys.stderr,flush=True)
+                print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__}: {exc})',file=sys.stderr,flush=True)
+        print(f'CI isolation report: {isolated_by_marker} file(s) isolated by marker, '
+              f'{len(isolated_on_retry)} isolated on retry',flush=True)
         if suite_failures:
             raise RuntimeError('CI suite failed in sessions: '+', '.join(f'{name}:{number}' for name,number,_ in suite_failures))
     except BaseException as exc:
