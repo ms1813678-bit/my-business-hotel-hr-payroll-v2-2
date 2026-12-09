@@ -961,6 +961,7 @@ async def database_schema_handler(request: Request, exc: _ProgrammingError):
     sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
     if sqlstate not in {"42703", "42P01", "42883", "42704"}:
         raise exc
+    from fastapi.responses import JSONResponse
     from app.i18n import translate_text
     from app.schema_version import UPGRADE_AR
     language = getattr(request.state, "language", "ar")

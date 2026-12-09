@@ -100,3 +100,40 @@ def test_only_the_exact_test_environment_turns_the_check_off():
         assert applies_to(on) is True
     for off in ("test", "TEST", " test "):
         assert applies_to(off) is False
+
+
+def test_a_device_that_is_not_a_browser_gets_the_sentence_as_json_not_a_500(monkeypatch):
+    """The secondary device never sees a Windows screen: its /sync or /employees call must read the sentence, not a
+    NameError from the handler (Main, 9 Dec 2026)."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.main import database_schema_handler
+
+    class _Orig(Exception):
+        sqlstate = "42703"
+
+    class _Exc(Exception):
+        orig = _Orig("column employees.x does not exist")
+
+    request = SimpleNamespace(headers={"accept": "*/*"}, state=SimpleNamespace(language="ar"))
+    response = asyncio.run(database_schema_handler(request, _Exc()))
+    assert response.status_code == 503
+    body = response.body.decode("utf-8")
+    assert UPGRADE_AR.splitlines()[0] in body and "42703" not in body
+
+
+def test_an_unreachable_database_gets_its_own_sentence_not_the_upgrade_one(monkeypatch, capsys, tmp_path):
+    """A stopped PostgreSQL or a wrong password is not an un-migrated database: telling the owner to run the installer
+    would have them migrate a healthy database while the real fault is a service that is not running."""
+    import app.config as config
+    import app.schema_version as module
+
+    monkeypatch.setattr(module, "LOG_DIR", tmp_path / "var")
+    monkeypatch.setattr(config.settings, "database_url", "postgresql+psycopg://postgres@127.0.0.1:59999/none", raising=False)
+    assert module.main() == 1
+    printed = capsys.readouterr().out
+    assert module.UNREACHABLE_AR.splitlines()[0] in printed
+    assert UPGRADE_AR.splitlines()[0] not in printed
+    assert "Traceback" not in printed
+    assert "cannot reach the database" in (tmp_path / "var" / "schema-check.log").read_text(encoding="utf-8")

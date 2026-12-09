@@ -24,6 +24,14 @@ UPGRADE_EN = (
     "The database needs an upgrade before the program can start.\n"
     "Run setup.ps1 from the installation folder, or initialize_database, then start the program again."
 )
+UNREACHABLE_AR = (
+    "البرنامج مش قادر يوصل لقاعدة البيانات.\n"
+    "شغّل خدمة PostgreSQL على الجهاز، وبعدها شغّل البرنامج تاني."
+)
+UNREACHABLE_EN = (
+    "The program cannot reach the database.\n"
+    "Start the PostgreSQL service on this computer, then start the program again."
+)
 MISSING_AR = (
     "قاعدة البيانات مش مهيأة للبرنامج.\n"
     "شغّل setup.ps1 من مجلد التثبيت لإنشاء قاعدة البيانات وتطبيق الترقيات، ثم شغّل البرنامج مرة أخرى."
@@ -103,10 +111,18 @@ def main() -> int:
     """Command line entry for the Windows launcher: 0 when the database matches, 1 with one sentence when it does not."""
     from app.config import settings
 
+    from sqlalchemy.exc import OperationalError
+
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     try:
         with engine.connect() as connection:
             state = check(connection)
+    except OperationalError as exc:
+        # The database is not there, or the password is wrong. Saying "upgrade the database" here would send the owner
+        # to run migrations against a healthy database while the real fault is a stopped service (Main, 9 Dec 2026).
+        _log_detail(f"cannot reach the database: {exc.__class__.__name__}")
+        print(UNREACHABLE_AR + "\n" + UNREACHABLE_EN, flush=True)
+        return 1
     finally:
         engine.dispose()
     if state["problem"]:
