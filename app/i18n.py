@@ -7707,3 +7707,18 @@ ZH.update({
     'مفيش صراعات منتظرة قرار.': '没有等待决定的冲突。',
     'رجوع إلى حالة الأجهزة': '返回设备状态',
 })
+
+
+# The device-sync screens and the leave-departments balance explanation: the seven strings the static audit found with no
+# English or Chinese entry (9 Dec 2026). Written here as one block of three so the two catalogs cannot drift apart.
+for _ar,_en,_zh in [
+('اعرض القيم اللي اتغيّرت','Show the values that changed','显示已更改的值'),
+('الخانة','Field','字段'),
+('تعذر عرض تفسير الرصيد. راجع المصدر والفترة ثم أعد المحاولة.','The balance explanation could not be shown. Check the source and the period, then try again.','无法显示余额说明。请检查来源和期间后重试。'),
+('قيم اتغيّرت بنسخة الجهاز الرئيسي','Values changed by the main device copy','已由主设备副本更改的值'),
+('قيمة الجهاز الرئيسي','Main device value','主设备值'),
+('قيمة الجهاز القديمة','Previous device value','原设备值'),
+('قيمة كانت مكتوبة على الجهاز ده، والجهاز الرئيسي هو المرجع فيها فاتكتبت نسخته، والقيمة القديمة محفوظة هنا.','A value written on this device. The main device is the reference, so its copy was written and the old value is kept here.','此设备上原先写入的值。主设备是参照，因此写入了主设备的副本，旧值保留在此处。'),
+]:
+    EN[_ar]=_en
+    ZH[_ar]=_zh

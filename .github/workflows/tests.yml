@@ -87,6 +87,10 @@ jobs:
           pdftotext -v 2>&1 | head -1
       - name: Apply full PostgreSQL migration chain
         run: python -m scripts.initialize_database
+      - name: Check every screen sentence has an English and a Chinese entry
+        # Mo's rule (30 Nov 2026): three languages, and every page pure in its own. It was checked by eye once and the
+        # same defect came back with the next screen, so it fails the cycle instead (Main, 9 Dec 2026).
+        run: python scripts/i18n_audit.py --check
       - name: Run complete test suite
         run: python -m scripts.run_ci_suite
 

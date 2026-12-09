@@ -65,13 +65,18 @@ def classify(s):
     return AR.search(s) is not None, LAT.search(s) is not None, CJK.search(s) is not None
 
 
-def main():
+def audit(templates_dir=None):
+    """The five groups of strings this audit reports, for the templates in `templates_dir` (default: the repo's).
+
+    Returned rather than printed so the gate below and its tests call the same measurement the report prints.
+    """
+    templates_dir = Path(templates_dir) if templates_dir else TEMPLATES
     missing_en = {}
     missing_zh = {}
     bilingual = {}
     latin_only = {}
     jinja_merged = {}
-    for tpl in sorted(TEMPLATES.glob("*.html")):
+    for tpl in sorted(templates_dir.glob("*.html")):
         source = tpl.read_text(encoding="utf-8")
         # Remove Jinja comments; turn block tags into element boundaries so
         # if/elif/endif branches stay separate text nodes (as at runtime).
@@ -129,12 +134,57 @@ def main():
             where = ",".join(sorted(files))
             print(f"- {text!r}  [{where}]")
 
-    dump("ARABIC SOURCE MISSING EN", missing_en)
-    dump("ARABIC SOURCE MISSING ZH", missing_zh)
-    dump("BILINGUAL MIXED STRINGS (AR+LAT/CJK in one node)", bilingual)
-    dump("ARABIC MERGED WITH JINJA (won't exact-match)", jinja_merged)
-    dump("LATIN/CJK-ONLY STRINGS (rendered as-is in AR UI)", latin_only)
+    return dict(missing_en=missing_en, missing_zh=missing_zh, bilingual=bilingual,
+                jinja_merged=jinja_merged, latin_only=latin_only)
+
+
+def report(result):
+    """Print the whole audit: the two coverage groups first, then the three informational ones."""
+    def dump(title, mapping):
+        print(f"\n===== {title} ({len(mapping)}) =====")
+        for i, (text, files) in enumerate(sorted(mapping.items())):
+            if i >= 400:
+                print(f"... +{len(mapping) - 400} more")
+                break
+            print(f"- {text!r}  [{','.join(sorted(files))}]")
+    dump("ARABIC SOURCE MISSING EN", result["missing_en"])
+    dump("ARABIC SOURCE MISSING ZH", result["missing_zh"])
+    dump("BILINGUAL MIXED STRINGS (AR+LAT/CJK in one node)", result["bilingual"])
+    dump("ARABIC MERGED WITH JINJA (won't exact-match)", result["jinja_merged"])
+    dump("LATIN/CJK-ONLY STRINGS (rendered as-is in AR UI)", result["latin_only"])
+
+
+def check(result):
+    """The gate: the sentences that still have no English or Chinese entry, as a list of (text, files, languages).
+
+    Mo's rule (30 Nov 2026) is that every page is pure in its own language, so one missing entry is a failure, not a
+    warning: this ran by eye once and the same defect came back with the next screen (Main, 9 Dec 2026).
+    """
+    problems = []
+    for text, files in sorted(result["missing_en"].items()):
+        problems.append((text, sorted(files), "en"))
+    for text, files in sorted(result["missing_zh"].items()):
+        problems.append((text, sorted(files), "zh"))
+    return problems
+
+
+def main(argv=None):
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    result = audit()
+    if "--check" in args:
+        problems = check(result)
+        if problems:
+            print(f"i18n gate: {len(problems)} screen sentence(s) have no English or Chinese entry:")
+            for text, files, language in problems:
+                print(f"  [{language}] {text!r}  [{', '.join(files)}]")
+            print("Add the missing entry to app/i18n.py (both languages) and run this again.")
+            return 1
+        print("i18n gate: every screen sentence has an English and a Chinese entry.")
+        return 0
+    report(result)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
