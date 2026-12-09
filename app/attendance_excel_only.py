@@ -11,7 +11,7 @@ cleared flag keeps its history instead of deleting the row. A change that touche
 writes an audit line on that item, because its figures have to be re-run before it is approved; a closed month never
 changes.
 """
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
@@ -41,16 +41,22 @@ def _month_bounds(month: date) -> tuple[date, date]:
 def flagged_ids(db, month: date | None = None) -> set:
     """Employees whose attendance comes from the Excel only, in that month when one is given (ATT-1).
 
-    A row counts for a month when it took effect before the month ended and had not been cleared before the month
-    began: the flag was in force at some point in that month. With no month the question is the flag in force today.
+    A month is read on its LAST day (Main, 9 Dec 2026): it is an Excel month when the flag was in force when the month
+    ended - it took effect on or before that day and was not cleared on or before it. The flag describes how the
+    month's attendance was kept: if it was on as the month closed, the month is an Excel month; if it was off, the
+    fingerprints are the evidence. A flag switched on and cleared inside the same month therefore leaves that month on
+    the fingerprints. With no month the question is the flag in force today.
     """
     query = select(AttendanceExcelOnly.employee_id)
     if month is None:
         query = query.where(AttendanceExcelOnly.cleared_on.is_(None))
     else:
-        start, end = _month_bounds(month)
-        query = query.where(or_(AttendanceExcelOnly.effective_from.is_(None), AttendanceExcelOnly.effective_from < end),
-                            or_(AttendanceExcelOnly.cleared_on.is_(None), AttendanceExcelOnly.cleared_on >= start))
+        _start, end = _month_bounds(month)
+        last_day = end - timedelta(days=1)
+        query = query.where(or_(AttendanceExcelOnly.effective_from.is_(None),
+                                AttendanceExcelOnly.effective_from <= last_day),
+                            or_(AttendanceExcelOnly.cleared_on.is_(None),
+                                AttendanceExcelOnly.cleared_on > last_day))
     return set(db.scalars(query).all())
 
 

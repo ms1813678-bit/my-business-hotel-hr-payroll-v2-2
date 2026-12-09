@@ -73,9 +73,15 @@ def test_the_flag_is_read_in_the_month_it_was_in_force(db):
     assert eo.flagged_ids(db, date(2026, 11, 1)) == set(), "November priced before the flag existed"
     assert eo.flagged_ids(db, date(2026, 12, 1)) == {eid}
     assert eo.flagged_ids(db, date(2027, 3, 1)) == {eid}, "still in force"
+    # A month is read on its last day (Main, 9 Dec 2026): cleared on 20 December, December is a fingerprint month.
     eo.clear_flag(db, actor=who("assistant_manager"), employee_id=eid, today=date(2026, 12, 20))
-    assert eo.flagged_ids(db, date(2026, 12, 1)) == {eid}, "it was in force for part of December"
-    assert eo.flagged_ids(db, date(2027, 1, 1)) == set(), "and cleared before January"
+    assert eo.flagged_ids(db, date(2026, 12, 1)) == set(), "it was off when December ended"
+    assert eo.flagged_ids(db, date(2027, 1, 1)) == set(), "and it stays off for January"
+    # Cleared on 1 January instead: December was still an Excel month when it ended, January is not.
+    eo.set_flag(db, actor=who("assistant_manager"), employee_id=eid, today=date(2026, 12, 5))
+    eo.clear_flag(db, actor=who("assistant_manager"), employee_id=eid, today=date(2027, 1, 1))
+    assert eo.flagged_ids(db, date(2026, 12, 1)) == {eid}, "it was on when December ended"
+    assert eo.flagged_ids(db, date(2027, 1, 1)) == set(), "and off when January ended"
 
 
 @pytest.mark.usefixtures("after_month_end")
