@@ -26,6 +26,14 @@ if (@(Get-NetTCPConnection -State Listen -LocalPort 8000 -ErrorAction SilentlyCo
     exit 1
 }
 
+# A database older than this code answers some pages and fails others, so the program must not start on it. The
+# check prints one sentence in Arabic and the launcher stops here, before any window is opened.
+& $VenvPython -m app.schema_version
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "The program was not started: the database needs an upgrade." -ForegroundColor Yellow
+    exit 1
+}
+
 Write-Host "Starting locally at $AppUrl"
 Write-Host "Keep this window open. Press Ctrl+C to stop."
 $server = Start-Process -FilePath $VenvPython -ArgumentList "-m uvicorn app.main:app --host 127.0.0.1 --port 8000" -NoNewWindow -PassThru

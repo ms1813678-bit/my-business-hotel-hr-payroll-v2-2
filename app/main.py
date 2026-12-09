@@ -317,6 +317,18 @@ def _startup_expiry_posting():
 
 
 async def _app_lifespan(application):
+    # The program must never serve on a database older than this code: a stale schema answers some pages with 200 and
+    # fails others, so it looks like a working install until the owner hits the broken screen (Main, 9 Dec 2026).
+    # The Windows launcher checks first and says one sentence; this is the same check for any other way of starting.
+    if settings.app_env.lower() != "test":
+        from app.db import engine as _engine
+        from app.schema_version import check as _schema_check
+        if _engine.dialect.name == "postgresql":
+            with _engine.connect() as _connection:
+                _state = _schema_check(_connection)
+            if _state["problem"]:
+                logging.getLogger(__name__).critical("database schema does not match this build: %s", _state)
+                raise RuntimeError(_state["problem"])
     # A restore that did not finish leaves a marker behind. An empty or half-restored database must never
     # look like a fresh install, so say so loudly at startup and keep the dashboard banner up.
     interrupted_restore = read_restore_marker()
@@ -903,7 +915,7 @@ async def authentication_exception_handler(request: Request, exc: HTTPException)
 
 
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy.exc import IntegrityError as _IntegrityError, OperationalError as _OperationalError
+from sqlalchemy.exc import IntegrityError as _IntegrityError, OperationalError as _OperationalError, ProgrammingError as _ProgrammingError
 
 
 @app.exception_handler(_OperationalError)
@@ -935,6 +947,22 @@ async def duplicate_value_handler(request: Request, exc: _IntegrityError):
             detail = f"القيمة المدخلة في {_DUPLICATE_FIELD_AR[field]} مستخدمة لموظف آخر."
             break
     return await authentication_exception_handler(request, HTTPException(status_code=409, detail=detail))
+
+
+@app.exception_handler(_ProgrammingError)
+async def database_schema_handler(request: Request, exc: _ProgrammingError):
+    """A missing column or table is a schema behind the code, said in one sentence, never as SQL or a traceback."""
+    original = getattr(exc, "orig", None)
+    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+    if sqlstate not in {"42703", "42P01", "42883", "42704"}:
+        raise exc
+    from app.i18n import translate_text
+    from app.schema_version import UPGRADE_AR
+    language = getattr(request.state, "language", "ar")
+    sentence = translate_text(UPGRADE_AR.splitlines()[0], language)
+    if _wants_html(request):
+        return _friendly_error_page(request, 503, "قاعدة البيانات محتاجة ترقية", sentence)
+    return JSONResponse(status_code=503, content={"detail": sentence})
 
 
 @app.exception_handler(RequestValidationError)
