@@ -814,3 +814,48 @@ def test_partial_month_detail_is_written_in_the_page_language():
     chinese = _partial_month_detail(["2026-10", "2026-11"], "zh")
     assert not arabic.search(chinese)
     assert chinese.endswith("2026-10、2026-11")
+
+
+def test_the_advances_workbook_cells_sum_to_the_printed_total():
+    """REP-1 in the workbook (reviewer, 9 Dec 2026): the cells held the exact piastre figures under a #,##0 display, so
+    rows of 333.34 / 333.33 / 333.33 printed 333 each beside a total of 999 while Excel's own SUM returned 1,000. Every
+    money cell holds the figure it prints now, so the column adds up to the total the sheet prints."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from app.report_builder import build_custom_workbook
+
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            seeded = _seed(db)
+            for amount in ("333.34", "333.33", "333.33"):
+                db.add(AdvanceRequest(
+                    employee_id=seeded["sara"].id, advance_type="regular", amount=Decimal(amount),
+                    salary_basis=Decimal("7500"), request_date=date(2026, 11, 20),
+                    payroll_month=date(2026, 11, 1), status="pending", reason="اختبار", created_by="admin",
+                ))
+            db.commit()
+            selection = _november_selection(report_type="advances")
+            result = build_report(db, selection)
+            xlsx = build_custom_workbook(db, selection, language="en")
+        printed_total = result.totals["amount"]
+        workbook = load_workbook(BytesIO(xlsx))
+        sheet = workbook.worksheets[0]
+        rows = [list(row) for row in sheet.iter_rows()]
+        header_row = next(index for index, row in enumerate(rows)
+                          if any(str(cell.value or "").strip() == "Amount" for cell in row))
+        column = next(index for index, cell in enumerate(rows[header_row])
+                      if str(cell.value or "").strip() == "Amount")
+        total_row = next(index for index in range(header_row + 1, len(rows))
+                         if any(str(cell.value or "").strip() in ("Total", "الإجمالي") for cell in rows[index]))
+        body = [row[column].value for row in rows[header_row + 1:total_row]]
+        cells = [value for value in body if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        assert cells, body
+        assert all(float(value) == int(value) for value in cells), cells
+        assert Decimal(str(sum(cells))) == printed_total
+        assert Decimal(str(rows[total_row][column].value)) == printed_total
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()

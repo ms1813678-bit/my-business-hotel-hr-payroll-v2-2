@@ -907,6 +907,16 @@ def _fmt_count(value) -> str:
     return str(value)
 
 
+def _money_cell(value):
+    """A money cell holds the figure it prints: the printed whole pound, so the column sums to the total it shows.
+
+    The cells carried the exact piastre figures under a #,##0 display, so a workbook whose rows were 333.34, 333.33
+    and 333.33 showed 333 three times and a total of 999, while Excel's own SUM of the cells returned 1,000
+    (reviewer, 9 Dec 2026, REP-1).
+    """
+    return float(printed_pounds(value))
+
+
 def _pct_change(current: Decimal, previous: Decimal) -> str | None:
     if previous == 0:
         return None
@@ -1536,7 +1546,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
                 cell.fill = PatternFill("solid", fgColor="FAF3E3")
         for row in group["rows"]:
             sheet.append([
-                float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, ""))
+                _money_cell(row[key]) if key in MONEY_FIELDS and row.get(key) is not None
+                else (float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, "")))
                 for key, _, _ in result.columns
             ])
     if result.totals:
@@ -1549,7 +1560,8 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
                 value = result.totals[key]
-                totals_row.append(float(value) if isinstance(value, Decimal) else value)
+                totals_row.append(_money_cell(value) if key in MONEY_FIELDS and value is not None
+                                  else (float(value) if isinstance(value, Decimal) else value))
             elif index == label_index:
                 totals_row.append(L("الإجمالي"))
             else:
@@ -2878,7 +2890,8 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                     cell.fill = PatternFill("solid", fgColor="FAF3E3")
             for row in group["rows"]:
                 sheet.append([
-                    float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, ""))
+                    _money_cell(row[key]) if key in MONEY_FIELDS and row.get(key) is not None
+                    else (float(row[key]) if isinstance(row.get(key), Decimal) else L(row.get(key, "")))
                     for key, _, _ in result.columns
                 ])
                 whole_pounds(sheet.max_row)
@@ -2887,7 +2900,8 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             for key, _, numeric in result.columns:
                 if numeric and key in result.totals:
                     value = result.totals[key]
-                    totals_row.append(float(value) if isinstance(value, Decimal) else value)
+                    totals_row.append(_money_cell(value) if key in MONEY_FIELDS and value is not None
+                                      else (float(value) if isinstance(value, Decimal) else value))
                 elif not any(totals_row):
                     totals_row.append(L("الإجمالي"))
                 else:
