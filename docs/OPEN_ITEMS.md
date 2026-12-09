@@ -459,12 +459,56 @@ runs on a supported database.
   the hazardous, harmful and remote sectors, and hotels and Cairo are not among them.
 - **45-day category restored.** Removing it was contrary to the article for any employee carrying the disability flag.
   It is a merged category: 45, not 21/30 plus 45, and it does not wait for a year of service. The rule lives in
-  `app/leave_tier_preview.py` and is tested. **Not yet wired:** the four callers of `annual_tier_preview`
+  `app/leave_tier_preview.py` and is tested. **Wired (002cd3a):** all four callers of `annual_tier_preview`
   (`department_workbook_tiers.py`, `leave_month_preview_routes.py`, `leave_preview_segments.py`,
-  `leave_late_year_routes.py`) do not pass the employee's flag yet, so no screen grants 45 until that is done. The
-  manual-confirmation notice stays on both screens until then.
+  `leave_late_year_routes.py`) pass the employee's flags, and the workbook source is version 2 with a full fallback to
+  version 1 for a workbook that predates the columns. The manual-confirmation notice still prints for the hazardous
+  flag, which stays non-automatic.
 - **Ten years count previous service.** Service finished outside the hotel now adds to the hotel's completed years for
   the 30-day category; the insurance years stay a separate qualifying route. Tested, same wiring note as above.
 - **The seven days stay non-automatic.** The flag stays recorded, and the notice on the leave file and the annual
   settlement keeps saying the entitlement needs a manual confirmation. The system never grants the seven by itself.
 - **Base 15/21/30 unchanged.**
+
+## Money items from the review triage (§4.3, M1-M16), 9 Dec 2026
+
+### Closed
+
+- **M8, M9, M10, M11, M12 — closed in 812a281.** A value the system cannot read escaped as a Python exception from
+  inside decimal, sqlalchemy or a comparison, so it left the route as a 500 instead of a rejection the page can show.
+  Each now refuses by name: `printed_pounds` (NaN/infinity/non-numeric), `salary_change_problem` (missing effective or
+  hire date, with the Arabic sentence for `date_invalid`), `update_payroll_item` (non-numeric entry through one helper),
+  the payroll simulation (a row that cannot recompute is marked infeasible with its reason instead of throwing), and
+  `saved_department_ids` (a corrupt stored list falls back to the department names). Five tests, each proved to fail on
+  the old code first. No figure and no rule changed.
+- **M3 — already closed in ef83032.** The advances report total is the sum of the printed lines, the same figure the
+  summary prints, so one page cannot show two totals for the same rows.
+- **M4 — already closed in 510552c.** The staff-actions report reads approved data only, so the total, the details and
+  the summary come from the same set.
+- **M1 — closed by Main's decision of 7 Dec 2026, verified in the code.** The row's printed net is its own printed
+  earnings minus its printed deductions (advances included), and a carried excess is a separate column beside it, so a
+  page shows one net per row. The stored `net_pay` and the money paid are untouched; this is what prints.
+- **M7 — not reproducible**, see the earlier entry above.
+
+### Left for the owner, with the reason each one needs a decision and not a patch
+
+- **M2 — the penalty budget is reduced by the whole carried amount.** Fixing it means splitting the carried figure
+  across its own items before the penalty budget is computed, which changes a computed number on a live rule
+  (payroll-rules item 6). Left as it is until the owner says which figure is right.
+- **M5 — staff-action amounts silently round, and approval does not repeat the creation-time refund-days check.**
+  Refusing fractions changes what the screen accepts, and unifying the duplicate check changes what approval allows;
+  both are rules about acceptance, not defects in arithmetic.
+- **M6 — a mid-month name or position change clears the Latin/English/Chinese snapshot.** The first-of-month snapshot
+  only carries `full_name`, `department_id`, `position`, `basic_salary` and `daily_hours`; the language variants are
+  read from the live employee, so when the name or position changes the variant prints empty. Keeping them needs the
+  change history to record those variants too, which is a schema and history change, so it is a decision.
+- **M13 — the allowed overtime divisors disagree: two paths accept 12 and one refuses it.** 12 is not an allowed basis
+  anywhere in the rules, but removing it touches a database CHECK constraint (migration) and changes what an existing
+  saved row may hold, so it waits for the owner's word.
+- **M14 — the assistant accepts a basic salary of zero while the shared limit refuses it.** Aligning it rejects an
+  input the assistant accepts today.
+- **M15 — the national-ID check runs always on create and only for Egyptian nationality on edit.** One validator for
+  both makes the edit path stricter than it is today.
+- **M16 — two tests pin opposite outcomes for the same mid-month salary change.** One expects a success at 10,548.39
+  and the other a refusal. Which one is right depends on how run creation treats a mid-month change, and that is a
+  rules question about which behaviour the owner wants, so neither test was moved.
