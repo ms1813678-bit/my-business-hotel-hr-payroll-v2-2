@@ -478,3 +478,15 @@ All three are still present on `d8e79d8`.
 - The installer never writes an empty sync role and prints the `.env` it wrote; migration revision ids no longer appear on any screen a person reads.
 - Automatic absence was added and then withdrawn in the same batch (`600f604` then `41436d1`): the guide says nothing about automatic absence, and it should stay that way until the code lands for good.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 5ec4b80 (9 December 2026)
+
+15 commits on top of a357b30, all sync, leave and installer. Read in the diffs; nothing was run.
+
+- A pull row the device's own database refuses is isolated in its own savepoint, recorded in `sync_conflicts` as pending with reason `unique_collision`, and the page continues past it. Pull-side rows that cannot be used (`parent_not_found`, `value_not_decodable`, `wrong_value_type`, `unsupported_row`, `field_not_synced`) are skipped, named in `audit_logs` as `sync_pull_row_skipped`, and counted on the sync status screen; skipped rows need a manual re-push and nothing retries them yet.
+- A device that has never pulled gets the current state first.
+- A manager screen for sync conflicts exists, and a unique collision is rejected into it rather than applied.
+- **Deletion does not travel through sync**: the device pull refuses a `delete` op as `unsupported_row`, so a row deleted on one device stays on the other and keeps counting in its balances. Safe on the main device alone, and a blocker before a second device is paired. Written into the guide as a limitation.
+- A new deduction larger than the days the employee has needs HR's explicit approval (`OverdraftApprovalRequired` in `app/leave_workflow.py`), naming both numbers; reversing or adjusting already recorded days never asks.
+- The installer keeps a failed step's own reason visible and still prints the Arabic and English sentence for a wrong database password.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.

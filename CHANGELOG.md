@@ -1,3 +1,12 @@
+## Batch fourteen on 5ec4b80: sync stops wedging on one bad row, and a deletion still does not travel (9 Dec 2026)
+
+- A row the device's database refuses no longer stops sync: it is isolated, recorded as a pending conflict, and the page continues. Skipped rows are counted and listed on the sync status screen and need a manual re-push.
+- A manager screen lists the sync conflicts with their reason, and a device that has never pulled gets the current state first.
+- A deletion still does not travel through sync: a row deleted on one device stays on the other. Written into the guide as a limitation that has to be built before a second device is paired.
+- A new leave deduction larger than the available days needs HR's explicit approval and names both numbers; a reversal or an adjustment never asks.
+- The installer keeps a failed step's own reason and still says what to check for a wrong database password.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch thirteen on a357b30: the program refuses a database that is behind, and a stale salary notice is refused by name (9 Dec 2026)
 
 - The launcher compares the database revision with the program's own and does not start when they differ: it prints one sentence saying the database needs an upgrade and to run `setup.ps1`, with its own sentences for a database that is not set up and one that cannot be reached.

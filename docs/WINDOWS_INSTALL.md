@@ -35,7 +35,7 @@ The application does not block startup when a path is outside `C:\HotelHR`; it s
 4. Setup creates a project-local virtual environment and installs dependencies.
 5. Enter PostgreSQL connection details; the password is requested as hidden input. The setup accepts loopback database hosts only and rejects remote database servers.
 6. Setup writes .env only when it does not already exist.
-7. Setup applies migrations, seeds missing standard departments and configured shift patterns, and creates the first administrator.
+7. Setup applies migrations, seeds missing standard departments and configured shift patterns, and creates the first administrator. It pre-creates structure rows only: the eight standard departments and the approved shift patterns for Administration, Reception, Security, Housekeeping and Maintenance, and no employee, payroll, attendance or leave row. When a step fails, its own reason stays on screen; a wrong database password also gets the Arabic and English sentence that says what to check, so the installer is not left with a raw English stack line.
 8. A desktop shortcut named M.Y. Business Hotel HR is created after successful setup.
 
 ## Reports
