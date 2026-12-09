@@ -9,7 +9,7 @@ OTHER role made the edit and this role has not marked it read."""
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func, select
 
@@ -59,8 +59,17 @@ def salary_change_problem(db, emp, new, reason, when):
         return "employee_not_found"
     if not isinstance(reason, str) or not reason.strip() or reason != reason.strip():
         return "reason_invalid"
-    if not isinstance(new, Decimal) or not new.is_finite() or new < 0 or new != new.quantize(Decimal("0.01")) \
-            or new >= Decimal(10) ** 10:
+    if not isinstance(new, Decimal) or not new.is_finite() or new < 0:
+        return "amount_invalid"
+    # The range is judged before the two-decimal check. quantize() raises InvalidOperation when the result would carry
+    # more digits than the decimal context allows, so Decimal("1E+40"), Decimal("1e400") and a 29-digit entry came back
+    # as a 500 instead of amount_invalid (Claude review through Main, 9 Dec 2026, SAL-1).
+    if new >= Decimal(10) ** 10:
+        return "amount_invalid"
+    try:
+        if new != new.quantize(Decimal("0.01")):
+            return "amount_invalid"
+    except InvalidOperation:
         return "amount_invalid"
     if not isinstance(when, date):
         return "date_invalid"

@@ -234,6 +234,23 @@ def test_a_missing_effective_date_or_hire_date_is_named_not_crashed():
     assert salary_change_problem(None, employee, Decimal("6100"), "raise", date(2026, 12, 1)) == "employee_incomplete"
 
 
+def test_an_amount_outside_the_printable_range_is_named_not_crashed():
+    """SAL-1, Claude review through Main, 9 Dec 2026: the two-decimal check ran before the range check, so
+    Decimal("1E+40"), Decimal("1e400") and a 29-digit entry made quantize() raise InvalidOperation and the request
+    answered 500 instead of saying the amount is invalid."""
+    from app.salary_notices import salary_change_problem
+    # id=None keeps later_salary_change_date from reaching the database for the two ordinary cases below.
+    employee = SimpleNamespace(id=None, hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("6000"))
+    when = date(2026, 12, 1)
+    for bad in (Decimal("1E+40"), Decimal("1e400"), Decimal("12345678901234567890123456789"),
+                Decimal("6100.005"), Decimal("-1"), Decimal("NaN"), Decimal("Infinity")):
+        assert salary_change_problem(None, employee, bad, "raise", when) == "amount_invalid", bad
+    # The ordinary cases still pass and still fail where they did before.
+    assert salary_change_problem(None, employee, Decimal("6100.50"), "raise", when) is None
+    assert salary_change_problem(None, employee, Decimal("9999999999"), "raise", when) is None   # the bound itself
+    assert salary_change_problem(None, employee, Decimal("10000000000"), "raise", when) == "amount_invalid"
+
+
 def test_a_salary_notice_older_than_an_applied_change_is_refused_and_the_salary_stays(env):
     """Main, 9 Dec 2026, measured: main applied 5400 effective 2026-12-08; an offline laptop sent 5200 effective
     2026-12-02, the answer was applied with zero conflicts, and the salary dropped 200 a month with nothing on any
