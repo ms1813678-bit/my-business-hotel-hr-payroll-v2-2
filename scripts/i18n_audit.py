@@ -30,6 +30,10 @@ AR = re.compile(r"[؀-ۿ]")
 LAT = re.compile(r"[A-Za-z]")
 CJK = re.compile(r"[一-鿿]")
 JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.S)
+# A literal word inside <script> is invisible to both layers that keep a page pure: this audit skips script bodies,
+# and translate_html only rewrites HTML text nodes. `/staff-actions` built a table row with the word "حذف" in a JS
+# string and kept it on the English and Chinese pages (Main, 9 Dec 2026), so the audit reads script bodies too.
+SCRIPT_BODY = re.compile(r"<script\b[^>]*>(.*?)</script>", re.S | re.I)
 SKIP_TAGS = {"script", "style", "textarea", "pre", "code"}
 ATTRS = {"placeholder", "title", "aria-label"}
 
@@ -76,8 +80,13 @@ def audit(templates_dir=None):
     bilingual = {}
     latin_only = {}
     jinja_merged = {}
+    arabic_in_script = {}
     for tpl in sorted(templates_dir.glob("*.html")):
         source = tpl.read_text(encoding="utf-8")
+        for body in SCRIPT_BODY.finditer(source):
+            for word in AR.findall(body.group(1)):
+                arabic_in_script.setdefault(tpl.name, set()).add("".join(AR.findall(body.group(1)))[:60])
+                break
         # Remove Jinja comments; turn block tags into element boundaries so
         # if/elif/endif branches stay separate text nodes (as at runtime).
         source = re.sub(r"\{#.*?#\}", "", source, flags=re.S)
@@ -135,7 +144,7 @@ def audit(templates_dir=None):
             print(f"- {text!r}  [{where}]")
 
     return dict(missing_en=missing_en, missing_zh=missing_zh, bilingual=bilingual,
-                jinja_merged=jinja_merged, latin_only=latin_only)
+                jinja_merged=jinja_merged, latin_only=latin_only, arabic_in_script=arabic_in_script)
 
 
 def report(result):
@@ -152,6 +161,7 @@ def report(result):
     dump("BILINGUAL MIXED STRINGS (AR+LAT/CJK in one node)", result["bilingual"])
     dump("ARABIC MERGED WITH JINJA (won't exact-match)", result["jinja_merged"])
     dump("LATIN/CJK-ONLY STRINGS (rendered as-is in AR UI)", result["latin_only"])
+    dump("ARABIC INSIDE <script> (never translated, never seen by the text-node pass)", result["arabic_in_script"])
 
 
 def check(result):
@@ -165,6 +175,8 @@ def check(result):
         problems.append((text, sorted(files), "en"))
     for text, files in sorted(result["missing_zh"].items()):
         problems.append((text, sorted(files), "zh"))
+    for text, files in sorted(result["arabic_in_script"].items()):
+        problems.append((text, sorted(files), "script"))
     return problems
 
 
