@@ -126,3 +126,67 @@ def test_an_employee_list_with_no_rows_at_all_is_refused_with_a_message():
     with pytest.raises(ValueError) as raised:
         parse_legacy_department(out.getvalue(), source_identity='synthetic:empty', year=2026)
     assert 'headers' in str(raised.value)
+
+
+FULL_NAMES = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+              'November', 'December')
+ARABIC_NAMES = ('يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر',
+                'ديسمبر')
+
+
+def _named_workbook(naming, *, employees=3, year=2025, month_rows=1, extra_sheets=()):
+    wb = Workbook(); ws = wb.active; ws.title = 'Employee_List'
+    ws.append(['Synthetic']); ws.append(['ID', 'Name', 'Hiring Date', 'End Work'])
+    for code in range(1, employees + 1):
+        ws.append([code, f'Synthetic employee {code}', date(year, 1, 1), None])
+    for month in range(1, 13):
+        name = naming(month)
+        ws = wb.create_sheet(name); ws.append([f'ATTENDANCE {MONTHS[month - 1]} {year}'])
+        ws.append(['ID', 'Name', *range(1, monthrange(year, month)[1] + 1)])
+        for row in range(month_rows):
+            for code in range(1, employees + 1):
+                ws.append([code, f'Synthetic employee {code}', 'P'])
+        ws.append(['TOTAL'])
+    for extra in extra_sheets:
+        wb.create_sheet(extra)
+    out = BytesIO(); wb.save(out); wb.close(); return out.getvalue()
+
+
+@pytest.mark.parametrize('label,naming', [
+    ('the exact abbreviation', lambda m: MONTHS[m - 1]),
+    ('the abbreviation with a year', lambda m: f'{MONTHS[m - 1]} 2025'),
+    ('the full English name', lambda m: FULL_NAMES[m - 1]),
+    ('the Arabic name', lambda m: ARABIC_NAMES[m - 1]),
+    ('a lowercase abbreviation', lambda m: MONTHS[m - 1].lower()),
+    ('a lowercase abbreviation with a dashed year', lambda m: f'{MONTHS[m - 1].lower()}-25'),
+])
+def test_every_readable_month_tab_name_imports_all_twelve_months(label, naming):
+    """A file whose tabs say "January" or "يناير" used to import one month or none: the exact-abbreviation match
+    dropped eleven months while accepting the file, and zero-day files came in as twelve notes (reviewer on 19946d3,
+    9 Dec 2026). Three employees over 2025 is 1,095 day cells, whatever the tabs are called."""
+    result = parse_legacy_department(_named_workbook(naming), source_identity=f'synthetic:{label}', year=2025)
+    assert len(result.days) == 3 * 365
+    assert not result.issues
+
+
+def test_two_tabs_naming_the_same_month_are_refused_with_both_names():
+    with pytest.raises(ValueError) as refused:
+        parse_legacy_department(_named_workbook(lambda m: MONTHS[m - 1], extra_sheets=('January 2025',)),
+                                source_identity='synthetic:collision', year=2025)
+    message = str(refused.value)
+    assert 'Jan' in message and "'Jan'" in message and "'January 2025'" in message
+
+
+def test_a_missing_month_is_refused_with_the_lost_month_and_the_names_found():
+    with pytest.raises(ValueError) as refused:
+        parse_legacy_department(_named_workbook(lambda m: 'Sheet7' if m == 7 else MONTHS[m - 1]),
+                                source_identity='synthetic:missing', year=2025)
+    message = str(refused.value)
+    assert 'Jul' in message and 'Sheet7' in message
+
+
+def test_a_file_that_reads_no_day_cells_is_refused_instead_of_imported_empty():
+    with pytest.raises(ValueError) as refused:
+        parse_legacy_department(_named_workbook(lambda m: MONTHS[m - 1], month_rows=0),
+                                source_identity='synthetic:empty', year=2025)
+    assert 'No day cells' in str(refused.value)

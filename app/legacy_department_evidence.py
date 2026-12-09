@@ -17,6 +17,41 @@ from openpyxl.utils import get_column_letter
 
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
+# A hotel file names its month tabs the way its author felt like naming them: "Jan", "January", "Jan 2025",
+# "jan-25", "يناير". The import used to require the exact abbreviation, so a file with readable month names came in
+# with zero day cells and twelve "missing sheet" notes, or with one month matched and eleven silently lost
+# (reviewer on 19946d3, 9 Dec 2026). One table, one normalizer, so the whole matching rule is testable.
+_MONTH_WORDS = {
+    'jan': 1, 'january': 1, 'يناير': 1,
+    'feb': 2, 'february': 2, 'فبراير': 2,
+    'mar': 3, 'march': 3, 'مارس': 3,
+    'apr': 4, 'april': 4, 'أبريل': 4, 'ابريل': 4,
+    'may': 5, 'مايو': 5,
+    'jun': 6, 'june': 6, 'يونيو': 6, 'يونيه': 6,
+    'jul': 7, 'july': 7, 'يوليو': 7, 'يوليه': 7,
+    'aug': 8, 'august': 8, 'أغسطس': 8, 'اغسطس': 8,
+    'sep': 9, 'sept': 9, 'september': 9, 'سبتمبر': 9,
+    'oct': 10, 'october': 10, 'أكتوبر': 10, 'اكتوبر': 10,
+    'nov': 11, 'november': 11, 'نوفمبر': 11,
+    'dec': 12, 'december': 12, 'ديسمبر': 12,
+}
+
+
+def month_from_sheet_name(name):
+    """The month a sheet name stands for (1-12), or None when the name names no month.
+
+    Accepts the abbreviation or the full name in either language, any case, with or without a year: "Jan",
+    "January", "Jan 2025", "jan-25", "يناير", "يناير 2025".
+    """
+    if not isinstance(name, str):
+        return None
+    text = name.strip().lower()
+    if not text:
+        return None
+    text = re.sub(r'[\s\-_./]*\d{2,4}\s*$', '', text).strip()
+    text = text.strip(' -_./')
+    return _MONTH_WORDS.get(text)
+
 
 @dataclass(frozen=True)
 class LegacyDepartmentEvidence:
@@ -154,9 +189,28 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
         # presenting an empty review (reviewer, 9 Dec 2026).
         if not employees:
             raise ValueError('Employee_List carries no employees.')
-        for month, sheet in enumerate(MONTHS, 1):
-            if sheet not in wb.sheetnames:
-                issue('missing_month_sheet', sheet, 'A1'); continue
+        # Twelve months or nothing. A partial import that keeps one month and drops eleven looks like data and is
+        # not, so the file is refused with the names it actually carries (reviewer on 19946d3, 9 Dec 2026).
+        matched_months = {}
+        collisions = []
+        for candidate in wb.sheetnames:
+            month = month_from_sheet_name(candidate)
+            if month is None:
+                continue
+            if month in matched_months:
+                collisions.append((month, matched_months[month], candidate))
+            else:
+                matched_months[month] = candidate
+        if collisions:
+            raise ValueError('Ambiguous month sheets: ' + '; '.join(
+                f'{MONTHS[month - 1]} is both {first!r} and {second!r}'
+                for month, first, second in collisions))
+        lost = [MONTHS[month - 1] for month in range(1, 13) if month not in matched_months]
+        if lost:
+            raise ValueError('All twelve month sheets are required; missing ' + ', '.join(lost)
+                             + '. Sheet names found: ' + ', '.join(repr(n) for n in wb.sheetnames))
+        for month, _canonical in enumerate(MONTHS, 1):
+            sheet = matched_months[month]
             ws = wb[sheet]
             month_rows = sheet_rows(ws)
             title_cell = at(month_rows, 1, 1)
@@ -202,6 +256,9 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
                     days.append({'source_code': code, 'work_date': day,
                                  'raw_value': raw(cell) if cell is not None else None,
                                  'code': recognized, 'sheet': sheet, 'cell': day_at})
+        if not days:
+            raise ValueError('No day cells were read from the month sheets, so the file carries no attendance to '
+                             'import.')
         return LegacyDepartmentEvidence(source_identity, sha256(payload).hexdigest(), payload,
                                         tuple(employees), tuple(days), tuple(issues))
     finally:
