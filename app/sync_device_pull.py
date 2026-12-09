@@ -105,6 +105,19 @@ def _drop_local_duplicate(db, entity, uid, values):
     return True
 
 
+def _unknown_record(db, key):
+    """True when this device has no row for the pulled record yet, so any database refusal on it is an insert refusal."""
+    if not isinstance(key, tuple) or len(key) != 2:
+        return False
+    entity, uid = key
+    if not isinstance(entity, str) or entity not in ENTITIES or not isinstance(uid, str):
+        return False
+    try:
+        return _find(db, entity, uid) is None
+    except Exception:
+        return False
+
+
 def _build_pending(db, entity, uid, values):
     """Insert a new record once its required columns are present. Returns True when inserted."""
     model = _model(entity)
@@ -260,7 +273,11 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                         # reopening and poisoning every later pull with new_record_incomplete.
                         skipped.append(row)
                         continue
-                    building = key in pending
+                    # A record this device does not have yet: any database refusal below is an INSERT refusal, and the
+                    # rest of its rows must go with it. Checking `pending` alone missed the record whose first field row
+                    # already completes its required columns (a department needs only its name), which reopened a
+                    # half-built record on every later row and refused the page for good.
+                    building = key in pending or _unknown_record(db, key)
                     # One row the local database refuses (a unique value main already used, for example) must not stop the
                     # page: it is isolated in its own savepoint, recorded as a pending conflict for the manager, and the rest
                     # of the page continues with the counter advancing past it (decision 54, and the 27 Nov rule that a
@@ -284,8 +301,12 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                             raise
                         _forget_row(db, row, pending, before_new)
                         refused.append((row, exc.reason))
-                        if exc.reason == "local_duplicate_in_use":
-                            refused_records.add(key)   # do not retry the same delete on every later field row
+                        if building:
+                            # A row of a record this device does not have was refused: the record cannot be built at
+                            # all, so its remaining rows go with it instead of reopening a half-built record that keeps
+                            # the page ending new_record_incomplete. A field refused on a record the device already
+                            # holds still skips only itself (decision 54).
+                            refused_records.add(key)
                     except SQLAlchemyError:
                         nested.rollback()
                         _forget_row(db, row, pending, before_new)

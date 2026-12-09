@@ -706,3 +706,29 @@ def test_a_duplicate_department_nothing_points_at_is_replaced_by_main_s(env):
         deps = db.scalars(select(Department).where(Department.name == "dup-" + env.tag)).all()
         assert len(deps) == 1 and deps[0].sync_uid == main_uid
         assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.entity_id == main_uid)) == 0
+
+
+def test_a_record_refused_on_its_first_field_row_does_not_wedge_the_page(env):
+    """A department needs only its name, so the first field row completes it and the insert can be refused right there.
+
+    That refusal used to be missed (the page only remembered a record it had already started collecting), so the later
+    rows reopened a half-built record and the last page always ended `new_record_incomplete`. The page now commits, the
+    counter moves and the record is named once (Main, 9 Dec 2026: one local record must not stop the pull for good).
+    """
+    main_uid = str(uuid.uuid4())
+    rows = _rows("departments", main_uid,
+                 [("name", "x" * 300), ("name_en", "Too long"), ("name_zh", None), ("active", True)])
+    good_uid = str(uuid.uuid4())
+    rows += _rows("departments", good_uid,
+                  [("name", "ok-" + env.tag), ("name_en", "Fine"), ("name_zh", None), ("active", True)],
+                  start=len(rows) + 1)
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows), "the counter must move past the refused record"
+    with env.factory() as db:
+        assert db.scalar(select(func.count()).select_from(Department).where(Department.sync_uid == main_uid)) == 0
+        conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid == main_uid)).all()
+        assert len(conflicts) == 1, "named once, not once per field row"
+        later = db.scalars(select(Department).where(Department.sync_uid == good_uid)).all()
+        assert len(later) == 1 and later[0].name == "ok-" + env.tag, "the records after it still arrive"
