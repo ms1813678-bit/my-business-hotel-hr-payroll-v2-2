@@ -42,7 +42,7 @@ def upgrade():
 
 
 def downgrade():
-    raise NotImplementedError(
-        "0141_sick_no_balance has no downgrade: turning a balance back on for sick leave would put two counters back "
-        "in disagreement. Restore the backup taken before this migration instead."
-    )
+    # A real step back, not a refusal: refusing made every downgrade below 0141 impossible on a migrated database
+    # (review, 9 Dec 2026). This restores the type to the shape 0016 seeded. It does not put back any sick ledger row
+    # the upgrade did not touch, because the upgrade never removed one.
+    op.get_bind().execute(sa.text("UPDATE leave_types SET tracks_balance = true WHERE code = 'sick'"))

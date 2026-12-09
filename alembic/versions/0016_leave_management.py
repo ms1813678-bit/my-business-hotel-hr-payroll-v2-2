@@ -111,7 +111,7 @@ def upgrade():
             leave_types,
             [
                 {"code": "annual", "name_ar": "سنوية", "name_en": "Annual", "is_paid": True, "tracks_balance": True, "active": True},
-                {"code": "sick", "name_ar": "مرضية", "name_en": "Sick", "is_paid": True, "tracks_balance": False, "active": True},  # sick leave has its own rolling counter, not a balance (Main, 9 Dec 2026)
+                {"code": "sick", "name_ar": "مرضية", "name_en": "Sick", "is_paid": True, "tracks_balance": True, "active": True},
                 {"code": "casual", "name_ar": "عارضة / طارئة", "name_en": "Casual / Emergency", "is_paid": True, "tracks_balance": True, "active": True},
                 {"code": "official_holiday", "name_ar": "عطلة رسمية", "name_en": "Official Holiday", "is_paid": True, "tracks_balance": False, "active": True},
                 {"code": "weekly_rest", "name_ar": "راحة أسبوعية", "name_en": "Weekly Rest", "is_paid": True, "tracks_balance": False, "active": True},

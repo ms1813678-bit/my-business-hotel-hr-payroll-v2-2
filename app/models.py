@@ -860,9 +860,14 @@ class LeaveBalanceTransaction(Base):
             "AND exact_denominator::text NOT IN ('NaN','Infinity','-Infinity') "
             "AND gcd(exact_numerator, exact_denominator) = 1)",
             name="ck_leave_ledger_exact_amount").ddl_if(dialect="postgresql"),
-        UniqueConstraint(
-            "leave_record_id", "transaction_type",
-            name="uq_leave_balance_transaction_record_type",
+        # One row per request per type per earning year. A request that crosses the year boundary writes a row for
+        # each year, and a row with no earning year (every imported, carried or opening row) keeps its own key through
+        # coalesce, exactly as the plain two-column unique did (Main, 9 Dec 2026). Postgres only: SQLite never showed
+        # the old constraint blocking the second row, which is why the first version of this fix passed its tests.
+        Index(
+            "uq_leave_balance_transaction_record_year",
+            "leave_record_id", "transaction_type", text("coalesce(earning_year, 0)"),
+            unique=True,
         ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)

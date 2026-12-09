@@ -45,5 +45,19 @@ def upgrade():
 
 
 def downgrade():
+    import sqlalchemy as sa
+    bind = op.get_bind()
+    carried = bind.execute(sa.text(
+        "SELECT count(*) FROM leave_balance_transactions "
+        "WHERE transaction_type IN ('leave_use', 'leave_reversal') AND earning_year IS NOT NULL"
+    )).scalar()
+    if carried:
+        # A raw CheckViolation says nothing a person can act on. The step back is genuinely impossible while a leave
+        # row carries the year it was spent from: the old constraint cannot hold it (review, 9 Dec 2026).
+        raise RuntimeError(
+            f"لا يمكن الرجوع عن 0140: يوجد {carried} صف إجازة يحمل سنة استحقاق، والقيد القديم لا يسمح بها. "
+            f"Cannot downgrade 0140: {carried} leave row(s) carry an earning year and the older constraint cannot "
+            f"hold them. Remove or re-post those rows first, or restore the backup taken before this migration."
+        )
     op.drop_constraint('ck_leave_ledger_source_identity', 'leave_balance_transactions', type_='check')
     op.create_check_constraint('ck_leave_ledger_source_identity', 'leave_balance_transactions', _old_body())

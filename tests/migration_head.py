@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
-HEAD = '0141_sick_no_balance'
+HEAD = '0142_leave_ledger_year_key'
 
 
 def script_directory():
