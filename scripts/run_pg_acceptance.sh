@@ -59,6 +59,10 @@ run "rotated actual CLI" synthetic_archive_rotated_cli "$ARCH ROTATION_TARGET_DA
 run "synthetic month cycle" synthetic_cycle_month "MANUAL_SYNTHETIC_MONTH_CYCLE=1" tests/test_synthetic_month_cycle.py
 run "return register cycle" synthetic_cycle_return "MANUAL_RETURN_REGISTER_CYCLE=1 LEAVE_SYNTHETIC_REGISTER_ENABLED=true" \
   "tests/test_return_register_cycle.py::test_actual_return_attendance_register_close_next_export"
+# The payroll reader's own register/service guard, reached where it speaks before the selected-balance projection. Its own
+# fresh database: the return-cycle fixture inserts a fixed employee and one open service period.
+run "month summary register guard" synthetic_cycle_return_guard "MANUAL_RETURN_REGISTER_CYCLE=1 LEAVE_SYNTHETIC_REGISTER_ENABLED=true" \
+  "tests/test_return_register_cycle.py::test_month_summary_refuses_unknown_days_before_the_opening_basis"
 run "global readiness concurrency" synthetic_cycle_readiness "MANUAL_GLOBAL_READINESS_CONCURRENCY=1" \
   "tests/test_leave_month_close_readiness.py::test_actual_two_sessions_no_shared_to_exclusive_upgrade_deadlock"
 run "leave transition concurrency" synthetic_leave_transition "MANUAL_LEAVE_TRANSITION_CONCURRENCY=1" \
