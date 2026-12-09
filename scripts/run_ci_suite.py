@@ -322,9 +322,23 @@ def assignments(root):
 
 
 ACCEPTANCE_SUFFIX='_acceptance.py'
+# A file that builds a payroll run, an opening selection or a leave-year chain leaves rows a later file collides with
+# (uq_payroll_runs_period_start on the same period, "Existing opening receipt", an open service period). It is a
+# property of what the file does, not of its name: session 1 died on a non-acceptance file too (Main, 9 Dec 2026).
+WORKFLOW_MARKERS=('PayrollRun','LeaveOpeningSelection','LeaveMonthEarning')
 
 
-def database_runs(name,group):
+def workflow_files(root):
+    """The test files that build a workflow of their own, read from their source at planning time."""
+    found=set()
+    for path in sorted((root/'tests').rglob('test_*.py')):
+        text=path.read_text(encoding='utf-8')
+        if any(marker in text for marker in WORKFLOW_MARKERS):
+            found.add(path.relative_to(root).as_posix())
+    return found
+
+
+def database_runs(name,group,isolated=frozenset()):
     """The files that share one database, split so no workflow acceptance file shares one with anything.
 
     A session gets one database; inside it, every `*_acceptance.py` file gets one of its own. Those files drive a whole
@@ -332,9 +346,10 @@ def database_runs(name,group):
     uq_payroll_runs_period_start (period_start 2026-03-01) with every test in the file passing alone (Main, 9 Dec 2026).
     The rest of the session still shares one database, so the run does not pay an initialisation per file.
     """
-    shared=[f for f in group if not f.endswith(ACCEPTANCE_SUFFIX)]
+    alone=[f for f in group if f.endswith(ACCEPTANCE_SUFFIX) or f in isolated]
+    shared=[f for f in group if f not in alone]
     runs=[(name,shared)] if shared else []
-    for number,file in enumerate((f for f in group if f.endswith(ACCEPTANCE_SUFFIX)),1):
+    for number,file in enumerate(alone,1):
         runs.append((f'{name}_a{number}',[file]))
     if sorted(f for _,files in runs for f in files)!=sorted(group):
         raise RuntimeError('Every test file must run in exactly one database.')
@@ -362,7 +377,7 @@ def main():
         groups=session_groups(files)
         for number,group in enumerate(groups,1):
             # Inside a session, every workflow acceptance file gets a database of its own.
-            for database,subset in database_runs(f'{name}_s{number}',group):
+            for database,subset in database_runs(f'{name}_s{number}',group,workflow_files(root)):
                 sessions.append((database,name,number,subset,len(groups)))
     # Refuse collisions before doing any work or dropping anything.
     created=[]

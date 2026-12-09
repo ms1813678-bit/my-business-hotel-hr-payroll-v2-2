@@ -78,9 +78,10 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     # rows the next file in the same database collides with (uq_payroll_runs_period_start). This used to pin two
     # databases and two initialisers, then one per session.
     plan=runner.assignments(WORKFLOW.parents[2])
+    isolated=runner.workflow_files(WORKFLOW.parents[2])
     expected=[(database,subset) for name,files in plan
               for number,group in enumerate(runner.session_groups(files),1)
-              for database,subset in runner.database_runs(f'{name}_s{number}',group)]
+              for database,subset in runner.database_runs(f'{name}_s{number}',group,isolated)]
     databases=len(expected)
     assert len(inits)==databases and len(pytest_runs)==databases and len(commands)==2*databases
     assert commands[0][0][-1]=='scripts.initialize_database'
@@ -92,17 +93,18 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     assert len(actual)==len(set(actual))
     assert sum('CREATE DATABASE' in query for query,_ in calls)==databases
     assert sum('DROP DATABASE' in query for query,_ in calls)==databases
-    # No workflow acceptance file shares its database with anything.
+    # No file that builds a workflow of its own shares its database with anything.
     for database,subset in expected:
         for file in subset:
-            if file.endswith('_acceptance.py'):
+            if file.endswith('_acceptance.py') or file in isolated:
                 assert subset==[file], (database,subset)
 
 
 def sessions_expected(runner):
     """How many databases the runner must create and drop: one per session, plus one of its own for every workflow
     acceptance file inside it (Main, 9 Dec 2026)."""
-    return sum(len(runner.database_runs(f's{number}',group))
+    isolated=runner.workflow_files(WORKFLOW.parents[2])
+    return sum(len(runner.database_runs(f's{number}',group,isolated))
                for _,files in runner.assignments(WORKFLOW.parents[2])
                for number,group in enumerate(runner.session_groups(files),1))
 
