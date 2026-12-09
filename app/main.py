@@ -1015,6 +1015,19 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         # Exclude restores: credentials are verified and sessions written only
         # before a restore snapshot or after its finalization, never mid-swap.
         acquire_credential_write_lock(db)
+        # A reserved system account can never sign in. Refused here, before any password comparison and
+        # before the lockout counters, with the same answer a wrong password gets (Main, 9 Dec 2026).
+        from app.system_account import is_system_account_name
+        if is_system_account_name(username):
+            return templates.TemplateResponse(
+                request=request, name="login.html",
+                context={
+                    "error": "اسم المستخدم أو كلمة المرور غير صحيحة.",
+                    "backup_passphrase_required": _post_restore_passphrase_armed(db),
+                    "csrf_token": get_csrf_token(request),
+                },
+                status_code=401,
+            )
         remaining = lockout_remaining(db, username)
         if remaining is not None:
             minutes = max(1, math.ceil(remaining.total_seconds() / 60))
