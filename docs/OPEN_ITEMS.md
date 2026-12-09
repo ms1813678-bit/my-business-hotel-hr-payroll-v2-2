@@ -52,7 +52,7 @@ The CI gate (`tests/test_pyflakes_gate.py`) checks F401, F811 and F601 only, so 
 
 ## Audit page and backup: who may see what (settled for the audit page only)
 
-Mo's reply "2" at 18:41:02 on 3 December 2026 (relayed by Sanad; quoted question with three options) settled the audit page: the HR and Finance accounts may open it read-only, while backup creation, restore and the passphrase stay with the HR manager (system administrator) alone. Before that answer the split came from the standing item-85 default, which Mo had never been asked about. There is no write route on the audit page, so no separate write decision is needed. Device pairing and enrollment went back to the system administrator alone by Sanad's call at 20:08 the same day (527b740); sync status, the refused list and sync-now stay open to the other two accounts.
+Mo's reply "2" at 18:41:02 on 3 December 2026 (quoted question with three options) settled the audit page: the HR and Finance accounts may open it read-only, while backup creation, restore and the passphrase stay with the HR manager (system administrator) alone. Before that answer the split came from the standing item-85 default, which Mo had never been asked about. There is no write route on the audit page, so no separate write decision is needed. Device pairing and enrollment went back to the system administrator alone at 20:08 the same day (527b740); sync status, the refused list and sync-now stay open to the other two accounts.
 
 ## Fixed in 3c, kept here as a record of what the code used to do
 - The payslip receipt offered only cash and bank transfer while payment offered the four decided methods; the receipt now reads the one list in `app/payment_methods.py` (0026).
@@ -68,7 +68,7 @@ Three review findings, checked in code at 45cfd62 and now written into `USER_GUI
 
 ## The lateness batch of 4 Dec 2026 (ui-overhaul 2d6c161), what is built and what is not
 
-Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 01:02:43, and the waiver answer "1" at 01:24:13; relayed by Sanad, checked against the WhatsApp rows). Read in code at 2d6c161:
+Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 01:02:43, and the waiver answer "1" at 01:24:13; checked against the WhatsApp rows). Read in code at 2d6c161:
 - Built: `app/lateness_rules.py` carries the bands (1-3 ignored, 4-8 counted with six allowed, 9+ deducted at once and counted, early departure separate with 1-6 ignored and over 6 deducted and never counted), the cancel cancels lateness only, and a waived day counts toward nothing. `proportional_cancel_threshold` scales the cancel threshold for a partly worked month and is passed by both the close and the refresh. `_refresh_item_lateness` re-runs the month's rules before approval and skips a figure HR typed (`lateness_manual`, migration 0120) and any item with a recorded payment.
 - Closed at f36c788: the six allowed 4-8 minute lates now scale with the days worked, and both figures round down (`month_lateness_limits`, 4afe57a and d1c2554). A 16-of-31 month allows 3 and cancels at 4. The guide and BRG were rewritten on the floor rule; the earlier ceiling wording is in مهملات 33.
 - Half built at f36c788: `decide_deduction_line` records approve or cancel per deduction line with reason, user and time (migration 0121), a cancelled line leaves every total and prints at zero marked «ملغى» in the payslip (16584db), and reopening the run clears the decisions. Closed at f02c3ce: `approve_deduction_line_route` and `cancel_deduction_line_route` (app/main.py 3668, 3677) and the «اعتماد الخصومات وإلغاؤها» card on the payroll run page (payroll_run.html 122) put mockup 1 on a page, with EN/ZH wording (i18n.py 6810, 6811). Day-by-day waiving from the lateness permissions page stays as it is.
@@ -95,7 +95,7 @@ Mo confirmed the ladder on 4 Dec 2026 (01:00:14, 01:00:50, 01:01:05, 01:02:25, 0
 
 ## Leave write parity (9b65289, 4 Dec 2026)
 
-Mo's rule (approved 3 Dec 2026 22:58:13, relayed by Sanad; checked against the WhatsApp rows: his «1» quoting the finance-role line of 3 Dec 21:46:42): whoever can open a leave screen can save on it, so the finance manager writes leave exactly like the HR manager. `app/write_guards.py` now separates `hr_write_guard` (HR only) from `leave_write_guard` (HR and finance); the department workbook gate keeps its HR-only rule because the export, return and compare files carry leave balances, and `/leave/departments` hides those forms from finance. `tests/test_leave_role_parity.py` pins it. Confirmed again at 3ec157a by 888a9a9: `/leave/month-review` and its `register-review`/`register-confirm` posts (and the `reconciliation-*` posts) are `require_staff_write` (HR and finance, `app/dependencies.py` 161) with no role condition in `leave_month_review.html`, so finance saves the month-review registration; `tests/test_return_register_cycle.py` now proves it completes and stays idempotent instead of expecting a refusal. That commit changed tests only, not the guard. Note for the builder: the date this rule is cited with is 3 Dec 2026 22:58:13, not 4 Dec 2026 22:58. Six code files, three tests and three docs files carried the wrong date; the docs are corrected in this batch, the code comments are not mine to change.
+Mo's rule (approved 3 Dec 2026 22:58:13, checked against the WhatsApp rows: his «1» quoting the finance-role line of 3 Dec 21:46:42): whoever can open a leave screen can save on it, so the finance manager writes leave exactly like the HR manager. `app/write_guards.py` now separates `hr_write_guard` (HR only) from `leave_write_guard` (HR and finance); the department workbook gate keeps its HR-only rule because the export, return and compare files carry leave balances, and `/leave/departments` hides those forms from finance. `tests/test_leave_role_parity.py` pins it. Confirmed again at 3ec157a by 888a9a9: `/leave/month-review` and its `register-review`/`register-confirm` posts (and the `reconciliation-*` posts) are `require_staff_write` (HR and finance, `app/dependencies.py` 161) with no role condition in `leave_month_review.html`, so finance saves the month-review registration; `tests/test_return_register_cycle.py` now proves it completes and stays idempotent instead of expecting a refusal. That commit changed tests only, not the guard. Note: the date this rule is cited with is 3 Dec 2026 22:58:13, not 4 Dec 2026 22:58. Six code files, three tests and three docs files carried the wrong date; the docs are corrected in this batch, the code comments are not mine to change.
 USER_GUIDE: the three «مدير الموارد البشرية فقط» lines for leave screens now name both roles, and a note records the department-file exception. BRG chapter 5 has the rule with its source.
 Not an open item; recorded here because it changes who can save where.
 
@@ -108,7 +108,7 @@ Not an open item; recorded here because it changes who can save where.
 
 ## Proposal only: full English and Chinese user guides (not requested by Mo)
 
-`USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: Sanad is holding it until Mo asks about docs.
+`USER_GUIDE.md` is the only guide in the repository and it is Arabic. The in-app text is already trilingual (`app/i18n.py`, `app/help_texts.py`, `app/usage_guide.py`), but there is no standalone English or Chinese guide file for the hotel to print or hand to a non-Arabic reader. Scope if Mo asks for it: one file per language, section for section the same as `USER_GUIDE.md` (1 to 18 plus 16أ), using the approved AR/EN/ZH wording already in the catalogs for every label and sentence, with no new decisions and no wording invented where a term was decided; the Arabic file stays the source and every later change is applied to all three in the same commit. Estimated as a documentation deliverable, not a code change. Not started: on hold until Mo asks about docs.
 
 ## Separation of duties on money screens (accepted risk, 4 Dec 2026)
 
@@ -131,7 +131,7 @@ salary word is settled - language batch 4b (2e9ff93) retired `薪资` in favour 
 `查看` is the established rendering for "Open" on the sibling links (`查看操作` for Open Actions,
 `查看预支` for Open Advances). What is not settled is the verb: Chinese says "view payroll" while English
 says "open payroll". Changing it would be new wording, so it waits for Mo rather than being changed
-silently. Raised by Sanad on 4 Dec 2026.
+silently. Raised on 4 Dec 2026.
 
 Decision: Mo approved `查看工资 →` for the dashboard `فتح الرواتب ←` button, with English staying "Open Payroll →". The pinned pair is in `tests/test_terminology_batch2.py`. Recorded in the decisions notebook.
 
@@ -171,7 +171,7 @@ the fix belongs in the harness, not in the product.
 - Review item 26: `lateness_permission_service` restated the ignore bands as late 2 / early 3 while the decided bands are late 1-3 and early 1-6, so a 3-minute late burned the month's P15. It now imports `IGNORE_LATE_MAX`, `IGNORE_EARLY_MAX` and `PERMISSION_LIMIT` from `app/lateness_rules.py` (46, 47, 56). USER_GUIDE §7 item 15 and BRG chapter 5 item 3 record the rule.
 - Review item 27: `waive_day` refused the waiver when any event was covered, so a P15-covered 10-minute late blocked waiving an uncovered 40-minute early leave. It now refuses only when every event above its ignore limit is covered, and a partly covered event leaves the excess waivable. USER_GUIDE §7 item 6 was rewritten; the earlier wording is in مهملات 36.
 - Review item 25: the month preview took the opening from the whole ledger and added the month's accrual on top, counting a posted month twice. `shown_balance` in `app/leave_month_preview.py` now returns the ledger itself for a posted month (a `LeaveMonthEarning` exists for it) and ledger plus movement otherwise (`app/leave_month_preview_routes.py` 56, 123-133). USER_GUIDE §13 item 24 and BRG 5.4 item 5 record it.
-- 76e4b1c reverses 26fa92e: a successor opening *source* may be confirmed after the opening is posted, because the old selection is epoch-bound and cannot verify after a restore. A second *opening* stays refused in `review_opening_apply` and `apply_confirmed_opening` (`app/leave_opening_apply.py` 111). Sanad agreed on 4 Dec 2026. USER_GUIDE §13 item 20 and BRG 5.4 item 4 corrected; the earlier wording is in مهملات 36.
+- 76e4b1c reverses 26fa92e: a successor opening *source* may be confirmed after the opening is posted, because the old selection is epoch-bound and cannot verify after a restore. A second *opening* stays refused in `review_opening_apply` and `apply_confirmed_opening` (`app/leave_opening_apply.py` 111). Agreed on 4 Dec 2026. USER_GUIDE §13 item 20 and BRG 5.4 item 4 corrected; the earlier wording is in مهملات 36.
 - b759528 re-stamps the product pin for `app/attendance_import.py` after 3f80a77 moved it. A record of drift, not a re-proof: `tests/test_windows_candidate_product_pins.py` only proves the pins match the committed bytes.
 - bb7fca2 marks the integrated Windows parser candidate superseded (harness defect, not product) and 5bc4204 opens one wording item for Mo on the dashboard payroll link in Chinese. Both are recorded in their own sections above.
 - Also in f28ab22: the stale tier-policy comment now says finance saves tier policies like HR, which is what `require_staff_write` on the editor and `leave_write_guard` on the save already did (`app/leave_policy_effective.py`). The waive section test expected the unapproved Chinese 工资单 where the decided term for the payroll run is 工资表.
@@ -182,7 +182,7 @@ the fix belongs in the harness, not in the product.
 
 - A finance secondary device now writes what a finance account writes on the main machine. `may_edit` puts finance in the
   same branch as the admin device and `CREATABLE` gives it departments, leave types and leave records beside its salary
-  notice. Source: Mo's parity rule (approved 3 Dec 2026 22:58:13, relayed by Sanad) checked against the main-machine
+  notice. Source: Mo's parity rule (approved 3 Dec 2026 22:58:13) checked against the main-machine
   guards - employees create/edit/transfer/archive/rehire and departments create/edit are `require_staff_write`, leave
   record create/confirm/cancel are `require_attendance_write`, and both accept finance. Closed without asking Mo again:
   he said at 00:53 that he had already answered and did not want the questions repeated.
@@ -200,391 +200,268 @@ the fix belongs in the harness, not in the product.
 - Not run here: pytest (no PostgreSQL in this box). Read and checked in code.
 - Clearance salary line now carries the month's absence and lateness (Mo option 1, 4 Dec 2026), through payroll's own item lines or functions. Deductions above the pay stay incomplete (`deductions_exceed_salary`), no new wording: the generic message shows. CI to confirm; not acceptance.
 
-## The review of 0c65975 (8 Dec 2026)
+## Wording in 0c2cfda that Mo has not approved (4 Dec 2026)
 
-Recorded here, not fixed: the tree was held still for CI's verdict on 0c65975 and none of the three reaches a fresh
-hotel installation. The first one is to be closed defensively in the first later batch that goes up for any reason.
+Status: open, Mo's wording call.
 
-- A review figure row written by 0bb1083 holds `seen_entries` as a list of strings, and `approve_payroll_run` reads it
-  with `json.loads(keys or "{}").items()`, which raises AttributeError on a list. A database that ran 0bb1083 can hold
-  such rows; the hotel's has never seen that head. The fix accepts both shapes: a dict as it is written now, and the
-  old list, whose entries are the `sa:<id>` / `ai:<id>` keys themselves.
-- The run screen records what it shows inside a `try` that rolls back on any error, so a failed record leaves the page
-  drawn without one and the approval then refuses with no explanation of why. It is the same class of gap as a run
-  built by something other than the screen, which the audit row `payroll_approval_without_review_record` already
-  names; what is missing is the screen saying so.
-- `test_the_recompute_paths_never_record_the_screen` reads the source text of four functions, so a rename or a move
-  into a helper breaks it without any behaviour changing. Replacing it with a runtime check (call the path and assert
-  no review row was written) is the durable form; until then a failure there means read the function, not the figures.
+0c2cfda adds new user-facing sentences in Arabic, English and Chinese: the damaged-Excel-file message, the readable reason for every attendance and import reason code (`app/attendance_reasons.py`, 436 lines), the database-stopped page, the three payroll-create errors, the five department-file errors and the "back" link on the 400/403/404/409 pages. The earlier guide said a dedicated damaged-file message was new wording that waits for Mo. I searched Mo's WhatsApp for 4 Dec 2026 and found no approval of any of these sentences. They are in the tree and documented in USER_GUIDE section 4; the wording itself is for Mo to read. Also, the commit message says "CI to confirm; not acceptance", and the proven tree is ebed88a, so 0c2cfda is not proven.
 
-## The reviewer's confirmed defects on 77967f0 (8 Dec 2026)
+## Two provisional decisions of 5 Dec 2026 that wait for Mo (decided overnight on Mo's behalf)
 
-Fixed in this commit, each with a test that uses the reviewer's own figures:
+Status: open, Mo confirms in the morning. Not final.
 
-- The salary certificate reads the salary in force on the first day of the month it is issued in, from the same
-  history snapshot payroll and the clearance prefill read (`_employee_snapshot_on_date`). It used to take the last
-  payroll run's basis, so a raise effective on 1 December was ignored, and its fallback order was the employee file
-  before the last closed month, the opposite of what its own docstring promised. `salary_source` now says
-  `salary_history` with the issued month; `last_closed_month` and `employee_file` remain the fallbacks, in that order.
-- The English words on the certificate are built from the figure that is printed, and `currency_words_en` agrees in
-  number (One Egyptian Pound, Two Egyptian Pounds, One Piastre). 5,000.50 printed 5,001 beside words that said
-  "and Fifty Piastres".
-- The Arabic words follow the counted noun (Mo through Main, 8 Dec 2026): جنيه واحد، جنيهان، ثلاثة جنيهات، أحد عشر
-  جنيهًا، مائتا جنيه، ألف جنيه، ألفا جنيه، مليونا جنيه، and 12,345 reads «اثنا عشر ألف وثلاثمائة وخمسة وأربعون جنيهًا».
-  Two deviations from the message that asked for this, both approved by Main on 9 Dec 2026 00:00: 1,000 prints
-  «ألف جنيه» and 2,000 prints «ألفا جنيه» (the construct dual of thousand is two thousand, so the example's pairing
-  would have printed 2,000 for 1,000), and the words carry no «مصري» because the sentence already says «جنيه مصري».
-- The certificate form compares the amounts it prints, so a computed 8,000.75 beside a typed 8,001 no longer warns on
-  first open.
-- A payslip whose net stopped at zero with money carried forward prints no «فرق التقريب» line: 1,000 earned against a
-  1,001 deduction is one pound carried, not a pound of rounding. PDF and Excel both.
-- A register cell that prints zero pounds prints the dash, whether it stores zero or 0.40.
-- The register's actual pay date ignores a superseded payment, so a correction dated in another month cannot print two
-  dates.
-- The register prints the rounding gap the way the payslip prints it: a line inside the deductions when the row is
-  short, inside the earnings when it is long. The same month printed 1,985 of deductions on the register and 1,986 on
-  the payslip; both now print the same figure and the net does not move.
+1. Same-day rehire: the rehire route accepts a start date on or after the previous service end date (`app/main.py`, 45f1129, option a), and item 55 (no hire date after today) is unchanged. It was chosen because Mo had delegated ("do it in my place").
+2. English salary certificate: the Date line (`Date: DD/MM/YYYY`) and the salary line are the implementer's wording, approved on Mo's behalf. The English sentence about service is Mo's own (1:37:26 AM, "yes").
 
-Two rules recorded from this batch:
+Read in `app/main.py` and the CHANGELOG entry; not run.
 
-- **Renders and screenshots never touch the suite's database.** A synthetic employee seeded for a screenshot landed in
-  the shared test database and failed a language-purity test on an unrelated page; the run had to be thrown away and
-  repeated on a fresh database. Renders get their own database, always.
-- **Rows written before the whole-pound rule need no migration.** A payroll payment or item stored with piastres keeps
-  its stored value and prints whole pounds; there is no real hotel data in that state, and nothing rewrites money.
+## Payslip: items left from 3593a9a, checked on ac63c74 (5 Dec 2026)
 
-Still to do from the same batch (next commit): the four settled decisions on leave (45-day disability and +7 hazard
-days removed, the 15/21/30 record only), a reversed installment that was already deducted, service outside the hotel
-counting only through insurance years, and a fingerprint more than 12 hours after a shift start.
+Status: open on the head I checked.
 
-## The four settled decisions (9 Dec 2026)
+Mo's approved payslip preview (4 Dec 22:36 to 22:41) asked for two bilingual signature and receipt-date lines in one place, and the amount in words in Chinese as well as Arabic. On ac63c74 `app/payslip.py` prints one signature line in the page language (`L("توقيع الموظف بالاستلام...")`), no receipt-date line, and one amount-in-words line in the page language (Arabic "فقط ...", Chinese `words_zh`, English "Only ..."). So the bilingual signature and receipt-date lines are not there. The footer still prints the extraction date and time (`استُخرج في`). I found no variant without it. Raised; Mo asked for his own copy to show the receipt date, not the print date.
 
-Main's four settled decisions of 9 Dec 2026, relayed by Main. The owner asked on 9 Dec 2026 (00:19, voice message,
-relayed by Main) not to be brought any more questions, so these four were settled by our recommendation on his
-instruction: the decisions are ours, taken under that instruction, not his. Each one is implemented here with the test
-that proves it.
+## Payslip: the items from 3593a9a are built on 4e3481f (5 Dec 2026)
 
-1. **The 45 days for the disability category and the seven days for hazardous work are removed.** Not the owner's
-   decision, and the register carries 15, 21 and 30 days only.
-   - `app/leave_tier_preview.py`: `annual_entitlement_days` takes the tier and returns it, so passing either removed
-     fact is a `TypeError` instead of a silent extra entitlement.
-   - `app/leave_day_calculations.py`: `annual_month_accrued` no longer takes `annual_days`; the month accrues the
-     tier's own days by the same daily rule as before.
-   - `app/leave_month_preview.py`, `app/leave_late_year_routes.py`, `app/leave_month_preview_routes.py`: the two
-     facts are no longer passed through the preview.
-   - `app/templates/employees.html`, `app/main.py`: the employee form no longer asks for the two facts, and a posted
-     value is ignored rather than stored. `app/models.py`: the two columns stay on the record so nothing already
-     entered is lost, with a comment saying they change no calculation. No migration is needed.
-   - Tests replaced: `test_annual_entitlement_from_the_two_recorded_facts` became
-     `test_the_year_carries_the_tier_alone`, `test_the_extra_entitlement_accrues_by_the_same_daily_rule` became
-     `test_the_month_accrues_the_tier_and_nothing_else` (both in `tests/test_leave_policy_preview.py`), and
-     `test_the_two_entitlement_flags_are_off_until_hr_ticks_them` became
-     `test_the_two_entitlement_flags_are_gone_from_the_form` in `tests/test_employees_form_flow.py`.
+Status: closed in code, not run. This entry follows the entry above it, which stays as the record of ac63c74.
 
-2. **A reversed installment is not due.** The reversal means the money was given back, so counting the installment
-   again would ask the employee to pay it twice.
-   - `app/payroll_workflow.py`: the six due queries now ask for `status == "scheduled"`, and so does the merge check in
-     `_move_installments_forward`. `app/main.py`'s archive guard and the remaining figure in `app/ai_hr_queries.py`
-     follow the same rule.
-   - The reopen path stopped producing `reversed`. `_release_advance_installments_for_run` (renamed from
-     `_reverse_advance_installments_for_run`) puts an applied installment back to `scheduled`, clears its applied
-     fields and keeps `payroll-run:<id>:reopened-by:<actor>` in its reference, so a reopened run collects the same
-     installment again when it closes. `reversed` now means one thing only: the money was actually returned or the
-     installment was cancelled, and such an installment is never due again. Mixing the two meanings left an advance
-     that was never collected.
-   - Tests: `tests/test_advance_installment_on_paid_item.py::test_a_reversed_installment_is_not_due`, and in
-     `tests/test_g4_item4_leaver_debt.py` the reopen test now proves reopen-then-close brings the debt back while
-     `test_a_genuinely_reversed_installment_is_never_due_again` proves a returned installment stays out. The four
-     pins that read the post-reopen status were updated to `scheduled` (`test_payroll_routes.py`,
-     `test_g4_payroll_real_pg_chain.py`, `test_g4_payroll_real_pg_flow.py`,
-     `test_g4_payroll_lifecycle_characterization.py`); each still pins the release, not a reversal.
+Read in `app/payslip.py` on 4e3481f (commits f9b48dc, da9acec, 8bb45ef): the PDF and the Excel export print one bilingual signature line «توقيع الموظف بالاستلام / 员工签收签名» and one bilingual receipt-date line «التاريخ / 日期» (Chinese-only and English-only variants exist for those languages); the extraction footer is gone from both; paid and remaining print under the net row in both; the Chinese amount-in-words line is added under the Arabic one. Still not seen: the pytest and CI results, and a rendered page checked by eye.
 
-3. **Service completed outside the hotel does not count towards the ten years that open the 30-day tier.**
-   - `app/leave_tier_preview.py`: the ten years are `service_year - 1` only. `previous_service_years` stays recorded
-     and validated on the file, and it enters through the insurance years (`tier30_by_insurance_years`) and nothing
-     else. `app/models.py`: the column comment says so.
-   - Test replaced: `test_previous_service_outside_the_hotel_counts_towards_the_ten_years` became
-     `test_previous_service_outside_the_hotel_does_not_count_towards_the_ten_years`.
+Mo's 22:41 note (his own copy shows the receipt date, not the print date) is met by the receipt-date line; no print date remains on the payslip.
 
-4. **A fingerprint more than twelve hours after a shift start belongs to the shift that started, with a two-hour
-   margin.** `app/attendance_reconciliation.py`: the crossing boundary after the start is fourteen hours
-   (`CROSSING_AFTER_START_MINUTES + CROSSING_MARGIN_MINUTES`). The before-the-start direction keeps twelve hours,
-   because the decision named the after-the-start case only.
-   - Tests replaced: `test_work_date_for_punch_12h_boundary_is_exclusive` became
-     `test_work_date_for_punch_gives_the_started_shift_two_hours_past_twelve` in `tests/test_shift_8_12_extra.py`, and
-     the parametrised cases in `tests/test_attendance_duplicate_and_overnight.py` now carry the fourteen-hour edge
-     under `test_work_date_for_punch_keeps_twelve_hours_before_the_start_and_fourteen_after`.
+## Weekly schedule screens and the three-source review, read on 4e3481f (5 Dec 2026)
 
-Change written by Instinct. CI to confirm; not acceptance.
+Status: built, not run (no pytest, no PostgreSQL). Read in code: `app/schedule_routes.py`, `schedule_return.py`, `schedule_workbook.py`, alembic 0122, `threeway_compare.py`, `threeway_review_store.py`, `threeway_review_routes.py`, `threeway_adapter_schedule.py`, `threeway_text.py`, `payroll_workflow.create_payroll_run`. USER_GUIDE section 4ب describes what is built.
+
+Gaps found in code (reported, not changed):
+1. **The program report is still required.** `POST /attendance/reconcile` still takes `program_batch_id` and `attendance_workflow` still checks it (main.py 1831; attendance_workflow 424-449), while the payroll gate comment says the program report is gone (Mo, 4 Dec). USER_GUIDE section 4 still describes the program report as the primary source because that is what the code does. This conflicts with "fingerprint is primary"; U12 (removal) is not in the head.
+2. **The payroll gate only counts listed, unresolved days.** `create_payroll_run` needs the month approved, a fingerprint batch linked and `open_item_count == 0`. A month where the review was never run lists nothing, so the count is 0 and the gate passes. It does not require a review run, and does not require a returned week.
+3. **No way to approve a week.** `status='approved'` is read (an approved week is refused on return) but nothing sets it.
+4. **`store_returned_week` commits itself** (`db.commit()` at the end) although `schedule_routes.py` says the callee must not start its own transaction; the route commits again. Harmless today, but a failure after the inner commit cannot be rolled back by the route.
+5. **`/schedules` skips the exclusive credential lock** the department-file routes take. Its own comment says to switch to `hr_write_guard` once the three routes are added to `GATE_EXEMPT_EXACT`; `app/restore_lock.py` has no such entry, so the swap was not done. The role rule (system_admin) is checked.
+6. **Wording not approved by Mo:** every sentence in `app/threeway_text.py` (header says "NEW WORDING awaiting Mo's approval") and the TEXT in `schedule_routes.py` / `threeway_review_routes.py`. They are in the tree and in the guide. Mo's call.
+
+## Questions 49, 50, 52 and 54 (Mo answered 5 Dec 00:44 to 00:51), checked on 4e3481f
+
+Status: decided, not built on the head. At 01:09:39 Mo was told they were returned for building.
+- 49 install id on backups (Mo «1» 00:44:44 after the question at 00:43:02): not in code. No install id in `app/backup_workflow.py`.
+- 50 propagate deletes (Mo «1» 00:46:04): not built. `sync_apply_writer.py` refuses delete markers as `delete_not_supported_yet`.
+- 52 SQLite: the question was withdrawn. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. the 01:09:39 message adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
+- 54 skip the rejected row (Mo «1» 00:50:50): not built. `sync_apply.py` still refuses a session as a whole on a broken chain, and the push route returns 409 or 422 for a refused row.
+
+## Open items re-checked on 4e3481f (5 Dec 2026)
+
+Re-read against the head: the parked rounded amount, the stage-source-manifest refresh, the receipt form temporary line (`forms_receipt.html` line 6 still prints it), the two unused-variable leftovers (`leave_opening_apply.py` 232, `leave_synthetic_register.py` 34), the 0c2cfda wording, and the two provisional decisions are all still open. None was resolved in the ten new commits. Nothing was removed from this file.
+
+## Update on 4238a3b (5 Dec 2026): two of the schedule gaps are closed in code
+
+Read in code on 4238a3b (commits 3529e37, 4238a3b), not run. Items 4 and 5 of the "Weekly schedule screens" entry above are closed: `store_returned_week` now flushes and the route commits once (`schedule_return.py` 387-392), and `_require_hr` in `schedule_routes.py` now calls `hr_write_guard` with the exclusive credential lock, with the three routes added to `GATE_EXEMPT_EXACT` in `restore_lock.py`. Items 1, 2, 3 and 6 of that entry are unchanged: the program report is still required, the gate still passes a month that was never reviewed, no route approves a week, and the wording is not approved.
+New in ea581ae: `close_payroll_run` calls `move_left_out_entries_to_next_month`, so an approved financial entry that landed between payroll approval and close moves to the next month with its original month as a label and an audit row. USER_GUIDE section 6أ item 3 says so.
+
+## Update on 3e8ac05 (5 Dec 2026): what changed in the open items
+
+Read in code, not run; CI has not finished on this head.
+- Closed in code: the payroll gate no longer refuses on open review items; it warns and asks for an acknowledgement (`create_payroll_run(threeway_acknowledged=...)`, `/payroll` confirm form). The acknowledgement defect (no audit row) was open in the first reading and is closed in code by f4d167c: one `payroll_threeway_acknowledged` row (actor, time, run, month and open item count) is written with the run, and none when nothing was open. The Arabic, English and Chinese wording is drafted for Mo's approval. The gate still passes a month where the review was never run.
+- Closed in code: no week status "approved" exists any more (`STATUS_APPROVED` and the `week_already_approved` refusal moved to the archive branch, not deleted). Item 3 of the schedule entry above is gone with it.
+- Closed in code: question 52. A bad DATABASE_URL now stops with a readable three-language line and the sync module header says sync needs PostgreSQL (`app/config.py`, `app/sync_auto.py`).
+- Still open: the program report is still required on `/attendance/reconcile` (`program_batch_id`, main.py 1831); questions 49, 50 and 54 (no install id on backups, delete markers still refused, a rejected row still refuses the whole session); the unapproved threeway wording; and the experience certificate text, which Mo has not sent. Update on 76d95ca: the three-language paragraph is now in `app/experience_certificate_text.py`; no screen or route prints it, and the text is Mo's decision by delegation (5 Dec 2026 14:16:29, «انت اختار»). Update on bae17a9: a review and print screen exists in code (`/forms/experience-certificate` and `/issue`, `app/experience_certificate_routes.py`); the English-UI print variant is decided (Mo, 5 Dec 2026 15:12:10, «موافق علي اقتراحك»: Arabic plus Chinese in every UI language, never English-only) but `sheets()` in `app/experience_certificate_routes.py` at bae17a9 still returns an English-only sheet for the English UI, so the code does not yet follow the decision; the six new screen strings were approved by Mo (15:31:55 «موافق»). Audit labels «إصدار شهادة خبرة» and «إصدار شهادة راتب» for `experience_certificate_issued` and `salary_certificate_issued` were set by the implementer, not Mo, and are not yet in `app/audit_display.py` at bae17a9. The audit action `experience_certificate_issued` has no Arabic label in `app/audit_display.py`.
+
+## Request-form layout (61de449)
+
+Built: one sheet per request form (leave, permission, overtime, advance) with Arabic labels over Chinese and tick boxes; English in the English UI; clearance and work-start receipt as one sheet in both languages, and their Word files are one page each; logo on a white plate in the band for leave, permission, overtime, clearance and receipt; the advance form carries the transparent logo in its header with no plate on white paper (label cells stay cream). A printed certificate keeps its own direction whatever the UI language; the print button follows the UI language. Excel payslip, employee card and register carry the logo in A1; the register prints on one landscape page. Mo approved the look (5 Dec 2026 18:15:33 reaction, 18:19:19), the language per UI («1» 18:36:15) and the advance header (19:36:50 «1», 19:35:49, 19:37:34, 19:37:16). Read in diffs, not run: printing.
+
+The security monthly export (`/schedules/security-export`) opens to HR, finance and the assistant (`require_schedule_access`, Mo 13:04:51 «2»). The roster upload reads the month of a system-exported file and refuses a date outside it; a file with no export reference passes with a warning that the month was not checked.
+
+## Comprehensive report and print widths (148fef5)
+
+Built: the comprehensive Excel report has the title block on every sheet (label and «شامل» row 1, period row 2, header row 4, logo A1, rows 1:4 repeated). Sheet names «أرصدة الإجازات» and «الأقسام» are Mo's pick («2», 5 Dec 2026 22:18:52; the line before it, «موافق علي اقتراحك» 22:18:20, was asked back and did not decide). The leave ledger prints «خصم إجازة / Leave used / 休假扣减» and «إرجاع إجازة / Leave reversal / 休假冲回»: new wording chosen under Mo's delegation (22:39:02 «1 من غير عرض») and still to be shown to him. The test-only commits 8a755ad and 148fef5 change no behavior (the second pins the Cairo month clock in three November tests). Not run: printing.
+
+## Batch 46 limits and fixes (590a065)
+
+Four limits Mo approved on 6 Dec 2026 (11:33:51 «موافق علي الكل», relayed 11:34:58): basic salary above zero and at most 1,000,000 EGP on create and edit (`app/employee_limits.py`); one manual leave-balance adjustment at most 60 days either way, refused rather than trimmed, openings unlimited (`app/leave_balance_rules.py`, `app/leave_exact_adjustment.py`, new AR/EN/ZH message); a program-vs-fingerprint clock-in or clock-out within 60 seconds is the same event (`app/attendance_reconciliation.py`); a three-guard OFF day is approvable when the other two cover 24 hours with no gap, which the tree already did and tests now pin.
+
+The salary cap number is settled at 1,000,000: the proposal he approved at 11:08:43 named 100,000, the confirmation at 11:34:58 and the code said 1,000,000, and on being asked he chose 1,000,000 at 14:22:51 («2»). The code needs no change.
+
+Fixes in 28e72a8 (decision-preserving, no rule or wording changed): basic salary 0 refused; department-file screens show their own reason; an expired-session form POST goes to the login page with the reason and returns to the same screen (typed values are not kept; API calls keep 401; session rows pruned at sign-in after 7 days); a restore refuses another installation's archive or one a newer program wrote, while archives without the two fields still restore; the payslip receipt label prints in the page language from the two catalog keys that already existed; the advance form header prints the hotel name once. 590a065 fixes five reds from 82342f3 on the test side. Read in the diffs; pytest not run here.
+
+## Batch 47 (40f87e1..a1a78ec, head final)
+
+Rules added from Mo's own rows: a payroll report over a partial month is refused and the page names the months that must be whole (18:30:53 «3»), attendance columns still cut to the chosen days; the payroll report opens on the last complete month (this month = last complete month, last 3 months = the three ending with it) while other reports keep month-to-date; the comparison uses the whole calendar months immediately before (22:17:28 item 1); the all-modules workbook is built for the chosen period with the payroll item as its whole month and a Period column (22:18:22, 22:18:29 item 4); one deductions basis with advances inside the total and every printed row tying to its printed net (22:19:02 items 6-7); whole pounds in every printed table and form, with the last installment absorbing the rounding; «الأساسي بعد التناسب» for the prorated base (22:17:28 item 3). The 17 refusal sentences are approved (18:46:40 «موافق») and the two partial-month sentences too (19:12:19 «تمام»).
+
+Fixes with no new decision: the department export names the employee and what is missing and links the screen that records it, and the three balance files are the HR manager's alone; a one-sheet form that cannot fit is refused on the page, the clearance print button measures the sheet and disables itself past 90%; the payslip prints when nothing is paid yet and never prints a negative net; the payslip rows fit their labels; the receipt prints the Latin name in Chinese; the logo sits beside the hotel name in the Word letterheads; one language picker on login, settings, password recovery and the error page; every library card exports with its resolved dates; 40f87e1 is CI timing weights, a plan-time cap guard, the Linux job raised to 160 minutes and a test for the expired-session answer.
+
+Open: naming the too-long field in Arabic on the advance form needs one new sentence from Mo (07a824a logs the field and shows the approved generic sentence until then). The prorated base prints «الأساسي بعد التناسب» while his answer used «بعد التوزيع»; one name everywhere is what he asked for, and changing the wording is his call. Read in the diffs; pytest not run here.
+
+## Batch 47 top-up (0821719)
+
+Reviewer fixes on a1a78ec, no decided rule or wording changed. User-visible: an unexpected error now answers the app's own 500 page in the interface language with a way back and a reference id in the log, and never shows exception text; the dashboard and the backup page always show days since the last successful backup, red once it passes Mo's 3 days; an idle session ends after 20 minutes while the 8-hour absolute maximum stays; the attendance upload has its own 5 MB limit and the refusal reports it; the Excel payslip prints paid and remaining the PDF's way; every PDF and Excel export is A4, landscape where the width needs it; the logo sits beside the hotel name on the payslip and the register; the Arabic payslip label column is wide enough for «الأساسي بعد التناسب» on one line; EN and ZH reports print the Latin name and the department name in their own language; the create form stores the English and Chinese job titles HR types; one spelling of the hotel name and dd/mm/yyyy with thousands separators and whole hours across the printed reports.
+
+Open: the one-sheet refusal sentence stays the approved generic «تعذر إكمال العملية.» because Mo's own wording for it is not decided; it now goes through the page translator, so it prints in English and Chinese as well as Arabic, and it lives in one place (app/form_layout.one_sheet_refusal) so his wording is a one-line change. The stale-backup line is no longer the generic sentence: the dashboard banner carries Mo's own wording, «آخر نسخة احتياطية ناجحة منذ N أيام.», and the backup page shows its days line in the red style past 3 days with no generic sentence (commit 2a4dc0a, item P; Mo's wording WhatsApp 2026-11-29 18:25, option 3). Read in the diffs; CI was still running and pytest was not run here.
+
+## Batch 48 and 50 top-up (2a4dc0a to 6e07515)
+
+Built: the backup banner carries Mo's own sentence again; the register prints A4 landscape over as many pages as the staff need, in Excel and PDF; every printed page carries the hotel, the sheet title, the period and page x of y; report PDFs measure their columns from their cells; every workbook sheet carries the logo, A4 and title rows and the hotel name as text; the employee card is refused when it would spill; the certificate is measured by the layout it prints; the one-sheet refusal and its button label are translated; the report preview builds in the page language; signing out deletes the language cookie; a leave type with no translation in the page's language prints the missing-translation marker and the type id. Read in the diffs of 2a4dc0a, 86455fa, b163073, 019852c, 9bfdb22, 1aa59b1, f18628b, 88c80d2, ad97933, 7275c54, ed2e2ca, 4e19a97, d25583d and 6e07515; pytest was not run here. CI was green on 6e07515 in all four groups, confirmed 7 December 2026.
+
+Decided 7 December 2026 (Mo, «موافق» 11:30:46, relayed through Main): the payroll register prints whole pounds in the PDF and the Excel file like every other printed document, and every printed total on it is the sum of the printed lines above it. The register's summary panel and its total row print the same figures (commit 8d97347, 7c624b9). The guide now describes the register's money format.
+
+Decided 7 December 2026 (Mo, «موافق» 11:30:46, relayed through Main): the custom report prints a 33mm name column, a 22mm department column and 7pt cell text (CUSTOM_PDF_CELL_FONT = 7.0, leading 7.8), with dash-only columns at 15mm and long headers on two lines (commit 12deab8). The guide names the three sizes.
 
 
-## D32 from the muse list: gcd() in migration 0070 (9 Dec 2026)
+## Batch 2 on 438ce82 and the batches above it (5790eaa..1159463), 8 December 2026
 
-Muse's highest-risk item said the CHECK in `alembic/versions/0070_exact_leave_amount.py` uses `gcd()`, which it
-called not a PostgreSQL function. It does not reproduce on the supported release.
+Built, read in the diffs and not run:
 
-Checked by running, not by reading. On a fresh empty database `d32_gcd_check` on the local server (PostgreSQL 16.2),
-`alembic upgrade head` completed with no error and reached `0132_employee_unpaid_accruals`; the constraint
-`ck_leave_ledger_exact_amount` is present on `leave_balance_transactions`, `select gcd(4::numeric, 6::numeric)`
-returns `2`, and a scratch table carrying the same predicate rejects 4/6 and 10/4 while accepting 2/3 and -2/3.
+- Everything the program writes lives under `C:\HotelHR` (Mo, 22 Nov 2026 19:27, through Main 8 Dec 2026): the default backup folder is `C:\HotelHR\backups`, created and write-checked on first use, and a folder that cannot be written falls back to the per-user data folder with the shipped sentence on the backup page and in the dashboard alert list. The installer installs to `C:\HotelHR\program` with admin rights and creates `C:\HotelHR\backups`; the setup wizard offers Arabic through Inno Setup's official translation. The database directory is reported, not enforced: `database_data_directory()` asks the server for `SHOW data_directory` and `database_outside_hotel_folder()` raises the second warning, and nothing refuses to start. `docs/WINDOWS_INSTALL.md` says the data directory must be set to `C:\HotelHR\pgdata` at install time and that moving an existing cluster is a dump and restore.
+- Decision 11 compares the approval against the figures the run screen recorded, not a snapshot taken at approval: `payroll_review_figures` (migration `0128_review_figures`) holds one row per item, written on every path that saves figures for a screen and rewritten each time. The refusal fires only for an entry that arrived after the reviewer's screen; a run with no record at all compares nothing, is not refused, and the refresh records what it saves (Main ruled that path stands). Tests: a run with no record approves and leaves its record behind, and a reviewer who refreshed after a late entry approves without a refusal.
+- Absence days: a draft or reopened run re-reads the days from the register's current weights, so a weight raised to 2 reaches the salary instead of staying at 1, and a figure HR typed is pinned by `absence_days_manual` (migration `0127_absence_days_manual`) the way `lateness_manual` pins a typed lateness deduction.
+- `set_passphrase` loads the key record strictly, so a damaged record no longer reads as none and generates a new data key over the old archives.
+- The silent install writes the same seven `.env` lines as the interactive one and refuses when `SESSION_SECRET` is missing or shorter than 32 characters; the install job in CI runs that branch.
+- Migration downgrades: the 27 bare passes (`0001` to `0033`) now raise `NotImplementedError` naming their own revision and pointing at the backup taken before it. Main ruled the real downgrades are not written: the way back is a restore, and `WINDOWS_INSTALL.md`, the user guide and the CHANGELOG say so.
+- 42 of the 170 Arabic failure messages raised in code had no English or Chinese entry and now have both: `ai_agent.py` 21, `ai_gateway.py` 11, `payroll_allowances.py` 8, `bilingual_reports.py` 1, `forms_receipt.py` 1. Arabic is unchanged.
+- Export and deletion (5790eaa): the export copies every key record, canonical and preserved, and the deletion guard protects the newest backup file actually on disk instead of the newest success row, and names the pre-restore copy when that is the file in the way.
 
-`gcd(numeric_type, numeric_type)` is documented in the PostgreSQL 16 manual, appears in the 13 manual too, and is
-absent from the 12 manual: the function exists from PostgreSQL 13 onwards. PostgreSQL 16 is the only supported
-database (`README.md`, `docs/WINDOWS_INSTALL.md`, `docs/PROJECT_DECISIONS_NOTEBOOK_AR.md`), so the migration runs
-where it is meant to run.
+Superseded, waiting for a push: Main changed the export rule after reviewer3 (local `545c6d3`, not pushed). The export no longer refuses when the current key does not open the archive, because that would block carrying an older backup on a flash drive that its own preserved record opens. It refuses `key_file_missing` only when the folder holds no key record file at all, and when the current key does not open the archive it exports and the page says the backup was made with an older key whose preserved key files are in the folder and may need the old passphrase. The user guide still states the `5790eaa` refusal, which is what `1159463` does; the export line and the two upgrade lines (the machine holding an old version is removed first, and the data and backups in `C:\HotelHR` stay in place, from the installer's `UsePreviousAppDir=no`) wait for that push.
 
-Closed as not reproducible on the supported release. No early version check was added: it would be code that never
-runs on a supported database.
+Open: Mo's wording for the remaining new backup refusal sentences is not decided, and nothing from them is written into the guide. The remaining 128 of the 170 Arabic failure messages still have no English or Chinese entry. The empty CHANGELOG heading «2026-11-25 - Local model JSON request contract by Instinct» is removed from the copy kept here; the code copy is the builder's.
 
+Batch three (`29f4517` to `0c65975`), 8 December 2026, supersedes the export line above and settles the run screen:
 
-## Open wording, and one natural difference between the two printed forms (9 Dec 2026)
+- Export, on Main's corrected decision: the export copies every key record the restore path tries and refuses `key_file_missing` only when the folder holds no key record at all. A current key that does not open the archive no longer blocks the export; the page says the archive was made with an older key, its preserved key files travelled with it, and the old passphrase may be needed. `EncryptionRecordError` is caught before `ValueError` with its own code and sentence.
+- Installer: `UsePreviousAppDir=no`, and `docs/WINDOWS_INSTALL.md` says a machine holding an older copy has it uninstalled first, the data and backups in `C:\HotelHR` stay, and a per-user to admin move needs the same. Uninstalling leaves the per-user backups where they are.
+- Decision 11 record: `payroll_review_figures` now holds the stored figures written in one pass for the whole run plus the entries that existed for the month (`0129_review_seen_entries`), because recomputing inside the save path zeroed HR's typed absence days, ran the lateness limits twice on create, and pushed the close statement count from 137 to 360 at twenty employees. An approval refuses a figure that moved before any linking, and a change caused by an entry approved after the record or by no entry at all; an entry already approved when the record was written does not refuse. A run with no record is not compared, is not refused, and the skip is written in the audit trail as `payroll_approval_without_review_record`.
+- The refusal path saves the refreshed figures and links the entries as approval would, and when the carry guard refuses to move a carried deduction it saves nothing instead of turning the refusal into an error page.
+- Two migration tests that walked a downgrade below `0063` now assert the refusal instead, and the chain test still covers `0129` to `0125`.
 
-- The Arabic title `EXCESS_ADVANCE_TITLE` in `app/payroll_workflow.py:1562`, «زيادة سداد سلفة مستنية موافقة», is new
-  wording introduced in this batch. It has its English and Chinese translations and it is used on the run screen, but
-  it is not a wording the owner has confirmed. It stays listed here until he does.
-- A cell under half a pound prints a dash in the PDF and a zero in the Excel file. That is a natural difference
-  between the two formats, not a defect: both print the figure the row stores and neither rounds the stored amount.
-- Migration `0133_release_reopened` releases the installments an old reopen marked `reversed` back to `scheduled`,
-  matched by the reference the reopen wrote, so a reopened run collects them again; a reversed row with any other
-  reference is a real return and is left alone. `reversed` stays a valid status, because that state has to remain
-  representable.
-- Migration `0134_overtime_divisor_8_9` narrows the daily award divisor to 8 and 9, the owner's rule (5 Dec 2026,
-  through Main). Before narrowing it counts the stored awards and the receipts that carry any other divisor and
-  refuses with the count if there is one: an award is immutable, so those rows are HR's to review, not the
-  migration's to rewrite. No database on this machine has such a row, and no code path writes 12 today.
+Open: Mo's wording for the new refusal sentences is still not decided. The remaining 128 of the 170 Arabic failure messages still have no English or Chinese entry. `LOW 2` and `LOW 6` of reviewer3's list are untouched because they are Mo's decisions.
 
-## Batch three, first group (9 Dec 2026)
+## Decisions of 8 December 2026 (Mo's «اعمل الصح») that the code does not carry yet
 
-- **M3 fixed.** The advances report printed its total from the unrounded sum while the summary above it printed the
-  rounded one, so one sheet could show two totals for the same rows (two advances of 100.50 gave 701.00 in the total
-  and 702 in the summary). The total is now the sum of the printed lines, the same figure the summary prints.
-- **M4 fixed, and the rule settled (9 Dec 2026).** The staff-actions report summed raw amounts, so its total disagreed
-  with its own printed rows; the total is now the sum of the printed lines. Which rows the total covers is settled as
-  well, by Main on 9 Dec 2026: the printed total is the sum of the printed lines on the sheet, and the summary keeps
-  its own approved-only lines beside it. The triage's suggestion to take the total from the summary's set was refused
-  for that reason, because it would print a total that disagrees with the rows above it.
-- **M7 not reproducible.** The certificate reads its start date from the open service period and falls back to
-  `Employee.hire_date`, which is not nullable and has no null path, so the `AttributeError` the review describes
-  cannot happen. A salary basis of zero already refuses with its own message instead of printing 0, which is the
-  second half of the same item.
+Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:47-8:48, relayed by Main at 9:03:14. The notebook holds the item-by-item record with the code evidence; this is the work list on head `0c65975`.
 
-## Batch three, the certificate (9 Dec 2026)
+**Superseded in part on 9 December 2026.** Three of the bullets below were built after this list was written, and all three changed again on the head of 9 December: the salary certificate's source, the previous-service field, and the two leave flags. Read the bullets as the record of what was missing on `0c65975`; the current rule is in «State after 2ada13d».
 
-- **Fixed.** CERT-H, the name cap: the form and the validator held the employee name at 80 characters while the entry
-  rule (`app/name_rules.py`) allows 200 Arabic letters, so a legal long name could not be certified at all. CERT-I:
-  the English sheet wrote its two dates two different ways ("Date: 09/12/2026" beside "since 01 / 01 / 2024"). CERT-B,
-  the part that prints: the review page printed «الشهر المصدر: None» on the employee-file path, and the month is now
-  left out when there is none.
-- **CERT-B, the rest, deferred by Main (9 Dec 2026).** The section heading is now the neutral «بيان الراتب», because the
-  source can be the salary history, the last closed month or the employee file. The three computed source fields
-  (`basic_field`, `salary_source`, `allowances_source`) are deliberately not shown: that is an addition to the review
-  page, and it waits to be gathered with every other new Arabic label into one list for the owner.
-- **CERT-D fixed (Main, 9 Dec 2026, under the owner's delegated authority).** A foreign employee could not be certified
-  at all: the form required a 14-digit national ID while the system stores a passport and no national ID for a foreign
-  employee. The passport is now accepted, and the line is named after the document it holds: «رقم جواز السفر» /
-  "Passport No." / «护照号», never "national ID" over a passport number. The wording is new Arabic and sits in the
-  batch-three list for the owner; the Egyptian path is unchanged.
-- **CERT-F fixed (Mo through Main, 9 Dec 2026).** The sentence named the currency twice: «5,001 جنيه مصري فقط (خمسة
-  آلاف جنيه وجنيه واحد لا غير)». The words inside the parenthesis now carry no currency name, so it reads «5,001 جنيه
-  مصري فقط (خمسة آلاف وجنيه واحد لا غير)». The same rule went to the English and Chinese sheets, which had the same
-  repetition: "(Five Thousand and One)" and «伍仟零壹整». A piastre amount keeps the names, because they are what tells
-  pounds from piastres inside one parenthesis.
+- Certificate permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المالية أو مدير النظام فقط.» is not in `app/i18n.py` or the certificate templates; the route is guarded by `require_staff_write`.
+- The salary certificate must print the salary on the employee's file today, falling back to the last closed month. `certificate_source` reads only the last closed month and refuses when there is none.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the certificate prints the salary in force on the first day of the month it is issued in, from the salary history, then the last closed month, then the basic salary on the file.
+- Prior service at any employer as the basis of the ten years needs a new optional field; no such field exists, and the 30-day tier keys off hotel service plus the insurance counter.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the field exists since `d8e79d8` (`0130_previous_service`) and it does not add to the ten years, which are the hotel's own completed years only.
+- The 45-day category for persons with disability and the +7 days for hazardous or remote work need two optional flags, default off; neither exists in `app/`. The 45-day tier is an annual entitlement like 15/21/30, computed the same way and unrelated to the balance or cash payout; the year's balance is the annual entitlement minus what was used (Main corrected the question on 8 Dec 2026).
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** both flags exist since `d8e79d8` (`0131`) and both entitlements are removed; the year carries 15, 21 or 30 days alone, and the two recorded facts change nothing.
+- The Article 125 warning before any cash payout or annual settlement (15 days actually taken, or 6 of them consecutive) does not exist in `app/`. It applies from the decision date, 8 December 2026, to any cash payout or annual settlement after it, including the 2026 settlement in January.
+- Leave cash must stay outside the salary: it is inside the gross and the net today (`leave_cash_amount` at `app/payroll_workflow.py:574`), though it prints as its own line.
+- The net must round to a whole pound and be stored that way: `money()` quantises to two places and `net_pay` stores piastres.
+- Monthly overtime after reopening a closed month must stay as it is; not verified either way in the reopen path.
+Two of these land on guide lines that exist today and will have to change in place when the code lands, with the supersession dated in the notebook: USER_GUIDE item 17 of the payroll chapter says every printed amount rounds to the whole pound while the calculation keeps its fractions, which is exactly what the whole-pound stored net replaces; and item 3 of the forms chapter says the salary certificate takes the amount you type and only warns when it differs from the closed payrolls, which the today's-salary-with-closed-month-fallback rule replaces.
 
-## Batch three, the payroll register (9 Dec 2026)
+- Two data actions, not code: Mohamed Atef Ali's 7.5 days recorded as earned and unpaid in his file without opening the closed settlement, and Faiz Mahgoub's weekly accrual corrected from 51 to 52.
 
-- **REG-A not reproducible.** The workbook's «تاريخ الصرف الفعلي» column already filters
-  `PayrollPayment.superseded_by_payment_id IS NULL` (the same filter `payment_totals` uses), with the REG-6 comment
-  from the 8 Dec batch, so a corrected payment cannot print both dates. The review's line numbers predate that fix.
-- **REG-D not reproducible.** The printed register already tests the *printed* figure before it writes the dash, so a
-  column of values under half a pound prints dashes, not "0" (REG-7 of the 8 Dec batch, in `num()`).
-- **REG-B fixed.** The printed register carries the workbook's two notes (the zero-column note, and the
-  missing-allowances note with the names) in all three languages, and the pay-date column, under the short approved
-  header «تاريخ الصرف» / "Payment Date" / «支付日期», allowed to break over two lines (Main, 9 Dec 2026: the printed
-  sheet must not drop information the workbook has). The column is measured on its own text, the employee column keeps
-  its 40 mm, and the figures take the rest.
-- **REG-C fixed.** The refusal message was Egyptian colloquial inside the code; it is now formal Arabic, and its two
-  translation keys in `app/i18n.py` were moved with it, so the English and Chinese pages get their own sentence.
+## State after 2ada13d (9 December 2026, the head on origin/ui-overhaul)
 
-## Batch three, the payslip (9 Dec 2026)
+Five commits on top of 77967f0: `a379fad`, `b66f212`, `db785c7`, `4d23b8a`, `2ada13d`. This batch changes rules the guide had already stated, so several lines were corrected in place rather than added to.
 
-- **PS-1 not reproducible.** The rounding-gap line is already suppressed whenever money is carried forward: the printed
-  payslip computes it only when `carried_out <= 0`, and the workbook forces the gap to zero when `carried_out_amount >
-  0` (both carry the PAY-5 note from the 8 Dec batch). So a net held at zero by a shortfall cannot also print a
-  positive gap line.
-- **PS-2 fixed as a payment rule (Main, 9 Dec 2026: option (b), no migration).** A remainder of half a pound or less
-  counts as settled: the printed net is the ceiling for a payment, `payment_totals` reports it as fully paid with
-  nothing due, and the difference is written to the audit log as `payroll_payment_rounding_settled` with the stored
-  remainder and the amount settled. No stored figure is rewritten, and no migration touches item numbers. The earlier
-  note is kept below for the record.
-- **PS-2 as first recorded (needs a decision, and it moves stored money).** No migration rounds a stored `net_pay`: only
-  `0019_payroll_runs` mentions the column, and it does not round. A run closed before 8 Dec 2026 can therefore hold
-  6,000.50 while the payslip prints 6,001, and the half pound never reaches the employee, so the item never reads as
-  fully paid. Two ways out, and both change stored money or a payment rule, so neither is mine to run: a migration
-  that rounds the stored net on closed items of that era (and says what happens to the 0.50), or a payment rule that
-  treats a remainder under half a pound as settled. Recorded for Main.
+- The 45-day disability entitlement and the seven extra days for hazardous or remote work are gone: 15, 21 and 30 only, and the year carries the tier alone. The two facts stay recorded on the employee file and change nothing.
+- The ten years that open the 30-day tier are the hotel's own completed years only; previous service enters through the insurance years alone.
+- The salary certificate prints the salary in force on the first day of the month it is issued in, from the salary history snapshot payroll and the clearance prefill read; an inconsistent history refuses the certificate. Its words are built from the printed figure, and the form compares the printed whole pounds.
+- The register prints the rounding gap as a line inside the earnings or the deductions instead of a column, so its deduction total matches the payslip's. A cell that prints zero pounds prints the dash whether it stores zero or 0.40; the net column prints 0. The actual pay date ignores a superseded payment.
+- A payslip whose net stopped at zero with money carried forward prints no rounding-gap line.
+- A difference in the advance deduction after approval now goes back onto the advance's own balance, reducing the coming installments (a row that falls to nothing is cancelled); anything above the whole balance waits as a draft reward for HR, never an approved one. The other direction stays a draft deduction.
+- A reversed installment is never due, and a reopen releases the run's installments back to `scheduled`. Migration `0133_release_reopened` releases the rows an old reopen stranded, matched by the reference the reopen wrote, and refuses its own downgrade while a released row exists.
+- A fingerprint more than twelve hours after a shift start belongs to the started shift, with a two-hour margin: the after-start boundary is fourteen hours, the before-start direction keeps twelve.
+- Open wording: the draft reward's title «زيادة سداد سلفة مستنية موافقة» is new and not yet confirmed by the owner. It is in the guide because it is what HR sees.
+- A cell under half a pound prints a dash in the PDF and a zero in the Excel file; that is a difference between the formats, not a defect.
+- D32 from the muse list does not reproduce: `gcd()` exists in PostgreSQL 13 and later, and 16 is the only supported database.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
-## Batch three, attendance identity (9 Dec 2026)
+## State after 77967f0 (8 December 2026)
 
-- **ATT-1 fixed.** An employee coded «007» and a fingerprint file writing «7» never met, in either direction: the
-  clash check read identifiers through `canonical_key` (leading zeros dropped, matching the stored `canonical_id`),
-  while the alias map and every lookup used `normalize`, which kept them. One canonical form now builds the alias map
-  and matches the cells, so «007», «7», 7.0 and the Arabic-Indic ٧ are one employee, and two employees coded «007» and
-  «7» are still refused as a clash. This settles OWNER_QUESTION_7 in `tests/test_attendance_code_mapping_extra.py`
-  ("are leading zeros significant?") with the answer the 5 Dec 2026 canonical-id decision already gave for storage.
+Two commits on top of 38dae5: `a6a2c45` and `77967f0`.
 
-## Batch three, the three-source review page (9 Dec 2026)
+- A payroll payment must be a whole number of pounds. A fractional amount is refused inside `add_payroll_payment` before any arithmetic, and a fractional correction inside `correct_payroll_payment`, with one catalogue sentence «الدفعة لازم تكون جنيه صحيح.» in Arabic, English and Chinese. The run page and the receipt page show it instead of an error page, and nothing is recorded.
+- The receipt route can meet a row stored before the rule whose net still carries piastres. It shows the same sentence and records nothing rather than rounding, because rounding would change money actually paid.
+- Every path that writes a payroll payment goes through those two functions: there is no delete or void path, and no script, migration or AI path writes payroll payments.
+- The carried amount stays exact in storage where a month could not deduct what it owed; the printed carry goes through the whole-pound rule.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
-- **I18N-1 not reproducible.** The page already renders in English and Chinese: `tests/test_threeway_review.py::
-  test_the_screen_is_pure_english_for_an_english_reader` asserts "Three-source review", "Open days" and "Run the
-  comparison" on the page and no Arabic left, and it passes. `scripts/i18n_audit.py` reports six of the page's Arabic
-  strings as having no English entry, but adding them raises `app.i18n.TranslationConflict`: the file holds more than
-  one catalog and the key already exists with a different value (ZH «三源审核»). The audit reads one catalog, so its
-  list is a false positive here; the rendered page is what decides.
+## State after 38dae5 (8 December 2026)
 
-## Annual-leave entitlement and the leave-law flags (9 Dec 2026)
+Two commits on top of 4502c8b: `ffa3b91` and `38dae50`.
 
-- **Reserved for legal review (Main, 9 Dec 2026).** The two leave-law flags on the employee file
-  (`disability_category`, `hazardous_work`) may raise or change the statutory annual-leave entitlement. Egyptian law
-  12/2003 was replaced by a law in force from 31 August 2025, and the earlier text counted ten years "with one employer
-  or more", so previous service may count. The 9 Dec decisions (dropping the 45-day tier and the +7 days, and counting
-  the ten years at this hotel only) may therefore sit below the statutory minimum. A legal review is under way, and
-  the entitlement figures are frozen until it lands: nothing in the code changed them.
-- **What the system does meanwhile.** Both flags stay recorded on the employee file exactly as they were, and an
-  employee carrying either one shows «استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام» on the leave file
-  screen (`/leave/workbench`), in Arabic, English and Chinese. The system neither grants nor refuses silently; the
-  notice is the only change and no number moved.
+- The row payroll writes into the staff-actions table when an advance difference is carried now reads in the page language: its title and reason are catalogue entries with English and Chinese, the phrase stays an exact catalogue key, and the month it came from prints beside the title from the row's retroactive month. The reason cell is its own element so it translates. Before this the row was English inside an Arabic-first table.
+- A zero net now prints `0` in the register instead of a dash. The «فرق التقريب» column keeps its dash (it prints as a line inside its group since 9 December 2026). The Excel copy keeps plain numbers.
+- Checked on this head: no line in the guide, the business rules guide or OPEN_ITEMS still says the approval stays refused for a paid item. The correction of 8 December stands.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
-## Annual-leave entitlement under law 14/2025 (9 Dec 2026)
+## State after 4502c8b (8 December 2026)
 
-- **The legal position (Main, 9 Dec 2026, after the legal research).** Egyptian labour law 14/2025, article 124, is in
-  force from 1 September 2025 and replaced law 12/2003. It gives 15 days in the first year, 21 from the second, 30
-  after ten completed years **with one employer or more** or past fifty, and **45 days for persons with disabilities
-  and dwarfs** as a category of its own. Less than a year is prorated, with a floor of six months. Decree 49/2026 lists
-  the hazardous, harmful and remote sectors, and hotels and Cairo are not among them.
-- **45-day category restored.** Removing it was contrary to the article for any employee carrying the disability flag.
-  It is a merged category: 45, not 21/30 plus 45, and it does not wait for a year of service. The rule lives in
-  `app/leave_tier_preview.py` and is tested. **Wired (002cd3a):** all four callers of `annual_tier_preview`
-  (`department_workbook_tiers.py`, `leave_month_preview_routes.py`, `leave_preview_segments.py`,
-  `leave_late_year_routes.py`) pass the employee's flags, and the workbook source is version 2 with a full fallback to
-  version 1 for a workbook that predates the columns. The manual-confirmation notice still prints for the hazardous
-  flag, which stays non-automatic.
-- **Ten years count previous service.** Service finished outside the hotel now adds to the hotel's completed years for
-  the 30-day category; the insurance years stay a separate qualifying route. Tested, same wiring note as above.
-- **45 now reaches the arithmetic (9 Dec 2026).** The category was resolved on the screens and refused by every
-  calculation under them: `annual_month_accrued`, `calculate_exact_month`, `calculate_exact_month_segments` and
-  `annual_settlement_split` accepted only 15/21/30, and `day_tier`/`month_segments` had no disability parameter, so a
-  flagged employee's month was earned on 21/30 while the workbook printed 45. All four checks accept 45 as its own
-  category now, the day tier and the month's runs carry the flag, and the workbook projection earns from the same runs
-  it prints. Tested on each path: the workbook evidence (tier and segments), the month preview, the exact month and the
-  annual settlement.
-- **The seven days stay non-automatic.** The flag stays recorded, and the notice on the leave file and the annual
-  settlement keeps saying the entitlement needs a manual confirmation. The system never grants the seven by itself.
-- **Base 15/21/30 unchanged.**
+Five commits on top of 8733cba: `2e7ce85`, `87f7d60`, `63ad34a`, `3ffd84b`, `4502c8b`.
 
-## Money items from the review triage (§4.3, M1-M16), 9 Dec 2026
+- A paid item keeps the month's whole charge and its net never prints below the amount already paid. The part the payment could not take sits on the «مرحَّل» column and the next month's item collects it once as its own «خصم مرحّل من الشهر السابق» line. The month approves and closes as usual.
+- An advance installment is never split: it moves to the next month whole and stays scheduled, never applied.
+- The close refusal now has one cause, a carry that cannot be recorded (the next month already holds an applied installment of the same advance), with the sentence «تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.» The 91fbd4a wording is superseded.
+- A difference between the advance the item holds and the month's installments after approval becomes an approved reward (the employee paid over) or a draft deduction waiting for HR's approval in the next month, carrying the source month as its retroactive month. It is no longer left in the audit alone.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** money the employee paid over goes back onto the advance's own balance instead of becoming an approved reward, the month's installment records what the payroll deducted, and only what is left after the balance reaches zero waits as a draft reward for HR. The other direction stays a draft deduction.
+- A sanction carried out of an earlier month is marked applied by the month that collects it, with an audit row naming the employee, the amount and the run.
+- The carried-difference entry's title and reason were English strings at 4502c8b, printed as-is in the Arabic entries table. Fixed in `ffa3b91` on the next head: catalogue entries in three languages, with the source month beside the title.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
-### Closed
+## State after 8733cba (8 December 2026)
 
-- **M8, M9, M10, M11, M12 — closed in 812a281.** A value the system cannot read escaped as a Python exception from
-  inside decimal, sqlalchemy or a comparison, so it left the route as a 500 instead of a rejection the page can show.
-  Each now refuses by name: `printed_pounds` (NaN/infinity/non-numeric), `salary_change_problem` (missing effective or
-  hire date, with the Arabic sentence for `date_invalid`), `update_payroll_item` (non-numeric entry through one helper),
-  the payroll simulation (a row that cannot recompute is marked infeasible with its reason instead of throwing), and
-  `saved_department_ids` (a corrupt stored list falls back to the department names). Five tests, each proved to fail on
-  the old code first. No figure and no rule changed.
-- **M3 — already closed in ef83032.** The advances report total is the sum of the printed lines, the same figure the
-  summary prints, so one page cannot show two totals for the same rows.
-- **M4 — already closed in 510552c.** The staff-actions report reads approved data only, so the total, the details and
-  the summary come from the same set.
-- **M1 — closed by Main's decision of 7 Dec 2026, verified in the code.** The row's printed net is its own printed
-  earnings minus its printed deductions (advances included), and a carried excess is a separate column beside it, so a
-  page shows one net per row. The stored `net_pay` and the money paid are untouched; this is what prints.
-- **M7 — not reproducible**, see the earlier entry above.
+Two commits landed on top of 238802d, both marked "CI to confirm; not acceptance": `91fbd4a` and `8733cba`.
 
-### Left for the owner, with the reason each one needs a decision and not a patch
+- The register's «فرق التقريب» column (a line inside its group since 9 December 2026) and its net column now print a zero as the muted dash every other money column uses. The Excel copy keeps plain numbers because it is read and summed. Written into the guide's register item.
+- The close refusal for a changed advance deduction now says the deduction or the entry's effect changed after the run was prepared and needs a settlement, instead of telling HR to reopen the run: the run is approved at that point, and only a closed run can be reopened. Arabic, English and Chinese.
+- An approved entry on an item that already carries a payment is now linked and evaluated instead of skipped. The item takes the amount off its unpaid remainder, or the audit row names the employee, the amount and the entry ids and leaves the entry unapplied. The close marks an entry applied only when the item's figures absorbed it and names the ones that were not, so the record never says an amount moved when it did not.
+- Corrected in the guide and the business rules guide: the paid-item item said the approval stays refused until the month is reopened. No code path refuses the approval for that case; the audit row is the whole record. The item also called that row «سجل المراجعة»; it is the audit log.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
 
-- **M2 — the penalty budget is reduced by the whole carried amount.** Fixing it means splitting the carried figure
-  across its own items before the penalty budget is computed, which changes a computed number on a live rule
-  (payroll-rules item 6). Left as it is until the owner says which figure is right.
-- **M5 — staff-action amounts silently round, and approval does not repeat the creation-time refund-days check.**
-  Refusing fractions changes what the screen accepts, and unifying the duplicate check changes what approval allows;
-  both are rules about acceptance, not defects in arithmetic.
-- **M6 — a mid-month name or position change clears the Latin/English/Chinese snapshot.** The first-of-month snapshot
-  only carries `full_name`, `department_id`, `position`, `basic_salary` and `daily_hours`; the language variants are
-  read from the live employee, so when the name or position changes the variant prints empty. Keeping them needs the
-  change history to record those variants too, which is a schema and history change, so it is a decision.
-- **M13 — the allowed overtime divisors disagree: two paths accept 12 and one refuses it.** 12 is not an allowed basis
-  anywhere in the rules, but removing it touches a database CHECK constraint (migration) and changes what an existing
-  saved row may hold, so it waits for the owner's word.
-- **M14 — the assistant accepts a basic salary of zero while the shared limit refuses it.** Aligning it rejects an
-  input the assistant accepts today.
-- **M15 — the national-ID check runs always on create and only for Egyptian nationality on edit.** One validator for
-  both makes the edit path stricter than it is today.
-- **M16 — two tests pin opposite outcomes for the same mid-month salary change.** One expects a success at 10,548.39
-  and the other a refusal. Which one is right depends on how run creation treats a mid-month change, and that is a
-  rules question about which behaviour the owner wants, so neither test was moved.
+## State after 238802d (8 December 2026)
 
-## Decree 49/2026 on the hazardous, harmful and remote sectors (9 Dec 2026)
+The four items held back from d8e79d8 are now in code and written into the guide: the monthly overtime gate with the «سبب تجاوز زيادة الحضور» field, the paid-item deduction coming off the unpaid remainder, the register refusing a row it cannot read across (with the «فرق التقريب» column, a line inside its group since 9 December 2026), and the close refusal when the advance deduction changed after the run was prepared. Also documented from this head: leave cash outside the gross and the net, the net stored in whole pounds, the register's «الأساسي المستحق» and «تاريخ الصرف الفعلي» columns, the signature labels on their own column blocks, the employees «غير مكتمل» filter, the archive refusing an open advance installment, and the transfer refusing a closed month.
 
-- **The source, so it does not rest on anyone's word.** Minister of Labour decree 49/2026 listing the establishments and
-  sectors where the seven-day increase applies, as filed in the Official Gazette record:
-  https://dspace.id.com.eg/items/f32b4a07-6598-4ed8-a170-60d631a57221 and the text at
-  https://lexporta.com/law/3050622/. Hotels, and Cairo, are not in it, so the seven days stay a manual decision and
-  never arrive as a tier.
+The three latent defects of the earlier review are fixed in this head: `d40edbe` reads both shapes of the seen-entry column, refuses the approval with the items named when any item has no review record, and the run screen returns a retry page instead of letting the approval continue; `238802d` replaced the source-reading test with a behavioural one.
 
-## Not reproducible, verified by measurement (9 Dec 2026)
+## State after d8e79d8 (8 December 2026)
 
-- **CERT-G — the salary certificate's difference warning showing as soon as the page opens.** The reviewer measured the
-  nine pairs the server actually produces (6,000.40 / 6,000.50 / 6,000.75 / 6,100.70 / 8,000.75 / 9,999.99 / 6,000 /
-  1,000 / 0): in all nine the warning stays hidden on open, and no figure differs between `printed_pounds` and the
-  page's `Math.round`. Recorded here rather than changed, so no code moves on a report that does not reproduce.
+Documented in the guide from the code on `d8e79d8`, each verified in the diff and the file:
 
-## PostgreSQL client version must match the server (9 Dec 2026)
+- Previous service: `0130_previous_service`, the optional whole-years field with the date it was recorded, read by `annual_tier_preview`, a year without its date refused, blank adds nothing. The ten-year tier is hotel years plus previous years; age and insurance stay alternatives.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the ten years are the hotel's own completed years only; the field stays recorded and verified with its date and adds nothing.
+- The 45-day annual entitlement for the disability category and the +7 days for hazardous or remote work: `0131`, both flags off by default, `annual_entitlement_days` turning the tier and the two flags into the year's days, the same daily accrual, the balance still entitlement minus what was used.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the entitlement is 15, 21 or 30 days alone; the two flags stay recorded on the employee file and change no entitlement, balance or payout.
+- The Article 125 warning: `app/article_125.py`, 15 days or 6 consecutive in the leave year being settled, from 8 December 2026, a warning and not a block, written to the audit log when the sheet is printed or issued as Word and when the cash payment is confirmed, never on a screen view alone.
+- The recorded «مستحق غير مصروف» line: `0132`, exact days and amount with the reason and the recorder, read only in the month review, and nothing reads it as money.
+- The salary certificate printing today's salary from the employee file with the last closed month as the fallback for the basic salary, and refusing only when neither source has one.
+- The certificate's shipped permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المدير المالي فقط.», matching `require_staff_write` (system_admin and finance). Mo's approved text named three roles; the shipped sentence names two because the HR manager is the system_admin role.
 
-- **Four dump tests went red for the client's version, not the product.** `app/backup_workflow.py:584 _find_pg_tool`
-  returns the first `pg_dump` on PATH. With a 14.24 client against a 16.2 server, `pg_dump` aborts with "aborting
-  because of server version mismatch" before it reads anything, so
-  `tests/test_g8b_injection_budget_memory.py::test_conversation_memory_is_in_every_database_dump`,
-  `tests/test_sync_uid_roundtrip.py` and the two `tests/test_restore_fresh_install_passphrase_message.py` tests were
-  red in every full run from 4 December. Measured on 9 Dec with a 16.16 client on PATH: 17 passed across the injection
-  and sync files, 2 passed on the restore file, all four green.
-- **This is an environment requirement, not a code change.** The CI job runs against a `postgres:16` service, so its
-  client matches the server by construction. Any other machine needs client tools of the server's major on PATH before
-  the full suite means anything; the local box used the jammy pgdg packages extracted to a directory and prepended to
-  PATH, and the versions were 16.16 against 16.2.
-- **`tests/test_m1a.py` reported "1 skipped" because xlwt was missing, not because it has no tests.** The module calls
-  `pytest.importorskip('xlwt')` at import time, so without the library every test in the file is skipped and the unit
-  reads as exit 5. With xlwt 1.3.0 installed: 10 passed. Nothing to change in the file; the .xls tests are real and run
-  once the library is there.
+Held back on Main's instruction of 8 December 2026 12:09, because a local batch is changing them and `d8e79d8` is not the delivery head:
 
-## The employee-actions report showed two totals with nothing saying what each was (9 Dec 2026) - closed by naming
+- Monthly overtime: the new rule adds the field «سبب تجاوز زيادة الحضور» on the run screen, and the approval and the payment refuse without it when the monthly overtime exceeds the recorded attendance increase day by day.
+- Leave cash outside the gross and the net: `d8e79d8` still counts it inside the gross, and the next batch moves it to its own line.
+- The register's rounding-gap column and the signature labels (columns 1/4/7): changing, so the old and the new are both unwritten.
+  **Superseded 9 December 2026 — see «State after 2ada13d»:** the rounding gap is written now, as a line inside the earnings or the deductions, and the signature labels are on their own column blocks.
+- Employees: archive taking a last working day, rehire keeping the old hire date, and the «غير مكتمل» filter are not in `d8e79d8`.
 
-- **What the reader saw.** A sheet with one approved reward of 100.50 and one draft of 100.50 printed rows of 101 and
-  101, a total row of 202, and a summary line «مكافآت مالية معتمدة» of 101. Both figures were right: the total row adds
-  up the rows printed on the sheet, drafts included, and the summary counts approved money only. Side by side with no
-  words they read as a contradiction.
-- **Closed by the label, not by a decision.** The total row now says «إجمالي الإجراءات المعروضة (يشمل المسودات)»
-  whenever the sheet carries a draft, and stays the plain «الإجمالي» when it does not. No number moved, and the summary
-  keeps its own label. This was a naming fix under Main's delegated authority, so nothing here waits on the owner; the
-  new Arabic string is in the batch he reviews.
+## Latent defects recorded on d8e79d8, not fixed (each checked in the code, 8 December 2026)
 
-## Muse's review of d8f8ab6 (9 Dec 2026) - three defects fixed, one question opened
+The builder recorded three items in its own copy of this file; I verified each here and corrected two of their descriptions.
 
-- **The rounding settlement row recorded two opposite facts as one row.** Paying 6,001 against a stored 6,000.50 and
-  paying 6,000 both settle half a pound, and both wrote `old_value 6000.50 / new_value 0.50` under the same reason, so
-  the log could not say which way the money went. The sign now carries the direction (0.50 paid above the stored
-  remainder, -0.50 left unpaid) and the reason says it in words. Two pins in `tests/test_payroll_guards.py`; both fail
-  on the code before the fix.
-- **The total row's label reached the PDF and both workbooks but not the page.**
-  `app/templates/report_view.html` printed a fixed «الإجمالي», so the page showed the figures without the words the
-  label was added for. It now prints `result.totals_label` when the sheet carries a draft, and the page translator
-  renders it in the UI language like every other label on the page.
-- **A failed configuration step left no reason in the setup log.** `installer/MYBusinessHotelHR.iss` `FailInstall`
-  wrote the note and exited, and the message box is skipped in a silent install, so the log said only "The
-  configuration step did not finish". It now writes `Log('Setup did not finish: ' + Reason)` before `ExitProcess`, which
-  covers a silent install and any run with `/LOG=`.
-- **Open question: a department file that starts mid-year.** Main ruled on 9 Dec 2026 that the twelve-month condition
-  stays as it is. The real file for Mohamed carries twelve whole months, and the refusal names the missing months and
-  the tabs it found, so the repair is exact. If a department file opened mid-year ever appears, an explicit opt-in is
-  the next step, not a default change. Recorded here so the next reviewer does not read the refusal as a defect.
-- **The total row's label wording stays as it is in Mohamed's batch** (Main, 9 Dec 2026). No wording moved.
+- **A review row in the older shape crashes the approval.** `app/payroll_workflow.py:1490` reads the column with `json.loads(keys or "{}").items()`, while the writer at `:1253` (`_seen_entry_keys`, `:1213`) stores a dict `{"sa": n, "ai": n}`. `ec9bcd3` stored that column as a JSON list and read it with `json.loads(keys or "[]")`; `0c65975` changed both to the dict. A row left from `ec9bcd3` makes `json.loads` return a list and `.items()` raise `AttributeError`, which the approve route does not catch (it catches `ValueError` and `SQLAlchemyError`), so the user gets the 500 page instead of a refusal. The builder attributed it to `0bb1083`; the list shape came in with `ec9bcd3`. Confirm with a row whose `seen_entries` is `'["sa:1"]'` on a draft run, or `SELECT ... WHERE seen_entries LIKE '[%'`.
+- **A failed screen record lets the approval pass without comparing anything.** `app/main.py:3526-3531` records inside `try` and rolls back on any error, so the page is drawn without a record. `approve_payroll_run` then takes the no-record branch at `app/payroll_workflow.py:1441` (`if any(item.id not in snapshot ...)`): nothing is compared, nothing is refused, and `payroll_approval_without_review_record` is written. The builder's note says the approval refuses; in the code it passes. The wider gap is that one item without a row skips the comparison for the whole run, so a late entry on another employee passes too. Confirm by forcing `capture_reviewed_figures` to raise and then approving, and by deleting one item's row and adding a late entry for another.
+- **A test reads source text.** `tests/test_decision_11_figures_changed.py:174` uses `inspect.getsource` at `:190` on four functions, so a rename breaks it with no behaviour change. Confirm by renaming `_refresh_item_absence_days` and running the test.
+
+All three are still present on `d8e79d8`.
+
+## State after 225b2b6 (9 December 2026)
+
+121 commits on top of 2ada13d. Read in the diffs; nothing was run.
+
+- The 45-day category for persons with disabilities is back as its own category (law 14/2025, article 124, in force from 1 September 2025): `annual_tier_preview` returns 45 when the flag is set, merged rather than 21/30 plus 45, with no year of service needed, and the four calculation paths accept 45. This reverses the 2ada13d bullet above; the older line stays as the record of that head.
+- The seven days for hazardous, harmful or remote work stay non-automatic: only that flag raises `needs_manual_confirmation`, and the notice «استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام» prints on the leave file and the annual settlement. Decree 49/2026 lists the sectors and hotels are not among them.
+- The ten years that open the 30-day tier are the hotel's own completed years, and service at a previous employer reaches the tier through the insurance counter only: every caller passes `previous_service_years`, the value is validated, and it is deliberately unused, and `11a79b6` made `day_tier` and the tier preview agree. This is Mo's decision of 30 November 2026, and the code is built on it. An earlier note in one working copy of this file said "Ten years count previous service"; that was wrong and is corrected here, so nobody later "fixes" the code towards it.
+- A payment within half a pound of the stored net counts as settled (`PAYMENT_ROUNDING_TOLERANCE`), and the difference is audited as `payroll_payment_rounding_settled` with its sign.
+- The certificate's review section is titled «بيان الراتب»; a foreign employee is certified with «رقم جواز السفر» (5 to 20 letters or digits); the name is accepted up to 200 Arabic letters; the words in the parenthesis no longer name the currency.
+- The printed register carries the pay-date column under «تاريخ الصرف» and prints the workbook's two notes in three languages.
+- The advances report and the staff-actions report print totals taken from the printed lines, and the staff-actions total says «إجمالي الإجراءات المعروضة (يشمل المسودات)» when drafts are on the sheet; the page prints the same label.
+- «007», «7», 7.0 and ٧ are one employee in the fingerprint match, and two employees coded «007» and «7» are refused as a clash.
+- A fresh install holds zero business rows, exactly the eight seeded departments and one administrator, checked by `scripts/windows_install_proof.py`. Migrations run in `setup.ps1` at install or upgrade; `start.ps1` runs no check, so the line in `docs/WINDOWS_INSTALL.md` that said the program applies migrations at startup was corrected.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.

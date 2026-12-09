@@ -83,7 +83,7 @@ After a total loss the new installation's database is empty, so the web page has
 
 ## Upgrades, and going back
 
-Upgrading to a newer build is supported, and the migrations are applied by `setup.ps1` during the install or the upgrade, never when the program starts. `start.ps1` checks the database revision against the program's own migration head before it opens anything: if the database is older, the program does not start and one sentence says the database needs an upgrade and to run `setup.ps1`. Going back to a migration older than `0063` is not supported, and `alembic downgrade` refuses it by name instead of reporting a step back that did not happen. The supported way back is restoring the backup taken before the change, from the Backup & Restore page (enter the reason and type `RESTORE`), which is the approved and tested route.
+Upgrading to a newer build is supported: the database updates are applied by the installer during install or upgrade, not when the program starts. Running the program from `start.ps1` on a database that has not been updated does not start it: the launcher compares the database revision with the program's own and, when they differ, shows one sentence saying the database needs an upgrade and to run `setup.ps1`. Going back to a migration older than `0063` is not supported, and `alembic downgrade` refuses it by name instead of reporting a step back that did not happen. The supported way back is restoring the backup taken before the change, from the Backup & Restore page (enter the reason and type `RESTORE`), which is the approved and tested route.
 
 The installer never reuses a previous installation folder (`UsePreviousAppDir=no`). A machine that already has an older copy must have that copy uninstalled first; the data and the backups in `C:\HotelHR` stay where they are. Moving from a per-user install to an administrator install over an existing installation needs that uninstall too, because the elevated installer cannot see the older per-user copy. A copy installed per user keeps its backups in `%LOCALAPPDATA%\M.Y. Business Hotel Backups`, and the uninstall does not delete them: the backup page still lists them from that folder, and they can be restored from there.
 
@@ -165,12 +165,35 @@ When the second device is added, on the main device:
    LAN address in `SYNC_LAN_HOST`), restart, and confirm the other device can reach it on the hotel network.
 3. Note the main device's id (`SYNC_DEVICE_ID`) and the pairing code the program shows.
 
+### The main device's key fingerprint, before the second device pairs
+
+Trust on the network path is manual, by fingerprint. Without it the pairing is refused at once.
+
+1. On the main device, after `SYNC_LAN_ENABLED=true` is in `.env` (the command refuses with `lan_access_is_off` when it is not): `python -m app.sync_lan_server fingerprint`. It prints the address, for example `address: https://192.168.1.50:8443`, and `key fingerprint: C66C-8A6A-...`.
+2. On the second device, at pairing time: `pair --url https://<main address>:8443 --key-fingerprint C66C-...`. Without the fingerprint the pairing is refused: `{"kind":"setup","reason":"key_fingerprint_required"}`.
+3. The fingerprint is kept in the device's state file, and any later certificate with a different fingerprint is refused.
+
+If only one of the two certificate files is present, the listener refuses to start on purpose - "sync TLS key and certificate must both exist or both be absent" - rather than make a new key, because a new key would end every pairing.
+
+The network port does not serve the application: `/login`, `/` and `/employees` all answer 404 there. Six routes are allowed and nothing else: `pairing/redeem`, `pairing/status`, `device/ping`, `pull`, `push`, `rebaseline`. Opening the port to the hotel network does not open the program.
+
 On the new device:
 
 1. Install with the same installer, setting `MYHOTEL_SETUP_SYNC_ROLE=secondary` and a unique
    `MYHOTEL_SETUP_SYNC_DEVICE_ID` (for example `hotel-front-desk`) before running setup.
 2. Enter the main device's address and the pairing code.
 3. Check that a record written on one device appears on the other before the device is used for real work.
+
+### A device that was reformatted, or whose state file was deleted
+
+A wiped laptop cannot pair on its own: the main device must revoke the old device first. The order, verified step by step:
+
+1. On the main device, the system administrator revokes the old device from the sync page: `POST /sync/devices/{device_id}/revoke` answers `{"status":"revoked"}`.
+2. The second device runs `pair` and stops at `{"kind":"pending","fingerprint":"..."}`, waiting for approval. It prints an eight-digit fingerprint and keeps its own token in the `.pending` file beside its state file.
+3. On the main device, the system administrator compares those digits with the ones on the second device's screen and presses **approve** on the «طلبات إعادة ربط الأجهزة» page: `POST /sync/pairing/{slot}/approve`. A rejection, or a request that expires, answers with one generic refusal and removes the pending file.
+4. The second device finishes with `pair --finish` and repeats the command until it answers `{"kind":"applied","device_id":"...","role":"..."}`.
+
+Revoking stops that device only; nothing it already sent is touched.
 
 Editing an employee's structural fields - job title, department, daily work hours, insurance years,
 hire date and birth date - is reserved to the main device. Another device can edit leave and ordinary
