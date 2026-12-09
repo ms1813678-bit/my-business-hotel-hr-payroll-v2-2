@@ -69,6 +69,16 @@ trap cleanup EXIT
 create_and_migrate "$LEAVE_NAME" "$LEAVE_URL"
 create_and_migrate "$CYCLE_NAME" "$CYCLE_URL"
 
+# PLAN_ONLY=1 creates and migrates the two databases, prints their URLs and stops without running or dropping
+# anything. A machine that cannot run the whole suite in one process (a two-minute call limit, say) drives pytest
+# itself against these exact databases, so the databases still come from this runner and the proof lines still name
+# them. Without it nothing changes.
+if [ "${PLAN_ONLY:-0}" = "1" ]; then
+  echo "suite-database-plan leave_url=${LEAVE_URL} cycle_url=${CYCLE_URL} leave_database=${LEAVE_NAME} cycle_database=${CYCLE_NAME} cycle_file=${CYCLE_FILE}"
+  KEEP=1
+  exit 0
+fi
+
 echo "Running the suite; ${CYCLE_FILE} runs on ${CYCLE_NAME}, everything else on ${LEAVE_NAME}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --ignore does not apply to a path named directly on the command line, so the cycle file is also removed from an
