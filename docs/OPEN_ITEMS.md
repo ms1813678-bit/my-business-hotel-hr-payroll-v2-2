@@ -638,13 +638,16 @@ the guide was corrected, the code was not touched.
   it: `app/leave_month_review_routes.py` only reads `EmployeeUnpaidAccrual` and `app/templates/leave_month_review.html`
   only prints the rows. USER_GUIDE §13 item 34 said HR records the line by hand, which no screen can do. The guide now
   says the section is read-only and the writer has no route. What the builder has to decide is whether a recording form
-  is built (a mockup to the owner first, as with the sync screens) or the section is dropped from the page; until then the
-  section shows nothing and the guide says so.
+  is built (a mockup to the owner first, as with the sync screens) or the section is hidden while it is empty; the parent
+  asked on 9 Dec 2026 for the section to be hidden rather than left permanently empty, and the guide says it is read-only.
 - **`complete_incomplete_employee` has no route either, so an employee created on a paired device can never be finished.**
   `app/sync_apply_writer.py` writes a device-created employee with status `incomplete` (rule 8), and
   `app/sync_incomplete.py` holds the only function that fills position, salary and daily hours and sets the record active.
   `docs/SYNC_DESIGN.md` records it as not built: no route, no screen, no banner. Meanwhile the employee list offers an
   «غير مكتمل» status filter (USER_GUIDE §2), so the manager can see the record and has nowhere to complete it, and
-  payroll, attendance and the leave screens leave it out. Two ways to close it: build the completion screen after a
-  mockup, or refuse a device-created employee at the push until the screen exists. Not built here either way.
+  payroll, attendance and the leave screens leave it out. This one is the owner's own decision, not a nicety: C9e of
+  27 November 2026 (his answer 5, 4:49:16, wamid ...QTU2ODEzNUQzRjMyQkUwRkUyOUIzQ0I3QThDMTJBMzAA, recorded in the
+  decisions notebook) says a new employee recorded on an assistant device without salary and position stays pending,
+  marked as having incomplete data, and the administrator gets a notice to enter what is missing. The notice and the
+  path are both missing, so it has to be built. Not built here.
 - Not run here: pytest, the app, CI.
