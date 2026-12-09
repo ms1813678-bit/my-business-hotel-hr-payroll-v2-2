@@ -5,6 +5,7 @@ from io import BytesIO
 
 import pytest
 from openpyxl import Workbook
+from zipfile import ZipFile
 
 from app.legacy_department_evidence import MONTHS, parse_legacy_department
 
@@ -83,6 +84,59 @@ def test_a_workbook_without_a_dimension_element_still_imports():
     result = parse_legacy_department(payload, source_identity='synthetic:no-dimension', year=2026)
     assert result.employees[0]['source_name'] == 'Synthetic employee'
     assert len(result.days) == 365
+
+
+def _employee_list_with_rows(count):
+    """The sample workbook whose Employee_List carries `count` employee rows, everything else as in the sample."""
+    wb = Workbook(); ws = wb.active; ws.title = 'Employee_List'
+    ws.append(['Synthetic']); ws.append(['ID', 'Name', 'Hiring Date', 'End Work'])
+    for row in range(1, count + 1):
+        ws.append([row, f'Synthetic employee {row}', date(2026, 1, 2), None])
+    for month, name in enumerate(MONTHS, 1):
+        ws = wb.create_sheet(name); ws.append([f'ATTENDANCE {name} 2026'])
+        ws.append(['ID', 'Name', *range(1, monthrange(2026, month)[1] + 1)])
+        ws.append([1, 'Synthetic employee 1', 'w'])
+        ws.append(['TOTAL'])
+    out = BytesIO(); wb.save(out); wb.close(); return out.getvalue()
+
+
+def test_an_employee_list_over_the_row_cap_is_refused_with_the_file_and_year_message():
+    """The cap is 2,000 rows. It is enforced on what the sheet holds, so it holds with and without a <dimension>
+    element, and the refusal is the message the screen shows (route, 9 Dec 2026)."""
+    over = _employee_list_with_rows(2001)
+    for payload in (over, _without_dimension(over)):
+        with pytest.raises(ValueError, match='dimensions exceed bound'):
+            parse_legacy_department(payload, source_identity='synthetic:too-many-rows', year=2026)
+    # The cap counts sheet rows, so the title row and the header row come out of the 2,000: 1,998 employees is the
+    # largest Employee_List the cap allows, and it imports, so the cap is a cap and not a refusal of a big file.
+    at_cap = parse_legacy_department(_employee_list_with_rows(1998), source_identity='synthetic:at-cap', year=2026)
+    assert len(at_cap.employees) == 1998
+
+
+def test_the_dimension_refusal_reads_the_same_in_arabic_english_and_chinese():
+    """What the screen says for a file the parser refuses, in each language, spelled out. The route turns the parser's
+    ValueError into this one sentence and the page translates it, so this is the text a user reads."""
+    from app.i18n import translate_text
+    sentence = 'تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.'
+    assert translate_text(sentence, 'ar') == sentence
+    assert translate_text(sentence, 'en') == 'The old leave record file could not be read. Check the file and the year.'
+    assert translate_text(sentence, 'zh') == '无法读取旧的休假记录文件。请检查文件和年份。'
+    assert translate_text('حجم الملف يتجاوز الحد.', 'en') == 'The file size exceeds the bound.'
+    assert translate_text('حجم الملف يتجاوز الحد.', 'zh') == '文件大小超过限制。'
+
+
+def test_the_same_workbook_with_and_without_a_dimension_gives_the_same_result():
+    """LEGACY-1's own proof: not the first name and a day count, the whole parse. Employees, days and issues are
+    compared as they are, so a difference anywhere in the file shows up here."""
+    payload = sample()
+    stripped = _without_dimension(payload)
+    assert b'<dimension' not in ZipFile(BytesIO(stripped)).read('xl/worksheets/sheet1.xml')
+    with_it = parse_legacy_department(payload, source_identity='synthetic:same', year=2026)
+    without = parse_legacy_department(stripped, source_identity='synthetic:same', year=2026)
+    assert without.employees == with_it.employees
+    assert without.days == with_it.days
+    assert without.issues == with_it.issues
+    assert len(with_it.days) == 365 and len(with_it.issues) > 0
 
 
 def test_a_real_sized_month_sheet_parses_in_seconds():
