@@ -214,3 +214,11 @@ def test_a_finance_device_edits_employee_fields_like_hr_and_salary_still_goes_th
     with env.factory() as db:
         e = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
         assert e.full_name == "New Name"
+
+
+def test_a_missing_effective_date_or_hire_date_is_named_not_crashed():
+    """reviewer3 M9, 9 Dec 2026: when=None and hire_date=None raised TypeError out of the comparisons."""
+    from app.salary_notices import salary_change_problem
+    employee = SimpleNamespace(hire_date=None, status="active", basic_salary=Decimal("6000"))
+    assert salary_change_problem(None, employee, Decimal("6100"), "raise", None) == "date_invalid"
+    assert salary_change_problem(None, employee, Decimal("6100"), "raise", date(2026, 12, 1)) == "employee_incomplete"

@@ -140,3 +140,13 @@ def test_the_sheet_prints_the_same_net_remaining_and_words_as_the_page(factory):
 
     page = _pdf_text(payslip.build_payslip_pdf(run, item, payments, datetime.now(timezone.utc), language="ar"))
     assert page.count("6,501") >= 2           # the page prints the same net, and it adds up
+
+
+def test_a_non_finite_amount_is_refused_by_name_not_by_decimal():
+    """reviewer3 M10, 9 Dec 2026: NaN and infinity reached quantize and came back as an InvalidOperation from inside
+    decimal, which is not a rejection any page can report."""
+    import pytest
+    for bad in (Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity"), "abc", None):
+        with pytest.raises(ValueError, match="printed_pounds"):
+            printed_pounds(bad)
+    assert printed_pounds(Decimal("12.50")) == 13

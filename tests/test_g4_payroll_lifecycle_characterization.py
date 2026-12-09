@@ -410,3 +410,12 @@ def test_entry_linked_to_the_run_is_still_stamped_at_close(db):
     assert action.payroll_month == date(2026, 11, 1)
     assert action.payroll_applied_at is not None
     assert "reward_month_moved" not in audit_actions(db)
+
+
+def test_a_non_numeric_payroll_entry_is_a_refusal_not_a_crash(db):
+    """reviewer3 M8, 9 Dec 2026: 'abc' in a money field raised InvalidOperation from Decimal, which is not the error the
+    pages catch, so it escaped the route as a 500 instead of a rejection."""
+    run, it = make_run(db)
+    for field in ("taxes", "absence_days", "performance_bonus"):
+        with pytest.raises(ValueError, match="must be numbers"):
+            pw.update_payroll_item(db, it, {field: "abc"}, "hr")

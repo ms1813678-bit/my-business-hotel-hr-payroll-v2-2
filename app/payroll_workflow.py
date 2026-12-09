@@ -3,7 +3,7 @@ import json
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import bindparam, func, insert, or_, select, update
 from sqlalchemy.orm import Session
@@ -927,6 +927,18 @@ def approve_overtime(db: Session, item: PayrollItem, actor: str) -> None:
     capture_reviewed_figures(db, db.get(PayrollRun, item.payroll_run_id))
 
 
+def _entered_amount(value) -> Decimal:
+    """A figure typed into a payroll item, or a ValueError the page can show.
+
+    A non-numeric entry reached Decimal() directly and came back as an InvalidOperation, which is not the error the
+    pages catch, so it escaped as a 500 instead of a rejection (reviewer3 M8, 9 Dec 2026).
+    """
+    try:
+        return Decimal(str(value if value is not None and value != '' else 0))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError("Payroll values must be numbers.") from exc
+
+
 def update_payroll_item(
     db: Session, item: PayrollItem, values: dict, actor: str
 ) -> None:
@@ -940,7 +952,7 @@ def update_payroll_item(
     )
     if Decimal(str(paid_total or 0)) > 0:
         raise ValueError("A payroll item with recorded payments cannot be edited; record an adjustment separately.")
-    if (run.overtime_daily_required or item.overtime_daily_digest is not None) and 'overtime_hours' in values and Decimal(str(values['overtime_hours'] or 0))!=item.overtime_hours:raise ValueError('Daily overtime hours require an explicit day replacement.')
+    if (run.overtime_daily_required or item.overtime_daily_digest is not None) and 'overtime_hours' in values and _entered_amount(values['overtime_hours'])!=item.overtime_hours:raise ValueError('Daily overtime hours require an explicit day replacement.')
     old = {}
     new = {}
     for key, value in values.items():
@@ -949,7 +961,7 @@ def update_payroll_item(
         if key == "note":
             normalized = (value or "").strip() or None
         else:
-            normalized = Decimal(str(value or 0))
+            normalized = _entered_amount(value)
             if normalized < 0:
                 raise ValueError("Payroll values cannot be negative.")
             if key == "absence_days":

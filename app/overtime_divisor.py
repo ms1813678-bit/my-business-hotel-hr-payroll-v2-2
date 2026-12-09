@@ -27,7 +27,19 @@ def saved_department_ids(db):
     row = db.scalar(select(OvertimeDivisorSetting).order_by(OvertimeDivisorSetting.id.desc()).limit(1))
     if row is None:
         return None
-    return [int(part) for part in (row.department_ids or '').split(',') if part.strip()]
+    saved = []
+    for part in (row.department_ids or '').split(','):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            saved.append(int(part))
+        except ValueError:
+            # A stored list that cannot be read is not a list of departments: the caller falls back to the names, which
+            # is what it does before HR saves anything. Crashing on it took the whole overtime page down with it
+            # (reviewer3 M12, 9 Dec 2026).
+            return None
+    return saved
 
 
 def nine_hour_department_ids(db):

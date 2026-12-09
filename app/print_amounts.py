@@ -12,11 +12,21 @@ POUND = Decimal('1')
 
 
 def printed_pounds(value) -> Decimal:
-    """The amount as it is printed: the nearest whole pound, halves up."""
+    """The amount as it is printed: the nearest whole pound, halves up.
+
+    A NaN or an infinity has no printed form. It used to reach quantize and come back as an InvalidOperation from deep
+    inside decimal, which is not a rejection any page can report (reviewer3 M10, 9 Dec 2026), so it is refused here by
+    name instead.
+    """
     if isinstance(value, Decimal):
         number = value
     else:
-        number = Decimal(str(value))
+        try:
+            number = Decimal(str(value))
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            raise ValueError("printed_pounds needs a number.") from exc
+    if not number.is_finite():
+        raise ValueError("printed_pounds cannot print a non-finite number.")
     return number.quantize(POUND, rounding=ROUND_HALF_UP)
 
 
