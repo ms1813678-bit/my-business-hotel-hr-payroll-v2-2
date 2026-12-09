@@ -411,3 +411,25 @@ def test_the_card_fits_one_page_without_rendering_itself_seven_times(factory, mo
         pdf = build_employee_card_pdf(db, employee, datetime.now(timezone.utc), language="ar", include_payroll=True)
     assert pdf.startswith(b"%PDF")
     assert calls["n"] <= 5, calls["n"]
+
+
+def test_the_card_change_log_names_the_service_and_disability_fields(factory):
+    """CARD-1 (reviewer, 9 Dec 2026): four fields printed in the change log as raw column names because the card's label
+    map had no entry for them."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from sqlalchemy import select
+    from app.employee_card_pdf import build_employee_card_xlsx
+    from app.models import Employee, EmployeeChange
+
+    with factory() as db:
+        employee = db.scalar(select(Employee))
+        for field_name in ("previous_service_years", "disability_category"):
+            db.add(EmployeeChange(employee_id=employee.id, field_name=field_name, old_value="0", new_value="1",
+                                  effective_date=date(2026, 11, 1), reason="test"))
+        db.commit()
+        content = build_employee_card_xlsx(db, employee, datetime.now(timezone.utc), language="ar", include_payroll=True)
+    values = [str(cell.value) for row in load_workbook(BytesIO(content)).active.iter_rows() for cell in row
+              if cell.value is not None]
+    assert "سنوات خدمة سابقة" in values and "فئة الإعاقة" in values, values[-8:]
+    assert not any(value in ("previous_service_years", "disability_category") for value in values)

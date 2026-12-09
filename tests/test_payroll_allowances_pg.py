@@ -468,3 +468,17 @@ def test_a_foreign_employee_is_certified_with_the_passport_line(pgapp):
     assert 'Passport No. N1234567' in ' '.join(en)
     assert '护照号：N1234567' in ' '.join(zh)
     assert c.get(f'/forms/salary-certificate?employee_id={employee_id}').status_code==200
+
+
+def test_the_certificate_review_page_names_where_the_salary_came_from(pgapp):
+    """CERT-B (reviewer, 9 Dec 2026): certificate_source computed salary_source and the review page never showed it, so
+    the clerk could not see which payroll the figure came from before issuing."""
+    c = pgapp
+    _, item_id, _ = create(c)
+    with c.factory() as db:
+        employee_id = db.get(PayrollItem, item_id).employee_id
+        source, _values = certificate_source(db, employee_id)
+    page = c.get(f'/forms/salary-certificate?employee_id={employee_id}')
+    assert page.status_code == 200
+    assert 'مصدر الراتب' in page.text, page.text[:400]
+    assert source['salary_source'] in page.text
