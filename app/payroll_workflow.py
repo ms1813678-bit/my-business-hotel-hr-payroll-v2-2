@@ -2213,7 +2213,15 @@ def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve:
     capture_reviewed_figures(db, db.get(PayrollRun, item.payroll_run_id))
 
 
+# NO WAY IN FROM THE APP (Mo, 28 Nov 2026, 17:32:23 - "شيله", answering a question about the button): the reopen button
+# and its route were removed, and a closed or approved run stays closed; a correction is a back-dated entry in the current
+# month instead. This function stayed in the tree because the test suite uses it to put a run into the reopened state
+# (tests/test_g4_payroll_lifecycle_characterization.py and the payroll flow tests), so it is a state builder for tests,
+# not a feature with a missing screen. Nothing in app/ calls it: no route, no screen, no assistant action. Removing it
+# would delete that state from the tests too, which is a decision for Mo and not a cleanup - so it is marked here
+# instead of being moved away or silently deleted.
 def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) -> None:
+    """Reopen a closed run. Unwired on purpose (see the comment above): tests call it, nothing in the app does."""
     if run.status != "closed":
         raise ValueError("Only a closed payroll run can be reopened.")
     if not reason.strip():
