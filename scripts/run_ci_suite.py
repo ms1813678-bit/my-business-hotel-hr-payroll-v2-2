@@ -133,6 +133,7 @@ WINDOWS_SECONDS_8E1={
     'tests/test_recovery_hardening.py':5,
     'tests/test_recovery_login_proof.py':7,
     'tests/test_recovery_restore_gate.py':5,
+    'tests/test_reopened_installment_migration_pg.py':4,
     'tests/test_restore_cli_keyfile.py':9,
     'tests/test_restore_epoch_rebind.py':20,
     'tests/test_restore_interruption.py':11,

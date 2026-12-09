@@ -203,7 +203,7 @@ def load_advance_form_data(db, request_id: int, language: str) -> AdvanceFormDat
         .order_by(EmployeeServicePeriod.start_date.desc()).limit(1)) or employee.hire_date
     rows = db.execute(select(AdvanceInstallment.amount, AdvanceInstallment.payroll_month)
                       .where(AdvanceInstallment.advance_request_id == request.id,
-                             AdvanceInstallment.status != "cancelled")
+                             AdvanceInstallment.status.not_in(("cancelled", "reversed")))
                       .order_by(AdvanceInstallment.installment_number)).all()
     return AdvanceFormData(
         request_id=request.id, request_date=request.request_date,

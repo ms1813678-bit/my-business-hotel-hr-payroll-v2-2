@@ -84,11 +84,16 @@ def last_service_end(db, employee_id):
 
 
 def advance_installments(db, employee_id):
-    """(payroll_month, amount) of paid advances' installments that no run has applied (scheduled or reversed)."""
+    """(payroll_month, amount) of paid advances' installments that no run has applied and that are still due.
+
+    Only a scheduled installment is due (Main, 9 Dec 2026, the same rule the payroll queries follow): a reversed one
+    means the money was given back or the installment was cancelled, and a reopened run releases its installments
+    back to scheduled, so nothing genuinely owed is lost by this filter.
+    """
     return db.execute(select(AdvanceInstallment.payroll_month, AdvanceInstallment.amount).join(
         AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id).where(
         AdvanceRequest.employee_id == employee_id, AdvanceRequest.status == 'paid',
-        AdvanceInstallment.status.in_(('scheduled', 'reversed')),
+        AdvanceInstallment.status == 'scheduled',
         AdvanceInstallment.applied_payroll_run_id.is_(None))).all()
 
 

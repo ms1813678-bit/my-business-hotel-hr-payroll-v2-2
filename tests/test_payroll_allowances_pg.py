@@ -305,6 +305,22 @@ def test_database_constraints_downgrade_and_delete_audit(pgapp):
     ('15000', 'خمسة عشر ألف جنيه لا غير'),
     ('12345', 'اثنا عشر ألف وثلاثمائة وخمسة وأربعون جنيهًا لا غير'),
     ('2000000', 'مليونا جنيه لا غير'),
+    # a dual takes the construct form only when the thing it counts comes right after it (review of 9 Dec 2026)
+    ('1200', 'ألف ومائتا جنيه لا غير'),
+    ('200000', 'مائتا ألف جنيه لا غير'),
+    ('1200000', 'مليون ومائتا ألف جنيه لا غير'),
+    # a dual followed by another numeral keeps its -ان: nothing after it is annexed to it
+    ('2050', 'ألفان وخمسون جنيهًا لا غير'),
+    ('2100', 'ألفان ومائة جنيه لا غير'),
+    ('2200', 'ألفان ومائتا جنيه لا غير'),
+    ('2500', 'ألفان وخمسمائة جنيه لا غير'),
+    ('2000500', 'مليونان وخمسمائة جنيه لا غير'),
+    # 101 and 1,002 say the currency once: the tail carries it and the head does not repeat it
+    ('101', 'مائة جنيه وجنيه واحد لا غير'),
+    ('201', 'مائتا جنيه وجنيه واحد لا غير'),
+    ('202', 'مائتا جنيه وجنيهان لا غير'),
+    ('102', 'مائة جنيه وجنيهان لا غير'),
+    ('1001', 'ألف جنيه وجنيه واحد لا غير'),
 ])
 def test_arabic_currency_words_follow_the_counted_noun(amount, expected):
     """Mo through Main, 8 Dec 2026: the words a bank reads must agree with the number they describe.
@@ -321,6 +337,7 @@ def test_arabic_currency_words_follow_the_counted_noun(amount, expected):
     ('15000', 'Fifteen Thousand Egyptian Pounds'),
     ('0.01', 'Zero Egyptian Pounds and One Piastre'),
     ('0.02', 'Zero Egyptian Pounds and Two Piastres'),
+    ('5001', 'Five Thousand and One Egyptian Pounds'),
 ])
 def test_english_currency_words_agree_in_number(amount, expected):
     """One pound is a pound and one piastre is a piastre: the words follow the figure (review of 8 Dec 2026)."""
@@ -337,8 +354,10 @@ def test_certificate_english_words_describe_the_printed_figure():
     english = en[2]
     assert '5,001' in english
     assert 'Piastre' not in english
-    assert 'Five Thousand One Egyptian Pounds' in english
-    # The Arabic words already followed the printed figure and still do.
+    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One".
+    assert 'Five Thousand and One Egyptian Pounds' in english
+    # The Arabic words already followed the printed figure and still do. 9 Dec 2026: the noun now appears once, in
+    # the head carries its own noun and the tail adds the one pound, so 5,001 reads «خمسة آلاف جنيه وجنيه واحد».
     assert any('خمسة آلاف جنيه وجنيه واحد' in line for line in ar)
 
 

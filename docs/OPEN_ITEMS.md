@@ -335,3 +335,16 @@ where it is meant to run.
 
 Closed as not reproducible on the supported release. No early version check was added: it would be code that never
 runs on a supported database.
+
+
+## Open wording, and one natural difference between the two printed forms (9 Dec 2026)
+
+- The Arabic title `EXCESS_ADVANCE_TITLE` in `app/payroll_workflow.py:1562`, «زيادة سداد سلفة مستنية موافقة», is new
+  wording introduced in this batch. It has its English and Chinese translations and it is used on the run screen, but
+  it is not a wording the owner has confirmed. It stays listed here until he does.
+- A cell under half a pound prints a dash in the PDF and a zero in the Excel file. That is a natural difference
+  between the two formats, not a defect: both print the figure the row stores and neither rounds the stored amount.
+- Migration `0133_release_reopened` releases the installments an old reopen marked `reversed` back to `scheduled`,
+  matched by the reference the reopen wrote, so a reopened run collects them again; a reversed row with any other
+  reference is a real return and is left alone. `reversed` stays a valid status, because that state has to remain
+  representable.
