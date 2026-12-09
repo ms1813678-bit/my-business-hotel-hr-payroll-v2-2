@@ -79,7 +79,8 @@ def test_the_whole_path_from_draft_to_two_ledger_rows_works(db):
     record = _draft(db, date(year, 12, 29), date(year + 1, 1, 3), 6)
     confirm_leave(db, record, actor="synthetic",
                   identity={"actor_id": "synthetic", "session_id": "synthetic-session", "session_version": 0,
-                            "expected_epoch": 0})
+                            "expected_epoch": 0},
+                  overdraft_approval=dict(reason='Synthetic HR approval of an above-balance request', approved_by='synthetic'))
     db.flush()
     rows = db.scalars(select(LeaveBalanceTransaction)
                       .where(LeaveBalanceTransaction.leave_record_id == record.id)

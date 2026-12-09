@@ -265,9 +265,18 @@ def test_recording_needs_no_request_notice_and_confirmation_can_make_balance_neg
         record_id = record.id
         assert record.status == "draft"
 
+    # Confirming without any balance is a deduction above the available days, so it now waits for HR's explicit approval
+    # and a written reason (Main, 9 Dec 2026) instead of silently making the balance negative.
     insufficient = client.post(
         f"/leave/records/{record_id}/confirm",
         data={"csrf_token": token},
+        follow_redirects=False,
+    )
+    assert insufficient.status_code == 303
+    assert insufficient.headers["location"] == f"/leave?overdraft={record_id}"
+    insufficient = client.post(
+        f"/leave/records/{record_id}/confirm",
+        data={"csrf_token": token, "overdraft_reason": "Synthetic HR approval"},
         follow_redirects=False,
     )
     assert insufficient.status_code == 303

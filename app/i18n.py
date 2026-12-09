@@ -7626,3 +7626,22 @@ def format_arabic_date(value):
     if value is None:
         return ""
     return f"{value.day} {ARABIC_MONTHS[value.month - 1]} {value.year}"
+
+EN.update({
+    'الرصيد المتاح صفر. الخصم من السنة دي محتاج موافقة HR صريحة.':
+        'No days are available. Deducting from this year needs HR\'s explicit approval.',
+    'سبب الموافقة': 'Approval reason',
+    'أوافق على الخصم فوق الرصيد': 'I approve the deduction above the balance',
+    'سيصبح الرصيد سالبًا، ولا يتم إلا بموافقة HR وسبب مكتوب.':
+        'Warning: the balance will become negative; this only happens with HR approval and a written reason.',
+    'مخصوم بموافقة HR —': 'Deducted with HR approval —',
+    'الخصم أكبر من الرصيد المتاح. لازم موافقة HR صريحة وسبب مكتوب.':
+        'The deduction is larger than the available balance. HR approval and a written reason are required.',
+})
+ZH.update({
+    'الرصيد المتاح صفر. الخصم من السنة دي محتاج موافقة HR صريحة.': '可用余额为零。从今年扣减需要 HR 明确批准。',
+    'أوافق على الخصم فوق الرصيد': '我批准超出余额的扣减',
+    'سيصبح الرصيد سالبًا، ولا يتم إلا بموافقة HR وسبب مكتوب.': '余额将变为负数；仅在 HR 批准并写明原因时才会发生。',
+    'مخصوم بموافقة HR —': '经 HR 批准扣减 —',
+    'الخصم أكبر من الرصيد المتاح. لازم موافقة HR صريحة وسبب مكتوب.': '扣减大于可用余额。需要 HR 批准并写明原因。',
+})

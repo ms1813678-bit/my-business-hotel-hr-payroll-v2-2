@@ -104,6 +104,12 @@ WINDOWS_SECONDS_8E1={
     'tests/test_leave_recorded_source_versions.py':26,
     'tests/test_leave_register_preparation.py':21,
     'tests/test_leave_routes.py':5,
+    # Measured on the dev box, 9 Dec 2026: three SQLite route cases on the leave sheet, 2 s.
+    'tests/test_leave_sheet_expiry_notice.py':2,
+    # Measured on the dev box, 9 Dec 2026: one PostgreSQL case on the RESTRICT foreign key, 1 s.
+    'tests/test_leave_type_in_use_cannot_be_deleted_pg.py':1,
+    # Measured on the dev box, 9 Dec 2026: three PostgreSQL cases on the overdraft rule, 1 s.
+    'tests/test_leave_overdraft_approval_pg.py':1,
     'tests/test_leave_source_reconciliation.py':6,
     'tests/test_leave_synthetic_transition.py':17,
     'tests/test_leave_workbench_routes.py':5,

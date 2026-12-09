@@ -184,8 +184,11 @@ def test_a_confirmed_leave_does_not_block_the_month_it_falls_in(monthly):
     selection = args(date(2026, 3, 1), date(2026, 4, 1))
     baseline = ledger_balance(db, employee.id, kinds['A'])   # whatever the fixture's own register already spent
     record = _confirmed_leave(db, employee, kinds['A'], date(2026, 3, 10), date(2026, 3, 11), 2)
+    # No opening balance in this fixture, so the deduction is above the available days: HR approves it explicitly
+    # (Main, 9 Dec 2026). What this test proves is that a confirmed leave does not block its own month.
     confirm_leave(db, record, actor='synthetic',
-                  identity={k: selection[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')})
+                  identity={k: selection[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')},
+                  overdraft_approval=dict(reason='Synthetic HR approval of an above-balance request', approved_by='synthetic'))
     db.flush()
     # The request's two days are in the ledger the moment it is confirmed, before any month is closed.
     assert ledger_balance(db, employee.id, kinds['A']) == Fraction(baseline) - 2

@@ -55,13 +55,26 @@ def test_negative_result_shows_the_warning_in_one_language_only(leave_client, la
         assert LABEL[other] not in text and WARN[other] not in text
 
 
-def test_a_negative_result_still_confirms(leave_client):
+def test_a_negative_result_confirms_only_with_hr_approval_and_a_written_reason(leave_client):
+    """Main, 9 Dec 2026: a new deduction above the available days is HR's explicit decision, never a silent negative.
+
+    The screen asks first; the service refuses until the reason arrives, and the approval stays visible on the record.
+    """
     login(leave_client); _draft(leave_client, leave_client.test_annual_id, "1")
     with leave_client.test_session_factory() as db:
         rid = db.scalar(select(LeaveRecord.id))
-    done = leave_client.post(f"/leave/records/{rid}/confirm", data={"csrf_token": csrf(leave_client.get("/leave"))},
+    refused = leave_client.post(f"/leave/records/{rid}/confirm", data={"csrf_token": csrf(leave_client.get("/leave"))},
+                                follow_redirects=False)
+    assert refused.status_code == 303 and refused.headers["location"] == f"/leave?overdraft={rid}"
+    with leave_client.test_session_factory() as db:
+        assert db.get(LeaveRecord, rid).status == "draft"       # nothing was committed
+    done = leave_client.post(f"/leave/records/{rid}/confirm",
+                             data={"csrf_token": csrf(leave_client.get("/leave")),
+                                   "overdraft_reason": "HR approved one day against nothing"},
                              follow_redirects=False)
     assert done.status_code == 303 and "error=" not in done.headers["location"]
     with leave_client.test_session_factory() as db:
         assert db.get(LeaveRecord, rid).status == "confirmed"
-    assert LABEL["ar"] not in leave_client.get("/leave").text          # a confirmed record shows no "after" line
+    page = leave_client.get("/leave").text
+    assert LABEL["ar"] not in page                                    # a confirmed record shows no "after" line
+    assert "مخصوم بموافقة HR — HR approved one day against nothing" in page
