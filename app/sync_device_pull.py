@@ -144,8 +144,25 @@ def _adopt_local_reference(db, entity, uid, values):
     if any(left.values()) or any(after[name] != count for name, count in before.items()):
         # The counts above are the proof, not an assumption: if a table pointed at the local row and does not point at
         # main's row the same number of times, the whole savepoint is undone and the record is named as a conflict.
-        raise _Refused("reference_adoption_incomplete")
+        raise _Refused("reference_adoption_incomplete",
+                       sides=(column, values[column], local.sync_uid, values[column]))
     return new
+
+
+def _adoption_sides(db, entity, values):
+    """(field, device value, device uid, main value) for the local row that holds this natural key, or None.
+
+    Read inside the row's savepoint, so it is the device's own value as it was before anything moved. A conflict row
+    without values leaves the manager deciding blind (Main, 9 Dec 2026).
+    """
+    column = _NATURAL_KEY.get(entity)
+    if column is None or values.get(column) is None:
+        return None
+    model = _model(entity)
+    local = db.scalar(select(model).where(getattr(model, column) == values[column]))
+    if local is None:
+        return None
+    return (column, getattr(local, column), local.sync_uid, values[column])
 
 
 def _unknown_record(db, key):
@@ -176,7 +193,23 @@ def _build_pending(db, entity, uid, values):
     return True
 
 
-def _apply_row(db, row, pending=None):
+def _audit_main_overwrite(db, state, entity, uid, column, old, new):
+    """Record a reference value main changed on a row this device already had, with both values.
+
+    Main is the reference for reference data, so the value is written; it must not happen without a trace the manager can
+    see (Main, 9 Dec 2026).
+    """
+    from app.models import AuditLog
+    import json
+    db.add(AuditLog(actor="sync", action="sync_pull_main_value_overwrote_device", entity_type=entity[:80],
+                    entity_id=uid[:80],
+                    new_value=json.dumps({"field": column, "device_old_value": None if old is None else str(old),
+                                          "main_value": None if new is None else str(new),
+                                          "device": getattr(state, "device_id", None)}, sort_keys=True),
+                    reason="main_is_reference"))
+
+
+def _apply_row(db, row, pending=None, state=None):
     """Apply one pulled row. Returns True when the row belonged to a record this device does not have yet (it went into
     `pending`, or the insert just happened), False when it set a field on a record this device already holds."""
     if not isinstance(row, dict):
@@ -218,6 +251,9 @@ def _apply_row(db, row, pending=None):
         if holder is not None:
             raise _Refused("local_duplicate_in_use",
                            sides=(column, getattr(holder, column), holder.sync_uid, value))
+        # No other row holds it: main renames this device's row. Main is the reference, so the value is written, and the
+        # overwrite is recorded with both values instead of happening silently (Main, 9 Dec 2026).
+        _audit_main_overwrite(db, state, entity, uid, column, getattr(obj, column), value)
     if obj is None:   # a record this device does not have yet: collect its fields, insert when complete
         entry = pending.setdefault(key, {"values": {}, "seqs": []})
         entry["values"][column] = value
@@ -225,6 +261,9 @@ def _apply_row(db, row, pending=None):
         entry["seqs"].append(seq if type(seq) is int else None)
         adopted = None
         if _ready(entity, entry["values"]):
+            # Read both sides before anything moves: after a failed move the local row carries a placeholder, and a
+            # conflict row built from that value would be useless to the manager.
+            sides = _adoption_sides(db, entity, entry["values"])
             try:
                 adopted = _adopt_local_reference(db, entity, uid, entry["values"])
             except _Refused:
@@ -234,7 +273,7 @@ def _apply_row(db, row, pending=None):
                 # exactly as they were before this page. The record is named as a conflict instead of the failure
                 # escaping and refusing the whole page for good (Main, 9 Dec 2026).
                 log.warning("reference adoption failed for %s %s", entity, uid, exc_info=True)
-                raise _Refused("reference_adoption_incomplete") from None
+                raise _Refused("reference_adoption_incomplete", sides=sides) from None
         if adopted is not None:
             del pending[key]
             return False
@@ -385,7 +424,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                     nested = db.begin_nested()
                     before_new = {id(o) for o in db.new}
                     try:
-                        _apply_row(db, row, pending)
+                        _apply_row(db, row, pending, state)
                         nested.commit()
                     except _Refused as exc:
                         # A row this device cannot use (its parent never arrived, a value it cannot decode) is skipped
@@ -401,10 +440,10 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                         _forget_row(db, row, pending, before_new)
                         refused.append((row, exc.reason))
                         if exc.reason == "reference_adoption_incomplete":
-                            # A record that could not take its place on this device is a decision for the manager, not
-                            # only an audit line: it goes on the conflicts list under the record's own name, while the
-                            # audit keeps why the device refused it (Main, 9 Dec 2026).
-                            skipped.append(row)
+                            # A record that could not take its place on this device is a decision for the manager, and a
+                            # decision needs both values: the row goes on the conflicts list with the device's value and
+                            # uid beside main's, while the audit keeps why the device refused it (Main, 9 Dec 2026).
+                            duplicates.append((row, exc.sides))
                         if exc.reason == "local_duplicate_in_use" and exc.sides is not None:
                             # Both sides, for the one conflict row this record gets. Written after the savepoint.
                             duplicates.append((row, exc.sides))

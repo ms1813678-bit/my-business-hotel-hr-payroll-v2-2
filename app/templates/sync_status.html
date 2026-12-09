@@ -7,6 +7,11 @@
 {% if repair_required %}<section class="notice error"><p>هذا الجهاز يحتاج إلى إعادة ربط بالجهاز الرئيسي قبل أن تعمل المزامنة مرة أخرى.</p></section>{% endif %}
 <section class="notice">
   <p><span>صفوف مستنية</span>: <strong>{{ skipped|length }}</strong> صف نزل من الرئيسي ولم يستطع هذا الجهاز استخدامه، ولم يوقف بقية المزامنة.</p>
+  <p><span>قيم اتغيّرت بنسخة الجهاز الرئيسي</span>: <strong>{{ overwrites|length }}</strong> قيمة كانت مكتوبة على الجهاز ده، والجهاز الرئيسي هو المرجع فيها فاتكتبت نسخته، والقيمة القديمة محفوظة هنا.</p>
+  {% if overwrites %}<details><summary><span class="btn-primary">اعرض القيم اللي اتغيّرت</span></summary>
+    <div class="table-wrap"><table><thead><tr><th>الجدول</th><th>المعرّف</th><th>الخانة</th><th>قيمة الجهاز القديمة</th><th>قيمة الجهاز الرئيسي</th><th>الوقت</th></tr></thead><tbody>
+    {% for r in overwrites %}<tr><td>{{ r.entity }}</td><td dir="ltr">{{ r.uid }}</td><td>{{ r.field }}</td><td>{{ r.device_old_value or '—' }}</td><td>{{ r.main_value or '—' }}</td><td dir="ltr">{{ r.when or '—' }}</td></tr>{% endfor %}
+    </tbody></table></div></details>{% endif %}
   {% if skipped %}<details><summary><span class="btn-primary">اعرض الصفوف المستنية</span></summary>
   <div class="table-scroll"><table class="data-table">
     <thead><tr><th>الجدول</th><th>الصف</th><th>الحقل</th><th>السبب</th><th>الوقت</th></tr></thead>

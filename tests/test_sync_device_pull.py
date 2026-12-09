@@ -1,5 +1,6 @@
 """Device pull-apply P2: one page is one local transaction, values are not journaled back, main's answer is checked."""
 import copy
+import json
 from datetime import date
 from decimal import Decimal
 import uuid
@@ -755,9 +756,44 @@ def test_a_failure_after_one_table_moved_rolls_back_and_is_named(env, monkeypatc
         assert db.scalar(select(func.count()).select_from(SyncConflict)) == before["conflicts"] + 1
         conflict = db.scalar(select(SyncConflict).where(SyncConflict.uid == main_uid))
         assert conflict.reason == "unique_collision" and conflict.status == "pending"
+        # Both values, not names only: a manager who cannot see them cannot decide (Main, 9 Dec 2026).
+        assert conflict.field == "code"
+        assert conflict.device_old_value == ("lt-" + env.tag) and conflict.device_new_value == local_uid
+        assert conflict.main_value == ("lt-" + env.tag)
         audit = db.scalar(select(AuditLog).where(AuditLog.entity_id == main_uid,
                                                 AuditLog.action == "sync_pull_row_skipped"))
         assert audit is not None and audit.reason == "reference_adoption_incomplete", "the record is named with why"
+
+
+def test_a_reference_rename_from_main_is_written_and_recorded(env):
+    """A local row already carries main's uid under a different name, and no other row holds the new one.
+
+    Main is the reference for reference data, so the value is written - but it must not happen silently: the old and new
+    values are kept, and the status screen counts the change (Main, 9 Dec 2026).
+    """
+    from app.sync_status_routes import _overwrites
+    with env.factory() as db:
+        twin = Department(name="Other-" + env.tag, name_en="Other", sync_uid=str(uuid.uuid4()))
+        db.add(twin)
+        db.commit()
+        main_uid, old_name = twin.sync_uid, twin.name
+    new_name = "Front-" + env.tag
+    rows = _rows("departments", main_uid,
+                 [("name", new_name), ("name_en", "Front"), ("name_zh", None), ("active", True)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    with env.factory() as db:
+        row = db.scalar(select(Department).where(Department.sync_uid == main_uid))
+        assert row.name == new_name, "main is the reference: the value is written"
+        audits = db.scalars(select(AuditLog).where(AuditLog.action == "sync_pull_main_value_overwrote_device",
+                                                   AuditLog.entity_id == main_uid)).all()
+        assert len(audits) == 1
+        data = json.loads(audits[0].new_value)
+        assert (data["field"], data["device_old_value"], data["main_value"]) == ("name", old_name, new_name)
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0, \
+            "main decides reference data, so this is not a question waiting for the manager"
+        assert len(_overwrites(db)) == 1, "the screen counts it"
 
 
 def test_a_duplicate_department_nothing_points_at_is_replaced_by_main_s(env):
