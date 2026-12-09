@@ -4,6 +4,12 @@ from datetime import date,datetime
 from fractions import Fraction
 import json
 import secrets
+import logging
+
+from app.leave_carry_expiry_messages import owner_message
+
+_LOG = logging.getLogger(__name__)
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy import select
@@ -70,8 +76,11 @@ def carry_expiry_router(templates):
         return response
     def fail(exc):
         code=getattr(getattr(exc,'orig',None),'sqlstate',None)
-        raise HTTPException(503 if code=='55P03' else 400,
-            'تعذر استبعاد الترحيل المنتهي. راجع اكتمال الشهور وتخصيص كل الاستعمالات والمصدر والجلسة؛ لم يسجل خصم جديد.',
+        owner,engine=owner_message(exc)
+        if owner is None:
+            _LOG.warning('carry-expiry refusal not mapped to an owner sentence: %s',engine)
+            owner='تعذر استبعاد الترحيل المنتهي. راجع اكتمال الشهور وتخصيص كل الاستعمالات والمصدر والجلسة؛ لم يسجل خصم جديد.'
+        raise HTTPException(503 if code=='55P03' else 400,owner,
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
     root='/leave/carry-expiry/{employee_id}'
     @router.get(root)

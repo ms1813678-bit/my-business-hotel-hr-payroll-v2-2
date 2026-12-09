@@ -518,3 +518,14 @@ session refused instead of a row quietly buried.
 - **Still open:** the sheet-level test (start the app, open the form immediately, assert the number or the message) is not
   written yet. What is proved today is the read path: a busy pass returns no balance and `preparing`, a failed pass returns
   `pass_failed` with no review item, and both new tests fail if the old behaviour is put back.
+
+## Carry-expiry refusals now say which check failed (9 Dec 2026)
+
+- `POST /leave/carry-expiry/{employee_id}/review` answered one blanket 400 for every refusal, so the manager could not
+  tell which check failed and the sentence was identical when nothing was wrong. The engine's own refusals (English,
+  written for a developer) are mapped to owner-facing Arabic sentences in `app/leave_carry_expiry_messages.py`, and the
+  raw engine text goes to the log. An unmapped refusal keeps the blanket sentence, so a new engine check can never leak
+  English onto the Arabic page.
+- **Still open:** the route-level test (POST /review answering the mapped sentence) needs the full carry-expiry HTTP
+  acceptance run (`tests/test_carry_expiry_http_pg.py`, which creates its own database). What is proved today is the
+  mapping: 19 refusals, none of them carrying English beyond the «HR» abbreviation the Arabic screens already use.
