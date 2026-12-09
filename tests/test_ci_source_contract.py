@@ -74,24 +74,37 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     runner.main()
     pytest_runs=[c for c in commands if c[0][2:3]==['pytest']]
     inits=[c for c in commands if c[0][-1]=='scripts.initialize_database']
-    # One database per session (Main, 9 Dec 2026): sessions in one database polluted each other, so every session is
-    # initialised on its own database. This used to pin two databases and two initialisers.
-    sessions=sum(len(runner.session_groups(files)) for _,files in runner.assignments(WORKFLOW.parents[2]))
-    assert len(inits)==sessions and len(pytest_runs)==sessions and len(commands)==sessions+len(pytest_runs)
+    # One database per session (Main, 9 Dec 2026), and one of its own for every workflow acceptance file: those leave
+    # rows the next file in the same database collides with (uq_payroll_runs_period_start). This used to pin two
+    # databases and two initialisers, then one per session.
+    plan=runner.assignments(WORKFLOW.parents[2])
+    expected=[(database,subset) for name,files in plan
+              for number,group in enumerate(runner.session_groups(files),1)
+              for database,subset in runner.database_runs(f'{name}_s{number}',group)]
+    databases=len(expected)
+    assert len(inits)==databases and len(pytest_runs)==databases and len(commands)==2*databases
     assert commands[0][0][-1]=='scripts.initialize_database'
-    assert all('synthetic_leave_ci' in c[1]['env']['DATABASE_URL'] for c in pytest_runs[:-1])
-    assert 'synthetic_cycle_ci' in pytest_runs[-1][1]['env']['DATABASE_URL']
+    for (database,_),call in zip(expected,pytest_runs):
+        assert database in call[1]['env']['DATABASE_URL'], database
     assert all(c[1]['timeout']==1800 for c in pytest_runs)
     actual=[f for c in pytest_runs for f in c[0][4:]]
-    assert sorted(actual)==sorted(f for _,files in runner.assignments(WORKFLOW.parents[2]) for f in files)
+    assert sorted(actual)==sorted(f for _,files in plan for f in files)
     assert len(actual)==len(set(actual))
-    assert sum('CREATE DATABASE' in query for query,_ in calls)==sessions
-    assert sum('DROP DATABASE' in query for query,_ in calls)==sessions
+    assert sum('CREATE DATABASE' in query for query,_ in calls)==databases
+    assert sum('DROP DATABASE' in query for query,_ in calls)==databases
+    # No workflow acceptance file shares its database with anything.
+    for database,subset in expected:
+        for file in subset:
+            if file.endswith('_acceptance.py'):
+                assert subset==[file], (database,subset)
 
 
 def sessions_expected(runner):
-    """How many databases the runner must create and drop: one per session (Main, 9 Dec 2026)."""
-    return sum(len(runner.session_groups(files)) for _,files in runner.assignments(WORKFLOW.parents[2]))
+    """How many databases the runner must create and drop: one per session, plus one of its own for every workflow
+    acceptance file inside it (Main, 9 Dec 2026)."""
+    return sum(len(runner.database_runs(f's{number}',group))
+               for _,files in runner.assignments(WORKFLOW.parents[2])
+               for number,group in enumerate(runner.session_groups(files),1))
 
 
 def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):

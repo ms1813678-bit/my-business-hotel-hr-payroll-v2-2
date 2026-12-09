@@ -321,6 +321,26 @@ def assignments(root):
     return [('synthetic_leave_ci',leave),('synthetic_cycle_ci',cycle)]
 
 
+ACCEPTANCE_SUFFIX='_acceptance.py'
+
+
+def database_runs(name,group):
+    """The files that share one database, split so no workflow acceptance file shares one with anything.
+
+    A session gets one database; inside it, every `*_acceptance.py` file gets one of its own. Those files drive a whole
+    workflow (a payroll run, an opening selection) and leave rows the next file collides with: session 1 died on
+    uq_payroll_runs_period_start (period_start 2026-03-01) with every test in the file passing alone (Main, 9 Dec 2026).
+    The rest of the session still shares one database, so the run does not pay an initialisation per file.
+    """
+    shared=[f for f in group if not f.endswith(ACCEPTANCE_SUFFIX)]
+    runs=[(name,shared)] if shared else []
+    for number,file in enumerate((f for f in group if f.endswith(ACCEPTANCE_SUFFIX)),1):
+        runs.append((f'{name}_a{number}',[file]))
+    if sorted(f for _,files in runs for f in files)!=sorted(group):
+        raise RuntimeError('Every test file must run in exactly one database.')
+    return runs
+
+
 def main():
     import psycopg
     from psycopg import sql
@@ -341,7 +361,9 @@ def main():
     for name,files in plan:
         groups=session_groups(files)
         for number,group in enumerate(groups,1):
-            sessions.append((f'{name}_s{number}',name,number,group,len(groups)))
+            # Inside a session, every workflow acceptance file gets a database of its own.
+            for database,subset in database_runs(f'{name}_s{number}',group):
+                sessions.append((database,name,number,subset,len(groups)))
     # Refuse collisions before doing any work or dropping anything.
     created=[]
     failure=None
