@@ -34,6 +34,7 @@ def _devices(db):
 
 
 SKIPPED_ACTION = "sync_pull_row_skipped"
+OVERWRITE_ACTION = "sync_pull_main_value_overwrote_device"
 
 
 def _skipped_rows(db, limit=50):
@@ -57,6 +58,26 @@ def _skipped_rows(db, limit=50):
     return out
 
 
+def _overwrites(db, limit=50):
+    """Reference values main changed on rows this device already had, with both values (Main, 9 Dec 2026).
+
+    Main is the reference for reference data, so these are not decisions waiting for the manager - but he has to be able
+    to see that the value he typed was replaced, and by what.
+    """
+    rows = db.scalars(select(AuditLog).where(AuditLog.action == OVERWRITE_ACTION)
+                      .order_by(AuditLog.id.desc()).limit(limit)).all()
+    out = []
+    for row in rows:
+        try:
+            data = json.loads(row.new_value or "{}")
+        except ValueError:
+            data = {}
+        out.append(dict(entity=row.entity_type, uid=row.entity_id, field=data.get("field") or "—",
+                        device_old_value=data.get("device_old_value"), main_value=data.get("main_value"),
+                        when=row.created_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if row.created_at else None))
+    return out
+
+
 def sync_status_router(templates, *, role: str):
     router = APIRouter()
 
@@ -66,6 +87,7 @@ def sync_status_router(templates, *, role: str):
             admin=admin.username, csrf_token=get_csrf_token(request), device_role=role,
             devices=_devices(db) if role == "main" else [],
             skipped=_skipped_rows(db),
+            overwrites=_overwrites(db),
             repair_required=repair_required(db),
             restore_epoch=getattr(request.state, "restore_epoch", None)))
         response.headers["Cache-Control"] = "no-store"

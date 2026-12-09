@@ -124,7 +124,7 @@
 
   <div class="header-actions" style="margin-top:6px;">
     <button class="btn-primary" type="submit" formaction="/reports/view">عرض التقرير</button>
-    <button type="submit" formaction="/reports/export.xlsx">تصدير Excel مباشر</button>
+    <button type="submit" formaction="/reports/export.xlsx">{{ {'ar':'تصدير Excel مباشر','en':'Direct Excel export','zh':'直接导出 Excel'}[request.state.language] }}</button>
     <button type="submit" formaction="/reports/export.pdf">تصدير PDF</button>
   </div>
 </form>
@@ -143,7 +143,7 @@
       {% endfor %}
     </div>
     <div class="header-actions" style="margin-top:10px;">
-      <button class="btn-primary" type="submit">تصدير PDF شهري</button>
+      <button class="btn-primary" type="submit">{{ {'ar':'تصدير PDF شهري','en':'Monthly PDF export','zh':'每月导出 PDF'}[request.state.language] }}</button>
       <button class="btn-primary" type="submit" formaction="/reports/monthly.xlsx">Excel</button>
     </div>
   </form>

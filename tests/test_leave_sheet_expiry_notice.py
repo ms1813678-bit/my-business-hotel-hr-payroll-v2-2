@@ -48,15 +48,29 @@ def test_a_grant_waiting_for_hr_is_named_on_the_sheet(draft_with_balance, monkey
     client, draft_id = draft_with_balance
     monkeypatch.setattr("app.forms_routes.expiry_aware_balance", lambda db, **kw: dict(
         balance=Decimal("21"), needs_review=[{"refused": "Grant has no recorded window end; needs HR review."}],
-        posted=[], pass_failed=None))
+        due=[], pass_failed=None))
     body = _sheet(client, draft_id)
     assert re.search(r"فيه 1 منحة منتهية محتاجة مراجعة HR", body)
+
+
+def test_a_sheet_that_is_still_preparing_prints_the_message_and_no_number(draft_with_balance, monkeypatch):
+    """The one thing the employee must never see: a number while the pass is still running.
+
+    The stub proves the route and the render only; that the read path really waits and then returns the right number is
+    proven on PostgreSQL in tests/test_leave_expiry_balance_read.py.
+    """
+    client, draft_id = draft_with_balance
+    monkeypatch.setattr("app.forms_routes.expiry_aware_balance", lambda db, **kw: dict(
+        balance=None, needs_review=[], due=[], pass_failed=None, preparing=True))
+    body = _sheet(client, draft_id)
+    assert "جارٍ تجهيز الأرصدة، أعد تحميل الصفحة." in body
+    assert "محتاجة مراجعة HR" not in body and "تعذر تشغيل" not in body   # no review warning, no failure wording
 
 
 def test_a_pass_that_could_not_run_is_named_on_the_sheet(draft_with_balance, monkeypatch):
     client, draft_id = draft_with_balance
     monkeypatch.setattr("app.forms_routes.expiry_aware_balance", lambda db, **kw: dict(
-        balance=Decimal("21"), needs_review=[], posted=[], pass_failed="Current date required for due grant exclusion."))
+        balance=Decimal("21"), needs_review=[], due=[], pass_failed="Current date required for due grant exclusion."))
     body = _sheet(client, draft_id)
     assert "تعذر تشغيل مراجعة المنح المنتهية" in body
 
@@ -64,6 +78,6 @@ def test_a_pass_that_could_not_run_is_named_on_the_sheet(draft_with_balance, mon
 def test_a_sheet_with_nothing_waiting_carries_no_notice(draft_with_balance, monkeypatch):
     client, draft_id = draft_with_balance
     monkeypatch.setattr("app.forms_routes.expiry_aware_balance", lambda db, **kw: dict(
-        balance=Decimal("21"), needs_review=[], posted=[], pass_failed=None))
+        balance=Decimal("21"), needs_review=[], due=[], pass_failed=None))
     body = _sheet(client, draft_id)
     assert "محتاجة مراجعة HR" not in body and "تعذر تشغيل مراجعة المنح" not in body

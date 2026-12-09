@@ -1,0 +1,187 @@
+"""A refused policy save says why, on the screen the owner is looking at.
+
+Main, 9 Dec 2026: «رسالة ضايعة معناها الموظف مش فاهم ليه العملية رفضت». The preview and confirm routes used to redirect
+to one blanket sentence whatever the engine refused. The refusal now carries a code and the screen prints the sentence
+for that code. The blanket sentence stays for a refusal the engine has no sentence for yet.
+"""
+import re
+
+import pytest
+
+from app import main
+
+from app.leave_policy_edit import parse_policy_fields
+from app.refusal_messages import OWNER_MESSAGES, owner_message
+from tests.test_advance_routes import advance_client, csrf, login  # noqa: F401
+
+
+@pytest.mark.parametrize('payload, code, sentence', [
+    ({'base_id': 'x', 'reason': 'r'}, 'fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها'),
+    ({'base_id': 'x' * 64, 'reason': 'r', 'effective_from_year': '20x7', 'tier30_by_insurance_years': 'false',
+      'tier30_by_age_50': 'false', 'annual_deduct_unpaid_absence': 'false', 'annual_deduct_sick': 'false',
+      'annual_year_basis': 'calendar', 'cash_basis': 'prorated', 'holiday_credit_during_sick': 'false',
+      'sick_alert_thresholds': '90,180'}, 'year', 'سنة السريان لازم تكون أربعة أرقام'),
+])
+def test_the_preview_route_refuses_with_the_engine_code(advance_client, payload, code, sentence):
+    """The route used to send every refusal to one blanket code; it now sends the code of the engine's own refusal."""
+    c = advance_client; login(c)
+    token = csrf(c.get('/login'))
+    r = c.post('/leave/policies/preview', data={'csrf_token': token, **payload}, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers['location'] == '/leave/policies?error=' + code, r.headers['location']
+
+
+@pytest.mark.parametrize('code, expected, absent', [
+    ('fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها', 'تعذر تجهيز السياسة أو حفظها'),
+    ('year', 'سنة السريان لازم تكون أربعة أرقام', 'تعذر تجهيز السياسة أو حفظها'),
+    ('1', 'تعذر تجهيز السياسة أو حفظها', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها'),
+])
+def test_the_screen_prints_the_sentence_for_the_code(code, expected, absent):
+    """Rendered through the app's own template environment, with the variables the GET route passes."""
+    import types
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/leave/policies'), session={}, query_params={})
+    html = main.templates.env.get_template('leave_policies.html').render(request=request, error=True,
+        error_text=expected if code != '1' else '', versions=[], values=None, before=None, draft=None,
+        base_id='', admin='a', csrf_token='t')
+    assert expected in html and absent not in html
+
+
+def test_an_unmapped_refusal_keeps_the_blanket_sentence_and_the_old_code():
+    code, sentence = owner_message(ValueError('Some rule nobody wrote a sentence for.'))
+    assert (code, sentence) == ('1', '')
+
+
+def test_every_refusal_the_policy_engine_can_raise_has_a_sentence():
+    """A new rule in the policy engine must bring its sentence, or the owner reads a blanket line with no reason."""
+    source = open('app/leave_policy_edit.py', encoding='utf-8').read()
+    texts = set(re.findall(r"raise ValueError\('([^']+)'\)", source))
+    assert texts, 'the engine raises nothing the scan can see; the scan is broken, not the code'
+    assert sorted(texts - set(OWNER_MESSAGES)) == []
+
+
+# --- the overtime day screen: the blanket line named three reasons at once ------------------------------------------
+
+@pytest.mark.parametrize('path, payload, code', [
+    ('/payroll/items/999999/overtime-days/review', {}, 'item'),
+    ('/payroll/items/999999/overtime-days/monthly', {}, 'confirm'),
+])
+def test_the_overtime_routes_send_the_engine_code(advance_client, path, payload, code):
+    c = advance_client; login(c)
+    token = csrf(c.get('/login'))
+    r = c.post(path, data={'csrf_token': token, 'work_date': '2026-01-05', 'manual_hours': '1', 'reason': '',
+        'predecessor_id': '', **payload}, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers['location'].endswith('?error=' + code), r.headers['location']
+
+
+@pytest.mark.parametrize('code, expected, absent', [
+    ('item', 'بند المرتب ده مش موجود', 'لم يتم التأكيد. تغير المصدر'),
+    ('changed', 'الأيام اتغيّرت بعد ما راجعت الإجمالي', 'لم يتم التأكيد. تغير المصدر'),
+    ('review', 'لم يتم التأكيد. تغير المصدر', 'الأيام اتغيّرت بعد ما راجعت الإجمالي'),
+])
+def test_the_overtime_screen_prints_the_sentence_for_the_code(code, expected, absent):
+    import types
+    from app.refusal_messages import OVERTIME_SENTENCES, sentence_for_code
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/payroll/items/1/overtime-days'), session={},
+        query_params={})
+    html = main.templates.env.get_template('overtime_day_review.html').render(request=request, admin='a',
+        csrf_token='t', item=types.SimpleNamespace(id=1), run=types.SimpleNamespace(status='draft'), awards=[],
+        review=None, error=True, error_text=sentence_for_code(code, OVERTIME_SENTENCES) if code != 'review' else '',
+        monthly=None, divisor=8)
+    assert expected in html and absent not in html
+
+
+def test_every_overtime_sentence_names_a_refusal_the_engine_really_raises():
+    """The overtime engine has 50+ refusal texts, most of them internal invariants a screen cannot reach. Only the ones a
+    person can hit are mapped, on purpose, and the rest keep the screen's own line. This pins that every mapped text is
+    really the engine's, so a rename cannot leave a sentence attached to nothing."""
+    source = open('app/overtime_day_award.py', encoding='utf-8').read()
+    texts = set(re.findall(r"raise ValueError\('([^']+)'\)", source))
+    mapped = {text for text in OWNER_MESSAGES if text in texts}
+    assert len(mapped) == 15, sorted(mapped)
+
+
+# --- the manual opening screen: the blanket line named no rule ------------------------------------------------
+
+@pytest.mark.parametrize('path, payload, code', [
+    # The route takes group_id, policy_id and reason as form fields; a reference that is not a stored hash is refused.
+    ('/leave/opening/confirm-source', {'group_id': 'x', 'policy_id': 'y', 'reason': 'r'}, 'reference'),
+])
+def test_the_opening_routes_send_the_engine_code(advance_client, path, payload, code):
+    c = advance_client; login(c)
+    token = csrf(c.get('/login'))
+    r = c.post(path, data={'csrf_token': token, **payload}, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers['location'] == '/leave/opening?error=' + code, r.headers['location']
+
+
+@pytest.mark.parametrize('code, expected, absent', [
+    ('changed', 'المصدر اتبدل', 'راجع القيم والموظف والصلاحية'),
+    ('1', 'راجع القيم والموظف والصلاحية', 'المصدر اتبدل'),
+])
+def test_the_opening_screen_prints_the_sentence_for_the_code(code, expected, absent):
+    import types
+    from app.refusal_messages import OPENING_SENTENCES, sentence_for_code
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/leave/opening'), session={}, query_params={})
+    html = main.templates.env.get_template('leave_manual_opening.html').render(request=request, admin='a',
+        csrf_token='t', error=True, error_text=sentence_for_code(code, OPENING_SENTENCES) if code != '1' else '',
+        reviews=[], selected_employee=None, recent_groups=[], policies=[], group_id=None, source_review=None,
+        apply_review=None, apply_receipt=None, selection_id=None)
+    assert expected in html and absent not in html
+
+
+# --- the department-file comparison: the line named three checks at once --------------------------------------
+
+def test_the_compare_route_sends_the_reason_code(advance_client):
+    """A reference that is not a stored hash is refused before anything is read, and the refusal carries its code.
+
+    The unreadable-file branch (BadZipFile/OSError -> 'file') is not reached from this harness: two junk uploads stop at
+    the engine's own export check first, so that branch is covered by the screen test and the mapping, not by the route.
+    """
+    c = advance_client; login(c)
+    token = csrf(c.get('/login'))
+    r = c.post('/leave/departments/compare', data={'csrf_token': token, 'export_id': 'x'},
+        files={'department_workbook': ('a.xlsx', b'x'), 'fingerprint_workbook': ('b.xlsx', b'y')},
+        follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers['location'] == '/leave/departments?error=compare&reason=reference', r.headers['location']
+
+
+@pytest.mark.parametrize('code, expected, absent', [
+    ('files', 'لازم ترفع ملف القسم وملف البصمة', 'تعذرت مقارنة الملفين'),
+    ('identity', 'ملف البصمة فيه تعارض هوية', 'تعذرت مقارنة الملفين'),
+    ('file', 'الملف مش مقروء كملف Excel سليم', 'تعذرت مقارنة الملفين'),
+])
+def test_the_department_screen_prints_the_compare_sentence(code, expected, absent):
+    import types
+    from app.refusal_messages import COMPARE_SENTENCES, sentence_for_code
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/leave/departments'), session={}, query_params={})
+    html = main.templates.env.get_template('leave_departments.html').render(request=request, admin='a',
+        csrf_token='t', error='compare', compare_text=sentence_for_code(code, COMPARE_SENTENCES),
+        export_reason=None, export_employees=[], export_more=None, export_basis_text='', months=[], choices=[],
+        receipt=None, comparison=None, receipt_history=[], receipt_history_next=None, history=[], history_next=None,
+        selected_export=None, department_id=None, month=None)
+    assert expected in html and absent not in html
+
+
+def test_a_refusal_with_no_sentence_still_prints_one_generic_line():
+    """Main's decision (9 Dec 2026): every screen keeps its own specific sentence, and the refusal with none of its own
+    gets one generic line saying what to do - never an empty badge and never a raw engine text.
+
+    What it does not prove: which sentence a given route prints, which is each screen's own test.
+    """
+    from app import i18n
+    from app.refusal_messages import GENERIC_SENTENCE, OPENING_SENTENCES, sentence_for_code
+    # The code `owner_message` returns for a refusal it cannot map, on a screen with its own table and without one.
+    assert sentence_for_code('1') == GENERIC_SENTENCE
+    assert sentence_for_code('1', OPENING_SENTENCES) == GENERIC_SENTENCE
+    assert sentence_for_code(None, OPENING_SENTENCES) == GENERIC_SENTENCE
+    # A screen's own sentence is untouched.
+    assert sentence_for_code('fields', OPENING_SENTENCES) and sentence_for_code('fields', OPENING_SENTENCES) != GENERIC_SENTENCE
+    # And the owner reads it in the language of the page: the catalog carries both other languages.
+    assert i18n.EN[GENERIC_SENTENCE].strip() and i18n.ZH[GENERIC_SENTENCE].strip()
+    assert i18n.EN[GENERIC_SENTENCE] != GENERIC_SENTENCE and i18n.ZH[GENERIC_SENTENCE] != GENERIC_SENTENCE

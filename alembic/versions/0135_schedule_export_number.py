@@ -4,8 +4,10 @@ The export number was `max(export_id) + 1` read with no lock, so two exports ope
 number. The returned file then resolved through an unordered `.first()`, which meant a valid returned week could be
 refused as another week's, and the same file could resolve to a different row between runs.
 
-This adds the counter row the number is handed out from under SELECT ... FOR UPDATE, seeds it from the register's
-current maximum so no number is reissued, and adds the unique constraint on schedule_weeks.export_id.
+This adds the counter table the number is handed out from under SELECT ... FOR UPDATE, and the unique constraint on
+schedule_weeks.export_id. The counter row itself is not written here: it is created by the first export
+(app.schedule_routes), seeded from the register's maximum at that moment, so a fresh database holds no data row
+(Mo, 27 Nov 2026).
 
 It refuses to run, and says which numbers, if the register already carries a duplicated export number: two weeks that
 already share a number have to be looked at by HR, and picking one of them here would silently change which week a
@@ -39,9 +41,6 @@ def upgrade():
         sa.Column('id', sa.Integer(), primary_key=True),
         sa.Column('last_export_id', sa.Integer(), nullable=False, server_default='0'),
     )
-    highest = bind.exec_driver_sql('SELECT coalesce(max(export_id), 0) FROM schedule_weeks').scalar() or 0
-    bind.exec_driver_sql('INSERT INTO schedule_export_counters (id, last_export_id) VALUES (%s, %s)',
-                         (COUNTER_ID, int(highest)))
     op.create_unique_constraint(UNIQUE, 'schedule_weeks', ['export_id'])
 
 

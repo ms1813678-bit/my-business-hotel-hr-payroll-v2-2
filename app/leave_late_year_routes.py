@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
+from app.refusal_messages import owner_message
 from app.open_month import today_cairo
 from app.dependencies import require_staff_write
 from app.leave_day_calculations import employed_dates
@@ -194,8 +195,9 @@ def late_year_router(templates):
                                 earliest=result.earliest_release_date.isoformat(),
                                 applies=result.exception_applies,
                                 unresolved=bool(result.issues) and result.exception_applies)
-                        except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError):
-                            row.update(blocked=True)
+                        except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                            # The row says which rule blocked it; a cause with no sentence keeps the screen's own badge.
+                            row.update(blocked=True, note=owner_message(exc)[1] or None)
                         rows.append(row)
             context = dict(admin=admin.username, rows=rows, year=str(earning_year),
                 not_ready=not_ready)

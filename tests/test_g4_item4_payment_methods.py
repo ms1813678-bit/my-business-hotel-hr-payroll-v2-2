@@ -182,6 +182,25 @@ def test_a_legacy_fractional_net_shows_a_readable_receipt_error(payroll_client):
     assert "付款金额必须是整数埃及镑" in c.get(r.headers["location"]).text
 
 
+def test_a_refused_receipt_names_the_reason_not_one_word(payroll_client):
+    from app.models import utcnow
+    from app.models import PayrollPayment
+    c = payroll_client; login(c)
+    run_id, item_id = _closed_item(c)
+    with c.test_session_factory.begin() as db:
+        run = db.get(PayrollRun, run_id)
+        run.finance_ready_at = utcnow(); run.register_approved_at = utcnow()
+    token = csrf(c.get(f"/payroll/runs/{run_id}"))
+    r = c.post(f"/payroll/runs/{run_id}/items/{item_id}/payslip/record",
+               data={"csrf_token": token, "method": "bitcoin"}, follow_redirects=False)
+    # used to be ?error=1 for every refusal, so an unknown method and a paid item looked the same to the owner
+    assert r.status_code == 303
+    assert r.headers["location"].endswith("?error=method"), r.headers["location"]
+    assert "طريقة الدفع اللي مختارة مش معروفة" in c.get(r.headers["location"]).text
+    with c.test_session_factory() as db:
+        assert db.scalar(select(PayrollPayment)) is None
+
+
 @pytest.mark.parametrize("scenario", ["full", "partial", "deduction", "carry", "correction"])
 def test_net_and_carry_stay_whole_pounds_after_close(payroll_client, scenario):
     """Whatever happens on the money path, a closed item keeps whole-pound money: the stored net is what the payslip

@@ -87,7 +87,14 @@ def forms_router(templates):
         return request_form_response(request, builder(values))
 
     def expiry_notice(review):
-        """What the sheet says about grants the engine could not prove, in the hotel owner's words."""
+        """What the sheet says about the balance, in the hotel owner's words.
+
+        Three different states, three different sentences (Main, 9 Dec 2026): the pass is still running (no number at
+        all), the pass failed (a real error), or the pass succeeded and some grants need HR. The old code turned every
+        failure into a review item, so "تعذر تشغيل" could never appear.
+        """
+        if review.get("preparing"):
+            return "جارٍ تجهيز الأرصدة، أعد تحميل الصفحة."
         count = review_count(review)
         if count:
             return ("فيه %d منحة منتهية محتاجة مراجعة HR. الرصيد المكتوب فوق ممكن يكون أعلى من الحقيقي "

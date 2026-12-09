@@ -12,6 +12,17 @@ Rules kept here (writer defaults unless marked):
   push main's own values back to main as if it had edited them.
 - Main's values win on this device. A local edit not yet pushed to the same field is overwritten here; main decides at the
   next push whether that edit is a conflict (design rules 3 and 4). A device should push before it pulls.
+- A record whose insert the LOCAL database refuses (main's default leave types carry the same `code` as the ones this
+  device made for itself before pairing) is isolated once and its remaining field rows are dropped with it: the page
+  commits, the record is named as one pending conflict, and the counter moves past it. Without that, the first refused
+  insert dropped the half-built record and the next field row for the same uid opened a new half-built record that could
+  never complete, so the last page always ended `new_record_incomplete` and the device never applied anything again
+  (Main, 9 Dec 2026: first pull after pairing refused with 0 rows, every pull after it the same).
+- A record this device already has under a different uid, with the same natural key main uses (leave_types.code), is
+  replaced by main's record: the row this app made for itself is removed and main's is inserted with main's uid, so one
+  row per code and main's references resolve. The uid is write-once (guard and trigger), so it cannot be adopted in
+  place. When something local still points at the row, the database refuses the delete, the record is named once in the
+  audit, and the page continues (Main, 9 Dec 2026).
 - A row for a record this device does not have creates it (Mo, 30 Nov 2026, Q-A option 1: new employees reach devices on
   every sync). The record is built from the field rows main sent, and inserted once its required columns are all there
   (employees: code, full name, department, hire date; the columns this role may not read get the same never-real
@@ -24,11 +35,13 @@ Rules kept here (writer defaults unless marked):
 """
 from __future__ import annotations
 
+import logging
 import urllib.error
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.sync_apply_writer import (EMPLOYEE_REQUIRED_FROM_DEVICE, PLACEHOLDER_HOURS, PLACEHOLDER_POSITION,
@@ -40,6 +53,18 @@ from app.sync_device_client import (APPLIED, BLOCKED, NETWORK, PROTOCOL_VERSION,
 from app.sync_journal_hook import SUPPRESS_KEY
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
+
+log = logging.getLogger(__name__)
+
+# Reference data this app can make on both sides with the same natural key main uses: the six default leave types (code)
+# and the eight standard departments scripts/seed_departments.py writes (name, unique). A device that has them under its
+# own uids would otherwise collide on every first pairing, so the row it made for itself is replaced by main's record and
+# main's uid is the one that survives (Main, 9 Dec 2026).
+# NOT here on purpose: employees. Two devices that each typed employees before pairing hold real, conflicting records, not
+# two copies of the same reference row; merging them automatically would show a person twice or change a code with a
+# salary and leave history behind it. That decision stays with a person, and a secondary device must not create employees
+# before it is paired (docs/WINDOWS_INSTALL.md). leave_records and salary_change_notices have no natural key at all.
+_NATURAL_KEY = {"leave_types": "code", "departments": "name"}
 
 DEFAULT_LIMIT = 500
 MAX_PAGES = 100   # writer default: one pull_once never loops forever
@@ -54,9 +79,103 @@ class PullResult:
 
 
 class _Refused(Exception):
-    def __init__(self, reason):
+    def __init__(self, reason, *, sides=None):
         super().__init__(reason)
         self.reason = reason
+        self.sides = sides   # (field, local value, local uid, main value) when a local duplicate blocked the delete
+
+
+def _references_to(table):
+    """Every (table, column) in this database that points at `table`, from the metadata, not a hand-kept list."""
+    out = []
+    for other in table.metadata.tables.values():
+        for fk in other.foreign_keys:
+            if fk.column.table is table:
+                out.append((other, fk.parent.name))
+    return out
+
+
+def _ready(entity, values):
+    """True when the collected fields can make a whole record: the same check _build_pending makes before inserting."""
+    model = _model(entity)
+    if entity == "employees":
+        return EMPLOYEE_REQUIRED_FROM_DEVICE <= set(values)
+    return _required_columns(model) <= set(values)
+
+
+def _adopt_local_reference(db, entity, uid, values):
+    """Main and this device mean the same reference row: give main's record the place of the row this device made.
+
+    In ONE savepoint (the row's own): insert main's record, move every local reference onto it, delete the local row,
+    and count the references before and after - a table that pointed at the local row must point at main's row the same
+    number of times, and nothing may point at the local row afterwards. Any failure rolls the whole thing back and the
+    caller names a conflict instead. The uid guard is untouched: this never changes a sync_uid, it replaces a row (Main,
+    9 Dec 2026, decision (ب): one path for reference data only).
+    """
+    column = _NATURAL_KEY.get(entity)
+    if column is None or values.get(column) is None:
+        return None
+    model = _model(entity)
+    if db.scalar(select(model.id).where(model.sync_uid == uid)) is not None:
+        return None     # another local row already carries main's uid: two rows for one record, a person decides
+    local = db.scalar(select(model).where(getattr(model, column) == values[column], model.sync_uid != uid))
+    if local is None:
+        return None
+    table, local_id = model.__table__, local.id
+    # The unique constraint on the natural key does not allow two rows with the same value at once, so the local row
+    # gives up its value inside this savepoint and gets it back if anything below fails.
+    setattr(local, column, "~adopt-" + str(uuid.uuid4())[:30])
+    db.flush()
+    references = _references_to(table)
+    before = {other.name: db.scalar(select(func.count()).select_from(other).where(other.c[col] == local_id))
+              for other, col in references}
+    new = model(sync_uid=uid, **values)
+    db.add(new)
+    db.flush()
+    after = {}
+    for other, col in references:
+        if before[other.name]:
+            db.execute(other.update().where(other.c[col] == local_id).values({col: new.id}))
+        after[other.name] = db.scalar(select(func.count()).select_from(other).where(other.c[col] == new.id))
+    db.delete(local)
+    db.flush()
+    left = {other.name: db.scalar(select(func.count()).select_from(other).where(other.c[col] == local_id))
+            for other, col in references}
+    if any(left.values()) or any(after[name] != count for name, count in before.items()):
+        # The counts above are the proof, not an assumption: if a table pointed at the local row and does not point at
+        # main's row the same number of times, the whole savepoint is undone and the record is named as a conflict.
+        raise _Refused("reference_adoption_incomplete",
+                       sides=(column, values[column], local.sync_uid, values[column]))
+    return new
+
+
+def _adoption_sides(db, entity, values):
+    """(field, device value, device uid, main value) for the local row that holds this natural key, or None.
+
+    Read inside the row's savepoint, so it is the device's own value as it was before anything moved. A conflict row
+    without values leaves the manager deciding blind (Main, 9 Dec 2026).
+    """
+    column = _NATURAL_KEY.get(entity)
+    if column is None or values.get(column) is None:
+        return None
+    model = _model(entity)
+    local = db.scalar(select(model).where(getattr(model, column) == values[column]))
+    if local is None:
+        return None
+    return (column, getattr(local, column), local.sync_uid, values[column])
+
+
+def _unknown_record(db, key):
+    """True when this device has no row for the pulled record yet, so any database refusal on it is an insert refusal."""
+    if not isinstance(key, tuple) or len(key) != 2:
+        return False
+    entity, uid = key
+    if not isinstance(entity, str) or entity not in ENTITIES or not isinstance(uid, str):
+        return False
+    try:
+        return _find(db, entity, uid) is None
+    except Exception:
+        return False
 
 
 def _build_pending(db, entity, uid, values):
@@ -74,7 +193,25 @@ def _build_pending(db, entity, uid, values):
     return True
 
 
-def _apply_row(db, row, pending=None):
+def _audit_main_overwrite(db, state, entity, uid, column, old, new):
+    """Record a reference value main changed on a row this device already had, with both values.
+
+    Main is the reference for reference data, so the value is written; it must not happen without a trace the manager can
+    see (Main, 9 Dec 2026).
+    """
+    from app.models import AuditLog
+    import json
+    db.add(AuditLog(actor="sync", action="sync_pull_main_value_overwrote_device", entity_type=entity[:80],
+                    entity_id=uid[:80],
+                    new_value=json.dumps({"field": column, "device_old_value": None if old is None else str(old),
+                                          "main_value": None if new is None else str(new),
+                                          "device": getattr(state, "device_id", None)}, sort_keys=True),
+                    reason="main_is_reference"))
+
+
+def _apply_row(db, row, pending=None, state=None):
+    """Apply one pulled row. Returns True when the row belonged to a record this device does not have yet (it went into
+    `pending`, or the insert just happened), False when it set a field on a record this device already holds."""
     if not isinstance(row, dict):
         raise _Refused("row_not_acceptable")
     entity, uid, field, op = row.get("entity"), row.get("uid"), row.get("field"), row.get("op", "set")   # main's answer has no op key
@@ -104,16 +241,48 @@ def _apply_row(db, row, pending=None):
         raise _Refused(exc.reason) from None
     except UnknownParent:
         raise _Refused("parent_not_found") from None
+    if obj is not None and _NATURAL_KEY.get(entity) == column and getattr(obj, column) != value:
+        # The same name (or code) already belongs to another row on this device: main's record cannot take the value
+        # without overwriting a record the hotel made, and the database would refuse the update as a bare error. Name
+        # both sides instead, so a person decides (Main, 9 Dec 2026: anything that cannot be fixed automatically must be
+        # named and shown).
+        model = _model(entity)
+        holder = db.scalar(select(model).where(getattr(model, column) == value, model.id != obj.id))
+        if holder is not None:
+            raise _Refused("local_duplicate_in_use",
+                           sides=(column, getattr(holder, column), holder.sync_uid, value))
+        # No other row holds it: main renames this device's row. Main is the reference, so the value is written, and the
+        # overwrite is recorded with both values instead of happening silently (Main, 9 Dec 2026).
+        _audit_main_overwrite(db, state, entity, uid, column, getattr(obj, column), value)
     if obj is None:   # a record this device does not have yet: collect its fields, insert when complete
         entry = pending.setdefault(key, {"values": {}, "seqs": []})
         entry["values"][column] = value
         seq = row.get("main_seq")
         entry["seqs"].append(seq if type(seq) is int else None)
+        adopted = None
+        if _ready(entity, entry["values"]):
+            # Read both sides before anything moves: after a failed move the local row carries a placeholder, and a
+            # conflict row built from that value would be useless to the manager.
+            sides = _adoption_sides(db, entity, entry["values"])
+            try:
+                adopted = _adopt_local_reference(db, entity, uid, entry["values"])
+            except _Refused:
+                raise
+            except Exception:
+                # The row's own savepoint is undone by the caller, so the device's row and every reference to it are
+                # exactly as they were before this page. The record is named as a conflict instead of the failure
+                # escaping and refusing the whole page for good (Main, 9 Dec 2026).
+                log.warning("reference adoption failed for %s %s", entity, uid, exc_info=True)
+                raise _Refused("reference_adoption_incomplete", sides=sides) from None
+        if adopted is not None:
+            del pending[key]
+            return False
         if _build_pending(db, entity, uid, entry["values"]):
             del pending[key]
-        return
+        return True
     setattr(obj, column, value)
     db.flush()
+    return False
 
 
 _MISSING = object()
@@ -134,9 +303,14 @@ def _record_skipped_rows(db, state, body, skipped):
     """Write one pending conflict per skipped row, in the page's own transaction. Names only, no values: the manager decides."""
     from app.models import SyncConflict
     now = datetime.now(timezone.utc)
+    seen = set()
     for row in skipped:
         if not isinstance(row, dict):
             continue
+        # One conflict per refused record: the rows after the refused insert carry no new decision for the manager.
+        if (row.get("entity"), row.get("uid")) in seen:
+            continue
+        seen.add((row.get("entity"), row.get("uid")))
         counter = row.get("origin_counter")
         entity, uid, field = row.get("entity"), row.get("uid"), row.get("field")
         if type(counter) is not int or counter < 1 or not isinstance(entity, str) or not isinstance(uid, str):
@@ -147,6 +321,37 @@ def _record_skipped_rows(db, state, body, skipped):
             continue
         db.add(SyncConflict(device_id=state.device_id, origin_counter=counter, entity=entity, uid=uid,
                             field=field if isinstance(field, str) and field else "*", reason="unique_collision",
+                            status="pending", received_at=now))
+    db.flush()
+
+
+def _record_local_duplicate_conflicts(db, state, duplicates):
+    """One pending conflict per record whose local copy could not be replaced, with both sides named.
+
+    Written in the page's transaction after the refused delete's savepoint is gone, so the row survives. Reason is
+    `unique_collision`: the two records carry the same natural key. The device side is the row this device already has
+    (its value and its uid); main's side is the value and uid main sent.
+    """
+    from app.models import SyncConflict
+    now = datetime.now(timezone.utc)
+    seen = set()
+    for row, sides in duplicates:
+        if not isinstance(row, dict):
+            continue
+        counter = row.get("origin_counter")
+        if type(counter) is not int or counter < 1 or counter in seen:
+            continue
+        seen.add(counter)
+        field, local_value, local_uid, main_value = sides
+        exists = db.scalar(select(SyncConflict.id).where(SyncConflict.device_id == state.device_id,
+                                                        SyncConflict.origin_counter == counter))
+        if exists is not None:
+            continue
+        db.add(SyncConflict(device_id=state.device_id, origin_counter=counter, entity=row.get("entity"),
+                            uid=row.get("uid"), field=field, reason="unique_collision",
+                            device_old_value=None if local_value is None else str(local_value),
+                            device_new_value=local_uid,
+                            main_value=None if main_value is None else str(main_value),
                             status="pending", received_at=now))
     db.flush()
 
@@ -195,9 +400,22 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                 pending = {}
                 skipped = []
                 refused = []
+                refused_records = set()   # (entity, uid) whose insert the local database refused in this page
+                duplicates = []           # records whose local copy could not be replaced, for one conflict row each
                 for i, row in enumerate(rows):
                     if fault is not None:
                         fault("row", i)
+                    key = (row.get("entity"), row.get("uid")) if isinstance(row, dict) else None
+                    if key in refused_records:
+                        # Same record, already named once: dropping the row here is what stops a half-built record from
+                        # reopening and poisoning every later pull with new_record_incomplete. It is not named again -
+                        # not in the audit and not as a second conflict - because nothing new was decided.
+                        continue
+                    # A record this device does not have yet: any database refusal below is an INSERT refusal, and the
+                    # rest of its rows must go with it. Checking `pending` alone missed the record whose first field row
+                    # already completes its required columns (a department needs only its name), which reopened a
+                    # half-built record on every later row and refused the page for good.
+                    building = key in pending or _unknown_record(db, key)
                     # One row the local database refuses (a unique value main already used, for example) must not stop the
                     # page: it is isolated in its own savepoint, recorded as a pending conflict for the manager, and the rest
                     # of the page continues with the counter advancing past it (decision 54, and the 27 Nov rule that a
@@ -206,7 +424,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                     nested = db.begin_nested()
                     before_new = {id(o) for o in db.new}
                     try:
-                        _apply_row(db, row, pending)
+                        _apply_row(db, row, pending, state)
                         nested.commit()
                     except _Refused as exc:
                         # A row this device cannot use (its parent never arrived, a value it cannot decode) is skipped
@@ -221,12 +439,33 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                             raise
                         _forget_row(db, row, pending, before_new)
                         refused.append((row, exc.reason))
+                        if exc.reason == "reference_adoption_incomplete":
+                            # A record that could not take its place on this device is a decision for the manager, and a
+                            # decision needs both values: the row goes on the conflicts list with the device's value and
+                            # uid beside main's, while the audit keeps why the device refused it (Main, 9 Dec 2026).
+                            duplicates.append((row, exc.sides))
+                        if exc.reason == "local_duplicate_in_use" and exc.sides is not None:
+                            # Both sides, for the one conflict row this record gets. Written after the savepoint.
+                            duplicates.append((row, exc.sides))
+                            # The rest of this record's rows go with it: the record must stay exactly as the hotel left
+                            # it, not end up half main's and half the device's while a person is still deciding.
+                            refused_records.add(key)
+                        if building:
+                            # A row of a record this device does not have was refused: the record cannot be built at
+                            # all, so its remaining rows go with it instead of reopening a half-built record that keeps
+                            # the page ending new_record_incomplete. A field refused on a record the device already
+                            # holds still skips only itself (decision 54).
+                            refused_records.add(key)
                     except SQLAlchemyError:
                         nested.rollback()
                         _forget_row(db, row, pending, before_new)
                         skipped.append(row)
+                        if building:
+                            refused_records.add(key)
                 if skipped:
                     _record_skipped_rows(db, state, body, skipped)
+                if duplicates:
+                    _record_local_duplicate_conflicts(db, state, duplicates)
                 if refused:
                     _audit_skipped_rows(db, state, refused)
                 if pending:

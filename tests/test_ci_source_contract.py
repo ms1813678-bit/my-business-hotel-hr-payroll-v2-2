@@ -74,16 +74,39 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     runner.main()
     pytest_runs=[c for c in commands if c[0][2:3]==['pytest']]
     inits=[c for c in commands if c[0][-1]=='scripts.initialize_database']
-    assert len(inits)==2 and len(pytest_runs)==len(runner.session_groups(runner.assignments(WORKFLOW.parents[2])[0][1]))+1 and len(commands)==2+len(pytest_runs)
+    # One database per session (Main, 9 Dec 2026), and one of its own for every workflow acceptance file: those leave
+    # rows the next file in the same database collides with (uq_payroll_runs_period_start). This used to pin two
+    # databases and two initialisers, then one per session.
+    plan=runner.assignments(WORKFLOW.parents[2])
+    isolated=runner.workflow_files(WORKFLOW.parents[2])
+    expected=[(database,subset) for name,files in plan
+              for number,group in enumerate(runner.session_groups(files),1)
+              for database,subset in runner.database_runs(f'{name}_s{number}',group,isolated)]
+    databases=len(expected)
+    assert len(inits)==databases and len(pytest_runs)==databases and len(commands)==2*databases
     assert commands[0][0][-1]=='scripts.initialize_database'
-    assert all('synthetic_leave_ci' in c[1]['env']['DATABASE_URL'] for c in pytest_runs[:-1])
-    assert 'synthetic_cycle_ci' in pytest_runs[-1][1]['env']['DATABASE_URL']
+    for (database,_),call in zip(expected,pytest_runs):
+        assert database in call[1]['env']['DATABASE_URL'], database
     assert all(c[1]['timeout']==1800 for c in pytest_runs)
     actual=[f for c in pytest_runs for f in c[0][4:]]
-    assert sorted(actual)==sorted(f for _,files in runner.assignments(WORKFLOW.parents[2]) for f in files)
+    assert sorted(actual)==sorted(f for _,files in plan for f in files)
     assert len(actual)==len(set(actual))
-    assert sum('CREATE DATABASE' in query for query,_ in calls)==2
-    assert sum('DROP DATABASE' in query for query,_ in calls)==2
+    assert sum('CREATE DATABASE' in query for query,_ in calls)==databases
+    assert sum('DROP DATABASE' in query for query,_ in calls)==databases
+    # No file that builds a workflow of its own shares its database with anything.
+    for database,subset in expected:
+        for file in subset:
+            if file.endswith('_acceptance.py') or file in isolated:
+                assert subset==[file], (database,subset)
+
+
+def sessions_expected(runner):
+    """How many databases the runner must create and drop: one per session, plus one of its own for every workflow
+    acceptance file inside it (Main, 9 Dec 2026)."""
+    isolated=runner.workflow_files(WORKFLOW.parents[2])
+    return sum(len(runner.database_runs(f's{number}',group,isolated))
+               for _,files in runner.assignments(WORKFLOW.parents[2])
+               for number,group in enumerate(runner.session_groups(files),1))
 
 
 def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):
@@ -101,7 +124,10 @@ def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):
     def failure(*a,**k):raise subprocess.CalledProcessError(1,a[0])
     monkeypatch.setattr(runner.subprocess,'run',failure)
     with pytest.raises(subprocess.CalledProcessError):runner.main()
-    assert sum('DROP DATABASE' in query for query in calls)==2
+    # One database per session, not one per shard (Main, 9 Dec 2026): sessions in one database polluted each other, so
+    # every session now gets its own freshly migrated database and the runner drops exactly the ones it created.
+    expected=sessions_expected(runner)
+    assert expected>2 and sum('DROP DATABASE' in query for query in calls)==expected
 
 
 
@@ -167,7 +193,7 @@ def test_drop_failure_preserves_primary_child_error(monkeypatch,capsys):
     def fail(*a,**k):raise original
     monkeypatch.setattr(runner.subprocess,'run',fail)
     with pytest.raises(subprocess.CalledProcessError) as caught:runner.main()
-    assert caught.value is original and len(drops)==2
+    assert caught.value is original and len(drops)==sessions_expected(runner)
     assert 'cleanup failed for owned databases' in capsys.readouterr().err
 
 
@@ -353,7 +379,12 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, item 2 and the leave-sheet notices: tests/test_leave_overdraft_approval_pg.py,
     # tests/test_leave_sheet_expiry_notice.py and tests/test_leave_type_in_use_cannot_be_deleted_pg.py joined the inventory,
     # and the 12-chunk optimum measures 582 s, so the bound moves to 582 s (64.7% of the cap); 13 chunks stays refused.
-    assert max(weights)<=582 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026, sync baseline and skipped-rows screen: tests/test_sync_baseline_pg.py, tests/test_sync_conflicts_screen.py
+    # and tests/test_carry_expiry_owner_messages.py joined the inventory (each measured on Linux), and the 12-chunk
+    # optimum measures 583 s, so the bound moves to 583 s (64.8% of the cap); 13 chunks stays refused.
+    # 9 Dec 2026: the refusal-message tests add 5 s of planned work, so the optimum measures 585 s and the bound moves
+    # with it (65.0% of the cap); 13 chunks still refused.
+    assert max(weights)<=585 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():
@@ -389,7 +420,82 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
     actual=[f for c,_ in commands if c[2:3] == ['pytest'] for f in c[4:]]
     expected=[f for _,files in runner.assignments(WORKFLOW.parents[2]) for f in files]
     assert sorted(actual)==sorted(expected) and len(actual)==len(set(actual))
-    assert sum('DROP DATABASE' in q for q in queries)==2
+    assert sum('DROP DATABASE' in q for q in queries)==sessions_expected(runner)
+
+
+def test_a_failure_without_a_collision_marker_is_never_retried(monkeypatch):
+    """The fallback must not hide a real failure: an ordinary red session is reported red, with no retry at all."""
+    from scripts import run_ci_suite as runner
+    import psycopg, subprocess, pytest as pytest_module
+    pytest_calls = []
+    class Cursor:
+        def fetchone(self): return None
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def execute(self,query,params=None): return Cursor()
+    monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
+    monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    def fake_run(args,**kw):
+        if args[2:3] == ['pytest']:
+            pytest_calls.append(list(args[4:]))
+            raise subprocess.CalledProcessError(1,args,output='FAILED tests/a.py::test_one\nassert 1 == 2\n')
+        return None
+    monkeypatch.setattr(runner.subprocess,'run',fake_run)
+    with pytest_module.raises(RuntimeError,match='CI suite failed in sessions'):
+        runner.main()
+    # One call per session database, and not one retry: no collision marker, so nothing is re-run alone.
+    assert len(pytest_calls) == sessions_expected(runner)
+
+
+@pytest.mark.parametrize("retry_codes,expect_raise,expect_retried", [((0, 0), False, 2), ((0, 1), True, 1)])
+def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys, retry_codes, expect_raise, expect_retried):
+    """A file that died because the same row was already there is re-run alone; one that fails alone stays red.
+
+    Main, 9 Dec 2026: the marker files cannot predict a file that builds a payroll run through a helper, so the fallback
+    is by execution. A real failure must never be hidden by it.
+    """
+    from scripts import run_ci_suite as runner
+    import psycopg, subprocess, pytest as pytest_module
+    from types import SimpleNamespace
+    calls, init_calls = [], []
+    class Cursor:
+        def fetchone(self): return None
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def execute(self,query,params=None): return Cursor()
+    monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
+    monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    pending_retries = ['tests/a_workflow.py','tests/b_workflow.py']
+    collided = []
+    def fake_run(args,**kw):
+        if args[2:3] == ['pytest']:
+            files = list(args[4:])
+            if pending_retries and files == [pending_retries[0]]:
+                calls.append(files)
+                pending_retries.pop(0)
+                return SimpleNamespace(returncode=retry_codes[len(calls)-1],stdout='',stderr='')
+            if not collided:
+                collided.append(files)
+                raise subprocess.CalledProcessError(1,args,output=(
+                    'FAILED tests/a_workflow.py::test_one\nFAILED tests/b_workflow.py::test_two\n'
+                    'duplicate key value violates unique constraint "uq_payroll_runs_period_start"\n'))
+            return SimpleNamespace(returncode=0,stdout='',stderr='')
+        init_calls.append(args)
+        return None
+    monkeypatch.setattr(runner.subprocess,'run',fake_run)
+    if expect_raise:
+        with pytest_module.raises(RuntimeError,match='CI suite failed in sessions: synthetic_leave_ci:1'):
+            runner.main()
+    else:
+        runner.main()
+    captured = capsys.readouterr()
+    assert f'{expect_retried} isolated on retry' in captured.out, captured.out[-400:]
+    if expect_raise:
+        assert 'files still failing alone: tests/b_workflow.py' in captured.err, "the real failure is named"
+    # The retried files each ran alone, one per fresh database.
+    assert calls == [['tests/a_workflow.py'],['tests/b_workflow.py']]
 
 
 def test_linux_five_sessions_preserve_exact_tracked_inventory_and_cycle(monkeypatch):

@@ -7,7 +7,8 @@ boundary would also have been split across two years, which is wrong for days of
 
 The seed only runs when the table is new, so a real installation keeps the old value unless this migration changes it.
 Any sick ledger rows a development database already holds are left exactly as they are and named in the audit log:
-reversing them silently would be an accounting change nobody asked for.
+reversing them silently would be an accounting change nobody asked for. A database that holds no sick ledger row gets
+no audit row: on a fresh install nothing changed for the owner to account for.
 """
 import sqlalchemy as sa
 from alembic import op
@@ -26,6 +27,10 @@ def upgrade():
     )).one()
     rows, days = int(held[0]), held[1]
     bind.execute(sa.text("UPDATE leave_types SET tracks_balance = false WHERE code = 'sick'"))
+    if not rows:
+        # A fresh database has nothing that changed and nothing to account for: the seed simply arrives in its final
+        # shape, so no audit row is written (Mo, 27 Nov 2026: a fresh database holds no data row).
+        return
     bind.execute(sa.text(
         "INSERT INTO audit_logs (actor, action, entity_type, entity_id, old_value, new_value, reason, created_at) "
         "VALUES (:actor, :action, :entity_type, :entity_id, :old_value, :new_value, :reason, now())"

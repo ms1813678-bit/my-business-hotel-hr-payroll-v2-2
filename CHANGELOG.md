@@ -1,3 +1,22 @@
+## Batch fifteen on f834e50: every refusal says which check refused, and the expiry pass marks instead of deducting (9 Dec 2026)
+
+- A screen that refuses now names the rule that refused, in the owner's words: the leave policy editor, the manual
+  opening review, the overtime day screen, the late-year block, the department file pages, the carry-expiry review, the
+  payslip receipt and the month preview. The address carries a short code, never a sentence, and a refusal with no
+  sentence of its own shows the screen's general wording while its raw text goes to the log.
+- The automatic expiry pass no longer deducts a day: it marks a grant as due for exclusion and writes the day it became
+  due. The carry-expiry screen shows «مستحقة الاستبعاد من <date>», and the exclusion is recorded only by the reviewed
+  confirmation. Every balance, payslip and report reads the ledger as it is.
+- A screen opened while the expiry pass is running waits up to ten seconds for it, then prints no number at all and says
+  «جارٍ تجهيز الأرصدة، أعد تحميل الصفحة.». A failed pass and a grant waiting for HR are now two different sentences.
+- A fresh database holds no data row written by the migrations: the schedule export counter and the automatic pass's
+  identity are created the first time each is used.
+- Every screen sentence has an English and a Chinese entry, and the build now fails if one is missing or if an English or
+  Chinese page renders an Arabic word.
+- Stored audit actions and sync conflict codes show as names in the page's language, and the sync status screen lists the
+  values main overwrote on this device with both values and the time.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch fourteen on 5ec4b80: sync stops wedging on one bad row, and a deletion still does not travel (9 Dec 2026)
 
 - A row the device's database refuses no longer stops sync: it is isolated, recorded as a pending conflict, and the page continues. Skipped rows are counted and listed on the sync status screen and need a manual re-push.

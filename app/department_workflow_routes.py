@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
+from app.refusal_messages import BALANCE_SENTENCES, COMPARE_SENTENCES, owner_message, sentence_for_code
 from app.dependencies import require_staff_write, require_system_admin
 from app.department_contract import export_confirmed_department, review_confirmed_department_return
 from app.department_workbook_tiers import UnresolvedTierEvidence
@@ -186,7 +187,9 @@ def department_workflow_router(templates):
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
-            export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text))
+            export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text,
+            compare_text=sentence_for_code(request.query_params.get('reason'), COMPARE_SENTENCES) if request.query_params.get('error')=='compare' else '',
+            balance_text=sentence_for_code(request.query_params.get('reason'), BALANCE_SENTENCES) if request.query_params.get('error')=='balance' else ''))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):
@@ -277,8 +280,9 @@ def department_workflow_router(templates):
                     fingerprint_bytes=fingerprint_bytes,fingerprint_filename=fingerprint_workbook.filename or '',**identity(request,admin))
                 review_id=row.id
             return RedirectResponse('/leave/departments?comparison='+review_id,status_code=303)
-        except (ValueError,SQLAlchemyError,BadZipFile,OSError):
-            return RedirectResponse('/leave/departments?error=compare',status_code=303)
+        except (ValueError,SQLAlchemyError,BadZipFile,OSError) as exc:
+            code = 'file' if isinstance(exc,(BadZipFile,OSError)) else owner_message(exc)[0]
+            return RedirectResponse('/leave/departments?error=compare&reason=' + code,status_code=303)
     @router.post('/leave/departments/receipts/{receipt_id}/import',dependencies=[Depends(csrf_protect)])
     def import_receipt(receipt_id: int,request: Request,admin: AdminAccount=Depends(require_staff_write)):
         """Apply a saved clean returned file by code (0012). Open to HR and finance like the rest of this screen; only the export, return and compare files stay HR only, because they carry leave balances."""

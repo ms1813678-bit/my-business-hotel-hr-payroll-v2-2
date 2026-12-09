@@ -13,7 +13,10 @@ from tests.test_leave_completed_year_source import prior_year  # noqa
 from tests.test_shift_day_http import token
 
 PASSWORD = 'Synthetic-Secondary-Only-1500!'
-NOTE = 'غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي'
+# The one sentence both preview screens print, taken from the catalog instead of retyped, so the test fails if the
+# sentence changes without the screens following it.
+from app.refusal_messages import DEVICE_SENTENCES
+NOTE = DEVICE_SENTENCES['device_history']
 
 
 def _login(client, username):
@@ -62,5 +65,5 @@ def test_month_and_late_year_previews_have_no_figure_on_a_secondary(prior_year, 
         page = client.get('/leave/late-year-preservation', params={'year': '2025'})
         assert page.status_code == 200
         assert page.text.count('colspan="6"') == before + 1
-        assert 'غير متاح على هذا الجهاز' in page.text or 'Not available on this device' in page.text
+        assert NOTE in page.text
         assert 'أيام غير محسومة أو أدلة ناقصة' not in page.text.split(employee.code)[1].split('</tr>')[0]

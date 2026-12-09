@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from sqlalchemy import event, inspect as sa_inspect, select
 
-from app.sync_change_log import record_change
+from app.sync_change_log import record_change, stamp_main_seq
 from app.sync_uid import ENTITIES, NOT_SYNCED, OUT_OF_SCOPE_REFS, PARENT_REFS
 from app.sync_visibility import ROLE_ADMIN, visible_columns
 
@@ -111,7 +111,7 @@ def _parent_uid(session, entity, column, value):
     return parent.sync_uid
 
 
-def _make_before_commit(device_id):
+def _make_before_commit(device_id, stamp_now=False):
     def _before_commit(session):
         # The ORM flushes AFTER before_commit, so flush now to see (and queue) the pending changes.
         session.flush()
@@ -121,17 +121,26 @@ def _make_before_commit(device_id):
         from app.restore_lock import read_restore_epoch
         epoch = read_restore_epoch(session)
         pending, session.info[_QUEUE_KEY] = list(queue), []
+        written = []
         for _tag, op, entity, uid, changes in pending:
             if op != "set":
-                record_change(session, device_id=device_id, entity=entity, uid=uid, op=op, restore_epoch=epoch)
+                written.append(record_change(session, device_id=device_id, entity=entity, uid=uid, op=op,
+                                             restore_epoch=epoch))
                 continue
             for column, old, new in changes:
                 field = column
                 if column in PARENT_REFS.get(entity, {}):
                     field = column[:-3] + "_uid"
                     old, new = (_parent_uid(session, entity, column, v) for v in (old, new))
-                record_change(session, device_id=device_id, entity=entity, uid=uid, field=field,
-                              old=old, new=new, restore_epoch=epoch)
+                written.append(record_change(session, device_id=device_id, entity=entity, uid=uid, field=field,
+                                             old=old, new=new, restore_epoch=epoch))
+        # Main numbers its own edits as it writes them, in this transaction, in this order. Leaving them unnumbered
+        # until the next GET /sync/pull let a row written later take a lower main_seq than one written earlier: a main
+        # row written at 06.403 waited for a pull while the correction row written 1.5 s later took its number in the
+        # push, so the newer row exported first (Main, 9 Dec 2026, rows id=34 and id=36). A device chains on its own
+        # origin_counter, so the swap never lost a change, but the export order no longer matched the write order.
+        if stamp_now and written:
+            stamp_main_seq(session, written)
     return _before_commit
 
 
@@ -156,11 +165,14 @@ def _tags_chain(tx):
 _installed = {}
 
 
-def install(target, device_id="main"):
-    """Register the hook on a sessionmaker or Session class. Safe to call twice."""
+def install(target, device_id="main", stamp_now=False):
+    """Register the hook on a sessionmaker or Session class. Safe to call twice.
+
+    stamp_now is true on the main device: its own edits are numbered when they are written (see _make_before_commit).
+    """
     if id(target) in _installed:
         return
-    before_commit = _make_before_commit(device_id)
+    before_commit = _make_before_commit(device_id, stamp_now=stamp_now)
     pairs = [("before_flush", _before_flush), ("after_flush", _after_flush), ("before_commit", before_commit),
              ("after_soft_rollback", _after_soft_rollback)]
     for name, fn in pairs:
@@ -185,5 +197,6 @@ def install_if_enabled(settings, target=None):
     if target is None:
         from app.db import SessionLocal
         target = SessionLocal
-    install(target, getattr(settings, "sync_device_id", "main") or "main")
+    install(target, getattr(settings, "sync_device_id", "main") or "main",
+            stamp_now=getattr(settings, "sync_device_role", "main") == "main")
     return True

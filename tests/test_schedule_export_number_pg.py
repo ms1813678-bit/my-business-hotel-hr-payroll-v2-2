@@ -69,16 +69,40 @@ def _constraint_count(c):
         " WHERE k.conname = 'uq_schedule_weeks_export_id' AND n.nspname = current_schema()")).scalar()
 
 
-def test_upgrade_seeds_the_counter_from_the_register_and_makes_the_number_unique(iso):
+def test_upgrade_creates_the_counter_table_and_makes_the_number_unique(iso):
+    """What this used to pin and what it pins now.
+
+    It used to pin that the migration itself seeded the counter row from the register's maximum, so a fresh database
+    carried `(1, 7)` before any export ran. Main's decision (9 Dec 2026) is that a fresh database holds no data row, so
+    the migration now only creates the table and the constraint, and the row appears at the first export, seeded from
+    the register as it stands then - which the next test proves.
+    """
     mig(iso, PREV)
     _week(iso, 5)
     _week(iso, 7, week_start=date(2026, 12, 12))
     mig(iso, REV)
     with iso.begin() as c:
-        assert c.execute(text("SELECT id, last_export_id FROM schedule_export_counters")).fetchall() == [(1, 7)]
+        assert c.execute(text("SELECT count(*) FROM schedule_export_counters")).scalar() == 0
     # The database itself now refuses a second week carrying a number a week already has.
     with pytest.raises(IntegrityError):
         _week(iso, 7, week_start=date(2026, 12, 19))
+
+
+def test_the_first_export_creates_the_counter_seeded_from_the_register(iso):
+    """No migration row, so the first export creates it: 7 already handed out means the next number is 8."""
+    from app.schedule_routes import _reserve_export_id
+    mig(iso, PREV)
+    _week(iso, 5)
+    _week(iso, 7, week_start=date(2026, 12, 12))
+    mig(iso, REV)
+    with iso.begin() as c:
+        assert c.execute(text("SELECT count(*) FROM schedule_export_counters")).scalar() == 0
+    Session = sessionmaker(bind=iso)
+    with Session() as db:
+        assert _reserve_export_id(db) == 8
+        db.commit()
+    with iso.begin() as c:
+        assert c.execute(text("SELECT id, last_export_id FROM schedule_export_counters")).fetchall() == [(1, 8)]
 
 
 def test_upgrade_refuses_a_register_that_already_shares_a_number(iso):

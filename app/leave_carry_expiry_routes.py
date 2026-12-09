@@ -4,6 +4,12 @@ from datetime import date,datetime
 from fractions import Fraction
 import json
 import secrets
+import logging
+
+from app.leave_carry_expiry_messages import owner_message
+
+_LOG = logging.getLogger(__name__)
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy import select
@@ -19,7 +25,7 @@ from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_exact_amount import display_days
 from app.leave_carry_expiry import review_carry_expiry, apply_carry_expiry
 from app.models import (CAIRO_TZ, AdminAccount, Employee, LeaveType, LeaveCarryAllocation,
-    LeaveAnnualSettlement)
+    LeaveAnnualSettlement, LeaveCarryExpiryDue)
 
 
 def carry_expiry_router(templates):
@@ -36,6 +42,10 @@ def carry_expiry_router(templates):
         # Every type a stored grant or ledger row can point at, so a type that stopped tracking a balance cannot
         # break the page with a missing key.
         kinds = {k.id:k for k in db.scalars(select(LeaveType)).all()}
+        # The automatic pass marks a proven grant as due; the mark is what tells the manager which grant is waiting,
+        # and the date it became due. Reading it here is a read: nothing on this page records an exclusion by itself.
+        marks = {f'{m.grant_kind}:{m.grant_id}': m.due_on.isoformat() for m in db.scalars(
+            select(LeaveCarryExpiryDue).where(LeaveCarryExpiryDue.employee_id==employee_id)).all()}
         grants = []
         for kind,model in [('carry',LeaveCarryAllocation),('annual',LeaveAnnualSettlement)]:
             rows=db.scalars(select(model).where(model.employee_id==employee_id).order_by(model.source_year.desc(),model.id).limit(501)).all()
@@ -53,7 +63,8 @@ def carry_expiry_router(templates):
                 if kind=='annual' and source['annual']['late_year_preservation']:
                     start=date(row.source_year+1,1,1).isoformat();end=date(row.source_year+1,12,31).isoformat()
                 grants.append(dict(value=kind+':'+row.id,kind=kind,id=row.id,type_id=row.leave_type_id,
-                    leave_type=kinds[row.leave_type_id],year=row.source_year,amount=amount,start=start,end=end))
+                    leave_type=kinds[row.leave_type_id],year=row.source_year,amount=amount,start=start,end=end,
+                    due_on=marks.get(kind+':'+row.id)))
         return employee,grants
     def selection(values,employee_id,grants):
         grant=next((v for v in grants if v['value']==values['grant']),None)
@@ -70,8 +81,11 @@ def carry_expiry_router(templates):
         return response
     def fail(exc):
         code=getattr(getattr(exc,'orig',None),'sqlstate',None)
-        raise HTTPException(503 if code=='55P03' else 400,
-            'تعذر استبعاد الترحيل المنتهي. راجع اكتمال الشهور وتخصيص كل الاستعمالات والمصدر والجلسة؛ لم يسجل خصم جديد.',
+        owner,engine=owner_message(exc)
+        if owner is None:
+            _LOG.warning('carry-expiry refusal not mapped to an owner sentence: %s',engine)
+            owner='تعذر استبعاد الترحيل المنتهي. راجع اكتمال الشهور وتخصيص كل الاستعمالات والمصدر والجلسة؛ لم يسجل خصم جديد.'
+        raise HTTPException(503 if code=='55P03' else 400,owner,
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
     root='/leave/carry-expiry/{employee_id}'
     @router.get(root)

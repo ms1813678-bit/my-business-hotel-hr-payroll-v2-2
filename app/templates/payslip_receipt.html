@@ -9,6 +9,8 @@
   </header>
   {% if error == "payment_not_whole" %}
   <section class="notice error"><p>الدفعة لازم تكون جنيه صحيح.</p></section>
+  {% elif error_text %}
+  <section class="notice error"><p>{{ error_text }}</p></section>
   {% elif error %}
   <section class="notice error"><p>تعذر تسجيل الاستلام. تحقق من اعتماد الكشف ومن أن المبلغ المتبقي أكبر من صفر.</p></section>
   {% endif %}

@@ -1,10 +1,14 @@
 """Device pull-apply P2: one page is one local transaction, values are not journaled back, main's answer is checked."""
 import copy
+import json
+from datetime import date
+from decimal import Decimal
+import uuid
 
 import pytest
 from sqlalchemy import func, select, update
 
-from app.models import Employee, SyncChangeLog
+from app.models import AuditLog, Department, Employee, LeaveRecord, LeaveType, SyncChangeLog, SyncConflict
 from app.sync_change_log import _encode
 from app.sync_device_client import APPLIED, BLOCKED, NETWORK, REFUSED, UNAUTHORIZED, DeviceState
 from app.sync_device_pull import apply_pull_page, pull_once
@@ -562,3 +566,276 @@ def test_a_new_record_that_never_gets_its_required_fields_refuses_the_page(wired
     body["protocol_version"] = __import__("app.sync_device_client", fromlist=["PROTOCOL_VERSION"]).PROTOCOL_VERSION
     res = apply_pull_page(env.factory, state, body)
     assert (res.kind, res.reason) == (REFUSED, "new_record_incomplete") and _new(env, uid) is None
+
+
+def _rows(entity, uid, pairs, start=1):
+    out = []
+    for i, (field, value) in enumerate(pairs):
+        encoded = _encode(entity, uid, field, value)
+        out.append({"entity": entity, "uid": uid, "field": field, "op": "set",
+                    "value": encoded, "main_seq": start + i, "origin_counter": start + i,
+                    "origin_device_id": "main-hook", "restore_epoch": None})
+    return out
+
+
+def _pull_page(rows):
+    return {"protocol_version": 1, "main_epoch": None, "rows": rows, "last_main_seq": len(rows), "has_more": False}
+
+
+def test_main_s_default_leave_types_adopt_the_row_this_device_made_for_itself(env):
+    """A device that opened before it was paired has the six default leave types under its own uids.
+
+    Main's copy of the same type carries the same `code`. Matching on the code and adopting main's uid keeps one row,
+    keeps every local reference to it valid, and lets a leave record that names main's leave-type uid arrive at all
+    (Main, 9 Dec 2026). This used to be six pending conflicts and every leave record refused `parent_not_found`.
+    """
+    main_uid = str(uuid.uuid4())
+    local_uid = env.lt_uid
+    fields = [("code", "lt-" + env.tag), ("name_ar", "ا"), ("name_en", "x"), ("is_paid", True),
+              ("tracks_balance", True), ("active", True), ("name_zh", None)]
+    record_uid = str(uuid.uuid4())
+    rows = _rows("leave_types", main_uid, fields)
+    rows += _rows("leave_records", record_uid,
+                  [("employee_uid", env.emp_uid), ("leave_type_uid", main_uid),
+                   ("start_date", date(2026, 3, 1)), ("end_date", date(2026, 3, 3)),
+                   ("calendar_days", 3), ("charged_days", Decimal("3")), ("reason", "Synthetic pull"),
+                   ("status", "confirmed"), ("created_by", "pull-test")], start=len(rows) + 1)
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    with env.factory() as db:
+        types = db.scalars(select(LeaveType).where(LeaveType.code == "lt-" + env.tag)).all()
+        assert len(types) == 1, "main's copy is the row this device already had, not a second one"
+        assert types[0].sync_uid == main_uid, "the row carries main's uid"
+        assert local_uid != main_uid
+        record = db.scalar(select(LeaveRecord).where(LeaveRecord.sync_uid == record_uid))
+        assert record is not None, "the leave record that names main's leave-type uid must be built"
+        assert record.leave_type_id == types[0].id
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0
+
+
+def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_the_page(env):
+    """An employee whose code this device already uses cannot be inserted. The remaining field rows for it used to open
+    a fresh half-built record that could never complete, so the last page always ended `new_record_incomplete` and the
+    device applied nothing, ever (Main, 9 Dec 2026, A/B on 155e5094 vs 6a409ce2)."""
+    main_uid = str(uuid.uuid4())
+    rows = _rows("employees", main_uid,
+                 [("code", "E" + env.tag), ("full_name", "Second Ann"), ("department_uid", env.dept_uid),
+                  ("hire_date", date(2026, 1, 1)), ("position", "clerk"), ("nationality", "Egyptian"),
+                  ("status", "active")])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert result.rows_applied == len(rows)
+    assert state.last_main_seq == len(rows), "the counter must move past the refused record"
+    with env.factory() as db:
+        conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid == main_uid)).all()
+        assert len(conflicts) == 1, "one conflict for the record, not one per field row"
+        assert conflicts[0].reason == "unique_collision"
+        assert db.scalar(select(func.count()).select_from(Employee).where(Employee.sync_uid == main_uid)) == 0
+
+
+def test_a_duplicate_leave_type_is_adopted_and_keeps_the_local_leave_record_on_it(env):
+    """Same rule on the other reference table: a leave record typed before pairing stays on its type after main's record
+    takes the row's place (Main, 9 Dec 2026)."""
+    with env.factory() as db:
+        local = db.scalar(select(LeaveType).where(LeaveType.code == "lt-" + env.tag))
+        local_id = local.id
+        emp = _emp(db, env)
+        db.add(LeaveRecord(employee_id=emp.id, leave_type_id=local.id, start_date=date(2026, 2, 1),
+                           end_date=date(2026, 2, 2), calendar_days=2, charged_days=Decimal("2"),
+                           reason="Typed before pairing", status="confirmed", created_by="hotel"))
+        db.commit()
+    main_uid = str(uuid.uuid4())
+    rows = _rows("leave_types", main_uid,
+                 [("code", "lt-" + env.tag), ("name_ar", "ا"), ("name_en", "x"), ("is_paid", True),
+                  ("tracks_balance", True), ("active", True), ("name_zh", None)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows)
+    with env.factory() as db:
+        types = db.scalars(select(LeaveType).where(LeaveType.code == "lt-" + env.tag)).all()
+        assert len(types) == 1 and types[0].sync_uid == main_uid
+        assert db.scalar(select(func.count()).select_from(LeaveType).where(LeaveType.id == local_id)) == 0
+        record = db.scalar(select(LeaveRecord).where(LeaveRecord.reason == "Typed before pairing"))
+        assert record is not None and record.leave_type_id == types[0].id, "the leave record stays on its type"
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0
+
+
+def test_two_rows_claiming_main_s_uid_are_a_conflict_not_an_adoption(env):
+    """The edge case: a local row already carries main's uid and another local row holds the name main sends.
+
+    Adopting would duplicate a record the hotel made, so nothing is touched: the page still applies and the record is
+    named once, with both sides, for a person to decide. Before this, the update hit the unique name constraint as a bare
+    database error, the record was counted in the audit with names only, and the row ended up half main's and half the
+    device's (Main, 9 Dec 2026: anything that cannot be fixed automatically must be named and shown).
+    """
+    with env.factory() as db:
+        dep = db.scalar(select(Department).where(Department.sync_uid == env.dept_uid))
+        dep_name, dep_uid = dep.name, dep.sync_uid
+        # a second local row, already carrying main's uid, with a different name
+        twin = Department(name="twin-" + env.tag, name_en="Twin", sync_uid=str(uuid.uuid4()))
+        db.add(twin)
+        db.commit()
+        main_uid, twin_name = twin.sync_uid, twin.name
+    rows = _rows("departments", main_uid,
+                 [("name", dep_name), ("name_en", "Front"), ("name_zh", None), ("active", True)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows)
+    with env.factory() as db:
+        deps = db.scalars(select(Department).where(Department.name == dep_name)).all()
+        assert len(deps) == 1 and deps[0].sync_uid == dep_uid, "the hotel's own row was not touched"
+        twin_now = db.scalar(select(Department).where(Department.sync_uid == main_uid))
+        assert twin_now.name == twin_name and twin_now.name_en == "Twin", "main's other fields did not land either"
+        conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid == main_uid)).all()
+        assert len(conflicts) == 1, "one conflict for the record"
+        conflict = conflicts[0]
+        assert conflict.reason == "unique_collision" and conflict.field == "name"
+        assert conflict.device_old_value == dep_name and conflict.device_new_value == dep_uid
+        assert conflict.main_value == dep_name, "both sides are named, so a person can decide"
+    # the same page again must not add a second conflict for the same record
+    second = apply_pull_page(env.factory, st(env.asst, last_main_seq=0), _pull_page(rows))
+    assert second.kind == APPLIED, second
+    with env.factory() as db:
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 1
+
+
+def test_a_failure_after_one_table_moved_rolls_back_and_is_named(env, monkeypatch):
+    """Inject the failure at the worst moment: one reference table has already been moved onto main's row.
+
+    Main, 9 Dec 2026: prove the rollback by running it, not by reading it. The page must still apply, the counter must
+    move, the device's row must be exactly as it was (same id, name and uid), main's row must not exist, the leave record
+    must still point at the device's row, every counter must be as before the pull, and the record must be named.
+    """
+    from sqlalchemy.orm import Session as OrmSession
+    with env.factory() as db:
+        local = db.scalar(select(LeaveType).where(LeaveType.code == "lt-" + env.tag))
+        local_id, local_uid, local_name = local.id, local.sync_uid, local.name_ar
+        emp = _emp(db, env)
+        db.add(LeaveRecord(employee_id=emp.id, leave_type_id=local.id, start_date=date(2026, 2, 1),
+                           end_date=date(2026, 2, 2), calendar_days=2, charged_days=Decimal("2"),
+                           reason="Typed before pairing", status="confirmed", created_by="hotel"))
+        db.commit()
+        record_id = db.scalar(select(LeaveRecord.id).where(LeaveRecord.reason == "Typed before pairing"))
+        before = dict(types=db.scalar(select(func.count()).select_from(LeaveType)),
+                      records=db.scalar(select(func.count()).select_from(LeaveRecord)),
+                      conflicts=db.scalar(select(func.count()).select_from(SyncConflict)),
+                      audit=db.scalar(select(func.count()).select_from(AuditLog)))
+    main_uid = str(uuid.uuid4())
+    rows = _rows("leave_types", main_uid,
+                 [("code", "lt-" + env.tag), ("name_ar", "ا"), ("name_en", "x"), ("is_paid", True),
+                  ("tracks_balance", True), ("active", True), ("name_zh", None)])
+    moves = {"n": 0}
+    original_execute = OrmSession.execute
+    def one_then_fail(self, statement, *args, **kwargs):
+        if getattr(statement, "is_update", False):
+            moves["n"] += 1
+            moved = original_execute(self, statement, *args, **kwargs)   # the first table really moves
+            if moves["n"] == 1:
+                raise RuntimeError("synthetic failure after exactly one table moved")
+            return moved
+        return original_execute(self, statement, *args, **kwargs)
+    monkeypatch.setattr(OrmSession, "execute", one_then_fail)
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert moves["n"] == 1, "the injection has to fire: one table moved, then the failure"
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows), "the counter moved past the record instead of wedging the page"
+    with env.factory() as db:
+        assert db.scalar(select(func.count()).select_from(LeaveType)) == before["types"]
+        kept = db.get(LeaveType, local_id)
+        assert kept is not None and kept.sync_uid == local_uid and kept.name_ar == local_name, \
+            "the device's row is exactly as it was"
+        assert db.scalar(select(func.count()).select_from(LeaveType).where(LeaveType.sync_uid == main_uid)) == 0, \
+            "main's row is not half-there"
+        assert db.get(LeaveRecord, record_id).leave_type_id == local_id, "the record still points at the device's row"
+        assert db.scalar(select(func.count()).select_from(LeaveRecord)) == before["records"]
+        assert db.scalar(select(func.count()).select_from(SyncConflict)) == before["conflicts"] + 1
+        conflict = db.scalar(select(SyncConflict).where(SyncConflict.uid == main_uid))
+        assert conflict.reason == "unique_collision" and conflict.status == "pending"
+        # Both values, not names only: a manager who cannot see them cannot decide (Main, 9 Dec 2026).
+        assert conflict.field == "code"
+        assert conflict.device_old_value == ("lt-" + env.tag) and conflict.device_new_value == local_uid
+        assert conflict.main_value == ("lt-" + env.tag)
+        audit = db.scalar(select(AuditLog).where(AuditLog.entity_id == main_uid,
+                                                AuditLog.action == "sync_pull_row_skipped"))
+        assert audit is not None and audit.reason == "reference_adoption_incomplete", "the record is named with why"
+
+
+def test_a_reference_rename_from_main_is_written_and_recorded(env):
+    """A local row already carries main's uid under a different name, and no other row holds the new one.
+
+    Main is the reference for reference data, so the value is written - but it must not happen silently: the old and new
+    values are kept, and the status screen counts the change (Main, 9 Dec 2026).
+    """
+    from app.sync_status_routes import _overwrites
+    with env.factory() as db:
+        twin = Department(name="Other-" + env.tag, name_en="Other", sync_uid=str(uuid.uuid4()))
+        db.add(twin)
+        db.commit()
+        main_uid, old_name = twin.sync_uid, twin.name
+    new_name = "Front-" + env.tag
+    rows = _rows("departments", main_uid,
+                 [("name", new_name), ("name_en", "Front"), ("name_zh", None), ("active", True)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    with env.factory() as db:
+        row = db.scalar(select(Department).where(Department.sync_uid == main_uid))
+        assert row.name == new_name, "main is the reference: the value is written"
+        audits = db.scalars(select(AuditLog).where(AuditLog.action == "sync_pull_main_value_overwrote_device",
+                                                   AuditLog.entity_id == main_uid)).all()
+        assert len(audits) == 1
+        data = json.loads(audits[0].new_value)
+        assert (data["field"], data["device_old_value"], data["main_value"]) == ("name", old_name, new_name)
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0, \
+            "main decides reference data, so this is not a question waiting for the manager"
+        assert len(_overwrites(db)) == 1, "the screen counts it"
+
+
+def test_a_duplicate_department_nothing_points_at_is_replaced_by_main_s(env):
+    """The eight standard departments are the same eight on both sides. With no local row pointing at it, main's record
+    takes its place, so the device ends with one department per name carrying main's uid."""
+    with env.factory() as db:
+        db.add(Department(name="dup-" + env.tag, name_en="Dup"))
+        db.commit()
+    main_uid = str(uuid.uuid4())
+    rows = _rows("departments", main_uid,
+                 [("name", "dup-" + env.tag), ("name_en", "Dup"), ("name_zh", None), ("active", True)])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    with env.factory() as db:
+        deps = db.scalars(select(Department).where(Department.name == "dup-" + env.tag)).all()
+        assert len(deps) == 1 and deps[0].sync_uid == main_uid
+        assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.entity_id == main_uid)) == 0
+
+
+def test_a_record_refused_on_its_first_field_row_does_not_wedge_the_page(env):
+    """A department needs only its name, so the first field row completes it and the insert can be refused right there.
+
+    That refusal used to be missed (the page only remembered a record it had already started collecting), so the later
+    rows reopened a half-built record and the last page always ended `new_record_incomplete`. The page now commits, the
+    counter moves and the record is named once (Main, 9 Dec 2026: one local record must not stop the pull for good).
+    """
+    main_uid = str(uuid.uuid4())
+    rows = _rows("departments", main_uid,
+                 [("name", "x" * 300), ("name_en", "Too long"), ("name_zh", None), ("active", True)])
+    good_uid = str(uuid.uuid4())
+    rows += _rows("departments", good_uid,
+                  [("name", "ok-" + env.tag), ("name_en", "Fine"), ("name_zh", None), ("active", True)],
+                  start=len(rows) + 1)
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    assert state.last_main_seq == len(rows), "the counter must move past the refused record"
+    with env.factory() as db:
+        assert db.scalar(select(func.count()).select_from(Department).where(Department.sync_uid == main_uid)) == 0
+        named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
+        assert len(named) == 1, "named once, not once per field row"
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0
+        later = db.scalars(select(Department).where(Department.sync_uid == good_uid)).all()
+        assert len(later) == 1 and later[0].name == "ok-" + env.tag, "the records after it still arrive"

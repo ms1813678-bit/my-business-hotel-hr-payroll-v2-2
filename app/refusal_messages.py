@@ -1,0 +1,331 @@
+"""Owner-facing sentences for the refusals a screen can hit, keyed by the engine's own refusal text.
+
+A route that catches the refusal and redirects with one blanket sentence leaves the owner without the reason: he pressed
+save, the screen said "could not save", and nothing said which field or which rule refused it (Main, 9 Dec 2026: «رسالة
+ضايعة معناها الموظف مش فاهم ليه العملية رفضت»). The URL carries a short code, never a sentence, so a stored or shared
+link stays readable and the catalog can translate it.
+
+The engine text stays the source of truth: `owner_message` logs an unmapped refusal so a new rule cannot ship silently
+without its sentence, and the caller falls back to the screen's existing blanket sentence.
+"""
+from __future__ import annotations
+
+import logging
+
+log = logging.getLogger(__name__)
+
+# code, Arabic sentence. Written for the hotel owner: what happened, and what to do next.
+_POLICY = {
+    'Exact unique policy fields required.': (
+        'fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Complete exact policy fields required.': (
+        'fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact confirmation fields required.': (
+        'fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Four-digit effective year or empty required.': (
+        'year', 'سنة السريان لازم تكون أربعة أرقام، أو تسيبها فاضية.'),
+    'Exact policy reference required.': (
+        'reference', 'السياسة اللي بتحاول تعدّلها مش معروفة للنظام. افتح الصفحة من جديد.'),
+    'Exact policy draft reference required.': (
+        'reference', 'المسودة اللي بتحاول تعتمدها مش معروفة للنظام. افتح الصفحة من جديد.'),
+    'Explicit true/false policy field required.': (
+        'value', 'خانة من خانات السياسة وصلت بقيمة غير مفهومة. أعد تحميل الصفحة وحاول تاني.'),
+    'Current confirmed annual basis is calendar.': (
+        'basis', 'أساس سنة الإجازة المعتمد دلوقتي هو السنة الميلادية، ومينفعش يتغيّر من الشاشة دي.'),
+    'Explicit cash basis required.': (
+        'cash', 'اختر أساس الصرف النقدي صراحةً قبل الحفظ.'),
+    'Bounded distinct positive integer alert thresholds required.': (
+        'thresholds', 'حدود تنبيه المرض لازم تكون أرقام صحيحة موجبة ومختلفة عن بعضها.'),
+    'Duplicate alert threshold.': (
+        'thresholds', 'في حد تنبيه متكرر. كل حد لازم يكون مختلف عن اللي بعده.'),
+    'Canonical draft policy required.': (
+        'canonical', 'المسودة المحفوظة مش متطابقة مع صيغتها المعتمدة. أعد إنشاء المسودة من جديد.'),
+    'Bounded review reason required.': (
+        'reason', 'اكتب سبب التعديل، وبحد أقصى ألف حرف.'),
+    'Current owner-bound policy preview required.': (
+        'preview', 'المعاينة اللي بتوافق عليها مش النسخة الحالية. افتح المعاينة من جديد وراجعها.'),
+    'Base policy changed.': (
+        'base', 'السياسة الأساسية اتغيّرت بعد ما فتحت الشاشة. راجع النسخة الجديدة قبل الحفظ.'),
+    'Malformed policy draft.': (
+        'malformed', 'المسودة المحفوظة تالفة ومحتاجة إعادة إنشاء.'),
+    'Explicit reviewed policy confirmation required.': (
+        'confirm', 'الاعتماد محتاج مراجعة صريحة: افتح المسودة، راجعها، وبعدين اضغط تأكيد.'),
+    'Saved policy mismatch.': (
+        'mismatch', 'اللي اتحفظ مش مطابق للمعاينة، فما اتعتمدش حاجة. راجع النسخة المحفوظة.'),
+    'Complete impact fields required.': (
+        'fields', 'البيانات الجاية من شاشة الأثر مش كاملة. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact unique impact evidence required.': (
+        'fields', 'البيانات الجاية من شاشة الأثر مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Unknown employed days prevent earned impact preview.': (
+        'impact', 'فيه أيام عمل مش معروفة، فمش ممكن نحسب أثر السياسة. راجع أيام العمل الأول.'),
+
+    'failed': ('failed', 'المعاينة مش اتعملت بسبب مشكلة في البيانات المحفوظة. أعد تحميل الصفحة، ولو تكرر راجع الأدمن.'),
+    'Bounded explicit insurance required.': ('fields', 'البيانات الجاية من الشاشة مش كاملة أو فيها خانة زيادة. أعد تحميل الصفحة وحاول تاني.'),
+    'Explicit bounded unique selections required.': ('fields', 'البيانات الجاية من الشاشة مش كاملة أو فيها خانة زيادة. أعد تحميل الصفحة وحاول تاني.'),
+    'Bounded ledger evidence exceeded.': ('too_big', 'المراجعة أكبر من حد المعاينة. قلّل الفترة أو عدد الموظفين وحاول تاني.'),
+    'Bounded service evidence exceeded.': ('too_big', 'المراجعة أكبر من حد المعاينة. قلّل الفترة أو عدد الموظفين وحاول تاني.'),
+    'Canonical calendar date required.': ('date', 'التاريخ مش مظبوط. اختر تاريخ صحيح وحاول تاني.'),
+    'Canonical month required.': ('month', 'الشهر مش مظبوط. اختر شهر صحيح وحاول تاني.'),
+    'Canonical positive department required.': ('department', 'القسم المختار مش موجود. اختر قسم من القائمة.'),
+    'Clean read-only transaction required.': ('busy', 'الشاشة مشغولة بتغيير تاني. استنى لحظة وحاول تاني.'),
+    'Exact reviewed draft required.': ('draft', 'المسودة اللي بتراجعها مش موجودة أو اتغيّرت. افتح المسودة من جديد.'),
+    'Exact selected sources required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Identical opening basis required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Identical policy-independent source evidence required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Identical selected employees required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Narrow source selection required.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Selected baseline must equal draft base policy.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Selected employee source unavailable.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+    'Resolved employee/department selection no longer matches.': ('source', 'مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.'),
+}
+
+# The overtime day screen. Its blanket sentence named three reasons in one line ("the source changed, the review expired,
+# or the data is incomplete"), so the owner could not tell which one refused him.
+_OVERTIME = {
+    'Missing item': ('item', 'بند المرتب ده مش موجود. ارجع لمسير الرواتب وافتح البند من هناك.'),
+    'Payroll item missing.': ('item', 'بند المرتب ده مش موجود. ارجع لمسير الرواتب وافتح البند من هناك.'),
+    'Missing run': ('run', 'المسير اللي البند ده تابع له مش موجود. ارجع لمسير الرواتب.'),
+    'Receipt item mismatch.': ('mismatch', 'الإيصال اللي بتحاول تأكيده مش تابع لبند المرتب ده. افتح الصفحة من جديد.'),
+    'Explicit monthly review required.': (
+        'confirm', 'تحديث إجمالي الشهر محتاج مراجعة صريحة: راجع الأيام الحالية وعلّم على خانة التأكيد.'),
+    'Monthly days changed; review again.': (
+        'changed', 'الأيام اتغيّرت بعد ما راجعت الإجمالي. راجع الأيام الحالية من جديد قبل التحديث.'),
+    'Explicit review required.': (
+        'review_required', 'يجب مراجعة اليوم قبل الحفظ. افتح المراجعة، وتأكد من الساعات، ثم احفظ.'),
+    'Paid item refuses daily award.': ('paid', 'البند ده اتصرف خلاص، فمينفعش يتسجل له أجر يومي.'),
+    'Closed leave month refuses daily award.': ('closed', 'شهر الإجازات ده مقفول، فمينفعش يتسجل له أجر يومي.'),
+    'Editable matching payroll period required.': ('period', 'المسير مش مفتوح للتعديل، فمينفعش يتسجل أجر يومي.'),
+    'Approved consistent same-day attendance required.': (
+        'attendance', 'مفيش حضور معتمد ومتسق في اليوم ده، فمينفعش يتسجل أجر إضافي عليه.'),
+    'Exact unique fields required.': ('fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact stored hour precision required.': ('hours', 'الساعات لازم تكون رقم بحد أقصى ست خانات عشرية، من غير تقريب.'),
+    'Bounded reason required.': ('reason', 'اكتب سبب التعديل، وبحد أقصى ألفين حرف.'),
+    'Replacement requires explicit correction reason.': ('reason', 'التصحيح محتاج سبب مكتوب صراحةً.'),
+    'Zero hours only corrects a prior award, never a new award.': (
+        'zero', 'صفر ساعات بيصحّح قرار قديم بس. لو اليوم مفيهوش أجر إضافي، متسجلوش من الأساس.'),
+    'At most six fractional hour digits; no rounding.': ('hours', 'الساعات لازم تكون بحد أقصى ست خانات عشرية، من غير تقريب.'),
+    'Positive storage-bounded manual hours required; no amount rounded.': (
+        'hours', 'الساعات المدخلة لازم تكون موجبة ومسجلة زي ما هي، من غير تقريب.'),
+    'Explicit rate divisor required.': ('divisor', 'معدل القسمة (٨ أو ٩) مش محدد للبند ده. راجع إعداد البند.'),
+    'Matching payroll period required.': ('period', 'اليوم ده مش جوه فترة المسير. اختار يوم من الشهر نفسه.'),
+    'Excess hours require explicit reason.': ('reason', 'الساعات أكتر من المتاح في اليوم، فلازم سبب مكتوب.'),
+}
+
+# The manual opening screen. Its blanket line ("review the values, the employee and the permission") named no rule at all.
+_OPENING = {
+    'Explicit human confirmation and bounded reason required.': (
+        'confirm', 'الحفظ محتاج تأكيد صريح وسبب مكتوب. راجع المجموعة وعلّم على التأكيد.'),
+    'Reviewed source changed.': ('changed', 'مصدر المراجعة اتغيّر بعد ما راجعته. راجع المصدر الحالي من جديد.'),
+    'Stored source integrity mismatch.': (
+        'integrity', 'بيانات المصدر المحفوظة مش مطابقة لبصمتها. أعد مراجعة المصدر قبل الحفظ.'),
+    'Opening source selection changed; review current source first.': (
+        'changed', 'اختيار المصدر اتغيّر. راجع المصدر الحالي الأول وبعدين احفظ.'),
+    'Confirmed current-epoch source required.': (
+        'stale', 'المصدر المعتمد مش من الحالة الحالية للنظام. أعد المراجعة بعد آخر استعادة.'),
+    'Source replaced; explicitly review the current selection.': (
+        'changed', 'المصدر اتبدل. راجع الاختيار الحالي صراحةً قبل الحفظ.'),
+    'Confirmed source integrity mismatch.': (
+        'integrity', 'المصدر المعتمد مش مطابق لبصمته. أعد المراجعة.'),
+    'Malformed opening receipt evidence.': (
+        'receipt', 'إيصال الفتحة المحفوظ تالف. أعد إنشاء المراجعة من المصدر.'),
+    'Current active employee required.': ('employee', 'الموظف لازم يكون موجود وعلى رأس العمل. راجع اختيار الموظف.'),
+    'Canonical leave category changed; reviewed evidence is stale.': (
+        'stale', 'تصنيف الإجازة اتغيّر بعد المراجعة. راجع المصدر من جديد.'),
+    'Existing opening receipt; use a reviewed adjustment.': (
+        'existing', 'فيه إيصال فتحة مسجّل بالفعل للموظف ده. استخدم تعديل مُراجَع بدل فتحة جديدة.'),
+    'Existing ledger evidence for these categories; not treated as equivalent. Use a reviewed adjustment.': (
+        'existing', 'فيه حركات مسجّلة على الأرصدة دي بالفعل، ومش بنعتبرها مكافئة. استخدم تعديل مُراجَع.'),
+    'Existing leave records for these categories; not treated as already reflected.': (
+        'existing', 'فيه سجلات إجازات مسجّلة على الأرصدة دي، ومش بنعتبرها منعكسة. استخدم تعديل مُراجَع.'),
+    'Complete A/W/H confirmed source required.': (
+        'source', 'المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوي، عمل، مرض) كاملة.'),
+    'Confirmed source must share employee, basis date and reason.': (
+        'source', 'المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.'),
+    'Manual opening must be finite and nonnegative.': ('value', 'الرصيد الافتتاحي لازم يكون رقم موجب.'),
+    'Exact nonnegative decimal text required.': (
+        'value', 'الرصيد الافتتاحي لازم يتكتب رقم عادي من غير رموز ولا حروف.'),
+    'Reviewed apply digest required.': ('confirm', 'الاعتماد محتاج بصمة المراجعة. أعد فتح المراجعة وحاول تاني.'),
+    'Confirmed selection id required.': ('reference', 'الاختيار المعتمد مش محدد. افتح الصفحة من جديد.'),
+    'Selection was already applied with different reviewed evidence.': (
+        'existing', 'الاختيار ده اتعمله اعتماد قبل كده بمراجعة مختلفة. راجع الإيصال المحفوظ.'),
+    'Reviewed opening evidence is stale; review again.': ('stale', 'المراجعة قديمة. راجع من جديد قبل الاعتماد.'),
+    'Exact opening operation fields required.': (
+        'fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact opening references required.': (
+        'reference', 'المرجع اللي بتحاول تفتحه مش معروف للنظام. افتح الصفحة من جديد.'),
+    'Exact stored source references required.': (
+        'reference', 'مرجع المصدر المحفوظ مش مطابق. أعد فتح المجموعة من جديد.'),
+    'Unknown opening operation.': ('operation', 'العملية المطلوبة مش معروفة للنظام. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact identity required.': ('identity', 'جلستك اتغيّرت. سجّل الدخول من جديد.'),
+    'Current payroll operator session required.': ('identity', 'جلستك اتغيّرت. سجّل الدخول من جديد.'),
+    'Exact confirmed selection required.': (
+        'stale', 'المجموعة اللي بتراجعها اتغيّرت أو مش موجودة. افتح الشاشة من جديد.'),
+}
+
+# The department-file comparison. Its line named three checks in one sentence ("check the export reference, the department
+# file and the fingerprint file"), so the owner could not tell which one refused.
+_COMPARE = {
+    'Exact export reference required.': ('reference', 'مرجع التصدير مش معروف للنظام. افتح الشاشة من جديد.'),
+    'Bounded original files required.': (
+        'files', 'لازم ترفع ملف القسم وملف البصمة، وحجم كل واحد لحد عشرة ميجا.'),
+    'Fingerprint identity collision requires review.': (
+        'identity', 'ملف البصمة فيه تعارض هوية محتاج مراجعة. راجع الموظفين المتعارضين قبل المقارنة.'),
+    'Comparison exceeds bounded stored review size.': (
+        'size', 'المقارنة أكبر من الحد المسموح للمراجعة المحفوظة. راجع شهر أقصر أو قسم الملف.'),
+    'Invalid original fingerprint workbook.': (
+        'original', 'الملف اللي رفعته مش نسخة أصلية من الملف اللي نزّلته. نزّل الملف من الشاشة تاني وارفعه زي ما هو.'),
+    'Required fingerprint workbook parts missing.': (
+        'parts', 'الملف ناقص أجزاء. ارفع الملف الكامل اللي نزّلته من الشاشة من غير ما تقصّه.'),
+    'invalid_fingerprint_workbook_decode': (
+        'decode', 'الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.'),
+}
+
+# The late-year balance screen blocks a row per employee when its evidence does not reconcile. The row used to show one
+# generic badge for every cause, so the owner could not tell which employee needed which fix.
+_LATE_YEAR = {
+    'Actual annual leave type required.': ('type', 'نوع الإجازة السنوية مش معرّف في النظام. راجع إعدادات الإجازات.'),
+    'Employment evidence is missing.': ('service', 'سجل خدمة الموظف ناقص، فالأيام مش محسومة. راجع بيانات الخدمة.'),
+    'Resolve unknown or conflicting register evidence first.': (
+        'evidence', 'في أيام حضور غير محسومة أو متعارضة للموظف ده. احسمها الأول وبعدين ارجع للشاشة.'),
+    'Register coverage does not reconcile to employed days.': (
+        'register', 'سجل الحضور مش مطابق لأيام الخدمة. راجع استيراد الحضور.'),
+    'Employment date coverage does not reconcile.': (
+        'service', 'تواريخ الخدمة مش متسقة مع أيام التوظيف. راجع بيانات الخدمة.'),
+    'Complete normalized day-code counts are required.': (
+        'register', 'تصنيف أيام الحضور ناقص. أعد استيراد الحضور.'),
+    'Date evidence must belong to the selected month.': (
+        'evidence', 'دليل تاريخي مش تابع للشهر المختار. راجع بيانات الشهر.'),
+    'Annual tier must be 15, 21, 30 or 45 days.': (
+        'tier', 'فئة الإجازة السنوية المحسوبة مش من الفئات المعتمدة (١٥ أو ٢١ أو ٣٠ أو ٤٥). راجع بيانات الموظف.'),
+    'Age must be explicit nonnegative integer or unknown.': (
+        'age', 'تاريخ ميلاد الموظف مش مسجل، وسنوات التأمين مش كافية لحسم الفئة.'),
+    'Insurance years must be explicit nonnegative Decimal or unknown.': (
+        'insurance', 'سنوات التأمين مش مسجلة للموظف ده. أدخلها في شاشة سنوات التأمينات.'),
+}
+
+_BALANCE = {
+    'Invalid employee or leave type.': (
+        'employee', 'الموظف أو نوع الإجازة غير صحيح. اختر الموظف ونوع الإجازة من القوائم، ثم أعد المحاولة.'),
+    'Complete evidence required.': (
+        'fields', 'البيانات الجاية من الشاشة مش كاملة. أعد تحميل الصفحة وحاول تاني.'),
+    'Canonical day required.': ('day', 'التاريخ مش مظبوط. اختر تاريخ صحيح وحاول تاني.'),
+    'Employee source missing.': (
+        'source', 'الموظف اللي بتحاول تفسّر رصيده مش موجود. افتح المصدر من جديد.'),
+    'Exact unique evidence required.': (
+        'fields', 'البيانات الجاية من الشاشة فيها خانة مكررة أو زيادة. أعد تحميل الصفحة وحاول تاني.'),
+}
+
+_RECEIPT = {
+    'Invalid receipt method.': ('method', 'طريقة الدفع اللي مختارة مش معروفة. اختر طريقة من القائمة.'),
+    'Nothing remains to record.': ('nothing_due', 'مفيش مبلغ متبقي على القسيمة دي. راجع المدفوع قبل ما تسجّل استلام.'),
+    'The register is not approved yet.': (
+        'not_approved', 'كشف الرواتب لسه ما اتعتمدش من المدير المالي. سجّل الاستلام بعد الاعتماد.'),
+}
+
+# The device-side refusals. The engine raises the code itself as its refusal text (app.leave_preview_segments), so the
+# key is the code, and both preview screens print the one sentence below - a secondary device cannot show a figure it
+# cannot prove, and the sentence says why and where to look instead (Main, 9 Dec 2026).
+_DEVICE = {
+    'insurance_history_unavailable_on_device': (
+        'device_history',
+        'غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي'),
+}
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE}
+# Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
+# policy, on the overtime page it is the day totals. A screen looks up its own table.
+POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
+DEVICE_SENTENCES = {code: sentence for code, sentence in _DEVICE.values()}
+OVERTIME_SENTENCES = {code: sentence for code, sentence in _OVERTIME.values()}
+OPENING_SENTENCES = {code: sentence for code, sentence in _OPENING.values()}
+COMPARE_SENTENCES = {code: sentence for code, sentence in _COMPARE.values()}
+LATE_YEAR_SENTENCES = {code: sentence for code, sentence in _LATE_YEAR.values()}
+# The balance screen's route can refuse with its own messages, and with the shared opening/policy ones it calls into.
+BALANCE_SENTENCES = {code: sentence for code, sentence in {**_POLICY, **_OPENING, **_BALANCE}.values()}
+RECEIPT_SENTENCES = {code: sentence for code, sentence in _RECEIPT.values()}
+# The comparison route also catches a file that is not a readable workbook; it has no engine text, so the route names it.
+COMPARE_SENTENCES.setdefault('file', 'الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.')
+SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}
+
+# Refusals that can never reach the owner's screen, each with the reason it cannot. The gate in
+# `scripts/i18n_backend_audit.py` fails on any refusal that is neither in `OWNER_MESSAGES` nor listed here, so a
+# new internal refusal has to be looked at once instead of reaching a screen as a bare code (Main, 9 Dec 2026).
+GENERIC_ON_PURPOSE = {
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Bounded input required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Bounded return required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Choose an actual own grant.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_manual_opening_routes.py ----
+    'Displayed policy version required.': 'refused in app/leave_manual_opening_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Employee required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    'Exact fields required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Exact insurance evidence required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_balance_explanation_routes.py ----
+    'Exact selected source required.': 'refused in app/leave_balance_explanation_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Exact source selection required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_manual_opening_routes.py ----
+    'Exact stored reference required.': 'refused in app/leave_manual_opening_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Explicit bounded receipt page required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Explicit confirmation required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_late_year_routes.py ----
+    'Explicit four-digit year required.': 'refused in app/leave_late_year_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Grant review scope exceeded.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Receipt page outside saved evidence.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_late_year_routes.py ----
+    'Representable earning year required.': 'refused in app/leave_late_year_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Reviewed identity changed.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_manual_opening_routes.py ----
+    'This review screen supports the displayed policy version only.': 'refused in app/leave_manual_opening_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Unverified or changed saved receipt evidence.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- the device client's own output, which no page renders ----
+    'pairing_failed': 'printed by the device pairing command in app/sync_device_cli.py; no page renders it',
+    'device_id_in_use': 'printed by the device pairing command in app/sync_device_cli.py; no page renders it',
+    'epoch_mismatch': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+    'source_missing': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+    'network_error': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+    'local_error': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+}
+
+
+def owner_message(exc: BaseException) -> tuple[str, str]:
+    """(code, Arabic sentence) for a refusal; ('1', '') when the engine's text has no sentence yet.
+
+    '1' is the code the screens already used for "the operation was refused": an unmapped refusal keeps that URL and the
+    screen's own blanket sentence, so nothing that read the old link changes meaning.
+    """
+    text = str(exc).strip()
+    hit = OWNER_MESSAGES.get(text)
+    if hit is None:
+        log.warning('refusal without an owner sentence: %s', text)
+        return '1', ''
+    return hit
+
+
+# The one line for a refusal that has no sentence of its own: the owner still has to know what to do. Every screen keeps
+# its own specific sentence for the refusals it knows; this is only what is left when nothing specific can be said
+# (Main, 9 Dec 2026). Formal Arabic, because the interface does not use the spoken form (Mo's rule).
+GENERIC_CODE = '1'
+GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.'
+
+
+def sentence_for_code(code: str | None, table: dict | None = None) -> str:
+    """The sentence a screen prints for a code in its URL.
+
+    A code the screen's own table does not know still gets the one generic line, so a refusal can never print an empty
+    badge with no words at all.
+    """
+    code = code or GENERIC_CODE
+    hit = (SENTENCES if table is None else table).get(code, '')
+    if hit:
+        return hit
+    return GENERIC_SENTENCE if code == GENERIC_CODE else ''

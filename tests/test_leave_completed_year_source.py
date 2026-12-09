@@ -1,4 +1,5 @@
 from datetime import date
+from uuid import uuid4
 import pytest
 from app.leave_completed_year_source import review_completed_year_source
 from tests.test_department_workbook_store import context  # noqa
@@ -31,7 +32,15 @@ def prior_year(history_context, request):
     from app.leave_month_earning import review_month_earning, apply_month_earning
     db, actor, auth, fact = history_context
     options = getattr(request, 'param', {})
-    employee = db.get(Employee, fact.employee_id); employee.hire_date = options.get('hire_date', date(2025, 11, 25))
+    # Its own employee, every time. Reusing the history employee meant this chain built an opening selection for a
+    # person who already had one, and on a database that had been used before the fixture refused in setup with
+    # "Opening source selection changed; review current source first." (Main, 9 Dec 2026: the fixture makes its own
+    # employee; that is the fix, not weakening the test).
+    base = db.get(Employee, fact.employee_id)
+    employee = Employee(code='SYN-PRIOR-' + uuid4().hex[:8], full_name='Synthetic prior year',
+        department_id=base.department_id, position='Synthetic', status='active', basic_salary=Decimal(1),
+        daily_hours=Decimal(8), hire_date=options.get('hire_date', date(2025, 11, 25)))
+    db.add(employee); db.flush()
     # Only when the employee has no open period yet: this chain can be built twice in one run, and a second open
     # period for the same employee is refused by the database (review of D7, 9 Dec 2026).
     if db.scalar(select(EmployeeServicePeriod.id).where(EmployeeServicePeriod.employee_id == employee.id,
@@ -59,7 +68,9 @@ def prior_year(history_context, request):
     from calendar import monthrange
     for month in range(employee.hire_date.month, 13):
         evaluated = date(2026, 1, 1) if month == 12 else date(2025, month, monthrange(2025, month)[1])
-        operation = format(month, '064x')
+        # Per employee, not per month: a fixed id collided on a used database ("Monthly operation identity changed.")
+        from hashlib import sha256 as _sha256
+        operation = _sha256(f'{month}:{employee.id}'.encode()).hexdigest()
         months = [date(2025, m, 1) for m in range(1, month + 1)]
         call = dict(selection_id=selected.id, month_start=date(2025, month, 1), evaluated_on=evaluated,
             current_insurance_years={(employee.id, m): None for m in months}, age_evaluation_dates={m: m for m in months}, **auth)
@@ -127,3 +138,14 @@ def test_prior_year_annual_and_holiday_source_are_separate_exact_amounts(prior_y
     assert result['amount'] >= Fraction(0) and result['held_annual'] >= Fraction(0)
     if category == 'H':
         assert result['amount'] == 0 and result['held_annual'] == 0
+
+
+def opid(seed: str, employee_id: int) -> str:
+    """A 64-hex operation identity that is stable inside one run and different for every employee.
+
+    The fixtures used fixed ids like 'b' * 64. On a database that had been used before, the same operation id for a
+    different employee's month is refused with "Monthly operation identity changed.", so the whole file errored in setup
+    (Main, 9 Dec 2026: the fixture makes its own state, that is the fix, not weakening the test).
+    """
+    from hashlib import sha256
+    return sha256(f'{seed}:{employee_id}'.encode()).hexdigest()

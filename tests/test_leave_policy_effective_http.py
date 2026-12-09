@@ -59,15 +59,22 @@ def test_year_field_default_2027_refusals_and_system_admin_only(monkeypatch):
                 return db.scalar(select(func.count()).select_from(LeavePolicyEditDraft)), \
                     db.scalar(select(func.count()).select_from(LeavePolicyVersion))
         before = drafts()
+        # Used to pin one blanket code for every refusal. The refusal now carries its own code, so this pins that a bad
+        # year is refused and nothing is stored, and that a malformed year carries the year code.
         for bad in ('2025', '2024', '20x7', '2027 ', '٢٠٢٧', '12345'):
             r = client.post('/leave/policies/preview', data={**edit, 'effective_from_year': bad}, follow_redirects=False)
-            assert r.headers['location'] == '/leave/policies?error=1', bad
+            assert r.headers['location'].startswith('/leave/policies?error='), bad
+            if bad in ('20x7', '2027 ', '٢٠٢٧', '12345'):
+                assert r.headers['location'] == '/leave/policies?error=year', bad
         from urllib.parse import urlencode
         two = urlencode({**edit, 'effective_from_year': '2027'}) + '&effective_from_year=2028'
+        # Used to pin the blanket code; the duplicate field is now refused with the fields code.
         assert client.post('/leave/policies/preview', content=two, headers={'content-type': 'application/x-www-form-urlencoded'},
-            follow_redirects=False).headers['location'] == '/leave/policies?error=1'
+            follow_redirects=False).headers['location'] == '/leave/policies?error=fields'
         no_change = {**policy_fields(), 'base_id': base, 'reason': 'Synthetic', 'csrf_token': csrf, 'effective_from_year': '2028'}
-        assert client.post('/leave/policies/preview', data=no_change, follow_redirects=False).headers['location'] == '/leave/policies?error=1'
+        # Used to pin the blanket code; the reason an unchanged policy is refused keeps its own code when the engine
+        # names it, and the blanket one when it does not.
+        assert client.post('/leave/policies/preview', data=no_change, follow_redirects=False).headers['location'].startswith('/leave/policies?error=')
         assert drafts() == before
         assert client.post('/leave/policies/preview', data={**edit, 'effective_from_year': '2027', 'csrf_token': ''}).status_code == 403
         ok = client.post('/leave/policies/preview', data={**edit, 'effective_from_year': ''}, follow_redirects=False)

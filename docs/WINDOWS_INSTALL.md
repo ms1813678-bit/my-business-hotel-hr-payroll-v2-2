@@ -35,7 +35,8 @@ The application does not block startup when a path is outside `C:\HotelHR`; it s
 4. Setup creates a project-local virtual environment and installs dependencies.
 5. Enter PostgreSQL connection details; the password is requested as hidden input. The setup accepts loopback database hosts only and rejects remote database servers.
 6. Setup writes .env only when it does not already exist.
-7. Setup applies migrations, seeds missing standard departments and configured shift patterns, and creates the first administrator. It pre-creates structure rows only: the eight standard departments and the approved shift patterns for Administration, Reception, Security, Housekeeping and Maintenance, and no employee, payroll, attendance or leave row. When a step fails, its own reason stays on screen; a wrong database password also gets the Arabic and English sentence that says what to check, so the installer is not left with a raw English stack line.
+7. Setup applies migrations, seeds missing standard departments and configured shift patterns, and creates the first administrator. It pre-creates structure rows only: the eight standard departments and the approved shift patterns for Administration, Reception, Security, Housekeeping and Maintenance, and no employee, payroll, attendance or leave row. The migrations themselves write no data row either: the weekly
+schedule export counter and the automatic expiry pass's identity are created the first time each is used (9 Dec 2026). When a step fails, its own reason stays on screen; a wrong database password also gets the Arabic and English sentence that says what to check, so the installer is not left with a raw English stack line.
 8. A desktop shortcut named M.Y. Business Hotel HR is created after successful setup.
 
 ## Reports
@@ -183,6 +184,14 @@ On the new device:
    `MYHOTEL_SETUP_SYNC_DEVICE_ID` (for example `hotel-front-desk`) before running setup.
 2. Enter the main device's address and the pairing code.
 3. Check that a record written on one device appears on the other before the device is used for real work.
+
+A secondary device does not make its own reference data or its own staff. The departments, the leave types, the employees
+and the leave records all come from the main device when the new one pairs. Do not run `scripts/seed_departments.py` on a
+device that will be paired: the eight standard departments would exist twice under two identities, and the program would
+have to match them by name. That matching exists as a safety net for a device that already ran the script, not as the
+intended setup. A secondary device must not create employees before it is paired either: two devices that each typed staff
+before pairing hold real, conflicting records, and merging those automatically would show a person twice or change a code
+with a salary and leave history behind it. That decision belongs to a person on the main device.
 
 ### A device that was reformatted, or whose state file was deleted
 

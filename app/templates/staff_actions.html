@@ -118,10 +118,12 @@
         calcDays();
       }
       addBtn.addEventListener('click', function () {
-        var row = document.createElement('tr');
-        row.innerHTML = '<td><input type="date" name="day_date" class="adj-day"></td>' +
-                        '<td><output class="adj-day-amount">—</output></td>' +
-                        '<td><a href="#" class="adj-remove">حذف</a></td>';
+        // The new row is a copy of the first row, so its wording comes from the rendered page in the page's own
+        // language. Building it from an HTML string put a literal Arabic word inside this script, where neither the
+        // translation layer nor the static audit could see it (Main, 9 Dec 2026).
+        var row = body.querySelector('tr').cloneNode(true);
+        row.querySelector('.adj-day').value = '';
+        row.querySelector('.adj-day-amount').textContent = '—';
         body.appendChild(row);
         mode();
         var inputs = body.querySelectorAll('.adj-day');

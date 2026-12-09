@@ -321,6 +321,81 @@ def assignments(root):
     return [('synthetic_leave_ci',leave),('synthetic_cycle_ci',cycle)]
 
 
+ACCEPTANCE_SUFFIX='_acceptance.py'
+# A file that builds a payroll run, an opening selection or a leave-year chain leaves rows a later file collides with
+# (uq_payroll_runs_period_start on the same period, "Existing opening receipt", an open service period). It is a
+# property of what the file does, not of its name: session 1 died on a non-acceptance file too (Main, 9 Dec 2026).
+WORKFLOW_MARKERS=('PayrollRun','LeaveOpeningSelection','LeaveMonthEarning')
+
+
+def workflow_files(root):
+    """The test files that build a workflow of their own, read from their source at planning time."""
+    found=set()
+    for path in sorted((root/'tests').rglob('test_*.py')):
+        text=path.read_text(encoding='utf-8')
+        if any(marker in text for marker in WORKFLOW_MARKERS):
+            found.add(path.relative_to(root).as_posix())
+    return found
+
+
+def database_runs(name,group,isolated=frozenset()):
+    """The files that share one database, split so no workflow acceptance file shares one with anything.
+
+    A session gets one database; inside it, every `*_acceptance.py` file gets one of its own. Those files drive a whole
+    workflow (a payroll run, an opening selection) and leave rows the next file collides with: session 1 died on
+    uq_payroll_runs_period_start (period_start 2026-03-01) with every test in the file passing alone (Main, 9 Dec 2026).
+    The rest of the session still shares one database, so the run does not pay an initialisation per file.
+    """
+    alone=[f for f in group if f.endswith(ACCEPTANCE_SUFFIX) or f in isolated]
+    shared=[f for f in group if f not in alone]
+    runs=[(name,shared)] if shared else []
+    for number,file in enumerate(alone,1):
+        runs.append((f'{name}_a{number}',[file]))
+    if sorted(f for _,files in runs for f in files)!=sorted(group):
+        raise RuntimeError('Every test file must run in exactly one database.')
+    return runs
+
+
+# A database refusing a row because the same data is already there, from an earlier file in the same database. The marker
+# set is a fallback for the collision class the marker files cannot predict: a file that builds a payroll run through a
+# helper does not name PayrollRun, so it is not isolated up front and collides at run time (Main, 9 Dec 2026).
+COLLISION_MARKERS=('duplicate key value violates unique constraint','already exists','Existing opening receipt')
+
+
+def failed_files(output):
+    """The test files pytest named as failed, in order, without duplicates."""
+    import re
+    seen=[]
+    for match in re.finditer(r'^FAILED ([^\s:]+)',output or '',re.M):
+        if match.group(1) not in seen:
+            seen.append(match.group(1))
+    return seen
+
+
+def retry_alone(root,url,database,files,created,admin_dsn):
+    """Run each failed file alone on a database of its own. Returns (files that pass alone, files that fail again)."""
+    import psycopg
+    from psycopg import sql
+    passed,still_failing=[],[]
+    for number,file in enumerate(files,1):
+        retry_database=f'{database}_r{number}'
+        with psycopg.connect(admin_dsn,autocommit=True) as db:
+            db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(retry_database)))
+        created.append(retry_database)
+        env=dict(os.environ,DATABASE_URL=url.set(database=retry_database).render_as_string(hide_password=False))
+        print(f'  collision retry: {file} alone in {retry_database}',flush=True)
+        subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
+        result=subprocess.run([sys.executable,'-m','pytest','-v',file],cwd=root,env=env,timeout=SESSION_TIMEOUT,
+                              capture_output=True,text=True)
+        print(result.stdout,flush=True)
+        if result.returncode==0:
+            passed.append(file)
+        else:
+            print(result.stderr,file=sys.stderr,flush=True)
+            still_failing.append(file)
+    return passed,still_failing
+
+
 def main():
     import psycopg
     from psycopg import sql
@@ -332,30 +407,61 @@ def main():
         raise RuntimeError('Explicit loopback PostgreSQL test source required.')
     plan=assignments(root)
     admin=url.set(database='postgres',drivername='postgresql').render_as_string(hide_password=False)
+    # One database per SESSION, not one per shard (Main, 9 Dec 2026). Sessions in one database pollute each other: a file
+    # that leaves a register row or an open service period makes a later file fail with a shape it never creates itself
+    # (uq_employee_one_open_service_period, "Existing opening receipt", "Opening source selection changed", and the 37
+    # register rows in test_threeway_adapter_department). The file that fails is not the file that is wrong, so fixing
+    # them one at a time would hide the cause. Each session starts from its own freshly migrated database instead.
+    sessions=[]
+    for name,files in plan:
+        groups=session_groups(files)
+        for number,group in enumerate(groups,1):
+            # Inside a session, every workflow acceptance file gets a database of its own.
+            for database,subset in database_runs(f'{name}_s{number}',group,workflow_files(root)):
+                sessions.append((database,name,number,subset,len(groups)))
     # Refuse collisions before doing any work or dropping anything.
     created=[]
+    isolated_by_marker=sum(len(subset) for _,_,_,subset,_ in sessions if len(subset)==1)
+    isolated_on_retry=[]
     failure=None
     suite_failures=[]
     try:
         with psycopg.connect(admin,autocommit=True) as db:
-            for name,_ in plan:
-                if db.execute('SELECT 1 FROM pg_database WHERE datname=%s',(name,)).fetchone():
+            for database,_,_,_,_ in sessions:
+                if db.execute('SELECT 1 FROM pg_database WHERE datname=%s',(database,)).fetchone():
                     raise RuntimeError('Fresh isolated CI databases required; name already exists.')
-            for name,_ in plan:
-                db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(name)));created.append(name)
-        for name,files in plan:
-            env=dict(os.environ,DATABASE_URL=url.set(database=name).render_as_string(hide_password=False))
-            print(f'Full migrated CI shard {name}: {len(files)} test files',flush=True)
+            for database,_,_,_,_ in sessions:
+                db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(database)));created.append(database)
+        for database,name,number,group,total in sessions:
+            env=dict(os.environ,DATABASE_URL=url.set(database=database).render_as_string(hide_password=False))
+            print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
             subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
-            groups=session_groups(files)
-            for number,group in enumerate(groups,1):
-                print(f'  session {number}/{len(groups)}: {len(group)} test files',flush=True)
-                try:
-                    subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,check=True,timeout=SESSION_TIMEOUT)
-                except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
-                    # A failing session must not silently leave later chunks unrun.
-                    suite_failures.append((name,number,exc))
-                    print(f'CI session failed: {name} {number}/{len(groups)} ({type(exc).__name__})',file=sys.stderr,flush=True)
+            print(f'  session {number}/{total}: {len(group)} test files',flush=True)
+            try:
+                subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
+                               capture_output=True,text=True,check=True,timeout=SESSION_TIMEOUT)
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                # A failing session must not silently leave later chunks unrun.
+                output=getattr(exc,'stdout','') or ''
+                if output:
+                    print(output,flush=True)
+                # A file that died because another file in the same database already wrote the same row is an
+                # environment collision, not a product failure: run it alone on a fresh database before calling the
+                # session red. A file that fails alone stays red, with its own output printed (Main, 9 Dec 2026).
+                retried=set()
+                if output and any(marker in output for marker in COLLISION_MARKERS):
+                    retried_now,still_failing=retry_alone(root,url,database,failed_files(output),created,admin)
+                    retried.update(retried_now)
+                    isolated_on_retry.extend(retried_now)
+                    if not still_failing:
+                        print(f'CI session recovered after retry: {name} {number}/{total} '
+                              f'({len(retried_now)} file(s) passed alone)',flush=True)
+                        continue
+                    exc=RuntimeError(f'files still failing alone: {", ".join(still_failing)}')
+                suite_failures.append((name,number,exc))
+                print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__}: {exc})',file=sys.stderr,flush=True)
+        print(f'CI isolation report: {isolated_by_marker} file(s) isolated by marker, '
+              f'{len(isolated_on_retry)} isolated on retry',flush=True)
         if suite_failures:
             raise RuntimeError('CI suite failed in sessions: '+', '.join(f'{name}:{number}' for name,number,_ in suite_failures))
     except BaseException as exc:

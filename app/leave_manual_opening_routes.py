@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
+from app.refusal_messages import OPENING_SENTENCES, owner_message, sentence_for_code
 from app.dependencies import require_staff_write
 from app.leave_manual_opening_groups import persist_manual_opening_group, read_manual_opening_group
 from app.models import AdminAccount, Employee, LeaveManualOpeningGroup, LeavePolicyVersion
@@ -25,7 +26,7 @@ def manual_opening_router(templates):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),
             session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)
 
-    def render(request, admin, *, error=False, reviews=(), employee=None, group_id=None, source_review=None, apply_review=None, apply_receipt=None, selection_id=None):
+    def render(request, admin, *, error=False, error_text='', reviews=(), employee=None, group_id=None, source_review=None, apply_review=None, apply_receipt=None, selection_id=None):
         with SessionLocal() as db, db.no_autoflush:
             employees = db.execute(select(Employee.id, Employee.code, Employee.full_name).order_by(Employee.code)).all()
             recent_groups = db.execute(select(LeaveManualOpeningGroup.id, LeaveManualOpeningGroup.created_at)
@@ -62,14 +63,15 @@ def manual_opening_router(templates):
         return templates.TemplateResponse(request=request, name='leave_manual_opening.html', context={
             'admin': admin.display_name or admin.username, 'role': admin.role,
             'employees': employees, 'csrf_token': get_csrf_token(request),
-            'error': error, 'reviews': reviews, 'selected_employee': employee, 'recent_groups': recent_groups, 'policies':policy_choices, 'group_id':group_id,
+            'error': error, 'error_text': error_text, 'reviews': reviews, 'selected_employee': employee, 'recent_groups': recent_groups, 'policies':policy_choices, 'group_id':group_id,
             'source_review':source_review, 'policy_id':request.query_params.get('policy_id'),
             'apply_review':apply_review,'apply_receipt':apply_receipt,'selection_id':selection_id,
             'confirmed':bool(source_review and source_review['is_current'])})
 
     @router.get('/leave/opening')
     def opening_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):
-        return render(request, admin, error=request.query_params.get('error') == '1')
+        _code = request.query_params.get('error')
+        return render(request, admin, error=bool(_code), error_text=sentence_for_code(_code, OPENING_SENTENCES))
 
     @router.get('/leave/opening/groups/{group_id}')
     def saved_group(request: Request, group_id: str, admin: AdminAccount = Depends(require_staff_write)):
@@ -129,10 +131,10 @@ def manual_opening_router(templates):
                     expected_epoch=request.state.restore_epoch)
                 group_id = group.id
             return RedirectResponse('/leave/opening/groups/' + group_id, status_code=303)
-        except (ValueError, InvalidOperation, SQLAlchemyError):
+        except (ValueError, InvalidOperation, SQLAlchemyError) as exc:
             # No DB reads/rendering in the exempt POST, including invalid input
             # and failed transactions. Fresh auth + shared gate on GET.
-            return RedirectResponse('/leave/opening?error=1', status_code=303)
+            return RedirectResponse('/leave/opening?error=' + owner_message(exc)[0], status_code=303)
 
 
     @router.post('/leave/opening/policy-defaults', dependencies=[Depends(csrf_protect)])
@@ -150,8 +152,8 @@ def manual_opening_router(templates):
                     reason='Explicit initialization of owner-defined leave defaults',**identity(request,admin))
                 policy_id=row.id
             return RedirectResponse('/leave/opening/groups/'+group_id+'?policy_id='+policy_id,status_code=303)
-        except (ValueError,SQLAlchemyError):
-            return RedirectResponse('/leave/opening?error=1',status_code=303)
+        except (ValueError,SQLAlchemyError) as exc:
+            return RedirectResponse('/leave/opening?error=' + owner_message(exc)[0],status_code=303)
 
     @router.post('/leave/opening/confirm-source', dependencies=[Depends(csrf_protect)])
     async def confirm_source(request: Request, group_id: str=Form(...),policy_id: str=Form(...),
@@ -207,8 +209,8 @@ def manual_opening_router(templates):
                         reviewed_source_sha256=source_sha256,expected_previous_id=previous_id or None,
                         reason=reason,human_confirmed=human_confirmed=='confirmed',**identity(request,admin))
                 return RedirectResponse('/leave/opening/groups/'+group_id+'?policy_id='+policy_id+'&confirmed=1',status_code=303)
-            except (ValueError,SQLAlchemyError):
-                return RedirectResponse('/leave/opening?error=1',status_code=303)
+            except (ValueError,SQLAlchemyError) as exc:
+                return RedirectResponse('/leave/opening?error=' + owner_message(exc)[0],status_code=303)
         return await run_in_threadpool(execute)
 
     return router

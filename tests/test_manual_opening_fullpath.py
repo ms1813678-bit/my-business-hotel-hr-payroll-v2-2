@@ -38,6 +38,7 @@ def token(response):
     return re.search(r'name="csrf_token" value="([^"]+)"', response.text).group(1)
 
 
+
 def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkeypatch):
     assert not main.app.dependency_overrides
     # Prevent notification side effects, not authentication/DB/middleware.
@@ -103,8 +104,18 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             digest=re.search(r'name="source_sha256" value="([^"]+)"',policy_response.text).group(1)
             confirmation={'csrf_token':csrf,'group_id':group_id,'policy_id':policy_id,
                 'source_sha256':digest,'previous_id':'','reason':'Synthetic fullmain confirmation','human_confirmed':'confirmed'}
-            assert client.post('/leave/opening/confirm-source',data={**confirmation,'source_sha256':'0'*64},
-                follow_redirects=False).headers['location']=='/leave/opening?error=1'
+            # The redirect carries the refusal code the engine gave, not a fixed 1 (b2b35d1e wired owner_message into
+            # these three redirects). This used to pin error=1; it now pins the code for a changed source, and the next
+            # check pins a different code for a different reason, so a fixed code would fail here again.
+            changed=client.post('/leave/opening/confirm-source',data={**confirmation,'source_sha256':'0'*64},
+                follow_redirects=False)
+            assert changed.headers['location']=='/leave/opening?error=changed'
+            from app.refusal_messages import OPENING_SENTENCES
+            reason_page=client.get('/leave/opening?error=changed')
+            assert reason_page.status_code==200 and OPENING_SENTENCES['changed'] in reason_page.text
+            malformed=client.post('/leave/opening/confirm-source',data={**confirmation,'policy_id':'not-a-digest'},
+                follow_redirects=False)
+            assert malformed.headers['location']=='/leave/opening?error=reference'
             confirmed=client.post('/leave/opening/confirm-source',data=confirmation)
             assert confirmed.status_code==200 and 'role="status"' in confirmed.text
             assert client.post('/leave/opening/confirm-source',data=confirmation).status_code==200
@@ -128,10 +139,10 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             with SessionLocal() as verify_db:
                 refusal_before=[verify_db.scalar(select(func.count()).select_from(m)) for m in (LeavePolicyEditDraft,LeavePolicyVersion,AuditLog)]
             assert client.post('/leave/policies/confirm',data={k:v for k,v in confirm_fields.items() if k!='csrf_token'}).status_code==403
-            assert client.post('/leave/policies/confirm',data={**confirm_fields,'extra':'1'},follow_redirects=False).headers['location']=='/leave/policies?error=1'
-            assert client.post('/leave/policies/preview',data={**editing,'csrf_token':csrf,'extra':'1'},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+            assert client.post('/leave/policies/confirm',data={**confirm_fields,'extra':'1'},follow_redirects=False).headers['location']=='/leave/policies?error=fields'
+            assert client.post('/leave/policies/preview',data={**editing,'csrf_token':csrf,'extra':'1'},follow_redirects=False).headers['location']=='/leave/policies?error=fields'
             duplicate='&'.join(k+'='+v for k,v in confirm_fields.items())+'&draft_id='+draft_id
-            assert client.post('/leave/policies/confirm',content=duplicate,headers={'content-type':'application/x-www-form-urlencoded'},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+            assert client.post('/leave/policies/confirm',content=duplicate,headers={'content-type':'application/x-www-form-urlencoded'},follow_redirects=False).headers['location']=='/leave/policies?error=fields'
             with SessionLocal() as verify_db:
                 assert [verify_db.scalar(select(func.count()).select_from(m)) for m in (LeavePolicyEditDraft,LeavePolicyVersion,AuditLog)]==refusal_before
             with TestClient(main.app) as other_client:
@@ -140,10 +151,10 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                 assert other_client.post('/login',data={'csrf_token':token(other_client.get('/login')),'username':'synthetic-policy-other','password':'Synthetic-Only-Login-1004!'},follow_redirects=False).status_code==303
                 other_csrf=token(other_client.get('/login'))
                 assert other_client.get('/leave/policies',params={'draft_id':draft_id}).status_code==404
-                assert other_client.post('/leave/policies/confirm',data={**confirm_fields,'csrf_token':other_csrf},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+                assert other_client.post('/leave/policies/confirm',data={**confirm_fields,'csrf_token':other_csrf},follow_redirects=False).headers['location']=='/leave/policies?error=preview'
             confirmed_policy=client.post('/leave/policies/confirm' ,data={'csrf_token':csrf,'draft_id':draft_id,'reviewed_sha256':draft_hash,'human_confirmed':'confirmed'})
             assert confirmed_policy.status_code==200 and 'action="/leave/policies/confirm"' not in confirmed_policy.text
-            assert client.post('/leave/policies/confirm',data={'csrf_token':csrf,'draft_id':draft_id,'reviewed_sha256':'0'*64,'human_confirmed':'confirmed'},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+            assert client.post('/leave/policies/confirm',data={'csrf_token':csrf,'draft_id':draft_id,'reviewed_sha256':'0'*64,'human_confirmed':'confirmed'},follow_redirects=False).headers['location']=='/leave/policies?error=confirm'
 
             assert selection_snapshot()==source_before_policy
             identical=client.post('/leave/policies/preview',data={**policy_fields(),'base_id':policy_id,'reason':'Synthetic identical HTTP','csrf_token':csrf})
@@ -232,21 +243,26 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             assert client.post('/leave/departments/compare',data={'export_id':export_id},files=files).status_code==403
             rejected=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                 files={**files,'fingerprint_workbook':('invalid.xls',b'not a workbook')},follow_redirects=False)
-            assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare'
+            assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare&reason=original'
             from io import BytesIO
             from zipfile import ZipFile
             missing_parts=BytesIO()
             with ZipFile(missing_parts,'w') as z: z.writestr('synthetic.txt','Synthetic')
-            for filename,payload in [('corrupt.xls',b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'+b'\0'*600),('missing.xlsx',missing_parts.getvalue())]:
+            for filename,payload,reason in [('corrupt.xls',b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'+b'\0'*600,'original'),
+                                            ('missing.xlsx',missing_parts.getvalue(),'parts')]:
                 rejected=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                     files={**files,'fingerprint_workbook':(filename,payload)},follow_redirects=False)
-                assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare'
+                assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare&reason='+reason
 
             from tests.test_fingerprint_boundaries import malformed_decoder_cases
+            malformed_reasons=[]
             for filename,payload in malformed_decoder_cases():
                 rejected=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                     files={**files,'fingerprint_workbook':(filename,payload)},follow_redirects=False)
-                assert rejected.status_code==303 and rejected.headers['location']=='/leave/departments?error=compare'
+                assert rejected.status_code==303
+                malformed_reasons.append(rejected.headers['location'].split('reason=',1)[1])
+            # three the workbook reader refuses outright, two the decoder refuses: two different owner sentences
+            assert malformed_reasons==['original','original','original','decode','decode'], malformed_reasons
             comparison=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                 files={'department_workbook':('department.xlsx',exported.content),
                     'fingerprint_workbook':('fingerprint.xlsx',fingerprint)})
@@ -352,7 +368,7 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                 bad_response = client.post('/leave/opening/review', data=bad, follow_redirects=False)
                 assert bad_response.status_code in (303,422)
                 if bad_response.status_code == 303:
-                    assert bad_response.headers['location'] == '/leave/opening?error=1'
+                    assert bad_response.headers['location']=='/leave/opening?error=value'
                     assert client.get(bad_response.headers['location']).status_code == 200
             assert client.post('/leave/opening/approve', data=data).status_code in (404,405)
             impact_page=client.get('/leave/policies/impact',params={'draft_id':draft_id,'department_id':department_id,'month':'2026-05'})
@@ -360,8 +376,8 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             assert 'الأشهر السابقة للتعيين' in impact_page.text
             impact_fields={**export_fields,'draft_id':draft_id,'reviewed_sha256':draft_hash}
             assert client.post('/leave/policies/impact',data={k:v for k,v in impact_fields.items() if k!='csrf_token'}).status_code==403
-            assert client.post('/leave/policies/impact',data={**impact_fields,'extra':'1'},follow_redirects=False).headers['location']=='/leave/policies?error=1'
-            assert client.post('/leave/policies/impact',data=impact_fields,follow_redirects=False).headers['location']=='/leave/policies?error=1'
+            assert client.post('/leave/policies/impact',data={**impact_fields,'extra':'1'},follow_redirects=False).headers['location']=='/leave/policies?error=fields'
+            assert client.post('/leave/policies/impact',data=impact_fields,follow_redirects=False).headers['location']=='/leave/policies?error=impact'
             from app.models import LeaveRegisterEntry
             with SessionLocal.begin() as impact_db:
                 for day in range(17,32):
@@ -373,20 +389,20 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             assert impact_result.headers['cache-control']=='no-store'
             assert 'ليست أرصدة متاحة أو مُفرجًا عنها.' in impact_result.text
             for invalid_department in ('0','-1','+1','٠١','01','9'*100):
-                assert client.post('/leave/policies/impact',data={**impact_fields,'department_id':invalid_department},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+                assert client.post('/leave/policies/impact',data={**impact_fields,'department_id':invalid_department},follow_redirects=False).headers['location']=='/leave/policies?error=department'
             for invalid_month in ('2026-W05','202605','2026-5'):
-                assert client.post('/leave/policies/impact',data={**impact_fields,'month':invalid_month},follow_redirects=False).headers['location']=='/leave/policies?error=1'
-            assert client.post('/leave/policies/impact',data={**impact_fields,'age_2026-05-01':'2026-W18-1'},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+                assert client.post('/leave/policies/impact',data={**impact_fields,'month':invalid_month},follow_redirects=False).headers['location']=='/leave/policies?error=month'
+            assert client.post('/leave/policies/impact',data={**impact_fields,'age_2026-05-01':'2026-W18-1'},follow_redirects=False).headers['location']=='/leave/policies?error=date'
             with SessionLocal.begin() as other_department_db:
                 other_department=Department(name='Synthetic other department',active=True)
                 other_department_db.add(other_department);other_department_db.flush();other_department_id=other_department.id
-            assert client.post('/leave/policies/impact',data={**impact_fields,'department_id':str(other_department_id)},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+            assert client.post('/leave/policies/impact',data={**impact_fields,'department_id':str(other_department_id)},follow_redirects=False).headers['location']=='/leave/policies?error=source'
             with SessionLocal() as wrong_db:
                 wrong_base=wrong_db.get(LeavePolicyEditDraft,draft_id).saved_policy_id
             wrong_preview=client.post('/leave/policies/preview',data={**editing,'base_id':wrong_base,'csrf_token':csrf})
             wrong_id=re.search(r'name="draft_id" value="([^"\s]+)"',wrong_preview.text).group(1)
             wrong_hash=re.search(r'name="reviewed_sha256" value="([^"\s]+)"',wrong_preview.text).group(1)
-            assert client.post('/leave/policies/impact',data={**impact_fields,'draft_id':wrong_id,'reviewed_sha256':wrong_hash},follow_redirects=False).headers['location']=='/leave/policies?error=1'
+            assert client.post('/leave/policies/impact',data={**impact_fields,'draft_id':wrong_id,'reviewed_sha256':wrong_hash},follow_redirects=False).headers['location']=='/leave/policies?error=source'
             error_impact=client.get('/leave/policies/impact',params={'draft_id':'0'*64})
             assert error_impact.status_code==404 and error_impact.headers['cache-control']=='no-store'
             assert 'إجازة سنوية' in impact_result.text and 'راحة أسبوعية' in impact_result.text
@@ -403,7 +419,15 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                 balance_fields['age_'+month_key]=month_key
                 balance_fields['insurance_'+month_key]='0'
             assert client.post('/leave/balance-explanation',data={k:v for k,v in balance_fields.items() if k!='csrf_token'}).status_code==403
-            assert client.post('/leave/balance-explanation',data={**balance_fields,'extra':'1'},follow_redirects=False).status_code==303
+            balance_refused=client.post('/leave/balance-explanation',data={**balance_fields,'extra':'1'},follow_redirects=False)
+            # used to pin only the 303, because every refusal landed on a blanket /leave/departments?error=1
+            assert balance_refused.status_code==303
+            assert balance_refused.headers['location']=='/leave/departments?error=balance&reason=fields'
+            assert 'البيانات الجاية من الشاشة فيها خانة مكررة أو زيادة' in client.get(balance_refused.headers['location']).text
+            balance_bad_month=client.post('/leave/balance-explanation',data={**balance_fields,'month':'2026-5'},follow_redirects=False)
+            assert balance_bad_month.status_code==303
+            assert balance_bad_month.headers['location']=='/leave/departments?error=balance&reason=month'
+            assert 'الشهر مش مظبوط' in client.get(balance_bad_month.headers['location']).text
             balance_result=client.post('/leave/balance-explanation',data=balance_fields)
             assert balance_result.status_code==200 and 'الرصيد الحالي والمتاح غير مثبتين' in balance_result.text
             assert 'دفتر مستقل غير مضاف' in balance_result.text and balance_result.headers['cache-control']=='no-store'

@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.dependencies import require_staff_write
 from app.leave_balance_explanation import explain_selected_balance
 from app.leave_opening_source import read_confirmed_opening_source
+from app.refusal_messages import owner_message
 from app.models import AdminAccount,Employee
 
 
@@ -85,5 +86,9 @@ def balance_explanation_router(templates):
                 response=render(db,request,admin,selection_id,month,result,dict(form))
                 db.rollback()
             return response
-        except (ValueError,KeyError,TypeError,SQLAlchemyError):return RedirectResponse('/leave/departments?error=1',status_code=303,headers={'Cache-Control':'no-store'})
+        except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:
+            # The reason travels to the departments screen, which prints the owner sentence for it. A blanket error=1
+            # told the owner only that something failed (Main, 9 Dec 2026).
+            code=owner_message(exc)[0] if not isinstance(exc,SQLAlchemyError) else 'failed'
+            return RedirectResponse('/leave/departments?error=balance&reason='+code,status_code=303,headers={'Cache-Control':'no-store'})
     return router

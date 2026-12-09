@@ -303,8 +303,8 @@ def _startup_backup_alert() -> None:
 def _startup_expiry_posting():
     """Post every proven expired-grant exclusion, once, in its own transaction. Never raises into boot."""
     try:
-        from app.leave_carry_expiry_auto import run_due_exclusions
-        result = run_due_exclusions()
+        from app.leave_carry_expiry_auto import run_due_marks
+        result = run_due_marks()
     except Exception:  # noqa: BLE001 - a failed pass must not stop the application from starting
         logging.getLogger(__name__).exception("Automatic expired-grant exclusion pass failed; the ledger is unchanged.")
         return None
@@ -2977,8 +2977,11 @@ def record_leave_balance(
                 transaction_type=transaction_type, days_delta=days_delta,
                 reason=reason, actor=admin.username,
             )
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse("/leave?error=balance", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        # The engine's own code, so the page can say which input was wrong instead of one blanket sentence
+        # (Main, 9 Dec 2026: a refusal whose reason the owner can fix must reach him as the reason).
+        from app.refusal_messages import owner_message
+        return RedirectResponse(f"/leave?error={owner_message(exc)[0]}", status_code=303)
     return RedirectResponse("/leave", status_code=303)
 
 
@@ -3952,6 +3955,12 @@ def payroll_item_payslip_xlsx(
     )
 
 
+def _receipt_error_text(code: str | None) -> str:
+    """The owner sentence for a refused receipt, looked up by the code the redirect carries."""
+    from app.refusal_messages import RECEIPT_SENTENCES, sentence_for_code
+    return sentence_for_code(code, RECEIPT_SENTENCES)
+
+
 @app.get("/payroll/runs/{run_id}/items/{item_id}/payslip", response_class=HTMLResponse)
 def payroll_item_payslip_entry(
     run_id: int,
@@ -3976,6 +3985,7 @@ def payroll_item_payslip_entry(
                 "run": run, "item": item, "allowed": allowed, "due": due, "pdf_url": pdf_url,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "error_text": _receipt_error_text(request.query_params.get("error")),
             },
         )
 
@@ -4003,8 +4013,11 @@ def payroll_item_payslip_record(
         # A row stored before the whole-pound rule can still carry piastres in net_pay; the receipt then refuses
         # with the same readable sentence as the payment form instead of an error page (Main, 8 Dec 2026).
         return RedirectResponse(f"{entry_url}?error=payment_not_whole", status_code=303)
-    except (RegisterFlowError, ValueError, SQLAlchemyError):
-        return RedirectResponse(f"{entry_url}?error=1", status_code=303)
+    except (RegisterFlowError, ValueError, SQLAlchemyError) as exc:
+        # The owner sees why the receipt was refused, not one word for every reason (Main, 9 Dec 2026).
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
+        return RedirectResponse(f"{entry_url}?error={code}", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}/items/{item_id}/payslip.pdf", status_code=303)
 
 

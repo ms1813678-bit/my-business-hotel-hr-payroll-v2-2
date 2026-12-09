@@ -2492,12 +2492,15 @@ _PREFIX_SOURCES: dict[str, tuple[int, tuple[str, ...]]] = {}
 def _prefix_sources(table, language: str) -> tuple[str, ...]:
     """Catalog keys the prefix pass can match, longest first, built once instead of on every string.
 
-    Only keys ending in ":" can match (the loop tests that), so the order covers exactly the same candidates.
+    Only keys ending in ":" or an em dash can match (the loop tests that), so the order covers exactly the same
+    candidates. The em dash is there for the labels a value follows directly, like «مخصوم بموافقة HR —»: the value is
+    the dynamic part and the label before it still has to translate (test_i18n_template_language_purity, 9 Dec 2026).
     The cache is keyed on the catalog size so a catalog that gains keys later is not served a stale order.
     """
     cached = _PREFIX_SOURCES.get(language)
     if cached is None or cached[0] != len(table):
-        cached = (len(table), tuple(sorted((k for k in table if k.endswith(":")), key=len, reverse=True)))
+        cached = (len(table), tuple(sorted(
+            (k for k in table if k.endswith(":") or k.endswith("—")), key=len, reverse=True)))
         _PREFIX_SOURCES[language] = cached
     return cached[1]
 
@@ -5563,6 +5566,40 @@ for _ar,_en,_zh in [
 # Language-purity gaps found by a render/template check: exact template text nodes
 # that stayed Arabic in EN and ZH. Wording reuses the catalog's existing terms.
 for _ar, _en, _zh in [
+    # 9 Dec 2026, sync status skipped-rows block and the leave sheet's overdraft lines (i18n_audit).
+    ('صفوف مستنية', 'Rows waiting', '待处理行'),
+    ('صف نزل من الرئيسي ولم يستطع هذا الجهاز استخدامه، ولم يوقف بقية المزامنة.',
+     'A row arrived from the main device that this device could not use; it did not stop the rest of the sync.',
+     '一行从主设备传来，本设备无法使用；它没有中断其余同步。'),
+    ('اعرض الصفوف المستنية', 'Show the waiting rows', '显示待处理行'),
+    ('هذه الصفوف محتاجة إعادة دفع يدوي من الجهاز الرئيسي. العدد والقائمة ظاهران للمدير، والصفوف الباقية نزلت عادي.',
+     'These rows need a manual re-push from the main device. The count and the list are visible to the manager; the other rows arrived normally.',
+     '这些行需要从主设备手动重新推送。数量和清单对管理员可见；其余行已正常到达。'),
+    ('تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات.', 'The leave could not be approved. Check the draft status and the data.',
+     '无法批准该休假。请检查草稿状态和数据。'),
+    # The payslip's debt line: line_label() prints the Chinese line under the Arabic one, and this key had neither.
+    ('مديونية', 'Debt', '债务'),
+    # main.py builds this debt-row label; the label prints with a colon added, so both forms are here.
+    ('أقساط سلفة غير مسددة', 'Unpaid advance installments', '未还预支分期'),
+    ('أقساط سلفة غير مسددة:', 'Unpaid advance installments:', '未还预支分期：'),
+    # 9 Dec 2026, leave_departments.html (review finding): the opening-date error and the day-decision row. Only the
+    # nodes that were really absent are added; the rest of that page was already in the catalog.
+    ('تعذر تجهيز ملف القسم: مفيش سجل حضور من تاريخ الفتحة',
+     'The department file could not be prepared: there is no attendance record from the opening date',
+     '无法准备部门文件：自开放日期起没有考勤记录'),
+    ('— سجّل الحضور أو غيّر تاريخ الفتحة.', '— record attendance or change the opening date.',
+     '——请录入考勤或更改开放日期。'),
+    ('مفيش بصمة مسجلة يوم', 'No fingerprint recorded on', '当天没有指纹记录：'),
+    ('وملف القسم بيقول حاضر. لو الموظف حضر سجّله «حاضر — إدخال يدوي»، ولو سجّلته غياب هيتخصم منه يوم.',
+     'and the department file says present. If the employee attended, record "Present — manual entry"; recording absence deducts a day.',
+     '部门文件显示出勤。若员工确实到岗，请选择“出勤——手工录入”；若记为缺勤将扣减一天。'),
+    ('خانة اليوم فاضية في ملف القسم، ومفيش بصمة مسجلة يوم',
+     'The day is blank in the department file and no fingerprint is recorded on',
+     '部门文件中该日为空白，且没有指纹记录：'),
+    ('حضور أقل من ٥ ساعات يوم', 'Fewer than 5 hours present on', '当天出勤不足 5 小时：'),
+    ('محتاج قرار من الموارد البشرية يوم', 'Needs an HR decision on', '需要人力资源决定：'),
+    ('حاضر — إدخال يدوي', 'Present — manual entry', '出勤——手工录入'),
+    ('غياب (خصم)', 'Absence (deduction)', '缺勤（扣减）'),
     ('(جلستك الحالية)', '(your current session)', '（您当前的会话）'),
     ('. إنشاء رموز جديدة يبطل كل الرموز السابقة.', '. Generating new codes invalidates all previous codes.', '。生成新代码将使所有旧代码失效。'),
     ('· اطلاع فقط', '· View only', '· 仅查看'),
@@ -5958,6 +5995,8 @@ EN.update({
     'غياب': 'Absence',
     'راحة أسبوعية': 'Weekly rest',
     'عطلة رسمية': 'Official holiday',
+    'أسبوعي': 'Weekly',
+    'رسمي': 'Official',
     'كود يوم غير معروف': 'Unknown day code',
     'الكود غير موجود بالنظام': 'Code not found in the system',
     'كود مكرر — يُحسم يدويا': 'Duplicate code — settled manually',
@@ -6005,6 +6044,8 @@ ZH.update({
     'غياب': '缺勤',
     'راحة أسبوعية': '每周休息',
     'عطلة رسمية': '法定假日',
+    'أسبوعي': '每周',
+    'رسمي': '正式',
     'كود يوم غير معروف': '未知日期代码',
     'الكود غير موجود بالنظام': '系统中不存在该编号',
     'كود مكرر — يُحسم يدويا': '编号重复——需手动解决',
@@ -7670,3 +7711,177 @@ ZH.update({
     'مفيش صراعات منتظرة قرار.': '没有等待决定的冲突。',
     'رجوع إلى حالة الأجهزة': '返回设备状态',
 })
+
+
+# The device-sync screens and the leave-departments balance explanation: the seven strings the static audit found with no
+# English or Chinese entry (9 Dec 2026). Written here as one block of three so the two catalogs cannot drift apart.
+for _ar,_en,_zh in [
+('اعرض القيم اللي اتغيّرت','Show the values that changed','显示已更改的值'),
+('الخانة','Field','字段'),
+('تعذر عرض تفسير الرصيد. راجع المصدر والفترة ثم أعد المحاولة.','The balance explanation could not be shown. Check the source and the period, then try again.','无法显示余额说明。请检查来源和期间后重试。'),
+('قيم اتغيّرت بنسخة الجهاز الرئيسي','Values changed by the main device copy','已由主设备副本更改的值'),
+('قيمة الجهاز الرئيسي','Main device value','主设备值'),
+('قيمة الجهاز القديمة','Previous device value','原设备值'),
+('قيمة كانت مكتوبة على الجهاز ده، والجهاز الرئيسي هو المرجع فيها فاتكتبت نسخته، والقيمة القديمة محفوظة هنا.','A value written on this device. The main device is the reference, so its copy was written and the old value is kept here.','此设备上原先写入的值。主设备是参照，因此写入了主设备的副本，旧值保留在此处。'),
+]:
+    EN[_ar]=_en
+    ZH[_ar]=_zh
+
+for _ar,_en,_zh in [
+('حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.','Something unexpected went wrong. Try again, and if it keeps happening tell the system administrator.','发生了意外错误。请重试；如果反复出现，请联系系统管理员。'),
+]:
+    EN[_ar]=_en
+    ZH[_ar]=_zh
+
+# The seven audit action labels that had Arabic only. They are written here as a block because they share one reason:
+# every stored action code reaches the audit screen through ACTION_LABELS, so a label without English and Chinese leaves
+# Arabic on the English and Chinese pages (Main, 9 Dec 2026).
+for _ar, _en, _zh in [
+    ('إصدار شهادة خبرة', 'Experience certificate issued', '出具工作经验证明'),
+    ('تسوية فرق تقريب في دفعة راتب', 'Rounding difference settled in a salary payment', '结清工资支付中的舍入差额'),
+    ('الاحتفاظ ببيانات الاعتماد الحالية بعد الاسترجاع', 'Current sign-in details kept after the restore', '恢复后保留现有登录凭据'),
+    ('إصدار شهادة راتب', 'Salary certificate issued', '出具工资证明'),
+    ('إدراج يوم للمراجعة', 'Day listed for review', '将某日列入复核'),
+    ('اعتماد بند من المراجعة', 'Review item accepted', '复核项通过'),
+    ('تشغيل مراجعة المصادر الثلاثة', 'Three-source review run', '运行三源复核'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
+
+# The two refusals the owner can fix himself, worded instead of falling back to the generic line (Main, 9 Dec 2026).
+for _ar, _en, _zh in [
+    ('الموظف أو نوع الإجازة غير صحيح. اختر الموظف ونوع الإجازة من القوائم، ثم أعد المحاولة.',
+     'The employee or the leave type is not correct. Choose both from the lists, then try again.',
+     '员工或休假类型不正确。请从列表中选择员工和休假类型，然后重试。'),
+    ('يجب مراجعة اليوم قبل الحفظ. افتح المراجعة، وتأكد من الساعات، ثم احفظ.',
+     'The day must be reviewed before saving. Open the review, check the hours, then save.',
+     '保存前必须先复核当天。请打开复核，确认工时后保存。'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
+
+# English and Chinese for the action and sync conflict labels above: the audit screen prints the label, and the
+# page is pure in its own language (Mo, 30 Nov 2026).
+for _ar, _en, _zh in [
+    ('تحديد وزن يوم غياب', 'Absence day weight set', '设置缺勤日权重'),
+    ('إعادة تفعيل حساب مع إعادة تعيين بيانات الدخول', 'Account re-enabled with a sign-in reset', '重新启用账户并重置登录信息'),
+    ('استثناء من حد السلفة', 'Advance cap exception', '预支上限例外'),
+    ('إلغاء استثناء حد السلفة', 'Advance cap exception cleared', '取消预支上限例外'),
+    ('استثناء حد السلفة لم يعد مطلوباً', 'Advance cap exception no longer needed', '预支上限例外不再需要'),
+    ('تعديل مبلغ استثناء حد السلفة', 'Advance cap exception amount changed', '修改预支上限例外金额'),
+    ('طبع نموذج سلفة', 'Advance form printed', '打印预支单'),
+    ('نقل شهر قسط سلفة', 'Advance instalment month moved', '调整预支分期月份'),
+    ('تعديل سياسة السلف', 'Advance policy changed', '修改预支政策'),
+    ('استثناء من فترة السلفة', 'Advance window exception', '预支期限例外'),
+    ('استثناء فترة السلفة لم يعد مطلوباً', 'Advance window exception no longer needed', '预支期限例外不再需要'),
+    ('تنبيه المادة 125', 'Article 125 warning', '第 125 条提示'),
+    ('يوم حضور تبع وردية معتمدة', 'Attendance day followed the approved shift', '出勤日随已批准的班次'),
+    ('تسجيل إثبات حضور بانتظار المراجعة', 'Attendance evidence registered, pending review', '已登记出勤凭据，待复核'),
+    ('تجهيز مراجعة إثبات الحضور', 'Attendance evidence review prepared', '已准备出勤凭据复核'),
+    ('إلغاء تحديد Excel فقط', 'Excel-only flag cleared', '取消“仅 Excel”标记'),
+    ('تحديد Excel فقط', 'Excel-only flag set', '设为“仅 Excel”'),
+    ('طبع مخالصة مع فرق', 'Clearance printed with a difference', '打印结算单并附差额'),
+    ('معالجة ملف القسم تلقائياً', 'Department file handled automatically', '自动处理部门文件'),
+    ('استيراد ملف القسم', 'Department file imported', '导入部门文件'),
+    ('حسم مراجعة ملف القسم', 'Department file review resolved', '部门文件复核已处理'),
+    ('تجهيز مراجعة بصمة القسم', 'Department fingerprint review prepared', '已准备部门指纹复核'),
+    ('إدراج اختلاف قسم للمراجعة', 'Department mismatch listed for review', '部门不一致已列入复核'),
+    ('استكمال بيانات موظف أُنشئ من الجهاز', 'Employee completed after being created from a device', '补全由设备创建的员工资料'),
+    ('إنشاء موظف من الجهاز', 'Employee created from a device', '由设备创建员工'),
+    ('تسجيل مديونية موظف', 'Employee debt recorded', '登记员工欠款'),
+    ('سداد مديونية موظف', 'Employee debt payment', '偿还员工欠款'),
+    ('حذف مديونية عند إعادة الفتح', 'Employee debt removed on reopening', '重新打开时删除员工欠款'),
+    ('خطة سداد مديونية موظف', 'Employee debt repayment plan', '员工欠款还款计划'),
+    ('قبول طلب موظف', 'Employee submission accepted', '接受员工提交'),
+    ('تسجيل مدة تأمينية', 'Insurance period recorded', '登记保险期间'),
+    ('منح إذن تأخير', 'Lateness permission granted', '批准迟到许可'),
+    ('إلغاء إذن تأخير', 'Lateness permission removed', '取消迟到许可'),
+    ('إعفاء تأخير ليوم', 'Lateness waived for one day', '免除某日迟到'),
+    ('إعفاء تأخير لشهر', 'Lateness waived for one month', '免除某月迟到'),
+    ('إلغاء إعفاء تأخير', 'Lateness waiver removed', '取消迟到免除'),
+    ('تحرير رصيد الإجازة السنوية', 'Annual leave released', '释放年假余额'),
+    ('تسوية رصيد الإجازة السنوية', 'Annual leave settled', '结算年假余额'),
+    ('تخصيص الرصيد المُرحَّل', 'Carried balance allocated', '分配结转余额'),
+    ('خصم من الرصيد المُرحَّل', 'Carried balance used', '使用结转余额'),
+    ('انتهاء الرصيد المُرحَّل', 'Carried balance expired', '结转余额到期'),
+    ('صرف رصيد إجازات نقداً', 'Leave balance cashed out', '休假余额折现'),
+    ('تعديل شهر إجازات مغلق', 'Closed leave month adjusted', '调整已关闭的休假月份'),
+    ('تسوية يدوية دقيقة للرصيد', 'Exact manual balance adjustment', '精确手动调整余额'),
+    ('عكس منحة إجازة', 'Leave grant reversed', '冲销休假授予'),
+    ('تجهيز إثبات تاريخي للإجازات', 'Historical leave evidence prepared', '已准备历史休假凭据'),
+    ('تصحيح شهر إجازات', 'Leave month corrected', '更正休假月份'),
+    ('استحقاق شهري للإجازة', 'Monthly leave earned', '月度休假计提'),
+    ('اعتماد الأرصدة الافتتاحية', 'Opening balances applied', '已应用期初余额'),
+    ('إعادة ربط الأرصدة الافتتاحية', 'Opening balances rebound', '重新绑定期初余额'),
+    ('تأكيد مصدر الأرصدة الافتتاحية', 'Opening balance source confirmed', '确认期初余额来源'),
+    ('الموافقة على خصم يتجاوز الرصيد', 'Overdraft approved', '批准超额扣减'),
+    ('حفظ نسخة سياسة الإجازات', 'Leave policy version saved', '保存休假政策版本'),
+    ('اعتماد مطابقة الإجازات', 'Leave reconciliation approved', '批准休假对账'),
+    ('تسجيل إقرارات مطابقة الإجازات', 'Reconciliation assertions recorded', '记录对账声明'),
+    ('تجهيز سجل الإجازات', 'Leave register prepared', '已准备休假登记表'),
+    ('قرار الرصيد السنوي عند إنهاء الخدمة', 'Annual balance decision at termination', '离职时的年假余额决定'),
+    ('قبول إعادة حساب شرائح الإجازة', 'Leave tier recalculation accepted', '接受休假档位重算'),
+    ('رفض إعادة حساب شرائح الإجازة', 'Leave tier recalculation rejected', '拒绝休假档位重算'),
+    ('إنشاء دفعة إعادة حساب شرائح الإجازة', 'Tier recalculation batch created', '创建档位重算批次'),
+    ('استكمال أسماء أنواع الإجازة', 'Leave type names completed', '补全休假类型名称'),
+    ('نسبة الشهر إلى سنة الإجازة', 'Month attributed to a leave year', '将月份归属到休假年度'),
+    ('تسجيل انتقال سنة الإجازة', 'Leave year transition recorded', '记录休假年度切换'),
+    ('قرار رصيد صفر', 'Zero balance decided', '零余额决定'),
+    ('تجهيز مجموعة أرصدة افتتاحية', 'Manual opening group prepared', '已准备期初余额组'),
+    ('مراجعة الإجمالي الشهري للوقت الإضافي', 'Monthly overtime total reviewed', '复核月度加班合计'),
+    ('تسجيل أجر يوم وقت إضافي', 'Daily overtime awarded', '登记单日加班'),
+    ('حفظ أقسام مقسوم الوقت الإضافي', 'Overtime divisor departments saved', '保存加班除数部门'),
+    ('ترحيل فرق سلفة في المسير', 'Advance difference carried', '结转预支差额'),
+    ('تحديث بدلات المسير', 'Payroll allowances updated', '更新工资津贴'),
+    ('تحصيل جزاء مُرحَّل', 'Carried sanction collected', '收取结转的处罚'),
+    ('تعديل مبلغ خصم في المسير', 'Payroll deduction amount changed', '修改工资扣款金额'),
+    ('اعتماد خصم في المسير', 'Payroll deduction approved', '批准工资扣款'),
+    ('إلغاء قرار خصم في المسير', 'Deduction decision cleared', '取消扣款决定'),
+    ('تحديث بنود مسودة المسير', 'Draft payroll entries refreshed', '刷新草稿条目'),
+    ('بند لم يُطبَّق في المسير', 'Payroll entry not applied', '工资条目未应用'),
+    ('بند ينتظر تسوية مديونية', 'Payroll entry waiting for a debt', '工资条目等待欠款处理'),
+    ('استرجاع أساس الوقت الإضافي الشهري', 'Monthly overtime baseline recovered', '恢复月度加班基准'),
+    ('تسجيل سبب الإجمالي الشهري للوقت الإضافي', 'Monthly overtime reason recorded', '记录月度加班原因'),
+    ('لقطة الإجمالي الشهري للوقت الإضافي', 'Monthly overtime snapshot', '月度加班快照'),
+    ('الإجمالي الشهري للوقت الإضافي لم يتغيّر', 'Monthly overtime unchanged', '月度加班未变'),
+    ('الوقت الإضافي داخل حدود الحضور', 'Monthly overtime within attendance', '加班在出勤范围内'),
+    ('اعتماد كشف الرواتب', 'Payroll register approved', '批准工资表'),
+    ('إرسال كشف الرواتب إلى المالية', 'Payroll register sent to finance', '工资表已送财务'),
+    ('قفل حسابات عادت للظهور بعد الاسترجاع', 'Accounts that reappeared after the restore were locked', '恢复后重新出现的账户已锁定'),
+    ('تسجيل عودة من إجازة', 'Return from leave registered', '登记休假返岗'),
+    ('إرجاع أسبوع جدول الأمن', 'Schedule week returned', '退回安保排班周'),
+    ('تسوية جزئية لبند بواسطة مديونية', 'Staff action partly settled by a debt', '以欠款部分结清员工事项'),
+    ('تسوية بند بواسطة مديونية', 'Staff action settled by a debt', '以欠款结清员工事项'),
+    ('قرار في تعارض مزامنة', 'Sync conflict decision', '同步冲突决定'),
+    ('معرّف الجهاز مستخدم بالفعل', 'Device id already in use', '设备标识已被使用'),
+    ('تعبئة معرّفات المزامنة', 'Sync ids backfilled', '回填同步标识'),
+    ('قبول نموذج ربط جهاز', 'Device pairing form accepted', '接受设备配对表单'),
+    ('قيمة الجهاز الرئيسي استبدلت قيمة الجهاز', 'Main value overwrote the device value', '主库值覆盖设备值'),
+    ('تخطي سجل عند سحب المزامنة', 'Pull row skipped', '拉取时跳过一行'),
+    ('إصلاح المزامنة مطلوب بعد الاسترجاع', 'Sync repair required after the restore', '恢复后需要修复同步'),
+    ('إقفال شهر إجازات اصطناعي', 'Synthetic leave month closed', '关闭模拟休假月份'),
+    ('انتقال سنة إجازة اصطناعي', 'Synthetic leave year transition', '模拟休假年度切换'),
+    ('تسجيل عودة اصطناعية', 'Synthetic return registered', '登记模拟返岗'),
+    ('ربط محادثة تنبيهات تيليجرام', 'Telegram alerts chat bound', '绑定 Telegram 提醒会话'),
+    ('ضبط تنبيهات تيليجرام', 'Telegram alerts configured', '配置 Telegram 提醒'),
+    ('إنشاء رابط ربط تيليجرام', 'Telegram bind link created', '创建 Telegram 绑定链接'),
+    ('الحقل اتغيّر بقيمتين مختلفتين: واحدة على الجهاز وواحدة على الرئيسي', 'The field changed to two different values: one on the device, one on the main', '该字段被改成两个不同的值：一个在设备上，一个在主库'),
+    ('السجل حُذف على الجهاز وعُدّل على الجهاز الرئيسي', 'The record was deleted on the device and edited on the main', '该记录在设备上被删除，却在主库上被修改'),
+    ('تعديل على سجل محذوف', 'Edit on a deleted record', '修改已删除的记录'),
+    ('إنشاء سجل يحمل مفتاح سجل محذوف', 'New record carrying the key of a deleted one', '新建记录使用了已删除记录的键'),
+    ('قيمتان مختلفتان تحملان المعرّف الفريد نفسه', 'Two different values share the same unique identifier', '两个不同的值共用同一个唯一标识'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
+
+# The five action labels corrected on review (Main, 9 Dec 2026): the label says what happened and what the owner
+# must do next, and an action label starts with a verb.
+for _ar, _en, _zh in [
+    ('قفل حسابات ظهرت بعد الاسترجاع — تُفتح يدوياً', 'Accounts that reappeared after the restore were locked and must be opened by hand', '恢复后出现的账户已锁定，需手动开启'),
+    ('تنبيه بشأن المادة 125 من قانون العمل', 'Warning about Article 125 of the Labour Law', '关于劳动法第 125 条的提示'),
+    ('استبدال قيمة الجهاز بقيمة الجهاز الرئيسي', 'Device value replaced by the main value', '用主库值替换设备值'),
+    ('حفظ أقسام مقسِّم الوقت الإضافي', 'Overtime divisor departments saved', '保存加班除数部门'),
+    ('تعذّر تطبيق بند في المسير', 'A payroll entry could not be applied', '工资条目未能应用'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh

@@ -14,6 +14,7 @@ from app.models import AdminAccount,PayrollItem,PayrollRun
 from app.overtime_day_award import (prepare_day_award,confirm_day_award,authority,lock_scope,
     own_receipt,derive,current_awards,canonical,stage_monthly_totals,verified_day_totals)
 from app.overtime_divisor import rate_divisor_for_item
+from app.refusal_messages import OVERTIME_SENTENCES, owner_message, sentence_for_code
 
 
 def overtime_day_router(templates):
@@ -31,8 +32,8 @@ def overtime_day_router(templates):
     templates.env.globals['daily_ot_rate']=hourly_rate
     def identity(request,admin):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)
-    def render(request,admin,item,run,awards,review=None,error=None,monthly=None,divisor=None):
-        response=templates.TemplateResponse(request=request,name='overtime_day_review.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),item=item,run=run,awards=awards,review=review,error=error,monthly=monthly,divisor=divisor))
+    def render(request,admin,item,run,awards,review=None,error=None,monthly=None,divisor=None,error_text=''):
+        response=templates.TemplateResponse(request=request,name='overtime_day_review.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),item=item,run=run,awards=awards,review=review,error=error,error_text=error_text,monthly=monthly,divisor=divisor))
         response.headers['Cache-Control']='no-store';return response
     def scope(db,item_id):
         item=db.get(PayrollItem,item_id,populate_existing=True)
@@ -40,7 +41,10 @@ def overtime_day_router(templates):
         run=db.get(PayrollRun,item.payroll_run_id,populate_existing=True)
         if run is None:raise ValueError('Missing run')
         return item,run
-    def failure(item_id):return RedirectResponse(f'/payroll/items/{item_id}/overtime-days?error=review',status_code=303,headers={'Cache-Control':'no-store'})
+    def failure(item_id,exc=None):
+        # The code of the engine's own refusal, so the screen can say which rule refused; 'review' is the old blanket code.
+        code=owner_message(exc)[0] if exc is not None else 'review'
+        return RedirectResponse(f'/payroll/items/{item_id}/overtime-days?error={code}',status_code=303,headers={'Cache-Control':'no-store'})
     @router.get('/payroll/items/{item_id}/overtime-days')
     def page(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:
@@ -59,7 +63,8 @@ def overtime_day_router(templates):
                     from app.payroll_math import money
                     monthly=dict(hours=hours,amount=money(amount),digest=digest)
                 except ValueError:pass
-                return render(request,admin,item,run,current_awards(db,item_id),error=request.query_params.get('error'),monthly=monthly,divisor=rate_divisor_for_item(db,item))
+                code=request.query_params.get('error')
+                return render(request,admin,item,run,current_awards(db,item_id),error=bool(code),error_text=sentence_for_code(code, OVERTIME_SENTENCES),monthly=monthly,divisor=rate_divisor_for_item(db,item))
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض مراجعة الوقت الإضافي.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-days/review',dependencies=[Depends(csrf_protect)])
     async def review(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
@@ -76,7 +81,7 @@ def overtime_day_router(templates):
                 p=json.loads(row.proposal_json);item,run,extra,amount,source=derive(db,p)
                 review=dict(id=row.id,proposal=p,extra=extra,amount=amount,expires=row.expires_at)
                 return render(request,admin,item,run,current_awards(db,item_id),review,divisor=divisor)
-        except (ValueError,KeyError,TypeError,SQLAlchemyError):return failure(item_id)
+        except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:return failure(item_id,exc)
     @router.post('/payroll/items/{item_id}/overtime-days/confirm',dependencies=[Depends(csrf_protect)])
     async def confirm(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:
@@ -88,7 +93,7 @@ def overtime_day_router(templates):
                 if row.item_id!=item_id:raise ValueError('Receipt item mismatch.')
                 confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**identity(request,admin))
             return RedirectResponse(f'/payroll/items/{item_id}/overtime-days',status_code=303,headers={'Cache-Control':'no-store'})
-        except (ValueError,KeyError,TypeError,SQLAlchemyError):return failure(item_id)
+        except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:return failure(item_id,exc)
     @router.post('/payroll/items/{item_id}/overtime-days/monthly',dependencies=[Depends(csrf_protect)])
     async def monthly(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:
@@ -103,5 +108,5 @@ def overtime_day_router(templates):
                 run_id=item.payroll_run_id
                 db.add(AuditLog(actor=actor.username,action='overtime_daily_monthly_reviewed',entity_type='payroll_item',entity_id=str(item.id),new_value=canonical(dict(digest=digest,hours=str(hours),amount=str(item.overtime_amount))),reason='Explicit monthly review of confirmed daily overtime, summed unrounded and rounded once'))
             return RedirectResponse(f'/payroll/runs/{run_id}',status_code=303,headers={'Cache-Control':'no-store'})
-        except (ValueError,KeyError,TypeError,SQLAlchemyError):return failure(item_id)
+        except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:return failure(item_id,exc)
     return router

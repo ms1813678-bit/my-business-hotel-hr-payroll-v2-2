@@ -340,7 +340,7 @@ Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:
 
 **Superseded in part on 9 December 2026.** Three of the bullets below were built after this list was written, and all three changed again on the head of 9 December: the salary certificate's source, the previous-service field, and the two leave flags. Read the bullets as the record of what was missing on `0c65975`; the current rule is in «State after 2ada13d».
 
-- Certificate permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المالية أو مدير النظام فقط.» is not in `app/i18n.py` or the certificate templates; the route is guarded by `require_staff_write`.
+- Certificate permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المدير المالي فقط.» is not in `app/i18n.py` or the certificate templates; the route is guarded by `require_staff_write`. The earlier draft of that sentence named a third role under a title the screens no longer use, so it is quoted here in the form the screens and `require_staff_write` share (9 December 2026).
 - The salary certificate must print the salary on the employee's file today, falling back to the last closed month. `certificate_source` reads only the last closed month and refuses when there is none.
   **Superseded 9 December 2026 — see «State after 2ada13d»:** the certificate prints the salary in force on the first day of the month it is issued in, from the salary history, then the last closed month, then the basic salary on the file.
 - Prior service at any employer as the basis of the ten years needs a new optional field; no such field exists, and the 30-day tier keys off hotel service plus the insurance counter.
@@ -490,3 +490,57 @@ All three are still present on `d8e79d8`.
 - A new deduction larger than the days the employee has needs HR's explicit approval (`OverdraftApprovalRequired` in `app/leave_workflow.py`), naming both numbers; reversing or adjusting already recorded days never asks.
 - The installer keeps a failed step's own reason visible and still prints the Arabic and English sentence for a wrong database password.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after f834e50 (9 December 2026)
+
+42 commits on top of 5ec4b80: refusals, language, the expiry pass, sync and one database per CI session. Read in the
+diffs; nothing was run.
+
+- **A refusal now says which check refused.** `app/refusal_messages.py` maps the engine's English refusal text to a short
+  code and an owner sentence. The URL carries the code (`?error=fields`, `?error=year`, `?error=source`), never a
+  sentence, and the screen resolves it. An unmapped refusal keeps the screen's own blanket sentence and its raw text goes
+  to the log, so a new rule cannot leak English onto an Arabic page. Wired on the policy editor (preview, save, confirm),
+  the manual opening review, the overtime day screen, the late-year block, the department workflow, the month preview and
+  balance explanation, and the payslip receipt page.
+- **The expiry pass marks, it does not record.** `app/leave_carry_expiry_auto.py` `mark_due_grants` writes
+  `leave_carry_expiry_due` (migration `0144_carry_expiry_due`, unique per grant, `grant_kind IN ('carry','annual')`) and
+  no ledger row; `expire_due_grants` and the automatic posting are gone. The carry-expiry screen shows each grant with
+  «مستحقة الاستبعاد من <date>» (`Due for exclusion since`), and the exclusion is recorded only by the reviewed confirm
+  form. `expiry_aware_balance` returns the raw ledger, so no screen or document loses a day to a machine.
+- **The sheet never prints a number it cannot stand behind.** A screen waits up to `LOCK_WAIT_SECONDS = 10.0` for the
+  pass lock; if the pass is still busy it returns `balance=None` and `preparing`, and the page says
+  «جارٍ تجهيز الأرصدة، أعد تحميل الصفحة.» with no number. A failed pass returns `pass_failed` with no review entry, so
+  "the pass failed" and "a grant waits for HR" are two different sentences. Still open: the sheet-level test (open the
+  form during a start, assert the number or the message) is not written; what is proved is the read path.
+- **Carry-expiry refusals are mapped, 19 of them,** in `app/leave_carry_expiry_messages.py`; an unmapped one keeps the
+  blanket sentence and logs. Still open: the route-level POST test needs the full HTTP acceptance run.
+- **A fresh database holds no data row.** Three migration writes are gone: the schedule export counter row (`0135`), the
+  sick-ledger audit row when no sick row exists (`0141`), and the system principal row (`0143`). The counter is created by
+  the first export and the principal by `app.system_guard.ensure_system_principal` on the first pass that has a grant to
+  mark. The install numbers do not change: `scripts/windows_install_proof.py` still expects the eight departments, one
+  administrator and the empty business tables.
+- **Language:** CI now runs `scripts/i18n_audit.py --check` (every screen sentence has an English and a Chinese entry) and
+  `scripts/i18n_runtime_gate.py --check` (renders the 28 parameterless GET routes in `en` and `zh` and fails on Arabic,
+  which is how the `/staff-actions` `<script>` row was caught). Pages that need an id are not covered by the runtime gate.
+  `scripts/i18n_backend_audit.py` is new; the overdraft approval reason is mapped in `app/ai_error_display.py`.
+- **Audit and sync labels:** `app/audit_display.py` `ACTION_LABELS` gained the stored actions that printed as raw codes,
+  and sync conflict codes are labelled the same way. The `carry_expiry_auto` reason label was removed with the automatic
+  posting it named.
+- **Sync:** main stamps `main_seq` when it writes (`stamp_main_seq` in the before-commit hook), so a correction cannot
+  take a lower number than the row it corrects. A duplicate department is matched by name; a paired device creates no
+  reference data of its own. A refused duplicate delete changes nothing and shows as a conflict with both sides; a refused
+  record is dropped whole so one local record cannot stop the pull. Values main overwrote on rows this device already had
+  are listed on the sync status screen (`sync_pull_main_value_overwrote_device`) with the old device value, main's value
+  and the time.
+- **One database per CI session:** `scripts/run_ci_suite.py` gave every session in a shard the same database, so one file's
+  leftover opening receipt or register row failed a later file with a shape it never creates. Every session now gets its
+  own freshly migrated database (`<shard>_s<number>`), created and dropped by the runner, and the CI contract tests were
+  updated to that design; the Linux plan bound moved to 583 s with a dated comment because three test files joined the
+  inventory.
+- **Two red tests that are not this round's:** `tests/test_leave_reconciled_exact.py` was red before this round and stays
+  red (not fixed here, on the list rather than dropped). `tests/test_leave_carry_consumption.py` built its opening history
+  once per employee and refuses a second opening, which the per-session database removes for CI but the fixture itself is
+  not changed yet.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance. A full `run_ci_suite.py` is about 73 minutes and
+  was not run by the builder either.
+
