@@ -242,6 +242,60 @@ RECEIPT_SENTENCES = {code: sentence for code, sentence in _RECEIPT.values()}
 COMPARE_SENTENCES.setdefault('file', 'الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.')
 SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}
 
+# Refusals that can never reach the owner's screen, each with the reason it cannot. The gate in
+# `scripts/i18n_backend_audit.py` fails on any refusal that is neither in `OWNER_MESSAGES` nor listed here, so a
+# new internal refusal has to be looked at once instead of reaching a screen as a bare code (Main, 9 Dec 2026).
+GENERIC_ON_PURPOSE = {
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Bounded input required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Bounded return required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Choose an actual own grant.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_manual_opening_routes.py ----
+    'Displayed policy version required.': 'refused in app/leave_manual_opening_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Employee required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    'Exact fields required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Exact insurance evidence required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_balance_explanation_routes.py ----
+    'Exact selected source required.': 'refused in app/leave_balance_explanation_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Exact source selection required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_manual_opening_routes.py ----
+    'Exact stored reference required.': 'refused in app/leave_manual_opening_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Explicit bounded receipt page required.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Explicit confirmation required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_late_year_routes.py ----
+    'Explicit four-digit year required.': 'refused in app/leave_late_year_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/overtime_day_routes.py ----
+    'Explicit review required.': 'refused in app/overtime_day_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Grant review scope exceeded.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/main.py ----
+    'Invalid employee or leave type.': 'refused in app/main.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Receipt page outside saved evidence.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_late_year_routes.py ----
+    'Representable earning year required.': 'refused in app/leave_late_year_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_carry_expiry_routes.py ----
+    'Reviewed identity changed.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/leave_manual_opening_routes.py ----
+    'This review screen supports the displayed policy version only.': 'refused in app/leave_manual_opening_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- app/department_workflow_routes.py ----
+    'Unverified or changed saved receipt evidence.': 'refused in app/department_workflow_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
+    # ---- the device client's own output, which no page renders ----
+    'pairing_failed': 'printed by the device pairing command in app/sync_device_cli.py; no page renders it',
+    'device_id_in_use': 'printed by the device pairing command in app/sync_device_cli.py; no page renders it',
+    'epoch_mismatch': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+    'source_missing': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+    'network_error': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+    'local_error': 'printed by the device sync command in app/sync_device_cli.py; no page renders it',
+}
+
 
 def owner_message(exc: BaseException) -> tuple[str, str]:
     """(code, Arabic sentence) for a refusal; ('1', '') when the engine's text has no sentence yet.

@@ -1,0 +1,215 @@
+"""Static i18n gate for the strings the backend holds: refusals, audit action labels, sync conflict reasons.
+
+The template audit (`scripts/i18n_audit.py`) reads what a page says. This gate reads what the code raises and labels, so a
+refusal cannot reach the owner as a bare code, and a stored action or conflict code cannot reach a screen untranslated.
+
+Six groups, each with its own failure rule:
+
+1. `refusal_codes`      every refusal code the backend raises needs an owner sentence, or an entry in
+                        `app.refusal_messages.GENERIC_ON_PURPOSE` saying why it can never reach the owner.
+2. `internal_texts`     the same for internal English refusal texts.
+3. `http_details`       an Arabic HTTP error detail is rendered on the error page, so it needs English and Chinese;
+                        a non-Arabic one is replaced by the handler's own sentence, so it is not user-facing.
+4. `reason_sentences`   every sentence `app.ai_error_display._REASONS` maps to must have English and Chinese.
+5. `action_labels`      every audit action code the backend writes needs a label, and every label needs English and
+                        Chinese.
+6. `sync_conflicts`     the five sync conflict reasons need a label and English and Chinese.
+
+Read-only: parses the source and prints what it found.
+"""
+import ast
+import io
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+ARABIC = re.compile(r"[؀-ۿ]")
+CODE = re.compile(r"^[a-z][a-z0-9_]{2,}$")
+ACTION_LITERAL = re.compile(r"""action\s*=\s*["']([a-z][a-z0-9_]+)["']""")
+CONST_ACTION = re.compile(r"""^([A-Z][A-Z0-9_]*)\s*=\s*["']([a-z][a-z0-9_]+)["']""", re.M)
+
+
+def app_files(app_dir=None):
+    return sorted(p for p in (Path(app_dir) if app_dir else ROOT / "app").rglob("*.py") if p.is_file())
+
+
+def _owner_modules(app_dir=None):
+    """Modules that can turn a raised text into an owner sentence: they call `owner_message`."""
+    return [p for p in app_files(app_dir) if "owner_message" in p.read_text(encoding="utf-8")]
+
+
+def raised_literals(path):
+    """(line, kind, text) for every refusal text this module raises. kind is 'value' or 'detail'."""
+    source = path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Raise) or not isinstance(node.exc, ast.Call):
+            continue
+        name = getattr(node.exc.func, "id", getattr(node.exc.func, "attr", ""))
+        if name not in {"ValueError", "RuntimeError", "HTTPException", "RefusalError"}:
+            continue
+        kind = "detail" if name == "HTTPException" else "value"
+        for arg in node.exc.args:
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                out.append((node.lineno, kind, arg.value))
+        for kw in node.exc.keywords:
+            if kw.arg == "detail" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                out.append((node.lineno, "detail", kw.value.value))
+    return out
+
+
+def action_codes(app_dir=None):
+    """Every audit action code the backend writes, from `action="..."` and from module constants used that way."""
+    codes = {}
+    for path in app_files(app_dir):
+        source = path.read_text(encoding="utf-8")
+        for match in ACTION_LITERAL.finditer(source):
+            codes.setdefault(match.group(1), set()).add(path.name)
+        constants = {name: value for name, value in CONST_ACTION.findall(source)}
+        for name, value in constants.items():
+            if re.search(rf"action\s*=\s*{name}\b", source):
+                codes.setdefault(value, set()).add(path.name)
+    return codes
+
+
+def _module_catches_with_owner_message(path):
+    """True when this module hands a caught refusal to `owner_message`, which is what keeps the raw text off the screen."""
+    source = path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ExceptHandler):
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.Call) and getattr(inner.func, "id", getattr(inner.func, "attr", "")) == "owner_message":
+                    return True
+    return False
+
+
+def sync_conflict_codes():
+    """The reason codes a sync conflict row may hold: the check constraint in app/models.py is the one place that lists
+    them, so the gate reads it instead of keeping a second copy that can drift."""
+    source = (ROOT / "app" / "models.py").read_text(encoding="utf-8")
+    match = re.search(r'"reason IN \(([^)]*)\)"', source)
+    if not match:
+        raise SystemExit("i18n backend gate: could not find the sync conflict reason constraint in app/models.py")
+    return re.findall(r"'([a-z_]+)'", match.group(1))
+
+
+def audit(app_dir=None):
+    """The six groups for `app_dir` (default: this repository's app). The parameter exists so a test can point the gate
+    at a directory holding one injected refusal and watch it fail."""
+    from app import i18n
+    from app import refusal_messages as rm
+    from app.audit_display import ACTION_LABELS
+    from app.ai_error_display import _REASONS
+
+    on_purpose = dict(getattr(rm, "GENERIC_ON_PURPOSE", {}))
+    owner_messages = set(rm.OWNER_MESSAGES)
+
+    from app.i18n import EN, ZH
+
+    refusal_codes, internal_texts, http_details = {}, {}, {}
+    for path in _owner_modules(app_dir):
+        catches = _module_catches_with_owner_message(path)
+        for line, kind, text in raised_literals(path):
+            try:
+                where = f"{path.relative_to(ROOT)}:{line}"
+            except ValueError:
+                where = f"{path}:{line}"
+            if kind == "detail":
+                # The error handler keeps an Arabic detail as the reason on the page, so it must be translatable;
+                # any other detail is replaced by the handler's own localized sentence and never rendered.
+                if ARABIC.search(text):
+                    for language, table in (("en", EN), ("zh", ZH)):
+                        if text not in table:
+                            http_details.setdefault(text, set()).add(f"{where} ({language})")
+                continue
+            if CODE.match(text):
+                if text not in owner_messages and text not in on_purpose:
+                    refusal_codes.setdefault(text, set()).add(where)
+            elif not ARABIC.search(text) and text not in owner_messages and text not in on_purpose:
+                internal_texts.setdefault(text, set()).add(where if catches else where + " (module never calls owner_message)")
+
+    # `_REASONS` maps a key to (ar, en, zh); a falsy slot means "the key itself". So the effective value is what the
+    # screen prints: an English or Chinese slot that falls back to an Arabic key is Arabic on that page.
+    reason_sentences = {}
+    for key, entry in _REASONS.items():
+        if not isinstance(entry, (tuple, list)) or len(entry) != 3:
+            reason_sentences.setdefault(key, set()).add("not an (ar, en, zh) triple")
+            continue
+        for language, value in zip(("ar", "en", "zh"), entry):
+            printed = value or key
+            if language == "ar":
+                if not ARABIC.search(printed):
+                    reason_sentences.setdefault(key, set()).add("no Arabic")
+            elif ARABIC.search(printed):
+                reason_sentences.setdefault(key, set()).add(f"{language} prints Arabic")
+
+    action_labels = {}
+    for code, label in ACTION_LABELS.items():
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            if label not in table:
+                action_labels.setdefault(code, set()).add(language)
+    unlabelled_actions = {code: where for code, where in action_codes(app_dir).items() if code not in ACTION_LABELS}
+
+    sync_conflicts = {}
+    for code in sync_conflict_codes():
+        label = ACTION_LABELS.get(code)
+        if not label:
+            sync_conflicts.setdefault(code, set()).add("no label")
+            continue
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            if label not in table:
+                sync_conflicts.setdefault(code, set()).add(language)
+
+    return dict(refusal_codes=refusal_codes, internal_texts=internal_texts, http_details=http_details,
+                reason_sentences=reason_sentences, action_labels=action_labels,
+                unlabelled_actions=unlabelled_actions, sync_conflicts=sync_conflicts)
+
+
+def report(result):
+    def dump(title, mapping):
+        print(f"\n===== {title} ({len(mapping)}) =====")
+        for i, (text, where) in enumerate(sorted(mapping.items())):
+            if i >= 400:
+                print(f"... +{len(mapping) - 400} more")
+                break
+            print(f"- {text!r}  [{', '.join(sorted(where))}]")
+    dump("REFUSAL CODES WITHOUT AN OWNER SENTENCE OR A GENERIC_ON_PURPOSE REASON", result["refusal_codes"])
+    dump("INTERNAL REFUSAL TEXTS NOT LISTED IN GENERIC_ON_PURPOSE", result["internal_texts"])
+    dump("HTTP ERROR DETAILS WITH ARABIC AND NO EN/ZH", result["http_details"])
+    dump("REASON SENTENCES MISSING EN/ZH", result["reason_sentences"])
+    dump("ACTION LABELS MISSING EN/ZH", result["action_labels"])
+    dump("ACTION CODES WITH NO LABEL", result["unlabelled_actions"])
+    dump("SYNC CONFLICT CODES MISSING A LABEL OR EN/ZH", result["sync_conflicts"])
+
+
+def check(result):
+    problems = []
+    for group, items in result.items():
+        for text, where in sorted(items.items()):
+            problems.append((group, text, sorted(where)))
+    return problems
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    result = audit()
+    if "--check" in args:
+        problems = check(result)
+        if problems:
+            print(f"i18n backend gate: {len(problems)} backend string(s) with no owner-facing wording:")
+            for group, text, where in problems:
+                print(f"  [{group}] {text!r}  [{', '.join(where)}]")
+            return 1
+        print("i18n backend gate: every refusal, action label and sync reason has owner-facing wording.")
+        return 0
+    report(result)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
