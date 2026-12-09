@@ -7695,6 +7695,10 @@ EN.update({
     'قيمة الجهاز': 'Device value',
     'قيمة الرئيسي': 'Main value',
     'اقبل قيمة الجهاز': 'Accept the device value',
+    'تعريف الصلاحيات اتغيّر، محتاج تحديث كامل.':
+        'The permission definition changed and a full refresh is needed.',
+    'الجهاز مكمل شغله عادي، بس ممكن يكون ناقصه عمود أو سجل كان مخفي في التعريف القديم.':
+        'The device keeps working, but it may be missing a column or a record that the old definition hid.',
     'الجهاز لم يرسل نسخة من السجل، فلا يمكن إرجاعه. اطلب من الجهاز إرسال تعديله مرة أخرى.':
         'The device did not send a copy of the record, so it cannot be brought back. Ask the device to send its edit again.',
     'ارفض قيمة الجهاز': 'Reject the device value',
@@ -7709,6 +7713,10 @@ ZH.update({
     'قيمة الجهاز': '设备值',
     'قيمة الرئيسي': '主设备值',
     'اقبل قيمة الجهاز': '接受设备值',
+    'تعريف الصلاحيات اتغيّر، محتاج تحديث كامل.':
+        '权限定义已更改，需要完整刷新。',
+    'الجهاز مكمل شغله عادي، بس ممكن يكون ناقصه عمود أو سجل كان مخفي في التعريف القديم.':
+        '设备仍可正常使用，但可能缺少旧定义中隐藏的某一列或某条记录。',
     'الجهاز لم يرسل نسخة من السجل، فلا يمكن إرجاعه. اطلب من الجهاز إرسال تعديله مرة أخرى.':
         '设备未发送该记录的副本，因此无法恢复。请让设备重新发送它的修改。',
     'ارفض قيمة الجهاز': '拒绝设备值',

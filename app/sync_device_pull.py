@@ -541,7 +541,29 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
             else:
                 db.info[SUPPRESS_KEY] = previous
     state.last_main_seq = checkpoint
+    _note_scope_version(db, state, body.get("scope_version"))
     return PullResult(APPLIED, None, len(rows), 1)
+
+
+def _note_scope_version(db, state, seen):
+    """Remember the permission definition the applied answer was built from, and record a change of it once.
+
+    The device does not stop: a device on the hotel's own network that nobody refreshed is better off with one column
+    missing than standing still (Main, 9 Dec 2026). What it must not do is stay quiet about it, so the change is written
+    where the sync screen reads it.
+    """
+    from app.models import AuditLog
+    if not isinstance(seen, str) or not seen:
+        return
+    previous = getattr(state, "scope_version", None)
+    if previous == seen:
+        return
+    if previous is not None:
+        db.add(AuditLog(actor="sync", action="sync_scope_changed", entity_type="sync_scope",
+                        entity_id=state.device_id[:80], old_value=previous, new_value=seen,
+                        reason="permission_definition_changed"))
+        db.commit()
+    state.scope_version = seen
 
 
 def pull_once(transport, session_factory, state: DeviceState, *, limit: int = DEFAULT_LIMIT, max_pages: int = MAX_PAGES,

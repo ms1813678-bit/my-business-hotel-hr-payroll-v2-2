@@ -92,3 +92,24 @@ def project(entity, role, values):
     if not isinstance(values, dict):
         return {}
     return {key: value for key, value in values.items() if key in allowed}
+
+
+def scope_version(role):
+    """A short, stable fingerprint of everything this role may receive.
+
+    Main, 9 Dec 2026: a device can only learn that its permission definition changed if the answer says which
+    definition it was built from. A device that pulls under one definition and later pulls under another has silently
+    missed the rows that were filtered out in between, so the two sides compare this value and the device shows the
+    manager a banner asking for a full refresh. It is a hash of the columns and the marker entities, nothing else, so it
+    changes exactly when what a role may receive changes.
+
+    Not a secret and not a permission: it is sent to the device that already receives those columns.
+    """
+    import hashlib
+
+    from app.sync_device_export import marker_entities
+    parts = []
+    for entity in sorted(READABLE):
+        parts.append(entity + ":" + ",".join(sorted(visible_columns(entity, role))))
+    parts.append("markers:" + ",".join(sorted(marker_entities(role))))
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16]

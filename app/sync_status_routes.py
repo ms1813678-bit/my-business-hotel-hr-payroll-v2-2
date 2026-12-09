@@ -6,7 +6,7 @@ import json
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.csrf import get_csrf_token
@@ -78,6 +78,19 @@ def _overwrites(db, limit=50):
     return out
 
 
+def _scope_changed(db):
+    """True while the permission definition changed after this device's last full refresh.
+
+    Main, 9 Dec 2026: the device keeps working, but the manager has to see that rows were filtered out under an older
+    definition. Nothing clears this except a full refresh, so it cannot be missed by accident.
+    """
+    changed = db.scalar(select(func.max(AuditLog.id)).where(AuditLog.action == "sync_scope_changed"))
+    if changed is None:
+        return False
+    refreshed = db.scalar(select(func.max(AuditLog.id)).where(AuditLog.action == "sync_scope_refreshed"))
+    return refreshed is None or changed > refreshed
+
+
 def sync_status_router(templates, *, role: str):
     router = APIRouter()
 
@@ -89,6 +102,7 @@ def sync_status_router(templates, *, role: str):
             skipped=_skipped_rows(db),
             overwrites=_overwrites(db),
             repair_required=repair_required(db),
+            scope_changed=_scope_changed(db),
             restore_epoch=getattr(request.state, "restore_epoch", None)))
         response.headers["Cache-Control"] = "no-store"
         return response

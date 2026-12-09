@@ -121,3 +121,27 @@ def test_a_create_marker_clears_the_tombstone_so_the_record_can_come_back(env):
     with env.factory() as db:
         assert db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.uid == env.emp_uid)) is None, \
             "the tombstone is gone, so the record's rows can rebuild it"
+
+
+def test_a_changed_permission_definition_is_recorded_once_and_never_stops_the_device(env):
+    """Main, 9 Dec 2026: the device keeps syncing, but the change is recorded where the sync screen shows it."""
+    from app.models import AuditLog
+    from app.sync_device_pull import apply_pull_page
+    from app.sync_device_client import APPLIED
+
+    state = st(env.asst, last_main_seq=0)
+    state.role = "assistant_manager"
+    state.scope_version = "old-definition"
+    page = {"protocol_version": 1, "main_epoch": None, "rows": [], "last_main_seq": 0, "has_more": False,
+            "scope_version": "new-definition"}
+    assert apply_pull_page(env.factory, state, page).kind == APPLIED
+    assert state.scope_version == "new-definition"
+    assert state.last_main_seq == 0, "the device moved on: the banner never blocks a pull"
+    with env.factory() as db:
+        rows = db.scalars(select(AuditLog).where(AuditLog.action == "sync_scope_changed")).all()
+        assert len(rows) == 1 and rows[0].old_value == "old-definition" and rows[0].new_value == "new-definition"
+    # The same answer again is not a second change.
+    state.scope_version = "new-definition"
+    assert apply_pull_page(env.factory, state, page).kind == APPLIED
+    with env.factory() as db:
+        assert len(db.scalars(select(AuditLog).where(AuditLog.action == "sync_scope_changed")).all()) == 1
