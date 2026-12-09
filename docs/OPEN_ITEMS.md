@@ -465,3 +465,16 @@ All three are still present on `d8e79d8`.
 - «007», «7», 7.0 and ٧ are one employee in the fingerprint match, and two employees coded «007» and «7» are refused as a clash.
 - A fresh install holds zero business rows, exactly the eight seeded departments and one administrator, checked by `scripts/windows_install_proof.py`. Migrations run in `setup.ps1` at install or upgrade; `start.ps1` runs no check, so the line in `docs/WINDOWS_INSTALL.md` that said the program applies migrations at startup was corrected.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after a357b30 (9 December 2026)
+
+167 commits on top of 225b2b6, and the docs branch merged into the delivery branch. Read in the diffs; nothing was run.
+
+- The program refuses to start on a database that is not at the code's migration head (`app/schema_version.py`): one sentence in Arabic and English saying the database needs an upgrade and to run `setup.ps1` or `initialize_database`, with its own sentences for a database that is not set up and one that cannot be reached. The check runs everywhere except an exact `APP_ENV=test`. This is the item Main asked me to leave open, and both guides now carry it.
+- A salary notice whose effective date is older than the last applied salary change is refused with «فيه تغيير راتب أحدث بالفعل. لو محتاج تعدّل تاريخ قديم، ده تصحيح مراجَع من شاشة الرواتب.» and a second line «آخر تاريخ سريان: <date>» (`app/salary_notices.py`, `problem_detail`).
+- A device that loses a conflicting edit now receives main's value on the next pull, so it converges on what main holds, and the conflict row stays pending on the decision screen (`_answer_with_main_value` in `app/sync_executor.py`).
+- An opening basis dated before the window is accepted and clipped to the window start instead of being refused, and the refusal for a missing register day names the opening date it needs.
+- The three-source review asks HR for a decision on every listed day, including one settled by manual presence.
+- The installer never writes an empty sync role and prints the `.env` it wrote; migration revision ids no longer appear on any screen a person reads.
+- Automatic absence was added and then withdrawn in the same batch (`600f604` then `41436d1`): the guide says nothing about automatic absence, and it should stay that way until the code lands for good.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.

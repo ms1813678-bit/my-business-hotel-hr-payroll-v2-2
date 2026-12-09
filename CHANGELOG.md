@@ -1,3 +1,12 @@
+## Batch thirteen on a357b30: the program refuses a database that is behind, and a stale salary notice is refused by name (9 Dec 2026)
+
+- The launcher compares the database revision with the program's own and does not start when they differ: it prints one sentence saying the database needs an upgrade and to run `setup.ps1`, with its own sentences for a database that is not set up and one that cannot be reached.
+- A salary notice dated older than the last applied salary change is refused, naming the last effective date; a reviewed correction on the payroll screen is the route for an old date.
+- A device that loses a conflicting edit gets main's value on the next pull, and the conflict row stays on the decision screen.
+- An opening basis before the window is clipped rather than refused, and a missing register day names the opening date it needs.
+- The three-source review asks for a decision on every listed day; the installer never writes an empty sync role and prints the `.env` it wrote.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch twelve: a reformatted device cannot pair until the main device revokes it (9 Dec 2026)
 
 - The install guide now carries the four steps a wiped laptop needs, in the order that was verified step by step: revoke the old device on the main device, let the second device stop at its pending fingerprint, approve on the re-pairing page, then finish on the device. Before this, the only description lived in a code comment, so a reformatted laptop could only keep retrying and read a generic refusal.
