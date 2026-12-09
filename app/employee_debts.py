@@ -35,8 +35,44 @@ def create_debts_for_closed_run(db: Session, run, items, leaver_ids: set[int], a
         db.add(AuditLog(actor=actor, action="employee_debt_created", entity_type="employee_debt", entity_id=str(debt.id),
                         old_value=None, new_value=str(owed),
                         reason="The leaver's dues did not cover the unpaid advance parts; the rest is recorded as a debt."))
+        _settle_entries_inside_the_debt(db, item, debt, owed, actor)
         made += 1
     return made
+
+
+def _settle_entries_inside_the_debt(db: Session, item, debt: EmployeeDebt, owed: Decimal, actor: str) -> None:
+    """Mark the entries the debt absorbed as settled by it, and name each one in the audit.
+
+    A sanction that the pay could not take but the debt now carries is not money that vanished: it moved from the pay
+    to the debt. Without this the staff-action ledger kept saying it was never deducted (review D10, 9 Dec 2026).
+    The entries are taken in id order while the debt's amount covers them, so a debt never settles more than it holds.
+    """
+    from app.models import StaffAction
+    capacity = _money(owed)
+    entries = db.scalars(
+        select(StaffAction).where(
+            StaffAction.employee_id == item.employee_id,
+            StaffAction.payroll_run_id == item.payroll_run_id,
+            StaffAction.is_financial.is_(True),
+            StaffAction.status == "approved",
+            StaffAction.payroll_applied_at.is_(None),
+            StaffAction.settled_by_debt_at.is_(None),
+        ).order_by(StaffAction.id)
+    ).all()
+    for entry in entries:
+        amount = _money(entry.amount or 0)
+        if amount <= 0 or amount > capacity:
+            continue
+        capacity = _money(capacity - amount)
+        entry.settled_by_debt_at = utcnow()
+        entry.debt_id = debt.id
+        db.add(AuditLog(
+            actor=actor, action="staff_action_settled_by_debt", entity_type="staff_action",
+            entity_id=str(entry.id), old_value=str(amount), new_value=str(debt.id),
+            reason=(f"Entry #{entry.id} ({entry.kind} {amount}) could not be deducted from the pay and is inside "
+                    f"debt #{debt.id} of {_money(owed)} for employee {item.employee_id}; the debt carries it, so the "
+                    f"ledger records it as settled by that debt rather than never deducted."),
+        ))
 
 
 def drop_debts_for_reopened_run(db: Session, run_id: int, actor: str) -> None:
@@ -93,5 +129,23 @@ def open_debt_total(db: Session, employee_id: int) -> Decimal:
 
 
 def settlement_can_finalize(db: Session, employee_id: int) -> bool:
-    """The settlement is not finalized until every debt of the employee is paid."""
-    return db.scalar(select(func.count(EmployeeDebt.id)).where(EmployeeDebt.employee_id == employee_id, EmployeeDebt.status == "open")) == 0
+    """The settlement is not finalized until every debt is paid and no entry of his is still unsettled.
+
+    A debt was the only thing that held the settlement, so an entry the pay could not take and no debt carried - the
+    shortfall Mo described on 9 Dec 2026, where the debt said 3,000 and an entry of 2,000 stayed open - let the books
+    close while money was still owed. An approved financial entry that is neither deducted nor settled by a debt is
+    money still owed, so it holds the settlement exactly like an open debt does.
+    """
+    from app.models import StaffAction
+    open_debts = db.scalar(select(func.count(EmployeeDebt.id)).where(
+        EmployeeDebt.employee_id == employee_id, EmployeeDebt.status == "open"))
+    if open_debts:
+        return False
+    open_entries = db.scalar(select(func.count(StaffAction.id)).where(
+        StaffAction.employee_id == employee_id,
+        StaffAction.is_financial.is_(True),
+        StaffAction.status == "approved",
+        StaffAction.payroll_applied_at.is_(None),
+        StaffAction.settled_by_debt_at.is_(None),
+    ))
+    return not open_entries

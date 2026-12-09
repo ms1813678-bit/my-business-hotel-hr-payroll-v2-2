@@ -1051,6 +1051,10 @@ class StaffAction(Base):
     payroll_applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payroll_run_id: Mapped[int | None] = mapped_column(ForeignKey("payroll_runs.id", ondelete="RESTRICT"))
     retroactive_for_month: Mapped[date | None] = mapped_column(Date)
+    # An entry whose money moved into a recorded debt is settled by that debt, not deducted from a pay: the ledger
+    # says so here and names the debt, so it never reads as an entry that simply vanished (review D10, 9 Dec 2026).
+    settled_by_debt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    debt_id: Mapped[int | None] = mapped_column(ForeignKey("employee_debts.id", ondelete="RESTRICT"))
 
 
 class AttendanceExcelOnly(Base):

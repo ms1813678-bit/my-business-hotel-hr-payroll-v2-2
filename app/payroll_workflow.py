@@ -1976,6 +1976,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
             verify_monthly_snapshot(db,item)
     employee_ids = {item.employee_id for item in items}
     now = utcnow()
+    leavers = _leaver_ids_in_run(db, run, employee_ids)
     run_installments = db.scalars(
         select(AdvanceInstallment)
         .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
@@ -2105,12 +2106,23 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
                     f"the item holds only {budget[side]} of that side after the recorded payment. The entry stays "
                     f"unapplied and needs a settlement or an explicit carry."),
         )
+        if action.employee_id in leavers:
+            # An employee with no future has no next month to collect the entry (Mo, 9 Dec 2026, through Main): the
+            # shortfall becomes his debt, and create_debts_for_closed_run marks this entry settled by that debt.
+            _audit(
+                db, actor=actor, action="payroll_entry_waits_for_debt", entity_type="staff_action",
+                entity_id=str(action.id), old_value=str(amount), new_value=str(budget[side]),
+                reason=(f"{item.employee_code_snapshot}: entry #{action.id} ({action.kind} {amount}) was not "
+                        f"deducted and the employee has no later month, so it is settled by the debt recorded at "
+                        f"this close instead of moving forward."),
+            )
+            continue
         _move_unapplied_entry_to_next_month(db, run, action, item, actor)
     run.status = "closed"
     run.closed_by = actor
     run.closed_at = now
     from app.employee_debts import create_debts_for_closed_run
-    create_debts_for_closed_run(db, run, items, _leaver_ids_in_run(db, run, employee_ids), actor)
+    create_debts_for_closed_run(db, run, items, leavers, actor)
     _record_carried_sanction_collection(db, run, items, actor, now)
     _audit(
         db, actor=actor, action="payroll_run_closed", entity_type="payroll_run",
