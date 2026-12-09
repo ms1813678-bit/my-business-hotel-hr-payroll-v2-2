@@ -1065,10 +1065,12 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         comparison = {
             "period_label": f"{prev_start.strftime('%d/%m/%Y')} – {prev_end.strftime('%d/%m/%Y')}",
             "items": [
-                ("المستحقات", printed_earnings, previous["earnings"], _pct_change(printed_earnings, previous["earnings"])),
-                ("الاستقطاعات", printed_deductions, previous["deductions"], _pct_change(printed_deductions, previous["deductions"])),
-                ("الصافي", printed_net, previous["net"], _pct_change(printed_net, previous["net"])),
-                ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"]))),
+                # The fifth field says whether the row is money: a count printed with separators read as an amount
+                # beside the same figure printed plain in the PDF (reviewer through Main, 9 Dec 2026, REP-2).
+                ("المستحقات", printed_earnings, previous["earnings"], _pct_change(printed_earnings, previous["earnings"]), True),
+                ("الاستقطاعات", printed_deductions, previous["deductions"], _pct_change(printed_deductions, previous["deductions"]), True),
+                ("الصافي", printed_net, previous["net"], _pct_change(printed_net, previous["net"]), True),
+                ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"])), False),
             ],
             "like_for_like": {
                 "enabled": selection.compare_like_for_like,
@@ -1165,7 +1167,7 @@ def _build_attendance_result(db: Session, selection: ReportSelection, start: dat
         comparison = {
             "period_label": f"{prev_start.strftime('%d/%m/%Y')} – {prev_end.strftime('%d/%m/%Y')}",
             "items": [
-                ("أيام الحضور", Decimal(cur_present), Decimal(prev_present), _pct_change(Decimal(cur_present), Decimal(prev_present))),
+                ("أيام الحضور", Decimal(cur_present), Decimal(prev_present), _pct_change(Decimal(cur_present), Decimal(prev_present)), False),
             ],
         }
 
@@ -1636,13 +1638,16 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         cmp_sheet = workbook.create_sheet(L("المقارنة"))
         cmp_sheet.sheet_view.rightToLeft = rtl
         cmp_sheet.append([L("البند"), L("الفترة الحالية"), f"{L('الفترة السابقة')} ({result.comparison['period_label']})", L("التغير")])
-        for label, current, previous, pct in result.comparison["items"]:
+        for label, current, previous, pct, is_money in result.comparison["items"]:
             cmp_sheet.append([
                 L(label),
-                float(current) if isinstance(current, Decimal) else current,
-                float(previous) if isinstance(previous, Decimal) else previous,
+                _money_cell(current) if is_money else (float(current) if isinstance(current, Decimal) else current),
+                _money_cell(previous) if is_money else (float(previous) if isinstance(previous, Decimal) else previous),
                 pct or "—",
             ])
+            if is_money:
+                cmp_sheet.cell(row=cmp_sheet.max_row, column=2).number_format = "#,##0"
+                cmp_sheet.cell(row=cmp_sheet.max_row, column=3).number_format = "#,##0"
         lfl = result.comparison.get("like_for_like")
         if lfl and lfl.get("enabled"):
             cmp_sheet.append([])
@@ -1915,10 +1920,10 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         story.append(Paragraph(cell_(paper["comparison_period"]), meta_style))
         comparison_rows = [[Paragraph(cell_(L(label)), header_style) for label in ("البند", "الفترة الحالية", "الفترة السابقة", "التغير")]]
         comparison_rows += [[Paragraph(cell_(L(label)), cell_style),
-                            Paragraph(cell_(fmt_pounds(current)), cell_style),
-                            Paragraph(cell_(fmt_pounds(previous)), cell_style),
+                            Paragraph(cell_(fmt_pounds(current) if is_money else _fmt_count(current)), cell_style),
+                            Paragraph(cell_(fmt_pounds(previous) if is_money else _fmt_count(previous)), cell_style),
                             Paragraph(cell_(pct or "—"), cell_style)]
-                           for label, current, previous, pct in paper["comparison_items"]]
+                           for label, current, previous, pct, is_money in paper["comparison_items"]]
         comparison_table = LongTable(comparison_rows, colWidths=[available_width*.28, available_width*.24, available_width*.24, available_width*.24], repeatRows=1)
         comparison_table.setStyle(TableStyle([("GRID", (0,0), (-1,-1), .25, colors.HexColor("#AAB4BE")), ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#24415E")), ("TOPPADDING", (0,0), (-1,-1), 1), ("BOTTOMPADDING", (0,0), (-1,-1), 1)]))
         story.append(comparison_table)
@@ -2547,10 +2552,10 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                 story.append(Paragraph(cell_(f"{L('مقارنة بالشهر السابق')} ({result.comparison['period_label']})"), meta_style))
                 comparison_rows = [[Paragraph(cell_(L(label)), header_style) for label in
                                     ("البند", "الشهر الحالي", "الشهر السابق", "التغير")]]
-                for label, current, previous, change in result.comparison["items"]:
+                for label, current, previous, change, is_money in result.comparison["items"]:
                     comparison_rows.append([Paragraph(cell_(L(label)), cell_style),
-                                            Paragraph(cell_(_fmt_number(current)), cell_style),
-                                            Paragraph(cell_(_fmt_number(previous)), cell_style),
+                                            Paragraph(cell_(_fmt_number(current) if is_money else _fmt_count(current)), cell_style),
+                                            Paragraph(cell_(_fmt_number(previous) if is_money else _fmt_count(previous)), cell_style),
                                             Paragraph(cell_(change or "—"), cell_style)])
                 comparison_table = LongTable(comparison_rows, colWidths=[available_width * 0.25] * 4, hAlign=halign)
                 comparison_table.setStyle(TableStyle([
@@ -2926,11 +2931,14 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 for cell in sheet[sheet.max_row]:
                     cell.font = head_font
                     cell.fill = head_fill
-                for label, current, previous, change in result.comparison["items"]:
+                for label, current, previous, change, is_money in result.comparison["items"]:
                     sheet.append([L(label),
-                                  float(current) if isinstance(current, Decimal) else current,
-                                  float(previous) if isinstance(previous, Decimal) else previous,
+                                  _money_cell(current) if is_money else (float(current) if isinstance(current, Decimal) else current),
+                                  _money_cell(previous) if is_money else (float(previous) if isinstance(previous, Decimal) else previous),
                                   change or "—"])
+                    if is_money:
+                        sheet.cell(row=sheet.max_row, column=2).number_format = "#,##0"
+                        sheet.cell(row=sheet.max_row, column=3).number_format = "#,##0"
                 lfl = result.comparison.get("like_for_like")
                 if lfl and lfl.get("enabled"):
                     sheet.append([])
@@ -2997,11 +3005,16 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 cell.font = head_font
                 cell.fill = head_fill
             first_data_row = sheet.max_row + 1
+            money_series = report_type != REPORT_TYPE_ATTENDANCE
             for index, (label, value) in enumerate(series):
-                row = [label, value if value is not None else ""]
+                # The chart's own table is money on the payroll series: it printed 5999.6 with a General format
+                # while the PDF printed 6000 (reviewer through Main, 9 Dec 2026).
+                row = [label, (_money_cell(value) if money_series else value) if value is not None else ""]
                 if absence_series is not None:
                     row.append(absence_series[index][1] if absence_series[index][1] is not None else "")
                 sheet.append(row)
+                if money_series and value is not None:
+                    sheet.cell(row=sheet.max_row, column=2).number_format = "#,##0"
             last_data_row = sheet.max_row
             chart = BarChart()
             chart.title = L(MONTHLY_OPTION_LABELS[option])

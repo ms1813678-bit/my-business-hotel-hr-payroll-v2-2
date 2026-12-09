@@ -600,3 +600,27 @@ def test_monthly_route_finance_gets_advances_and_staff_actions(client_factory):
     response = client.get("/reports/monthly.pdf", params=[("month", "2026-10"), ("opt", "5"), ("opt", "6")])
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF")
+
+
+def test_the_payroll_chart_sheet_prints_whole_pounds(db_session):
+    """The chart's own table was the last money cell outside the printed rule: it held 5999.6 with a General number
+    format while the PDF printed 6000 for the same month (reviewer through Main, 9 Dec 2026)."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from app.models import PayrollItem
+    from app.report_builder import build_monthly_xlsx
+
+    item = db_session.scalars(select(PayrollItem).where(PayrollItem.employee_code_snapshot == "MY-M1")).first()
+    item.net_pay = Decimal("5999.60")
+    db_session.commit()
+    blob = build_monthly_xlsx(db_session, date(2026, 11, 1), {8}, language="en")
+    sheet = load_workbook(BytesIO(blob)).worksheets[0]
+    money_cells = [cell for row in sheet.iter_rows() for cell in row
+                   if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool)]
+    assert money_cells, "the series sheet carries no figures"
+    assert all(float(cell.value) == int(cell.value) for cell in money_cells), [c.value for c in money_cells]
+    assert all(cell.number_format == "#,##0" for cell in money_cells), [c.number_format for c in money_cells]
+    # The series rounds each month's net the way the PDF prints it, so the stored piastre figure never reaches a cell.
+    assert 12999 not in [int(cell.value) for cell in money_cells]

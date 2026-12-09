@@ -103,7 +103,7 @@
     <div class="card" style="margin-bottom:16px;">
       <h2>الملخص</h2>
       {% for label, value in result.summary %}
-      <div class="sum-item"><span>{{ label }}</span><strong>{% if value is string and value.endswith(' ج.م') %}{{ value[:-4] }} <span>ج.م</span>{% else %}{{ value if value is string else value|fmtnum }}{% endif %}</strong></div>
+      <div class="sum-item"><span>{{ label }}</span><strong>{% if value is string and value.endswith(' ج.م') %}{{ value[:-4] }} <span>ج.م</span>{% else %}{{ value if value is string else value|fmtcount }}{% endif %}</strong></div>
       {% endfor %}
     </div>
     {% if paper.comparison_items %}
@@ -111,8 +111,8 @@
       <h2>مقارنة بالفترة السابقة</h2>
       <p class="muted" style="font-size:12px; margin-top:0;"><span>{{ paper.comparison_period }}</span> · <span>{{ result.scope_label }}</span></p>
       <ul class="cmp">
-        {% for label, current, previous, pct in paper.comparison_items %}
-        <li><span>{{ label }}</span><span>{{ current|fmtnum }}</span> <span>مقابل</span> <span>{{ previous|fmtnum }}
+        {% for label, current, previous, pct, is_money in paper.comparison_items %}
+        <li><span>{{ label }}</span><span>{{ current|fmtnum if is_money else current|fmtcount }}</span> <span>مقابل</span> <span>{{ previous|fmtnum if is_money else previous|fmtcount }}
           {% if pct %}<b class="{% if pct.startswith('+') %}up{% elif pct.startswith('-') %}down{% else %}flat{% endif %}">{% if pct.startswith('+') %}▲{% elif pct.startswith('-') %}▼{% endif %} {{ pct }}</b>{% else %}<b class="flat">—</b>{% endif %}
         </span></li>
         {% endfor %}

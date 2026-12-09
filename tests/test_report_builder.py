@@ -246,7 +246,7 @@ def test_payroll_summary_and_comparison_like_for_like():
         assert current["الصافي"] == Decimal("21050")
         comparison = result.comparison
         assert comparison is not None
-        items = {label: (current, previous, pct) for label, current, previous, pct in comparison["items"]}
+        items = {label: (current, previous, pct) for label, current, previous, pct, _is_money in comparison["items"]}
         assert items["المستحقات"][1] == Decimal("22000")
         assert items["الموظفون"][0] == 3 and items["الموظفون"][1] == 3
         lfl = comparison["like_for_like"]
@@ -859,3 +859,25 @@ def test_the_advances_workbook_cells_sum_to_the_printed_total():
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_comparison_rows_know_which_are_amounts_and_which_are_counts():
+    """REP-2 (reviewer through Main, 9 Dec 2026): the comparison rows printed every figure with thousands separators,
+    so a count read as an amount - the PDF printed "1235" for attendance days while the page printed "1,235". Each row
+    carries whether it is money, and the two formatters print accordingly."""
+    from app.print_amounts import printed_pounds
+    from app.report_builder import _fmt_count, _fmt_number
+
+    engine = _db()
+    try:
+        with Session(engine) as db:
+            _seed(db)
+            payroll = build_report(db, _november_selection())
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+    payroll_flags = {row[0]: row[4] for row in payroll.comparison["items"]}
+    assert payroll_flags == {"المستحقات": True, "الاستقطاعات": True, "الصافي": True, "الموظفون": False}
+    # The two formatters the rows now choose between.
+    assert _fmt_count(Decimal("1235")) == "1235"
+    assert _fmt_number(printed_pounds(Decimal("12345.67"))) == "12,346"

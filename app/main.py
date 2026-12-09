@@ -430,12 +430,15 @@ def _credit_name(request):
 templates.env.globals["credit_name"] = _credit_name
 
 from app.report_builder import list_sep
-from app.report_builder import _fmt_number as _report_fmt_number
+from app.report_builder import _fmt_count as _report_fmt_count, _fmt_number as _report_fmt_number
 from app.report_builder import PartialPayrollMonth
 
 logger = logging.getLogger(__name__)
 
+# Two filters, because the page prints two kinds of number: an amount keeps its thousands separators, a count
+# does not (reviewer through Main, 9 Dec 2026, REP-2).
 templates.env.filters["fmtnum"] = _report_fmt_number
+templates.env.filters["fmtcount"] = _report_fmt_count
 
 
 def _fmt_money(value):
