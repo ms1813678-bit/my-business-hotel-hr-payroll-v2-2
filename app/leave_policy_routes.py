@@ -13,6 +13,17 @@ from app.dependencies import require_leave_policy_read, require_leave_policy_wri
 from app.models import AdminAccount,LeavePolicyVersion
 from app.leave_policy_store import read_policy_version,canonical_policy,policy_read_guard,matching_policy_id
 from app.leave_policy_edit import prepare_policy_edit,read_policy_edit,confirm_policy_edit
+from app.refusal_messages import OWNER_MESSAGES, owner_message
+
+
+def _error_text(code):
+    """The sentence the screen shows for the code in the URL; the screen's own wording when the code is unknown."""
+    if not code:
+        return ''
+    for _engine, (known_code, sentence) in OWNER_MESSAGES.items():
+        if known_code == code:
+            return sentence
+    return ''
 
 
 def policy_editor_router(templates):
@@ -47,7 +58,8 @@ def policy_editor_router(templates):
                         draft['matching_policy_id']=matching
             return templates.TemplateResponse(request=request,name='leave_policies.html',context=dict(admin=admin.username,
                 csrf_token=get_csrf_token(request),versions=versions,values=values,before=before,draft=draft,base_id=base_id,
-                error=request.query_params.get('error')=='1'))
+                error=bool(request.query_params.get('error')),
+                error_text=_error_text(request.query_params.get('error'))))
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='Not found') from exc
 
     @router.post('/leave/policies/preview',dependencies=[Depends(csrf_protect)])
@@ -67,7 +79,8 @@ def policy_editor_router(templates):
                     reason=str(form['reason']),effective_from_year=effective_year,**identity(request,admin))
                 draft_id=row.id
             return RedirectResponse('/leave/policies?draft_id='+draft_id,status_code=303)
-        except (ValueError,SQLAlchemyError):return RedirectResponse('/leave/policies?error=1',status_code=303)
+        except (ValueError,SQLAlchemyError) as exc:
+            return RedirectResponse('/leave/policies?error='+owner_message(exc)[0],status_code=303)
 
     @router.post('/leave/policies/confirm',dependencies=[Depends(csrf_protect)])
     async def confirm(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
@@ -80,5 +93,6 @@ def policy_editor_router(templates):
                 confirm_policy_edit(db,draft_id=draft_id,reviewed_sha256=str(form['reviewed_sha256']),
                     human_confirmed=form['human_confirmed']=='confirmed',**identity(request,admin))
             return RedirectResponse('/leave/policies?draft_id='+draft_id,status_code=303)
-        except (ValueError,SQLAlchemyError):return RedirectResponse('/leave/policies?error=1',status_code=303)
+        except (ValueError,SQLAlchemyError) as exc:
+            return RedirectResponse('/leave/policies?error='+owner_message(exc)[0],status_code=303)
     return router

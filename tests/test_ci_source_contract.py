@@ -367,7 +367,9 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, sync baseline and skipped-rows screen: tests/test_sync_baseline_pg.py, tests/test_sync_conflicts_screen.py
     # and tests/test_carry_expiry_owner_messages.py joined the inventory (each measured on Linux), and the 12-chunk
     # optimum measures 583 s, so the bound moves to 583 s (64.8% of the cap); 13 chunks stays refused.
-    assert max(weights)<=583 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026: the refusal-message tests add 5 s of planned work, so the optimum measures 585 s and the bound moves
+    # with it (65.0% of the cap); 13 chunks still refused.
+    assert max(weights)<=585 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():

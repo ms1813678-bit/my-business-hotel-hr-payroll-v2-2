@@ -780,6 +780,7 @@
     "tests/test_system_principal_guard.py": 3,
     "tests/test_tier_rules_agree.py": 2,
     "tests/test_carry_expiry_owner_messages.py": 2,
+    "tests/test_policy_refusal_message.py": 4,
     "tests/test_leave_departments_language_purity.py": 1,
     "tests/test_sync_baseline_pg.py": 5,
     "tests/test_sync_conflicts_screen.py": 3
