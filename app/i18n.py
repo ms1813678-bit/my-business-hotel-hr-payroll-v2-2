@@ -2492,12 +2492,15 @@ _PREFIX_SOURCES: dict[str, tuple[int, tuple[str, ...]]] = {}
 def _prefix_sources(table, language: str) -> tuple[str, ...]:
     """Catalog keys the prefix pass can match, longest first, built once instead of on every string.
 
-    Only keys ending in ":" can match (the loop tests that), so the order covers exactly the same candidates.
+    Only keys ending in ":" or an em dash can match (the loop tests that), so the order covers exactly the same
+    candidates. The em dash is there for the labels a value follows directly, like «مخصوم بموافقة HR —»: the value is
+    the dynamic part and the label before it still has to translate (test_i18n_template_language_purity, 9 Dec 2026).
     The cache is keyed on the catalog size so a catalog that gains keys later is not served a stale order.
     """
     cached = _PREFIX_SOURCES.get(language)
     if cached is None or cached[0] != len(table):
-        cached = (len(table), tuple(sorted((k for k in table if k.endswith(":")), key=len, reverse=True)))
+        cached = (len(table), tuple(sorted(
+            (k for k in table if k.endswith(":") or k.endswith("—")), key=len, reverse=True)))
         _PREFIX_SOURCES[language] = cached
     return cached[1]
 
@@ -5563,6 +5566,37 @@ for _ar,_en,_zh in [
 # Language-purity gaps found by a render/template check: exact template text nodes
 # that stayed Arabic in EN and ZH. Wording reuses the catalog's existing terms.
 for _ar, _en, _zh in [
+    # 9 Dec 2026, sync status skipped-rows block and the leave sheet's overdraft lines (i18n_audit).
+    ('صفوف مستنية', 'Rows waiting', '待处理行'),
+    ('صف نزل من الرئيسي ولم يستطع هذا الجهاز استخدامه، ولم يوقف بقية المزامنة.',
+     'A row arrived from the main device that this device could not use; it did not stop the rest of the sync.',
+     '一行从主设备传来，本设备无法使用；它没有中断其余同步。'),
+    ('اعرض الصفوف المستنية', 'Show the waiting rows', '显示待处理行'),
+    ('هذه الصفوف محتاجة إعادة دفع يدوي من الجهاز الرئيسي. العدد والقائمة ظاهران للمدير، والصفوف الباقية نزلت عادي.',
+     'These rows need a manual re-push from the main device. The count and the list are visible to the manager; the other rows arrived normally.',
+     '这些行需要从主设备手动重新推送。数量和清单对管理员可见；其余行已正常到达。'),
+    ('تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات.', 'The leave could not be approved. Check the draft status and the data.',
+     '无法批准该休假。请检查草稿状态和数据。'),
+    # The payslip's debt line: line_label() prints the Chinese line under the Arabic one, and this key had neither.
+    ('مديونية', 'Debt', '债务'),
+    # 9 Dec 2026, leave_departments.html (review finding): the opening-date error and the day-decision row. Only the
+    # nodes that were really absent are added; the rest of that page was already in the catalog.
+    ('تعذر تجهيز ملف القسم: مفيش سجل حضور من تاريخ الفتحة',
+     'The department file could not be prepared: there is no attendance record from the opening date',
+     '无法准备部门文件：自开放日期起没有考勤记录'),
+    ('— سجّل الحضور أو غيّر تاريخ الفتحة.', '— record attendance or change the opening date.',
+     '——请录入考勤或更改开放日期。'),
+    ('مفيش بصمة مسجلة يوم', 'No fingerprint recorded on', '当天没有指纹记录：'),
+    ('وملف القسم بيقول حاضر. لو الموظف حضر سجّله «حاضر — إدخال يدوي»، ولو سجّلته غياب هيتخصم منه يوم.',
+     'and the department file says present. If the employee attended, record "Present — manual entry"; recording absence deducts a day.',
+     '部门文件显示出勤。若员工确实到岗，请选择“出勤——手工录入”；若记为缺勤将扣减一天。'),
+    ('خانة اليوم فاضية في ملف القسم، ومفيش بصمة مسجلة يوم',
+     'The day is blank in the department file and no fingerprint is recorded on',
+     '部门文件中该日为空白，且没有指纹记录：'),
+    ('حضور أقل من ٥ ساعات يوم', 'Fewer than 5 hours present on', '当天出勤不足 5 小时：'),
+    ('محتاج قرار من الموارد البشرية يوم', 'Needs an HR decision on', '需要人力资源决定：'),
+    ('حاضر — إدخال يدوي', 'Present — manual entry', '出勤——手工录入'),
+    ('غياب (خصم)', 'Absence (deduction)', '缺勤（扣减）'),
     ('(جلستك الحالية)', '(your current session)', '（您当前的会话）'),
     ('. إنشاء رموز جديدة يبطل كل الرموز السابقة.', '. Generating new codes invalidates all previous codes.', '。生成新代码将使所有旧代码失效。'),
     ('· اطلاع فقط', '· View only', '· 仅查看'),
