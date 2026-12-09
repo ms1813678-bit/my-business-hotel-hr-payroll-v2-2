@@ -135,6 +135,17 @@ jobs:
           "MYHOTEL_SETUP_DATABASE_URL=$env:MYHOTEL_SETUP_DATABASE_URL" >> $env:GITHUB_ENV
           "MYHOTEL_SETUP_SESSION_SECRET=$env:MYHOTEL_SETUP_SESSION_SECRET" >> $env:GITHUB_ENV
           $proc = Start-Process -FilePath $env:HONY_SETUP_FILE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log" -Wait -PassThru
+          # Print what the configuration step said BEFORE throwing: ErrorActionPreference = Stop ends the step at the
+          # throw, and the transcript is the only place the real cause appears (Main, 9 Dec 2026). A Python traceback
+          # goes to stderr and never reaches the Inno log.
+          $consoleLog = Join-Path "C:\HotelHR\program" "hony-setup-console.log"
+          foreach ($file in @((Join-Path $env:RUNNER_TEMP "hony-setup-ps.log"), $consoleLog)) {
+            if (Test-Path $file) {
+              Write-Host "----- $file -----"
+              Get-Content -LiteralPath $file | ForEach-Object { Write-Host $_ }
+              Write-Host "----- end $file -----"
+            }
+          }
           if ($proc.ExitCode -ne 0) { throw "The installer exited with $($proc.ExitCode)." }
           if (-not (Test-Path (Join-Path $app "scripts\windows\setup.ps1"))) { throw "The installer did not lay down scripts\windows\setup.ps1." }
 
@@ -453,6 +464,7 @@ jobs:
             ${{ runner.temp }}/hony-install-postgres.log
             ${{ runner.temp }}/hony-setup-ps.log
             ${{ github.workspace }}/hony-setup-ps.log
+            C:\HotelHR\program\hony-setup-console.log
           if-no-files-found: warn
 
       - name: Stop isolated PostgreSQL cluster

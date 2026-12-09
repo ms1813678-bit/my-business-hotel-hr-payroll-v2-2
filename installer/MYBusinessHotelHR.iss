@@ -1,4 +1,4 @@
-; M.Y. Business Hotel HR/Payroll 2.2
+﻿; M.Y. Business Hotel HR/Payroll 2.2
 ; Inno Setup definition for the hotel workstation. Compiled by the windows-installer-compile workflow on a
 ; Windows runner. A configuration step that fails exits non-zero and leaves SETUP-NOT-RUN.txt in the install folder.
 
@@ -148,7 +148,23 @@ begin
     end;
     Parameters := Parameters + ' -Silent';
   end;
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters,
+  // The console of the child process is captured for a silent install, where nobody reads it: PowerShell's own
+  // transcript keeps stdout only, and a Python traceback goes to stderr. A silent install therefore runs through cmd
+  // with both streams appended to one file beside the program, which the CI job uploads (Main, 9 Dec 2026). The
+  // interactive install keeps its visible window, because setup.ps1 asks the person questions there.
+  if WizardSilent then
+  begin
+    if not Exec(ExpandConstant('{cmd}'),
+                '/c ""' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" ' + Parameters
+                + ' >> "' + ExpandConstant('{app}\hony-setup-console.log') + '" 2>&1"',
+                ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      FailInstall('The configuration step could not start, so the program is not configured. Run this installer again '
+                  + 'to finish it, or run scripts\windows\setup.ps1 as an administrator before using the program.');
+      Exit;
+    end;
+  end
+  else if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters,
               ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
   begin
     FailInstall('The configuration step could not start, so the program is not configured. Run this installer again '
