@@ -96,6 +96,10 @@ PAYROLL_FIELD_DEFS = [
     ("pay_deductions", "الخصومات والجزاءات"),
     ("pay_advances", "السلف المخصومة"),
     ("pay_net", "صافي الراتب"),
+    # The carry and the rounding gap print beside the net on the register; a custom report could show a carried
+    # total of 1,000 without saying whose it was (reviewer, 9 Dec 2026).
+    ("pay_carried_out", "مرحَّل إلى الشهر التالي"),
+    ("pay_gap", "فرق التقريب"),
     ("pay_work_days", "عدد أيام العمل"),
 ]
 ATTENDANCE_FIELD_DEFS = [
@@ -112,6 +116,8 @@ NUMERIC_FIELDS = {
     "pay_deductions",
     "pay_advances",
     "pay_net",
+    "pay_carried_out",
+    "pay_gap",
     "pay_work_days",
     "att_present",
     "att_absent",
@@ -122,7 +128,8 @@ NUMERIC_FIELDS = {
 # "amount" is the money column of the advances and staff-action reports. Without it those cells printed piastres
 # while their total printed whole pounds, so 333.34 + 333.33 + 333.33 printed 1,000.00 against a total of 999
 # (reviewer, 9 Dec 2026). Each line rounds on its own and the total is the sum of the printed lines.
-MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net", "amount"}
+MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances", "pay_net", "amount",
+                 "pay_carried_out", "pay_gap"}
 
 # The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
 # landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.
@@ -945,7 +952,22 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         # month was compared from the stored figure, so one page held two different nets (reviewer, 9 Dec 2026).
         # Decision 2 of 8 Dec 2026 (R-O3): printed = stored = paid. The carry column is the stored carried amount.
         row["pay_carried_out"] = printed_pounds(_sum_items(employee_items, "carried_out_amount"))
+        # The row has to read across: printed earnings - printed deductions - carried + gap = printed net. The gap
+        # may only be whole-pound rounding; a larger difference between the stored net and the row's own lines is a
+        # disagreement the register refuses to print and the payslip refuses to absorb, so it stays visible here
+        # instead of being folded into a column named rounding (reviewer, 9 Dec 2026).
+        row["pay_gap"] = (row["pay_net"] - row["pay_basic"] - row["pay_allowances"]
+                          + row["pay_deductions"] + row["pay_advances"] + row["pay_carried_out"])
         rows.append(row)
+
+    # The gap sits inside its own group, on the earning side when the printed lines are short of the net and on the
+    # deduction side when they are over it, the same way the register prints it. The carry sits beside the net.
+    if any(row["pay_gap"] for row in rows) and not any(column[0] == "pay_gap" for column in columns):
+        at = next((index for index, column in enumerate(columns) if column[0] == "pay_net"), len(columns))
+        columns.insert(at, ("pay_gap", FIELD_LABELS["pay_gap"], True))
+    if any(row["pay_carried_out"] for row in rows) and not any(column[0] == "pay_carried_out" for column in columns):
+        at = next((index for index, column in enumerate(columns) if column[0] == "pay_net"), len(columns))
+        columns.insert(at + 1, ("pay_carried_out", FIELD_LABELS["pay_carried_out"], True))
 
     totals = {}
     for key, _, numeric in columns:
@@ -981,6 +1003,9 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
     if printed_carried:
         summary.append(("مرحَّل إلى الشهر التالي", f"{fmt_pounds(printed_carried)} ج.م"))
+    printed_gap = sum((row["pay_gap"] for row in rows), Decimal(0))
+    if printed_gap:
+        summary.append(("فرق التقريب", f"{fmt_pounds(printed_gap)} ج.م"))
 
     if selection.monthly_calendar_comparison:
         prev_start, prev_end = _previous_calendar_month(start, end)
