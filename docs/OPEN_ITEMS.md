@@ -593,13 +593,15 @@ Six commits on top of f834e50, all sync. Read in the diffs; nothing was run.
 A full pass over the guide's error sentences against the code. Three places where the guide was wider than the code;
 the guide was corrected, the code was not touched.
 
-- **Only 14 screens have a sentence per reason.** `app/templates/*.html`: 14 templates branch on the reason
-  (`advances`, `backup`, `leave`, `leave_departments`, `leave_manual_opening`, `leave_policies`, `leave_tier_recalc`,
-  `overtime_day_review`, `payroll`, `payroll_allowances`, `payroll_run`, `payslip_receipt`, `print_confirm`,
-  `staff_actions`). The other 25 still print one general sentence for every refusal on that screen: attendance import,
-  punch review, reconciliation, absence weights, advance policy, employee debts, insurance years, salary notices,
-  security roster, schedule weeks, three-way review, reports, accounts, login and the forms. The guide now says which
-  screens name the rule and that the rest do not yet.
+- **17 templates branch on the reason, 22 print one general sentence for the whole screen.** Branching on the reason:
+  `accounts`, `advances`, `backup`, `leave`, `leave_departments`, `leave_manual_opening`, `leave_policies`,
+  `leave_tier_recalc`, `overtime_day_review`, `password`, `payroll`, `payroll_allowances`, `payroll_run`,
+  `payslip_receipt`, `reports`, `staff_actions`, `sync_device_pair`. One general line: attendance import, punch review,
+  reconciliation, absence weights, advance policy, employee debts, insurance years, salary notices, security roster,
+  schedule weeks, three-way review, login, the forms, `print_confirm`. A third group (52 templates) has no error block at
+  all: those screens refuse by raising `HTTPException`, so the manager gets the friendly 400 page, which prints the
+  Arabic reason when the route wrote one and «ارجع وجرّب مرة أخرى.» when it did not. The guide now names the screens that
+  identify the rule and says the rest do not yet.
 - **An unmapped refusal shows the generic line, not the screen's own sentence.** `owner_message` returns code `'1'` for
   a refusal it has no sentence for, and `sentence_for_code('1', table)` returns
   «حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.» because no screen table has a `'1'` key. The comment in
