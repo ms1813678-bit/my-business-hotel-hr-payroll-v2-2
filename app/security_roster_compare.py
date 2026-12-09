@@ -85,9 +85,15 @@ def compare_one_assignment(
     def _to_minute(value: datetime) -> datetime:
         return value.replace(second=0, microsecond=0)
 
+    # Both ends of the window are compared at the same minute precision as the punches (SEC-1, 9 Dec 2026). The window
+    # used to be truncated only on the punch side, so a punch at 15:00:30 against a window ending 15:00 counted as inside
+    # when choosing the first and last punch and as outside when the outside list was built: one punch, both answers.
+    evidence_start_minute = _to_minute(evidence_start)
+    evidence_end_minute = _to_minute(evidence_end)
+
     relevant = sorted(
         punch for punch in fingerprint_punches
-        if evidence_start <= _to_minute(punch) <= evidence_end
+        if evidence_start_minute <= _to_minute(punch) <= evidence_end_minute
     )
     unique_relevant = sorted({_to_minute(punch) for punch in relevant})
     mismatches: list[dict[str, Any]] = []
@@ -171,7 +177,7 @@ def compare_one_assignment(
 
     outside = [
         punch for punch in fingerprint_punches
-        if not (evidence_start <= punch <= evidence_end)
+        if not (evidence_start_minute <= _to_minute(punch) <= evidence_end_minute)
         and work_date_for_punch(punch, shift_start) == work_date
     ]
     if outside and unique_relevant:

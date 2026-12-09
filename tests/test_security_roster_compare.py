@@ -193,6 +193,33 @@ def test_next_day_shift_punch_is_not_an_off_day_punch():
     )
 
 
+def test_a_punch_at_the_window_end_plus_seconds_is_inside_and_not_outside():
+    """SEC-1 (independent reviewer through Main, 9 Dec 2026): the window was truncated to the minute on the punch side
+    and compared raw on the window side, so a punch at 15:00:30 against a window ending 15:00 was both inside (it became
+    the last punch) and outside (the outside list compared the raw time). One punch, two answers, and a
+    wrong_shift_association line nobody could act on."""
+    result = compare_one_assignment(
+        employee_id=1, employee_code="MY-0001", employee_name="حارس 1", work_date=date(2026, 11, 2),
+        shift_start=time(7, 0), shift_end=time(15, 0), shift_pattern_id=1,
+        fingerprint_punches=[datetime(2026, 11, 2, 7, 0, 10), datetime(2026, 11, 2, 15, 0, 30)],
+        margin_minutes=0,
+    )
+    assert [item["mismatch_type"] for item in result["mismatches"]] == []
+
+
+def test_a_punch_before_the_window_start_by_seconds_shows_as_outside():
+    """The other side of the same rule: 30 seconds before the window opens is outside it, and says so once."""
+    result = compare_one_assignment(
+        employee_id=1, employee_code="MY-0001", employee_name="حارس 1", work_date=date(2026, 11, 2),
+        shift_start=time(7, 0), shift_end=time(15, 0), shift_pattern_id=1,
+        fingerprint_punches=[datetime(2026, 11, 2, 6, 59, 30), datetime(2026, 11, 2, 7, 0, 10),
+                             datetime(2026, 11, 2, 15, 0, 0)],
+        margin_minutes=0,
+    )
+    assert [item["mismatch_type"] for item in result["mismatches"]] == ["wrong_shift_association"]
+    assert result["first_punch"] == datetime(2026, 11, 2, 7, 0)   # the punches are compared and reported at the minute
+
+
 def test_punches_with_seconds_are_compared_at_minute_precision():
     """Mo, 5 Dec 2026 (through Main, item D): a device export with HH:MM:SS and a program export with HH:MM describe the
     same clock-in, so seconds never send a matched day to manual review."""
