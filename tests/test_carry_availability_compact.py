@@ -34,6 +34,8 @@ from tests.test_leave_completed_year_source import prior_year  # noqa
 
 from tests.test_leave_carry_availability import recorded, read, OPERATION
 
+from tests.test_leave_year_attribution_store import source, apply  # noqa
+
 pytestmark = pytest.mark.skipif(not (engine.url.database or '').startswith(('test_', 'synthetic_')),
                                 reason='tampers receipts with triggers disabled: explicit disposable test_/synthetic_ database only')
 
@@ -173,10 +175,25 @@ def test_monthly_receipts_digest_mismatch_actual_receipt_raises(prior_year):
     # covers tampering with monthly receipt digests. So we don't need to duplicate.
     pass  # Static hypothesis: covered by existing test
 
-def test_year_attributions_digest_mismatch_actual_raises(prior_year):
-    """Year attributions digests must match the actual attribution in DB."""
-    # Covered by the source verification which calls verify_year_attribution.
-    pass  # Static hypothesis: covered by existing test
+def test_year_attributions_digest_mismatch_actual_raises(source):
+    """Year attributions digests must match the actual attribution in DB.
+
+    The body used to be `pass`, with a comment claiming the source verification covered it. A test that asserts nothing
+    is worse than no test: the file read as covered (Main, 9 Dec 2026). This one tampers the stored digest of a real
+    attribution receipt and requires the refusal.
+    """
+    from app.leave_year_attribution_store import verify_year_attribution
+    from app.models import LeaveYearAttribution
+    db, _row, args = source
+    apply(db, args)
+    receipt = db.query(LeaveYearAttribution).one()
+    db.execute(text("SET LOCAL session_replication_role = replica"))   # as a DBA or a restore could
+    db.execute(text('UPDATE leave_year_attributions SET result_digest=:d WHERE id=:i'),
+               dict(d='0' * 64, i=receipt.id))
+    db.execute(text("SET LOCAL session_replication_role = origin"))
+    db.expire_all()
+    with pytest.raises(ValueError, match='Year attribution receipt integrity changed'):
+        verify_year_attribution(db, db.query(LeaveYearAttribution).one())
 
 def test_reader_session_version_mismatch_raises(prior_year):
     """Reader's session_version must match the current account's session_version."""
