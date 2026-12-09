@@ -8,7 +8,7 @@ from io import BytesIO
 
 from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name, item_position
-from app.report_builder import _L, _fmt_number
+from app.report_builder import _L, _fmt_count
 from app.print_amounts import fmt_pounds, printed_pounds, printed_total
 
 
@@ -27,7 +27,7 @@ def _count_unit(language, count, unit, dual):
     """A count with its unit. Arabic prints the dual for two without the digit (Mo through Main, 5 Dec 2026)."""
     if language == "ar" and count == 2:
         return f"({dual})"
-    return f"({_fmt_number(count)} {unit})"
+    return f"({_fmt_count(count)} {unit})"
 
 
 def _zero(value) -> bool:

@@ -489,12 +489,12 @@ def test_a_count_prints_plain_and_money_keeps_its_separator():
     import tempfile
     from pathlib import Path
 
-    from app.report_builder import _fmt_money_number, _fmt_number
+    from app.report_builder import _fmt_count, _fmt_number
 
-    assert _fmt_number(1235) == "1235"
-    assert _fmt_number(Decimal("1235.00")) == "1235"
-    assert _fmt_money_number(6000) == "6,000"
-    assert _fmt_money_number(Decimal("6000.00")) == "6,000"
+    assert _fmt_count(1235) == "1235"
+    assert _fmt_count(Decimal("1235.00")) == "1235"
+    assert _fmt_number(6000) == "6,000"
+    assert _fmt_number(Decimal("6000.00")) == "6,000"
     if shutil.which("pdftotext") is None:  # pragma: no cover - the tool is in the image the suite runs in
         pytest.skip("pdftotext is not installed")
     engine = create_engine("sqlite://")

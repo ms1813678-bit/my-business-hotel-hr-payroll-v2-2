@@ -876,23 +876,8 @@ def _group_rows(rows: list[dict], employees: dict[int, Employee], department_nam
 
 
 def _fmt_number(value) -> str:
-    """A count, a number of days, a headcount: printed plain, with no thousands separator (reviewer, 9 Dec 2026,
-    REP-2). The separator made a headcount read as an amount beside figures that were money: a row with
-    worked_minutes 1235 printed "1,235" next to Basic 6,000."""
-    if value is None:
-        return "—"
-    if isinstance(value, Decimal):
-        value = float(value)
-    if isinstance(value, float):
-        rounded = round(value, 2)
-        if rounded == int(rounded):
-            return str(int(rounded))
-        return f"{rounded:.2f}"
-    return str(value)
-
-
-def _fmt_money_number(value) -> str:
-    """The same figure with thousands separators, for money printed outside fmt_pounds."""
+    """Money, and only money: whole amounts with thousands separators. The report page's `fmtnum` filter and the
+    PDF's comparison columns both point here, so this stays the amount formatter (reviewer, 9 Dec 2026)."""
     if value is None:
         return "—"
     if isinstance(value, Decimal):
@@ -904,6 +889,21 @@ def _fmt_money_number(value) -> str:
         return f"{rounded:,.2f}"
     if isinstance(value, int):
         return f"{value:,}"
+    return str(value)
+
+
+def _fmt_count(value) -> str:
+    """A count, a number of days, a headcount: plain, no thousands separator (reviewer, 9 Dec 2026, REP-2). The
+    separator made a count read as an amount: an attendance page printed "Worked minutes 1,235" beside Basic 6,000."""
+    if value is None:
+        return "—"
+    if isinstance(value, Decimal):
+        value = float(value)
+    if isinstance(value, float):
+        rounded = round(value, 2)
+        if rounded == int(rounded):
+            return str(int(rounded))
+        return f"{rounded:.2f}"
     return str(value)
 
 
@@ -1825,7 +1825,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         table_rows.append(dept_row)
         for row in group["rows"]:
             table_rows.append([
-                Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_number(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
+                Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_count(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
                 for key, _, numeric in result.columns
             ])
             if row.get("breakdown"):
@@ -1860,7 +1860,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         totals_cells = []
         for index, (key, _, numeric) in enumerate(result.columns):
             if numeric and key in result.totals:
-                totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_number(result.totals[key])), cell_style))
+                totals_cells.append(Paragraph(cell_(fmt_pounds(result.totals[key]) if key in MONEY_FIELDS else _fmt_count(result.totals[key])), cell_style))
             elif index == label_index:
                 totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
             else:
@@ -2484,7 +2484,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             table_rows.append(dept_row)
             for row in group["rows"]:
                 table_rows.append([
-                    Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_number(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
+                    Paragraph(cell_(fmt_pounds(row.get(key)) if key in MONEY_FIELDS else (_fmt_count(row.get(key)) if numeric else L(row.get(key, "")))), cell_style)
                     for key, _, numeric in result.columns
                 ])
         if result.totals:
@@ -2501,7 +2501,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             first = True
             for key, _, numeric in result.columns:
                 if numeric and key in result.totals:
-                    totals_cells.append(Paragraph(cell_(fmt_pounds(printed_or_total(key)) if key in MONEY_FIELDS else _fmt_number(printed_or_total(key))), cell_style))
+                    totals_cells.append(Paragraph(cell_(fmt_pounds(printed_or_total(key)) if key in MONEY_FIELDS else _fmt_count(printed_or_total(key))), cell_style))
                 elif first:
                     totals_cells.append(Paragraph(cell_(L("الإجمالي")), cell_style))
                     first = False
@@ -2621,8 +2621,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                     Paragraph(cell_(row["leave_type"]), cell_style),
                     Paragraph(cell_(L(LEAVE_STATUS_LABELS[row["status"]])), cell_style),
                     Paragraph(cell_(str(row["count"])), cell_style),
-                    Paragraph(cell_(_fmt_number(row["days"])), cell_style),
-                    Paragraph(cell_(_fmt_number(row["charged"])), cell_style),
+                    Paragraph(cell_(_fmt_count(row["days"])), cell_style),
+                    Paragraph(cell_(_fmt_count(row["charged"])), cell_style),
                 ])
             if len(table_rows) == 1:
                 table_rows.append([Paragraph(cell_(L("لا توجد إجازات في هذا الشهر.")), cell_style)] + [Paragraph("", cell_style)] * 4)
