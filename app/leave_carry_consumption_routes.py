@@ -38,7 +38,7 @@ def carry_consumption_router(templates):
         kinds = {k.id:k for k in db.scalars(select(LeaveType)).all()}
         grants = []
         for kind,model in [('carry',LeaveCarryAllocation),('annual',LeaveAnnualSettlement)]:
-            rows=db.scalars(select(model).where(model.employee_id==employee_id).order_by(model.source_year.desc(),model.id).limit(501)).all()
+            rows=db.scalars(select(model).where(model.employee_id==employee_id).order_by(model.source_year,model.id).limit(501)).all()
             if len(rows)>500: raise ValueError('Grant review scope exceeded.')
             if kind=='carry':
                 from app.leave_grant_active import reversed_receipt_ids
@@ -54,6 +54,9 @@ def carry_consumption_router(templates):
                     start=date(row.source_year+1,1,1).isoformat();end=date(row.source_year+1,12,31).isoformat()
                 grants.append(dict(value=kind+':'+row.id,kind=kind,id=row.id,type_id=row.leave_type_id,
                     leave_type=kinds[row.leave_type_id],year=row.source_year,amount=amount,start=start,end=end))
+        # FIFO order on the screen too (Main, 9 Dec 2026): the oldest grant that can still carry a day comes first, so the
+        # person choosing sees the same order the service will use instead of the newest grant at the top.
+        grants.sort(key=lambda g: (g['start'] or '', 0 if g['kind']=='carry' else 1, g['id']))
         months=db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id==employee_id)
             .order_by(LeaveMonthEarning.month_start.desc()).limit(501)).all()
         if len(months)>500:raise ValueError('Monthly review scope exceeded.')
