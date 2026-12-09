@@ -20,6 +20,7 @@ from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
 from app.insurance_entry_service import load_entries
 from app.leave_preview_segments import DEVICE_HISTORY_UNAVAILABLE, effective_device_role, preview_month_segments
+from app.refusal_messages import DEVICE_SENTENCES
 from app.models import (AbsenceDayWeight, AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
     LeaveMonthEarning, LeaveRegisterEntry, LeaveType)
 
@@ -89,8 +90,7 @@ def month_preview_router(templates):
                             entries=load_entries(db, employee.id), month=month_start, policy=policy,
                             device_role=effective_device_role(settings))
                         if shown.reason == DEVICE_HISTORY_UNAVAILABLE:
-                            row.update(blocked=True,
-                                note='غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي')
+                            row.update(blocked=True, note=DEVICE_SENTENCES['device_history'])
                             rows.append(row)
                             continue
                         # The tier always comes from the one function that knows every category, never from the first

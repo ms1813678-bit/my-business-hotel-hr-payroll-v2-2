@@ -218,10 +218,19 @@ _RECEIPT = {
         'not_approved', 'كشف الرواتب لسه ما اتعتمدش من المدير المالي. سجّل الاستلام بعد الاعتماد.'),
 }
 
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT}
+# The device-side refusals. The engine raises the code itself as its refusal text (app.leave_preview_segments), so the
+# key is the code, and both preview screens print the one sentence below - a secondary device cannot show a figure it
+# cannot prove, and the sentence says why and where to look instead (Main, 9 Dec 2026).
+_DEVICE = {
+    'insurance_history_unavailable_on_device': (
+        'device_history',
+        'غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي'),
+}
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
 POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
+DEVICE_SENTENCES = {code: sentence for code, sentence in _DEVICE.values()}
 OVERTIME_SENTENCES = {code: sentence for code, sentence in _OVERTIME.values()}
 OPENING_SENTENCES = {code: sentence for code, sentence in _OPENING.values()}
 COMPARE_SENTENCES = {code: sentence for code, sentence in _COMPARE.values()}
