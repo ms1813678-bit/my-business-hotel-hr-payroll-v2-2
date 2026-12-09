@@ -517,7 +517,7 @@ def test_coming_installments_are_reduced_on_a_production_session(production_db):
     assert reduced, "no credited-difference row was written"
     assert "coming installments reduced" in (reduced[0].reason or "") and "225.00" in reduced[0].reason
     assert not db.scalars(select(StaffAction).where(StaffAction.kind == "reward")).all()
-    # Reported to Main 9 Dec 2026, not asserted here: in this shape installment #1 keeps the revised 250 instead of
-    # being raised to the 400 the item holds, so the three rows add to 850 on a 1,000 advance. Main's measured run
-    # showed #1 raised ("installment #1 now records ..."), so the difference is in how the close builds `rows`, not in
-    # the flush; it needs its own answer before this test can assert the total.
+    # Measured on both engines with this setup (approve first, then revise): SQLite and PostgreSQL give the same rows,
+    # so the advance is collected once and the month's own row records what the payroll took.
+    assert D(rows[0].amount) == D("400.00")
+    assert sum(D(row.amount) for row in rows) == D("1000.00")
