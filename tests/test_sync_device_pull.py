@@ -1,11 +1,13 @@
 """Device pull-apply P2: one page is one local transaction, values are not journaled back, main's answer is checked."""
 import copy
+from datetime import date
+from decimal import Decimal
 import uuid
 
 import pytest
 from sqlalchemy import func, select, update
 
-from app.models import Employee, LeaveType, SyncChangeLog, SyncConflict
+from app.models import Employee, LeaveRecord, LeaveType, SyncChangeLog, SyncConflict
 from app.sync_change_log import _encode
 from app.sync_device_client import APPLIED, BLOCKED, NETWORK, REFUSED, UNAUTHORIZED, DeviceState
 from app.sync_device_pull import apply_pull_page, pull_once
@@ -565,28 +567,63 @@ def test_a_new_record_that_never_gets_its_required_fields_refuses_the_page(wired
     assert (res.kind, res.reason) == (REFUSED, "new_record_incomplete") and _new(env, uid) is None
 
 
-def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_the_page(env):
-    """Main's default leave types carry the same code as the ones this device made for itself before it was paired.
+def _rows(entity, uid, pairs, start=1):
+    out = []
+    for i, (field, value) in enumerate(pairs):
+        encoded = _encode(entity, uid, field, value)
+        out.append({"entity": entity, "uid": uid, "field": field, "op": "set",
+                    "value": encoded, "main_seq": start + i, "origin_counter": start + i,
+                    "origin_device_id": "main-hook", "restore_epoch": None})
+    return out
 
-    The insert for main's uid is refused by the unique constraint on the code. Every field row after that used to open a
-    fresh half-built record for the same uid, which could never complete, so the last page always ended
-    `new_record_incomplete`: the first pull applied 0 rows and every pull after it the same (Main, 9 Dec 2026, A/B on
-    155e5094 vs 6a409ce2). The record is now dropped once, named once, and the page commits.
+
+def _pull_page(rows):
+    return {"protocol_version": 1, "main_epoch": None, "rows": rows, "last_main_seq": len(rows), "has_more": False}
+
+
+def test_main_s_default_leave_types_adopt_the_row_this_device_made_for_itself(env):
+    """A device that opened before it was paired has the six default leave types under its own uids.
+
+    Main's copy of the same type carries the same `code`. Matching on the code and adopting main's uid keeps one row,
+    keeps every local reference to it valid, and lets a leave record that names main's leave-type uid arrive at all
+    (Main, 9 Dec 2026). This used to be six pending conflicts and every leave record refused `parent_not_found`.
     """
     main_uid = str(uuid.uuid4())
+    local_uid = env.lt_uid
     fields = [("code", "lt-" + env.tag), ("name_ar", "ا"), ("name_en", "x"), ("is_paid", True),
               ("tracks_balance", True), ("active", True), ("name_zh", None)]
-    rows = []
-    for i, (field, value) in enumerate(fields):
-        encoded = _encode("leave_types", main_uid, field, value)
-        rows.append({"entity": "leave_types", "uid": main_uid, "field": field, "op": "set",
-                     "value": encoded,
-                     "main_seq": i + 1, "origin_counter": i + 1, "origin_device_id": "main-hook",
-                     "restore_epoch": None})
+    record_uid = str(uuid.uuid4())
+    rows = _rows("leave_types", main_uid, fields)
+    rows += _rows("leave_records", record_uid,
+                  [("employee_uid", env.emp_uid), ("leave_type_uid", main_uid),
+                   ("start_date", date(2026, 3, 1)), ("end_date", date(2026, 3, 3)),
+                   ("calendar_days", 3), ("charged_days", Decimal("3")), ("reason", "Synthetic pull"),
+                   ("status", "confirmed"), ("created_by", "pull-test")], start=len(rows) + 1)
     state = st(env.asst, last_main_seq=0)
-    result = apply_pull_page(env.factory, state,
-                             {"protocol_version": 1, "main_epoch": None, "rows": rows,
-                              "last_main_seq": len(rows), "has_more": False})
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
+    assert result.kind == APPLIED, result
+    with env.factory() as db:
+        types = db.scalars(select(LeaveType).where(LeaveType.code == "lt-" + env.tag)).all()
+        assert len(types) == 1, "main's copy is the row this device already had, not a second one"
+        assert types[0].sync_uid == main_uid, "the row carries main's uid"
+        assert local_uid != main_uid
+        record = db.scalar(select(LeaveRecord).where(LeaveRecord.sync_uid == record_uid))
+        assert record is not None, "the leave record that names main's leave-type uid must be built"
+        assert record.leave_type_id == types[0].id
+        assert db.scalar(select(func.count()).select_from(SyncConflict)) == 0
+
+
+def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_the_page(env):
+    """An employee whose code this device already uses cannot be inserted. The remaining field rows for it used to open
+    a fresh half-built record that could never complete, so the last page always ended `new_record_incomplete` and the
+    device applied nothing, ever (Main, 9 Dec 2026, A/B on 155e5094 vs 6a409ce2)."""
+    main_uid = str(uuid.uuid4())
+    rows = _rows("employees", main_uid,
+                 [("code", "E" + env.tag), ("full_name", "Second Ann"), ("department_uid", env.dept_uid),
+                  ("hire_date", date(2026, 1, 1)), ("position", "clerk"), ("nationality", "Egyptian"),
+                  ("status", "active")])
+    state = st(env.asst, last_main_seq=0)
+    result = apply_pull_page(env.factory, state, _pull_page(rows))
     assert result.kind == APPLIED, result
     assert result.rows_applied == len(rows)
     assert state.last_main_seq == len(rows), "the counter must move past the refused record"
@@ -594,5 +631,4 @@ def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_th
         conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid == main_uid)).all()
         assert len(conflicts) == 1, "one conflict for the record, not one per field row"
         assert conflicts[0].reason == "unique_collision"
-        own = db.scalars(select(LeaveType).where(LeaveType.code == "lt-" + env.tag)).all()
-        assert len(own) == 1 and own[0].sync_uid != main_uid, "the device keeps its own row, not a second copy"
+        assert db.scalar(select(func.count()).select_from(Employee).where(Employee.sync_uid == main_uid)) == 0

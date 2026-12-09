@@ -103,8 +103,18 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             digest=re.search(r'name="source_sha256" value="([^"]+)"',policy_response.text).group(1)
             confirmation={'csrf_token':csrf,'group_id':group_id,'policy_id':policy_id,
                 'source_sha256':digest,'previous_id':'','reason':'Synthetic fullmain confirmation','human_confirmed':'confirmed'}
-            assert client.post('/leave/opening/confirm-source',data={**confirmation,'source_sha256':'0'*64},
-                follow_redirects=False).headers['location']=='/leave/opening?error=1'
+            # The redirect carries the refusal code the engine gave, not a fixed 1 (b2b35d1e wired owner_message into
+            # these three redirects). This used to pin error=1; it now pins the code for a changed source, and the next
+            # check pins a different code for a different reason, so a fixed code would fail here again.
+            changed=client.post('/leave/opening/confirm-source',data={**confirmation,'source_sha256':'0'*64},
+                follow_redirects=False)
+            assert changed.headers['location']=='/leave/opening?error=changed'
+            from app.refusal_messages import OPENING_SENTENCES
+            reason_page=client.get('/leave/opening?error=changed')
+            assert reason_page.status_code==200 and OPENING_SENTENCES['changed'] in reason_page.text
+            malformed=client.post('/leave/opening/confirm-source',data={**confirmation,'policy_id':'not-a-digest'},
+                follow_redirects=False)
+            assert malformed.headers['location']=='/leave/opening?error=reference'
             confirmed=client.post('/leave/opening/confirm-source',data=confirmation)
             assert confirmed.status_code==200 and 'role="status"' in confirmed.text
             assert client.post('/leave/opening/confirm-source',data=confirmation).status_code==200
