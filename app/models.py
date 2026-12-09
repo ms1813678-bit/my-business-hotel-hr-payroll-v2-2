@@ -2287,3 +2287,20 @@ class LeaveCarryExpiryDue(Base):
     grant_id: Mapped[str] = mapped_column(String(64),nullable=False)
     due_on: Mapped[date] = mapped_column(Date,nullable=False)
     marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=utcnow,nullable=False)
+
+
+class SyncDeviceTombstone(Base):
+    """A record main deleted, remembered on this device so a later row cannot bring it back.
+
+    A delete travels as a marker row (`op='delete'`, `field='*'`) and the device removes the record. Without this table
+    the record would come back the next time any device sent a field for it, because the apply side builds a record it
+    does not hold from the rows it receives. The row is the device's memory of main's decision, not a business record.
+    """
+    __tablename__ = "sync_device_tombstones"
+    __table_args__ = (UniqueConstraint("entity", "uid", name="uq_sync_device_tombstones_record"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity: Mapped[str] = mapped_column(String(40), nullable=False)
+    uid: Mapped[str] = mapped_column(String(64), nullable=False)
+    deleted_main_seq: Mapped[int | None] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

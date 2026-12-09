@@ -50,6 +50,7 @@ from app.sync_apply_writer import (EMPLOYEE_REQUIRED_FROM_DEVICE, PLACEHOLDER_HO
 from app.sync_change_log import SyncLogError, field_is_syncable, value_of
 from app.sync_device_client import (APPLIED, BLOCKED, NETWORK, PROTOCOL_VERSION, REFUSED, UNAUTHORIZED, DeviceState,
                                     _auth)
+from app.models import SyncDeviceTombstone
 from app.sync_journal_hook import SUPPRESS_KEY
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
@@ -179,7 +180,14 @@ def _unknown_record(db, key):
 
 
 def _build_pending(db, entity, uid, values):
-    """Insert a new record once its required columns are present. Returns True when inserted."""
+    """Insert a new record once its required columns are present. Returns True when inserted.
+
+    A uid main deleted stays deleted on this device: the tombstone wins over any row that would rebuild it, so a
+    record deleted on main cannot come back from a stale row on another device (Mo, 5 Dec 2026 (50)).
+    """
+    if db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.entity == entity,
+                                                      SyncDeviceTombstone.uid == uid)) is not None:
+        raise _Refused("record_deleted_on_main")
     model = _model(entity)
     if entity == "employees":
         if not EMPLOYEE_REQUIRED_FROM_DEVICE <= set(values):
@@ -209,14 +217,47 @@ def _audit_main_overwrite(db, state, entity, uid, column, old, new):
                     reason="main_is_reference"))
 
 
+def _apply_marker(db, entity, uid, op, row):
+    """Apply a create or delete marker: the row that says a record is new, or that main deleted it.
+
+    Delete: the record goes from this device, and a tombstone stays behind so a later row for the same uid cannot
+    rebuild it. A delete for a record this device never had is still a no-op that leaves a tombstone, because the
+    record was deleted on main and must not arrive later (Mo, 5 Dec 2026 (50)).
+
+    Create: nothing to do here; the record's own set rows carry the values. The marker is what tells this device the
+    record is new, which matters after an undelete (a deleted record coming back).
+    """
+    canonical_uid(uid)
+    if op == "create":
+        return False
+    obj = _find(db, entity, uid)
+    if obj is not None:
+        db.delete(obj)
+        db.flush()
+    known = db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.entity == entity,
+                                                           SyncDeviceTombstone.uid == uid))
+    if known is None:
+        seq = row.get("main_seq")
+        db.add(SyncDeviceTombstone(entity=entity, uid=uid, deleted_main_seq=seq if type(seq) is int else None))
+        db.flush()
+    return False
+
+
 def _apply_row(db, row, pending=None, state=None):
     """Apply one pulled row. Returns True when the row belonged to a record this device does not have yet (it went into
     `pending`, or the insert just happened), False when it set a field on a record this device already holds."""
     if not isinstance(row, dict):
         raise _Refused("row_not_acceptable")
-    entity, uid, field, op = row.get("entity"), row.get("uid"), row.get("field"), row.get("op", "set")   # main's answer has no op key
+    entity, uid, field, op = row.get("entity"), row.get("uid"), row.get("field"), row.get("op", "set")   # older answers carry no op key
     counter = row.get("origin_counter") if type(row.get("origin_counter")) is int else 0
-    if op != "set" or entity not in ENTITIES or not isinstance(field, str) or field == "*":
+    if entity not in ENTITIES:
+        raise _Refused("unsupported_row")
+    if field == "*" or op != "set":
+        # A marker (op create/delete, field "*") carries no value, so there is no column for the column rule to judge.
+        if field != "*" or op not in ("create", "delete"):
+            raise _Refused("unsupported_row")
+        return _apply_marker(db, entity, uid, op, row)
+    if not isinstance(field, str):
         raise _Refused("unsupported_row")
     try:
         canonical_uid(uid)

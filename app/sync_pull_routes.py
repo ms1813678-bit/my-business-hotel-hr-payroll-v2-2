@@ -15,8 +15,11 @@ GET /sync/pull?since=N&limit=L  (device token, see app/sync_pairing_routes.py)
 Writer defaults (not Mo decisions): default batch 500, maximum 1000.
 Concurrency: the numbering lock is taken BEFORE the unnumbered rows are read, so two first pulls at once cannot both
 try to number the same rows (the append-only trigger would raise and one request would fail with 500).
-Limits: delete and create markers are not sent yet (the export drops field "*"; the apply side handles them in
-4b), and the derived branch_name row is not sent yet.
+Markers and the derived branch name are sent (Main, 9 Dec 2026):
+- a create/delete marker (field "*") travels for an entity the device's role may see at all
+  (app.sync_device_export.marker_entities), because a marker has no column for the column rule to judge;
+- a role that may read branch_name gets the derived employees/branch_name row, so a device learns which branch its
+  employee belongs to; `branch_id` itself is still never sent.
 """
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
@@ -24,16 +27,30 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import SyncChangeLog, SyncDeviceState
+from app.models import Branch, Employee, SyncChangeLog, SyncDeviceState
 from app.restore_lock import read_restore_epoch
 from app.sync_baseline import ensure_baseline
 from app.sync_change_log import export_changes, stamp_main_seq
-from app.sync_device_export import filter_rows
+from app.sync_device_export import filter_rows, marker_entities
 from app.sync_executor import PROTOCOL_VERSION
 from app.sync_pairing_routes import require_sync_device
 
 DEFAULT_LIMIT = 500
 MAX_LIMIT = 1000
+
+
+def _branch_name_for(db):
+    """uid -> the employee's branch row, for the derived branch_name row the export adds.
+
+    Reads by sync_uid so the device never needs the branch id, and returns None when the employee or branch is gone so
+    the export simply leaves the row out.
+    """
+    def resolve(uid):
+        employee = db.scalar(select(Employee).where(Employee.sync_uid == uid))
+        if employee is None or employee.branch_id is None:
+            return None
+        return db.get(Branch, employee.branch_id)
+    return resolve
 
 
 def serves_devices(settings) -> bool:
@@ -78,7 +95,8 @@ def sync_pull_router(*, main_device_id: str):
         has_more = len(batch) > limit
         batch = batch[:limit]
         last = batch[-1]["main_seq"] if batch else since
-        rows = filter_rows([r for r in batch if r["origin_device_id"] != state.device_id], state.role)
+        rows = filter_rows([r for r in batch if r["origin_device_id"] != state.device_id], state.role,
+                           branch_name_for=_branch_name_for(db), markers=marker_entities(state.role))
         state.last_main_seq_acked = max(state.last_main_seq_acked, since)
         body = {"protocol_version": PROTOCOL_VERSION, "main_epoch": main_epoch,
                 "rows": rows, "last_main_seq": last, "has_more": has_more}
