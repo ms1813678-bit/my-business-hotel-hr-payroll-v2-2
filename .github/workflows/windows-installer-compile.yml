@@ -125,13 +125,18 @@ jobs:
           $app = "C:\HotelHR\program"
           "HONY_INSTALL_DIR=$app" >> $env:GITHUB_ENV
           $log = Join-Path $env:RUNNER_TEMP "hony-install-first.log"
+          # The installer runs setup.ps1 inside this same step, and GITHUB_ENV only reaches the steps that
+          # follow. So the variables setup.ps1 reads are exported into this step's environment first, and
+          # then published for the steps after it.
+          # The hotel device runs the silent branch of setup.ps1, so CI runs that same branch instead of writing its
+          # own .env: the file this job ends up with is the file the hotel gets (reviewer3 M13 on 438ce82).
+          $env:MYHOTEL_SETUP_DATABASE_URL = "postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:$($env:MYHOTEL_CI_PG_PORT)/hotel_test"
+          $env:MYHOTEL_SETUP_SESSION_SECRET = "ci-test-only-session-secret-not-for-production"
+          "MYHOTEL_SETUP_DATABASE_URL=$env:MYHOTEL_SETUP_DATABASE_URL" >> $env:GITHUB_ENV
+          "MYHOTEL_SETUP_SESSION_SECRET=$env:MYHOTEL_SETUP_SESSION_SECRET" >> $env:GITHUB_ENV
           $proc = Start-Process -FilePath $env:HONY_SETUP_FILE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log" -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "The installer exited with $($proc.ExitCode)." }
           if (-not (Test-Path (Join-Path $app "scripts\windows\setup.ps1"))) { throw "The installer did not lay down scripts\windows\setup.ps1." }
-          # The hotel device runs the silent branch of setup.ps1, so CI runs that same branch instead of writing its
-          # own .env: the file this job ends up with is the file the hotel gets (reviewer3 M13 on 438ce82).
-          "MYHOTEL_SETUP_DATABASE_URL=postgresql+psycopg://hotel_test:test-only-password@127.0.0.1:$($env:MYHOTEL_CI_PG_PORT)/hotel_test" >> $env:GITHUB_ENV
-          "MYHOTEL_SETUP_SESSION_SECRET=ci-test-only-session-secret-not-for-production" >> $env:GITHUB_ENV
 
       - name: Run setup.ps1 (administrator answers piped, bounded wait, one recovery path)
         shell: pwsh
@@ -438,7 +443,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-install-proof
-          path: ${{ runner.temp }}/hony-install-proof
+          # The proof folder only exists once the fresh-install check has run. The installer and cluster logs
+          # are uploaded beside it, so a failure earlier in the job can be read from the artifact instead of
+          # needing another run to guess at.
+          path: |
+            ${{ runner.temp }}/hony-install-proof
+            ${{ runner.temp }}/hony-install-first.log
+            ${{ runner.temp }}/hony-install-second.log
+            ${{ runner.temp }}/hony-install-postgres.log
           if-no-files-found: warn
 
       - name: Stop isolated PostgreSQL cluster
