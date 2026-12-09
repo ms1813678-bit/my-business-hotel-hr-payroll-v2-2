@@ -382,3 +382,32 @@ def test_the_card_shows_a_paid_net_and_never_a_draft_runs_figure(factory):
         db.commit()
         draft_figures = card_figures(db, employee, True)
     assert draft_figures["net_pay"] is None and draft_figures["net_month"] is None
+
+
+def test_the_card_fits_one_page_without_rendering_itself_seven_times(factory, monkeypatch):
+    """CARD-3 (reviewer, 9 Dec 2026): fitting the one-page card walked a seven-step ladder and rendered the whole card at
+    every step, reading the change log and its lookups again each time. The log is read once now and the widest log that
+    still fits is found by bisection, so a long history costs a handful of renders instead of seven."""
+    import app.reports as reports_module
+    from sqlalchemy import select
+    from app.employee_card_pdf import build_employee_card_pdf
+    from app.models import Employee, EmployeeChange
+
+    calls = {"n": 0}
+    real = reports_module.build_document
+
+    def counting(*args, **kwargs):
+        calls["n"] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(reports_module, "build_document", counting)
+    with factory() as db:
+        employee = db.scalar(select(Employee))
+        for _ in range(30):
+            # Long values so every attempt at the full log overflows the page: the old ladder walked all seven steps.
+            db.add(EmployeeChange(employee_id=employee.id, field_name="position", old_value="A" * 600,
+                                  new_value="B" * 600, effective_date=date(2026, 11, 1), reason="test"))
+        db.commit()
+        pdf = build_employee_card_pdf(db, employee, datetime.now(timezone.utc), language="ar", include_payroll=True)
+    assert pdf.startswith(b"%PDF")
+    assert calls["n"] <= 5, calls["n"]
