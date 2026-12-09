@@ -7610,3 +7610,19 @@ ZH['الراتب أكبر من الحد المسموح'] = '工资超过允许�
 # catalog already carries. New wording for Mo to approve.
 EN['أيام محتسبة'] = 'Days charged to the balance'
 ZH['أيام محتسبة'] = '计扣天数'
+
+
+ARABIC_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر",
+                 "نوفمبر", "ديسمبر")
+
+
+def format_arabic_date(value):
+    """`25 نوفمبر 2025` for a date, the way the Arabic pages print a date.
+
+    Mo, 5 Dec 2026: Arabic wording in the right direction is accepted without going back to him, and an Arabic page that
+    prints 2025-11-25 in the middle of an Arabic sentence is a language fix, not a new rule (Main, 9 Dec 2026).
+    Machine-facing text keeps the ISO form.
+    """
+    if value is None:
+        return ""
+    return f"{value.day} {ARABIC_MONTHS[value.month - 1]} {value.year}"

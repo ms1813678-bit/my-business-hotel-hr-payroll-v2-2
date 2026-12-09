@@ -60,10 +60,12 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
         raise ValueError('Exactly one explicit selected group per employee required.')
     policy_digest=sha256(json.dumps(asdict(policy),sort_keys=True,separators=(',',':')).encode()).hexdigest()
     # The opening basis is the earliest selected effective start: usage between it and the window start still counts.
+    # The review carries it as text, and read_workbook_source only reads prior usage when it is given a real date, so the
+    # conversion belongs here, at the seam (Main, 9 Dec 2026: the string made the read silently do nothing).
     facts=read_workbook_source(db,department_id=department_id,employee_ids=ids,
         window_start=date(month_start.year,1,1),month_start=month_start,
         policy_digest=policy_digest,expected_epoch=identity['expected_epoch'],
-        prior_usage_from=min(r['effective_start'] for r in reviews))
+        prior_usage_from=_opening_basis(reviews))
     tiers=resolve_workbook_tiers(facts=facts,policy=policy,
         current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates)
     if tiers.unresolved:
@@ -84,6 +86,15 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
     projection=replace(projection,integrity_sha256=projection_integrity(projection))
     source=json.loads(facts.canonical_json)
     return projection, source['department'][0]['name']
+
+
+def _opening_basis(reviews):
+    """The earliest effective start of the selected openings, as a date.
+
+    The review stores `effective_start` as text (leave_manual_opening_groups), and read_workbook_source ignores a
+    prior-usage lower bound that is not a date, so passing the text made the pre-window read do nothing at all: the
+    balance came out a day short and every test that called the projection directly still passed."""
+    return min(date.fromisoformat(r['effective_start']) for r in reviews)
 
 
 @bounded_workbook_operation

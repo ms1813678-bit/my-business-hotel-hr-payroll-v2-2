@@ -164,6 +164,14 @@ def department_workflow_router(templates):
                     issues=data['source_issues'][issue_page*50:(issue_page+1)*50],unmatched=data['unmatched_occurrences'][unmatched_page*50:(unmatched_page+1)*50])
         export_reason=request.query_params.get('reason') if request.query_params.get('error')=='export' else None
         export_basis=request.query_params.get('basis') or None
+        export_basis_text=''
+        if export_basis:
+            try:
+                from datetime import date as _date
+                from app.i18n import format_arabic_date
+                export_basis_text=format_arabic_date(_date.fromisoformat(export_basis))
+            except ValueError:
+                export_basis_text=''   # a hand-typed query value is not a date: the sentence simply omits it
         export_employees=[]; export_more=0
         if export_reason in ('tier','service','register'):
             raw=[v for v in (request.query_params.get('unresolved') or '').split(',') if v.isdigit()][:40]
@@ -178,7 +186,7 @@ def department_workflow_router(templates):
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
-            export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis=export_basis))
+            export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):

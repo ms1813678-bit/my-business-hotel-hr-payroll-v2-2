@@ -178,3 +178,11 @@ def test_usage_before_the_window_start_still_counts_and_before_the_basis_does_no
     after = project_earned_workbook(facts=facts, policy=policy, opening=opening, annual_tiers=tiers,
                                     opening_effective_start=date(2026, 1, 1))
     assert after.employees[0].annual.used_before_month == Decimal(0)    # both precede the basis, so neither counts
+
+
+def test_the_export_refusal_prints_the_opening_date_in_arabic():
+    """Main, 9 Dec 2026: the refusal names the opening date, and an Arabic page prints it the Arabic way."""
+    from app.i18n import format_arabic_date
+    assert format_arabic_date(date(2025, 11, 25)) == '25 نوفمبر 2025'
+    assert format_arabic_date(date(2026, 1, 1)) == '1 يناير 2026'
+    assert format_arabic_date(None) == ''

@@ -254,3 +254,36 @@ def test_actual_generated_chain_to_pending_attendance_registration(history_conte
     assert record.status=='needs_review' and record.worked_minutes==480
     assert db.scalar(select(func.count()).select_from(AttendanceEvidenceConsumption))==1
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==before
+
+
+def test_pre_window_usage_reaches_the_export_through_the_real_entry_point(history_context):  # noqa: F811
+    """Main, 9 Dec 2026: the reviewer broke the December fix on the real path. The workflow passed the review's
+    effective_start as text, read_workbook_source only reads prior usage for a real date, so nothing was read and the
+    balance came out short while every test that called the projection directly still passed. This test enters at
+    prepare_manual_department_export and reads the manifest it wrote, in both directions."""
+    from datetime import timedelta
+    from app.department_manifest import decode_manifest
+    from app.models import DepartmentWorkbookExport
+    db,_actor,auth,fact=history_context
+    employee=db.get(Employee,fact.employee_id)
+    db.add(EmployeeServicePeriod(employee_id=employee.id,start_date=date(2025,1,1)))
+    usage={date(2025,12,26),date(2025,12,29)}
+    day=date(2025,11,25)
+    while day<=date(2026,5,31):
+        db.add(LeaveRegisterEntry(employee_id=employee.id,work_date=day,code='A' if day in usage else 'W',
+            source='synthetic',recorded_by='synthetic'))
+        day+=timedelta(days=1)
+    db.flush()
+    months=tuple(date(2026,m,1) for m in range(1,6))
+    def exported(basis):
+        group,_=persist_manual_opening_group(db,employee_id=employee.id,
+            balances={'A':Decimal('10'),'W':Decimal(0),'H':Decimal(0)},effective_start=basis,
+            reason='Synthetic basis '+basis.isoformat(),**auth)
+        export=prepare_manual_department_export(db,group_ids=(group.id,),department_id=employee.department_id,
+            month_start=date(2026,5,1),policy=LeavePolicy(False,False,True,False,'calendar','prorated',False,(90,180)),
+            current_insurance_years={(employee.id,m):None for m in months},age_evaluation_dates={m:m for m in months},**auth)
+        return decode_manifest(db.get(DepartmentWorkbookExport,export.export_id).manifest_json).employees[0].annual
+    before=exported(date(2025,11,25))
+    assert before.used_before_month==Decimal(2)     # both December days, from a basis before the window
+    after=exported(date(2026,1,1))
+    assert after.used_before_month==Decimal(0)      # both precede the basis, so neither counts
