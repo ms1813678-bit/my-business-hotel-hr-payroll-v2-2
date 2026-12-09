@@ -1,3 +1,9 @@
+## Batch twelve: a reformatted device cannot pair until the main device revokes it (9 Dec 2026)
+
+- The install guide now carries the four steps a wiped laptop needs, in the order that was verified step by step: revoke the old device on the main device, let the second device stop at its pending fingerprint, approve on the re-pairing page, then finish on the device. Before this, the only description lived in a code comment, so a reformatted laptop could only keep retrying and read a generic refusal.
+- The user guide carries the same four steps in Arabic.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch eleven on 225b2b6: the 45-day category returns, a half pound counts as settled, and the installer owns the migrations (9 Dec 2026)
 
 - The 45-day annual category for persons with disabilities is back as its own category under law 14/2025: it replaces the tier rather than adding to it, and it needs no year of service. The seven days for hazardous work stay a manual decision and show a notice.

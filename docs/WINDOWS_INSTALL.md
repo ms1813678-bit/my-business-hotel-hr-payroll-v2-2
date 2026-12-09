@@ -172,6 +172,17 @@ On the new device:
 2. Enter the main device's address and the pairing code.
 3. Check that a record written on one device appears on the other before the device is used for real work.
 
+### A device that was reformatted, or whose state file was deleted
+
+A wiped laptop cannot pair on its own: the main device must revoke the old device first. The order, verified step by step:
+
+1. On the main device, the system administrator revokes the old device from the sync page: `POST /sync/devices/{device_id}/revoke` answers `{"status":"revoked"}`.
+2. The second device runs `pair` and stops at `{"kind":"pending","fingerprint":"..."}`, waiting for approval. It prints an eight-digit fingerprint and keeps its own token in the `.pending` file beside its state file.
+3. On the main device, the system administrator compares those digits with the ones on the second device's screen and presses **approve** on the «طلبات إعادة ربط الأجهزة» page: `POST /sync/pairing/{slot}/approve`. A rejection, or a request that expires, answers with one generic refusal and removes the pending file.
+4. The second device finishes with `pair --finish` and repeats the command until it answers `{"kind":"applied","device_id":"...","role":"..."}`.
+
+Revoking stops that device only; nothing it already sent is touched.
+
 Editing an employee's structural fields - job title, department, daily work hours, insurance years,
 hire date and birth date - is reserved to the main device. Another device can edit leave and ordinary
 employee data, but those fields feed payroll, so two devices are not allowed to disagree about them.
