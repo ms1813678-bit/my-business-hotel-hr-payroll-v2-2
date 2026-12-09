@@ -32,7 +32,11 @@ def prior_year(history_context, request):
     db, actor, auth, fact = history_context
     options = getattr(request, 'param', {})
     employee = db.get(Employee, fact.employee_id); employee.hire_date = options.get('hire_date', date(2025, 11, 25))
-    db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=employee.hire_date))
+    # Only when the employee has no open period yet: this chain can be built twice in one run, and a second open
+    # period for the same employee is refused by the database (review of D7, 9 Dec 2026).
+    if db.scalar(select(EmployeeServicePeriod.id).where(EmployeeServicePeriod.employee_id == employee.id,
+            EmployeeServicePeriod.end_date.is_(None))) is None:
+        db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=employee.hire_date))
     policy = persist_policy_version(db, policy=LeavePolicy(False, False, True, False, 'calendar', 'prorated', False, (90, 180)), reason='Synthetic explicit', **auth)
     group, _ = persist_manual_opening_group(db, employee_id=employee.id,
         balances={c: Decimal(0) for c in ('A', 'W', 'H')}, effective_start=employee.hire_date,

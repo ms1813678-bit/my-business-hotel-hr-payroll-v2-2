@@ -175,16 +175,34 @@ def _confirmed_leave(db, employee, annual_id, start, end, days):
 
 def test_a_confirmed_leave_does_not_block_the_month_it_falls_in(monthly):
     """One confirmed leave used to make the monthly close impossible, and the annual close with it (review, 9 Dec 2026)."""
+    import json
+    from fractions import Fraction
     from app.leave_workflow import confirm_leave
+    from app.leave_ledger_read import ledger_balance
+    from app.models import LeaveMonthEarning
     db, employee, kinds, args = monthly
     selection = args(date(2026, 3, 1), date(2026, 4, 1))
+    baseline = ledger_balance(db, employee.id, kinds['A'])   # whatever the fixture's own register already spent
     record = _confirmed_leave(db, employee, kinds['A'], date(2026, 3, 10), date(2026, 3, 11), 2)
     confirm_leave(db, record, actor='synthetic',
                   identity={k: selection[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')})
     db.flush()
+    # The request's two days are in the ledger the moment it is confirmed, before any month is closed.
+    assert ledger_balance(db, employee.id, kinds['A']) == Fraction(baseline) - 2
     post(db, args(date(2026, 2, 1), date(2026, 3, 1)), operation='d' * 64)   # months post in order
+    before = ledger_balance(db, employee.id, kinds['A'])
     _review, result = post(db, selection, operation='e' * 64)
     assert result is not None
+    # The number, not only the absence of an error (Main, 9 Dec 2026): March added exactly what March earned,
+    # and the balance is every posted earning less the two days the confirmed request spent.
+    after = ledger_balance(db, employee.id, kinds['A'])
+    receipt = db.scalar(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id,
+        LeaveMonthEarning.month_start == date(2026, 3, 1)))
+    earned = Fraction(json.loads(receipt.source_json)['earned']['A'])
+    assert earned > 0
+    assert after - before == earned
+    # And the close neither added nor removed a day of the request: the two days stay exactly where they were.
+    assert after == before + earned
 
 
 def test_a_draft_leave_does_not_block_the_close(monthly):

@@ -227,19 +227,11 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
             elif key is not None and key.startswith('leave_carry_expiry:'):
                 if row.id not in expiry_ids:raise ValueError('Grant exclusion ledger is not verified.')
             elif key is None and row.transaction_type in ('leave_use', 'leave_reversal') and row.leave_record_id is not None:
-                record = db.get(LeaveRecord, row.leave_record_id, populate_existing=True)
-                expected_status = 'confirmed' if row.transaction_type == 'leave_use' else 'cancelled'
-                if row.transaction_type == 'leave_use' and record is not None and record.status == 'cancelled':
-                    # Confirmed then cancelled: the use row is never deleted, so it is accepted only when the
-                    # reversal row that cancels it out sits in the same ledger with the same days. Without that
-                    # pair the source stays unverified and the cash-out is refused, never guessed.
-                    if (row.leave_record_id, abs(amount)) not in reversal_pairs:
-                        raise ValueError('Leave record ledger is not verified source.')
-                    expected_status = 'cancelled'
-                if (record is None or record.employee_id != employee_id or record.leave_type_id != leave_type_id
-                        or record.status != expected_status
-                        or as_fraction(record.charged_days) != abs(amount)
-                        or (row.transaction_type == 'leave_use') != (amount < 0)):
+                # One rule for the whole request, never one row against charged_days: a request that crosses the
+                # year boundary writes one row per earning year, so a row carrying 3 of a 6-day request looked
+                # unproven and refused the annual close (review on 7ce0464, 9 Dec 2026).
+                from app.leave_ledger_provenance import verified_leave_request_ledger_ids
+                if row.id not in verified_leave_request_ledger_ids(db, employee_id, leave_type_id):
                     raise ValueError('Leave record ledger is not verified source.')
             elif key is None and row.transaction_type in ('opening', 'adjustment'):
                 matches = []
