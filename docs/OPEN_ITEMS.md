@@ -245,7 +245,9 @@ Gaps found in code (reported, not changed):
 
 Status: decided, not built on the head. At 01:09:39 Mo was told they were returned for building.
 - 49 install id on backups (Mo «1» 00:44:44 after the question at 00:43:02): not in code. No install id in `app/backup_workflow.py`.
-- 50 propagate deletes (Mo «1» 00:46:04): not built. `sync_apply_writer.py` refuses delete markers as `delete_not_supported_yet`.
+- 50 propagate deletes (Mo «1» 00:46:04): built for the main side on 9 Dec 2026 (Main's order): a delete made on a
+  device is applied on main, journaled as a delete, and travels to the other devices, and a record main edited after
+  the device's last sync goes to the conflicts list instead. `delete_not_supported_yet` no longer exists.
 - 52 SQLite: the question was withdrawn. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. the 01:09:39 message adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
 - 54 skip the rejected row (Mo «1» 00:50:50): not built. `sync_apply.py` still refuses a session as a whole on a broken chain, and the push route returns 409 or 422 for a refused row.
 

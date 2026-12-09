@@ -214,9 +214,9 @@ def test_assistant_cannot_edit_employees_or_departments(env):
 
 
 @pytest.mark.parametrize("maker,reason", [
-    # It used to pin delete_not_supported_yet: no device delete was accepted at all. A delete is accepted now, so what
-    # this row pins is the one case that still fails - a record main does not have (Main, 9 Dec 2026).
-    (lambda e, d: d.row("delete", "leave_records", str(uuid.uuid4())), "record_not_found"),
+    # This table used to carry a delete row pinning delete_not_supported_yet: no device delete was accepted at all.
+    # A delete is accepted now, and one for a record main does not have is a no-op rather than a refusal
+    # (Main, 9 Dec 2026), so that row lives in its own test below.
     (lambda e, d: d.row("create", "employees", str(uuid.uuid4())), "employee_create_not_supported_yet"),
     (lambda e, d: d.row("set", "employees", e.emp_uid, "basic_salary", Decimal("5000"), Decimal("9000")),
      "salary_needs_effective_date_and_reason"),
@@ -230,6 +230,31 @@ def test_not_yet_changes_are_refused_by_name_and_nothing_is_applied(env, maker, 
     assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.adm) == 0
     with env.factory() as db:
         assert db.get(SyncDeviceState, env.adm).last_counter_received == 0
+
+
+def test_a_delete_for_a_record_main_does_not_have_is_a_no_op_not_a_conflict(env):
+    """Main, 9 Dec 2026: a delete for a record main never had is not an error and not a conflict - the row is consumed,
+    the device's counter chain continues, and nothing is created. Nothing needs to travel either: a record main never
+    had was never exported, so no other device holds it."""
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("delete", "leave_records", str(uuid.uuid4()))])
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
+    assert r.json()["conflicts"] == 0
+    assert count(env, SyncConflict) == 0
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.adm) == 1   # consumed, so the chain has no gap
+    with env.factory() as db:
+        assert db.get(SyncDeviceState, env.adm).last_counter_received == 1
+
+
+def test_a_second_delete_of_the_same_record_is_consumed_without_a_conflict(env):
+    d, u, rows = leave_session(env, env.adm)
+    assert push(env, env.adm, rows).json()["outcome"] == "applied"
+    gone = push(env, env.adm, [d.row("delete", "leave_records", u)], device_last_synced_counter=len(rows))
+    assert gone.status_code == 200 and gone.json()["outcome"] == "applied", gone.text
+    assert leave(env, u) is None
+    again = push(env, env.adm, [d.row("delete", "leave_records", u)], device_last_synced_counter=len(rows) + 1)
+    assert again.status_code == 200 and again.json()["outcome"] == "applied" and again.json()["conflicts"] == 0
+    assert count(env, SyncConflict) == 0
 
 
 def test_confirmed_leave_on_main_cannot_be_edited_from_a_device(env):

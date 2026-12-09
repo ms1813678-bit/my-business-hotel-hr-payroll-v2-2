@@ -9,7 +9,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.models import Employee, SyncDeviceTombstone
+from app.models import Employee, LeaveRecord, SyncChangeLog, SyncConflict, SyncDeviceTombstone
 from app.sync_device_export import filter_rows, marker_entities
 from app.sync_device_pull import _Refused, _apply_row, _build_pending
 from tests.test_sync_device_client import real, st, wired  # noqa: F401
@@ -158,3 +158,89 @@ def test_an_unknown_refusal_code_leaves_the_sentence_to_the_screen():
     assert sentence_for_code(None, screen_table) == ""
     assert sentence_for_code("nobody_mapped_this", {}) == ""
     assert sentence_for_code("leave_overdraft", {"leave_overdraft": GENERIC_SENTENCE}) == GENERIC_SENTENCE
+
+
+# ---- a delete made on a DEVICE (Main, 9 Dec 2026) ---------------------------------------------------------------
+
+def test_a_delete_made_on_a_device_reaches_main_and_the_other_devices(wired):
+    """From the device end: the assistant deletes a draft on its own device, main drops the record, and the marker
+    reaches a third device, which keeps the record away.
+
+    What this does not prove: the third device shares this database, so what is shown for it is that the marker arrived
+    in its pull page and that applying the page leaves a tombstone - not that a separate store's row disappeared. The
+    device's own journal writing the delete marker is pinned in tests/test_sync_journal_hook.py (department delete).
+    """
+    from app.sync_device_client import APPLIED
+    from app.sync_device_pull import apply_pull_page
+    from tests.test_sync_stage4_push import leave_session, push
+
+    env = wired
+    d, u, rows = leave_session(env, env.asst)
+    first = push(env, env.asst, rows)
+    assert first.status_code == 200 and first.json()["outcome"] == "applied", first.text
+    with env.factory() as db:
+        assert db.scalar(select(LeaveRecord.id).where(LeaveRecord.sync_uid == u)) is not None
+
+    base = _main_edits_base(env)      # what a third device already holds before the delete
+    second = push(env, env.asst, [d.row("delete", "leave_records", u)], device_last_synced_counter=len(rows))
+    assert second.status_code == 200 and second.json()["outcome"] == "applied", second.text
+    assert second.json()["conflicts"] == 0
+    with env.factory() as db:
+        assert db.scalar(select(LeaveRecord.id).where(LeaveRecord.sync_uid == u)) is None, "main dropped the record"
+        marker = db.scalars(select(SyncChangeLog).where(SyncChangeLog.origin_device_id == env.asst,
+                                                       SyncChangeLog.uid == u, SyncChangeLog.op == "delete")).one()
+        assert marker.main_seq is not None, "numbered, so it is exported to the other devices"
+
+    hdr = {"X-Sync-Device": env.adm, "Authorization": "Bearer tok-" + env.adm}
+    status, body = real("GET", "/sync/pull", params={"since": base, "limit": 1000}, headers=hdr)
+    assert status == 200, body
+    assert [r for r in body["rows"] if r["uid"] == u and r["op"] == "delete"], body["rows"]
+    state = st(env.adm, last_main_seq=base)
+    state.role = "system_admin"
+    assert apply_pull_page(env.factory, state, body).kind == APPLIED
+    with env.factory() as db:
+        assert db.scalar(select(LeaveRecord.id).where(LeaveRecord.sync_uid == u)) is None
+        assert db.scalar(select(SyncDeviceTombstone.id).where(SyncDeviceTombstone.uid == u)) is not None
+
+
+def test_an_edit_on_main_after_the_device_synced_turns_its_delete_into_a_pending_conflict(wired):
+    """An edit main made after the device's last sync wins over the device's delete: nothing is deleted, the row lands
+    in the manager's pending conflicts as delete_against_edit, and the record keeps main's value (Main, 9 Dec 2026).
+
+    What this does not prove: the rendered conflict screen. It reads the same pending rows through conflict_dict, which
+    is where the accept/reject buttons come from; the HTML itself is rendered with rows in
+    tests/test_sync_conflicts_screen.py.
+    """
+    from app.sync_conflict_decisions import conflict_dict
+    from app.sync_status_routes import ACCEPT_REASONS
+    from tests.test_sync_stage4_push import leave_session, push
+
+    env = wired
+    d, u, rows = leave_session(env, env.asst)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    with env.factory() as db:
+        db.scalars(select(LeaveRecord).where(LeaveRecord.sync_uid == u)).one().reason = "changed on main"
+        db.commit()
+
+    second = push(env, env.asst, [d.row("delete", "leave_records", u)], device_last_synced_counter=len(rows))
+    assert second.status_code == 200 and second.json()["outcome"] == "applied", second.text
+    assert second.json()["conflicts"] == 1
+    with env.factory() as db:
+        assert db.scalar(select(LeaveRecord.reason).where(LeaveRecord.sync_uid == u)) == "changed on main"
+        row = db.scalars(select(SyncConflict).where(SyncConflict.uid == u)).one()
+        assert row.reason == "delete_against_edit" and row.status == "pending"
+        assert conflict_dict(row)["kind"] == "delete"
+        assert row.reason in ACCEPT_REASONS      # the manager may accept it: accepting runs the device's delete
+
+
+def test_apply_op_names_a_delete_for_a_missing_record_instead_of_crashing(env):
+    """The planner answers a missing record before it is applied, so this guard is the second line: it names the case
+    and refuses the session instead of failing on a None."""
+    from types import SimpleNamespace
+    from app.sync_apply_writer import OpRefused, apply_op
+
+    with env.factory() as db:
+        with pytest.raises(OpRefused) as caught:
+            apply_op(db, SimpleNamespace(kind="delete", entity="leave_records", uid=str(uuid.uuid4()),
+                                         origin_counter=3, origin_device_id=env.adm, field="*"))
+        assert caught.value.reason == "record_not_found" and caught.value.counter == 3

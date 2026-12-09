@@ -560,16 +560,27 @@ def _main_text(db, entity, uid, field):
     return (None if value is None else encode_snapshot(entity, uid, {field: value}).decode("utf-8")), True
 
 
+def _record_exists(db, entity, uid):
+    model = _model(entity)
+    return db.scalar(select(model.id).where(model.sync_uid == uid)) is not None
+
+
 def build_context(db, rows, *, device_id, base_main_seq):
     """(main_values, main_deleted, main_touched) for plan_session. Reads only; the session must have no pending writes.
 
-    main_deleted: records the session edits that are missing on main and not created by this session.
+    main_deleted: records the session edits that are missing on main and not created by this session. A delete for a
+      record main does not have lands here too: it is a no-op, not a conflict (Main, 9 Dec 2026). Nothing is lost by
+      not propagating it, because a record main never had was never exported to another device either.
     main_touched: records some OTHER writer changed after base_main_seq, or changed on main and not yet numbered.
     """
     created = {(r["entity"], r["uid"]) for r in rows if r["op"] == "create"}
     recs = {(r["entity"], r["uid"]) for r in rows}
     main_values, main_deleted = {}, set()
     for r in rows:
+        if r["op"] == "delete":
+            if (r["entity"], r["uid"]) not in created and not _record_exists(db, r["entity"], r["uid"]):
+                main_deleted.add((r["entity"], r["uid"]))
+            continue
         if r["op"] != "set":
             continue
         e, u, f = r["entity"], r["uid"], r["field"]
@@ -580,9 +591,12 @@ def build_context(db, rows, *, device_id, base_main_seq):
             main_values[(e, u, f)] = text
     main_touched = set()
     if recs:
-        found = db.execute(select(SyncChangeLog.entity, SyncChangeLog.uid).where(
+        found = db.execute(select(SyncChangeLog.entity, SyncChangeLog.uid, SyncChangeLog.field).where(
             SyncChangeLog.origin_device_id != device_id,
             (SyncChangeLog.main_seq.is_(None)) | (SyncChangeLog.main_seq > base_main_seq),
             SyncChangeLog.uid.in_({u for _, u in recs}))).all()
-        main_touched = {(e, u) for e, u in found if (e, u) in recs}
+        # A field main stamps itself is not an edit a person made: the device may not write it at all, so it can never
+        # be the edit a delete disagrees with. Counting it turned every delete of a record the device had just created
+        # into delete_against_edit, because main's own authorship row sits above the device's base (Main, 9 Dec 2026).
+        main_touched = {(e, u) for e, u, f in found if (e, u) in recs and (e, f) not in STAMPED_FIELDS}
     return main_values, main_deleted, main_touched
