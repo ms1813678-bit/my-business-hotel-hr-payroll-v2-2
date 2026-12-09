@@ -476,3 +476,13 @@ All three are still present on `d8e79d8`.
 - **Blocker for adding the second device: deletion does not travel through sync.** The device pull refuses an `op` of
   `delete` as `unsupported_row`, so a row deleted on one device stays visible on the other and keeps counting in its balances.
   Safe while the hotel runs on the main device alone; it must be built before a second device is paired.
+
+## Push-side row isolation is deliberately narrow (decision, 9 Dec 2026)
+
+Only a UNIQUE collision (SQLSTATE 23505) is isolated into a recorded conflict on the push side; every other database
+rejection (foreign key, NOT NULL, check) still refuses the whole device session, and `parent_not_found` / `wrong_value_type`
+still answer 422 and stop the session. This is Main's decision, not a gap: a foreign key or NOT NULL failure means the device
+sent a session that is not coherent, not one bad row. Swallowing the row and applying the rest would hide a real defect and
+build incomplete data on the other device; stopping makes the device resend and keeps the data sound. The manager sees the
+session refused instead of a row quietly buried.
+
