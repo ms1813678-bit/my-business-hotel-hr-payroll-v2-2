@@ -423,6 +423,31 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
     assert sum('DROP DATABASE' in q for q in queries)==sessions_expected(runner)
 
 
+def test_a_failure_without_a_collision_marker_is_never_retried(monkeypatch):
+    """The fallback must not hide a real failure: an ordinary red session is reported red, with no retry at all."""
+    from scripts import run_ci_suite as runner
+    import psycopg, subprocess, pytest as pytest_module
+    pytest_calls = []
+    class Cursor:
+        def fetchone(self): return None
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def execute(self,query,params=None): return Cursor()
+    monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
+    monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    def fake_run(args,**kw):
+        if args[2:3] == ['pytest']:
+            pytest_calls.append(list(args[4:]))
+            raise subprocess.CalledProcessError(1,args,output='FAILED tests/a.py::test_one\nassert 1 == 2\n')
+        return None
+    monkeypatch.setattr(runner.subprocess,'run',fake_run)
+    with pytest_module.raises(RuntimeError,match='CI suite failed in sessions'):
+        runner.main()
+    # One call per session database, and not one retry: no collision marker, so nothing is re-run alone.
+    assert len(pytest_calls) == sessions_expected(runner)
+
+
 @pytest.mark.parametrize("retry_codes,expect_raise,expect_retried", [((0, 0), False, 2), ((0, 1), True, 1)])
 def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys, retry_codes, expect_raise, expect_retried):
     """A file that died because the same row was already there is re-run alone; one that fails alone stays red.
