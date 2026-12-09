@@ -1543,6 +1543,11 @@ class PayrollReviewRecordMissingError(ValueError):
 
 
 PAYMENT_NOT_WHOLE_POUNDS = "الدفعة لازم تكون جنيه صحيح."
+# A remainder of half a pound or less is not a real debt (Main, 9 Dec 2026, answering the review's PS-2). The net is
+# stored in whole pounds, so a run closed before 8 Dec 2026 can hold a half pound the payslip prints as a whole pound;
+# a whole-pound payment can never settle it, and the item would stay part-paid for ever. The rule is a payment rule,
+# not a migration: no stored figure is rewritten, and the difference is written to the audit log so it is visible.
+PAYMENT_ROUNDING_TOLERANCE = Decimal("0.50")
 
 
 class PayrollPaymentNotWholePoundsError(ValueError):
@@ -2196,9 +2201,12 @@ def payment_totals(db: Session, item: PayrollItem) -> tuple[Decimal, Decimal, st
     )
     paid_total = money(Decimal(str(paid or 0)))
     due = money(max(Decimal("0.00"), Decimal(item.net_pay) - paid_total))
+    # Half a pound or less is settled by the printed net, not chased as a debt (Main, 9 Dec 2026).
+    if due <= PAYMENT_ROUNDING_TOLERANCE:
+        due = Decimal("0.00")
     if paid_total <= 0:
         status = "unpaid"
-    elif paid_total < Decimal(item.net_pay):
+    elif due > 0:
         status = "partially_paid"
     else:
         status = "fully_paid"
@@ -2237,8 +2245,15 @@ def add_payroll_payment(
         # or the register. The guard sits here, in the one function every caller goes through (Main, 8 Dec 2026).
         raise PayrollPaymentNotWholePoundsError(PAYMENT_NOT_WHOLE_POUNDS)
     paid_total, due, _ = payment_totals(db, item)
-    if amount > due:
-        raise ValueError(f"Payment exceeds the remaining amount of {due}.")
+    # The printed net is the amount due: when the stored remainder is a half pound or less, the payment may clear it
+    # up to the printed figure, and the difference is recorded instead of blocking the payment for ever (Main,
+    # 9 Dec 2026). Above that, the guard is the plain remaining amount.
+    remainder = money(max(Decimal("0.00"), Decimal(item.net_pay) - paid_total))
+    # What is still owed, as the payslip prints it: whole pounds. The half pound a legacy stored net can carry is
+    # inside the tolerance, so the printed figure is the ceiling and the difference is recorded below.
+    allowed_max = money(max(Decimal("0.00"), printed_pounds(remainder)))
+    if amount > allowed_max:
+        raise ValueError(f"Payment exceeds the remaining amount of {allowed_max}.")
     payment = PayrollPayment(
         payroll_item_id=item.id,
         amount=money(amount),
@@ -2249,6 +2264,13 @@ def add_payroll_payment(
     )
     db.add(payment)
     db.flush()
+    if amount > remainder:
+        # The difference between the stored remainder and the printed net that was paid: recorded, never silent.
+        _audit(
+            db, actor=actor, action="payroll_payment_rounding_settled", entity_type="payroll_payment",
+            entity_id=str(payment.id), old_value=str(remainder), new_value=str(money(amount - remainder)),
+            reason=f"printed net {printed_pounds(Decimal(item.net_pay))} settled a stored remainder of {remainder}",
+        )
     _audit(
         db, actor=actor, action="payroll_payment_recorded", entity_type="payroll_payment",
         entity_id=str(payment.id), old_value=str(paid_total),

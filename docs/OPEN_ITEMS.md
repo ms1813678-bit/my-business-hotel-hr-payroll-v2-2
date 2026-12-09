@@ -407,7 +407,12 @@ runs on a supported database.
   payslip computes it only when `carried_out <= 0`, and the workbook forces the gap to zero when `carried_out_amount >
   0` (both carry the PAY-5 note from the 8 Dec batch). So a net held at zero by a shortfall cannot also print a
   positive gap line.
-- **PS-2 needs a decision, and it moves stored money.** No migration rounds a stored `net_pay`: only
+- **PS-2 fixed as a payment rule (Main, 9 Dec 2026: option (b), no migration).** A remainder of half a pound or less
+  counts as settled: the printed net is the ceiling for a payment, `payment_totals` reports it as fully paid with
+  nothing due, and the difference is written to the audit log as `payroll_payment_rounding_settled` with the stored
+  remainder and the amount settled. No stored figure is rewritten, and no migration touches item numbers. The earlier
+  note is kept below for the record.
+- **PS-2 as first recorded (needs a decision, and it moves stored money).** No migration rounds a stored `net_pay`: only
   `0019_payroll_runs` mentions the column, and it does not round. A run closed before 8 Dec 2026 can therefore hold
   6,000.50 while the payslip prints 6,001, and the half pound never reaches the employee, so the item never reads as
   fully paid. Two ways out, and both change stored money or a payment rule, so neither is mine to run: a migration

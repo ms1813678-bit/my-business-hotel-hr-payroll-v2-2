@@ -754,3 +754,35 @@ def test_correction_route_cannot_create_first_payment(guard_client):
     assert response.status_code==303 and 'error' in response.headers['location']
     with client.test_session_factory() as db:
         assert db.scalar(select(PayrollPayment.id)) is None
+
+
+def test_a_stored_half_pound_is_settled_by_the_printed_net(guard_client):
+    """PS-2 (review of 9 Dec 2026), ruled by Main the same day: a payment rule, not a migration.
+
+    A run closed before 8 Dec 2026 can hold a net of 6,000.50 while the payslip prints 6,001. Payments are whole
+    pounds, so the half pound could never be settled and the item stayed part-paid for ever. The printed net now
+    settles a remainder of half a pound or less, and the difference goes to the audit log; nothing stored is rewritten.
+    """
+    from app.payroll_workflow import payment_totals
+
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    client.test_run_id = run_id
+    approve_run(client, run_id)
+    close_run(client, run_id)
+    with client.test_session_factory() as db:
+        item = db.get(PayrollItem, item_id)
+        item.net_pay = Decimal("6000.50")          # the legacy stored figure, as a pre-8-Dec run can hold it
+        db.commit()
+    from datetime import date as _date
+    from app.payroll_workflow import add_payroll_payment
+    with client.test_session_factory.begin() as db:
+        add_payroll_payment(db, db.get(PayrollItem, item_id), amount=Decimal("6001"), paid_date=_date.today(),
+                            method="bank_transfer", reference="اختبار النص جنيه", actor="tester")
+    with client.test_session_factory() as db:
+        paid_total, due, status = payment_totals(db, db.get(PayrollItem, item_id))
+        assert (paid_total, due, status) == (Decimal("6001.00"), Decimal("0.00"), "fully_paid")
+        audit = db.scalar(select(AuditLog).where(AuditLog.action == "payroll_payment_rounding_settled"))
+        assert audit is not None and Decimal(audit.new_value) == Decimal("0.50")
+        assert Decimal(db.get(PayrollItem, item_id).net_pay) == Decimal("6000.50")   # stored money untouched
