@@ -82,6 +82,21 @@ def _aware(now):
     return now.astimezone(timezone.utc)
 
 
+def _answer_with_main_value(db, entity, uid, field, main_value):
+    """Queue main's own change row for a field the device lost, so the next pull brings main's value to that device.
+
+    A conflicted row is consumed without a main_seq stamp, so the device never hears what main kept and goes on showing
+    the value that lost. Main answers with its own row (new value = what main holds), the conflict row stays pending for
+    the decision screen, and the device converges on the value the payroll report already shows (Main, 9 Dec 2026).
+    """
+    from app.sync_apply_writer import CORRECTIONS_KEY
+    from app.sync_change_log import value_of
+    # main_value arrives as the log's snapshot text; the correction is written with a typed value like every other main
+    # row, so it is decoded first (encoding it again would send the device a string that holds the snapshot JSON).
+    typed = value_of(main_value, entity, uid, field)
+    db.info.setdefault(CORRECTIONS_KEY, []).append((entity, uid, field, typed, typed))
+
+
 def apply_session(db, *, device_id, role, rows, applied, main_values, main_deleted,
                   main_touched, may_edit, apply_op, main_epoch, device_epoch,
                   device_last_synced_counter, protocol_version, now):
@@ -168,13 +183,18 @@ def apply_session(db, *, device_id, role, rows, applied, main_values, main_delet
             uid=op.uid, field=op.field, reason=reason,
             device_old_value=op.old_value, device_new_value=op.new_value,
             main_value=main_value, status="pending", received_at=now))
+        if reason == "same_field_changed" and main_value is not None:
+            _answer_with_main_value(db, op.entity, op.uid, op.field, main_value)
     for c in ops.conflicts:
+        main_value = main_values.get((c["entity"], c["uid"], c["field"]))
         db.add(SyncConflict(
             device_id=device_id, origin_counter=c["origin_counter"], entity=c["entity"],
             uid=c["uid"], field=c["field"], reason=c["reason"],
             device_old_value=c["old_value"], device_new_value=c["new_value"],
-            main_value=main_values.get((c["entity"], c["uid"], c["field"])),
+            main_value=main_value,
             status="pending", received_at=now))
+        if c["reason"] == "same_field_changed" and main_value is not None:
+            _answer_with_main_value(db, c["entity"], c["uid"], c["field"], main_value)
     db.flush()
     # Section 9 duty: consumed rows (applied, conflicted, already-deleted) are
     # recorded in the main change log so the device counter chain has no gap.

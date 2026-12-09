@@ -1079,3 +1079,33 @@ def test_push_after_re_pairing_through_the_approve_flow_continues_the_chain_and_
         assert db.scalars(select(Employee.full_name).where(Employee.sync_uid == env.emp_uid)).one() == "Anne"
         st = db.get(SyncDeviceState, env.adm)
         assert (st.status, st.last_counter_received, st.revoked_by, st.revoked_at) == ("active", 2, None, None)
+
+
+def test_a_conflicted_field_converges_on_pull_and_the_conflict_stays_recorded(env):
+    """Main, 9 Dec 2026: a device whose edit lost kept showing its own value forever, because a conflicted row is consumed
+    without a main_seq stamp. Main now answers with its own value, so the next pull brings it, and the conflict row stays
+    pending for the decision screen - the payroll report and the laptop must not disagree."""
+    from app.sync_pull_routes import register_sync_pull_routes
+    before = len(app.router.routes)
+    register_sync_pull_routes(app, enabled=True, main_device_id="main-hook")
+    try:
+        d, u, rows = leave_session(env, env.adm, days=2)
+        assert push(env, env.adm, rows).json()["outcome"] == "applied"
+        with env.factory() as db:
+            base = db.scalar(select(func.max(SyncChangeLog.main_seq))) or 0
+        loser = Dev(env.fin)   # edits from a base main no longer holds: its value loses
+        r = push(env, env.fin, [loser.row("set", "leave_records", u, "charged_days", Decimal(5), Decimal(3))])
+        assert r.json()["outcome"] == "applied" and r.json()["conflicts"] == 1, r.text
+        with env.factory() as db:
+            c = db.scalars(select(SyncConflict).where(SyncConflict.device_id == env.fin)).one()
+            assert (c.field, c.reason, c.status) == ("charged_days", "same_field_changed", "pending")
+        assert leave(env, u).charged_days == Decimal(2)          # main kept its value
+        with TestClient(app) as client:
+            got = client.get(f"/sync/pull?since={base}",
+                             headers={"X-Sync-Device": env.fin, "Authorization": "Bearer tok-" + env.fin}).json()
+    finally:
+        del app.router.routes[before:]
+    answers = [row for row in got["rows"] if row["uid"] == u and row["field"] == "charged_days"]
+    assert answers, got["rows"]
+    from app.sync_change_log import value_of
+    assert value_of(answers[-1]["value"], "leave_records", u, "charged_days") == Decimal(2)   # what main holds
