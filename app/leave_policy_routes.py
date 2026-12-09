@@ -13,17 +13,12 @@ from app.dependencies import require_leave_policy_read, require_leave_policy_wri
 from app.models import AdminAccount,LeavePolicyVersion
 from app.leave_policy_store import read_policy_version,canonical_policy,policy_read_guard,matching_policy_id
 from app.leave_policy_edit import prepare_policy_edit,read_policy_edit,confirm_policy_edit
-from app.refusal_messages import OWNER_MESSAGES, owner_message
+from app.refusal_messages import POLICY_SENTENCES, owner_message, sentence_for_code
 
 
 def _error_text(code):
     """The sentence the screen shows for the code in the URL; the screen's own wording when the code is unknown."""
-    if not code:
-        return ''
-    for _engine, (known_code, sentence) in OWNER_MESSAGES.items():
-        if known_code == code:
-            return sentence
-    return ''
+    return sentence_for_code(code, POLICY_SENTENCES)
 
 
 def policy_editor_router(templates):

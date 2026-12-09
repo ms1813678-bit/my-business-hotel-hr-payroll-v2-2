@@ -54,7 +54,42 @@ _POLICY = {
         'mismatch', 'اللي اتحفظ مش مطابق للمعاينة، فما اتعتمدش حاجة. راجع النسخة المحفوظة.'),
 }
 
-OWNER_MESSAGES = dict(_POLICY)
+# The overtime day screen. Its blanket sentence named three reasons in one line ("the source changed, the review expired,
+# or the data is incomplete"), so the owner could not tell which one refused him.
+_OVERTIME = {
+    'Missing item': ('item', 'بند المرتب ده مش موجود. ارجع لمسير الرواتب وافتح البند من هناك.'),
+    'Payroll item missing.': ('item', 'بند المرتب ده مش موجود. ارجع لمسير الرواتب وافتح البند من هناك.'),
+    'Missing run': ('run', 'المسير اللي البند ده تابع له مش موجود. ارجع لمسير الرواتب.'),
+    'Receipt item mismatch.': ('mismatch', 'الإيصال اللي بتحاول تأكيده مش تابع لبند المرتب ده. افتح الصفحة من جديد.'),
+    'Explicit monthly review required.': (
+        'confirm', 'تحديث إجمالي الشهر محتاج مراجعة صريحة: راجع الأيام الحالية وعلّم على خانة التأكيد.'),
+    'Monthly days changed; review again.': (
+        'changed', 'الأيام اتغيّرت بعد ما راجعت الإجمالي. راجع الأيام الحالية من جديد قبل التحديث.'),
+    'Paid item refuses daily award.': ('paid', 'البند ده اتصرف خلاص، فمينفعش يتسجل له أجر يومي.'),
+    'Closed leave month refuses daily award.': ('closed', 'شهر الإجازات ده مقفول، فمينفعش يتسجل له أجر يومي.'),
+    'Editable matching payroll period required.': ('period', 'المسير مش مفتوح للتعديل، فمينفعش يتسجل أجر يومي.'),
+    'Approved consistent same-day attendance required.': (
+        'attendance', 'مفيش حضور معتمد ومتسق في اليوم ده، فمينفعش يتسجل أجر إضافي عليه.'),
+    'Exact unique fields required.': ('fields', 'البيانات الجاية من الشاشة مش مطابقة لخاناتها. أعد تحميل الصفحة وحاول تاني.'),
+    'Exact stored hour precision required.': ('hours', 'الساعات لازم تكون رقم بحد أقصى ست خانات عشرية، من غير تقريب.'),
+    'Bounded reason required.': ('reason', 'اكتب سبب التعديل، وبحد أقصى ألفين حرف.'),
+    'Replacement requires explicit correction reason.': ('reason', 'التصحيح محتاج سبب مكتوب صراحةً.'),
+    'Zero hours only corrects a prior award, never a new award.': (
+        'zero', 'صفر ساعات بيصحّح قرار قديم بس. لو اليوم مفيهوش أجر إضافي، متسجلوش من الأساس.'),
+    'At most six fractional hour digits; no rounding.': ('hours', 'الساعات لازم تكون بحد أقصى ست خانات عشرية، من غير تقريب.'),
+    'Positive storage-bounded manual hours required; no amount rounded.': (
+        'hours', 'الساعات المدخلة لازم تكون موجبة ومسجلة زي ما هي، من غير تقريب.'),
+    'Explicit rate divisor required.': ('divisor', 'معدل القسمة (٨ أو ٩) مش محدد للبند ده. راجع إعداد البند.'),
+    'Matching payroll period required.': ('period', 'اليوم ده مش جوه فترة المسير. اختار يوم من الشهر نفسه.'),
+    'Excess hours require explicit reason.': ('reason', 'الساعات أكتر من المتاح في اليوم، فلازم سبب مكتوب.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME}
+# Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
+# policy, on the overtime page it is the day totals. A screen looks up its own table.
+POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
+OVERTIME_SENTENCES = {code: sentence for code, sentence in _OVERTIME.values()}
+SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}
 
 
 def owner_message(exc: BaseException) -> tuple[str, str]:
@@ -69,3 +104,8 @@ def owner_message(exc: BaseException) -> tuple[str, str]:
         log.warning('refusal without an owner sentence: %s', text)
         return '1', ''
     return hit
+
+
+def sentence_for_code(code: str | None, table: dict | None = None) -> str:
+    """The sentence a screen prints for a code in its URL; empty when the code has none (the screen keeps its own line)."""
+    return (SENTENCES if table is None else table).get(code or '', '')

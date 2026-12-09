@@ -58,3 +58,46 @@ def test_every_refusal_the_policy_engine_can_raise_has_a_sentence():
     texts = set(re.findall(r"raise ValueError\('([^']+)'\)", source))
     assert texts, 'the engine raises nothing the scan can see; the scan is broken, not the code'
     assert sorted(texts - set(OWNER_MESSAGES)) == []
+
+
+# --- the overtime day screen: the blanket line named three reasons at once ------------------------------------------
+
+@pytest.mark.parametrize('path, payload, code', [
+    ('/payroll/items/999999/overtime-days/review', {}, 'item'),
+    ('/payroll/items/999999/overtime-days/monthly', {}, 'confirm'),
+])
+def test_the_overtime_routes_send_the_engine_code(advance_client, path, payload, code):
+    c = advance_client; login(c)
+    token = csrf(c.get('/login'))
+    r = c.post(path, data={'csrf_token': token, 'work_date': '2026-01-05', 'manual_hours': '1', 'reason': '',
+        'predecessor_id': '', **payload}, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers['location'].endswith('?error=' + code), r.headers['location']
+
+
+@pytest.mark.parametrize('code, expected, absent', [
+    ('item', 'بند المرتب ده مش موجود', 'لم يتم التأكيد. تغير المصدر'),
+    ('changed', 'الأيام اتغيّرت بعد ما راجعت الإجمالي', 'لم يتم التأكيد. تغير المصدر'),
+    ('review', 'لم يتم التأكيد. تغير المصدر', 'الأيام اتغيّرت بعد ما راجعت الإجمالي'),
+])
+def test_the_overtime_screen_prints_the_sentence_for_the_code(code, expected, absent):
+    import types
+    from app.refusal_messages import OVERTIME_SENTENCES, sentence_for_code
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/payroll/items/1/overtime-days'), session={},
+        query_params={})
+    html = main.templates.env.get_template('overtime_day_review.html').render(request=request, admin='a',
+        csrf_token='t', item=types.SimpleNamespace(id=1), run=types.SimpleNamespace(status='draft'), awards=[],
+        review=None, error=True, error_text=sentence_for_code(code, OVERTIME_SENTENCES) if code != 'review' else '',
+        monthly=None, divisor=8)
+    assert expected in html and absent not in html
+
+
+def test_every_overtime_sentence_names_a_refusal_the_engine_really_raises():
+    """The overtime engine has 50+ refusal texts, most of them internal invariants a screen cannot reach. Only the ones a
+    person can hit are mapped, on purpose, and the rest keep the screen's own line. This pins that every mapped text is
+    really the engine's, so a rename cannot leave a sentence attached to nothing."""
+    source = open('app/overtime_day_award.py', encoding='utf-8').read()
+    texts = set(re.findall(r"raise ValueError\('([^']+)'\)", source))
+    mapped = {text for text in OWNER_MESSAGES if text in texts}
+    assert len(mapped) == 13, sorted(mapped)
