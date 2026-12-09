@@ -406,6 +406,7 @@ def test_a_main_device_runner_refuses_before_any_call(env, tmp_path):
 
 
 def test_the_lifespan_starts_the_timer_on_a_secondary_device_only(monkeypatch):
+    import contextlib
     import app.main as main_mod
     started = []
 
@@ -413,16 +414,33 @@ def test_the_lifespan_starts_the_timer_on_a_secondary_device_only(monkeypatch):
         started.append(runner)
         await asyncio.sleep(3600)
 
+    async def idle_async():
+        return None
+
+    def idle_sync():
+        return None
+
+    # app.main._app_lifespan is an async generator, and FastAPI wraps it with asynccontextmanager
+    # (app/main.py, lifespan=_app_lifespan). Drive it through the same wrapper so this test exercises
+    # the real startup body instead of raising on the wrapper type before a single line of it runs.
+    lifespan = contextlib.asynccontextmanager(main_mod._app_lifespan)
+
     async def enter():
-        async with main_mod._app_lifespan(app):
+        async with lifespan(app):
             await asyncio.sleep(0)
 
+    # Startup also posts expiries, checks the stale-backup notice, sweeps the roster and installs the
+    # journal hook. None of that is what this test is about, and none of it may need a database here.
+    monkeypatch.setattr(main_mod, "read_restore_marker", lambda: None)
+    monkeypatch.setattr(main_mod, "_startup_expiry_posting", idle_sync)
+    monkeypatch.setattr(main_mod, "_startup_backup_alert", idle_sync)
+    monkeypatch.setattr(main_mod, "_security_roster_cleanup_loop", idle_async)
+    monkeypatch.setattr("app.sync_journal_hook.install_if_enabled", lambda s: None)
     monkeypatch.setattr(sync_auto, "auto_loop", fake_loop)
     monkeypatch.setattr(main_mod, "settings", settings("d", role="main"))
     asyncio.run(enter())
     assert started == []
     monkeypatch.setattr(main_mod, "settings", settings("d"))
-    monkeypatch.setattr("app.sync_journal_hook.install_if_enabled", lambda s: None)
     asyncio.run(enter())
     assert started == [main_mod.SYNC_RUNNER]
 
