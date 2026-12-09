@@ -9,6 +9,19 @@ from app.print_amounts import fmt_pounds, printed_pounds
 
 FIELDS = ('employee_name', 'national_id', 'start_date', 'date', 'salary', 'salary_words_ar',
           'salary_words_zh', 'latin_name', 'bank_ar', 'bank_zh', 'id_kind')
+FIELD_NAMES = {
+    'employee_name': 'اسم الموظف',
+    'national_id': 'رقم الهوية',
+    'start_date': 'تاريخ بداية الخدمة',
+    'date': 'تاريخ الشهادة',
+    'salary': 'إجمالي الراتب',
+    'salary_words_ar': 'الراتب بالحروف (عربي)',
+    'salary_words_zh': 'الراتب بالحروف (صيني)',
+    'latin_name': 'الاسم باللاتيني',
+    'bank_ar': 'البنك (عربي)',
+    'bank_zh': 'البنك (صيني)',
+    'id_kind': 'نوع رقم الهوية',
+}
 ID_LABELS = {'national': {'ar': 'رقم قومي', 'en': 'national ID', 'zh': '国民身份证号码'},
              'passport': {'ar': 'رقم جواز السفر', 'en': 'Passport No.', 'zh': '护照号'}}
 
@@ -54,13 +67,20 @@ def validate(values):
         # 7 Dec 2026). The English sheet prints the Arabic name in its place, and the Arabic + Chinese sheet prints
         # the Arabic name already.
         # The document kind is optional and defaults to the national ID, so every existing caller keeps working.
-        required = key not in ('latin_name', 'id_kind')
+        # The two words fields are display only: the printed words are computed from the number, so an empty box must
+        # never stop a certificate (CERT-2, Main, 9 Dec 2026).
+        required = key not in ('latin_name', 'id_kind', 'salary_words_ar', 'salary_words_zh')
         # The employee name follows the entry rule the rest of the system uses: up to 200 Arabic letters
         # (app/name_rules.py). The form capped it at 80, so a legal long name could not be certified at all
         # (Claude review CERT-H, 9 Dec 2026).
         limits = {'salary_words_ar': 220, 'salary_words_zh': 150, 'employee_name': 200}
-        if not isinstance(value, str) or (required and not value.strip()) or len(value) > limits.get(key, 80) or any(ord(c) < 32 for c in value):
-            raise ValueError('راجع كل بيانات الشهادة وأكمل الحقول المطلوبة.')
+        if not isinstance(value, str):
+            raise ValueError(f'حقل «{FIELD_NAMES.get(key, key)}» غير صالح في الشهادة.')
+        if required and not value.strip():
+            # The refusal names the field: "review all the data" tells nobody what to fix (Main, 9 Dec 2026).
+            raise ValueError(f'أكمل حقل «{FIELD_NAMES.get(key, key)}» في الشهادة.')
+        if len(value) > limits.get(key, 80) or any(ord(c) < 32 for c in value):
+            raise ValueError(f'حقل «{FIELD_NAMES.get(key, key)}» أطول من الحد المسموح أو يحتوي حرفا غير صالح.')
         result[key] = value.strip()
     kind = (result.get('id_kind') or 'national').strip() or 'national'
     if kind not in ID_LABELS:

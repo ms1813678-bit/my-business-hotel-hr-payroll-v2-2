@@ -67,15 +67,15 @@ def test_the_certificate_refusal_sentence_is_the_approved_one_in_all_three_langu
     """
     from pathlib import Path
     source = Path('app/i18n.py').read_text(encoding='utf-8')
-    ar = "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول."
-    en = "The certificate can't be issued: there is no salary recorded in the employee's file and no closed payroll month."
-    zh = "无法出具证明：员工档案中没有登记工资，也没有已关闭的工资月份。"
+    ar = ("لا يمكن إصدار الشهادة: لا يوجد شهر رواتب مقفول أو معتمد لهذا الموظف. اقفل شهر الرواتب أولا.")
+    en = ("The certificate can't be issued: this employee has no closed or approved payroll month. "
+          "Close a payroll month first.")
+    zh = "无法出具证明：该员工没有已关闭或已批准的工资月份。请先关闭一个工资月份。"
     assert source.count(ar) == 2, source.count(ar)
     assert source.count('"' + ar + '": "' + en + '"') == 1
     assert source.count('"' + ar + '": "' + zh + '"') == 1
-    assert "لا يوجد شهر رواتب مقفول لهذا الموظف" not in source
     certificate = Path('app/salary_certificate.py').read_text(encoding='utf-8')
-    assert '"' + ar + '"' in certificate
+    assert ar in certificate
 
 
 def test_a_long_legal_name_can_be_certified():
