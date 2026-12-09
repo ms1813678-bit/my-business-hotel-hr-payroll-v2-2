@@ -36,10 +36,11 @@ Rules kept here (writer defaults unless marked):
 from __future__ import annotations
 
 import urllib.error
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.sync_apply_writer import (EMPLOYEE_REQUIRED_FROM_DEVICE, PLACEHOLDER_HOURS, PLACEHOLDER_POSITION,
@@ -81,33 +82,67 @@ class _Refused(Exception):
         self.sides = sides   # (field, local value, local uid, main value) when a local duplicate blocked the delete
 
 
-def _drop_local_duplicate(db, entity, uid, values):
-    """Remove the row this device made for itself when main sends the same record under its own uid.
+def _references_to(table):
+    """Every (table, column) in this database that points at `table`, from the metadata, not a hand-kept list."""
+    out = []
+    for other in table.metadata.tables.values():
+        for fk in other.foreign_keys:
+            if fk.column.table is table:
+                out.append((other, fk.parent.name))
+    return out
 
-    A fresh install makes its own six leave types before it is ever paired, so main's copy carries the same `code`. The
-    uid is write-once (ORM guard and a database trigger), so the row cannot take main's identity: the row is removed and
-    main's record is inserted in its place, which leaves one row per code and lets a leave record that names main's
-    leave-type uid resolve. The delete runs inside the row's own savepoint and the database refuses it when something
-    local still points at the row (a leave record typed before pairing): that is a real decision for a person, so it
-    comes back as a refusal, is named in the audit, and the page continues (Main, 9 Dec 2026).
+
+def _ready(entity, values):
+    """True when the collected fields can make a whole record: the same check _build_pending makes before inserting."""
+    model = _model(entity)
+    if entity == "employees":
+        return EMPLOYEE_REQUIRED_FROM_DEVICE <= set(values)
+    return _required_columns(model) <= set(values)
+
+
+def _adopt_local_reference(db, entity, uid, values):
+    """Main and this device mean the same reference row: give main's record the place of the row this device made.
+
+    In ONE savepoint (the row's own): insert main's record, move every local reference onto it, delete the local row,
+    and count the references before and after - a table that pointed at the local row must point at main's row the same
+    number of times, and nothing may point at the local row afterwards. Any failure rolls the whole thing back and the
+    caller names a conflict instead. The uid guard is untouched: this never changes a sync_uid, it replaces a row (Main,
+    9 Dec 2026, decision (ب): one path for reference data only).
     """
     column = _NATURAL_KEY.get(entity)
     if column is None or values.get(column) is None:
-        return False
+        return None
     model = _model(entity)
-    row = db.scalar(select(model).where(getattr(model, column) == values[column], model.sync_uid != uid))
-    if row is None:
-        return False
-    local_value, local_uid = getattr(row, column), row.sync_uid
-    db.delete(row)
-    try:
-        db.flush()
-    except SQLAlchemyError:
-        # Named for a person, both sides, and written OUTSIDE this savepoint: a conflict row added here would be rolled
-        # back with the refused delete and the screen would show nothing (Main, 9 Dec 2026).
-        raise _Refused("local_duplicate_in_use",
-                       sides=(column, local_value, local_uid, values.get(column))) from None
-    return True
+    if db.scalar(select(model.id).where(model.sync_uid == uid)) is not None:
+        return None     # another local row already carries main's uid: two rows for one record, a person decides
+    local = db.scalar(select(model).where(getattr(model, column) == values[column], model.sync_uid != uid))
+    if local is None:
+        return None
+    table, local_id = model.__table__, local.id
+    # The unique constraint on the natural key does not allow two rows with the same value at once, so the local row
+    # gives up its value inside this savepoint and gets it back if anything below fails.
+    setattr(local, column, "~adopt-" + str(uuid.uuid4())[:30])
+    db.flush()
+    references = _references_to(table)
+    before = {other.name: db.scalar(select(func.count()).select_from(other).where(other.c[col] == local_id))
+              for other, col in references}
+    new = model(sync_uid=uid, **values)
+    db.add(new)
+    db.flush()
+    after = {}
+    for other, col in references:
+        if before[other.name]:
+            db.execute(other.update().where(other.c[col] == local_id).values({col: new.id}))
+        after[other.name] = db.scalar(select(func.count()).select_from(other).where(other.c[col] == new.id))
+    db.delete(local)
+    db.flush()
+    left = {other.name: db.scalar(select(func.count()).select_from(other).where(other.c[col] == local_id))
+            for other, col in references}
+    if any(left.values()) or any(after[name] != count for name, count in before.items()):
+        # The counts above are the proof, not an assumption: if a table pointed at the local row and does not point at
+        # main's row the same number of times, the whole savepoint is undone and the record is named as a conflict.
+        raise _Refused("reference_adoption_incomplete")
+    return new
 
 
 def _unknown_record(db, key):
@@ -175,7 +210,10 @@ def _apply_row(db, row, pending=None):
         entry["values"][column] = value
         seq = row.get("main_seq")
         entry["seqs"].append(seq if type(seq) is int else None)
-        _drop_local_duplicate(db, entity, uid, entry["values"])
+        adopted = _adopt_local_reference(db, entity, uid, entry["values"]) if _ready(entity, entry["values"]) else None
+        if adopted is not None:
+            del pending[key]
+            return False
         if _build_pending(db, entity, uid, entry["values"]):
             del pending[key]
         return True

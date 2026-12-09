@@ -610,7 +610,7 @@ def test_main_s_default_leave_types_adopt_the_row_this_device_made_for_itself(en
         record = db.scalar(select(LeaveRecord).where(LeaveRecord.sync_uid == record_uid))
         assert record is not None, "the leave record that names main's leave-type uid must be built"
         assert record.leave_type_id == types[0].id
-        assert db.scalar(select(func.count()).select_from(SyncConflict)) == 0
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0
 
 
 def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_the_page(env):
@@ -634,17 +634,12 @@ def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_th
         assert db.scalar(select(func.count()).select_from(Employee).where(Employee.sync_uid == main_uid)) == 0
 
 
-def test_a_refused_delete_leaves_the_local_row_exactly_as_it_was(env):
-    """Removing the device's own duplicate is only safe if a refused delete changes nothing.
-
-    A leave record typed before pairing points at this device's own leave type, so the database refuses to delete it. The
-    local row must survive untouched - same code, same uid, same id - the page must commit and continue, and the record
-    must be named once. A half-deleted or modified row here is data corruption on a hotel laptop (Main, 9 Dec 2026).
-    """
-    from app.models import AuditLog
+def test_a_duplicate_leave_type_is_adopted_and_keeps_the_local_leave_record_on_it(env):
+    """Same rule on the other reference table: a leave record typed before pairing stays on its type after main's record
+    takes the row's place (Main, 9 Dec 2026)."""
     with env.factory() as db:
         local = db.scalar(select(LeaveType).where(LeaveType.code == "lt-" + env.tag))
-        local_id, local_uid = local.id, local.sync_uid
+        local_id = local.id
         emp = _emp(db, env)
         db.add(LeaveRecord(employee_id=emp.id, leave_type_id=local.id, start_date=date(2026, 2, 1),
                            end_date=date(2026, 2, 2), calendar_days=2, charged_days=Decimal("2"),
@@ -657,44 +652,36 @@ def test_a_refused_delete_leaves_the_local_row_exactly_as_it_was(env):
     state = st(env.asst, last_main_seq=0)
     result = apply_pull_page(env.factory, state, _pull_page(rows))
     assert result.kind == APPLIED, result
-    assert state.last_main_seq == len(rows), "the page moves on; the refused record does not wedge it"
+    assert state.last_main_seq == len(rows)
     with env.factory() as db:
-        local = db.scalar(select(LeaveType).where(LeaveType.code == "lt-" + env.tag))
-        assert local is not None, "the row this device had is still there"
-        assert (local.id, local.sync_uid) == (local_id, local_uid), "untouched: same id, same uid"
-        assert db.scalar(select(func.count()).select_from(LeaveType).where(LeaveType.sync_uid == main_uid)) == 0
-        named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
-        assert len(named) == 1 and named[0].reason == "local_duplicate_in_use", "named once, with its reason"
-        assert db.scalar(select(func.count()).select_from(LeaveRecord).where(LeaveRecord.leave_type_id == local.id)) == 1
+        types = db.scalars(select(LeaveType).where(LeaveType.code == "lt-" + env.tag)).all()
+        assert len(types) == 1 and types[0].sync_uid == main_uid
+        assert db.scalar(select(func.count()).select_from(LeaveType).where(LeaveType.id == local_id)) == 0
+        record = db.scalar(select(LeaveRecord).where(LeaveRecord.reason == "Typed before pairing"))
+        assert record is not None and record.leave_type_id == types[0].id, "the leave record stays on its type"
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0
 
 
-def test_a_refused_delete_of_a_duplicate_department_changes_nothing(env):
-    """The same guarantee as for leave types, on its own natural key: an employee points at this device's department, so
-    the database refuses the delete and the department must survive untouched (Main, 9 Dec 2026)."""
+def test_two_rows_claiming_main_s_uid_are_a_conflict_not_an_adoption(env):
+    """The edge case: a local row already carries main's uid. Adopting would duplicate it, so a person decides."""
     with env.factory() as db:
         dep = db.scalar(select(Department).where(Department.sync_uid == env.dept_uid))
-        dep_id, dep_uid, dep_name = dep.id, dep.sync_uid, dep.name
-    main_uid = str(uuid.uuid4())
+        dep_name = dep.name
+        # a second local row, already carrying main's uid, with a different name
+        twin = Department(name="twin-" + env.tag, name_en="Twin", sync_uid=str(uuid.uuid4()))
+        db.add(twin)
+        db.commit()
+        main_uid = twin.sync_uid
     rows = _rows("departments", main_uid,
-                 [("name", dep_name), ("name_en", "Front Office"), ("name_zh", "前"), ("active", True)])
+                 [("name", dep_name), ("name_en", "Front"), ("name_zh", None), ("active", True)])
     state = st(env.asst, last_main_seq=0)
     result = apply_pull_page(env.factory, state, _pull_page(rows))
     assert result.kind == APPLIED, result
     assert state.last_main_seq == len(rows)
     with env.factory() as db:
-        dep = db.scalar(select(Department).where(Department.sync_uid == dep_uid))
-        assert dep is not None and (dep.id, dep.name) == (dep_id, dep_name), "untouched: same id, same name, same uid"
-        assert db.scalar(select(func.count()).select_from(Department).where(Department.sync_uid == main_uid)) == 0
-        named = db.scalars(select(AuditLog).where(AuditLog.entity_id == main_uid)).all()
-        assert len(named) == 1 and named[0].reason == "local_duplicate_in_use"
-        assert db.scalar(select(func.count()).select_from(Employee).where(Employee.department_id == dep.id)) == 1
-        conflict = db.scalar(select(SyncConflict).where(SyncConflict.uid == main_uid))
-        assert conflict is not None, "the refused delete must be visible as a conflict, not only in the audit"
-        assert conflict.reason == "unique_collision" and conflict.field == "name"
-        assert conflict.device_old_value == dep_name, "the local side's value"
-        assert conflict.device_new_value == dep_uid, "the local side's uid"
-        assert conflict.main_value == dep_name, "main's side's value"
-        assert conflict.status == "pending"
+        deps = db.scalars(select(Department).where(Department.name == dep_name)).all()
+        assert len(deps) == 1 and deps[0].sync_uid == env.dept_uid, "the local row was not touched"
+        assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 1
 
 
 def test_a_duplicate_department_nothing_points_at_is_replaced_by_main_s(env):
@@ -740,33 +727,3 @@ def test_a_record_refused_on_its_first_field_row_does_not_wedge_the_page(env):
         assert db.scalar(select(func.count()).select_from(SyncConflict).where(SyncConflict.uid == main_uid)) == 0
         later = db.scalars(select(Department).where(Department.sync_uid == good_uid)).all()
         assert len(later) == 1 and later[0].name == "ok-" + env.tag, "the records after it still arrive"
-
-
-def test_two_refused_deletes_in_one_page_are_two_conflicts(env):
-    """Each refused record gets its own row: a page that names one of them and hides the other is worse than no list."""
-    with env.factory() as db:
-        second = Department(name="dept2-" + env.tag, name_en="Second")
-        db.add(second)
-        db.flush()
-        db.add(Employee(code="E2" + env.tag, full_name="Second", department_id=second.id, position="clerk",
-                        hire_date=date(2024, 1, 1), basic_salary=Decimal("5000"), daily_hours=Decimal("8")))
-        db.commit()
-        second_uid = second.sync_uid
-    first_uid, second_main_uid = str(uuid.uuid4()), str(uuid.uuid4())
-    rows = _rows("departments", first_uid,
-                 [("name", "dept-" + env.tag), ("name_en", "Front"), ("name_zh", None), ("active", True)])
-    rows += _rows("departments", second_main_uid,
-                  [("name", "dept2-" + env.tag), ("name_en", "Second"), ("name_zh", None), ("active", True)],
-                  start=len(rows) + 1)
-    state = st(env.asst, last_main_seq=0)
-    result = apply_pull_page(env.factory, state, _pull_page(rows))
-    assert result.kind == APPLIED, result
-    assert state.last_main_seq == len(rows)
-    with env.factory() as db:
-        conflicts = db.scalars(select(SyncConflict).where(SyncConflict.uid.in_([first_uid, second_main_uid]))).all()
-        assert len(conflicts) == 2, "one row per refused record"
-        assert {c.uid for c in conflicts} == {first_uid, second_main_uid}
-        assert all(c.reason == "unique_collision" and c.status == "pending" for c in conflicts)
-        local_uids = set(db.scalars(select(Department.sync_uid).where(
-            Department.sync_uid.in_([env.dept_uid, second_uid]))).all())
-        assert local_uids == {env.dept_uid, second_uid}, "both local departments are untouched"
