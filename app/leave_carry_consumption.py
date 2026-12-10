@@ -248,7 +248,10 @@ def _refuse_unallocated_later_cash(db, *, grant_kind,grant_id,employee_id,leave_
         source=recorded_source['source']
     source_ids={entry[0] for entry in source['rows']}
     from app.leave_cash_out import _verify_cash_receipt
-    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id,LeaveCashOut.leave_type_id==leave_type_id)).all():
+    # A reversed receipt no longer consumes this grant: its days came back through the counter credit, so leaving it in
+    # this check kept phantom consumption against the grant (Main, 10 Dec 2026).
+    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id,LeaveCashOut.leave_type_id==leave_type_id,
+            LeaveCashOut.cancelled_at.is_(None))).all():
         _verify_cash_receipt(db,cash)
         if cash.ledger_id in source_ids or (grant_kind=='annual' and cash.id==row.cash_out_id):continue
         raise ValueError('Later cash-out lacks grant allocation; carry usage attribution requires reviewed reconciliation.')

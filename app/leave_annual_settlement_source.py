@@ -69,8 +69,12 @@ def cash_paid_for_source_year(db, *, employee_id, leave_type_id, source_year, ex
     from sqlalchemy import select
     from app.models import LeaveBalanceTransaction, LeaveCashOut
     total = Fraction()
+    # A reversed receipt is not cash paid: cancel_cash_out returned its days to the balance, so counting them here
+    # would take them off the half cap while they sit in the balance, and the same days would be spent twice
+    # (Main, 10 Dec 2026).
     rows = db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
-                                                LeaveCashOut.leave_type_id == leave_type_id)).all()
+                                                LeaveCashOut.leave_type_id == leave_type_id,
+                                                LeaveCashOut.cancelled_at.is_(None))).all()
     for row in rows:
         if exclude_cash_out_id is not None and row.id == exclude_cash_out_id:
             continue

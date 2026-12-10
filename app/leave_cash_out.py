@@ -54,6 +54,7 @@ from app.models import (
     CAIRO_TZ,
     AuditLog,
     Employee,
+    LeaveAnnualSettlement,
     LeaveBalanceTransaction,
     LeaveCashOut,
     PayrollPayment,
@@ -515,6 +516,16 @@ def cancel_cash_out(db, *, operation_id, reason, **identity):
         row.cancelled_by = actor.username
         row.cancellation_reason = reason_text
         row.reversal_ledger_id = credit.id
+        # A settlement or a recorded year source built before this reversal keeps its frozen figure; nothing here
+        # rewrites it. The reversal is written down as needing review instead, in this same transaction, so a rolled
+        # back cancellation never leaves the note behind (Main, 10 Dec 2026).
+        settlement = db.scalar(select(LeaveAnnualSettlement).where(LeaveAnnualSettlement.cash_out_id == row.id))
+        if settlement is not None:
+            db.add(AuditLog(actor=actor.username, action='leave_cash_out_reversal_needs_review',
+                            entity_type='leave_cash_out', entity_id=row.id, old_value=settlement.id,
+                            new_value=canonical({'settlement_id': settlement.id,
+                                                 'source_year': settlement.source_year}),
+                            reason=reason_text))
         db.add(AuditLog(actor=actor.username, action='leave_cash_out_cancelled', entity_type='leave_cash_out',
                         entity_id=row.id, old_value=row.source_digest,
                         new_value=canonical({'reversal_ledger_id': credit.id, 'days': row.days_canonical}),

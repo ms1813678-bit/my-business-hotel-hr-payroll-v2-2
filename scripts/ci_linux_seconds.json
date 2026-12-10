@@ -420,6 +420,7 @@
     "tests/test_leave_cash_out_http_pg.py": 4,
     "tests/test_leave_cash_out_language_purity_pg.py": 7,
     "tests/test_leave_cash_out_migration_pg.py": 1,
+    "tests/test_leave_cash_out_reversal_readers.py": 3,
     "tests/test_leave_cashout_deduction.py": 1,
     "tests/test_leave_close_preview.py": 1,
     "tests/test_leave_closed_month_adjustment_pg.py": 1,
