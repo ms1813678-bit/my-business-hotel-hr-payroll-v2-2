@@ -290,8 +290,11 @@ def test_two_first_pulls_at_once_do_not_fail_on_the_numbering_lock():
             pytest.skip("PostgreSQL only")
         for d in (dev_a, dev_b):
             db.add(SyncDeviceState(device_id=d, role="finance", credential_hash=hash_token("t-" + d)))
+        written = []
         for i in range(25):
-            record_change(db, device_id=main_id, entity="departments", uid=str(uuid.uuid4()), field="name",
+            uid = str(uuid.uuid4())
+            written.append(uid)
+            record_change(db, device_id=main_id, entity="departments", uid=uid, field="name",
                           old=None, new="dep%d" % i, local_time=T0)
         db.commit()
         epoch = read_restore_epoch(db)
@@ -312,8 +315,11 @@ def test_two_first_pulls_at_once_do_not_fail_on_the_numbering_lock():
     assert [r["main_seq"] for r in results[dev_a].json()["rows"] if r["origin_device_id"] == main_id] == \
            [r["main_seq"] for r in results[dev_b].json()["rows"] if r["origin_device_id"] == main_id]
     with SessionLocal() as db:
+        # Only the 25 rows this test wrote: the change log is append-only, so a row another test left in this
+        # database must not be able to change what this assertion measures.
         seqs = db.scalars(select(SyncChangeLog.main_seq).where(SyncChangeLog.origin_device_id == main_id,
-                                                               SyncChangeLog.entity == "departments")).all()
+                                                               SyncChangeLog.entity == "departments",
+                                                               SyncChangeLog.uid.in_(written))).all()
         assert len(seqs) == 25 and len(set(seqs)) == 25 and None not in seqs
         for d in (dev_a, dev_b):
             db.delete(db.get(SyncDeviceState, d))

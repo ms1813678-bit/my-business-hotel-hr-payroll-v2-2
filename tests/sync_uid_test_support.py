@@ -37,6 +37,14 @@ def discard_sync_uid_for_older_downgrade(connection):
             connection.execute(text('ALTER TABLE sync_change_log DISABLE TRIGGER USER'))
             connection.execute(text('DELETE FROM sync_change_log'))
             connection.execute(text('ALTER TABLE sync_change_log ENABLE TRIGGER USER'))
+        # 0086 refuses to downgrade while any device state row exists and 0088 refuses while one carries a credential,
+        # so a device a file earlier in this disposable database paired stops the walk at 0086 and the caller sees that
+        # refusal instead of the one it is testing (measured 10 Dec 2026: 'sync_device_states rows exist', then
+        # 'device credentials exist'). The device states are not this test's own, and the migrations below drop the
+        # table, so remove them here next to the sync_change_log clear and for the same reason (test-only, disposable
+        # database checked above).
+        if connection.execute(text("SELECT to_regclass('sync_device_states')")).scalar():
+            connection.execute(text('DELETE FROM sync_device_states'))
         from tests.test_leave_precision_migration import migrate
         migrate(connection, REVISION, down=True)
         current = connection.execute(text('SELECT version_num FROM alembic_version')).scalar()

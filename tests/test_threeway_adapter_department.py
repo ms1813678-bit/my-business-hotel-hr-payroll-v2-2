@@ -133,18 +133,22 @@ def test_same_file_returned_twice_is_one_receipt_and_one_fact(db):
     auth = {'actor_id': account.id, 'session_id': session.id, 'session_version': account.session_version,
             'expected_epoch': read_restore_epoch(db)}
     payload, manifest = make_sample(START)
+    # The register and the receipts are shared tables in a session database, so this test records the state before it
+    # acts and asserts what the return added, never an absolute count another file can move.
+    register_before = db.scalar(select(func.count()).select_from(LeaveRegisterEntry))
     export = persist_export(db, manifest=manifest, payload=payload, source_digest='a' * 64, **auth)
     returned = _filled(payload, {'C7': 'P', 'D8': 'A'})
     first = prepare_return(db, export_id=export.id, payload=returned, current_source_digest='a' * 64, **auth)
     again = prepare_return(db, export_id=export.id, payload=returned, current_source_digest='a' * 64, **auth)
     assert again.id == first.id
-    assert db.scalar(select(func.count()).select_from(DepartmentWorkbookPreparation)) == 1
+    assert db.scalar(select(func.count()).select_from(DepartmentWorkbookPreparation)
+                     .where(DepartmentWorkbookPreparation.export_id == export.id)) == 1
     facts = facts_for_month(db, START, END)
     assert len(facts) == 2
     assert facts[(1, date(2026, 5, 1))].present is True
     assert facts[(2, date(2026, 5, 2))].leave_code == 'A'
     assert {fact.evidence_ref for fact in facts.values()} == {str(first.id)}
-    assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == 0
+    assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == register_before
 
 
 def test_newest_return_wins_for_the_same_day(db):
