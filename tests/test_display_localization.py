@@ -62,13 +62,25 @@ _HELPER_KEY = re.compile(r"^field_hint\(")
 _URL_VALUE = re.compile(r"\|\s*urlencode\b")
 # Recorded exclusions, by kind, each with the reason it is not a date on a screen. The second test fails when a
 # recorded exclusion stops occurring, so a dead exception cannot keep guarding itself.
-_LABEL_OR_YEAR = re.compile(
-    r"\.get\(|type_name\(|\bif\b.+?\belse\b|\b\w+_year\b"
-)
+# A pattern-shaped excuse let `{{ x.paid_on if x.paid_on else '-' }}`, `{{ row.get('paid_on') }}` and a
+# strftime with any format walk past the gate (Main, 10 Dec 2026). Each place that is not a date is named
+# here by file and line, and the gate fails if one of them stops being flagged.
+_UNFORMATTED_BY_LINE = {
+    ("ai.html", 137): "a label choice over field keys, prints words",
+    ("ai.html", 140): "a label choice over field keys, prints words",
+    ("leave.html", 78): "a leave year number, prints four digits",
+    ("leave_carry_grant.html", 4): "a source year number, prints four digits",
+    ("leave_carry_grant.html", 7): "a source and target year number, prints four digits",
+    ("leave_carry_grant.html", 8): "a target year number, prints four digits",
+    ("leave_departments.html", 9): "a dict lookup turning a day kind into its label, prints words",
+    ("leave_month_earning.html", 8): "a policy year number, prints four digits",
+    ("leave_month_review.html", 11): "a dict lookup turning a day kind into its label, prints words",
+    ("leave_policies.html", 11): "a policy year number, prints four digits",
+    ("leave_zero_decision.html", 11): "a leave type label and a source year number, prints words and four digits",
+}
 _RECORDED_EXCLUSIONS = {
     "helper key": "field_hint('screen','field') returns a hint key, not a date",
     "url value": "a urlencode()d filter value is a query parameter, not text on a screen",
-    "label or year": "a label choice, a dict lookup or a four-digit year prints words or a year, not a date",
 }
 
 
@@ -92,11 +104,6 @@ def _raw_timestamp_prints():
                 continue
             if _inside_tag_attribute(text, match.start()):
                 continue
-            # A label choice, a dictionary lookup or a plain year number is not a date: those print words or a
-            # four-digit year, and the name rule was catching them by the key they read.
-            if _LABEL_OR_YEAR.search(expression):
-                used.add("label or year")
-                continue
             # A date is recognised by the filter it goes through, not only by the name it carries: `_on`, `_start`,
             # `_end`, `_time`, `_from`, `_to`, `_day`, `_month` and `_year` were slipping past the name rule
             # (Muse review, Main, 10 Dec 2026).
@@ -104,13 +111,21 @@ def _raw_timestamp_prints():
             program_strftime = re.search(r"strftime\(\s*['\"](%H:%M|%d/%m/%Y %H:%M|%d/%m/%Y)['\"]\s*\)", expression)
             date_name = re.search(r"\b\w+_(at|date|dates|on|start|end|time|from|to|day|month|year)\b", expression)
             if "isoformat()" in expression or (date_name and not (formatted or program_strftime)):
-                found.append((path.name, expression))
+                line = text.count("\n", 0, match.start()) + 1
+                if (path.name, line) in _UNFORMATTED_BY_LINE:
+                    used.add((path.name, line))
+                    continue
+                found.append((path.name, f"line {line}: {expression}"))
     return found, used
 
 
 def test_no_template_prints_a_stored_date_or_timestamp_raw():
-    unexpected = [f"{name}: {expression}" for name, expression in _raw_timestamp_prints()[0]]
+    found, used = _raw_timestamp_prints()
+    unexpected = [f"{name}: {expression}" for name, expression in found]
     assert unexpected == [], "raw date or timestamp on a screen: " + "; ".join(unexpected)
+    # An allowlist entry that stops being flagged is a place the gate no longer reaches, so it fails here.
+    gone = sorted(f"{name}:{line}" for name, line in set(_UNFORMATTED_BY_LINE) - used)
+    assert gone == [], "allowlisted places that are no longer flagged: " + ", ".join(gone)
 
 
 def test_every_recorded_exclusion_still_occurs():

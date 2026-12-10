@@ -10,12 +10,12 @@
 {% if saved %}<section class="notice" id="insurance-saved"><h2>تم الحفظ</h2><p>الموظف: <bdi>{{ saved.employee.code }} · {{ saved.employee.name }}</bdi></p><p>تسري القيم الجديدة من أول شهر لم يُقفل: <bdi dir="ltr">{{ saved.month.strftime('%Y-%m') }}</bdi></p><p>الشهور المقفولة تبقى كما هي.</p></section>{% endif %}
 <section class="notice"><p>التعديل يسري من أول شهر لم يُقفل، والشهور المقفولة تبقى كما هي. آخر تاريخ إدخال هو الذي يُحسب منه.</p></section>
 <div class="table-wrap"><table id="insurance-table"><thead><tr><th>الموظف</th><th>تاريخ التعيين</th><th>السنوات المدخلة</th><th>تاريخ الإدخال</th><th>تاريخ الميلاد</th><th>المحسوب اليوم</th><th>تبدأ فئة 30 يوما</th><th></th></tr></thead><tbody>
-{% for r in rows %}<tr{% if edit and edit.id == r.id %} class="hl"{% endif %}><td><bdi>{{ r.code }} · {{ r.name }}</bdi></td><td><bdi dir="ltr">{{ r.hire }}</bdi></td>
+{% for r in rows %}<tr{% if edit and edit.id == r.id %} class="hl"{% endif %}><td><bdi>{{ r.code }} · {{ r.name }}</bdi></td><td><bdi dir="ltr">{{ r.hire|fmt_d }}</bdi></td>
 <td>{% if r.years is none %}<span class="muted">لم تدخل</span>{% else %}<bdi>{{ r.years }}</bdi>{% endif %}</td>
 <td>{% if r.entered_on is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.entered_on|fmt_d }}</bdi>{% endif %}</td>
-<td>{% if r.birth is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.birth }}</bdi>{% endif %}</td>
+<td>{% if r.birth is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.birth|fmt_d }}</bdi>{% endif %}</td>
 <td>{% if r.counted is none %}<span class="muted">-</span>{% else %}<strong><bdi>{{ r.counted }}</bdi></strong>{% endif %}</td>
-<td>{% if r.thirty is none %}<span class="muted">-</span>{% elif r.thirty == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ r.thirty }}</bdi>{% endif %}</td>
+<td>{% if r.thirty is none %}<span class="muted">-</span>{% elif r.thirty == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ r.thirty|fmt_d }}</bdi>{% endif %}</td>
 <td>{% if can_write %}<a class="btn" href="/leave/insurance-years/{{ r.id }}">{% if r.years is none and r.entered_on is none %}إدخال{% else %}تعديل{% endif %}</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="8" class="muted">لا يوجد موظفون</td></tr>{% endfor %}
 </tbody></table></div>
