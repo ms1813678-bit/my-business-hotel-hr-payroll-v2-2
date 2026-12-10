@@ -271,9 +271,10 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     # went through the form is refused for not being that total. The approved ceiling is a basic-salary limit and is
     # checked on the basic the certificate reads, not on this total.
     over=c.post('/forms/salary-certificate/issue',data={**data,'salary':'2000000'},follow_redirects=False)
-    # It pinned a redirect to the review page ("the figure is not refused"). It pins the refusal again: a number that
-    # is not the month's own total is refused before anything prints, which is what the route did before 6164b15e.
-    assert over.status_code==400 and 'لا يطابق' in over.json()['detail']
+    # It pinned the refusal (a number that is not the month's own total refused before anything prints). That refusal
+    # credited a decision no message or recorded item supports, so it is reverted and the sheet prints the figure the
+    # clerk typed, as it did at e7d08ac; the open question is in docs/OPEN_ITEMS.md (Main, 10 Dec 2026).
+    assert over.status_code==200
     with c.factory() as db:
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
     # English UI: the certificate is English only, same letterhead (the payslip rule, 1 Dec 2026 01:13).
@@ -479,10 +480,9 @@ def test_decision_2_typed_total_difference_warns_and_never_blocks(pgapp):
     data = {k: values[k] for k in FIELDS}
     data.update(csrf_token=tok, employee_id=str(employee_id), digest=source['digest'], confirmed='yes', output='print')
     r = c.post('/forms/salary-certificate/issue', data=data)
-    # It pinned "the typed number is never refused, it prints as typed, the difference is only acknowledged"
-    # (6164b15e). It pins the refusal again: the typed total must be the month's own total, so the printed figure and
-    # its letters can never disagree. The warning on the review page above still tells the clerk before they get here.
-    assert r.status_code == 400 and 'لا يطابق' in r.json()['detail']
+    # It pinned the refusal (the typed total had to be the month's own total). That refusal is reverted for the reason
+    # above: the sheet prints the typed figure, and the review page's difference sentence still tells the clerk first.
+    assert r.status_code == 200
 
 
 def test_a_foreign_employee_is_certified_with_the_passport_line(pgapp):

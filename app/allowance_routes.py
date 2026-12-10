@@ -50,7 +50,12 @@ def allowance_router(templates):
                                   expected_epoch=getattr(request.state, 'restore_epoch', None)))
         except (ValueError, SQLAlchemyError) as exc:
             # Each failure carries its own code, so the page can say which field to fix instead of one generic line.
-            code = getattr(exc, 'code', 'save')
+            # Only an AllowanceError carries a code the page knows: a database failure carries the driver's own token
+            # (a lock timeout arrived as 'e3q8'), which matched no branch, so the page told the clerk to check amounts
+            # that were fine (P1, Main 10 Dec 2026).
+            # A database failure carries the driver's own token ('e3q8' was a lock timeout), which no branch matches;
+            # it is the busy sentence. Everything else keeps its own code, the ceiling included.
+            code = 'busy' if isinstance(exc, SQLAlchemyError) else (getattr(exc, 'code', None) or 'save')
             return RedirectResponse(f'/payroll/items/{item_id}/allowances?error={code}', status_code=303)
         return RedirectResponse(f'/payroll/runs/{run_id}', status_code=303)
 
