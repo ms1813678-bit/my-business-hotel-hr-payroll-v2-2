@@ -171,28 +171,46 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     root = Path(git("rev-parse", "--show-toplevel").stdout.strip())
-    pins, unreadable = manifest_pins(root)
-    workflow, workflow_unreadable = workflow_pins(root)
-    pins += workflow
-    unreadable += workflow_unreadable
+
+    def collect():
+        """Every pin as it stands on disk now: the manifests are re-read, not remembered."""
+        found, broken = manifest_pins(root)
+        more, more_broken = workflow_pins(root)
+        return found + more, broken + more_broken
 
     scope = None if args.all else batch_files(root, args.base)
-    in_scope = [pin for pin in pins if scope is None or pin.path in scope]
 
-    stale = []
-    for pin in in_scope:
-        actual = digest(root, pin.path, args.at_head)
-        if actual != pin.pin:
-            stale.append((pin, actual))
+    def stale_now():
+        pins, unreadable = collect()
+        in_scope = [pin for pin in pins if scope is None or pin.path in scope]
+        stale = [(pin, digest(root, pin.path, args.at_head)) for pin in in_scope]
+        return pins, in_scope, [(pin, actual) for pin, actual in stale if actual != pin.pin], unreadable
 
     if args.write:
         if args.at_head:
             raise SystemExit("--write cannot hash at HEAD: there is nothing to read a new hash from")
-        for pin, actual in stale:
-            pin.write(actual)
-            print(f"refreshed: {pin.path} {pin.pin[:8]} -> {actual[:8]} ({pin.where})")
-        print(f"{len(stale)} pin(s) refreshed, {len(in_scope)} in scope, {len(pins)} in the repository")
+        # A manifest can be pinned inside another manifest (PRODUCT-SHA256.json inside SOURCE-SHA256.json), so
+        # writing one pin changes a file that another pin covers. One pass computed every hash before writing any,
+        # which left the manifest-of-a-manifest stale and a single `--write` handed back a tree that `--check` still
+        # failed (reviewer, 11 Dec 2026). Each pass re-reads the manifests and repeats until a pass finds nothing.
+        refreshed = 0
+        passes = 0
+        while True:
+            passes += 1
+            pins, in_scope, stale, unreadable = stale_now()
+            if not stale:
+                break
+            if passes > 10:
+                raise SystemExit("the pins did not settle in 10 passes; something is rewriting a pinned file")
+            for pin, actual in stale:
+                pin.write(actual)
+                print(f"refreshed: {pin.path} {pin.pin[:8]} -> {actual[:8]} ({pin.where})")
+            refreshed += len(stale)
+        print(f"{refreshed} pin(s) refreshed in {passes} pass(es), {len(in_scope)} in scope, "
+              f"{len(pins)} in the repository")
         return 1 if unreadable else 0
+
+    pins, in_scope, stale, unreadable = stale_now()
 
     for pin, actual in stale:
         print(f"stale: {pin.path} pinned {pin.pin} in {pin.where}, file is {actual}", file=sys.stderr)
