@@ -1,7 +1,7 @@
 """HR-administered employee sanctions and rewards with acknowledgement history."""
 import calendar
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from app.money_input import exact_amount
 from app.payroll_math import money
 
