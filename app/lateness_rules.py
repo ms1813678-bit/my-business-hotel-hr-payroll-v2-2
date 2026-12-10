@@ -7,14 +7,14 @@ Bands (Mo, 4 Dec 2026 01:00):
 - late arrival, 4-8 min: counts toward the counter; a full month allows 6 of them, scaled down for a
   month the employee worked only partly (see month_lateness_limits), and the P15 and P120 permissions sit
   on top of that allowance (Mo 15:48:33, answer 2).
-- late arrival, 9 min and over: deducted immediately, full minutes, and counted toward the counter.
-  The counter is independent of the permission: a 9-minute late moves it with a permission on the day or
-  without one, and the permission changes only the money (Main, 10 Dec 2026, reading the recorded decision
-  in my-business-hotel-leave-attendance-rules, Lateness: any late from 4 minutes counts, and a 9+ late is
-  deducted at once and counts as well). This supersedes the 10 Dec 2026 line that counted only a
-  permission-covered 9+ late, and the 4 Dec 2026 line that counted none of them. Measured on a 6000 basic
-  with an 8-hour day, six 5-minute lates and one 9-minute late: counted 7, not cancelled, 17 minutes
-  charged (2 x 4 for the lates past the six-late allowance plus the 9).
+- late arrival, 9 min and over: deducted immediately, full minutes, and NOT counted toward the counter, with a
+  permission on the day or without one (Main, 10 Dec 2026, restoring Mo's 4 Dec 2026 01:03 example). This
+  supersedes the 4 Dec 2026 line that counted the 9+ late and the 10 Dec line that counted it only when a
+  permission covered it. A month at a counter of 8 that also carries a 9-minute late stays at 8 and is not
+  cancelled; what it costs is the minutes really over the allowance plus the 9 minutes. Measured on a 6000 basic with an 8-hour day, eight 5-minute lates and one 9-minute late charge
+  19 minutes, 7.92: the seventh and eighth tolerated lates are deducted once the counter reaches 8 (4.17),
+  and the 9-minute late is 3.75. An earlier version of this comment said the month cost the 9 minutes only,
+  and that was wrong about the engine (Main, 10 Dec 2026).
 - early departure, 1-6 min: never counted and never deducted.
 - early departure, over 6 min: deducted immediately, full minutes, and never counts toward the counter.
 - Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a month, arrival or
@@ -35,9 +35,10 @@ Bands (Mo, 4 Dec 2026 01:00):
   lates excluded (Mo 2 Dec 2026 12:43:56, 14:19:20, 14:20:14, 15:23:58).
 
 Sources: the counter is lateness only (12:43:56, answer 1); a permission covers up to its limit and the
-excess is deducted (15:32); a late of 4 minutes or more counts whether or not a permission covers it, and
-early departures never count (15:31 for the covered case; Main, 10 Dec 2026 for the uncovered 9+);
-the tolerated lates and the two permissions sit on top of each other (15:48:33, answer 2);
+excess is deducted (15:32); a 4-8 minute late counts toward the counter whether a permission covers it or not,
+and a 9+ minute late never counts, with or without a permission - the permission changes the money only;
+early departures never count (15:31); the tolerated lates and the two permissions sit on top of each other
+(15:48:33, answer 2);
 a late past the allowance is deducted at once and counts as well (Mo, 4 Dec 2026, superseding his
 16:32:00 answer 2), which SEVENTH_TOLERATED_LATE_COUNTS below decides; the minute bands themselves are
 Mo's 4 Dec 2026 01:00 message.
@@ -195,10 +196,15 @@ def evaluate_month(
                 deducted += m
                 charge(e.day, LATE, m)
                 continue
-            # A late of 9 minutes or more is deducted at once and counts toward the counter. The counter does not
-            # look at the permission: the same 9-minute late moves it with a P15 on the day or without one, and the
-            # permission changes only the money (Main, 10 Dec 2026, reading the recorded Lateness decision).
-            counted += 1
+            # A late of 9 minutes or more is deducted at once and never moves the counter, with a permission on the
+            # day or without one: the permission covers the minutes only and never the counter, so it neither adds an
+            # event nor removes one (Main, 10 Dec 2026, on Mo's own 4 Dec 01:03 example: a month at a counter of 8
+            # with a 9-minute late stays at 8, is not cancelled, and costs 3.75). Counting this late is what turned
+            # that month into a cancel that charged 20.42 instead of 3.75, every month, for every employee at 8.
+            # A covered late in the 4-8 minute band is a different case and still counts: it is the band that feeds
+            # the counter, and the permission only pays its minutes.
+            if covered and m < IMMEDIATE_LATE_MIN:
+                counted += 1
             warning += 1
             if covered:
                 pending_lateness += free
