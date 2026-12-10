@@ -758,6 +758,26 @@ from app.print_texts import t as _print_text
 templates.env.globals["print_text"] = _print_text
 templates.env.globals["direct_print_enabled"] = settings.direct_print_enabled
 templates.env.globals["page_intro"] = _page_intro
+
+
+def _msg_format(context, source: str, **values) -> str:
+    """A sentence with numbers inside it, translated as one sentence in each language.
+
+    A sentence whose number is welded into the Arabic text never matches a catalog entry, so an English or Chinese
+    screen showed the Arabic sentence (review, 10 Dec 2026). The catalog holds the sentence once with `%(name)s` where
+    each number goes, and every language puts it in its own place.
+    """
+    from app.i18n import translate_text
+
+    request = context.get("request")
+    language = getattr(getattr(request, "state", None), "language", "ar") or "ar"
+    try:
+        return translate_text(source, language) % values
+    except (KeyError, TypeError, ValueError):
+        return source
+
+
+templates.env.globals["msg_format"] = jinja2.pass_context(_msg_format)
 templates.env.filters["fmt_d"] = _fmt_d
 templates.env.filters["fmt_month"] = _fmt_month
 templates.env.filters["status_label"] = _status_label

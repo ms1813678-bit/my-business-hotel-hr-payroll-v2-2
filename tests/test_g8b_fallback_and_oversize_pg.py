@@ -1,5 +1,6 @@
 """Group 8ب: repeated invalid model JSON, oversized questions, bounded history. Real PG routes, scripted fake model."""
 import json
+import re
 
 import pytest
 from sqlalchemy import text
@@ -43,9 +44,11 @@ def test_three_invalid_json_replies_in_a_row_show_the_localized_message_and_crea
         assert r.status_code == 200
         body = page_text(r.text)
         assert BAD_JSON[lang] in body
-        # `r.text.split("</form>")[0][:0]` is an empty string, so the second half of this could never fail. The
-        # fallback page must not offer the approval action at all.
-        assert "Traceback" not in body and "approve_advance" not in body
+        # The fallback page must not offer the approval action at all. The check reads the RAW html: a stripped-text
+        # check only proves no sentence mentions the action, and the risk is a button that posts it (Main, 10 Dec 2026).
+        assert "Traceback" not in body
+        assert 'name="approve_advance"' not in r.text, "the fallback page carries an approval field"
+        assert not re.search(r'<form[^>]*action="[^"]*approve', r.text), "the fallback page posts an approval" 
     assert len([x for x in m.requests if x.get("format") == "json"]) == 3
     from app.db import SessionLocal
     with SessionLocal() as db:
