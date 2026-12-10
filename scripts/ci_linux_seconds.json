@@ -7,7 +7,8 @@
     "local wall measurement: tests/test_sync_status_sentences_not_codes.py (2 s, interpreter startup excluded)",
     "local wall measurement on 10 Dec 2026: tests/test_employee_basic_constraint.py (4.57 s), tests/test_screen_money_rounding.py (1.11 s), interpreter startup excluded",
     "local wall measurement on 10 Dec 2026 (pytest report time, interpreter startup excluded): tests/test_money_imports.py (2.90 s), tests/test_restore_gate_authority_exempt.py (1.06 s), tests/test_templates_guard.py (1.61 s)",
-    "local wall measurement on 10 Dec 2026 (pytest report time, interpreter startup excluded): tests/test_salary_certificate_ceiling.py (1.21 s)"
+    "local wall measurement on 10 Dec 2026 (pytest report time, interpreter startup excluded): tests/test_salary_certificate_ceiling.py (1.21 s)",
+    "local wall measurement on 10 Dec 2026 (pytest report time, interpreter startup excluded): tests/test_review_d8_settlement_after_january.py (2.11 s)"
   ],
   "seconds": {
     "tests/test_a1_department_asof.py": 8,
@@ -629,6 +630,7 @@
     "tests/test_review_d6_previous_service_tier.py": 3,
     "tests/test_review_d7_earning_year_debit.py": 3,
     "tests/test_review_d8_carry_after_january.py": 3,
+    "tests/test_review_d8_settlement_after_january.py": 3,
     "tests/test_review_d9_opening_policy_text.py": 3,
     "tests/test_review_hardening.py": 1,
     "tests/test_review_item25_moved_entry_debt.py": 3,

@@ -5,6 +5,7 @@ from decimal import Decimal
 from fractions import Fraction
 from app.leave_exact_amount import display_days
 import json
+import logging
 import re
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -21,7 +22,10 @@ from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_entitlement_guard import NOTICE, needs_manual_confirmation
 from app.leave_policy_store import policy_read_guard
 from app.leave_annual_settlement_store import review_annual_settlement_apply, apply_annual_settlement
-from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection, LeaveMonthEarning, PayrollItem, PayrollRun
+from app.leave_source_month import completed_december_source
+from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection, PayrollItem, PayrollRun
+
+logger = logging.getLogger(__name__)
 
 
 def annual_settlement_router(templates):
@@ -38,9 +42,8 @@ def annual_settlement_router(templates):
         if opening is None:
             raise ValueError('Confirmed source selection required.')
         employee=db.get(Employee,opening.employee_id,populate_existing=True)
-        monthly=db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id==employee.id,
-            LeaveMonthEarning.selection_id==selection_id).order_by(LeaveMonthEarning.month_start.desc()).limit(1)).first()
-        if monthly is None or monthly.month_start.month!=12:
+        monthly=completed_december_source(db,employee.id,selection_id)
+        if monthly is None:
             raise ValueError('Completed December source required before annual settlement.')
         saved=json.loads(monthly.source_json)
         kind=db.scalar(select(LeaveType).where(LeaveType.code=='annual'))
@@ -66,6 +69,10 @@ def annual_settlement_router(templates):
         response.headers['Cache-Control']='no-store'
         return response
     def fail(exc):
+        # The screen keeps one sentence, but the reason behind it must reach the log: on the hotel's machine the owner
+        # sees only "the settlement could not be done" and nothing says why (Main, 10 Dec 2026 12:55 AM, applied to the
+        # carry grant then; the settlement keeps the same rule). Logged, not shown.
+        logger.warning('annual settlement refused on /leave/annual-settlement: %s: %s', type(exc).__name__, exc)
         code=getattr(getattr(exc,'orig',None),'sqlstate',None)
         raise HTTPException(503 if code=='55P03' else 400,
             'تعذرت التسوية السنوية. راجع مصدر السنة والرصيد والجلسة؛ لا توجد تسوية جديدة محفوظة.',
