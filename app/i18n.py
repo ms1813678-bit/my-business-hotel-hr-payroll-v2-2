@@ -8153,3 +8153,10 @@ for _ar, _en, _zh in [
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
+
+EN['من ملف الموظف']='From the employee record'
+ZH['من ملف الموظف']='来自员工档案'
+EN['من سجل الرواتب']='From the salary history'
+ZH['من سجل الرواتب']='来自工资历史'
+EN['من آخر شهر مقفول']='From the last closed month'
+ZH['من آخر شهر مقفول']='来自最近关闭的月份'

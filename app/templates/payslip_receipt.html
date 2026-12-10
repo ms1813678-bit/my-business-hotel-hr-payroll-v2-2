@@ -4,7 +4,7 @@
 {% block content %}
   <header class="topbar">
     <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1>قسيمة الراتب</h1>
-      <p class="muted" data-no-translate>{{ item.employee_name_snapshot }} · {{ item.employee_code_snapshot }}</p></div>
+      <p class="muted" data-no-translate>{{ item.employee_name_snapshot|doc_name }} · {{ item.employee_code_snapshot }}</p></div>
     <nav><a href="/payroll/runs/{{ run.id }}">رجوع إلى المسير</a></nav>
   </header>
   {% if error == "payment_not_whole" %}

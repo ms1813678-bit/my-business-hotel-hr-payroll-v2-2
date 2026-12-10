@@ -59,8 +59,8 @@ def late_year_router(templates):
                         Employee.hire_date <= date(earning_year, 12, 31),
                         ).order_by(Employee.code).limit(500)).all()
                     for employee in employees:
-                        row = dict(code=employee.code, name=employee.full_name,
-                            hire=employee.hire_date.isoformat(), blocked=False)
+                        row = dict(code=employee.code, name=employee_name(employee, getattr(request.state, 'language', 'ar') or 'ar'),
+                            hire=employee.hire_date.strftime('%d/%m/%Y'), blocked=False)
                         try:
                             if annual is None:
                                 raise ValueError('Actual annual leave type required.')

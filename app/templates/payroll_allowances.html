@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% set active_nav='payroll' %}
 {% block title %}جدول البدلات{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>جدول البدلات</h1><p>{{ item.employee_code_snapshot }} · {{ item.employee_name_snapshot }} · {{ run.period_start|fmt_d }}</p></div></header>
+<header class="topbar"><div><h1>جدول البدلات</h1><p>{{ item.employee_code_snapshot }} · {{ item.employee_name_snapshot|doc_name }} · {{ run.period_start|fmt_d }}</p></div></header>
 <section class="notice"><p>البدلات خاصة بالموظف وهذا الشهر. منفصلة عن المكافآت، وتدخل في الإجمالي والصافي.</p></section>
 {% if error %}<section class="notice error"><p role="alert">{% if error == "allowance_amount" %}أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.
 {% elif error == "allowance_list" %}قائمة البدلات غير مكتملة.

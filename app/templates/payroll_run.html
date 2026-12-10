@@ -100,9 +100,9 @@
     <div class="payroll-card payroll-summary-row" data-search="{{ item.employee_code_snapshot }} {{ item.employee_name_snapshot }}">
       <div class="payroll-card-head">
         <div class="payroll-card-id">
-          <span class="payroll-avatar" aria-hidden="true">{{ item.employee_name_snapshot[0] }}</span>
+          <span class="payroll-avatar" aria-hidden="true">{{ item.employee_name_snapshot|doc_name|first }}</span>
           <div>
-            <strong>{{ item.employee_name_snapshot }}</strong>
+            <strong>{{ item.employee_name_snapshot|doc_name }}</strong>
             <span class="muted payroll-code">{{ item.employee_code_snapshot }}</span>
           </div>
         </div>
@@ -292,7 +292,7 @@
           <select name="sim_employee">
             <option value="">كل الموظفين</option>
             {% for item in items %}
-            <option value="{{ item.employee_id }}" {% if sim_params.employee == item.employee_id|string %}selected{% endif %}>{{ item.employee_code_snapshot }} — {{ item.employee_name_snapshot }}</option>
+            <option value="{{ item.employee_id }}" {% if sim_params.employee == item.employee_id|string %}selected{% endif %}>{{ item.employee_code_snapshot }} — {{ item.employee_name_snapshot|doc_name }}</option>
             {% endfor %}
           </select>
         </label>

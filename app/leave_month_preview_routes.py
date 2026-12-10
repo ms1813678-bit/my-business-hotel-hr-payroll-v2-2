@@ -60,7 +60,7 @@ def month_preview_router(templates):
                 rows = []
                 employees = db.scalars(select(Employee).order_by(Employee.code).limit(500)).all()
                 for employee in employees:
-                    row = dict(code=employee.code, name=employee.full_name, blocked=False, note='')
+                    row = dict(code=employee.code, name=employee_name(employee, getattr(request.state, 'language', 'ar') or 'ar'), blocked=False, note='')
                     try:
                         evidence = register_evidence_summary(db, employee.id, month_start, end)
                         periods = db.scalars(select(EmployeeServicePeriod).where(

@@ -466,7 +466,24 @@ def _person_name_filter(context, employee):
     return getattr(employee, "full_name", "") or ""
 
 
+@jinja2.pass_context
+def _doc_name_filter(context, name):
+    """A frozen employee name string in the page's own language: Latin on an English or Chinese page.
+
+    A payroll row freezes the name it was paid under, and the Latin snapshot is empty for anyone HR entered in
+    Arabic only, so the English and Chinese pages printed an Arabic name (Main, 10 Dec 2026).
+    """
+    text = (name or "").strip()
+    request = context.get("request")
+    language = getattr(getattr(request, "state", None), "language", "ar") or "ar"
+    if language in ("en", "zh"):
+        from app.ar_translit import transliterate
+        return transliterate(text) or text
+    return text
+
+
 templates.env.filters["person_name"] = _person_name_filter
+templates.env.filters["doc_name"] = _doc_name_filter
 
 
 @jinja2.pass_context
@@ -582,6 +599,18 @@ def _fmt_m(value):
 # then localizes the Arabic label into EN/ZH from the catalogs.
 
 
+_SALARY_SOURCE_AR = {
+    "employee_file": "من ملف الموظف",
+    "salary_history": "من سجل الرواتب",
+    "last_closed_month": "من آخر شهر مقفول",
+}
+
+
+def _salary_source_label(value):
+    """The stored code for where the certificate's basic salary came from, as a sentence the owner reads."""
+    return _SALARY_SOURCE_AR.get(value, value)
+
+
 def _status_label(value):
     # The five sync conflict reasons live in ACTION_LABELS, not in the status map: the conflicts screen printed them raw
     # in all three languages while the label sat one catalog away (Main, 10 Dec 2026).
@@ -682,6 +711,7 @@ templates.env.globals["page_intro"] = _page_intro
 templates.env.filters["fmt_d"] = _fmt_d
 templates.env.filters["fmt_m"] = _fmt_m
 templates.env.filters["status_label"] = _status_label
+templates.env.filters["salary_source_label"] = _salary_source_label
 
 
 # Link lines emitted by the structured answer formatters look like
