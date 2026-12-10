@@ -55,20 +55,29 @@ REFUSAL_SENTENCES = (
 )
 
 
-def refusal_message(exc) -> tuple[int, str]:
-    """(status, sentence) for a refused earning review, naming the reason the page can act on."""
+# The sentences above are authored in Arabic and localized when they are shown: an English page printed an Arabic
+# refusal under an English heading (Main, 10 Dec 2026).
+BUSY_SENTENCE = 'المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.'
+REFUSED_SENTENCE = 'تعذرت مراجعة الاستحقاق: %s'
+DATABASE_SENTENCE = 'تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.'
+
+
+def refusal_message(exc, language='ar') -> tuple[int, str]:
+    """(status, sentence in the page's language) for a refused earning review, naming the reason to act on."""
+    from app.i18n import translate_text
     code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
     detail = str(exc).strip()
     sentence = next((text for marker, text in REFUSAL_SENTENCES if marker in detail), '')
     if sentence:
         # The engine's own words stay underneath, so a reviewer can still find them and nothing is hidden.
-        return (503 if code == '55P03' else 400), (sentence if detail == sentence else f'{sentence} ({detail})')
+        shown = translate_text(sentence, language)
+        return (503 if code == '55P03' else 400), (shown if detail == sentence else f'{shown} ({detail})')
     if code == '55P03':
-        return 503, 'المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.'
+        return 503, translate_text(BUSY_SENTENCE, language)
     if detail and not isinstance(exc, SQLAlchemyError):
         # A refusal this page did not map still says its own words: "review the source and session" named nothing.
-        return 400, f'تعذرت مراجعة الاستحقاق: {detail}'
-    return 400, 'تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.'
+        return 400, translate_text(REFUSED_SENTENCE, language) % detail
+    return 400, translate_text(DATABASE_SENTENCE, language)
 
 
 def monthly_earning_router(templates):
@@ -104,8 +113,8 @@ def monthly_earning_router(templates):
         context.update(values)
         response=templates.TemplateResponse(request=request,name='leave_month_earning.html',context=context)
         response.headers['Cache-Control']='no-store';return response
-    def fail(exc):
-        status, message = refusal_message(exc)
+    def fail(exc, language='ar'):
+        status, message = refusal_message(exc, language)
         raise HTTPException(status_code=status, detail=message,
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if status == 503 else {})}) from exc
     root='/leave/month-review/earning/{comparison_id}/{employee_id}'
@@ -116,7 +125,7 @@ def monthly_earning_router(templates):
                 auth=identity(request,admin)
                 _selection,employee=source(db,comparison_id,employee_id,None,auth)
                 return render(request,admin.username,comparison_id=comparison_id,employee=employee)
-        except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
+        except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc,getattr(request.state,'language','ar'))
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
     async def review(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!=f'/leave/month-review/earning/{comparison_id}/{employee_id}/review':raise HTTPException(400,'Canonical operation path required.')
@@ -134,7 +143,7 @@ def monthly_earning_router(templates):
                         'mode': mode,'digest': result['reviewed_digest'],'operation_id': secrets.token_hex(32),'identity': auth})
                     return render(request,actor,comparison_id=comparison_id,employee=employee,**{'review': result,'proof': proof,'reason': reason,'mode': mode,'evaluated_on': evaluated.isoformat()})
             return await run_in_threadpool(transaction)
-        except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
+        except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc,getattr(request.state,'language','ar'))
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
     async def confirm(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!=f'/leave/month-review/earning/{comparison_id}/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
@@ -164,5 +173,5 @@ def monthly_earning_router(templates):
                     db.commit()
                     return response
             return await run_in_threadpool(transaction)
-        except (BadSignature,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
+        except (BadSignature,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc,getattr(request.state,'language','ar'))
     return router

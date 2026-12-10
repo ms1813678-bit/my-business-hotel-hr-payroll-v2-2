@@ -3754,6 +3754,20 @@ ZH.update({
     "بدون أجر": "无薪",
 })
 EN.update({
+    # Refusals raised by the termination and monthly-earning pages: authored in Arabic, localized when shown.
+    "الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.": "Employee %s: an attendance code on %s falls after the end of service, or on a day outside the service period. Remove the code from that day or correct the service period, then show the evidence again.",
+    "مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.": "There is no saved monthly earning for employee %s on the selected source, so the termination evidence cannot be shown. Calculate the monthly earning for this employee on that source, then show the evidence again.",
+    "تعذر عرض أدلة الإنهاء للموظف %s: بيانات الإثبات ناقصة أو غير مقروءة. راجع تاريخ نهاية العمل وفترة الخدمة والسجل، وبعدها اعرض تاني.": "The termination evidence for employee %s could not be shown: the evidence data is missing or unreadable. Check the end-of-service date, the service period and the register, then show it again.",
+    "المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.": "The review is busy with another save at this moment. Wait two seconds and try again.",
+    "تعذرت مراجعة الاستحقاق: %s": "The earning review could not be completed: %s",
+    "تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.": "The earning review failed because of a database error. Nothing was recorded. Try again.",
+    "المصدر المختار مش صالح. اختار الشهر والموظفين من شاشة اختيار المصدر تاني، وبعدها افتح المراجعة.": "The selected source is not valid. Choose the month and the employees again on the source selection screen, then open the review.",
+    "المصدر المحفوظ مش متاح أو اتغيّر بعد ما اتعمل عليه الشهر. اختار المصدر من جديد وافتح المراجعة تاني.": "The saved source is unavailable, or it changed after the month was built on it. Choose the source again and reopen the review.",
+    "الموظف ده مش موجود في المصدر المختار، أو متسجل فيه أكتر من مرة. راجع اختيار الموظفين في المصدر.": "This employee is not in the selected source, or appears in it more than once. Check the employee selection in the source.",
+    "الطلب ناقص: لازم تاريخ التقييم وسبب مكتوب ونوع المراجعة، من غير أي حقل زيادة.": "The request is incomplete: it needs the evaluation date, a written reason and the review type, with no extra field.",
+    "اكتب سبب المراجعة (أقل من ١٠٠٠ حرف) واختار نوع المراجعة، وبعدها ابعت تاني.": "Write the review reason (under 1,000 characters) and choose the review type, then send it again.",
+    "التأكيد ناقص. راجع النتيجة المعروضة، واضغط زر التأكيد بعد ما تعلّم إنك راجعتها.": "The confirmation is missing. Review the result shown, tick that you reviewed it, then press the confirm button.",
+    "المراجعة دي اتغيّرت أو انتهت صلاحيتها. اعمل المراجعة من الأول.": "This review changed or expired. Start the review again.",
     "أرصدة افتتاحية يدوية: {suffix}": "Manual HR opening: {suffix}",
     "تأكيد سجل الإجازة رقم {n}": "Confirmed leave record #{n}",
     "إلغاء سجل الإجازة رقم {n}: {suffix}": "Cancellation of leave record #{n}: {suffix}",
@@ -3763,6 +3777,20 @@ EN.update({
     "سجلت الموارد البشرية أن الموظف اطلع على الإخطار.": "HR recorded that the employee viewed the notice.",
 })
 ZH.update({
+    # Refusals raised by the termination and monthly-earning pages: authored in Arabic, localized when shown.
+    "الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.": "员工 %s：%s 的考勤代码在服务结束之后，或落在服务期之外的一天。请删除该日的代码或更正服务期，然后重新显示证明。",
+    "مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.": "所选来源中没有员工 %s 的已保存月度应计，因此无法显示离职证明。请先按该来源计算该员工的月度应计，然后重新显示证明。",
+    "تعذر عرض أدلة الإنهاء للموظف %s: بيانات الإثبات ناقصة أو غير مقروءة. راجع تاريخ نهاية العمل وفترة الخدمة والسجل، وبعدها اعرض تاني.": "无法显示员工 %s 的离职证明：证明材料缺失或无法读取。请检查服务结束日期、服务期和登记簿，然后重新显示。",
+    "المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.": "复核正在处理另一次保存。请等两秒后重试。",
+    "تعذرت مراجعة الاستحقاق: %s": "无法复核应计：%s",
+    "تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.": "由于数据库错误，应计复核失败。未记录任何内容。请重试。",
+    "المصدر المختار مش صالح. اختار الشهر والموظفين من شاشة اختيار المصدر تاني، وبعدها افتح المراجعة.": "所选来源无效。请在来源选择页面重新选择月份和员工，然后重新打开复核。",
+    "المصدر المحفوظ مش متاح أو اتغيّر بعد ما اتعمل عليه الشهر. اختار المصدر من جديد وافتح المراجعة تاني.": "已保存的来源不可用，或在据此生成月份后发生了变化。请重新选择来源并重新打开复核。",
+    "الموظف ده مش موجود في المصدر المختار، أو متسجل فيه أكتر من مرة. راجع اختيار الموظفين في المصدر.": "该员工不在所选来源中，或在其中重复出现。请检查来源中的员工选择。",
+    "الطلب ناقص: لازم تاريخ التقييم وسبب مكتوب ونوع المراجعة، من غير أي حقل زيادة.": "请求不完整：需要评估日期、书面原因和复核类型，且不得有多余字段。",
+    "اكتب سبب المراجعة (أقل من ١٠٠٠ حرف) واختار نوع المراجعة، وبعدها ابعت تاني.": "请填写复核原因（少于 1000 个字符）并选择复核类型，然后重新提交。",
+    "التأكيد ناقص. راجع النتيجة المعروضة، واضغط زر التأكيد بعد ما تعلّم إنك راجعتها.": "缺少确认。请查看显示的结果，勾选已复核，然后按确认按钮。",
+    "المراجعة دي اتغيّرت أو انتهت صلاحيتها. اعمل المراجعة من الأول.": "本次复核已变更或已过期。请重新开始复核。",
     "أرصدة افتتاحية يدوية: {suffix}": "手工录入的期初余额：{suffix}",
     "تأكيد سجل الإجازة رقم {n}": "已确认请假记录 #{n}",
     "إلغاء سجل الإجازة رقم {n}: {suffix}": "已取消请假记录 #{n}：{suffix}",

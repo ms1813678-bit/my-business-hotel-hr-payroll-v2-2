@@ -29,23 +29,31 @@ ISSUE_ALERTS = {
 OUTSIDE_SERVICE = re.compile(r'employee (\d+), day (\d{4}-\d{2}-\d{2})')
 
 
-def refusal_text(exc, employee):
-    """(hotel-facing sentence, engine detail) for a refusal that is not a date mismatch."""
+# The sentence is authored in Arabic and localized at the moment it is shown: an English or Chinese page printed an
+# Arabic refusal under an English page (Main, 10 Dec 2026). The engine's own words stay as the detail underneath.
+OUTSIDE_SERVICE_SENTENCE = ('الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. '
+                            'شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.')
+NO_MONTHLY_EARNING_SENTENCE = ('مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. '
+                               'احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.')
+UNREADABLE_EVIDENCE_SENTENCE = ('تعذر عرض أدلة الإنهاء للموظف %s: بيانات الإثبات ناقصة أو غير مقروءة. '
+                                'راجع تاريخ نهاية العمل وفترة الخدمة والسجل، وبعدها اعرض تاني.')
+
+
+def refusal_text(exc, employee, language='ar'):
+    """(hotel-facing sentence in the page's language, engine detail) for a refusal that is not a date mismatch."""
+    from app.i18n import translate_text
     detail = str(exc).strip()
     outside = OUTSIDE_SERVICE.search(detail)
     if outside:
         number, day = outside.groups()
-        return ('الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. '
-                'شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.' % (number, day), detail)
+        return (translate_text(OUTSIDE_SERVICE_SENTENCE, language) % (number, day), detail)
     if not detail:
         return '', ''
     name = getattr(employee, 'code', None) or getattr(employee, 'id', None) or ''
     if 'Recorded monthly earning evidence required' in detail:
         # The real reason: there is no saved monthly earning to read, so nothing about the date is wrong.
-        return ('مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. '
-                'احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.' % name, detail)
-    return ('تعذر عرض أدلة الإنهاء للموظف %s: بيانات الإثبات ناقصة أو غير مقروءة. '
-            'راجع تاريخ نهاية العمل وفترة الخدمة والسجل، وبعدها اعرض تاني.' % name, detail)
+        return (translate_text(NO_MONTHLY_EARNING_SENTENCE, language) % name, detail)
+    return (translate_text(UNREADABLE_EVIDENCE_SENTENCE, language) % name, detail)
 
 
 def termination_router(templates):
@@ -118,7 +126,7 @@ def termination_router(templates):
                     if 'matching final recorded service end' in str(exc):
                         return render(request, admin.username, selection_id=selection_id,
                             employee=employee, end_work_date=end.isoformat(), mismatch=True)
-                    reason, detail = refusal_text(exc, employee)
+                    reason, detail = refusal_text(exc, employee, getattr(request.state, 'language', 'ar'))
                     if reason:
                         return render(request, admin.username, selection_id=selection_id,
                             employee=employee, end_work_date=end.isoformat(), refusal=reason,
