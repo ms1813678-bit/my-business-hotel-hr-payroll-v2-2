@@ -845,24 +845,11 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
 def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:
     """Excess deductions the same employee's most recent earlier item could not absorb (net held at zero).
 
-    An excess that a recorded debt already covers is not a carry (review D10). The debt is the one instrument for
-    that money: carrying it as well takes it off the pay a second time while the debt stays open, and an employee
-    whose last work day moves later ends up with a second debt on top of the first.
+    The rule lives in app.payroll_carry_in: an excess a recorded debt already covers is not a carry (review D10), and a
+    carry that was released never applies again (Main, 10 Dec 2026).
     """
-    from app.models import EmployeeDebt
-    previous = db.execute(
-        select(PayrollItem.id, PayrollItem.carried_out_amount)
-        .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
-        .where(PayrollItem.employee_id == employee_id, PayrollRun.period_start < start)
-        .order_by(PayrollRun.period_start.desc())
-        .limit(1)
-    ).first()
-    if previous is None:
-        return money(Decimal("0.00"))
-    item_id, carried = previous
-    if db.scalar(select(EmployeeDebt.id).where(EmployeeDebt.payroll_item_id == item_id)) is not None:
-        return money(Decimal("0.00"))
-    return money(Decimal(str(carried or 0)))
+    from app.payroll_carry_in import source_of
+    return source_of(db, employee_id, start)[1]
 
 
 def _later_item(db: Session, item: PayrollItem, run: PayrollRun):
@@ -1167,6 +1154,8 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         )
         db.add(payroll_item)
         db.flush()
+        from app.payroll_carry_in import record_carry_in
+        record_carry_in(db, payroll_item, created_by=actor)
         _write_absence_day_rates(db, payroll_item, salary_basis, mid_period_basic_changes, start, end,
                                  absence_weights_by_employee.get(employee_id))
         if charged_days:
@@ -2304,6 +2293,10 @@ def cancel_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str)
         db, actor=actor, action="payroll_run_cancelled", entity_type="payroll_run",
         entity_id=str(run.id), old_value=old, new_value="cancelled", reason=reason,
     )
+    # The month is gone, so the excess it carried is no longer owed: release it here, not by hand, or the later month
+    # keeps deducting money for a month that no longer exists (Main, 10 Dec 2026).
+    from app.payroll_carry_in import release_for_cancelled_run
+    release_for_cancelled_run(db, run, actor, reason)
 
 
 def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None, *,

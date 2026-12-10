@@ -2345,3 +2345,30 @@ class SyncDeviceTombstone(Base):
     uid: Mapped[str] = mapped_column(String(64), nullable=False)
     deleted_main_seq: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PayrollCarryIn(Base):
+    """An excess deduction carried from one month's item into the next, as its own record.
+
+    The figure on the later item used to be a bare number with no origin, so cancelling the month it came from left it
+    standing on the later month and nothing could tell an applied carry from one that had been released. Each carry now
+    names the item it came from and the item it lands on, and keeps a state: a released carry never applies again
+    (Main, 10 Dec 2026).
+    """
+    __tablename__ = "payroll_carry_ins"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_payroll_carry_ins_amount"),
+        CheckConstraint("state IN ('applied', 'released')", name="ck_payroll_carry_ins_state"),
+        UniqueConstraint("target_item_id", name="uq_payroll_carry_ins_target"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), nullable=False)
+    source_item_id: Mapped[int] = mapped_column(ForeignKey("payroll_items.id"), nullable=False)
+    target_item_id: Mapped[int] = mapped_column(ForeignKey("payroll_items.id"), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="applied", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    released_by: Mapped[str | None] = mapped_column(String(80))
+    release_reason: Mapped[str | None] = mapped_column(Text)
