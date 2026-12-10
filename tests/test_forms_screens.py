@@ -915,3 +915,28 @@ def test_the_clearance_docx_comes_out_for_a_leaver_with_a_decision(forms_client,
                                  data={**GOOD, "employee_id": "1", "csrf_token": csrf, "confirm_amount": "1"})
     assert response.status_code == 200, response.text[:400]
     assert "wordprocessingml" in response.headers.get("content-type", ""), response.headers.get("content-type")
+
+
+# The open-debt sentence is printed once. The page used to draw it twice: the banner at the top and, after a refused
+# print, the refusal badge with the same meaning in slightly different words (review, 11 Dec 2026). Before a print
+# attempt the banner states it; when the print is refused the badge states it and the banner steps aside.
+DEBT_SENTENCE = {
+    "ar": "المخالصة مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.",
+    "en": "Settlement is open: the employee owes a debt. The final clearance sheet is not printed until the repayment "
+          "method is set.",
+    "zh": "结算未结清：员工有欠款。确定还款方式前不打印最终离职清算表。",
+}
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_open_debt_sentence_appears_once_before_and_after_a_refused_print(forms_client, monkeypatch, language):
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    _advance(forms_client, "9000")                          # dues 1452: the advance leaves a debt
+    forms_client.cookies.set("my_hr_language", language)
+    sentence = DEBT_SENTENCE[language]
+    page = forms_client.get("/forms/clearance", params={"employee_id": "1"})
+    assert page.text.count(sentence) == 1                   # the banner, before anyone presses print
+    csrf, _ = _tok(forms_client)
+    refused = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert refused.status_code == 200
+    assert refused.text.count(sentence) == 1                # the badge; the banner is gone

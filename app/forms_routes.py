@@ -204,7 +204,7 @@ def forms_router(templates):
         article_125.audit(db, actor=admin.username, employee_id=employee_id, year=year, warning=shown, where=where)
         db.commit()
 
-    def clearance_view(request, admin, db, employee_id, values=None, error=None, warning=None):
+    def clearance_view(request, admin, db, employee_id, values=None, error=None, warning=None, print_refused=False):
         values = dict(values) if values else dict(reason="resignation")
         employee = db.get(Employee, employee_id) if employee_id is not None else None
         connected = None
@@ -247,7 +247,7 @@ def forms_router(templates):
         elif employee_id is not None:
             error = clearance_prefill.reason_ar("employee_not_found")
         return page(request, admin, "forms_clearance.html", values=values, error=error, warning=warning,
-                    connected=connected)
+                    connected=connected, print_refused=print_refused)
 
     def gate(db, form, ident, language="ar", where=""):
         """For the connected screen: refuse while a debt is open or the debt cannot be confirmed.
@@ -460,7 +460,9 @@ def forms_router(templates):
         blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin),
                                                             where="/forms/clearance/print")
         if blocked:
-            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
+            # print_refused: the refusal badge carries the open-debt sentence now, so the banner does not repeat it.
+            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
+                                  error=blocked, print_refused=True)
         if warning and str(form.get("confirm_amount", "")).strip() != "1":
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
                                   warning=warning)
@@ -488,7 +490,9 @@ def forms_router(templates):
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
                                   warning=warning)
         if blocked:
-            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
+            # print_refused: the refusal badge carries the open-debt sentence now, so the banner does not repeat it.
+            return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
+                                  error=blocked, print_refused=True)
         # The warning is shown on the clearance page the clerk came from, and the Word file is the same sheet: gating the
         # download behind a second confirmation turned the download into the page again. The warning
         # is kept in the response header so it is not silently lost when the page is not redisplayed.
