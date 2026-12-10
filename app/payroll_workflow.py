@@ -881,7 +881,9 @@ def _open_threeway_review_items(db, start: date, end: date) -> int:
 
 
 def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
-                       threeway_acknowledged: bool = False) -> PayrollRun:
+                       threeway_acknowledged: bool = False, language: str = "ar") -> PayrollRun:
+    # `language` reaches the refusal sentences: they print a name, and the raw `full_name` put Arabic inside the
+    # English and Chinese sentences (reviewer 3, 10 Dec 2026).
     start, end, pay_date = payroll_period(year, month)
     attendance_month = db.scalar(
         select(AttendanceMonth).where(
@@ -1062,12 +1064,13 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             # Its own reason code: the plain ValueError matched none of the create route's patterns and the page told
             # HR the attendance was not approved or the month already existed (reviewer3 PAYROLL-2, 7 Dec 2026).
             from app.payroll_blockers import MidMonthHoursChange
+            from app.localized_names import employee_name
             raise MidMonthHoursChange(
                 f"Employee #{employee.id} has a {mid_period_compensation_change.field_name} "
                 f"change effective on {mid_period_compensation_change.effective_date}. "
                 "Payroll is blocked because mid-month daily-hours changes have no recorded "
                 "HR policy; no rate was guessed.",
-                employee=employee.full_name,
+                employee=employee_name(employee, language),
                 emp_code=employee.code,
                 date=mid_period_compensation_change.effective_date.strftime("%d/%m/%Y"),
             )
@@ -1209,8 +1212,11 @@ def _entered_amount(value) -> Decimal:
 
 
 def update_payroll_item(
-    db: Session, item: PayrollItem, values: dict, actor: str
+    db: Session, item: PayrollItem, values: dict, actor: str, language: str = "ar"
 ) -> None:
+    # The refusal sentences print the employee's name, so they need the page's language: the raw snapshot put an Arabic
+    # name inside an English sentence («مظفر تجريبي was given 0.5 days») beside a Latin name in the row next to it
+    # (reviewer 3, 10 Dec 2026). `item_employee_name` is the same helper the sheets use.
     run = db.get(PayrollRun, item.payroll_run_id)
     if run is None or run.status not in {"draft", "reopened"}:
         raise ValueError("Payroll items can be edited only while the run is draft or reopened.")
@@ -1236,11 +1242,12 @@ def update_payroll_item(
             if key == "absence_days":
                 # Absence is whole days only (the recorded rule is "no half-day absence"). A fraction used to be
                 # accepted here and priced by the recompute, so half a day of absence was deducted.
+                from app.localized_names import item_employee_name
                 from app.payroll_blockers import AbsenceNotWholeDays
                 if normalized != normalized.to_integral_value():
                     raise AbsenceNotWholeDays(
                         f"Absence days {normalized} are not whole days.",
-                        employee=item.employee_name_snapshot,
+                        employee=item_employee_name(item, language),
                         entered=normalized,
                     )
                 # A figure the month cannot hold was stored here and refused later by the recompute, whose error the
@@ -1251,7 +1258,7 @@ def update_payroll_item(
                 if normalized > month_days:
                     raise AbsenceDaysOverLimit(
                         f"Absence days {normalized} exceed the {month_days} days of the payroll month.",
-                        employee=item.employee_name_snapshot,
+                        employee=item_employee_name(item, language),
                         limit=month_days,
                     )
         old[key] = str(getattr(item, key))

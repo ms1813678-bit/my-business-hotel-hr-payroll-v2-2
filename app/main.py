@@ -3701,6 +3701,7 @@ def employee_debt_payment_route(
 
 @app.post("/payroll", dependencies=[Depends(csrf_protect)])
 def create_payroll_run_route(
+    request: Request,
     year: int = Form(...),
     month: int = Form(...),
     threeway_ack: str = Form(""),
@@ -3711,6 +3712,7 @@ def create_payroll_run_route(
             run = create_payroll_run(
                 db, year=year, month=month, actor=admin.username,
                 threeway_acknowledged=threeway_ack.strip() == "1",
+                language=getattr(request.state, "language", "ar"),
             )
             run_id = run.id
     except PayrollBlocked as blocked:
@@ -4435,6 +4437,7 @@ def update_payroll_item_route(
                     **({"note": note or ""} if "note" in posted_fields else {}),
                 },
                 admin.username,
+                getattr(request.state, "language", "ar"),
             )
     except PayrollBlocked as blocked:
         return RedirectResponse(f"/payroll/runs/{run_id}?{blocked.query()}", status_code=303)
