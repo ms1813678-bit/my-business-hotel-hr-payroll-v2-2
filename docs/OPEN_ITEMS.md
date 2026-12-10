@@ -925,3 +925,26 @@ comment at `tests.yml:20-22`.
 Why the message is not corrected and the workflow not changed: changing a workflow so it matches a written sentence is
 the same error as before, letting the code follow the docs instead of the docs follow the code. The wrong sentence stays
 in the history as the record of the mistake, and this entry is where the record is corrected.
+
+## The monthly attendance register: a 2026 import item, with its letter key settled (10 Dec 2026)
+
+Status: not built. Recorded here so the reader is built to the owner's file and not to a shape invented from the
+importer that exists today.
+
+The owner's real attendance file is one monthly sheet, "ATTENDANCE REGISTER — DEC 2026": a header row carrying the day
+numbers, an ID column and a name column, and one cell per employee per day holding a single letter or nothing. The
+totals sit in trailing columns, and the workbook also carries other month tabs and a dashboard. It is not a punch
+export, and the importer in the tree reads two shapes only (a program report of code/date/in/out, or a fingerprint
+report), so it refuses this file with `attendance_headers_not_found`.
+
+The letter key, in the owner's own words as relayed by Main on 10 Dec 2026 — «يوم شغل ومتجمعين في الاخر»: a blank cell
+is an ordinary working day and the letters are the exceptions only, with the totals gathered in the last columns of the
+sheet. The five letters as he listed them: `W` راحة أسبوعية (weekly rest), `A` سنوية (annual leave), `S` مرضي (sick
+leave), `U` غياب بدون أجر (unpaid absence), `H` رسمية (official leave). He does not write `P` at all, because a blank
+cell is already the attendance. The letters
+are leave-register codes, not attendance values, so they belong on the leave path. A blank day must therefore produce a
+day worked with no punch time, and the reader must not invent one. Any letter outside those five is refused with a clear
+error rather than interpreted, and identity is matched on the code exactly, never by name.
+
+Two consequences for whoever builds it: the reader needs a new day-worked-without-a-punch path in the attendance model
+(the owner's answer, not an inference), and the shape check has to accept a monthly grid instead of a punch header.
