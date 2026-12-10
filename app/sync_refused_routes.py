@@ -14,14 +14,28 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import i18n
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_staff_write
 from app.models import AdminAccount, AuditLog, Department, Employee, LeaveType
 from app.sync_pull_routes import serves_devices
-from app.sync_refused_pushes import mark_reviewed, open_refused_pushes
+from app.sync_refused_pushes import RESTORE_REASONS, mark_reviewed, open_refused_pushes
 
 SHOW_ROWS = 200          # per refusal; the rest is counted, not listed
+# What the administrator does next, by the reason the push was refused for. A restore refusal keeps its own sentence; the
+# other reasons used to reach this screen as nothing at all, so every one of them now names the step that unsticks the
+# device (Main, 10 Dec 2026). A reason with no sentence here still shows, with the code, and the generic step.
+RESTORE_TEXT = "رُفض بعد استرجاع نسخة احتياطية"
+REASON_TEXT = {
+    "incomplete_record": "الجهاز أرسل تعديلات والسجل المرتبط بها ناقص في الرئيسي. أكمل السجل الناقص في الرئيسي ثم أعد الإرسال من الجهاز.",
+    "repair_required": "الرئيسي في وضع إصلاح ولا يقبل تعديلات الأجهزة حتى ينتهي. أنهِ الإصلاح ثم أعد الإرسال من الجهاز.",
+    "session_not_acceptable": "حزمة تعديلات الجهاز غير مقبولة (سلسلة الأرقام أو تعريف الجلسة غير مطابق). أعد المزامنة من الجهاز، وإن تكرر اربط الجهاز من جديد.",
+    "not_editable": "الحقل الذي عدّله الجهاز يُعدَّل من الرئيسي فقط. أدخل التعديل على الرئيسي ثم أعد المزامنة.",
+    "body_not_acceptable": "الجهاز أرسل حزمة بصيغة غير مقبولة. حدّث برنامج الجهاز ثم أعد الإرسال.",
+}
+GENERIC_TEXT = ("رفض الرئيسي تعديلات هذا الجهاز، ولم تُطبَّق. أدخلها يدويا من الشاشة، أو أصلح السبب "
+                "وأعد الإرسال من الجهاز.")
 KIND_LABELS = {"employees": "موظف", "departments": "قسم", "leave_types": "نوع إجازة", "leave_records": "طلب إجازة",
                "salary_change_notices": "تعديل راتب"}
 FIELD_LABELS = {"full_name": "الاسم", "start_date": "تاريخ البداية", "end_date": "تاريخ النهاية", "status": "الحالة",
@@ -42,8 +56,15 @@ def _record(db, entity, uid, op):
 def sync_refused_router(templates):
     router = APIRouter()
 
+    def next_step(reason, language):
+        """The sentence the administrator acts on, in the page's own language. A restore refusal keeps its own line."""
+        if reason in RESTORE_REASONS:
+            return ""
+        return i18n.translate_text(REASON_TEXT.get(reason) or GENERIC_TEXT, language)
+
     @router.get("/sync/refused")
     def page(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
+        language = getattr(request.state, "language", None) or "ar"
         items = []
         for head, rows in open_refused_pushes(db):
             lines = []
@@ -51,7 +72,9 @@ def sync_refused_router(templates):
                 kind, name, new = _record(db, r.entity, r.uid, r.op)
                 lines.append(dict(n=i + 1, kind=kind, name=name, new=new,
                                   field=FIELD_LABELS.get(r.field, r.field if r.field != "*" else "-")))
-            items.append(dict(id=head.id, device_id=head.device_id, lines=lines, more=max(0, len(rows) - SHOW_ROWS)))
+            items.append(dict(id=head.id, device_id=head.device_id, lines=lines, more=max(0, len(rows) - SHOW_ROWS),
+                              reason=head.reason, restore=head.reason in RESTORE_REASONS,
+                              reason_text=next_step(head.reason, language)))
         response = templates.TemplateResponse(request=request, name="sync_refused.html", context=dict(
             admin=admin.username, csrf_token=get_csrf_token(request), items=items))
         response.headers["Cache-Control"] = "no-store"

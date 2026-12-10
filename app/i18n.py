@@ -8186,3 +8186,26 @@ EN['من سجل الرواتب']='From the salary history'
 ZH['من سجل الرواتب']='来自工资历史'
 EN['من آخر شهر مقفول']='From the last closed month'
 ZH['من آخر شهر مقفول']='来自最近关闭的月份'
+
+
+# Sync refused list: the next step for a push refused for a reason other than a restore (Main, 10 Dec 2026).
+EN.update({
+"رُفض الإرسال": "The push was refused",
+"الخطوة التالية:": "Next step:",
+"الجهاز أرسل تعديلات والسجل المرتبط بها ناقص في الرئيسي. أكمل السجل الناقص في الرئيسي ثم أعد الإرسال من الجهاز.": "The device sent changes whose record is incomplete on the main device. Complete the missing record on the main device, then send again from the device.",
+"الرئيسي في وضع إصلاح ولا يقبل تعديلات الأجهزة حتى ينتهي. أنهِ الإصلاح ثم أعد الإرسال من الجهاز.": "The main device is in repair mode and accepts no device changes until it finishes. Finish the repair, then send again from the device.",
+"حزمة تعديلات الجهاز غير مقبولة (سلسلة الأرقام أو تعريف الجلسة غير مطابق). أعد المزامنة من الجهاز، وإن تكرر اربط الجهاز من جديد.": "The device's change set was not accepted (its counter chain or session identity does not match). Sync again from the device, and if it repeats, pair the device again.",
+"الحقل الذي عدّله الجهاز يُعدَّل من الرئيسي فقط. أدخل التعديل على الرئيسي ثم أعد المزامنة.": "The field the device changed is edited on the main device only. Enter the change on the main device, then sync again.",
+"الجهاز أرسل حزمة بصيغة غير مقبولة. حدّث برنامج الجهاز ثم أعد الإرسال.": "The device sent a change set in a format that is not accepted. Update the device's program, then send again.",
+"رفض الرئيسي تعديلات هذا الجهاز، ولم تُطبَّق. أدخلها يدويا من الشاشة، أو أصلح السبب وأعد الإرسال من الجهاز.": "The main device refused this device's changes and they were not applied. Enter them by hand on this screen, or fix the cause and send again from the device."
+})
+ZH.update({
+"رُفض الإرسال": "推送被拒绝",
+"الخطوة التالية:": "下一步：",
+"الجهاز أرسل تعديلات والسجل المرتبط بها ناقص في الرئيسي. أكمل السجل الناقص في الرئيسي ثم أعد الإرسال من الجهاز.": "设备发送的修改在主设备上缺少对应记录。请先在主设备补全该记录，再从设备重新发送。",
+"الرئيسي في وضع إصلاح ولا يقبل تعديلات الأجهزة حتى ينتهي. أنهِ الإصلاح ثم أعد الإرسال من الجهاز.": "主设备处于修复模式，修复完成前不接受设备修改。请完成修复，再从设备重新发送。",
+"حزمة تعديلات الجهاز غير مقبولة (سلسلة الأرقام أو تعريف الجلسة غير مطابق). أعد المزامنة من الجهاز، وإن تكرر اربط الجهاز من جديد.": "设备修改包未被接受（编号序列或会话标识不匹配）。请从设备重新同步，若反复出现请重新配对设备。",
+"الحقل الذي عدّله الجهاز يُعدَّل من الرئيسي فقط. أدخل التعديل على الرئيسي ثم أعد المزامنة.": "设备修改的字段只能在主设备上修改。请在主设备录入修改后重新同步。",
+"الجهاز أرسل حزمة بصيغة غير مقبولة. حدّث برنامج الجهاز ثم أعد الإرسال.": "设备发送的数据包格式不被接受。请更新设备程序后重新发送。",
+"رفض الرئيسي تعديلات هذا الجهاز، ولم تُطبَّق. أدخلها يدويا من الشاشة، أو أصلح السبب وأعد الإرسال من الجهاز.": "主设备拒绝了该设备的修改，修改未生效。请在此屏幕手动录入，或修复原因后从设备重新发送。"
+})

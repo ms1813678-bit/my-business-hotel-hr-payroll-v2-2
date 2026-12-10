@@ -6,8 +6,9 @@
 {% endif %}
 {% for item in items %}
 <section class="notice">
-  <h2><span class="kv-pair"><span class="kv-label">جهاز</span><span class="kv-value"><strong dir="ltr">{{ item.device_id }}</strong></span></span> <span>رُفض بعد استرجاع نسخة احتياطية</span></h2>
+  <h2><span class="kv-pair"><span class="kv-label">جهاز</span><span class="kv-value"><strong dir="ltr">{{ item.device_id }}</strong></span></span> <span>{% if item.restore %}رُفض بعد استرجاع نسخة احتياطية{% else %}رُفض الإرسال{% endif %}</span></h2>
   <p class="muted">هذه التعديلات أُهملت ولم تُطبَّق. أدخلها يدويا إن أردت. القائمة تعرض الاسم والحقل فقط، لا القيم القديمة أو الجديدة.</p>
+  {% if item.reason_text %}<p><strong>الخطوة التالية:</strong> {{ item.reason_text }} <span class="muted" dir="ltr">{{ item.reason }}</span></p>{% endif %}
   <div class="table-scroll"><table class="data-table">
     <thead><tr><th>#</th><th>السجل</th><th>الحقل</th><th>الحالة</th></tr></thead>
     <tbody>
@@ -26,7 +27,7 @@
     </form>
     <a class="btn-primary" href="/sync/devices/replace/{{ item.device_id }}">ربط جهاز جديد مكانه</a>
   </div>
-  <p class="muted">الجهاز نفسه لا يعمل بعد الآن بهذا الرقم. الحل: رقم جهاز جديد ورمز ربط جديد، ويبدأ من نسخة من الرئيسي.</p>
+  {% if item.restore %}<p class="muted">الجهاز نفسه لا يعمل بعد الآن بهذا الرقم. الحل: رقم جهاز جديد ورمز ربط جديد، ويبدأ من نسخة من الرئيسي.</p>{% endif %}
 </section>
 {% endfor %}
 {% endblock %}
