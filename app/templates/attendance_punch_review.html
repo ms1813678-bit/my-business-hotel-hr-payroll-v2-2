@@ -26,7 +26,9 @@
 
 {% if view %}
 <section class="notice">
-  <p><span>الأيام التي تحتاج مراجعة:</span> <strong>{{ view.review_days }}</strong> <span>من أصل</span> <strong>{{ view.total_days }}</strong></p>
+  {# The counts are their own elements and «من أصل» is a connector, not a label: the class says so, so the
+     label/value gate reads it as the count sentence it is. #}
+  <p><span>الأيام التي تحتاج مراجعة:</span> <strong>{{ view.review_days }}</strong> <span class="kv-connector">من أصل</span> <strong>{{ view.total_days }}</strong></p>
   {% if view.dropped %}<p><strong>{{ view.dropped }}</strong> <span>بصمات محذوفة</span></p>{% endif %}
   {% if view.unmatched %}<p><strong>{{ view.unmatched }}</strong> <span>بصمات بلا موظف معروف لم تُعرض هنا</span></p>{% endif %}
   {% if view.name_clashes %}<p><span>أسماء تطابق أكثر من موظف، لذلك لم تُطابَق البصمات المعرَّفة بالاسم فقط:</span> {% for name in view.name_clashes %}<bdi data-no-translate>{{ name }}</bdi>{% if not loop.last %}<span>،</span> {% endif %}{% endfor %}</p>{% endif %}

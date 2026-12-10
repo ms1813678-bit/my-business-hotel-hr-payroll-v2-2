@@ -6,7 +6,6 @@ pages a test happens to open would go red. These checks read every template in a
 import re
 from pathlib import Path
 
-import pytest
 
 TEMPLATES = sorted(Path(__file__).resolve().parents[1].joinpath("app", "templates").glob("*.html"))
 # Only expressions are scanned: CSS and text inside the markup also carry "|".
@@ -14,14 +13,11 @@ EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
 FILTER_USE = re.compile(r"\|\s*([a-zA-Z_][a-zA-Z0-9_]*)")
 # Sizes, not money: the only amounts allowed to format outside fmt_money.
 NOT_MONEY = {("backup.html", 158)}
-# The month filter fmt_m is a real filter; it is a strict prefix of fmt_money, so a truncation looks legal.
-# Only these positions may use it - every other fmt_m* must be spelled fmt_money.
-FMT_M_ALLOWED = {
-    ("payroll.html", 58),
-    ("payroll_run.html", 6),
-    ("staff_actions.html", 346),
-    ("staff_actions.html", 348),
-}
+# The two filters are told apart by name, not by a list of line numbers: `fmt_money` prints an amount and
+# `fmt_month` prints a stored month. Anything else spelled fmt_m* is a truncation of one of them - the old
+# allowlist named a line per position and had already drifted one line off `payroll_run.html`, so a real
+# truncation could have sat in the gap (full run of 10 Dec 2026).
+MONEY_AND_MONTH_FILTERS = {"fmt_money", "fmt_month"}
 
 
 def test_every_template_compiles():
@@ -60,10 +56,10 @@ def test_money_filter_is_never_truncated_to_the_month_filter():
     stray = []
     for path in TEMPLATES:
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            for match in re.finditer(r"\|\s*(fmt_m(?!oney)[a-zA-Z0-9_]*)", line):
-                if (path.name, number) not in FMT_M_ALLOWED:
+            for match in re.finditer(r"\|\s*(fmt_m[a-zA-Z0-9_]*)", line):
+                if match.group(1) not in MONEY_AND_MONTH_FILTERS:
                     stray.append(f"{path.name}:{number} uses |{match.group(1)}")
-    assert stray == [], "fmt_m where the amount needs fmt_money: " + "; ".join(stray)
+    assert stray == [], "a truncated money or month filter: " + "; ".join(stray)
 
 
 def test_no_amount_formatted_outside_fmt_money():
@@ -83,3 +79,23 @@ def test_no_amount_goes_through_float():
                 if "fmt_money" in expression and "|float" in expression:
                     offenders.append(f"{path.name}:{number}")
     assert offenders == [], f"a money figure converted to float before fmt_money: {offenders}"
+
+
+# A month filter prints a stored month. The field it reads has to be named as one: the filter refuses a money figure at
+# render time, on a 500 page, and that is protection at the wrong end of the run. `item.net_pay|fmt_month` injected into
+# a copy of the tree went through this file without a word before this rule existed (Main, 10 Dec 2026). The rule reads
+# the name on the left of the pipe, which is the only type information a template carries.
+MONTH_FILTERS = ("fmt_month", "month_label")
+MONTH_FIELD = re.compile(r"\b[a-z_]*(?:month|period)[a-z_]*\b")
+
+
+def test_a_month_filter_only_reads_a_field_named_as_a_month():
+    offenders = []
+    for path in TEMPLATES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for expression in EXPRESSION.findall(line):
+                for match in re.finditer(r"([^|{}]+?)\|\s*(fmt_month|month_label)\b", expression):
+                    source = match.group(1).strip().strip("()").strip()
+                    if not MONTH_FIELD.search(source):
+                        offenders.append(f"{path.name}:{number} |{match.group(2)} on {source!r}")
+    assert offenders == [], "a month filter on a field that is not named as a month: " + "; ".join(offenders)

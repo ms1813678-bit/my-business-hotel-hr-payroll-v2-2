@@ -107,7 +107,9 @@ def _raw_timestamp_prints():
             # A date is recognised by the filter it goes through, not only by the name it carries: `_on`, `_start`,
             # `_end`, `_time`, `_from`, `_to`, `_day`, `_month` and `_year` were slipping past the name rule
             # (Muse review, Main, 10 Dec 2026).
-            formatted = re.search(r"\|\s*(fmt_dt|fmt_d|fmt_m|fmt_time)\b", expression)
+            # `month_label` and `fmt_month` are formatters too: one writes «ديسمبر 2026» and the other 12/2026,
+            # so an expression that goes through either is not a raw date.
+            formatted = re.search(r"\|\s*(fmt_dt|fmt_d|fmt_month|fmt_time|month_label)\b", expression)
             program_strftime = re.search(r"strftime\(\s*['\"](%H:%M|%d/%m/%Y %H:%M|%d/%m/%Y)['\"]\s*\)", expression)
             date_name = re.search(r"\b\w+_(at|date|dates|on|start|end|time|from|to|day|month|year)\b", expression)
             if "isoformat()" in expression or (date_name and not (formatted or program_strftime)):

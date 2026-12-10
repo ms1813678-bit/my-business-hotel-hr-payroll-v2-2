@@ -6,6 +6,27 @@ from decimal import Decimal, ROUND_HALF_UP
 CENT = Decimal("0.01")
 
 
+class AbsenceDaysOutOfMonth(ValueError):
+    """Absence days that cannot exist in the month they are charged in.
+
+    Its own type because a caller has to tell this refusal apart from every other one. The payroll simulation used
+    to match the message text, so the day the figure was refused one step earlier the screen told HR the payroll
+    engine rejected the row instead of saying the days do not fit the month (10 Dec 2026).
+    """
+
+
+def absence_days_in_month(absence_days: Decimal, year: int, month: int) -> int:
+    """The month's real day count, refusing a figure that cannot exist in it.
+
+    One place decides what "fits the month" means, so a caller that has to answer before pricing a day can ask the
+    same question the deduction asks, and get the same refusal.
+    """
+    days_in_month = monthrange(year, month)[1]
+    if absence_days < 0 or absence_days > days_in_month:
+        raise AbsenceDaysOutOfMonth("Invalid salary or absence days.")
+    return days_in_month
+
+
 def money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
@@ -107,9 +128,9 @@ def absence_deduction(
     Main). The month's real day count is what the deduction divides by; the 30 divisor belongs to
     overtime_hourly_rate above and stays there.
     """
-    days_in_month = monthrange(year, month)[1]
-    if basic_salary < 0 or absence_days < 0 or absence_days > days_in_month:
+    if basic_salary < 0:
         raise ValueError("Invalid salary or absence days.")
+    days_in_month = absence_days_in_month(Decimal(absence_days), year, month)
     # Multiply first, divide last, round once (ORDER-1): dividing first cut the quotient at 28 digits, so an exact
     # half-piastre landed at x.xx4999... and rounded down. source: none - the exact value is the rule money() states.
     return money(basic_salary * Decimal(absence_days) / Decimal(days_in_month))

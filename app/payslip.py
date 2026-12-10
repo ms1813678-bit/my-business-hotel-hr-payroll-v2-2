@@ -58,14 +58,17 @@ def advance_schedule(item):
     """The installment the advance deduction on this payslip is paying, or None when no schedule is linked.
 
     No schedule prints nothing extra: a plan invented on the sheet would be a promise the hotel never made. The
-    schedule is read from the rows payroll applied in this run, so the page shows what was actually taken.
+    schedule is read from the rows payroll applied in this run, so the page shows what was actually taken. An item
+    that is not a mapped row (a plain object a test builds, or one never added to a session) has no applied rows to
+    read, and asking the session about it raises instead of answering: the question is only put when there is an
+    instance to put it to, the same guard `_stored_day_rates` carries (10 Dec 2026).
     """
     from sqlalchemy import select
     from sqlalchemy.orm import object_session
 
     from app.models import AdvanceInstallment, AdvanceRequest
 
-    db = object_session(item)
+    db = object_session(item) if hasattr(item, "_sa_instance_state") else None
     if db is None or not getattr(item, "payroll_run_id", None):
         return None
     applied = db.scalars(
@@ -967,7 +970,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # stored amount that was paid. A carried-forward shortfall is never a rounding gap (review of 8 Dec 2026).
     rounding_gap = (Decimal("0") if Decimal(str(item.carried_out_amount or 0)) > 0
                     else printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions))
-    if rounding_gap and abs(rounding_gap) <= Decimal(len(earnings) + len(deductions)) / 2:
+    allowance = Decimal(len(earnings) + len(deductions)) / 2
+    if rounding_gap and abs(rounding_gap) > allowance:
+        # The workbook refused nothing here while the PDF refused the page (Main, 10 Dec 2026): the same gap is the
+        # same disagreement between the stored net and the lines, and one version of a payslip cannot be stricter
+        # than the other.
+        raise PayslipDoesNotAddUpError(gross, max(_stored_net(item), Decimal("0")), abs(rounding_gap))
+    if rounding_gap:
         if rounding_gap > 0:
             earnings.append((L("فرق التقريب"), rounding_gap))
             gross = printed_total([amount for _, amount in earnings])

@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import PayrollItem, PayrollRun
-from app.payroll_math import money
+from app.payroll_math import AbsenceDaysOutOfMonth, money
 from app.payroll_workflow import overtime_divisor_hours, recompute_payroll_item
 
 # Only these item fields may be adjusted hypothetically. They are the same
@@ -191,13 +191,12 @@ def simulate_run_adjustment(
                 feasible = True
                 reason = None
             except ValueError as exc:
-                # Engine refuses: report the accurate reason, don't clamp. The two branches below are the messages
-                # recompute_payroll_item actually raises (payroll_math); the old "Payroll deductions exceed earnings"
-                # branch could never fire, because the engine holds a negative net at zero and carries the excess
-                # instead of raising. That carry stays feasible and is shown on the row, which is Decision 15
-                # (reviewer 3, 8 Dec 2026: the dead branch is removed here; the carry behaviour is unchanged).
-                detail = str(exc)
-                if detail.startswith("Invalid salary or absence days"):
+                # Engine refuses: report the accurate reason, don't clamp. The reasons are decided by the exception's
+                # type, not by its message: the message-text match this replaced stopped matching the moment the figure
+                # was refused one step earlier, and every row came back as "engine" while the screen told HR the
+                # engine rejected days that simply do not fit the month (10 Dec 2026). The carry stays feasible and is
+                # shown on the row, which is Decision 15 (reviewer 3, 8 Dec 2026).
+                if isinstance(exc, AbsenceDaysOutOfMonth):
                     reason = "absence_bounds"
                 else:
                     reason = "engine"

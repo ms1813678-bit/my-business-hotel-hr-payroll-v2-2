@@ -492,6 +492,21 @@ def _reason_text_filter(context, value):
     return reason_text(value, getattr(getattr(request, "state", None), "language", "ar"))
 
 
+@jinja2.pass_context
+def _month_label_filter(context, value):
+    """A stored month as the page's own language writes it: «ديسمبر 2026» / "December 2026" / "2026年12月".
+
+    The certificate's review page printed the ISO date raw until the route formatted it, and a name the template gate
+    read as a date then failed the gate with nothing wrong on the screen. Formatting it in the filter keeps both
+    honest: the value drawn is the stored date, and the formatter is visible where it is drawn.
+    """
+    request = context.get("request")
+    language = getattr(getattr(request, "state", None), "language", "ar") or "ar"
+    from app.month_labels import month_label
+    return month_label(value, language)
+
+
+templates.env.filters["month_label"] = _month_label_filter
 templates.env.filters["reason_text"] = _reason_text_filter
 templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
 
@@ -601,12 +616,31 @@ def _fmt_d(value):
     return str(value)
 
 
-def _fmt_m(value):
-    if value is None:
+def _fmt_month(value):
+    """A stored month as the screen prints it: 12/2026, and never a figure that is not a month.
+
+    The amount filter is `fmt_money`, one character away from the old name, so a money figure that reached this
+    filter printed through `str()` as a bare number with no thousands separator and no rounding rule (full run of
+    10 Dec 2026). This filter now accepts a stored month and nothing else: a date, or the ISO text a stored month
+    travels as (2026-12-01, 2026-12-01T00:00:00, 2026-12).
+    """
+    if value is None or value == "":
         return "—"
     if isinstance(value, (datetime, date)):
         return value.strftime("%m/%Y")
-    return str(value)
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            return date.fromisoformat(text[:10]).strftime("%m/%Y")
+        except ValueError:
+            pass
+        match = re.fullmatch(r"(\d{4})-(\d{1,2})", text)
+        if match:
+            return f"{int(match.group(2)):02d}/{match.group(1)}"
+    raise ValueError(
+        f"fmt_month prints a stored month and got a {type(value).__name__}: {value!r}. "
+        "An amount goes through fmt_money."
+    )
 
 
 # System enum values rendered as Arabic labels; the translate_html middleware
@@ -723,7 +757,7 @@ templates.env.globals["print_text"] = _print_text
 templates.env.globals["direct_print_enabled"] = settings.direct_print_enabled
 templates.env.globals["page_intro"] = _page_intro
 templates.env.filters["fmt_d"] = _fmt_d
-templates.env.filters["fmt_m"] = _fmt_m
+templates.env.filters["fmt_month"] = _fmt_month
 templates.env.filters["status_label"] = _status_label
 templates.env.filters["salary_source_label"] = _salary_source_label
 
@@ -4001,6 +4035,27 @@ PAYSLIP_DOES_NOT_ADD_UP = (
 )
 
 
+def _payslip_refusal(refusal, language: str) -> HTTPException:
+    """The 409 both payslip files answer with, in the page's own language.
+
+    One handler for the PDF and the workbook: the same two refusals, the same sentences, the same code. The workbook
+    route caught neither, so a record that refuses to print reached HR as a server error (Main, 10 Dec 2026).
+    """
+    from app.i18n import translate_text
+    from app.payslip import PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError
+    from app.print_amounts import fmt_pounds
+
+    if isinstance(refusal, PayslipAdvanceScheduleMismatch):
+        template = translate_text(PAYSLIP_ADVANCE_SCHEDULE_MISMATCH, language)
+        return HTTPException(status_code=409, detail=template.format(
+            scheduled=fmt_pounds(refusal.scheduled), deducted=fmt_pounds(refusal.deducted)))
+    if isinstance(refusal, PayslipDoesNotAddUpError):
+        template = translate_text(PAYSLIP_DOES_NOT_ADD_UP, language)
+        return HTTPException(status_code=409, detail=template.format(
+            gross=fmt_pounds(refusal.gross), net=fmt_pounds(refusal.net), gap=fmt_pounds(refusal.gap)))
+    raise refusal
+
+
 @app.get("/payroll/runs/{run_id}/items/{item_id}/payslip.pdf")
 def payroll_item_payslip(
     run_id: int,
@@ -4024,24 +4079,10 @@ def payroll_item_payslip(
         try:
             pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
                                     blank=blank, settled_by_debt=_carried_amount_is_debt(db, item))
-        except PayslipAdvanceScheduleMismatch as refusal:
-            from app.i18n import translate_text
-            from app.print_amounts import fmt_pounds
-
-            template = translate_text(PAYSLIP_ADVANCE_SCHEDULE_MISMATCH, request.state.language)
-            raise HTTPException(status_code=409, detail=template.format(
-                scheduled=fmt_pounds(refusal.scheduled), deducted=fmt_pounds(refusal.deducted)
-            )) from refusal
-        except PayslipDoesNotAddUpError as refusal:
+        except (PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError) as refusal:
             # A page whose lines do not sum to its own net is never handed to an employee (Main, 10 Dec 2026). The
             # message is an interface message, so it speaks the interface's language, not only the printed page's.
-            from app.i18n import translate_text
-            from app.print_amounts import fmt_pounds
-
-            template = translate_text(PAYSLIP_DOES_NOT_ADD_UP, request.state.language)
-            raise HTTPException(status_code=409, detail=template.format(
-                gross=fmt_pounds(refusal.gross), net=fmt_pounds(refusal.net), gap=fmt_pounds(refusal.gap)
-            )) from refusal
+            raise _payslip_refusal(refusal, request.state.language) from refusal
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -4065,8 +4106,15 @@ def payroll_item_payslip_xlsx(
         if not payslip_allowed(run):
             raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.")
         totals = payment_totals(db, item)
-        content = build_payslip_xlsx(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
-                                     settled_by_debt=_carried_amount_is_debt(db, item))
+        from app.payslip import PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError
+
+        try:
+            content = build_payslip_xlsx(run, item, totals, datetime.now(timezone.utc),
+                                         language=request.state.language,
+                                         settled_by_debt=_carried_amount_is_debt(db, item))
+        except (PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError) as refusal:
+            # The workbook answers what the PDF answers: the same two refusals, the same sentences, the same 409.
+            raise _payslip_refusal(refusal, request.state.language) from refusal
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,

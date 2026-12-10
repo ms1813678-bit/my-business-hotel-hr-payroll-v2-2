@@ -88,9 +88,11 @@ def validate(values):
     result['id_kind'] = kind
     if kind == 'passport':
         if re.fullmatch(r'[A-Za-z0-9]{5,20}', result['national_id']) is None:
-            raise ValueError('رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفًا أو رقمًا.')
+            # The catalogue carries this wording in all three languages, so the sentence a clerk reads is the
+            # same in every one of them (full run of 10 Dec 2026: both refusals existed in Arabic only).
+            raise ValueError('رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفا أو رقما.')
     elif re.fullmatch(r'[0-9]{14}', result['national_id']) is None:
-        raise ValueError('الرقم القومي يجب أن يتكون من 14 رقمًا.')
+        raise ValueError('الرقم القومي يجب أن يتكون من 14 رقما.')
     start, issued = (date.fromisoformat(result[k]) for k in ('start_date', 'date'))
     if start > issued:
         raise ValueError('تاريخ بداية الخدمة بعد تاريخ الشهادة.')

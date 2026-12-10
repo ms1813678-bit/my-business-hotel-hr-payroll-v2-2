@@ -23,6 +23,9 @@ from itsdangerous import TimestampSigner
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 STORED_CODE = re.compile(r"[a-z]+(_[a-z]+){2,}")
 SCRIPT = re.compile(r"<script[\s\S]*?</script>", re.I)
+# A Jinja comment is not a sentence the page prints. It is still text between two angle brackets, so a comment written
+# in English that quotes an Arabic word read as an untranslated sentence and failed the scan (10 Dec 2026).
+JINJA_COMMENT = re.compile(r"\{#[\s\S]*?#\}")
 CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.S)
 TAG = re.compile(r"<[^>]+>")
 
@@ -186,6 +189,7 @@ def test_every_literal_template_sentence_translates_after_the_plugin_text_is_mer
     for path in sorted(glob.glob("app/templates/*.html")):
         source = open(path, encoding="utf-8").read()
         source = SCRIPT.sub("", source)
+        source = JINJA_COMMENT.sub("", source)
         source = re.sub(r"<style[\s\S]*?</style>", "", source, flags=re.I)
         for match in re.finditer(r">([^<>]+)<", source):
             node = " ".join(match.group(1).split())
