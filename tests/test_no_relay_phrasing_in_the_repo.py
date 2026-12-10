@@ -14,9 +14,13 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEXT_SUFFIXES = (".py", ".md", ".html", ".sh", ".yml", ".yaml", ".json", ".iss", ".css")
+# A lock file header and a .txt note sit in a public repository exactly like a comment does: the first version of
+# this guard listed only code and markup and walked straight past requirements.lock.
+TEXT_SUFFIXES = (".py", ".md", ".html", ".sh", ".yml", ".yaml", ".json", ".iss", ".css",
+                 ".lock", ".txt", ".toml", ".cfg", ".ini")
 # The stripper's own docstring has to name the phrases it removes, and its rules are the patterns themselves.
-ALLOWED = {"scripts/strip_relay_phrasing.py"}
+# The stripper and this test have to name the phrases they remove and forbid; every other file must not.
+ALLOWED = {"scripts/strip_relay_phrasing.py", "tests/test_no_relay_phrasing_in_the_repo.py"}
 RELAY = re.compile(
     r"through\s+Main\b|relayed\s+by\s+Main\b|relayed\s+via\s+Main\b|via\s+Main\b|\bby\s+Main\b"
     r"|\bMain's\b|\bMain\s+(?:chose|said|asked|confirmed|decided|ordered|instructed|withdrew|requires)\b"
