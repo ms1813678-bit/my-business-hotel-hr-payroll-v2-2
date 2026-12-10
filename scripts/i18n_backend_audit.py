@@ -3,7 +3,7 @@
 The template audit (`scripts/i18n_audit.py`) reads what a page says. This gate reads what the code raises and labels, so a
 refusal cannot reach the owner as a bare code, and a stored action or conflict code cannot reach a screen untranslated.
 
-Seven groups, each with its own failure rule:
+Nine groups, each with its own failure rule:
 
 1. `refusal_codes`      every refusal code the backend raises needs an owner sentence, or an entry in
                         `app.refusal_messages.GENERIC_ON_PURPOSE` saying why it can never reach the owner.
@@ -12,10 +12,16 @@ Seven groups, each with its own failure rule:
                         a non-Arabic one is replaced by the handler's own sentence, so it is not user-facing.
 4. `reason_sentences`   every sentence `app.ai_error_display._REASONS` maps to must have English and Chinese.
 5. `action_labels`      every audit action code the backend writes needs a label, and every label needs English and
-                        Chinese.
+                        Chinese. `unlabelled_actions` names the codes that have no label at all.
 6. `sync_conflicts`     the five sync conflict reasons need a label and English and Chinese.
 7. `audit_reasons`      a reason code written into an AuditLog row needs a label in REASON_LABELS_AR for its action,
                         and that label needs English and Chinese.
+8. `owner_sentences`    every sentence in `OWNER_MESSAGES` reaches a screen as a variable, so it needs English and
+                        Chinese in the catalog.
+9. `label_maps`         every Arabic value in any `*_LABELS_AR` map needs English and Chinese in the catalog. A dict of
+                        labels raises no refusal and its values are not codes, so nothing else in this gate sees it:
+                        `TYPE_LABELS_AR['installment'] = 'أقساط'` reached the owner as Arabic on the English and
+                        Chinese screens (Main, 10 Dec 2026).
 
 Read-only: parses the source and prints what it found.
 """
@@ -133,6 +139,41 @@ def sync_conflict_codes():
     return codes_from_constraint((ROOT / "app" / "models.py").read_text(encoding="utf-8"))
 
 
+LABEL_MAP_NAME = re.compile(r"^[A-Z_]*_LABELS_AR$")
+
+
+def label_map_values(app_dir=None):
+    """Every string value in a `*_LABELS_AR` map, mapped to where it is written.
+
+    Read from the source, not from the imported modules: a map can live behind an import this gate does not make, and
+    the point is to see the value where somebody wrote it. A map built by a comprehension is skipped; every map in this
+    tree is a literal.
+    """
+    found = {}
+    for path in app_files(app_dir):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                targets, value = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign):
+                targets, value = [node.target], node.value
+            else:
+                continue
+            if not isinstance(value, ast.Dict):
+                continue
+            for target in targets:
+                if not (isinstance(target, ast.Name) and LABEL_MAP_NAME.match(target.id)):
+                    continue
+                try:
+                    where = f"{path.relative_to(ROOT)}:{target.id}"
+                except ValueError:
+                    where = f"{path}:{target.id}"
+                for item in value.values:
+                    if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                        found.setdefault(item.value, set()).add(where)
+    return found
+
+
 def audit(app_dir=None):
     """The six groups for `app_dir` (default: this repository's app). The parameter exists so a test can point the gate
     at a directory holding one injected refusal and watch it fail."""
@@ -237,10 +278,23 @@ def audit(app_dir=None):
             if label not in table:
                 audit_reasons.setdefault(f"{action} / {reason}", set()).add(language)
 
+    # A label map is the one place a screen prints wording the backend holds as data: nothing raises it, nothing lists
+    # it as a code, so a value with no catalog entry is Arabic on every page and no group above notices.
+    label_maps = {}
+    for value, where in label_map_values(app_dir).items():
+        if not ARABIC.search(value):
+            continue          # a brand name like "WeChat" is already the same word in every language
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            printed = table.get(value)
+            if printed is None:
+                label_maps.setdefault(value, set()).update(where | {f"{language} missing"})
+            elif ARABIC.search(printed):
+                label_maps.setdefault(value, set()).add(f"{language} prints Arabic")
+
     return dict(refusal_codes=refusal_codes, internal_texts=internal_texts, http_details=http_details,
                 reason_sentences=reason_sentences, action_labels=action_labels,
                 unlabelled_actions=unlabelled_actions, sync_conflicts=sync_conflicts,
-                audit_reasons=audit_reasons, owner_sentences=owner_sentences)
+                audit_reasons=audit_reasons, owner_sentences=owner_sentences, label_maps=label_maps)
 
 
 def report(result):
@@ -260,6 +314,7 @@ def report(result):
     dump("SYNC CONFLICT CODES MISSING A LABEL OR EN/ZH", result["sync_conflicts"])
     dump("AUDIT REASON CODES MISSING A LABEL OR EN/ZH", result["audit_reasons"])
     dump("OWNER SENTENCES MISSING EN/ZH", result["owner_sentences"])
+    dump("LABEL MAP VALUES MISSING EN/ZH", result["label_maps"])
 
 
 def check(result):
