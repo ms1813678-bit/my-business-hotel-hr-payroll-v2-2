@@ -210,3 +210,22 @@ def test_consumption_refuses_a_hand_built_deduction_line_with_unknown_valuation(
         basis=(1, 'a', 'b'), deduction_valuation='basic only')
     with pytest.raises(ClearanceDuesError):
         consumption_payload('c' * 64, line, None, EV)
+
+
+def test_settlement_sums_rounded_lines_where_payroll_rounds_the_net_once():
+    """A half pound on a line moves the settlement and the payroll net in different directions (Main, 10 Dec 2026).
+
+    Base 1000.00 less a 100.50 leave line is 899.50. The settlement takes every line to whole pounds first (1000 and
+    101) and states 899.00, so the sheet's own lines add up to the total it states (Mo, 5 Dec 2026). Payroll rounds
+    its net once and pays 900.00. The two figures are expected to differ by a pound; neither is adjusted to match
+    the other, so a change to either rounding shows here.
+    """
+    from app.clearance_net_dues import COMPLETE, SalaryDueLine, net_dues
+    from app.clearance_prefill import printed_net_dues
+    from app.print_amounts import printed_pounds
+
+    salary = SalaryDueLine(COMPLETE, Decimal('1000.00'), 'payroll_item_net_of_absence_and_lateness')
+    leave = ClearanceLeaveLine(DEDUCT, Fraction(0), Decimal('-100.50'), 'decided_days_deducted')
+    assert net_dues(salary, leave, Decimal('0')).net == Decimal('899.50')            # the unrounded sum
+    assert printed_net_dues(salary, leave, Decimal('0')).net == Decimal('899.00')    # the settlement
+    assert printed_pounds(Decimal('899.50')) == Decimal('900.00')                    # payroll's single rounding
