@@ -201,7 +201,7 @@ def test_register_xlsx_matches_the_printed_columns(factory):
     sheet = load_workbook(BytesIO(content)).active
     header_row = next(row for row in sheet.iter_rows() if row[0].value == "الموظف")
     header = [cell.value for cell in header_row]
-    assert "الأساسي المستحق" in header and "صافي المستحق" in header
+    assert "الأساسي بعد التناسب" in header and "صافي المستحق" in header
     # Same order as the register: earnings, their total, deductions, their total, carried out, net.
     assert header.index("إجمالي المستحقات") < header.index("إجمالي الخصومات") < header.index("صافي المستحق")
     rows = [[cell.value for cell in row] for row in sheet.iter_rows()]

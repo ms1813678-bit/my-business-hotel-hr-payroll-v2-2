@@ -67,7 +67,7 @@ _LANG_INDEX = {"ar": 0, "en": 1, "zh": 2}
 
 # (key, authored label, getter) in print order.
 EARNING_COLUMNS = (
-    ("base", "الأساسي المستحق", lambda i: i.base_salary),
+    ("base", "الأساسي بعد التناسب", lambda i: i.base_salary),
     ("attendance", "مكافأة حضور", lambda i: i.attendance_bonus),
     ("performance", "مكافأة أداء", lambda i: i.performance_bonus),
     ("occupancy", "مكافأة إشغال", lambda i: i.occupancy_bonus),
@@ -262,6 +262,10 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id).order_by(PayrollItem.employee_code_snapshot)
     ))
     idx = _LANG_INDEX.get(language, 0)
+    # The columns are written in reading order for Arabic and reversed for drawing. English and Chinese read left to
+    # right, so they draw the same list unreversed: the old sheet put the employee on the far right and the net on the
+    # far left in an English PDF (Main, 10 Dec 2026, 03:46).
+    rtl = language not in ("en", "zh")
 
     def T(key):
         return TEXT[key][idx]
@@ -296,7 +300,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     base = getSampleStyleSheet()["BodyText"]
     cell_style = ParagraphStyle("RGCell", parent=base, fontName=font_name, fontSize=8, leading=10.5, alignment=TA_CENTER, wordWrap=None)
-    name_style = ParagraphStyle("RGName", parent=cell_style, alignment=TA_RIGHT)
+    name_style = ParagraphStyle("RGName", parent=cell_style, alignment=TA_RIGHT if language not in ("en", "zh") else TA_LEFT)
     num_style = ParagraphStyle("RGNum", parent=cell_style, fontName=arabic_font)
     head_style = ParagraphStyle("RGHead", parent=cell_style, textColor=colors.white, fontSize=8, leading=10)
     sub_style = ParagraphStyle("RGSub", parent=cell_style, textColor=colors.HexColor(GOLD_DARK), fontSize=7.5, leading=9.5)
@@ -429,7 +433,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     label_row = [Paragraph(cell_(label), sub_style) for _, label in columns]
 
     def rev(row):
-        return list(reversed(row))
+        return list(reversed(row)) if rtl else list(row)
 
     data = [rev(group_row), rev(label_row)] + [rev(r) for r in rows] + [rev(total_row)]
 
@@ -450,7 +454,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # The date column is measured on the widest cell it must hold: two dates in one cell, or the longest word of the
     # header, which is allowed to break over two lines inside the column (Main, 9 Dec 2026).
     header_words = L("تاريخ الصرف").split()
-    paid_w = max([stringWidth(text, arabic_font, num_style.fontSize)
+    # Measured in the font the header is drawn in: with the Arabic face, a Chinese «支付日期» measured narrower than
+    # it prints and the word broke over two lines inside its own column (Main, 10 Dec 2026, 03:46).
+    paid_w = max([stringWidth(text, font_name, num_style.fontSize)
                   for text in list(paid_labels.values()) + ["—"] + header_words]) + 12
     fixed = max(width * 0.16, 40 * mm)
     room = width - paid_w - narrow - fixed
@@ -469,7 +475,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         fixed = max(26 * mm, width - paid_w - narrow - numeric_columns * need)
         flexible = need
     widths = rev([narrow, fixed] + [flexible] * numeric_columns + [paid_w])
-    def span_cols(start, count):  # logical start index -> reversed drawing indexes
+    def span_cols(start, count):  # logical start index -> drawing indexes
+        if not rtl:
+            return start, start + count - 1
         a, b = n_cols - 1 - (start + count - 1), n_cols - 1 - start
         return a, b
 
@@ -478,7 +486,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     data[0][e_a] = Paragraph(cell_(L("المستحقات")), head_style)
     if has_ded:
         data[0][d_a] = Paragraph(cell_(L("الخصومات")), head_style)
-    table = LongTable(data, colWidths=widths, repeatRows=2, hAlign="RIGHT")
+    table = LongTable(data, colWidths=widths, repeatRows=2, hAlign="RIGHT" if rtl else "LEFT")
 
     last = len(data) - 1
     band_style = [("SPAN", (e_a, 0), (e_b, 0)), ("BACKGROUND", (e_a, 0), (e_b, 0), colors.HexColor(GOLD_DARK))]
