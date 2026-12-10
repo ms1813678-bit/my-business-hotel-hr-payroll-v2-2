@@ -113,6 +113,8 @@ jobs:
         # The backend gate (`scripts/i18n_backend_audit.py`) existed and never ran: the cancellation work added five
         # audit action codes with no label, and /settings/audit would have printed the bare code in all three languages
         # on the hotel machine (found 10 Dec 2026 while checking the template gate). Same rule as the screen audit.
+        env:
+          PYTHONIOENCODING: utf-8
         run: python scripts/i18n_backend_audit.py --check
       - name: Check no English or Chinese page renders Arabic
         # The static audit above reads templates and the translation layer rewrites HTML text nodes, so neither sees a
@@ -249,6 +251,8 @@ jobs:
         # The backend gate (`scripts/i18n_backend_audit.py`) existed and never ran: the cancellation work added five
         # audit action codes with no label, and /settings/audit would have printed the bare code in all three languages
         # on the hotel machine (found 10 Dec 2026 while checking the template gate). Same rule as the screen audit.
+        env:
+          PYTHONIOENCODING: utf-8
         run: python scripts/i18n_backend_audit.py --check
       - name: Check no English or Chinese page renders Arabic
         # Renders the pages in en and zh and reads what the browser gets, on Windows too. Same reason as above.

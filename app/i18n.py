@@ -6851,6 +6851,14 @@ for _k, _v in _AIL_EN.items():
     EN.setdefault(_k, _v)
 for _k, _v in _AIL_ZH.items():
     ZH.setdefault(_k, _v)
+
+from app.attendance_grid_texts import catalogs as _attendance_grid_catalogs
+
+_AGR_EN, _AGR_ZH = _attendance_grid_catalogs()
+for _k, _v in _AGR_EN.items():
+    EN.setdefault(_k, _v)
+for _k, _v in _AGR_ZH.items():
+    ZH.setdefault(_k, _v)
 # Monthly allowances and salary certificate.
 EN.update({
     'جدول البدلات': 'Allowance table',

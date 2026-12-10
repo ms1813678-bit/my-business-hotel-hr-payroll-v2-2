@@ -5,6 +5,9 @@
 - The reader is a new module beside the existing importers, not a change to them: the fingerprint importer, the twelve-month legacy reader and the department workbook keep their own rule that a blank is not recorded, because those are different files.
 - A coloured cell with no letter is a real cell, so the row it belongs to still reaches the last day and its blank stays a working day.
 - Twenty-two synthetic-workbook tests cover both directions, and five of them patch one rule away each and show the assertion above it stops holding, so no test here passes for a reason other than the rule it names. No real file is imported.
+- Every reason the reader gives, and every reason it refuses a file, carries Arabic, English and Chinese in `app/attendance_grid_texts.py`, so the English and Chinese screens never show an Arabic sentence. A test checks each one against the catalog, so the gate is not the only guard.
+- The backend i18n gate printed the Arabic it found on a Windows console (cp1252) and died with `UnicodeEncodeError` while reporting, so the message never appeared. It now sets its own output to UTF-8, the workflow sets `PYTHONIOENCODING: utf-8` on that step, and a test runs the report on a cp1252 console with a control run that still dies without the fix.
+- The new test file carries its measured weight (1 s, three runs) in `scripts/ci_linux_seconds.json`, so the suite planner schedules it instead of refusing the run.
 - Written by Instinct; CI to confirm, not acceptance.
 
 ## Batch twelve: a reformatted device cannot pair until the main device revokes it (9 Dec 2026)

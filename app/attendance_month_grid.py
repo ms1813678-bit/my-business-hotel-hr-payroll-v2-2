@@ -203,7 +203,7 @@ def _sheet_rows(ws):
     for index, row in enumerate(ws.iter_rows(), start=1):
         if index > MAX_ROWS or len(row) > MAX_COLUMNS:
             raise MonthGridStructureError(
-                'file_bounds_exceeded', 'الشيت أكبر من الحد المسموح (٢٠٬٠٠٠ صف / ١٢٨ عمود).')
+                'file_bounds_exceeded', 'الشيت أكبر من الحد المسموح للصفوف أو الأعمدة')
         rows.append(list(row))
     return rows
 
@@ -266,13 +266,13 @@ def read_month_grid(payload, *, source_identity, year, month):
         with ZipFile(BytesIO(payload)) as container:
             members = container.infolist()
             if len(members) > 3000 or sum(member.file_size for member in members) > 60_000_000:
-                raise MonthGridStructureError('file_bounds_exceeded', 'الشيت أكبر من الحد المسموح.')
+                raise MonthGridStructureError('file_bounds_exceeded', 'الشيت أكبر من الحد المسموح لعدد الخانات')
             names = [member.filename for member in members]
             if len(set(names)) != len(names) or any('vbaproject' in name.lower() for name in names):
-                raise MonthGridStructureError('ambiguous_container', 'ملف فيه وحدات ماكرو أو أجزاء مكررة مرفوض.')
+                raise MonthGridStructureError('ambiguous_container', 'ملف فيه وحدات ماكرو أو أجزاء مكررة مرفوض')
         workbook = load_workbook(BytesIO(payload), read_only=True, data_only=False, keep_links=False)
     except BadZipFile as exc:
-        raise MonthGridStructureError('invalid_container', 'الملف مش ملف إكسل صالح.') from exc
+        raise MonthGridStructureError('invalid_container', 'الملف مش ملف إكسل صالح') from exc
     try:
         candidates, closest = [], None
         for worksheet in workbook.worksheets:
@@ -295,14 +295,13 @@ def read_month_grid(payload, *, source_identity, year, month):
             if closest is not None:
                 raise MonthGridStructureError(
                     'day_column_count_mismatch',
-                    f'الشيت فيه {closest[1]} عمود يوم والمتوقع {closest[2]} لشهر {month}/{year}.',
+                    'عدد أعمدة الأيام في الشيت مش مطابق لعدد أيام الشهر',
                     found=closest[1], expected=closest[2], sheet=closest[0])
             raise MonthGridStructureError(
-                'day_header_not_found', 'مفيش صف رأس فيه أرقام الأيام ١..عدد أيام الشهر.')
+                'day_header_not_found', 'مفيش صف رأس فيه أرقام الأيام بالترتيب')
         if len(candidates) > 1:
             raise MonthGridStructureError(
-                'ambiguous_month_sheet',
-                'أكتر من شيت فيه نفس أعمدة الأيام: ' + ', '.join(name for name, *_ in candidates),
+                'ambiguous_month_sheet', 'أكتر من شيت فيه نفس أعمدة الأيام',
                 sheets=tuple(name for name, *_ in candidates))
         sheet, rows, header_index, day_start = candidates[0]
         header = [cell.value for cell in rows[header_index]]
@@ -311,7 +310,7 @@ def read_month_grid(payload, *, source_identity, year, month):
         # marked `missing_employee_code`; what cannot be identified at all is refused, never guessed.
         if code_column is None and name_column is None:
             raise MonthGridStructureError(
-                'identity_columns_not_found', 'مفيش عمود كود ولا عمود اسم في صف الرأس قبل أعمدة الأيام.')
+                'identity_columns_not_found', 'مفيش عمود كود ولا عمود اسم قبل أعمدة الأيام')
         last_day_column = day_start + days_in_month - 1
         # A column that carries on the day sequence past the month's last day is a sheet built for a
         # longer month, so its day columns do not line up with this month's dates: refused, not trimmed.
@@ -323,8 +322,7 @@ def read_month_grid(payload, *, source_identity, year, month):
             expected_next += 1
         if extra:
             raise MonthGridStructureError(
-                'extra_day_column',
-                'فيه عمود زيادة بيدّعي إنه يوم بعد آخر يوم في الشهر: ' + ', '.join(extra),
+                'extra_day_column', 'فيه عمود زيادة بيدّعي إنه يوم بعد آخر يوم في الشهر',
                 columns=tuple(extra))
         source_rows, cell_count = [], 0
         for offset, row in enumerate(rows[header_index + 1:], start=header_index + 2):
@@ -344,11 +342,11 @@ def read_month_grid(payload, *, source_identity, year, month):
             cell_count += days_in_month
             if cell_count > MAX_CELLS:
                 raise MonthGridStructureError(
-                    'file_bounds_exceeded', 'الشيت أكبر من الحد المسموح (٣٠٠٬٠٠٠ خانة).')
+                    'file_bounds_exceeded', 'الشيت أكبر من الحد المسموح لعدد الخانات')
             source_rows.append(SourceRow(offset, code_value, name_value, day_values,
                                          last_present >= last_day_column, last_present))
         if not source_rows:
-            raise MonthGridStructureError('no_employee_rows', 'مفيش صفوف موظفين تحت صف الأيام.')
+            raise MonthGridStructureError('no_employee_rows', 'مفيش صفوف موظفين تحت صف الأيام')
         count_columns = tuple(range(last_day_column + 1, len(header)))
         return MonthGridEvidence(source_identity, sha256(payload).hexdigest(), payload, year, month, sheet,
                                  header_index + 1, tuple(range(day_start, last_day_column + 1)),

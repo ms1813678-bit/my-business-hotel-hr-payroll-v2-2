@@ -276,3 +276,47 @@ def test_the_month_length_rule_goes_red_when_a_short_sheet_is_accepted(monkeypat
         read(payload)
     _patch(monkeypatch, '_days_in_month', lambda year, month: 25)
     assert len(read(payload).day_columns) == 25
+
+
+# ---- three languages, and a gate that can report the defect it finds ------------------------------
+
+def test_every_reason_and_refusal_sentence_has_arabic_english_and_chinese():
+    """The owner's rule: three languages, every page pure. The reason a day is missing evidence reaches the
+    screen, so each one carries all three, and the gate is not the only guard."""
+    from app import i18n
+    from app.attendance_grid_texts import TRIPLES
+    assert len(TRIPLES) == len(grid.REASONS) + 10          # every reason, and every refusal sentence
+    for arabic, english, chinese in TRIPLES:
+        assert english.strip() and chinese.strip()
+        assert i18n.EN.get(arabic) == english and i18n.ZH.get(arabic) == chinese
+    for reason, sentence in grid.REASONS.items():
+        assert (sentence, i18n.EN.get(sentence), i18n.ZH.get(sentence)) in TRIPLES, reason
+
+
+def _run_gate(code, environment):
+    import os
+    import subprocess
+    import sys
+    env = {**os.environ, **environment}
+    return subprocess.run([sys.executable, '-c', code], capture_output=True, env=env, check=False)
+
+
+def test_the_i18n_gate_reports_arabic_on_a_windows_console_instead_of_dying():
+    """The gate printed the Arabic it found on a cp1252 console and died with UnicodeEncodeError, so the
+    message it was reporting never appeared (Windows job, 10 Dec 2026). The control run proves this test
+    reproduces that console: the same Arabic printed without the script's reconfigure still dies."""
+    script = Path(__file__).resolve().parents[1] / 'scripts' / 'i18n_backend_audit.py'
+    template = ("import runpy\n"
+                "gate = runpy.run_path(__SCRIPT__, run_name='gate')\n"
+                "empty = {name: {} for name in ('refusal_codes', 'internal_texts', 'http_details',\n"
+                "    'reason_sentences', 'action_labels', 'unlabelled_actions', 'sync_conflicts',\n"
+                "    'audit_reasons', 'owner_sentences', 'label_maps')}\n"
+                "empty['label_maps'] = {'الموظف مش معروف في القاعدة': {'app/attendance_month_grid.py'}}\n"
+                "gate['report'](empty)\n"
+                "print('reported')\n")
+    report = template.replace('__SCRIPT__', repr(str(script)))
+    done = _run_gate(report, {'PYTHONIOENCODING': 'cp1252'})
+    assert done.returncode == 0, done.stderr.decode('utf-8', 'replace')
+    assert b'reported' in done.stdout
+    control = _run_gate("print('الموظف مش معروف في القاعدة')", {'PYTHONIOENCODING': 'cp1252'})
+    assert control.returncode != 0 and b'UnicodeEncodeError' in control.stderr

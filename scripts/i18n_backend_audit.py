@@ -33,6 +33,14 @@ import re
 import sys
 from pathlib import Path
 
+# The gate prints the Arabic it found. On a Windows console stdout is cp1252, so the report died with
+# UnicodeEncodeError and the real message never appeared (Windows job, 10 Dec 2026). Reconfigured here, once,
+# instead of at each print; guarded because a replaced stream need not support it.
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:  # noqa: BLE001, S110 - a stream without reconfigure still prints ASCII fine
+    pass
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
