@@ -34,8 +34,27 @@ def csrf(response):
     return m.group(1)
 
 
+def _bind_name(factory):
+    """The database a session factory points at, by name only.
+
+    A name, not a dump: this exists to say whether the login route and the test are looking at the same database at
+    all, which is the one thing the row-and-password answer could not settle (Main, 10 Dec 2026).
+    """
+    try:
+        bind = factory.kw.get("bind") if getattr(factory, "kw", None) else getattr(factory, "bind", None)
+        url = bind.engine.url if hasattr(bind, "engine") else bind.url
+        return url.database
+    except Exception:  # noqa: BLE001 - a diagnosis must never be what fails the test
+        return "unknown"
+
+
 def _login_diagnosis(username):
-    """Why a sign-in could answer 401: the row, its flag, and whether the restore passphrase is armed."""
+    """Why a sign-in could answer 401: the row, its flag, the passphrase requirement, and the two databases.
+
+    The 401 of 10 Dec 2026 came with the row present and the password verifying, so the row was not the answer. The
+    two binds are: the route reads `main.SessionLocal` and the test reads `app.db.SessionLocal`, and a file that
+    replaces one of them and not the other makes the same login succeed and fail in the same run.
+    """
     from sqlalchemy import text
     from app.models import AdminAccount
     from app.security import verify_password
@@ -44,7 +63,8 @@ def _login_diagnosis(username):
         flag = db.execute(text("SELECT value FROM system_settings WHERE key = 'post_restore_passphrase_required'")).scalar()
         return dict(rows=[(r.username, r.active) for r in rows],
                     password_ok=bool(rows) and verify_password(PASSWORD, rows[0].password_hash),
-                    passphrase_flag=flag)
+                    passphrase_flag=flag,
+                    route_bind=_bind_name(main.SessionLocal), test_bind=_bind_name(SessionLocal))
 
 
 def login(client, username):

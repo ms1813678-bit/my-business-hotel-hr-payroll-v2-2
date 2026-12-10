@@ -1239,6 +1239,10 @@ a.rep-run:not(.btn-primary) { border: 1.5px solid var(--border-strong); color: v
    390 the fixed menu button sat over the pill and cut «English» (reviewer 3, 10 Dec 2026). Only the header copy is
    changed; the pre-auth picker keeps its absolute placement above the login shell. */
 .app-lang-bar .language-picker { position: static; top: auto; inset-inline-end: auto; z-index: auto; }
+/* The settings card's own picker is a control inside a row, not a floating pill: absolute positioning dropped it
+   on the card's corner over the row's text (reviewer 3, 10 Dec 2026 - the last screen with the overlap). Static
+   keeps it in the row it belongs to, beside the languages it changes. */
+.settings-row .language-picker { position: static; top: auto; inset-inline-end: auto; z-index: auto; }
 @media (max-width: 700px) {
   .settings-grid { grid-template-columns: minmax(0,1fr); }
   .settings-row { flex-wrap: wrap; }
