@@ -36,7 +36,7 @@ def employee_name(employee, language: str) -> str:
 
     Mo, 1 Dec 2026: names are entered in Arabic and the Latin spelling appears in the English and Chinese pages, so a
     live employee's name is spelled by app/ar_translit.latin_name (the stored Latin spelling wins inside it) instead of
-    reading the column here (Main, 10 Dec 2026: one fix in this file rather than one per screen).
+    reading the column here (one fix in this file rather than one per screen).
     """
     if language in ("en", "zh"):
         from app.ar_translit import latin_name
@@ -48,7 +48,7 @@ def item_employee_name(item, language: str) -> str:
     """A frozen payroll or document snapshot: the Latin spelling on EN and ZH sheets, the Arabic on an Arabic one.
 
     The snapshot is written when the payroll run is built, so a run closed before the Latin snapshot was filled still
-    carries an empty one: the spelling is produced here at print time as well (Main, 10 Dec 2026).
+    carries an empty one: the spelling is produced here at print time as well.
     """
     from app.ar_translit import document_person_name
     return document_person_name(item, language)

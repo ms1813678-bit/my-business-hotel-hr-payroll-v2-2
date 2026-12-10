@@ -1,6 +1,6 @@
 """The amount in Arabic words must agree with the figure for every shape of number the payslip can print.
 
-Main, 10 Dec 2026: 7,401 printed «سبعة آلاف وأربعمائة جنيه وجنيه واحد» while 6,391 printed «وواحد وتسعون جنيهًا».
+7,401 printed «سبعة آلاف وأربعمائة جنيه وجنيه واحد» while 6,391 printed «وواحد وتسعون جنيهًا».
 The first is correct Arabic but reads as a legal clause, not as a payslip, so every number whose last two digits are
 01 now joins like the rest: «سبعة آلاف وأربعمائة وواحد جنيهًا لا غير». These cases pin the three ranges that decide
 the noun - units, compound tens, and hundreds with a remainder of one to nine - so a change in one shape cannot

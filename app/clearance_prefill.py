@@ -86,7 +86,7 @@ def last_service_end(db, employee_id):
 def advance_installments(db, employee_id):
     """(payroll_month, amount) of paid advances' installments that no run has applied and that are still due.
 
-    Only a scheduled installment is due (Main, 9 Dec 2026, the same rule the payroll queries follow): a reversed one
+    Only a scheduled installment is due (the same rule the payroll queries follow): a reversed one
     means the money was given back or the installment was cancelled, and a reopened run releases its installments
     back to scheduled, so nothing genuinely owed is lost by this filter.
     """
@@ -173,7 +173,7 @@ def _net_of_deductions(db, emp, end, basic, salary, context, item):
         pay, absence, lateness = salary.amount, month.absence_deduction, month.lateness_deduction
         reason = 'computed_net_of_absence_and_lateness'
     # Payroll pays whole pounds and stores its net that way, so the sheet states the same figure instead of a
-    # piastre amount payroll never pays (Main, 10 Dec 2026: the two readers must agree).
+    # piastre amount payroll never pays (the two readers must agree).
     amount = printed_pounds(pay - absence - lateness)
     if amount < 0:
         return None
@@ -221,14 +221,14 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
     if salary is None:
         return _incomplete('deductions_exceed_salary', employee_id, end, basic_salary=basic, days_in_month=dim,
                            days_worked=worked)
-    # Every amount payable is stored in whole pounds (Main, 8 Dec 2026, item 6): the rule the printed pages already
+    # Every amount payable is stored in whole pounds (item 6): the rule the printed pages already
     # follow, applied where the amount is kept. The settlement and payroll reach that whole pound by different routes,
     # so they are not the same figure:
     #   - here every line is taken to whole pounds first (the salary line, the leave line, the advance), then added up,
     #     which is what the printed sheet needs: its lines add to the total it states (Mo, 6 Dec 2026 22:17-22:19, through Main);
     #   - payroll rounds the net once, at the end (payroll_workflow.py: item.net_pay = printed_pounds(net)).
     # Half a pound on a line therefore moves the settlement by a pound while it moves the net by a pound too, but in a
-    # different direction when the other lines are whole. Measured by Main on 10 Dec 2026: 33.7% of the cases
+    # different direction when the other lines are whole. Measured on 10 Dec 2026: 33.7% of the cases
     # reviewed differ by a pound or more. Example: base 1000.00 less a 100.50 leave line is 899.50, which payroll pays as 900.00 while this
     # settlement states 899.00 (1000 - 101). The difference is expected, not a defect, and neither figure is adjusted
     # to match the other. exact_net keeps the unrounded sum so a caller can see both.

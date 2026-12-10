@@ -40,7 +40,7 @@ def test_the_security_purge_takes_the_employees_with_the_departments():
     """A purge that empties departments and leaves employees behind makes every later fixture fail on a foreign key.
 
     Twelve tests on b53230c6 failed in setup with employees_department_id_fkey, and the fixture that copies a
-    department from an existing employee is the one that broke (Main, 10 Dec 2026). The purge list has to carry
+    department from an existing employee is the one that broke. The purge list has to carry
     employees, and it has to name them before the departments they point at.
     """
     from tests.test_g5t_restore_security_real_pg import TABLES

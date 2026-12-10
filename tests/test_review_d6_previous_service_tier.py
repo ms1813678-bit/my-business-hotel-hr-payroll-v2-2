@@ -1,4 +1,4 @@
-"""D6, corrected by Main on 9 Dec 2026: the ten years that open the 30-day category are ten years in the hotel.
+"""D6, corrected on 9 Dec 2026: the ten years that open the 30-day category are ten years in the hotel.
 
 Mo decided on 30 Nov 2026 that ten years of service in the hotel, age 50, or ten insurance years open the 30-day
 tier, and that service with another employer reaches the tier through the insurance-years counter rather than by being
@@ -10,7 +10,7 @@ section "Tiers (15 / 21 / 30 days) - Nov 30, 2026 rules", the 30-day bullet (lin
 50 years of age, 10 years of service at the hotel, or 10 insurance years - whichever comes first (voice 00:43; 10 service
 years alone suffice, 01:26; reconfirmed Dec 1, 2026 19:31 and the business-rules guide corrected to match)". Main's
 9 Dec 2026 account that previous service had been added was his own error, corrected to Mo at 00:16 on 10 Dec 2026
-(Main, 10 Dec 2026, 03:10). The rule is the hotel's own years plus the insurance counter; the code and this test follow it.
+The rule is the hotel's own years plus the insurance counter; the code and this test follow it.
 """
 from datetime import date
 from decimal import Decimal

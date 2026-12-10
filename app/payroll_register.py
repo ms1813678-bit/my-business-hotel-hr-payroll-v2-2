@@ -109,7 +109,7 @@ def _dec(value) -> Decimal:
 def _net_column(item) -> Decimal:
     """The net the row prints: the stored net_pay, the same figure the payslip prints and the payment is checked against.
 
-    Main, 8 Dec 2026: the net column prints the stored net. It used to print the net before the amount carried to the
+    the net column prints the stored net. It used to print the net before the amount carried to the
     next month, so a carried row printed a figure that was neither stored nor paid. The carry keeps its own column
     beside it, and what the month could not deduct is never inside the net.
     """
@@ -130,7 +130,7 @@ class PayrollRegisterNotReadable(ValueError):
     """The register refuses to print a row whose stored net disagrees with its own printed lines.
 
     A payroll sheet is signed by three people, so printing it while it does not add up is worse than refusing it
-    (Main, 8 Dec 2026). The message is what the person reading the error page acts on.
+    The message is what the person reading the error page acts on.
     """
 
     def __init__(self, employees):
@@ -148,7 +148,7 @@ def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
     Each printed money line can be off by half a pound, so a difference up to half the number of lines is whole-pound
     rounding. Anything larger is a disagreement between the stored net and the row's own lines, and the payslip already
     refuses to absorb it (app/payslip.py, Main 12:19); the register must not print it under the name "فرق التقريب"
-    either, because a deduction that never reached the net would read as rounding (Main, 8 Dec 2026).
+    either, because a deduction that never reached the net would read as rounding.
     """
     limit = Decimal(len(earn_cols) + len(ded_cols)) / 2
     return [(item.employee_name_snapshot or item.employee_code_snapshot) for item in items
@@ -264,7 +264,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     idx = _LANG_INDEX.get(language, 0)
     # The columns are written in reading order for Arabic and reversed for drawing. English and Chinese read left to
     # right, so they draw the same list unreversed: the old sheet put the employee on the far right and the net on the
-    # far left in an English PDF (Main, 10 Dec 2026, 03:46).
+    # far left in an English PDF.
     rtl = language not in ("en", "zh")
 
     def T(key):
@@ -320,12 +320,12 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
-    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above.
     totals_earn = printed_total([_printed_earn(i, earn_cols) for i in items])
     totals_ded = printed_total([_printed_ded(i, ded_cols) for i in items])
     totals_net = printed_total([_net_column(i) for i in items])
 
-    # Header: the hotel name and the title block beside the logo, one row (Main, 7 Dec 2026: the logo used to sit
+    # Header: the hotel name and the title block beside the logo, one row (the logo used to sit
     # above the name here).
     logo = pdf_logo("LEFT", height_mm=13)
     head_cells = [
@@ -362,7 +362,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # Leave cash prints after the net, in its own column and outside both groups (Mo, 8 Dec 2026, through Main).
     if has_leave_cash:
         columns += [(c[0], L(c[1])) for c in OUTSIDE_COLUMNS]
-    # The date the money actually left, the same column the workbook carries (Main, 9 Dec 2026: the printed sheet must
+    # The date the money actually left, the same column the workbook carries (the printed sheet must
     # not drop information the workbook has). The header is the short approved label «تاريخ الصرف», so it fits the
     # column; the workbook keeps the longer «تاريخ الصرف الفعلي».
     columns += [("paid", L("تاريخ الصرف"))]
@@ -375,9 +375,9 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     # Column widths are measured, not shared out evenly: with eleven columns and up, an equal share was about 10 mm,
     # narrower than a figure like 12,345.67 at 8pt, so a number broke across two lines and read as "12,34 / 5.67"
-    # (Main, 7 Dec 2026, batch 50 item 4). Each figure column is measured on its own figures and on its own header: a
+    # (batch 50 item 4). Each figure column is measured on its own figures and on its own header: a
     # column wide enough for 12,345.67 was not wide enough for the label above it, so the English page cut "Basic after
-    # proration" and the Chinese page split a word in half (Main, 10 Dec 2026). A column is measured with its own total
+    # proration" and the Chinese page split a word in half. A column is measured with its own total
     # too, because the total row prints a sum under it and a sum is a digit wider than the figures above. The width is
     # settled here, before any cell is built: a reportlab Paragraph keeps the font size it was created with, so
     # shrinking a style after the rows exist changes the measurement and not the page.
@@ -421,7 +421,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
     # The date column holds the whole header on one line, not its longest word: a header broken over two lines read
-    # "Payment" above "Date" in a sheet that goes to the general manager (Main, 10 Dec 2026). The label is measured in
+    # "Payment" above "Date" in a sheet that goes to the general manager. The label is measured in
     # the page's own language, because measuring the Arabic label in a Latin font measured nothing and left the
     # English header unmeasured.
     header_labels = list(paid_labels.values()) + [L("تاريخ الصرف")]
@@ -500,7 +500,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if has_carry:
             row += [num(item.carried_out_amount)]
         # The net is the sheet's most important figure: a zero net means the employee has nothing due, which is a
-        # figure, not a blank. Only the rounding gap keeps the dash (Main, 8 Dec 2026).
+        # figure, not a blank. Only the rounding gap keeps the dash.
         row += [num(_net_column(item), False)]
         if has_leave_cash:
             row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
@@ -598,7 +598,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         canvas.rect(0, 0, page[0], page[1], stroke=0, fill=1)
         canvas.restoreState()
 
-    # Every page carries the hotel, the register title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
+    # Every page carries the hotel, the register title, the period and page x of y (batch 50 item 3):
     # past page one the sheet had only the column header.
     # The footer names the document in the page's own language, taken from the same three-language title the page
     # itself prints (T("title")). It used to call L('كشف الرواتب'), which has no English or Chinese entry, so the
@@ -624,7 +624,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     items = list(db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id).order_by(PayrollItem.employee_code_snapshot)
     ))
-    # REG-6 (Main, 8 Dec 2026): the sheet prints the date the money actually left, from the recorded payments, and an
+    # REG-6: the sheet prints the date the money actually left, from the recorded payments, and an
     # unpaid row prints a dash instead of the run's planned pay date. The run's pay date stays in the header.
     paid_by_item = _paid_dates(db, items)
 
@@ -645,7 +645,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.title = T("title")
     sheet.sheet_view.rightToLeft = language == "ar"
     value_align = "right" if language == "ar" else "left"
-    money = "#,##0"  # whole pounds, as the PDF prints them (Main, 7 Dec 2026)
+    money = "#,##0"  # whole pounds, as the PDF prints them 
     bold = Font(bold=True)
     head_fill = PatternFill("solid", fgColor="24415E")
     head_font = Font(bold=True, color="FFFFFF")
@@ -663,7 +663,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([])
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
-    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above.
     totals_earn = printed_total([_printed_earn(i, earn_cols) for i in items])
     totals_ded = printed_total([_printed_ded(i, ded_cols) for i in items])
     totals_net = printed_total([_net_column(i) for i in items])
@@ -752,7 +752,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     gap_names = employees_without_this_month_allowances(db, run, items)
     if gap_names:
         # Allowances are not carried automatically, so a month with none recorded must not look like a month of
-        # zeroes without anyone noticing (Main, 8 Dec 2026).
+        # zeroes without anyone noticing.
         sheet.append([T("allowance_gap")])
         _full_width(sheet, sheet.max_row)
         sheet.append(["، ".join(gap_names)])
@@ -776,13 +776,13 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
 
     sheet.row_dimensions[header_row].height = 34
     # The employee column fits the longest "name · code · department" cell in this language
-    # instead of a fixed width that cut names (Main, 5 Dec 2026).
+    # instead of a fixed width that cut names.
     employee_width = max(
         _cell_units(T("employee")),
         *(_cell_units(row_values(item)[0]) for item in items),
     )
     # The cell holds "name · code · department". Where that is wider than the column it wraps onto as many lines as
-    # it needs instead of being cut at the column edge or run into the salary column (Main, 7 Dec 2026: only the
+    # it needs instead of being cut at the column edge or run into the salary column (only the
     # name printed on AR page 79). The measure is the wider of the character count and display_width, because
     # LibreOffice lays mixed Arabic/Latin text out at about one column unit per character: a 44-character Arabic
     # cell in a 41-wide column overflowed and touched the figure beside it, though display_width read 39.

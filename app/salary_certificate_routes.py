@@ -22,7 +22,7 @@ from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES,
 
 
 # The review page states the difference in the interface language, from the server, before anything is issued
-# (Main, 9 Dec 2026: a hidden badge that only JavaScript reveals is no warning at all). The Arabic sentence is new
+# (a hidden badge that only JavaScript reveals is no warning at all). The Arabic sentence is new
 # wording and is on the list for Mo's approval; it does not block the work.
 DIFFERENCE_TEXT = {
     'ar': 'الرقم المكتوب {typed}، وإجمالي الشهر المعتمد {source}، والفرق {difference}. راجع الرقم قبل الإصدار.',

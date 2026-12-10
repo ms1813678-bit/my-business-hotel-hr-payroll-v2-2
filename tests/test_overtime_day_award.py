@@ -277,9 +277,9 @@ def test_daily_review_replacement_monthly_approve_close_pay(history_context):
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush()
     assert item.overtime_amount==Decimal('50.00') and item.overtime_hours==2  # 6000/30/8*2: the divisor is 8 for every case (Mo, 5 Dec 2026)
     db.add(AttendanceMonth(period_start=run.period_start,period_end=run.period_end,status='approved',created_by='synthetic'));db.flush()
-    # The approval compares item by item against the review screen record (Main, 8 Dec 2026), so the screen is
+    # The approval compares item by item against the review screen record , so the screen is
     # recorded first, exactly as opening the run page does.
-    # The approval compares item by item against the review screen record (Main, 8 Dec 2026). The draft is linked
+    # The approval compares item by item against the review screen record. The draft is linked
     # first, the way the run page refreshes it after a refusal, so the record describes the figures being approved.
     from app.payroll_workflow import capture_reviewed_figures, refresh_draft_run_entries
     refresh_draft_run_entries(db, run, 'synthetic')

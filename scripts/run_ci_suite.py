@@ -219,7 +219,7 @@ LINUX_TIMING_FILE=Path(__file__).with_name("ci_linux_seconds.json")
 # setup, migration, init and teardown reserve is 9,600 s, which is the Linux job ceiling in tests.yml (160 min).
 # Six sessions at 1,800 s would need 11,400 s, so the cap came down to 1,500 s instead of raising the ceiling. The
 # session count went up because 211 files on one database left rows that failed 22 later files, and one session per
-# six chunks keeps each database smaller (Main, 10 Dec 2026).
+# six chunks keeps each database smaller.
 SESSION_TIMEOUT=1500
 LINUX_JOB_CEILING=9600
 LINUX_RESERVE=600
@@ -331,7 +331,7 @@ def shard_sessions(sessions,index,total):
     conservative default rather than being dropped. The database name is left exactly as the session declares it: the
     shards run on separate machines, so nothing collides, and a prefix in front of the name broke the guards that read it
     (`synthetic_leave_` in app/leave_synthetic_transition.py:36, the disposable-name prefixes in
-    tests/sync_uid_test_support.py:20) and turned eleven tests red for a naming convention (Main, 10 Dec 2026, 03:31).
+    tests/sync_uid_test_support.py:20) and turned eleven tests red for a naming convention.
     Widening those guards to accept a CI prefix was refused for the same reason.
     """
     import json
@@ -372,7 +372,7 @@ def assignments(root):
 ACCEPTANCE_SUFFIX='_acceptance.py'
 # A file that builds a payroll run, an opening selection or a leave-year chain leaves rows a later file collides with
 # (uq_payroll_runs_period_start on the same period, "Existing opening receipt", an open service period). It is a
-# property of what the file does, not of its name: session 1 died on a non-acceptance file too (Main, 9 Dec 2026).
+# property of what the file does, not of its name: session 1 died on a non-acceptance file too.
 WORKFLOW_MARKERS=('PayrollRun','LeaveOpeningSelection','LeaveMonthEarning')
 
 
@@ -391,7 +391,7 @@ def database_runs(name,group,isolated=frozenset()):
 
     A session gets one database; inside it, every `*_acceptance.py` file gets one of its own. Those files drive a whole
     workflow (a payroll run, an opening selection) and leave rows the next file collides with: session 1 died on
-    uq_payroll_runs_period_start (period_start 2026-03-01) with every test in the file passing alone (Main, 9 Dec 2026).
+    uq_payroll_runs_period_start (period_start 2026-03-01) with every test in the file passing alone.
     The rest of the session still shares one database, so the run does not pay an initialisation per file.
     """
     alone=[f for f in group if f.endswith(ACCEPTANCE_SUFFIX) or f in isolated]
@@ -406,12 +406,12 @@ def database_runs(name,group,isolated=frozenset()):
 
 # A database refusing a row because the same data is already there, from an earlier file in the same database. The marker
 # set is a fallback for the collision class the marker files cannot predict: a file that builds a payroll run through a
-# helper does not name PayrollRun, so it is not isolated up front and collides at run time (Main, 9 Dec 2026).
+# helper does not name PayrollRun, so it is not isolated up front and collides at run time.
 # A file that leaves rows behind shows up in a later file as one of these, and running that file alone tells the two
 # apart: if it passes alone it was the rows, and if it fails alone it is its own defect. A foreign key that points at a
 # department another file removed, and a selection whose employee/department no longer matches, are the same shape as a
 # duplicate key - both were missing from this list, so the 22 files that failed on b53230c6 were never retried alone and
-# nothing in the log said whether they fail on their own (Main, 10 Dec 2026, read off the Linux log).
+# nothing in the log said whether they fail on their own (read off the Linux log).
 COLLISION_MARKERS=('duplicate key value violates unique constraint','already exists','Existing opening receipt',
     'ForeignKeyViolation','employees_department_id_fkey',
     'Resolved employee/department selection no longer matches')
@@ -462,7 +462,7 @@ def main():
         raise RuntimeError('Explicit loopback PostgreSQL test source required.')
     plan=assignments(root)
     admin=url.set(database='postgres',drivername='postgresql').render_as_string(hide_password=False)
-    # One database per SESSION, not one per shard (Main, 9 Dec 2026). Sessions in one database pollute each other: a file
+    # One database per SESSION, not one per shard. Sessions in one database pollute each other: a file
     # that leaves a register row or an open service period makes a later file fail with a shape it never creates itself
     # (uq_employee_one_open_service_period, "Existing opening receipt", "Opening source selection changed", and the 37
     # register rows in test_threeway_adapter_department). The file that fails is not the file that is wrong, so fixing
@@ -505,7 +505,7 @@ def main():
                     print(output,flush=True)
                 # A file that died because another file in the same database already wrote the same row is an
                 # environment collision, not a product failure: run it alone on a fresh database before calling the
-                # session red. A file that fails alone stays red, with its own output printed (Main, 9 Dec 2026).
+                # session red. A file that fails alone stays red, with its own output printed.
                 retried=set()
                 if output and any(marker in output for marker in COLLISION_MARKERS):
                     retried_now,still_failing=retry_alone(root,url,database,failed_files(output),created,admin)

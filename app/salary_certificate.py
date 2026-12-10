@@ -26,7 +26,7 @@ def basic_salary_within_ceiling(basic) -> None:
     The ceiling is Mo's decision, not an inference: on 6 Dec 2026 he chose one million between one hundred thousand and
     one million (/memory/knowledge/decisions/my-business-hotel-final-review-choices.md, third review of 6 Dec, wamid
     ...QTVDNzc4OEU1MzhBMjU2RDE4REY3OTM1MkRFNDE1N0EA). The check lived inside the certificate number check that was
-    reverted; the ceiling keeps its source, so it stands on its own here (Main, 10 Dec 2026).
+    reverted; the ceiling keeps its source, so it stands on its own here.
     """
     from app.employee_limits import MAX_BASIC_SALARY
     if Decimal(str(basic)) > MAX_BASIC_SALARY:
@@ -37,7 +37,7 @@ def certificate_basic_ceiling(source, language='ar'):
     """Refuse a certificate built from a record whose basic salary is above the ceiling, in the page's language.
 
     A record can reach the table through sync or restore with a figure the form would never accept, and the certificate
-    would print it (Main, 10 Dec 2026). The ceiling is a check of its own, not a side effect of the number check.
+    would print it. The ceiling is a check of its own, not a side effect of the number check.
     """
     from app.i18n import translate_text
     try:
@@ -139,7 +139,7 @@ def certificate_source(db, employee_id):
                   salary=str(shown), salary_words_ar=ar, salary_words_zh=zh,
                   # The Latin name was a hard-coded empty string here, so the certificate printed the Arabic name
                   # inside an English and a Chinese sentence even when a Latin spelling was stored. One generator
-                  # decides it now (Main, 10 Dec 2026, 03:48).
+                  # decides it now.
                   latin_name=latin_name(employee), bank_ar='', bank_zh='')
     source = dict(employee_id=employee.id, item_id=item_id, run_id=run_id,
                   month=salary_month, issued_month=issued_month.isoformat(),

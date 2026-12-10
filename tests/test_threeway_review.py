@@ -39,13 +39,13 @@ REVIEW_DAY = date(2026, 11, 3)
 # shared element is templates/_label_value.html; these counts are the templates still doing it by hand on 10 Dec 2026
 # (Main's instruction: the fix is a rule, so the number may go down and never up).
 #
-# The count measures the defect, not every span that happens to sit near a value (Main, 10 Dec 2026). Not counted:
+# The count measures the defect, not every span that happens to sit near a value. Not counted:
 # a label that carries its own colon, which is the correct shape; a span in the middle of a sentence, where the words
 # before it are running text and not a block boundary; a span beside a form control, which is a radio or select label;
 # link text; anything longer than three words, which is prose with a value in it; and a span holding only punctuation.
 GLUED_LABEL = re.compile(r'(<span>[^<>{}]{1,60}</span>)(\s*:\s*|\s+)(<bdi|<strong|\{\{)')
 GLUED_OPEN_ANCHOR = re.compile(r'<a\b[^>]*>(?:(?!</a>).)*$', re.S)
-# Labels seen and accepted, with the reason each one is not a glued pair (Main, 10 Dec 2026: the two count sentences
+# Labels seen and accepted, with the reason each one is not a glued pair (the two count sentences
 # stay, but recorded by name so the next reader sees they were looked at, not missed). An entry that stops occurring
 # fails the test, so the list cannot go stale.
 GLUED_EXCEPTIONS = {
@@ -526,7 +526,7 @@ def test_the_english_and_chinese_pages_carry_the_latin_name(client):
 
 
 def test_the_reason_and_the_difference_are_a_label_and_a_value(client):
-    """Main, 10 Dec 2026: "Reason The schedule has a shift for this day..." was read as one sentence, because the label
+    """"Reason The schedule has a shift for this day..." was read as one sentence, because the label
     and its value sat in one run of text. The screen uses templates/_label_value.html now."""
     _login(client)
     page = client.get("/attendance/threeway-review?year=2026&month=11").text

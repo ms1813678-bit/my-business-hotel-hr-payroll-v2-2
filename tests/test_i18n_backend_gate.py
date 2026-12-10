@@ -1,4 +1,4 @@
-"""The backend i18n gate (Main, 9 Dec 2026): a refusal with no owner sentence, and a label with no other language,
+"""The backend i18n gate: a refusal with no owner sentence, and a label with no other language,
 must fail the cycle instead of reaching a screen.
 
 The gate reads the code, so the test points it at a directory holding one injected refusal: that is the only way to show
@@ -56,7 +56,7 @@ def test_every_internal_refusal_in_this_tree_is_either_worded_or_listed():
 
 
 def test_a_label_map_value_with_no_catalog_entry_fails_the_gate(tmp_path):
-    """`TYPE_LABELS_AR['installment'] = 'أقساط'` reached the owner as Arabic on the English page (Main, 10 Dec 2026).
+    """`TYPE_LABELS_AR['installment'] = 'أقساط'` reached the owner as Arabic on the English page.
 
     A dict of labels raises no refusal and its values are not codes, so no other group sees it. The value here is a word
     nothing else in the catalog carries, so the gate has to report it from the map alone.
@@ -72,7 +72,7 @@ def test_every_stored_code_label_reads_in_the_request_language():
     """The catalog entry is half of it: `code_label` has to find it at runtime for the language asked for.
 
     This is the path the assistant's answer text takes (`app/ai_hr_queries.py`), which is where "أقساط" reached the
-    English and Chinese answers (Main, 10 Dec 2026).
+    English and Chinese answers.
     """
     import re
 
@@ -93,7 +93,7 @@ def test_a_label_map_is_found_by_shape_not_by_name(tmp_path):
     """`part_labels`, `DONE_TEXT` and the assistant's own refusals are label tables with ordinary names.
 
     The first version of this group matched the name `*_LABELS_AR` and covered 8 maps while the tree held 50, so a
-    value like "تم اعتماد البند." could reach the English page as Arabic (Main, 10 Dec 2026).
+    value like "تم اعتماد البند." could reach the English page as Arabic.
     """
     (tmp_path / "injected_shape.py").write_text(
         'part_labels = {"a": "كلمة بلا ترجمة في خريطة بلا اسم معروف", "b": "كلمة تانية بلا ترجمة"}\n',
@@ -131,7 +131,7 @@ def test_the_sync_conflict_list_follows_the_check_constraint(tmp_path):
 
 def test_a_refusal_the_owner_can_fix_prints_its_own_sentence():
     """`Explicit review required.` and `Invalid employee or leave type.` are inputs the owner can correct, so they carry
-    their own sentence instead of the generic line (Main, 9 Dec 2026)."""
+    their own sentence instead of the generic line ."""
     from app.refusal_messages import (
         BALANCE_SENTENCES, OVERTIME_SENTENCES, GENERIC_SENTENCE, owner_message, sentence_for_code,
     )
@@ -149,7 +149,7 @@ def test_a_refusal_the_owner_can_fix_prints_its_own_sentence():
 
 # The gate on this repository, not on a temporary folder: the temporary folder proves the rule fires, this proves the
 # code ships clean. Every group must be empty: a new code, label or detail with no wording fails here instead of growing
-# a silent list (Main, 10 Dec 2026: "خلّي البوابة تعرف تفشل").
+# a silent list ("خلّي البوابة تعرف تفشل").
 def test_the_repository_itself_ships_no_raw_code_or_untranslated_detail():
     result = audit()
     assert result["action_labels"] == {}

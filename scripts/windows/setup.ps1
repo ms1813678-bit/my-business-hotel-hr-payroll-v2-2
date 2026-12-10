@@ -54,7 +54,7 @@ function Test-PortListening($TargetHost, $PortNumber) {
 
 # The port a database URL points at, and whether anything answers there. One helper for all three install paths:
 # the silent path used to skip the probe entirely, so a cluster started by pg_ctl (not a Windows service) ended in
-# "the PostgreSQL service is not running" while its own log said it was ready to accept connections (Main, 9 Dec 2026).
+# "the PostgreSQL service is not running" while its own log said it was ready to accept connections.
 # What the .env actually holds, printed before the program is asked to use it. The database password is masked to its
 # length rather than printed: this line and the transcript get copied off the machine when something fails, and a
 # password in a shared log is a leak nobody notices until it matters. Everything that can be wrong without being
@@ -84,7 +84,7 @@ function Get-DatabasePortState($DatabaseUrl) {
 
 # Every step of this installer shows what it printed, on the console and in the log. A step that fails and says
 # nothing leaves the person with a guess, and a guess sends them to fix something that was never broken
-# (Main, 9 Dec 2026: initialize_database exited non-zero with no output and the script blamed the Windows service).
+# (initialize_database exited non-zero with no output and the script blamed the Windows service).
 # PowerShell 5.1 turns anything a native program writes to stderr into a fatal NativeCommandError while
 # $ErrorActionPreference is 'Stop', and pip writes ordinary notices to stderr ("[notice] A new release of pip ...").
 # With the redirection added on 9 Dec 2026 the installer died at pip before it ever reached initialize_database, so
@@ -274,7 +274,7 @@ if (-not (Test-Path ".env") -and $Silent) {
     }
     [IO.File]::WriteAllText((Join-Path $ProjectRoot ".env"), (($EnvLines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
     # What the program will read for sync, straight from the file just written. When a wrong value here stopped
-    # startup, nothing printed it and the failure was chased in the wrong place (Main, 9 Dec 2026).
+    # startup, nothing printed it and the failure was chased in the wrong place.
     Get-Content (Join-Path $ProjectRoot ".env") | Write-Host
     $ParsedPort, $PortListening = Get-DatabasePortState $env:MYHOTEL_SETUP_DATABASE_URL
     $SilentSecretLength = $env:MYHOTEL_SETUP_SESSION_SECRET.Length
@@ -374,12 +374,12 @@ if ($DbExit -ne 0) {
     Write-Host ("initialize_database exit code: " + $DbExit)
     # Nothing answered on the port: that is the sentence, whatever the step printed, and it has to come before the
     # password is blamed. A server that did answer is the only case where the password is the explanation
-    # (Main, 10 Dec 2026, 03:47; the batch of 9 Dec 14:18 put the credentials branch in front of this one).
+    # (03:47; the batch of 9 Dec 14:18 put the credentials branch in front of this one).
     if ($null -ne $PortListening -and -not $PortListening) { Write-SetupFailure "port" $ParsedPort }
     if ($script:LastStepOutput -and $script:LastStepOutput.Trim()) {
         # The step printed its own reason above, and that reason stays visible. But a wrong database password is the
         # case the person installing can actually fix, so it still gets the Arabic and English line that says what to
-        # check; the raw psycopg text alone would leave the hotel laptop with an English stack line (Main, 9 Dec 2026).
+        # check; the raw psycopg text alone would leave the hotel laptop with an English stack line.
         if ($script:LastStepOutput -match 'password authentication failed|authentication failed|كلمة المرور') {
             Write-SetupFailure "credentials"
         }
@@ -407,7 +407,7 @@ if ((Invoke-PythonStep @('-m', 'scripts.seed_shifts')) -ne 0) { throw "Shift ini
 if ($Silent) {
     # A silent install has nobody at the console, so the credentials have to arrive in the environment. Checking them
     # here stops the install with a sentence a person can act on, instead of letting create_admin refuse further down
-    # while the installer still reports success (Main, 9 Dec 2026).
+    # while the installer still reports success.
     $AdminUser = $env:MYHOTEL_SETUP_ADMIN_USER
     $AdminPassword = $env:MYHOTEL_SETUP_ADMIN_PASSWORD
     if ([string]::IsNullOrWhiteSpace($AdminUser) -or [string]::IsNullOrWhiteSpace($AdminPassword)) {

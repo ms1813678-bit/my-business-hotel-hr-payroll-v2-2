@@ -88,7 +88,7 @@ def _ar_counted(n, singular, dual, plural, accusative, unit=True):
     1 -> جنيه واحد, 2 -> جنيهان, 3..10 -> ثلاثة جنيهات, 11..99 -> خمسة وأربعون جنيهًا, and a number that ends in a
     hundred, thousand or million takes the construct numeral with a singular noun: مائتا جنيه, ألفا جنيه, مليونا جنيه.
     A number whose last two digits are 01 counts as one number, not as a head plus a one-pound tail: 401 is
-    أربعمائة وواحد جنيهًا, the same shape as 445, and 7,401 is سبعة آلاف وأربعمائة وواحد جنيهًا (Main, 10 Dec 2026: the
+    أربعمائة وواحد جنيهًا, the same shape as 445, and 7,401 is سبعة آلاف وأربعمائة وواحد جنيهًا (the
     split form «أربعمائة جنيه وجنيه واحد» is correct Arabic but reads as a legal clause, and the same function printed
     6,391 as «وواحد وتسعون جنيهًا», so the two numbers disagreed in style). A two-pound tail keeps its dual:
     202 is مائتا جنيه وجنيهان.

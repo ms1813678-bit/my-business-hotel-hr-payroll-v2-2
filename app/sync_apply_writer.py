@@ -110,7 +110,7 @@ def may_edit(role, entity, field):
         return role == FINANCE and (field == MARKER_FIELD or field in NOTICE_DEVICE_FIELDS)
     if field == MARKER_FIELD:
         # A create marker: only the entities this role may create. A delete marker: any entity the role may see at all,
-        # because what it may delete is what it may hold (Main, 9 Dec 2026); precheck enforces the same rule.
+        # because what it may delete is what it may hold; precheck enforces the same rule.
         return entity in CREATABLE.get(role, set())
     if (entity, field) in SALARY_FIELDS or (entity, field) in INSURANCE_MAIN_ONLY_FIELDS:
         return False
@@ -141,7 +141,7 @@ def precheck(role, rows):
         if entity == NOTICES and op == "set" and r["uid"] not in new_notices:
             return {"reason": "salary_notice_not_editable", "origin_counter": r["origin_counter"]}
         if op == "delete" and entity not in marker_entities(role):
-            # A device deletes only what its role may see at all (Main, 9 Dec 2026). The same rule decides which
+            # A device deletes only what its role may see at all. The same rule decides which
             # markers travel to it, so a role cannot delete a record it would never have received.
             return {"reason": "delete_not_allowed", "origin_counter": r["origin_counter"]}
         if op == "set" and not field_is_syncable(entity, field):
@@ -324,7 +324,7 @@ def apply_op(db, op, as_decided=False):
     key = (entity, uid)
     if op.kind == "delete":
         # A delete made on another device is a real delete here: the row goes, and the caller records the marker in the
-        # change log so every other device removes the record and keeps it removed (Main, 9 Dec 2026). A record that is
+        # change log so every other device removes the record and keeps it removed. A record that is
         # already gone never reaches this point - plan_session counts it as already deleted, not as a conflict.
         obj = _find(db, entity, uid)
         if obj is None:
@@ -405,7 +405,7 @@ def apply_op(db, op, as_decided=False):
         _check_type(model, column, value, op.origin_counter)
         if entity == "employees" and column == "status":
             # The column has no CHECK, so the allowed values are enforced where a device's write arrives: a value no
-            # screen reads would leave the row in a state nothing understands (Main, 10 Dec 2026, 02:45).
+            # screen reads would leave the row in a state nothing understands.
             from app.employee_status import check_employee_status
             value = check_employee_status(value)
         new = value
@@ -574,7 +574,7 @@ def build_context(db, rows, *, device_id, base_main_seq):
     """(main_values, main_deleted, main_touched) for plan_session. Reads only; the session must have no pending writes.
 
     main_deleted: records the session edits that are missing on main and not created by this session. A delete for a
-      record main does not have lands here too: it is a no-op, not a conflict (Main, 9 Dec 2026). Nothing is lost by
+      record main does not have lands here too: it is a no-op, not a conflict. Nothing is lost by
       not propagating it, because a record main never had was never exported to another device either.
     main_touched: records some OTHER writer changed after base_main_seq, or changed on main and not yet numbered.
     """
@@ -602,6 +602,6 @@ def build_context(db, rows, *, device_id, base_main_seq):
             SyncChangeLog.uid.in_({u for _, u in recs}))).all()
         # A field main stamps itself is not an edit a person made: the device may not write it at all, so it can never
         # be the edit a delete disagrees with. Counting it turned every delete of a record the device had just created
-        # into delete_against_edit, because main's own authorship row sits above the device's base (Main, 9 Dec 2026).
+        # into delete_against_edit, because main's own authorship row sits above the device's base.
         main_touched = {(e, u) for e, u, f in found if (e, u) in recs and (e, f) not in STAMPED_FIELDS}
     return main_values, main_deleted, main_touched

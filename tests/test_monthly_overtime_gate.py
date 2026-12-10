@@ -182,7 +182,6 @@ def test_payment_above_the_surplus_is_refused(committed_day):
     with pytest.raises(MonthlyOvertimeReasonRequired) as refused:
         _pay(Session, item_id)
     # At payment there is no reason box and no day review screen, so the message names what exists there
-    # (Main, 8 Dec 2026).
     message = str(refused.value)
     assert 'افتح الشهر تاني' in message and 'وبعدين ادفع' in message, message
     assert 'يوم بيوم' not in message, message
@@ -260,7 +259,7 @@ def test_the_paid_item_audit_names_the_net_the_item_actually_stores(committed_da
 
     Base 4999.60 stores a net of 5000 on a closed month. A payment of 4800 freezes it, then a 100.50 sanction is
     approved: the item ends at 4899 (4999.60 - 100.50 = 4899.10, printed to whole pounds), while the audit named
-    4899.50 - a figure that existed nowhere in the item (Main, 10 Dec 2026, 03:41). The two now agree.
+    4899.50 - a figure that existed nowhere in the item. The two now agree.
     """
     from app.models import AuditLog, PayrollPayment, StaffAction
     from app.payroll_workflow import refresh_draft_run_entries
@@ -293,7 +292,7 @@ def test_the_paid_item_audit_names_the_net_the_item_actually_stores(committed_da
 
 
 def test_a_month_closed_before_the_snapshot_existed_reopens_without_demanding_a_reason(committed_day):
-    """Main, 8 Dec 2026: a month approved or closed before this batch carries no monthly snapshot.
+    """a month approved or closed before this batch carries no monthly snapshot.
 
     Without a baseline the reopen compared the figure with the attendance surplus as if it were new and demanded a
     written reason for a figure the month had already accepted. The figure it holds is the baseline, recorded as

@@ -380,7 +380,7 @@ def test_an_afternoon_text_cell_imports_as_the_afternoon():
 
 
 def test_import_issue_line_is_a_translated_sentence_not_a_local_arabic_dict():
-    """The issues list read from a dict of Arabic strings written inside the route (Main, 10 Dec 2026).
+    """The issues list read from a dict of Arabic strings written inside the route.
 
     Only the Arabic page was readable: the English and Chinese pages showed the Arabic sentence next to
     translated "Sheet" and "Row" labels. The line now goes through reason_text, which carries all three

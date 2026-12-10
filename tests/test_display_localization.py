@@ -63,7 +63,7 @@ _URL_VALUE = re.compile(r"\|\s*urlencode\b")
 # Recorded exclusions, by kind, each with the reason it is not a date on a screen. The second test fails when a
 # recorded exclusion stops occurring, so a dead exception cannot keep guarding itself.
 # A pattern-shaped excuse let `{{ x.paid_on if x.paid_on else '-' }}`, `{{ row.get('paid_on') }}` and a
-# strftime with any format walk past the gate (Main, 10 Dec 2026). Each place that is not a date is named
+# strftime with any format walk past the gate. Each place that is not a date is named
 # here by file and line, and the gate fails if one of them stops being flagged.
 _UNFORMATTED_BY_LINE = {
     ("ai.html", 137): "a label choice over field keys, prints words",
@@ -141,7 +141,7 @@ def test_no_isoformat_builds_display_text():
     """`.isoformat()` may build a machine value, never a sentence a person reads.
 
     A sentence assembled in Python with isoformat() reaches the screen through a template that has no
-    date in its expression, so the template gate cannot see it (Main, 10 Dec 2026). This walks the
+    date in its expression, so the template gate cannot see it. This walks the
     program instead: an f-string that calls isoformat() and lands in a display keyword fails here.
     """
     import ast
@@ -188,7 +188,7 @@ def test_no_screen_lets_a_stored_date_reach_the_page():
     """Render the screens with a guard that refuses a date object, not a gate that reads names.
 
     A template gate sees only what a template says; this sees the value. A screen that prints a date through a
-    path the gate cannot read fails here (Main, 10 Dec 2026).
+    path the gate cannot read fails here.
     """
     from fastapi.testclient import TestClient
 

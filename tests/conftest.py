@@ -30,7 +30,7 @@ def no_restored_database_flag_left_armed(request):
     passphrase is presented - correct for the product, and on the login screen the owner is told what to do. In the
     suite the flag outlives the file that armed it, and every later test in the same database that signs in gets 401
     instead of 303: test_insurance_years_http_pg::test_screen_roles_review_save_and_secondary failed that way on both
-    Linux and Windows (Main, 10 Dec 2026). Clearing it here closes the whole class at once instead of chasing the
+    Linux and Windows. Clearing it here closes the whole class at once instead of chasing the
     file that arms it, the same way the restore-security purge had to take its employees with it.
     """
     from sqlalchemy import text
@@ -41,7 +41,7 @@ def no_restored_database_flag_left_armed(request):
         """Turn the passphrase requirement off, and never hide a failure to do it.
 
         A swallowed error here would let the very 401 this exists to prevent happen again with nothing in the
-        output, which is worse than no fixture at all (Main, 10 Dec 2026).
+        output, which is worse than no fixture at all.
         """
         from sqlalchemy.exc import OperationalError, ProgrammingError
 

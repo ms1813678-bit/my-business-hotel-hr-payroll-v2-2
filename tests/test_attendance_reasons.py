@@ -20,7 +20,7 @@ def test_every_raised_code_is_mapped():
 
 
 def test_a_code_no_map_knows_prints_a_sentence_never_the_code():
-    """Main, 10 Dec 2026: a stored code that reaches the owner as itself is the defect, mapped or not yet mapped."""
+    """a stored code that reaches the owner as itself is the defect, mapped or not yet mapped."""
     for language in ("ar", "en", "zh"):
         shown = reason_text("a_code_no_map_knows", language)
         assert shown == UNMAPPED_CODE_TEXT[language]

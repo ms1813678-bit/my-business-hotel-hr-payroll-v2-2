@@ -21,7 +21,7 @@ Nine groups, each with its own failure rule:
 9. `label_maps`         every Arabic value in a label map needs English and Chinese in the catalog. A dict of labels
                         raises no refusal and its values are not codes, so nothing else in this gate sees it:
                         `TYPE_LABELS_AR['installment'] = 'أقساط'` reached the owner as Arabic on the English and
-                        Chinese screens (Main, 10 Dec 2026). The map is found by shape, not by name: any dict whose
+                        Chinese screens. The map is found by shape, not by name: any dict whose
                         values are at least 80% Arabic needs an entry for each of them, whatever it is called. A map
                         that never prints its Arabic is listed in `NOT_PRINTED` with a reason, and an exclusion whose
                         map no longer exists fails the gate, so the list cannot quietly outlive its reason.
@@ -209,7 +209,7 @@ def audit(app_dir=None):
     at a directory holding one injected refusal and watch it fail."""
     # Every router merges its own TEXT into the catalog at import (app/i18n.py keeps one catalog, the feature modules
     # add to it). Checking the catalog without them reports values that are already translated as missing, which is how
-    # this gate once called the schedule labels untranslated while the screen read English (Main, 10 Dec 2026).
+    # this gate once called the schedule labels untranslated while the screen read English.
     try:
         from app import main as _main  # noqa: F401  imported for the TEXT merges its routers perform
     except Exception as exc:      # a tree that cannot import the app still gets the static groups
@@ -230,7 +230,7 @@ def audit(app_dir=None):
     for path in app_files(app_dir):
         # A detail raised anywhere reaches the error page, so every module is scanned for one; a refusal code only
         # counts in a module that can hand it to an owner sentence (`owner_message`). forms_routes.py was invisible to
-        # this gate and shipped a 28-character Arabic 404 into the English and Chinese pages (Main, 10 Dec 2026).
+        # this gate and shipped a 28-character Arabic 404 into the English and Chinese pages.
         in_owner_module = path in owner_paths
         catches = _module_catches_with_owner_message(path) if in_owner_module else False
         for line, kind, text in raised_literals(path):
@@ -289,7 +289,6 @@ def audit(app_dir=None):
     # Every owner sentence can reach a screen: the refusal routes pass it into the template as a variable, so it is
     # translated by the same catalog a literal template string uses. Checking one group of codes (reason_sentences)
     # while 97 sentences of OWNER_MESSAGES had no English or Chinese entry is how the gate stayed green on a red tree
-    # (Main, 10 Dec 2026).
     owner_sentences = {}
     for _code, sentence in rm.OWNER_MESSAGES.values():
         if not sentence:

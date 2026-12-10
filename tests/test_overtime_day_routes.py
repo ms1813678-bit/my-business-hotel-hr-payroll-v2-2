@@ -176,7 +176,7 @@ def test_daily_template_english_chinese_have_no_untranslated_ui():
 
 
 def test_monthly_total_line_keeps_each_label_and_value_separate():
-    """The monthly total line is the one place the owner reads two amounts together (Main, 10 Dec 2026).
+    """The monthly total line is the one place the owner reads two amounts together.
 
     Each label and its value are two elements: a label sharing a text node with its number reads as one
     sentence, which is the defect the glued-pair sweep exists for. Both languages that translate the line

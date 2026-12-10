@@ -61,7 +61,7 @@ def annual_settlement_router(templates):
         context=dict(admin=actor,csrf_token=get_csrf_token(request),review=None,saved=None,proof=None,
             reviewed_on='',payroll_item_id='',available_from='',available_through='',reason='', days=lambda value:display_days(Fraction(value)))
         context.update(values)
-        # A leave-law flag means the entitlement waits for a manual confirmation (Main, 9 Dec 2026): the settlement is
+        # A leave-law flag means the entitlement waits for a manual confirmation: the settlement is
         # where the entitlement is actually spent, so the notice belongs on this page and not only on the leave file.
         context.setdefault('entitlement_needs_confirmation', needs_manual_confirmation(values.get('employee')))
         context.setdefault('entitlement_notice', NOTICE)

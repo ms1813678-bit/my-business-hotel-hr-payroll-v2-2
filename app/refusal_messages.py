@@ -1,7 +1,7 @@
 """Owner-facing sentences for the refusals a screen can hit, keyed by the engine's own refusal text.
 
 A route that catches the refusal and redirects with one blanket sentence leaves the owner without the reason: he pressed
-save, the screen said "could not save", and nothing said which field or which rule refused it (Main, 9 Dec 2026: «رسالة
+save, the screen said "could not save", and nothing said which field or which rule refused it («رسالة
 ضايعة معناها الموظف مش فاهم ليه العملية رفضت»). The URL carries a short code, never a sentence, so a stored or shared
 link stays readable and the catalog can translate it.
 
@@ -224,14 +224,14 @@ _RECEIPT = {
 
 # The device-side refusals. The engine raises the code itself as its refusal text (app.leave_preview_segments), so the
 # key is the code, and both preview screens print the one sentence below - a secondary device cannot show a figure it
-# cannot prove, and the sentence says why and where to look instead (Main, 9 Dec 2026).
+# cannot prove, and the sentence says why and where to look instead.
 _DEVICE = {
     'insurance_history_unavailable_on_device': (
         'device_history',
         'غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي'),
 }
 # Nine codes raised in app/main.py reached the error page as the code itself in all three languages. Each sentence says
-# what the owner has to do next, in the tone of the tables above (Main, 10 Dec 2026).
+# what the owner has to do next, in the tone of the tables above.
 _RAW_CODES = {
     'invalid_report_export': (
         'report', 'تعذر حفظ التقرير: الصيغة المطلوبة لازم تكون Excel أو PDF، أو إن الملف طالع فاضي. أعد توليد التقرير من الشاشة وحاول تاني.'),
@@ -272,7 +272,7 @@ SENTENCES = {code: sentence for code, sentence in OWNER_MESSAGES.values()}
 
 # Refusals that can never reach the owner's screen, each with the reason it cannot. The gate in
 # `scripts/i18n_backend_audit.py` fails on any refusal that is neither in `OWNER_MESSAGES` nor listed here, so a
-# new internal refusal has to be looked at once instead of reaching a screen as a bare code (Main, 9 Dec 2026).
+# new internal refusal has to be looked at once instead of reaching a screen as a bare code.
 GENERIC_ON_PURPOSE = {
     # ---- app/leave_carry_expiry_routes.py ----
     'Bounded input required.': 'refused in app/leave_carry_expiry_routes.py, which answers a refusal with owner_message(exc); the screen prints its own sentence',
@@ -338,7 +338,7 @@ def owner_message(exc: BaseException) -> tuple[str, str]:
 
 # The one line for a refusal that has no sentence of its own: the owner still has to know what to do. Every screen keeps
 # its own specific sentence for the refusals it knows; this is only what is left when nothing specific can be said
-# (Main, 9 Dec 2026). Formal Arabic, because the interface does not use the spoken form (Mo's rule).
+#Formal Arabic, because the interface does not use the spoken form (Mo's rule).
 GENERIC_CODE = '1'
 # Technical failure message: the reader is told to call the technician who installed the system, not the HR manager role.
 GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.'
@@ -347,7 +347,7 @@ GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، �
 def sentence_for_code(code: str | None, table: dict | None = None) -> str:
     """The sentence a screen prints for a code in its URL, or '' when its own table has none.
 
-    Main, 9 Dec 2026: the generic line used to be returned for the unmapped code '1', so the screen's own sentence -
+    the generic line used to be returned for the unmapped code '1', so the screen's own sentence -
     the one that tells the manager what to check - never appeared in the refusal path at all, and every refusal read
     "unexpected error". The decision is the other way round: an unknown code leaves the sentence to the screen, and the
     generic line is for a screen that has no sentence of its own.

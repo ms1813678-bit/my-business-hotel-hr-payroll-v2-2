@@ -35,7 +35,7 @@ NO_EMPLOYEE_REFUSED = ("لا يمكن طباعة ورقة إخلاء الطرف 
                        "اختر الموظف أولا ثم أعد الطباعة.")
 
 # The approved sentence the screen already carries for a typed amount that differs from the computed dues. Item 11
-# reuses it on the server, so nothing new is written (Main, 7 Dec 2026).
+# reuses it on the server, so nothing new is written.
 DIFFERENCE_WARNING = "تنبيه: المبلغ المكتوب يختلف عن صافي المستحقات المحسوب. راجعه قبل الطباعة."
 
 # Mo's clearance decision, approved through Main on 7 Dec 2026: before a sheet prints with a typed amount that
@@ -64,14 +64,14 @@ def forms_router(templates):
         language = getattr(request.state, "language", "ar")
         return {"print_label": translate_text("طباعة", language), "back_label": translate_text("رجوع", language),
                 # The page is not passed through translate_html (its sheet must stay Arabic with Chinese beneath), so
-                # the refusal it can show in the toolbar is translated here (Main, 7 Dec 2026, item Y).
+                # the refusal it can show in the toolbar is translated here (item Y).
                 # The sentence names the cause and the fix: the generic "the operation could not be completed" told the
-                # clerk nothing about a sheet that was refused for length (Main, 10 Dec 2026).
+                # clerk nothing about a sheet that was refused for length.
                 "refusal_label": translate_text(
                     "الورقة أطول من صفحة واحدة، فلم تُطبع. قصّر النصوص ثم أعد المحاولة.", language),
                 # The toolbar is screen text in the page language inside a page pinned to RTL for the sheet's sake, so
                 # it carries its own direction. Without it an English sentence printed ".The operation could not be
-                # completed" and a Chinese one printed its full stop first (Main, 10 Dec 2026).
+                # completed" and a Chinese one printed its full stop first.
                 "toolbar_dir": "rtl" if language == "ar" else "ltr"}
 
     def page(request, admin, name, **values):
@@ -99,7 +99,7 @@ def forms_router(templates):
     def expiry_notice(review):
         """What the sheet says about the balance, in the hotel owner's words.
 
-        Three different states, three different sentences (Main, 9 Dec 2026): the pass is still running (no number at
+        Three different states, three different sentences: the pass is still running (no number at
         all), the pass failed (a real error), or the pass succeeded and some grants need HR. The old code turned every
         failure into a review item, so "تعذر تشغيل" could never appear.
         """
@@ -202,7 +202,7 @@ def forms_router(templates):
                               national_id=employee.national_id or "",
                               # The two fields the clerk never types are clipped where they come from: a long Latin
                               # name or Chinese title in the employee file must not refuse a clearance the clerk
-                              # cannot fix (Main, 10 Dec 2026).
+                              # cannot fix.
                               employee_name_latin=latin_name(employee)[:120],
                               # An empty Chinese title fills with the English one, so the Chinese panel always says
                               # what the person does; it never falls back to the Arabic title, which would put Arabic
@@ -227,7 +227,7 @@ def forms_router(templates):
                              # The figure on the screen is the printed one: whole pounds, the same figure the
                              # three-figure warning shows, so a clerk never compares 1451.61 with 1,452.
                              calculated_net=None if result.net is None else fmt_pounds(result.net.net),
-                             # Article 125 is a warning here, never a refusal (Main, 8 Dec 2026). It is judged on the
+                             # Article 125 is a warning here, never a refusal. It is judged on the
                              # leave year being settled, not on the year the sheet is printed in.
                              article_125=article_125_for(db, employee.id)[1])
         elif employee_id is not None:
@@ -267,7 +267,7 @@ def forms_router(templates):
         return None, amount_warning(form, result, language)
 
     def amount_warning(form, result, language="ar"):
-        """Warn, never block, when the typed amount differs from the computed dues (Main, 7 Dec 2026, batch 50 item 11).
+        """Warn, never block, when the typed amount differs from the computed dues (batch 50 item 11).
 
         A computed net below zero reaches the same sentence: the clerk cannot type a negative received amount, so the
         sheet is signed on an invented figure unless the difference is put in front of them. The clerk proceeds knowingly.
@@ -459,7 +459,7 @@ def forms_router(templates):
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         # The warning is shown on the clearance page the clerk came from, and the Word file is the same sheet: gating the
-        # download behind a second confirmation turned the download into the page again (Main, 7 Dec 2026). The warning
+        # download behind a second confirmation turned the download into the page again. The warning
         # is kept in the response header so it is not silently lost when the page is not redisplayed.
         warning_headers = {"X-Form-Warning": "1"} if warning else {}
         try:

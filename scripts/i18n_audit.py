@@ -10,7 +10,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 # The report names Arabic, Chinese and English strings, and a Windows console is cp1252: printing it there raised
-# UnicodeEncodeError and the audit died before saying anything about the catalog (Main, 10 Dec 2026, 03:47). The same
+# UnicodeEncodeError and the audit died before saying anything about the catalog. The same
 # UTF-8 answer setup.ps1 already sets for its own Python step. Not a --check flag: the report has to print.
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -40,7 +40,7 @@ CJK = re.compile(r"[一-鿿]")
 JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.S)
 # A literal word inside <script> is invisible to both layers that keep a page pure: this audit skips script bodies,
 # and translate_html only rewrites HTML text nodes. `/staff-actions` built a table row with the word "حذف" in a JS
-# string and kept it on the English and Chinese pages (Main, 9 Dec 2026), so the audit reads script bodies too.
+# string and kept it on the English and Chinese pages , so the audit reads script bodies too.
 SCRIPT_BODY = re.compile(r"<script\b[^>]*>(.*?)</script>", re.S | re.I)
 SKIP_TAGS = {"script", "style", "textarea", "pre", "code"}
 ATTRS = {"placeholder", "title", "aria-label"}
@@ -176,7 +176,7 @@ def check(result):
     """The gate: the sentences that still have no English or Chinese entry, as a list of (text, files, languages).
 
     Mo's rule (30 Nov 2026) is that every page is pure in its own language, so one missing entry is a failure, not a
-    warning: this ran by eye once and the same defect came back with the next screen (Main, 9 Dec 2026).
+    warning: this ran by eye once and the same defect came back with the next screen.
     """
     problems = []
     for text, files in sorted(result["missing_en"].items()):

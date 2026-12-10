@@ -1,7 +1,7 @@
 """The certificate refuses a stored basic salary above Mo's ceiling, and says so in the page's language.
 
 The ceiling lives in employee_limits.MAX_BASIC_SALARY and the form and the import enforce it, but a record that came
-in through sync or restore could hold more and the certificate would print it (Main, 10 Dec 2026). The check is its own
+in through sync or restore could hold more and the certificate would print it. The check is its own
 function called from both certificate routes.
 """
 from decimal import Decimal
@@ -33,7 +33,7 @@ def test_the_refusal_is_said_in_the_language_of_the_page():
     """The expected text is the catalog's own sentence for each language, compared exactly.
 
     "Carries no Arabic letters" was the first version of this test and it passed on an empty string, on a raw code and
-    on "OK" (Main, 10 Dec 2026). A translation test proves the sentence, never the absence of one.
+    on "OK". A translation test proves the sentence, never the absence of one.
     """
     source = dict(basic='2000000.00')
     for language, expected in (('ar', ARABIC), ('en', EN[ARABIC]), ('zh', ZH[ARABIC])):

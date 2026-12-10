@@ -171,7 +171,7 @@ GATE_EXEMPT_EXACT = {
     # The allowance save takes the exclusive credential advisory lock through overtime_day_award.authority, and the
     # restore gate holds its shared lock for the whole request: the request waited on itself and the save answered a
     # driver token after the three-second lock timeout on a real server, so a clerk could not save allowances at all
-    # (P1, Main 10 Dec 2026). Every path below calls authority with read_only=False; a new one must be added here.
+    # (P1). Every path below calls authority with read_only=False; a new one must be added here.
     ("POST", "/settings/advance-policy"),
     # The schedules screen takes the exclusive credential advisory lock through hr_write_guard, the same rule the
     # department-file routes apply, so the restore gate must not hold a shared lock across it (deadlock otherwise).
@@ -219,7 +219,7 @@ def restore_gate_exempt(method: str, path: str) -> bool:
     # Approval preview revalidates the exact source under its own bounded
     # exclusive transaction gate; middleware must not hold a shared gate.
     # The item paths carry an id, so they cannot be listed exactly. Both take the exclusive credential lock through
-    # overtime_day_award.authority inside the request (P1, Main 10 Dec 2026).
+    # overtime_day_award.authority inside the request (P1).
     if method == "POST" and re.fullmatch(r'/payroll/items/[0-9]+/(allowances|overtime-days/(review|confirm|monthly))', path):
         return True
     if method == "GET" and re.fullmatch(r'/leave/month-review/reconciliation-approval/[0-9a-f]{64}',path):

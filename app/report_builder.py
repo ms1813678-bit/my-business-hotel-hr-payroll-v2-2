@@ -133,7 +133,7 @@ MONEY_FIELDS = {"pay_basic", "pay_allowances", "pay_deductions", "pay_advances",
 
 # The custom report's cell text size. At 7.5pt a date needs 16.66mm, which is wider than the 16.08mm a 16-column A4
 # landscape table leaves beside a 33mm name column, so the date breaks mid-value; at 7pt it needs 15.64mm and fits.
-# The name floor and this size are one decision (Main, 7 Dec 2026, waiting on Mo): changing the size is this line.
+# The name floor and this size are one decision (waiting on Mo): changing the size is this line.
 CUSTOM_PDF_CELL_FONT = 7.0
 CUSTOM_PDF_CELL_LEADING = 7.8
 DEFAULT_FIELDS = {
@@ -563,7 +563,7 @@ def _full_width_row(sheet, row, columns: int = 8, height: int | None = None) -> 
 
     Written into column A alone, a title, period line or note printed only as far as that column's edge: the Arabic
     chart title, the period lines and the notes were cut mid-sentence on the monthly and custom Excel pages
-    (Main, 7 Dec 2026). The wording is never shortened, only the cell is widened.
+    The wording is never shortened, only the cell is widened.
     """
     from openpyxl.styles import Alignment
     from openpyxl.utils import get_column_letter
@@ -593,7 +593,7 @@ def _detail_col_widths(columns, available_width: float, rows=None) -> list[float
     A column that prints a dash on every row carries no figure, so the name column takes its width from those first.
     Without that, a 16-column table gives every column 48.6pt, the 33mm floor would need 3pt from each of the other
     fifteen, and the 18mm guard below refuses - so the floor silently never applied and the name column built at
-    17.14mm with names split mid-word (Main, 7 Dec 2026). Only when no column is blank does the deficit come evenly
+    17.14mm with names split mid-word. Only when no column is blank does the deficit come evenly
     from the others, and even then nothing falls below 18mm."""
     from reportlab.lib.units import mm
 
@@ -601,7 +601,7 @@ def _detail_col_widths(columns, available_width: float, rows=None) -> list[float
     widths = [available_width / count] * count
     name_indexes = [i for i, col in enumerate(columns) if col[0] == "emp_name" or (_BL.get() and col[0] == "emp_id_proof")]
     # Text columns that print words, not figures, need room for those words: the name at 33mm, the department at
-    # 22mm, so a department name stops wrapping to three lines that push past its row band (Main, 7 Dec 2026).
+    # 22mm, so a department name stops wrapping to three lines that push past its row band.
     text_floors = {"emp_department": 22 * mm}
     for index, col in enumerate(columns):
         if col[0] in text_floors and index not in name_indexes:
@@ -684,12 +684,12 @@ def _bl_person(employee) -> str:
     pair = _BL.get()
     if pair:
         # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only. When HR typed no Latin
-        # spelling, the generated one is used, never the Arabic name and never a blank (Main, 10 Dec 2026, 03:48).
+        # spelling, the generated one is used, never the Arabic name and never a blank.
         from app.ar_translit import latin_name
         return latin_name(employee) or employee.full_name
-    # A single-language report prints the name that language prints everywhere else (Main, 7 Dec 2026, item K): the
+    # A single-language report prints the name that language prints everywhere else (item K): the
     # EN and ZH reports were printing the Arabic name while the payslip printed the Latin one. A name HR entered in
-    # Arabic only has no stored Latin spelling, so it is spelled here (Main, 10 Dec 2026).
+    # Arabic only has no stored Latin spelling, so it is spelled here.
     from app.localized_names import employee_name
     return employee_name(employee, _LANG.get())
 
@@ -861,7 +861,7 @@ def _period_departments(db: Session, items_by_employee: dict[int, list[PayrollIt
             if _BL.get():
                 names[employee_id] = latest.department_name_snapshot
             else:
-                # The group header and the Department column beside it must read the same (Main, 7 Dec 2026, item M):
+                # The group header and the Department column beside it must read the same (item M):
                 # the column is translated, the header stayed the stored Arabic snapshot.
                 from app.localized_names import item_department
                 names[employee_id] = item_department(latest, _LANG.get())
@@ -888,7 +888,7 @@ def _fmt_number(value) -> str:
         return "—"
     if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
         # round(float, 2) is half to even: 12.125 printed 12.12 while the ledger stores 12.13. Same money() as every
-        # screen and the payslip (Main, 10 Dec 2026: the same rule, a latent difference rather than a current one).
+        # screen and the payslip (the same rule, a latent difference rather than a current one).
         from app.payroll_math import money as _money
         amount = _money(Decimal(str(value)))
         if amount == amount.to_integral_value():
@@ -1005,7 +1005,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     for key, _, numeric in columns:
         if numeric:
             # A money total is the sum of the printed cells, never the exact sum rounded once, so a total cell can
-            # never disagree with the cells above it (Main, 7 Dec 2026: the same class as the register's panel).
+            # never disagree with the cells above it (the same class as the register's panel).
             values = [row[key] for row in rows] if rows else []
             totals[key] = (printed_total([v for v in values if v is not None])
                            if key in MONEY_FIELDS else sum(values, Decimal(0)))
@@ -1073,7 +1073,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
                 # The fifth field says whether the row is money: a count printed with separators read as an amount
                 # beside the same figure printed plain in the PDF (reviewer through Main, 9 Dec 2026, REP-2).
                 # Both sides are printed figures: the current column is the sum of the printed lines, so the previous
-                # column has to be the same shape or one row shows two kinds of number (Main, 9 Dec 2026).
+                # column has to be the same shape or one row shows two kinds of number.
                 ("المستحقات", printed_earnings, printed_pounds(previous["earnings"]), _pct_change(printed_earnings, previous["earnings"]), True),
                 ("الاستقطاعات", printed_deductions, printed_pounds(previous["deductions"]), _pct_change(printed_deductions, previous["deductions"]), True),
                 ("الصافي", printed_net, printed_pounds(previous["net"]), _pct_change(printed_net, previous["net"]), True),
@@ -1496,7 +1496,7 @@ def report_paper_content(result: ReportResult) -> dict:
     comparison = result.comparison
     return {
         "comparison_items": comparison["items"] if comparison else [],
-        # Which columns are amounts: the page prints a count plain and an amount with separators (Main, 9 Dec 2026).
+        # Which columns are amounts: the page prints a count plain and an amount with separators.
         "money_fields": [key for key, _label, numeric in result.columns if numeric and key in MONEY_FIELDS],
         "comparison_period": comparison["period_label"] if comparison else "",
         "like_for_like": (comparison.get("like_for_like")
@@ -1522,10 +1522,10 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     headers = [L(label) for _, label, _ in result.columns]
     title_font = Font(bold=True, size=14)
     # The hotel name is printed as text as well as drawn as the logo: on a sheet whose logo does not survive a copy,
-    # the name is the only identification left (Main, 7 Dec 2026, batch 50 item 14).
+    # the name is the only identification left (batch 50 item 14).
     from app.print_layout import HOTEL_NAME
     # The separator is the middot the register prints, in every language: the em dash sat at mid-height beside
-    # the Arabic word and read as a stroke through the title (Main, 7 Dec 2026). Wording unchanged.
+    # the Arabic word and read as a stroke through the title. Wording unchanged.
     hotel_sep = _XLSX_HOTEL_SEP if rtl else _TITLE_SEP
     sheet.append([f"{HOTEL_NAME}{hotel_sep}{L(result.title)}{_TITLE_SEP}{L(result.period_label)}"])
     sheet["A1"].font = title_font
@@ -1540,7 +1540,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     header_row = sheet.max_row
     # The header band sits directly under the title block. A blank spacer row here would sit inside the rows that
     # repeat on every printed page, so page two would repeat the title block and a blank line instead of the column
-    # header (Main, 7 Dec 2026). The gap above the band is height on the row above it instead.
+    # header. The gap above the band is height on the row above it instead.
     above = sheet.row_dimensions[header_row - 1]
     above.height = (above.height or 15) + 8
     for cell in sheet[header_row]:
@@ -1550,7 +1550,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
 
     # A single group carries no information: the department is already in the subtitle line under the title and in
     # the department column, so no group row is printed for it. A report grouped by department keeps its group row,
-    # with a spacer row above it so it does not read as part of the header band (Main, 7 Dec 2026).
+    # with a spacer row above it so it does not read as part of the header band.
     show_group_rows = len(result.groups) > 1
     for group in result.groups:
         if show_group_rows:
@@ -1568,7 +1568,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     if result.totals:
         # The label goes in the first column that does not carry a total, so it prints once and never over a figure.
         # When every column carries a total there is no such column: the label then gets its own row above the
-        # figures (Main, 6 Dec 2026: it could print twice after a zero total, or not at all).
+        # figures (it could print twice after a zero total, or not at all).
         label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
                             if not (numeric and key in result.totals)), None)
         totals_row = []
@@ -1591,7 +1591,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
             cell.font = Font(bold=True)
             cell.fill = PatternFill("solid", fgColor="FDF6E4")
 
-    # One number format in the printed reports (Main, 7 Dec 2026, item O): thousands separators, and hours as whole
+    # One number format in the printed reports (item O): thousands separators, and hours as whole
     # numbers. Money keeps two decimals so a half piastre prints 4,900.50, and a column that is not a number (an
     # employee code, a national id) gets no number format at all (item T, 7 Dec 2026).
     column_formats = {}
@@ -1610,11 +1610,11 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     for column_cells in sheet.columns:
         max_length = max((_cell_width(cell.value or "") for cell in column_cells), default=10)
         # A header that names a long thing - "إثبات الهوية — الرقم القومي للمصريين، الباسبور للأجانب" - was cut at the
-        # 36-character cap, so the printed page stopped mid-sentence in all three languages (Main, 7 Dec 2026). The
+        # 36-character cap, so the printed page stopped mid-sentence in all three languages. The
         # width now follows the header with no cap below 64, and the header cell wraps rather than clipping.
         header_value = str(sheet.cell(row=header_row, column=column_cells[0].column).value or "")
         # Bold header text prints wider than its character count, and a Chinese character is twice as wide as a
-        # Latin one, so the width and the height are both counted conservatively (Main, 7 Dec 2026).
+        # Latin one, so the width and the height are both counted conservatively.
         header_width = _cell_width(header_value) * 1.1
         width = min(max(max_length + 4, header_width + 2, 12), 64)
         sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = width
@@ -1627,7 +1627,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
 
     # The rows that repeat on every printed page run from the title to the header row: that range contains the
     # column header and no blank row, so a report that spills onto a second page repeats the title block and the
-    # header, never a spacer (Main, 7 Dec 2026). Read the header row from here, not from a fixed row number.
+    # header, never a spacer. Read the header row from here, not from a fixed row number.
     # Every sheet of the workbook gets the logo and the print setup, not only the first (Main, 7 Dec 2026, batch 50
     # item 14): the summary and comparison sheets printed with no logo, no A4 and no title rows.
     from app.print_layout import place_xlsx_logo
@@ -1705,7 +1705,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         detail_sheet.freeze_panes = "D2"
         for column_cells in detail_sheet.columns:
             # Widths follow the widest cell as it prints: len() counted a CJK header as ten narrow characters, so
-            # "按比例折算后基本工资" printed cut on the Chinese data sheet (Main, 7 Dec 2026, item B).
+            # "按比例折算后基本工资" printed cut on the Chinese data sheet (item B).
             max_length = max((_cell_width(cell.value or "") for cell in column_cells), default=10)
             detail_sheet.column_dimensions[get_column_letter(column_cells[0].column)].width = min(max(max_length + 4, 12), 30)
             if column_cells[0].column >= 4:
@@ -1824,11 +1824,11 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     title_style = ParagraphStyle("RPTitle", parent=base_styles["Title"], fontName=font_name, fontSize=15, leading=19, alignment=align, spaceAfter=3 * mm)
     meta_style = ParagraphStyle("RPMeta", parent=base_styles["BodyText"], fontName=font_name, fontSize=9, leading=12, alignment=align, keepWithNext=True)
     cell_style = ParagraphStyle("RPCell", parent=base_styles["BodyText"], fontName=font_name, fontSize=CUSTOM_PDF_CELL_FONT, leading=CUSTOM_PDF_CELL_LEADING, alignment=align, wordWrap=None)  # word-level wrap in all languages: CJK char-wrap splits pre-shaped Arabic mid-word; overlong CJK runs still split via splitLongWords
-    # 7.5pt on two lines: at 8pt a narrow column broke "الخصومات والجزاءات" into three fragments (Main, 7 Dec 2026).
+    # 7.5pt on two lines: at 8pt a narrow column broke "الخصومات والجزاءات" into three fragments.
     header_style = ParagraphStyle("RPHeader", parent=cell_style, fontSize=7.5, leading=8.5, alignment=TA_CENTER, textColor=colors.white)
 
     column_count = max(1, len(result.columns))
-    page_size = landscape(A4)  # A4 everywhere; the columns narrow and wrap rather than move to A3 (Main, 7 Dec 2026)
+    page_size = landscape(A4)  # A4 everywhere; the columns narrow and wrap rather than move to A3 
     output = BytesIO()
     document = SimpleDocTemplate(
         output,
@@ -1884,7 +1884,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
                 table_rows.append([component_table] + [""] * (column_count - 1))
     if result.totals:
         # Same rule as the workbook: one label, in the first column without a total, or on its own row when every
-        # column carries one (Main, 6 Dec 2026).
+        # column carries one.
         label_index = next((index for index, (key, _, numeric) in enumerate(result.columns)
                             if not (numeric and key in result.totals)), None)
         if label_index is None:
@@ -2199,7 +2199,7 @@ def _leave_type_label(item, language: str) -> str:
 
     A type stored without its English or Chinese name prints that language's "translation missing" marker and the type
     id, so the gap is visible and the row is still identifiable. Arabic never leaks into an English or Chinese page
-    (Main, 7 Dec 2026: the marker must return, and the test must not be changed to accept Arabic).
+    (the marker must return, and the test must not be changed to accept Arabic).
     """
     if language == "ar":
         return item.name_ar
@@ -2303,7 +2303,7 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
         }
 
     def by_department(items) -> list[dict]:
-        # The row prints the department in the report's language, not the Arabic snapshot (Main, 7 Dec 2026: the
+        # The row prints the department in the report's language, not the Arabic snapshot (the
         # English and Chinese monthly pages carried "الصيانة"). Grouping stays by the snapshot so the totals do not
         # split when two spellings of one department exist.
         from app.localized_names import item_department
@@ -2378,7 +2378,7 @@ def _cell_width(text) -> float:
 
     print_layout.display_width is calibrated to the PDF fonts; bold header text and the fallback fonts the Excel
     sheets render with are wider, so column widths and header row heights are sized from this count instead:
-    Arabic and Latin 1.0 per character, CJK 2.0 (Main, 7 Dec 2026).
+    Arabic and Latin 1.0 per character, CJK 2.0.
     """
     return sum(2.0 if ord(char) >= 0x2E80 else 1.0 for char in str(text))
 
@@ -2387,7 +2387,7 @@ def _flatten_groups(groups: list[dict]) -> list[dict]:
     """Grouping modifier off: merge department groups into one all-departments table.
 
     The label is the approved "كل الأقسام" string, translated by L() where it prints, so the English and
-    Chinese workbooks no longer carry the bare Arabic "الكل" group row (Main, 7 Dec 2026).
+    Chinese workbooks no longer carry the bare Arabic "الكل" group row.
     """
     merged_rows = [row for group in groups for row in group["rows"]]
     return [{"department": "كل الأقسام", "rows": merged_rows}] if merged_rows else []
@@ -2859,7 +2859,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             for line in text.splitlines():
                 sheet.append([L(line)])
                 # The note is one sentence across the sheet, not text inside column A: it was cut mid-phrase on the
-                # printed EN, ZH and Arabic pages (Main, 7 Dec 2026). Merged across the width it prints whole.
+                # printed EN, ZH and Arabic pages. Merged across the width it prints whole.
                 full_width(sheet, sheet.max_row, L(line))
                 sheet.cell(row=sheet.max_row, column=1).font = Font(italic=True, size=9)
 
@@ -2867,7 +2867,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
         sheet = new_sheet(name)
         from app.print_layout import HOTEL_NAME
         # The title is translated part by part, like the PDF: L() on the whole composed title left the Arabic
-        # section name in the English and Chinese sheets (Main, 7 Dec 2026).
+        # section name in the English and Chinese sheets.
         hotel_sep = _XLSX_HOTEL_SEP if rtl else _TITLE_SEP
         sheet.append([f"{HOTEL_NAME}{hotel_sep}" + " · ".join(L(part) for part in result.title.split(" · "))])
         sheet["A1"].font = Font(bold=True, size=13)
@@ -2890,12 +2890,12 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
         groups = result.groups if grouped else _flatten_groups(result.groups)
         # One merged group prints no group row: the department is already in the subtitle line under the title and
         # in the department column. A report grouped by department keeps its group row, with a spacer row above it
-        # so it does not read as part of the header band (Main, 7 Dec 2026).
+        # so it does not read as part of the header band.
         show_group_rows = len(groups) > 1
         numeric_columns = [index + 1 for index, (_, _, numeric) in enumerate(result.columns) if numeric]
 
         def whole_pounds(row_number):
-            """A figure prints the way the PDF prints it: 7,000, not 7000 (Main, 7 Dec 2026, item D)."""
+            """A figure prints the way the PDF prints it: 7,000, not 7000 (item D)."""
             for column in numeric_columns:
                 cell = sheet.cell(row=row_number, column=column)
                 if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
@@ -2974,7 +2974,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             letter = sheet.cell(row=header_row, column=column).column_letter
             sheet.column_dimensions[letter].width = 18 if column > 1 else 30
         # The header row is tall enough for the lines each header wraps onto: at the default height the second
-        # line of "Basic after proration" printed cut in half (Main, 7 Dec 2026, item B). Bold header text in the
+        # line of "Basic after proration" printed cut in half (item B). Bold header text in the
         # Arabic and Chinese sheets renders wider than the PDF-calibrated display_width, so the count here is
         # conservative: Arabic and Latin 1.0 per character, CJK 2.0.
         usable = [28.0] + [16.0] * (len(headers) - 1)
@@ -2995,7 +2995,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             if report_type in (REPORT_TYPE_PAYROLL, REPORT_TYPE_ATTENDANCE):
                 sheet.append([L("يعرض المعتمد فقط")])
             # Notes written into column A alone were cut mid-sentence at that column's edge on the printed pages
-            # (Main, 7 Dec 2026, p135/p136, p124/p125, p147). Each note is now one merged, wrapped cell with the 30pt
+            # (p135/p136, p124/p125, p147). Each note is now one merged, wrapped cell with the 30pt
             # its two lines need, and the font sizes and columns are untouched.
             # The merge stops one column short of the chart: the chart object is anchored on column len(headers)+2
             # (E on the attendance chart, D on the payroll chart) and its white body is drawn over that column, so a
@@ -3153,7 +3153,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 selection.monthly_leave_status = leave_status
                 result = build_report(db, selection, language=language)
                 # The title printed through L() as one string, so the Arabic status appended here could not be
-                # translated and the English and Chinese sheets kept "تقرير الإجازات · مؤكدة" (Main, 7 Dec 2026).
+                # translated and the English and Chinese sheets kept "تقرير الإجازات · مؤكدة".
                 result.title += " · " + L(LEAVE_STATUS_LABELS[leave_status])
                 result.status_label = "كل من له إجازة خلال الفترة مع حالته الحالية"
                 write_result(L(MONTHLY_OPTION_LABELS[option]) + " · " + L(LEAVE_STATUS_LABELS[leave_status]), result,
@@ -3182,7 +3182,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
     from app.print_layout import place_xlsx_logo
     for sheet in workbook.worksheets:
         place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1")
-    # Typed names and departments are text, never formulas (Main, 6 Dec 2026: this was the one builder that skipped
+    # Typed names and departments are text, never formulas (this was the one builder that skipped
     # it, so a name starting with "=" ran as a live formula in the monthly workbook).
     neutralize_formula_cells(workbook)
     output = BytesIO()

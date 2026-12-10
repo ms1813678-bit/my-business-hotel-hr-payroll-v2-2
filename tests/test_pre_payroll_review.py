@@ -344,7 +344,7 @@ def test_closed_runs_count_as_finalized_baseline(monkeypatch):
 
 
 def test_the_review_answer_prints_money_the_way_the_screens_do():
-    """A deduction of 1400.00 reads 1,400.00 in the answer, not 1400.00 (DISP-1, Main 10 Dec 2026).
+    """A deduction of 1400.00 reads 1,400.00 in the answer, not 1400.00 (DISP-1).
 
     The report keeps its figures as stored strings; only the sentence a person reads is formatted, and the counts
     stay counts.

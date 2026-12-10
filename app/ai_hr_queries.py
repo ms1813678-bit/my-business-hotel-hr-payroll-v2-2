@@ -38,7 +38,7 @@ def _reply_name(name: str, language: str) -> str:
 
     Names are entered in Arabic and the English and Chinese pages carry the Latin spelling (Mo, 1 Dec 2026). These
     replies are text, not a page, so they held the Arabic string and an English reply answered "MY-0001 — أحمد محمد
-    علي" while the same person's English payslip read "Ahmed Mohamed Ali" (Main, 10 Dec 2026). The spelling comes from
+    علي" while the same person's English payslip read "Ahmed Mohamed Ali". The spelling comes from
     the same generator the documents use, so the reply and the sheet agree.
     """
     text = (name or "").strip()
@@ -997,7 +997,7 @@ def build_advance_report(question: str) -> dict[str, Any]:
                     AdvanceInstallment.advance_request_id == request.id
                 ).order_by(AdvanceInstallment.installment_number)
             ).all()
-            # Main's decision, 9 Dec 2026: a reversed installment is not due. The reversal means the money was
+            # A reversed installment is not due. The reversal means the money was
             # given back, so counting it again would ask the employee to pay it twice.
             remaining = [
                 inst for inst in installments

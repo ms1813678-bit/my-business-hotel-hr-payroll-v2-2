@@ -66,13 +66,13 @@ def test_the_proof_leaves_nothing_behind_and_cannot_reach_the_real_install():
 
 
 def test_a_silent_install_checks_the_admin_variables_before_creating_the_account():
-    """Main, 9 Dec 2026: setup.ps1 called `create_admin --silent` without ever setting
+    """setup.ps1 called `create_admin --silent` without ever setting
     MYHOTEL_SETUP_ADMIN_USER / MYHOTEL_SETUP_ADMIN_PASSWORD, so a silent install with neither variable created no
     administrator and still finished as if it had. The script now refuses first, in words a person can act on."""
     text = _setup()
     guard = text.index("$env:MYHOTEL_SETUP_ADMIN_USER")
     # The call is an argument array, so the pieces are separate quoted strings in the file: the sentence searched
-    # for here used to be written as one line, and the search never matched anything (Main, 10 Dec 2026, 03:47).
+    # for here used to be written as one line, and the search never matched anything.
     call = text.index("Invoke-PythonStep @('-m', 'scripts.create_admin', '--skip-if-exists', '--silent')")
     assert guard < call, "the variables must be checked before create_admin is called"
     assert "IsNullOrWhiteSpace($AdminUser)" in text

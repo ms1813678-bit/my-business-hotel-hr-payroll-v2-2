@@ -2,7 +2,7 @@
 
 A template gate can only see what a template says; a date can also arrive through an attribute, a macro or a
 value the route built. This runs at render time, where the value is what it is, so a screen cannot print a raw
-date because of the name it happened to carry (Main, 10 Dec 2026).
+date because of the name it happened to carry.
 """
 from datetime import date, datetime, time
 

@@ -377,7 +377,7 @@ def check_monthly_overtime(db, run, items, *, actor, reason=None, context='appro
         if not written:
             if context == 'pay':
                 # At payment there is no reason box and no day review screen in front of HR, so the message names
-                # the two things that do exist (Main, 8 Dec 2026).
+                # the two things that do exist.
                 raise MonthlyOvertimeReasonRequired(
                     'افتح الشهر تاني وعدّل الساعات الشهرية أو سجّل سبب مكتوب، وبعدين ادفع.')
             raise MonthlyOvertimeReasonRequired(

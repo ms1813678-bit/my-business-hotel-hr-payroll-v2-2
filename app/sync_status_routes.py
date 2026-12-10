@@ -41,7 +41,7 @@ OVERWRITE_ACTION = "sync_pull_main_value_overwrote_device"
 
 
 def _skipped_rows(db, limit=50):
-    """Pull rows this device could not use, newest first: table, uid, field, reason and when (Main, 9 Dec 2026).
+    """Pull rows this device could not use, newest first: table, uid, field, reason and when.
 
     They are named here because a row skipped in the pull used to stop the whole device with no trace; the manager
     has to see which rows are waiting, not only how many.
@@ -56,14 +56,14 @@ def _skipped_rows(db, limit=50):
         except ValueError:
             field = None
         out.append(dict(entity=row.entity_type, uid=row.entity_id, field=field or "—",
-                        # The code never reaches the screen: the manager reads a sentence (Main, 9 Dec 2026).
+                        # The code never reaches the screen: the manager reads a sentence.
                         reason=skip_reason_sentence(row.reason),
                         when=row.created_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if row.created_at else None))
     return out
 
 
 def _overwrites(db, limit=50):
-    """Reference values main changed on rows this device already had, with both values (Main, 9 Dec 2026).
+    """Reference values main changed on rows this device already had, with both values.
 
     Main is the reference for reference data, so these are not decisions waiting for the manager - but he has to be able
     to see that the value he typed was replaced, and by what.
@@ -95,7 +95,7 @@ def _serves_auto_sync():
 def _scope_changed(db):
     """True while the permission definition changed after this device's last full refresh.
 
-    Main, 9 Dec 2026: the device keeps working, but the manager has to see that rows were filtered out under an older
+    the device keeps working, but the manager has to see that rows were filtered out under an older
     definition. Nothing clears this except a full refresh, so it cannot be missed by accident.
     """
     changed = db.scalar(select(func.max(AuditLog.id)).where(AuditLog.action == "sync_scope_changed"))
@@ -125,7 +125,7 @@ def sync_status_router(templates, *, role: str):
     @router.get("/sync/conflicts")
     def sync_conflicts(request: Request, format: str = "", db: Session = Depends(get_db),
                        admin: AdminAccount = Depends(require_staff_write)):
-        """Every conflict waiting for the manager's decision, newest first (Main, 9 Dec 2026).
+        """Every conflict waiting for the manager's decision, newest first.
 
         A row a device could not apply is recorded here as pending instead of wedging the device, and the manager decides it
         on this screen: reject is always offered, accept only where a rule exists to apply it. `?format=json` gives the same
@@ -163,7 +163,7 @@ def sync_status_router(templates, *, role: str):
                             received_at=r.received_at.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M") if r.received_at else None,
                             # Accept on an edit on a deleted record is an explicit undelete built from the copy the
                             # device sent. With no stored copy there is nothing to rebuild the record from, so the
-                            # button is closed and the row says why instead of half working (Main, 9 Dec 2026, (ج)).
+                            # button is closed and the row says why instead of half working ((ج)).
                             can_accept=r.reason in ACCEPT_REASONS or (
                                 r.reason in UNDELETE_REASONS and bool(r.record_snapshot)),
                             accept_closed_reason=(r.reason in UNDELETE_REASONS and not r.record_snapshot))

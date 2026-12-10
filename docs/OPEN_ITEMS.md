@@ -2,7 +2,7 @@
 
 ## Next batch, item 1: ORDER-2 — the daily and the monthly overtime paths pay a different piastre
 
-Status: not started. Recorded here on purpose so the standing batch is not delayed (Main, 9 Dec 2026, 11:14 PM).
+Status: not started. Recorded here on purpose so the standing batch is not delayed (11:14 PM).
 
 The daily award path divides twice and then multiplies: `app/overtime_day_award.py:79-81` takes the basic over 30, then
 over the rate divisor, then times the hours, and the month's total is rounded once at `:210`. The monthly path is
@@ -16,7 +16,7 @@ itself is not new: M-O3, multiply first, divide once, round once half-up.
 
 ## Next batch, item 2: AMT-1 — an advance amount is never checked or printed to the piastre at entry
 
-Status: not started. Recorded here on purpose so the standing batch is not delayed (Main, 9 Dec 2026, 11:14 PM).
+Status: not started. Recorded here on purpose so the standing batch is not delayed (11:14 PM).
 
 The form has no bounds (`app/main.py:3201-3205`), the service only refuses `amount <= 0` (`app/advance_workflow.py:177`),
 compares the raw amount with the cap (`:220`), and stores the raw amount (`:237`). The repayment schedule rounds half-even
@@ -37,7 +37,7 @@ Nothing in the tree records why installments are exempt, so this waits on Main's
 
 ## Next batch, item 3: the 98 raw codes on the audit log and the sync conflict screen
 
-Status: not started. Recorded here on purpose, after the standing batch (Main, 9 Dec 2026, 11:41 PM). Mo answered "look
+Status: not started. Recorded here on purpose, after the standing batch (11:41 PM). Mo answered "look
 at what is right and do it", so the twelve sentences below are the rule the rest follow. They are formal Arabic and say
 what happened in a manager's words, not a literal translation of the code:
 
@@ -65,7 +65,7 @@ What the work needs:
 
 ## Next batch, item 4: prove the clearance sheet and the payroll row agree to the piastre
 
-Status: not started, after the standing batch (Main, 9 Dec 2026, 11:45 PM).
+Status: not started, after the standing batch (11:45 PM).
 
 `clearance_net_dues.salary_due_line` computes the last month's salary due with `Fraction` and rounds half-up once. Payroll
 is supposed to use the same rule since ORDER-1. What is missing is the proof that the two agree for the same month, to
@@ -74,7 +74,7 @@ through both real entry points, not by recomputing either side by hand.
 
 ## Next batch, item 7: six audit codes raw on the audit screen, and a gate nobody runs (do it with item 3)
 
-Status: not started (Main, 9 Dec 2026, 11:56 PM). Same family as the 98 raw codes; measured by running on `edfa0e6`
+Status: not started (11:56 PM). Same family as the 98 raw codes; measured by running on `edfa0e6`
 with real PG and HTTP.
 
 1. Six audit actions reach `/settings/audit` raw in Arabic and English: `sync_scope_changed`, `sync_scope_refresh_pressed`,
@@ -89,7 +89,7 @@ with real PG and HTTP.
    `app/advance_policy_routes.py:60`, `app/leave_annual_settlement_routes.py:70`, `app/ai_assistant.py:343`. Measured:
    `GET /forms/leave?leave_id=999999` in an English session returns a translated title with a 28-character Arabic reason.
    The gate cannot see it because it visits pages without parameters.
-5. Extension (Main, 9 Dec 2026, 11:58 PM): the five conflict reason sentences print raw in ar, en and zh on
+5. Extension (11:58 PM): the five conflict reason sentences print raw in ar, en and zh on
    `/sync/conflicts`: `unique_collision`, `same_field_changed`, `delete_against_edit`, `edit_on_deleted`,
    `create_on_deleted`. Only two of them have an explanatory sentence (`create_on_deleted`, `edit_on_deleted`). The
    cause: the five Arabic labels do exist in `ACTION_LABELS` (`app/audit_display.py`), but the template prints
@@ -102,7 +102,7 @@ with real PG and HTTP.
 
 ## Next batch, item 11: prove the clearance sheet actually prints for a complete employee, in all three languages
 
-Status: not started (Main, 9 Dec 2026, 11:59 PM). Found while fixing a red test.
+Status: not started (11:59 PM). Found while fixing a red test.
 
 Until F-O2 landed, the only thing proving the clearance print route produced a sheet was the warn-only branch that let a
 form with no linked employee print. F-O2 removed it, and no other test in the suite asserts `<section class="sheet">`
@@ -122,7 +122,7 @@ only refused where its own rule refuses it, not by the ceiling check.
 ## Note: the Chinese word for the end-of-service award
 
 The clearance sheet's Chinese paragraph says «离职补偿金» (severance) where it used to say «服务终奖» (end-of-service
-award). The change stays (Main, 10 Dec 2026) and it is the only place the sheet names that payment, so the sheet is
+award). The change stays  and it is the only place the sheet names that payment, so the sheet is
 consistent with itself. Recorded here so the wording is on the record with both terms.
 
 ## Question for Mo (not implemented): the salary certificate and the figure the clerk types
@@ -130,7 +130,7 @@ consistent with itself. Recorded here so the wording is on the record with both 
 The certificate prints the approved month's total. Should a typed figure that differs from that total be refused (the
 sheet does not print at all), or may the clerk issue the certificate with the figure they typed? The refusal came in with
 a comment that credited a decision no message or recorded item supports, so it is reverted and the question stays open
-(Main, 10 Dec 2026). Until Mo answers, the sheet prints what was typed, as it did before that change.
+Until Mo answers, the sheet prints what was typed, as it did before that change.
 
 ## Question for Mo (not implemented): which carry grant a day comes off
 
@@ -157,7 +157,7 @@ do, leaving it out keeps the screen to the employees who can be computed. This i
 
 ## Next batch, item 9: display only, no figure and no value changes (do it with items 3 and 7)
 
-Status: not started (Main, 9 Dec 2026, 11:56 PM).
+Status: not started (11:56 PM).
 
 1. An Arabic comma on an English or Chinese page: `payroll_run.html:14, 40, 45, 50` join with `"، "` inside the Jinja
    expression, so the translator never sees it and "1001، 1002" comes out with an Arabic comma in en and zh. The
@@ -185,7 +185,7 @@ owner's answer, not a guess, so the change is reverted and the question is open.
 
 ## Next batch, item 10: an empty cell in the departments file counts as a working day, silently
 
-Status: not started (Main, 9 Dec 2026, 11:58 PM). Measured on `edfa0e6`.
+Status: not started (11:58 PM). Measured on `edfa0e6`.
 
 `app/department_workbook_projection.py:145` checks only `entries.get(day) is None`. An empty cell on a service day lets
 the projection continue: the day never enters `unresolved_target_days` (measured 0) and the entitlement comes out 5.00
@@ -202,7 +202,7 @@ merged string and the date comes from `format_arabic_date` with no language cond
 
 ## Next batch, item 12: the ten-year tier still counts the hotel's years only (second after the push)
 
-Status: not started (Main, 10 Dec 2026, 12:16 AM). Mo was told on 9 Dec 04:59 that the ten years now count previous
+Status: not started (12:16 AM). Mo was told on 9 Dec 04:59 that the ten years now count previous
 service with another employer, not only the years at the hotel, after Main decided the earlier reading (hotel years only)
 contradicts article 124 of law 14/2025, which says "with one employer or more". The code is still on the old reading.
 
@@ -216,7 +216,7 @@ contradicts article 124 of law 14/2025, which says "with one employer or more". 
 
 ## Next batch, item 13: absence and lateness are deducted at one month-wide day rate (with ORDER-1)
 
-Status: not started (Main, 10 Dec 2026, 12:16 AM). Mo answered "2" on 9 Dec 2:50 PM to the day-rate question and was
+Status: not started (12:16 AM). Mo answered "2" on 9 Dec 2:50 PM to the day-rate question and was
 told it would be implemented. The code still uses one rate for the whole month: `app/payroll_workflow.py:830` takes
 `salary_basis` from the employee snapshot, `absence_deduction` (`app/payroll_math.py:34`) divides by the month's days at
 that one rate, and nothing in `payroll_workflow.py` reads the salary change history.
@@ -231,7 +231,7 @@ Order after the push: 8, 12, 13, 5, then 3 and 7 together, then 6, then 1 and 2,
 
 ## Next batch, item 8: the installer and the desktop icon lose the Arabic error message on Windows (first after the push)
 
-Status: not started (Main, 9 Dec 2026, 11:56 PM). First because the hotel's laptop is the machine that receives the
+Status: not started (11:56 PM). First because the hotel's laptop is the machine that receives the
 system, and every Arabic error message is lost there.
 
 1. The installer: `setup.ps1:97` pipes every step (`& $Step 2>&1 | Out-String`), and Python with a piped stdout uses the
@@ -253,7 +253,7 @@ Order after the push: 8, then 5, then 3 and 7 together, then 6, then 1 and 2, th
 
 ## Next batch, item 5: the two Windows failures and the Windows shard (highest priority after the push)
 
-Status: not started (Main, 9 Dec 2026, 11:53-11:55 PM). Windows is the machine the hotel actually runs.
+Status: not started (11:53-11:55 PM). Windows is the machine the hotel actually runs.
 
 1. `scripts/i18n_audit.py` dies on Windows: the console is cp1252 and the script prints Arabic in `dump()` (`:158`), so
    the first Arabic character raises `UnicodeEncodeError` and kills it. The failure happened in the third section
@@ -274,7 +274,7 @@ Status: not started (Main, 9 Dec 2026, 11:53-11:55 PM). Windows is the machine t
 
 ## Next batch, item 6: the ORDER family is six places, and 29 unrounded quantize calls
 
-Status: not started (Main, 9 Dec 2026, 11:54 PM). Fix once, not one item per turn: multiply, divide once, round half-up
+Status: not started (11:54 PM). Fix once, not one item per turn: multiply, divide once, round half-up
 once.
 
 1. `payroll_math.py:46` `absence_deduction` — done locally (ORDER-1).
@@ -771,7 +771,7 @@ All three are still present on `d8e79d8`.
 
 - A pull row the device's own database refuses (a local UNIQUE, for example) is isolated in its own savepoint, recorded in
   `sync_conflicts` with status `pending` and reason `unique_collision`, and the page continues with the checkpoint moving past
-  it (Main, 9 Dec 2026). The full record lives there and that is where the manager decides it.
+  it. The full record lives there and that is where the manager decides it.
 - `SyncRefusedPush` cannot carry that reason: `ck_sync_refused_pushes_reason` allows only the four restore reasons, and no
   migration widens it before delivery (Main's decision, 9 Dec 2026). The record in `sync_conflicts` is the record.
 - **Blocker for adding the second device: deletion does not travel through sync.** The device pull refuses an `op` of

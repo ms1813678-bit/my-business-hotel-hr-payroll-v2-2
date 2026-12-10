@@ -1029,10 +1029,10 @@ EN = _Catalog('EN', {
 "إغلاق مسير رواتب": "Payroll run closed",
 "إنشاء مسير رواتب": "Payroll run created",
 "إقرار مراجعة المصادر الثلاثة": "Three-source review acknowledged",
-# Article 124 of law 14/2025: under six months of service there is no annual-leave entitlement (Main, 9 Dec 2026).
+# Article 124 of law 14/2025: under six months of service there is no annual-leave entitlement.
 "لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية": "The statutory minimum service for annual-leave entitlement is not complete.",
 # A leave-law flag on the employee file: the entitlement needs a manual confirmation before it is used
-# (Main, 9 Dec 2026, while the statutory review is open).
+# (while the statutory review is open).
 "استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "This employee's leave entitlement needs a manual confirmation before it is used.",
 # The salary certificate's neutral heading, its passport line and its two refusals (CERT-B/D, 9 Dec 2026).
 "بيان الراتب": "Salary statement",
@@ -2471,7 +2471,7 @@ ZH.update({
 })
 
 # EN/ZH for Arabic sentences that the app already prints; the Arabic is unchanged, only its translation is added
-# (Main, 6 Dec 2026: these were the leaks left on the friendly error page, the legacy leave import and the
+# (these were the leaks left on the friendly error page, the legacy leave import and the
 # duplicate-value handler).
 EN.update({
     "تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.":
@@ -7008,7 +7008,7 @@ ZH.update({"تعذر تسجيل السلفة: أدخل المبلغ بالجني
 EN.update({"توقيع الموظف بالاستلام: ........................": "Employee Receipt Signature: ........................"})
 ZH.update({"توقيع الموظف بالاستلام: ........................": "员工签收签名：........................"})
 # The receipt row prints the bare label in a cell of its own, so the label needs the same two translations on its own
-# key. The wording is the approved one above, restored (Main, 6 Dec 2026: the Arabic label was printing in the English
+# key. The wording is the approved one above, restored (the Arabic label was printing in the English
 # and Chinese payslips, and the Chinese line was missing from the bilingual one).
 EN.update({"توقيع الموظف بالاستلام": "Employee Receipt Signature"})
 ZH.update({"توقيع الموظف بالاستلام": "员工签收签名"})
@@ -7673,7 +7673,7 @@ def format_arabic_date(value):
     """`25 نوفمبر 2025` for a date, the way the Arabic pages print a date.
 
     Mo, 5 Dec 2026: Arabic wording in the right direction is accepted without going back to him, and an Arabic page that
-    prints 2025-11-25 in the middle of an Arabic sentence is a language fix, not a new rule (Main, 9 Dec 2026).
+    prints 2025-11-25 in the middle of an Arabic sentence is a language fix, not a new rule.
     Machine-facing text keeps the ISO form.
     """
     if value is None:
@@ -7819,7 +7819,7 @@ for _ar,_en,_zh in [
 
 # The seven audit action labels that had Arabic only. They are written here as a block because they share one reason:
 # every stored action code reaches the audit screen through ACTION_LABELS, so a label without English and Chinese leaves
-# Arabic on the English and Chinese pages (Main, 9 Dec 2026).
+# Arabic on the English and Chinese pages.
 for _ar, _en, _zh in [
     ('إصدار شهادة خبرة', 'Experience certificate issued', '出具工作经验证明'),
     ('تسوية فرق تقريب في دفعة راتب', 'Rounding difference settled in a salary payment', '结清工资支付中的舍入差额'),
@@ -7832,7 +7832,7 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# The two refusals the owner can fix himself, worded instead of falling back to the generic line (Main, 9 Dec 2026).
+# The two refusals the owner can fix himself, worded instead of falling back to the generic line.
 for _ar, _en, _zh in [
     ('الموظف أو نوع الإجازة غير صحيح. اختر الموظف ونوع الإجازة من القوائم، ثم أعد المحاولة.',
      'The employee or the leave type is not correct. Choose both from the lists, then try again.',
@@ -7958,7 +7958,7 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# The five action labels corrected on review (Main, 9 Dec 2026): the label says what happened and what the owner
+# The five action labels corrected on review: the label says what happened and what the owner
 # must do next, and an action label starts with a verb.
 for _ar, _en, _zh in [
     ('قفل حسابات ظهرت بعد الاسترجاع — تُفتح يدوياً', 'Accounts that reappeared after the restore were locked and must be opened by hand', '恢复后出现的账户已锁定，需手动开启'),
@@ -8027,7 +8027,7 @@ for _ar, _en, _zh in [
     ('المصدر اتبدل. راجع الاختيار الحالي صراحةً قبل الحفظ.', 'The source was replaced. Review the current choice explicitly before saving.', '来源已被替换。请在保存前明确核对当前选择。'),
     # The sentence named (annual, work, sick); the code and the department workbook both use A/W/H, which are
     # annual leave, weekly rest and an official holiday, and no leave type called "work" exists in the system.
-    # The sentence was wrong, not the rule (Main, 10 Dec 2026, 02:43: correct the sentence, do not ask Mo).
+    # The sentence was wrong, not the rule (correct the sentence, do not ask Mo).
     ('المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوية، راحة أسبوعية، عطلة رسمية) كاملة.', 'The approved source must cover all three leave types (annual, weekly rest, official holiday) in full.',
      '批准的来源必须完整涵盖三种分类（年假、每周休息、法定假日）。'),
     ('المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.', 'The approved source must be for the same employee, the same basis date and the same reason.', '批准的来源必须属于同一员工、同一基准日期和同一原因。'),
@@ -8092,7 +8092,7 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# Main, 10 Dec 2026: the sync status tables headed a column of table names as "الجدول", which the catalog already
+# The sync status tables headed a column of table names as "الجدول", which the catalog already
 # translates for the shift schedule; and a count of one read "1 Rows waiting" / "1 Values changed".
 for _ar, _en, _zh in [
     ('اسم الجدول', 'Table name', '表名'),
@@ -8102,14 +8102,14 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# Main, 10 Dec 2026: the refused-changes screen showed a device with an empty table and nothing said so.
+# The refused-changes screen showed a device with an empty table and nothing said so.
 for _ar, _en, _zh in [
     ('مفيش تعديلات مرفوضة على هذا الجهاز.', 'No refused changes on this device.', '此设备没有被拒绝的修改。'),
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# Wording the backend holds as data, not as a template string (Main, 10 Dec 2026). A value with no entry here
+# Wording the backend holds as data, not as a template string. A value with no entry here
 # reaches the English and Chinese pages in Arabic: nothing raises it as a refusal and nothing lists it as a
 # code, so no other group in the i18n gate can see it. A feature module that merges its own TEXT (schedules,
 # three-way review) already covers its labels there and needs nothing here.

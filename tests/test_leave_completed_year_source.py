@@ -34,11 +34,11 @@ def prior_year(history_context, request):
     options = getattr(request, 'param', {})
     # Its own employee, every time. Reusing the history employee meant this chain built an opening selection for a
     # person who already had one, and on a database that had been used before the fixture refused in setup with
-    # "Opening source selection changed; review current source first." (Main, 9 Dec 2026: the fixture makes its own
+    # "Opening source selection changed; review current source first." (the fixture makes its own
     # employee; that is the fix, not weakening the test).
     # Its own department, created here and used by the id it returns. Copying the department off the history employee
     # meant this fixture depended on a row another file's purge could remove, and the insert then failed with
-    # employees_department_id_fkey for a reason that had nothing to do with this chain (Main, 10 Dec 2026).
+    # employees_department_id_fkey for a reason that had nothing to do with this chain.
     department = Department(name='Synthetic prior year department ' + uuid4().hex[:8], active=True)
     db.add(department); db.flush()
     employee = Employee(code='SYN-PRIOR-' + uuid4().hex[:8], full_name='Synthetic prior year',
@@ -149,7 +149,7 @@ def opid(seed: str, employee_id: int) -> str:
 
     The fixtures used fixed ids like 'b' * 64. On a database that had been used before, the same operation id for a
     different employee's month is refused with "Monthly operation identity changed.", so the whole file errored in setup
-    (Main, 9 Dec 2026: the fixture makes its own state, that is the fix, not weakening the test).
+    (the fixture makes its own state, that is the fix, not weakening the test).
     """
     from hashlib import sha256
     return sha256(f'{seed}:{employee_id}'.encode()).hexdigest()

@@ -111,7 +111,7 @@ def latin_name(employee) -> str:
 
     Names are entered in Arabic and the Latin spelling is meant to appear in the English and Chinese pages
     (Mo, 1 Dec 12:59). The generator only ran in the suggestion flow, so an employee typed in Arabic only left the
-    Latin field empty and a legal sheet printed a dash in the name field (Main, 10 Dec 2026, 03:48). A dash or a
+    Latin field empty and a legal sheet printed a dash in the name field. A dash or a
     blank in a name field is never allowed on a printed page: when nothing is stored, the generator runs here.
     Falls back to the Arabic name only when the name has no Arabic letters to spell.
     """
@@ -127,7 +127,7 @@ def document_person_name(item, language: str) -> str:
 
     Mo, 1 Dec 2026: the Latin spelling appears on the English and Chinese pages. A payroll item freezes the name it was
     paid under, and the Latin snapshot is only stored when HR typed one, so an employee entered in Arabic only reached
-    the English register and payslip as Arabic (Main, 10 Dec 2026). The frozen Arabic snapshot is spelled here.
+    the English register and payslip as Arabic. The frozen Arabic snapshot is spelled here.
     """
     arabic = (getattr(item, "employee_name_snapshot", None) or "").strip()
     if language not in ("en", "zh"):

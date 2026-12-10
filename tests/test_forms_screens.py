@@ -428,7 +428,7 @@ def test_prefill_complete_fills_amounts_and_print_path_is_unchanged(forms_client
     monkeypatch.setattr("app.clearance_prefill.latest_decision", lambda db, e, end: payload)
     monkeypatch.setattr("app.clearance_prefill.check_leave_fresh", lambda db, e, ident: True)
     html = forms_client.get("/forms/clearance?employee_id=1").text
-    # Whole pounds: the dues are stored and printed as 1,452 (Main, 8 Dec 2026, item 6), and the printed sheet says
+    # Whole pounds: the dues are stored and printed as 1,452 (item 6), and the printed sheet says
     # the same figure the payroll net is checked against.
     assert 'name="basic_salary" value="3000.00"' in html and 'name="amount_received" value="1452.00"' in html
     assert 'name="date" value="2026-03-15"' in html
@@ -768,7 +768,7 @@ def test_application_form_links_are_labelled_in_the_page_language(forms_client, 
 
 def test_blank_employee_print_is_refused_and_nothing_is_printed(forms_client):
     """It pinned the warn-only branch: a clearance sheet with no employee still printed, with the warning in the
-    toolbar and not on the paper. It pins the refusal now (F-O2, Main 9 Dec 2026): without a linked employee nothing
+    toolbar and not on the paper. It pins the refusal now (F-O2): without a linked employee nothing
     can be checked against the dues or the debt, and the paper does not carry that it was unchecked, so no sheet and
     no Word file come out at all. A typed amount that differs from the computed dues is still warn-only."""
     client = forms_client

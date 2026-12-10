@@ -93,7 +93,7 @@ def test_the_audit_sees_every_catalog_the_app_registers():
 
     root = Path(__file__).resolve().parents[1]
     # Bytes, decoded here as UTF-8, and an explicit environment: on the Windows runner the text-mode capture came
-    # back as None, so the assertion raised TypeError instead of reporting what the audit printed (Main, 10 Dec 2026).
+    # back as None, so the assertion raised TypeError instead of reporting what the audit printed.
     # The child writes Arabic, so its own output must be UTF-8 there too rather than the console code page.
     env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
     done = subprocess.run([sys.executable, str(root / 'scripts' / 'i18n_audit.py')],

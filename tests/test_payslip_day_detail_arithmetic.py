@@ -1,6 +1,6 @@
 """The per-day deduction note on the payslip has to be checkable from the sheet itself.
 
-Main, 10 Dec 2026: the note printed the monthly basic beside a weight and no divisor, so a line read
+the note printed the monthly basic beside a weight and no divisor, so a line read
 "03/02/2026 8,000 x 1" next to a deduction of 857. Anyone holding the paper multiplies that to 24,000 and cannot
 believe the figure beside it. Every line now carries the divisor the figure was priced with, and the note's own result
 equals the deduction printed in the panel. These tests read the real PDF back with pdftotext and redo the arithmetic.

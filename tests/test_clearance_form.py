@@ -59,7 +59,7 @@ def test_render_with_dummy_data_fills_every_field():
     assert "00000000000000" in text
     assert "01/01/2026" in text
     # Whole pounds carry their separator on the printed sheet (the approved rule: no piastres in any printout),
-    # so the figure prints 1,000 rather than 1000 (Main, 7 Dec 2026).
+    # so the figure prints 1,000 rather than 1000.
     assert "1,000" in text
 
 
@@ -224,7 +224,7 @@ def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
     assert ZH["صافي المستحقات المحسوب"] == "计算出的应付净额"
     # The difference is worked out on the server: one sentence carrying the written amount, the computed dues and
     # the difference, which the template renders. The screen carries no client-side difference element and no
-    # second one-line hint beside it (Main, 7 Dec 2026: the three-figure sentence is the only warning).
+    # second one-line hint beside it (the three-figure sentence is the only warning).
     assert "{% if warning %}" in template and "{{ warning }}" in template
     assert 'id="clearance-difference"' not in template
     assert "clearanceNet" not in template
@@ -255,14 +255,13 @@ def test_every_long_field_at_seventy_characters_together_prints_one_page(tmp_pat
     Measured on this box by rendering the Word sheet: with all five long text fields at 70 characters at the same
     time the sheet is one page; at 75 it is two. The three long fields other than the names now stop at 70 for that
     reason, and the two name boxes keep the screen's 120 (each of them alone at 120 is one page). It used to fill
-    every field at 60 and stop there; 70 is the measured ceiling of this layout (Main, 10 Dec 2026).
+    every field at 60 and stop there; 70 is the measured ceiling of this layout.
     """
     if not (shutil.which("soffice") and shutil.which("pdfinfo")):
         pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
     from dataclasses import replace
 
     # Unbroken text, the way a clerk fills a box: spaced words wrap differently and passed while the real input did not
-    # (Main, 10 Dec 2026, 02:45).
     fillers = {"employee_name": "ا", "job_title": "ب", "job_title_zh": "员",
                "employee_name_latin": "A", "reason_other": "ج"}
     data = dummy_clearance_data()
@@ -289,7 +288,7 @@ def test_a_field_past_its_screen_maximum_is_refused_by_name():
 
 def test_the_word_sheet_refuses_a_total_it_cannot_hold_on_one_page():
     """The Word file had no page check at all: two names at 120 characters each print two pages even with the other
-    three fields empty, and the employee was handed the file without a word (Main, 10 Dec 2026). The budget is the one
+    three fields empty, and the employee was handed the file without a word. The budget is the one
     measured by rendering this template, in characters, because LibreOffice is not on the hotel laptop."""
     from dataclasses import replace
 
@@ -322,7 +321,7 @@ def test_solid_text_at_seventy_characters_on_all_three_fields_prints_one_page(tm
     Measured before the layout change: 204 characters printed one page and 205 printed two, the second holding only the
     Chinese signature line, so the 210 budget was a claim the layout did not keep. The fix was in the layout (paragraph
     spacing), not the limits: lowering a field to 68 to make room was refused because it squeezes the content instead
-    (Main, 10 Dec 2026, 02:44). This test measures pages from the rendered file, never from a character count.
+    This test measures pages from the rendered file, never from a character count.
     """
     if not (shutil.which("soffice") and shutil.which("pdfinfo")):
         pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
@@ -350,7 +349,7 @@ def test_a_latin_name_is_generated_when_hr_typed_none():
 
     The generator only ran in the suggestion flow, so an employee typed in Arabic only left the Latin field empty and
     a legal sheet printed a dash in the name field. A dash or a blank in a name field is never allowed on a printed
-    page (Main, 10 Dec 2026, 03:48).
+    page.
     """
     from types import SimpleNamespace
     from app.ar_translit import latin_name
@@ -369,7 +368,7 @@ def test_the_four_print_paths_take_the_latin_name_from_one_place():
     """Clearance, the salary certificate, the work-start receipt and a bilingual report all print a Latin name.
 
     Four callers agreeing by accident is not one source: each must take it from latin_name(employee), and none may
-    read the stored column for printing (Main, 10 Dec 2026, 03:51).
+    read the stored column for printing.
     """
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]

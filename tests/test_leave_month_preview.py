@@ -69,10 +69,10 @@ def test_posted_month_shows_the_ledger_instead_of_counting_the_month_twice():
 
 
 def test_the_screen_refuses_the_annual_figure_under_six_months():
-    """Article 124 of law 14/2025 (Main, 9 Dec 2026): under six months of service there is no annual-leave
+    """Article 124 of law 14/2025: under six months of service there is no annual-leave
     entitlement, and the screen says so in words instead of printing a number.
 
-    Asserted on the rendered row, not on the template's own text (Main, 9 Dec 2026): the refusal badge prints in both
+    Asserted on the rendered row, not on the template's own text: the refusal badge prints in both
     annual cells, and the six-month star prints once per under-six row in the annual balance - the same star the
     acceptance page counts for its two under-six hires. A row above six months prints the numbers and neither mark.
     """
@@ -89,7 +89,7 @@ def test_the_screen_refuses_the_annual_figure_under_six_months():
     }), autoescape=True)
     env.globals.update(page_intro=lambda key: '', field_hint=lambda key, name: '', annual_refusal='REFUSED')
     # The environment carries the app's own filters and globals: a hand-built one starts empty, and the page then
-    # cannot render here while it renders in the app (Main, 10 Dec 2026).
+    # cannot render here while it renders in the app.
     from tests.app_template_env import configured
     configured(env)
 

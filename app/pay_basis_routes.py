@@ -18,9 +18,9 @@ def pay_basis_router(templates):
     def display_amount(value):
         with localcontext() as context:
             context.prec=500
-            # ROUND_HALF_UP through money(), the rounding the payroll itself stores (DISP-1, Main 9 Dec 2026):
+            # ROUND_HALF_UP through money, the rounding the payroll itself stores (DISP-1):
             # format() rounds half to even, so 0.005 showed as 0.00 while the stored figure is 0.01.
-            # Thousands separators like every other screen: 12345.67 printed as 12345.67 beside 12,345.67 (Main, 10 Dec 2026).
+            # Thousands separators like every other screen: 12345.67 printed as 12345.67 beside 12,345.67.
             return f"{money(Decimal(value)):,.2f}"
     templates.env.filters['pay_preview_amount']=display_amount
     def identity(request,admin):

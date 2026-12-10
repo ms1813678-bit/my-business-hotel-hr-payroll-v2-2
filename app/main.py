@@ -215,7 +215,7 @@ from app import ai_intent_router
 from app.ai_gateway import review_command, verify_review_receipt, prepare_command, approve_command, reject_command, recent_memory, record_exchange
 
 SECURITY_ROSTER_MAX_BYTES = 5 * 1024 * 1024
-# Attendance uploads have their own limit; they used to be read with the security roster's constant (Main, 7 Dec 2026).
+# Attendance uploads have their own limit; they used to be read with the security roster's constant.
 ATTENDANCE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024
 SECURITY_ROSTER_STAGING_DIR = Path("var") / "security_roster_staging"
 SECURITY_ROSTER_STAGING_TTL_SECONDS = 60 * 60
@@ -320,7 +320,7 @@ def _startup_expiry_posting():
 
 async def _app_lifespan(application):
     # The program must never serve on a database older than this code: a stale schema answers some pages with 200 and
-    # fails others, so it looks like a working install until the owner hits the broken screen (Main, 9 Dec 2026).
+    # fails others, so it looks like a working install until the owner hits the broken screen.
     # The Windows launcher checks first and says one sentence; this is the same check for any other way of starting.
     from app.schema_version import applies_to as _schema_applies
     # A settings object without app_env (a test stub) keeps the check: the only way to switch it off is the value test.
@@ -332,7 +332,7 @@ async def _app_lifespan(application):
                 _state = _schema_check(_connection)
             if _state["problem"]:
                 # The console and the log get the sentence only; the two revisions go to the file beside the program,
-                # because whoever starts the program by hand must not be reading version numbers (Main, 9 Dec 2026).
+                # because whoever starts the program by hand must not be reading version numbers.
                 from app.schema_version import _log_detail as _schema_detail
                 _schema_detail(f"startup: database {_state['current']}, program {_state['head']}")
                 logging.getLogger(__name__).critical(_state["problem"])
@@ -348,7 +348,7 @@ async def _app_lifespan(application):
     from app.sync_journal_hook import install_if_enabled
     install_if_enabled(settings)  # registers nothing unless SYNC_ENABLED=true
     # Days stop being balance when their window closes, so the exclusion is posted at startup rather than
-    # waiting for whoever opens a screen (Main, 9 Dec 2026). Off the event loop: it must never hold boot.
+    # waiting for whoever opens a screen. Off the event loop: it must never hold boot.
     asyncio.create_task(asyncio.to_thread(_startup_expiry_posting))
     # The stale-backup notice runs off the event loop: a slow or unreachable Telegram must not hold startup.
     asyncio.create_task(asyncio.to_thread(_startup_backup_alert))
@@ -471,7 +471,7 @@ def _doc_name_filter(context, name):
     """A frozen employee name string in the page's own language: Latin on an English or Chinese page.
 
     A payroll row freezes the name it was paid under, and the Latin snapshot is empty for anyone HR entered in
-    Arabic only, so the English and Chinese pages printed an Arabic name (Main, 10 Dec 2026).
+    Arabic only, so the English and Chinese pages printed an Arabic name.
     """
     text = (name or "").strip()
     request = context.get("request")
@@ -497,7 +497,7 @@ templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
 
 # The developer credit: the two names are Mo's sons and alternate BETWEEN PAGES (Mo, 21 Nov 2026 05:00-05:33; "keep as
 # each page has it", 1 Dec 2026 19:41). The old counter advanced on every render, so one page changed its name on
-# refresh (Main, 10 Dec 2026). The page decides now, through a stable hash of its own path: a refresh keeps the name and
+# refresh. The page decides now, through a stable hash of its own path: a refresh keeps the name and
 # two pages still differ. The year stays 2027 (1 Dec 2026 19:41-19:42).
 _CREDIT_NAMES = ("Abu Younes", "Abu Dalida")
 
@@ -532,7 +532,7 @@ def _fmt_money(value):
     """Money on screen: thousands separators and always two decimals, rounded the way the ledger rounds.
 
     format() rounds half to even, so a stored 12.125 showed on screen as 12.12 while the payroll stores 12.13
-    (DISP-1, Main 9 Dec 2026). Every screen showing money through this filter now agrees with the stored figure,
+    (DISP-1). Every screen showing money through this filter now agrees with the stored figure,
     including the advance ceiling card, which computes its own product in the template.
     """
     from app.payroll_math import money_text as _money_text
@@ -543,7 +543,7 @@ def _iso_input(value):
     """A stored date as the ISO text an input or a link needs: `type=date` fields and `min=` take nothing else.
 
     This filter is the only place a date is allowed to leave a template in ISO form, so the render-time guard
-    can refuse every other date that reaches the page (Main, 10 Dec 2026).
+    can refuse every other date that reaches the page.
     """
     if value is None or value == "":
         return ""
@@ -627,7 +627,7 @@ def _salary_source_label(value):
 
 def _status_label(value):
     # The five sync conflict reasons live in ACTION_LABELS, not in the status map: the conflicts screen printed them raw
-    # in all three languages while the label sat one catalog away (Main, 10 Dec 2026).
+    # in all three languages while the label sat one catalog away.
     from app.audit_display import ACTION_LABELS as _ACTION_LABELS
     return _STATUS_AR.get(value) or _ACTION_LABELS.get(value, value)
 
@@ -931,7 +931,7 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         "<a href=\"" + _html.escape(back_path, quote=True) + "\">" + _html.escape(translate_text("رجوع", language)) + "</a> "
         if back_path else ""
     )
-    # The page names each language in the page's own language, like the header picker (Main, 6 Dec 2026).
+    # The page names each language in the page's own language, like the header picker.
     page_names = {"ar": "العربية", "en": "الإنجليزية", "zh": "الصينية"}
     # The icon sits in its own element so the name is a text node of its own and translates.
     picker = (
@@ -940,7 +940,7 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         + " ".join(f"<a href=\"/language/{code}\">{_html.escape(label)}</a>" for code, label in page_names.items())
         + "</div>"
     )
-    # The document language and direction follow the language the page renders in (Main, 7 Dec 2026, item U): an
+    # The document language and direction follow the language the page renders in (item U): an
     # English or Chinese error page was laid out right to left.
     page_language = language if language in ("ar", "en", "zh") else "ar"
     page_direction = "rtl" if page_language == "ar" else "ltr"
@@ -1099,7 +1099,7 @@ async def unexpected_exception_handler(request: Request, exc: Exception):
     """An unforeseen error answers with the app's own page, never Starlette's bare English one.
 
     The traceback goes to the log with a reference id; the page says only the approved generic sentence, in the
-    user's language, with a way back (Main, 7 Dec 2026). Nothing in the page is English in any language, and no
+    user's language, with a way back. Nothing in the page is English in any language, and no
     exception text, path or SQL reaches it.
     """
     from fastapi.responses import JSONResponse
@@ -1162,7 +1162,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         # before a restore snapshot or after its finalization, never mid-swap.
         acquire_credential_write_lock(db)
         # A reserved system account can never sign in. Refused here, before any password comparison and
-        # before the lockout counters, with the same answer a wrong password gets (Main, 9 Dec 2026).
+        # before the lockout counters, with the same answer a wrong password gets.
         from app.system_account import is_system_account_name
         if is_system_account_name(username):
             return templates.TemplateResponse(
@@ -1295,7 +1295,7 @@ def logout(request: Request):
     request.session.clear()
     response = RedirectResponse("/login", status_code=303)
     # The language picker is a device preference, not a session one: leaving it behind started the next person on the
-    # same device in the previous user's language (Main, 7 Dec 2026, item Z4).
+    # same device in the previous user's language (item Z4).
     response.delete_cookie("my_hr_language")
     return response
 
@@ -1382,7 +1382,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                 })
             elif is_stale(last_success_days):
                 # Mo's own sentence (WhatsApp 2026-11-29 18:25, option 3) belongs on a stopped backup; the generic
-                # sentence is for a refused action, not for a drive that has stopped (Main, 7 Dec 2026, item P).
+                # sentence is for a refused action, not for a drive that has stopped (item P).
                 alerts.append({
                     "pre": "آخر نسخة احتياطية ناجحة منذ",
                     "value": last_success_days,
@@ -2933,7 +2933,7 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 if after < 0:
                     negative_after.add(r.id)
         # Which confirmed deductions HR approved above the available days, and why. The screen keeps the reason next to the
-        # deduction, so an overdraft never looks like an ordinary charge (Main, 9 Dec 2026).
+        # deduction, so an overdraft never looks like an ordinary charge.
         overdraft_reasons = {}
         for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
                 AuditLog.action == "leave_overdraft_approved").order_by(AuditLog.id)).all():
@@ -3062,7 +3062,7 @@ def record_leave_balance(
             )
     except (ValueError, SQLAlchemyError) as exc:
         # The engine's own code, so the page can say which input was wrong instead of one blanket sentence
-        # (Main, 9 Dec 2026: a refusal whose reason the owner can fix must reach him as the reason).
+        # (a refusal whose reason the owner can fix must reach him as the reason).
         from app.refusal_messages import owner_message
         return RedirectResponse(f"/leave?error={owner_message(exc)[0]}", status_code=303)
     return RedirectResponse("/leave", status_code=303)
@@ -3318,7 +3318,6 @@ def create_advance_request(
         return RedirectResponse("/advances?error=window_exception", status_code=303)
     except (ValueError, SQLAlchemyError) as exc:
         # Each refusal carries its own code instead of one code for every failure, and no message text is matched
-        # (Main, 8 Dec 2026).
         return RedirectResponse("/advances?error=" + getattr(exc, "code", "request"), status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
@@ -3392,7 +3391,7 @@ def mark_advance_request_paid(
             retro = request.retroactive_for_month
     except ValueError as exc:
         # The refusal carries its code; matching the English message text meant a wording change silently changed
-        # the page (Main, 8 Dec 2026).
+        # the page.
         return RedirectResponse("/advances?error=" + getattr(exc, "code", "paid"), status_code=303)
     except SQLAlchemyError:
         return RedirectResponse("/advances?error=paid", status_code=303)
@@ -3436,7 +3435,7 @@ def staff_actions_page(request: Request, page: int = 1, admin: AdminAccount = De
 
 
 def _attendance_adjustment_error(exc, refund_requested):
-    """Which banner line HR sees. A refund by date has no half days and has its own two causes (Main, 4 Dec 2026)."""
+    """Which banner line HR sees. A refund by date has no half days and has its own two causes ."""
     from app.staff_actions_workflow import EXCESS_REFUND_DAYS_MESSAGE, NO_ABSENCE_REFUND_MESSAGE
     if not refund_requested:
         return "adjust"
@@ -3748,7 +3747,7 @@ def payroll_run_page(
                 capture_reviewed_figures(db, run, admin.username)
                 db.commit()
             except Exception:
-                # Approving without a record of what this screen showed is not allowed (Main, 8 Dec 2026): the
+                # Approving without a record of what this screen showed is not allowed: the
                 # comparison would silently compare nothing, so the screen says so and asks for a retry instead.
                 db.rollback()
                 return _friendly_error_page(
@@ -3947,7 +3946,7 @@ def payroll_run_page(
                 "conflict_map": conflict_map,
                 "stale_codes": stale_codes,
                 # Allowances are not carried automatically, so a month where they were simply not recorded looks
-                # like a month of zeroes. The screen names those employees before HR approves (Main, 8 Dec 2026).
+                # like a month of zeroes. The screen names those employees before HR approves.
                 "allowance_gap_names": _allowance_gap_names(db, run, items),
                 "missing_employees": missing_employees,
                 "totals": totals,
@@ -4094,10 +4093,10 @@ def payroll_item_payslip_record(
             record_receipt(db, run, item, method, admin.username, today_cairo())
     except PayrollPaymentNotWholePoundsError:
         # A row stored before the whole-pound rule can still carry piastres in net_pay; the receipt then refuses
-        # with the same readable sentence as the payment form instead of an error page (Main, 8 Dec 2026).
+        # with the same readable sentence as the payment form instead of an error page.
         return RedirectResponse(f"{entry_url}?error=payment_not_whole", status_code=303)
     except (RegisterFlowError, ValueError, SQLAlchemyError) as exc:
-        # The owner sees why the receipt was refused, not one word for every reason (Main, 9 Dec 2026).
+        # The owner sees why the receipt was refused, not one word for every reason.
         from app.refusal_messages import owner_message
         code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
         return RedirectResponse(f"{entry_url}?error={code}", status_code=303)
@@ -4123,7 +4122,6 @@ def payroll_register_pdf(
             pdf = build_payroll_register_pdf(db, run, datetime.now(timezone.utc), language=request.state.language)
         except PayrollRegisterNotReadable as broken:
             # Nothing was printed and nothing was changed: the sheet must add up before three people sign it
-            # (Main, 8 Dec 2026).
             return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
                                         details="، ".join(broken.employees))
         filename = f"payroll-register-{run.period_start.isoformat()}.pdf"
@@ -4517,7 +4515,7 @@ def add_payroll_payment_route(
     except PayrollPaymentNotWholePoundsError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment_not_whole", status_code=303)
     # ArithmeticError as well as ValueError: a decimal operation that fails on an amount the form let through is a
-    # refusal the clerk can act on, not a 500 (Main, 10 Dec 2026, 03:41).
+    # refusal the clerk can act on, not a 500.
     except (ValueError, ArithmeticError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
@@ -4595,7 +4593,7 @@ def reports_page(
         try:
             start, end = resolve_period(selection)
         except ValueError:
-            # An inverted custom range is a date mistake the user can fix, not a server fault (Main, 6 Dec 2026:
+            # An inverted custom range is a date mistake the user can fix, not a server fault (
             # this escaped as a 500 and the friendly message could never be reached). The redirect carries no
             # dates, so rebuilding the page cannot raise again.
             return RedirectResponse("/reports?error=dates", status_code=303)
@@ -4760,7 +4758,7 @@ def _report_export_query(request: Request, result) -> str:
 
     The export and print routes declare start_date and end_date as required, and a library card links the preview
     with report_type and period only, so the hop from the preview to Excel, PDF or direct print has to carry the
-    resolved dates (Main, 6 Dec 2026: every card except comprehensive landed on the validation page).
+    resolved dates (every card except comprehensive landed on the validation page).
     """
     from urllib.parse import urlencode
 
@@ -4784,7 +4782,7 @@ def view_hr_report(
     try:
         with SessionLocal() as db:
             # The preview renders in the UI language, like the PDF and the workbook exported from the same page
-            # (Main, 7 Dec 2026, item Q).
+            # (item Q).
             result = build_report(db, selection, language=getattr(request.state, "language", "ar"))
     except PartialPayrollMonth as exc:
         # Mo, 6 Dec 2026 (option 3 of three, through Main): a partial month is refused for payroll, and the page
@@ -4916,14 +4914,14 @@ def _partial_month_detail(months, language: str = "ar") -> str:
     """The refusal with the months that have to be whole, in the language of the page it lands on.
 
     Each part is translated on its own and the months are joined with the separator that language uses, so the
-    English and Chinese messages carry no Arabic and no Arabic comma (Main, 6 Dec 2026). The Arabic text is
+    English and Chinese messages carry no Arabic and no Arabic comma. The Arabic text is
     unchanged, character for character.
     """
     refused = _translate_text(PARTIAL_MONTH_REFUSED, language)
     label = _translate_text(PARTIAL_MONTH_MONTHS_LABEL, language)
     separator = {"en": ", ", "zh": "、"}.get(language, "، ")
     # A month can arrive as a date or as YYYY-MM text depending on the caller; joining the raw values raised
-    # TypeError on the date case (Main, 7 Dec 2026, batch 50, Z1).
+    # TypeError on the date case (batch 50, Z1).
     shown = [month if isinstance(month, str) else str(month) for month in months]
     if language == "zh":
         # Chinese runs the parts together: no space before the label or the months.
@@ -6320,7 +6318,7 @@ def employees_page(
             stmt = stmt.where(Employee.department_id == department_id)
         if branch_id:
             stmt = stmt.where(Employee.branch_id == branch_id)
-        # "incomplete" is a filter choice of its own (Main, 8 Dec 2026): the default list stays unfiltered and shows
+        # "incomplete" is a filter choice of its own: the default list stays unfiltered and shows
         # everyone, but an incomplete record can be found on purpose instead of only by scanning the whole list.
         if status in ("active", "archived", "incomplete"):
             stmt = stmt.where(Employee.status == status)
@@ -6479,7 +6477,7 @@ def create_employee(
     # No save-time fill (Mo, 2 Dec 21:56): the form suggests the Latin spelling and the user approves or edits it.
     if not english_text_ok(position):
         raise HTTPException(status_code=400, detail=NAME_ENGLISH_ONLY)
-    # What HR typed is what is stored (Main, 7 Dec 2026, item L): the English and the Chinese job title used to be
+    # What HR typed is what is stored (item L): the English and the Chinese job title used to be
     # thrown away here, so the ZH report and the ZH receipt printed the Arabic title with no message.
     position_en = (position_en or "").strip() or position
     position_zh = (position_zh or "").strip() or None
@@ -6748,7 +6746,7 @@ LAST_WORK_DAY_FUTURE = "تاريخ آخر يوم عمل لا يمكن أن يك�
 
 
 def _previous_service(years_text: str, date_text: str) -> tuple[int | None, date | None]:
-    """The optional previous-service record on the employee file (Main, 8 Dec 2026).
+    """The optional previous-service record on the employee file.
 
     Blank means none recorded and stores nothing, which leaves every calculation as it was. Whole years only, never
     negative, and the date they were recorded travels with the years because a bare number cannot be checked later.

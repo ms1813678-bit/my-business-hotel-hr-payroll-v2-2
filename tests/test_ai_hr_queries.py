@@ -167,7 +167,7 @@ def test_advance_and_staff_action_reports(monkeypatch):
         engine.dispose()
 
 
-        # The answer is what the owner reads: a stored code never reaches it (Main, 10 Dec 2026).
+        # The answer is what the owner reads: a stored code never reaches it.
         for language in ("ar", "zh"):
             advance_answer = queries.format_advance_report(adv, language)
             staff_answer = queries.format_staff_actions(staff, language)
@@ -434,7 +434,7 @@ def test_trilingual_parity_all_answer_types(monkeypatch):
 
 # Every stored code the answers can carry. The static audit reads the code the backend writes; it cannot see a value
 # that arrives from the database inside a sentence, which is how _REASONS and then the report answers slipped through
-# (Main, 10 Dec 2026). This reads the answer instead.
+#This reads the answer instead.
 STORED_CODES = (
     "approved", "applied", "pending", "installment", "sanction", "reward", "active", "archived", "draft",
     "rejected", "cancelled", "paid", "unpaid", "partially_paid", "scheduled", "open", "closed", "regular",
@@ -486,7 +486,7 @@ def test_no_stored_code_reaches_an_answer_in_any_language():
 
 
 def test_an_english_or_chinese_reply_spells_the_name_the_way_the_sheet_does():
-    """Main, 10 Dec 2026: the English reply said "MY-0001 — أحمد محمد علي" while that person's English payslip read
+    """the English reply said "MY-0001 — أحمد محمد علي" while that person's English payslip read
     "Ahmed Mohamed Ali". The replies are text, not a page, so they held the stored Arabic string."""
     employee = {
         "items": [{"code": "MY-0001", "name": "أحمد محمد علي", "status": "active", "department": "Maintenance",

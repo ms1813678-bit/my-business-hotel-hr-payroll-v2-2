@@ -1,6 +1,6 @@
 """A register column is as wide as its header, not only as its figures.
 
-Main, 10 Dec 2026: the column width was measured on the amounts alone, so on a sheet with eleven columns and up the
+the column width was measured on the amounts alone, so on a sheet with eleven columns and up the
 English page cut "Basic after proration" and the Chinese page split a word in half. These tests print a register that
 carries every column the page can hold and read it back with pdftotext: a word that was split does not appear in the
 text layer at all, so a whole word in the extracted text is the evidence the page kept it whole. Synthetic rows only.

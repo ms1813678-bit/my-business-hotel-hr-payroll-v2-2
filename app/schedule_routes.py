@@ -114,7 +114,7 @@ TEXT: dict[str, dict[str, str]] = {
         "مستلم": "Received",
         "الصف": "Row",
         "الخلية": "Cell",
-        # The screen's generic error label (Main, 6 Dec 2026: it was missing from both tables and stayed Arabic).
+        # The screen's generic error label (it was missing from both tables and stayed Arabic).
         "تعذر إكمال العملية.": "The operation could not be completed.",
     },
     "zh": {
@@ -239,7 +239,7 @@ def _registered_weeks(db: Session, departments: list[Department], week_starts: l
     return {(row.department_id, row.week_start): row.status for row in rows}
 
 
-# The month as the owner reads it, never the machine's "2026-12" (Main, 10 Dec 2026). Chinese puts the year first.
+# The month as the owner reads it, never the machine's "2026-12". Chinese puts the year first.
 _MONTH_NAMES: dict[str, tuple[str, ...]] = {
     "ar": ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
            "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"),
@@ -461,7 +461,7 @@ def router(templates):
             _week_row(db, department_id=department.id, week_start=week_start, export_id=export_id,
                       actor=admin.username)
             # The export number is on the week row before the file is built, so no file can leave carrying a number the
-            # database never took (Main, 4 Dec 2026).
+            # database never took.
             db.flush()
             payload = _build_week_workbook(db, department_id=department.id, week_start=week_start,
                                            export_id=export_id)

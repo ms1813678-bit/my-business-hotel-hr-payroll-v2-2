@@ -1,4 +1,4 @@
-"""Render real routes against a throwaway database, for looking at the pixels (Main, 10 Dec 2026).
+"""Render real routes against a throwaway database, for looking at the pixels.
 
 Every render runs the actual route on a scratch database that is created, migrated, seeded, rendered and dropped
 in one run, so nothing is left behind in `test_ins_fresh`. Approval screens write audit rows that cannot be

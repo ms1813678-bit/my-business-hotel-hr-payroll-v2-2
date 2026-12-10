@@ -77,7 +77,7 @@ def validate(values):
         if not isinstance(value, str):
             raise ValueError(f'حقل «{FIELD_NAMES.get(key, key)}» غير صالح في الشهادة.')
         if required and not value.strip():
-            # The refusal names the field: "review all the data" tells nobody what to fix (Main, 9 Dec 2026).
+            # The refusal names the field: "review all the data" tells nobody what to fix.
             raise ValueError(f'أكمل حقل «{FIELD_NAMES.get(key, key)}» في الشهادة.')
         if len(value) > limits.get(key, 80) or any(ord(c) < 32 for c in value):
             raise ValueError(f'حقل «{FIELD_NAMES.get(key, key)}» أطول من الحد المسموح أو يحتوي حرفا غير صالح.')

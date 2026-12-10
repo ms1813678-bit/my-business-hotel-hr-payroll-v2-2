@@ -12,14 +12,14 @@ on:
 permissions:
   contents: read
 
-# The group carries the commit sha (Main, 10 Dec 2026). A branch-scoped group cancelled every Python run
+# The group carries the commit sha. A branch-scoped group cancelled every Python run
 # in flight on each new push: no Python run finished after b53230c6. With the sha in the group, a new
 # push queues its own run instead of killing the one already going, and re-running the same commit still
 # cancels the previous attempt of that same commit.
 concurrency:
   # Workflow level: no sha, so a new push cancels the run it supersedes instead of queueing a whole new set
   # behind it. The sha and the shard belong on the jobs below, where they keep one job from cancelling its
-  # own siblings (Main, 10 Dec 2026).
+  # own siblings.
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
@@ -27,7 +27,7 @@ jobs:
   test:
     name: Run pytest (Python 3.11)
     # Python jobs queue behind each other instead of cancelling: a run takes 60 to 80 minutes, and a
-    # cancelled run reports nothing about the commit it was testing (Main, 10 Dec 2026).
+    # cancelled run reports nothing about the commit it was testing.
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-pytest-${{ github.sha }}
       cancel-in-progress: false
@@ -98,28 +98,28 @@ jobs:
         run: python -m scripts.initialize_database
       - name: Check every screen sentence has an English and a Chinese entry
         # Mo's rule (30 Nov 2026): three languages, and every page pure in its own. It was checked by eye once and the
-        # same defect came back with the next screen, so it fails the cycle instead (Main, 9 Dec 2026).
+        # same defect came back with the next screen, so it fails the cycle instead.
         run: python scripts/i18n_audit.py --check
       - name: Check no English or Chinese page renders Arabic
         # The static audit above reads templates and the translation layer rewrites HTML text nodes, so neither sees a
         # string built inside <script>: `/staff-actions` kept the Arabic word for "delete" on the English and Chinese
         # pages that way. This renders the 28 pages that need no parameter in en and zh and reads what the browser gets.
-        # Measured cost: about one second for both languages (Main, 9 Dec 2026).
+        # Measured cost: about one second for both languages.
         run: python scripts/i18n_runtime_gate.py --check
       - name: Run complete test suite
         run: python -m scripts.run_ci_suite
 
   windows:
     name: Windows runner compatibility (Python 3.11, shard ${{ matrix.shard }}/3)
-    # Windows shards sit on long timers, so a newer push supersedes the older shards (Main, 10 Dec 2026).
+    # Windows shards sit on long timers, so a newer push supersedes the older shards.
     # The group carries the shard: one group for all three shards meant the newest shard cancelled the other
-    # two, so a run could finish "green" with two thirds of the suite never executed (Main, 10 Dec 2026).
+    # two, so a run could finish "green" with two thirds of the suite never executed.
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-windows-${{ matrix.shard }}-${{ github.sha }}
       cancel-in-progress: true
     runs-on: windows-latest
     # Three shards of whole sessions, balanced by the measured Linux map. A session owns one freshly migrated database,
-    # so the split is by session, never by file (Main, 10 Dec 2026).
+    # so the split is by session, never by file.
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +229,7 @@ jobs:
         run: python -m scripts.initialize_database
       - name: Check every screen sentence has an English and a Chinese entry
         # The same gate the Linux job runs. It was only on Linux, so a missing catalog entry could reach the Windows
-        # build - and the hotel machine - with every Windows job green (Main, 10 Dec 2026).
+        # build - and the hotel machine - with every Windows job green.
         run: python scripts/i18n_audit.py --check
       - name: Check no English or Chinese page renders Arabic
         # Renders the pages in en and zh and reads what the browser gets, on Windows too. Same reason as above.
@@ -238,7 +238,6 @@ jobs:
         # The item 4 Windows run once stopped logging after the last alphabetical tests and never printed why. This runs the
         # cycle file on its own first, with a stack dump if one test stalls, so a hang names its test.
         # Shard 1 only: the probe is diagnostic and identical in every shard, and three copies cost ~20 minutes of the run
-        # (Main, 10 Dec 2026).
         if: matrix.shard == 1
         shell: pwsh
         timeout-minutes: 15

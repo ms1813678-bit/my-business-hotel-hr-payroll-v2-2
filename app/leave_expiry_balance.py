@@ -69,7 +69,7 @@ def _mark_one(db, *, employee_id, leave_type_id, day, result):
                 continue
             if _lock_is_busy(refused):
                 # Still running after the whole wait: say so and show no number at all. Never the raw ledger: a wrong
-                # number is worse than "wait a moment" (Main, 9 Dec 2026).
+                # number is worse than "wait a moment".
                 _LOG.warning('expiry pass still busy for employee %s after %ss', employee_id, LOCK_WAIT_SECONDS)
                 result['preparing'] = True
                 return

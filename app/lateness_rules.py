@@ -74,7 +74,7 @@ class LatenessResult:
     warning_events: int
     warning: bool
     # Minutes charged on each day, with the kind ("late" or "early"), so payroll can price each day at the
-    # rate in force on it instead of one rate for the month (Main, 10 Dec 2026).
+    # rate in force on it instead of one rate for the month.
     deducted_by_day: dict = field(default_factory=dict)
 
 

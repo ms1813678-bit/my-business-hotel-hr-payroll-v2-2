@@ -153,7 +153,7 @@ def month_preview_router(templates):
                 context = dict(admin=admin.username, rows=rows, month=month_start.isoformat(),
                     month_label=month_start.strftime('%Y-%m'),
                     # Article 124 of law 14/2025: less than six months of service is no annual-leave entitlement at
-                    # all, and the screen says so instead of printing a number (Main, 9 Dec 2026). HR grants the
+                    # all, and the screen says so instead of printing a number. HR grants the
                     # exception through the manual tools that already exist; the system never grants it by itself.
                     annual_refusal='لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية')
                 response = templates.TemplateResponse(request=request,
