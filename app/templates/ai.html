@@ -122,10 +122,11 @@
   <p class="muted">كل المبالغ بالجنيه المصري. أي تعديل بعد المراجعة يتطلب معاينة جديدة.</p>
   {% for row in pending.old_values.payroll_items %}
   <article class="card" style="margin:12px 0">
+    {% set money_keys = ['salary_basis','base_salary','attendance_bonus','performance_bonus','occupancy_bonus','overtime_amount','other_bonus','absence_deduction','lateness_deduction','insurance_share','taxes','other_deductions','advance_deduction','staff_reward_amount','staff_sanction_amount','net_pay'] %}
     <h3><bdi data-no-translate>{{ row.employee_code_snapshot }} · {{ row.employee_name_snapshot }}</bdi></h3>
     <dl class="ai-money-grid">
     {% for key, label in [('salary_basis','أساس الراتب'),('base_salary','الراتب الأساسي'),('attendance_bonus','مكافأة الحضور'),('performance_bonus','مكافأة الأداء'),('occupancy_bonus','مكافأة الإشغال'),('overtime_hours','ساعات الوقت الإضافي'),('overtime_amount','قيمة الوقت الإضافي'),('other_bonus','إضافات أخرى'),('absence_deduction','خصم الغياب'),('lateness_deduction','خصم التأخير'),('insurance_share','التأمينات'),('taxes','الضرائب'),('other_deductions','استقطاعات أخرى'),('advance_deduction','خصم السلف'),('staff_reward_amount','مكافآت إدارية'),('staff_sanction_amount','جزاءات إدارية'),('net_pay','صافي الراتب')] %}
-      <div><dt>{{ label }}</dt><dd><bdi>{{ row[key] }}</bdi></dd></div>
+      <div><dt>{{ label }}</dt><dd><bdi>{% if row[key] is none %}—{% elif key in money_keys %}{{ row[key]|fmt_money }}{% else %}{{ row[key] }}{% endif %}</bdi></dd></div>
     {% endfor %}
     </dl>
   </article>
