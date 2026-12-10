@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_label_value.html" import kv_pair %}
 {% set active_nav = "payroll" %}
 {% block title %}مسير الرواتب | M.Y. Business Hotel{% endblock %}
 {% block content %}
@@ -125,7 +126,7 @@
         </div>
       </div>
       {% if item.carried_out_amount %}<p class="payroll-card-extra muted">{% if item.id in debt_item_ids %}<span>مديونية مسجلة على الموظف</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi> <a href="/employee-debts">تفاصيل المديونية</a>{% else %}<span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi>{% endif %}</p>{% endif %}
-      <p class="payroll-card-extra muted"><span>الأساسي</span> <bdi>{{ item.salary_basis|fmt_money }}</bdi> · <span>بعد التناسب</span> <bdi>{{ item.base_salary|fmt_money }}</bdi> · <span>المدفوع</span> <bdi>{{ p[0]|fmt_money }}</bdi> · <span>المتبقي</span> <bdi>{{ p[1]|fmt_money }}</bdi></p>
+      <p class="payroll-card-extra muted">{{ kv_pair('الأساسي', item.salary_basis|fmt_money) }} · {{ kv_pair('بعد التناسب', item.base_salary|fmt_money) }} · {{ kv_pair('المدفوع', p[0]|fmt_money) }} · {{ kv_pair('المتبقي', p[1]|fmt_money) }}</p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: <bdi>{{ row.amount|fmt_money }}</bdi> {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
     {% if request.state.admin_role in ('system_admin', 'finance') %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
     {% set cards = deduction_cards.get(item.id) or [] %}
@@ -199,7 +200,7 @@
         <p><span>احتمال تعارض يحتاج مراجعة: لهذا الموظف إجازة مدفوعة معتمدة في نفس الشهر، ومسجل عليه</span> {{ item.absence_days }} <span>يوم غياب. أيام الغياب تُسجل كعدد للشهر بدون تواريخ، فقد تتطابق مع أيام الإجازة وقد لا تتطابق. تأكد أن الخصم صحيح ثم أكّد المراجعة.</span></p>
         <ul>
           {% for leave in conflict_map[item.id] %}
-          <li><span>إجازة من</span> {{ leave.start_date|fmt_d }} <span>إلى</span> {{ leave.end_date|fmt_d }}</li>
+          <li>{{ kv_pair('إجازة', (leave.start_date|fmt_d) ~ ' — ' ~ (leave.end_date|fmt_d)) }}</li>
           {% endfor %}
         </ul>
         {% if item.absence_leave_reviewed %}

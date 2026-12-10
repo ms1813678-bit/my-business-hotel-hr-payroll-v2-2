@@ -7,6 +7,7 @@ compare_day(context, fingerprint, schedule, department).
 import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -44,7 +45,23 @@ REVIEW_DAY = date(2026, 11, 3)
 # link text; anything longer than three words, which is prose with a value in it; and a span holding only punctuation.
 GLUED_LABEL = re.compile(r'(<span>[^<>{}]{1,60}</span>)(\s*:\s*|\s+)(<bdi|<strong|\{\{)')
 GLUED_OPEN_ANCHOR = re.compile(r'<a\b[^>]*>(?:(?!</a>).)*$', re.S)
-GLUED_TOTAL = 44
+# Labels seen and accepted, with the reason each one is not a glued pair (Main, 10 Dec 2026: the two count sentences
+# stay, but recorded by name so the next reader sees they were looked at, not missed). An entry that stops occurring
+# fails the test, so the list cannot go stale.
+GLUED_EXCEPTIONS = {
+    ("attendance_review.html", "عرض"): "count sentence: «عرض 5 / 12 سجلًا معلقًا», a count and a page number, not a label with a value",
+    ("attendance_review.html", "تم اعتماد"): "count sentence: «تم اعتماد 3 سجلًا جاهزًا», a count, not a label with a value",
+    ("advances.html", "عرض"): "count sentence: the same records/page line",
+    ("leave.html", "عرض"): "count sentence: the same records/page line",
+    ("staff_actions.html", "عرض"): "count sentence: the same records/page line",
+    ("employees.html", "الراتب الأساسي"): "stacked card: label and value are already two elements, .employee-salary span is display:block",
+    ("employees.html", "القسم"): "stacked card: .meta-item is a flex column, the label already sits on its own line",
+    ("employees.html", "الفرع"): "stacked card: .meta-item is a flex column, the label already sits on its own line",
+    ("employees.html", "ساعات يومية"): "stacked card: .meta-item is a flex column, the label already sits on its own line",
+    ("employees.html", "رقم البصمة"): "stacked card: .meta-item is a flex column, the label already sits on its own line",
+    ("payroll_run.html", "مسير رواتب"): "page title: «مسير رواتب» plus the month, a heading, not a label with a value",
+}
+GLUED_TOTAL = 23
 GLUED_TEMPLATES = frozenset({
     "advances.html",
     "attendance_import.html",
@@ -70,7 +87,7 @@ GLUED_TEMPLATES = frozenset({
 })
 
 
-def _glued_pairs(html: str) -> list[str]:
+def _glued_pairs(html: str) -> list[tuple[str, str]]:
     """Label/value pairs written as one run of text, with the shapes that are not that defect left out."""
     kept = []
     for match in GLUED_LABEL.finditer(html):
@@ -87,7 +104,7 @@ def _glued_pairs(html: str) -> list[str]:
             continue
         if len(label.split()) > 3 or len(label) > 24 or not re.search(r'[^\W\d_]', label):
             continue
-        kept.append(match.group(0))
+        kept.append((label, match.group(0)))
     return kept
 
 
@@ -534,14 +551,17 @@ def test_the_reason_and_the_difference_are_a_label_and_a_value(client):
 
 
 def test_no_new_screen_glues_a_label_to_its_value():
-    """The ratchet: the templates still writing a label and its value by hand may shrink, never grow."""
-    from pathlib import Path
-
     found = {}
+    accepted = set()
     for template in Path("app/templates").rglob("*.html"):
-        count = len(_glued_pairs(template.read_text(encoding="utf-8")))
-        if count:
-            found[template.name] = count
+        pairs = _glued_pairs(template.read_text(encoding="utf-8"))
+        remaining = [text for label, text in pairs if (template.name, label) not in GLUED_EXCEPTIONS]
+        accepted |= {(template.name, label) for label, _ in pairs if (template.name, label) in GLUED_EXCEPTIONS}
+        if remaining:
+            found[template.name] = len(remaining)
+    assert accepted == set(GLUED_EXCEPTIONS), (
+        "a recorded exception no longer occurs, so the record is stale: "
+        f"{sorted(set(GLUED_EXCEPTIONS) - accepted)}")
     assert set(found) <= GLUED_TEMPLATES, f"new templates gluing a label to its value: {sorted(set(found) - GLUED_TEMPLATES)}"
     assert sum(found.values()) <= GLUED_TOTAL, f"{sum(found.values())} glued labels, was {GLUED_TOTAL}"
 

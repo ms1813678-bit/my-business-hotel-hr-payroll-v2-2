@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_label_value.html" import kv_pair %}
 {% set active_nav = "advances" %}
 {% block title %}السلف | M.Y. Business Hotel{% endblock %}
 {% block content %}
@@ -123,7 +124,7 @@
         <strong>{{ employee_names.get(a.employee_id, "—") }} <span class="muted small">{{ employee_codes.get(a.employee_id, "—") }}</span></strong>
         <span class="badge {{ 'badge-warning' if a.status == 'pending' else ('badge-success' if a.status in ('approved', 'paid') else 'badge-muted') }}">{{ state_labels.get(a.status, a.status) }}</span>
       </div>
-      <p class="adv-card-amounts"><span>المبلغ</span> <bdi>{{ a.amount|fmt_money }}</bdi> <span>ج.م</span> · <span>الحد</span> {% if a.advance_type == "installment" %}غير مطبق{% else %}<bdi>{{ (a.salary_basis * a.ordinary_percent_snapshot / 100)|fmt_money }}</bdi> <span>ج.م</span>{% endif %} · {% if a.advance_type == "installment" %}مقسطة{% else %}<span>عادية</span>{% endif %} · {{ a.request_date|fmt_d }}</p>
+      <p class="adv-card-amounts">{{ kv_pair('المبلغ', a.amount|fmt_money) }} <span>ج.م</span> · {% if a.advance_type == "installment" %}{{ kv_pair('الحد', 'غير مطبق') }}{% else %}{{ kv_pair('الحد', (a.salary_basis * a.ordinary_percent_snapshot / 100)|fmt_money) }} <span>ج.م</span>{% endif %} · {% if a.advance_type == "installment" %}مقسطة{% else %}<span>عادية</span>{% endif %} · {{ a.request_date|fmt_d }}</p>
       <p class="small"><a href="/advances/{{ a.id }}/form.pdf" target="_blank" rel="noopener">طباعة نموذج الطلب</a></p>
       <p class="muted small"><span>السبب:</span> {{ a.reason }}{% if a.rejection_reason %} · <span>سبب الرفض:</span> {{ a.rejection_reason }}{% endif %}</p>
       {% if a.status == "pending" %}
