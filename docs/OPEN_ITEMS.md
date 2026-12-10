@@ -861,3 +861,23 @@ expressed as a conflict in the current design: the conflict list compares sync r
 it has no channel that compares one field's effective date against a later applied value. Building that channel is
 its own change. Until then the behaviour stays as reverted, and the question waits for Mo together with the rest of the
 sync review so he sees the whole picture rather than one case.
+
+## The runtime i18n gate cannot reach three pages (deferred, measured 10 Dec 2026)
+
+`scripts/i18n_runtime_gate.py` renders 28 parameterless GET routes in en and zh and reads what the browser gets. Three
+pages are not among them, so a leak on them fails nothing:
+
+- `/attendance/threeway-review` and `/schedules` need a real `AdminSession` row: their write guards re-read the account
+  and the session with `populate_existing`, so a stand-in account raises "Current authorized session required." and the
+  page counts as unmeasured. Adding the pages without that row makes the gate itself fail.
+- `/sync/status` is registered only when `settings.sync_enabled` is true, which is off by default.
+
+What was measured instead: the strings the reviewer reported as Arabic in en/zh are in the catalog with real
+translations (`جدول الورديات` -> `Shift schedule` / `排班表`, `مراجعة المصادر الثلاثة` -> `Three-source review` / `三来源审核`,
+and the rest), and a real logged-in en page renders the sidebar as
+`<a class="nav-link active" href="/schedules"><span class="dot"></span>Shift schedule</a>`, with the `/schedules` page in
+en holding no Arabic text node and no Arabic inside an attribute at all.
+
+The gate still cannot see those pages, so the deferral is real work, not a closed item: give the gate a real session row
+and an enabled-sync app, then crawl the three routes. Until then a leak there would be found by eye, which is how the
+first one was missed.
