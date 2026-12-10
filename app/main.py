@@ -12,7 +12,6 @@ from app.leave_manual_opening_routes import manual_opening_router
 from app.overtime_review_routes import overtime_preparation_router
 from app.leave_workbench_routes import leave_workbench_router
 import asyncio
-import itertools
 import logging
 import functools
 import hashlib
@@ -453,17 +452,16 @@ def _reason_text_filter(context, value):
 templates.env.filters["reason_text"] = _reason_text_filter
 templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
 
-# 62b: the two credits alternate on each page rendered, instead of being tied to URL prefixes.
+# The developer credit is one line on every page, from this one constant (Main, 10 Dec 2026). It used to alternate
+# between the two names on every render (62b), so the same page showed a different name after a reload, and the login
+# page carried a hardcoded copy of its own: two pages in one session, two different names on the hotel's laptop.
+# The wording is the project notebook's own (docs/PROJECT_DECISIONS_NOTEBOOK_AR.md, E1): both names, one after the other.
 _CREDIT_NAMES = ("Abu Younes", "Abu Dalida")
-_credit_counter = itertools.count()
+CREDIT_TEXT = "/".join(_CREDIT_NAMES)
 
 
 def _credit_name(request):
-    name = getattr(request.state, "credit_name", None)
-    if name is None:
-        name = _CREDIT_NAMES[next(_credit_counter) % 2]
-        request.state.credit_name = name
-    return name
+    return CREDIT_TEXT
 
 
 templates.env.globals["credit_name"] = _credit_name

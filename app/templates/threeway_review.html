@@ -42,7 +42,7 @@
 {% for item in items %}
 <section class="notice">
   <h2><bdi data-no-translate>{{ item.employee_code }} {{ item.employee_name }}</bdi> <span>—</span>
-    <bdi dir="ltr">{{ item.date }}</bdi></h2>
+    <bdi dir="ltr">{{ item.date|fmt_d }}</bdi></h2>
   {% for issue in item.issues %}
   <p><span>السبب</span> <bdi>{{ issue.reason }}</bdi></p>
   {% if issue.difference_rows %}

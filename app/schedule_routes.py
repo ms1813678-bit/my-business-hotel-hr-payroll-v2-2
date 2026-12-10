@@ -66,7 +66,7 @@ CODE_TOKEN = re.compile(r"[a-z0-9_]{1,80}")
 # slug -> the Arabic sentence this screen shows. Reused sentences are resolved from the app catalog by _text().
 _LABELS: dict[str, str] = {
     "title": "جدول الورديات",
-    "export_heading": "تصدير أسبوع فارغ",
+    "export_heading": "تنزيل نموذج أسبوع فارغ",
     "export_intro": "الأسبوع من السبت إلى الجمعة. نزّل الملف وأرسله إلى مدير القسم، ثم ارفع الملف الذي يعود منه.",
     "return_heading": "استلام أسبوع معبأ",
     "issues_title": "ملاحظات ملف الأسبوع",
@@ -98,7 +98,7 @@ _LABELS: dict[str, str] = {
 TEXT: dict[str, dict[str, str]] = {
     "en": {
         "جدول الورديات": "Shift schedule",
-        "تصدير أسبوع فارغ": "Export an empty week",
+        "تنزيل نموذج أسبوع فارغ": "Download an empty week form",
         "الأسبوع من السبت إلى الجمعة. نزّل الملف وأرسله إلى مدير القسم، ثم ارفع الملف الذي يعود منه.":
             "The week runs from Saturday to Friday. Download the file and send it to the department manager, then upload the file that comes back.",
         "استلام أسبوع معبأ": "Take back a filled week",
@@ -119,7 +119,7 @@ TEXT: dict[str, dict[str, str]] = {
     },
     "zh": {
         "جدول الورديات": "排班表",
-        "تصدير أسبوع فارغ": "导出空白周",
+        "تنزيل نموذج أسبوع فارغ": "下载空白周表格",
         "الأسبوع من السبت إلى الجمعة. نزّل الملف وأرسله إلى مدير القسم، ثم ارفع الملف الذي يعود منه.":
             "一周从周六到周五。下载文件并发送给部门经理，然后上传返回的文件。",
         "استلام أسبوع معبأ": "接收已填写的周",
@@ -237,6 +237,23 @@ def _registered_weeks(db: Session, departments: list[Department], week_starts: l
                ScheduleWeek.week_start >= week_starts[0], ScheduleWeek.week_start <= week_starts[-1])
     ).all()
     return {(row.department_id, row.week_start): row.status for row in rows}
+
+
+# The month as the owner reads it, never the machine's "2026-12" (Main, 10 Dec 2026). Chinese puts the year first.
+_MONTH_NAMES: dict[str, tuple[str, ...]] = {
+    "ar": ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+           "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"),
+    "en": ("January", "February", "March", "April", "May", "June",
+           "July", "August", "September", "October", "November", "December"),
+    "zh": ("1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"),
+}
+
+
+def _month_label(month_start: date, language: str) -> str:
+    """The month and year in the page's own language and word order."""
+    names = _MONTH_NAMES.get(language, _MONTH_NAMES["ar"])
+    name = names[month_start.month - 1]
+    return f"{month_start.year}年{name}" if language == "zh" else f"{name} {month_start.year}"
 
 
 def _status_text(status: str | None, text: Mapping[str, str]) -> str:
@@ -424,7 +441,7 @@ def router(templates):
                   for department in departments]
         return templates.TemplateResponse(request=request, name="schedule_weeks.html", context=dict(
             admin=admin.display_name or admin.username, csrf_token=get_csrf_token(request), t=text,
-            month=target.strftime("%Y-%m"), groups=groups,
+            month=target.strftime("%Y-%m"), month_label=_month_label(target, _language(request)), groups=groups,
             stored=request.query_params.get("stored") == "1",
             error=request.query_params.get("error") in ("export", "return")))
 

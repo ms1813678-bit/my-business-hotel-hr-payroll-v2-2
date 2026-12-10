@@ -80,15 +80,23 @@ def client():
 
     # Device sync is off by default, and /sync/status is only registered when it is on. The Windows installer writes
     # SYNC_ENABLED=true, so the screen exists on the hotel laptop; the gate's app has to ask for it explicitly.
+    # The routes this fixture adds are removed again in the teardown: left behind, they made the real app carry a
+    # /sync/status that a later file asserts it has not got, and its role="main" beat the secondary role another file
+    # registers (found 10 Dec 2026 by running this file before tests/test_sync_stage1_status.py).
+    before = len(main.app.routes)
+    added_sync_routes = False
     if "/sync/status" not in [getattr(route, "path", "") for route in main.app.routes]:
         from app.sync_status_routes import register_sync_routes
 
         register_sync_routes(main.app, main.templates, enabled=True, role="main")
+        added_sync_routes = True
 
     try:
         yield TestClient(main.app, raise_server_exceptions=False)
     finally:
         main.SessionLocal, appdb.SessionLocal = saved
+        if added_sync_routes:
+            del main.app.routes[before:]
         main.app.dependency_overrides.clear()
 
 

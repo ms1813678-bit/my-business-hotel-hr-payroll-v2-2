@@ -434,7 +434,8 @@ def test_hr_sees_the_open_days_and_the_pass_form(client):
 
     assert page.status_code == 200
     assert "HK1" in page.text and "Housekeeping One" in page.text
-    assert "2026-11-03" in page.text
+    # The day is read as a date, not as the stored ISO string (Main, 10 Dec 2026; the fmt_d filter exists for this).
+    assert "03/11/2026" in page.text and "2026-11-03" not in page.text
     assert "ملف القسم يسجل إجازة أو غيابًا" in page.text
     assert "08:02" in page.text and ">A<" in page.text
     assert f'/attendance/threeway-review/{_open_item_id(client)}/pass' in page.text
