@@ -35,6 +35,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.month_labels import month_label as _month_label
 from app.payroll_math import money_text as _money_text
 from app.db import SessionLocal
 from app.models import (
@@ -337,9 +338,9 @@ def format_pre_payroll_review(report: dict[str, Any], language: str = "ar") -> s
             f"与员工本人历史相比异常扣款（{len(unusual)}）："))
         for entry in unusual:
             lines.append(_msg(language,
-                f"- {entry['employee_code']} — {entry['employee_name']}: {_money_text(entry['current_deductions'])} جنيه مقابل متوسط سابق {_money_text(entry['baseline_average'])} (أشهر المقارنة: {', '.join(entry['baseline_months'])}) — راجع بند الرواتب #{entry['item_id']}.",
-                f"- {entry['employee_code']} — {entry['employee_name']}: {_money_text(entry['current_deductions'])} EGP vs previous average {_money_text(entry['baseline_average'])} (baseline months: {', '.join(entry['baseline_months'])}) — review payroll item #{entry['item_id']}.",
-                f"- {entry['employee_code']} — {entry['employee_name']}：{_money_text(entry['current_deductions'])} 埃镑，此前平均 {_money_text(entry['baseline_average'])}（对比月份：{', '.join(entry['baseline_months'])}）— 请查看工资条目 #{entry['item_id']}。"))
+                f"- {entry['employee_code']} — {entry['employee_name']}: {_money_text(entry['current_deductions'])} جنيه مقابل متوسط سابق {_money_text(entry['baseline_average'])} (أشهر المقارنة: {', '.join(_month_label(m, 'ar') for m in entry['baseline_months'])}) — راجع بند الرواتب #{entry['item_id']}.",
+                f"- {entry['employee_code']} — {entry['employee_name']}: {_money_text(entry['current_deductions'])} EGP vs previous average {_money_text(entry['baseline_average'])} (baseline months: {', '.join(_month_label(m, 'en') for m in entry['baseline_months'])}) — review payroll item #{entry['item_id']}.",
+                f"- {entry['employee_code']} — {entry['employee_name']}：{_money_text(entry['current_deductions'])} 埃镑，此前平均 {_money_text(entry['baseline_average'])}（对比月份：{', '.join(_month_label(m, 'zh') for m in entry['baseline_months'])}）— 请查看工资条目 #{entry['item_id']}。"))
     else:
         lines.append(_msg(language,
             "لم يُرصد خصم غير معتاد وفق المعيار الإرشادي المعلن أعلاه — هذا لا يعني أن الخصومات صحيحة، فالمعيار يلتقط الشذوذ الإحصائي فقط.",

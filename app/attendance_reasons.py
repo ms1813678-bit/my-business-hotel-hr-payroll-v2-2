@@ -485,6 +485,12 @@ REASONS: dict[str, tuple[str, str, str]] = {
 }
 
 # Codes that carry a suffix (code:detail). Only the code part is read; the detail is never shown.
+#
+# A hand-kept tuple missed the security codes that carry a date and parameters
+# (security_roster_shift_count_invalid:2026-12-01:expected_at_least=2:actual=0), so the raw code reached the owner
+# instead of the sentence that already existed in all three languages: the HR user could not create the month at all
+# and was told something in a form they could not act on (Main, 10 Dec 2026). The tuple is now only the extra names
+# whose readable text comes from another map; a suffix is stripped whenever its head is a code this module knows.
 _PREFIX_CODES = ("unknown_or_mismatched_security_employee_column", "security_roster_coverage_gap_or_overlap",
                  "security_roster_invalid_interval", "invalid_shift_start_for_employee",
                  "shift_pattern_resolution_missing", "shift_pattern_resolution_ambiguous")
@@ -513,7 +519,8 @@ def attendance_reason(exc, language: str) -> str | None:
     if text.startswith("Department files missing for the month: "):
         listed = tuple(n for n in text.split(": ", 1)[1].split(", ") if n)
         return known_reason_for_missing(listed, language)
-    code = text.split(":", 1)[0] if text.split(":", 1)[0] in _PREFIX_CODES else text
+    head = text.split(":", 1)[0]
+    code = head if head in REASONS or head in _PREFIX_CODES else text
     entry = REASONS.get(code)
     if entry is not None:
         return entry[index]

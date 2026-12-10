@@ -26,6 +26,23 @@ NAMES = {
     "ليلي": "Layla", "نجلاء": "Naglaa", "وفاء": "Wafaa", "سهير": "Soheir", "علاء": "Alaa", "ضياء": "Diaa",
     "رباب": "Rabab", "رحمن": "Rahman", "رحيم": "Rahim", "عزيز": "Aziz", "زهراء": "Zahraa", "وليد": "Waleed", "فؤاد": "Fouad", "نجيب": "Naguib", "عزة": "Ezzat", "عزه": "Ezza", "عبد": "Abd", "الله": "Allah",
 }
+# Common Egyptian names the letter rules spelled wrong. Each one was measured on the generator before it was added
+# (Main, 10 Dec 2026, from the Muse review): «سعاد» came out "Sad" on a bank document, «عبدالله» "Abadalalah",
+# «اسلام» "Asalam", «عمرو» "Amaru", «اشرف» "Asharaf", «مروه» "Marua". A name that prints wrong on a salary certificate
+# or a receipt is not a cosmetic defect, and the stored Latin name is what an admin uses to override this list.
+NAMES.update({
+    "سعاد": "Souad", "عبدالله": "Abdullah", "عبدالرحمن": "Abdelrahman", "عبدالعزيز": "Abdelaziz",
+    "عبدالحميد": "Abdelhamid", "عبدالفتاح": "Abdelfattah", "عبدالمنعم": "Abdelmoneim", "عبدالستار": "Abdel Sattar",
+    "عبدالناصر": "Abdel Nasser", "عبدالرازق": "Abdelrazek", "اسلام": "Islam", "عمرو": "Amr", "اشرف": "Ashraf",
+    "مروه": "Marwa", "نهى": "Noha", "نهي": "Noha", "شادي": "Shady", "ماجد": "Maged", "هالة": "Hala",
+    "هاله": "Hala", "نادية": "Nadia", "ناديه": "Nadia", "سامية": "Samia", "ساميه": "Samia", "فايزة": "Fayza",
+    "فايزه": "Fayza", "سوزان": "Suzan", "ميرفت": "Mervat", "عبير": "Abeer", "صفاء": "Safaa", "غادة": "Ghada",
+    "غاده": "Ghada", "نيفين": "Nevin", "انجي": "Engy", "بسمة": "Basma", "بسمه": "Basma", "رشا": "Rasha",
+    "سهام": "Seham", "منار": "Manar", "شيرين": "Sherine", "نرمين": "Nermin", "تامر": "Tamer", "مينا": "Mina",
+    "بيشوي": "Bishoy", "جرجس": "Girgis", "مايكل": "Michael", "رامي": "Ramy", "باسم": "Bassem", "شعبان": "Shaban",
+    "صابر": "Saber", "ايه": "Aya", "آية": "Aya", "اية": "Aya", "اسراء": "Esraa", "الاء": "Alaa", "هند": "Hend",
+    "سلمى": "Salma", "مادونا": "Madonna", "مارينا": "Marina", "كيرلس": "Kirollos", "امجد": "Amgad", "اياد": "Iyad",
+})
 _CONS = {
     "ب": "b", "ت": "t", "ث": "th", "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z",
     "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q",

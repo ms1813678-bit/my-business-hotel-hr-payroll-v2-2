@@ -2959,10 +2959,12 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
         from app.leave_exact_amount import as_fraction
         exact_balances = grouped_ledger_balances(db)
         tracked = {t.id for t in db.scalars(select(LeaveType).where(LeaveType.tracks_balance.is_(True))).all()}
-        after_confirm, negative_after = {}, set()
+        after_confirm, before_confirm, negative_after = {}, {}, set()
         for r in records:
             if r.status == "draft" and r.leave_type_id in tracked:
-                after = as_fraction(exact_balances.get((r.employee_id, r.leave_type_id), Fraction(0))) - as_fraction(r.charged_days)
+                before = as_fraction(exact_balances.get((r.employee_id, r.leave_type_id), Fraction(0)))
+                after = before - as_fraction(r.charged_days)
+                before_confirm[r.id] = display_days(before)
                 after_confirm[r.id] = display_days(after)
                 if after < 0:
                     negative_after.add(r.id)
@@ -2996,7 +2998,7 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 "employee_codes": {employee.id: employee.code for employee in all_employees},
                 "type_names": {item.id: _leave_type_name(item, request.state.language) for item in db.scalars(select(LeaveType)).all()},
                 "balances": balances,
-                "after_confirm": after_confirm, "negative_after": negative_after,
+                "after_confirm": after_confirm, "before_confirm": before_confirm, "negative_after": negative_after,
                 "overdraft_reasons": overdraft_reasons,
                 "transactions": transactions,
                 "csrf_token": get_csrf_token(request),

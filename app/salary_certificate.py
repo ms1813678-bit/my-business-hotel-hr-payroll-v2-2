@@ -127,7 +127,10 @@ def certificate_source(db, employee_id):
     # (Mo, WhatsApp 6 Dec 2026 22:17–22:19: no piastres; applied here on 6 Dec, item 2 of his answers).
     from app.print_amounts import printed_pounds
     shown = printed_pounds(salary)
-    ar, zh = currency_words(shown)
+    # The sheet prints the words without the currency name inside the parentheses (decision CERT-F), so the field
+    # shows that same form: the screen used to fill it with «ألف ومائتا جنيه وجنيهان», a required field the cashier
+    # could edit while the sheet recomputed the words from the figure and ignored the edit (Main, 10 Dec 2026).
+    ar, zh = currency_words(shown, unit=False)
     # A foreign employee has no national ID: the sheet prints the passport and names the line after it (Mo through
     # Main, 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under
     # the name "national ID").

@@ -20,7 +20,9 @@ def _ar(n):
     for unit, singular, dual, plural in ((10**9,'مليار','ملياران','مليارات'), (10**6,'مليون','مليونان','ملايين'), (1000,'ألف','ألفان','آلاف')):
         if n >= unit:
             count, rest = divmod(n, unit)
-            group = singular if count == 1 else dual if count == 2 else _ar_small(count) + ' ' + (plural if count <= 10 else singular)
+            # ألف and مليون are counted nouns too, so the numeral before them takes the construct form: 200,003 is
+            # «مائتا ألف وثلاثة», not «مائتان ألف وثلاثة» (Main, 10 Dec 2026, measured on a real bank certificate).
+            group = singular if count == 1 else dual if count == 2 else _ar_construct(count) + ' ' + (plural if count <= 10 else singular)
             return group + (' و' + _ar(rest) if rest else '')
 
 
@@ -90,8 +92,17 @@ def _ar_counted(n, singular, dual, plural, accusative, unit=True):
     A number whose last two digits are 01 counts as one number, not as a head plus a one-pound tail: 401 is
     أربعمائة وواحد جنيهًا, the same shape as 445, and 7,401 is سبعة آلاف وأربعمائة وواحد جنيهًا (the
     split form «أربعمائة جنيه وجنيه واحد» is correct Arabic but reads as a legal clause, and the same function printed
-    6,391 as «وواحد وتسعون جنيهًا», so the two numbers disagreed in style). A two-pound tail keeps its dual:
-    202 is مائتا جنيه وجنيهان.
+    6,391 as «وواحد وتسعون جنيهًا», so the two numbers disagreed in style).
+
+    A two-pound tail is its own counted amount, so the head keeps its own number form and nothing is annexed to it:
+    202 is مائتان وجنيهان, not «مائتا وجنيهان», and 1,202 is ألف ومائتان وجنيهان. «مائتا» is correct only where the
+    noun it counts comes straight after it, which is the round case below (200 is مائتا جنيه) and never this one
+    (Main, 10 Dec 2026).
+
+    With unit=False the words are the number and nothing else. This function used to take the currency name out of
+    the head and leave it in the two-pound tail, so a sentence that already names the currency printed
+    «مائة وجنيهان» for 102 and «خمسة آلاف وجنيهان» for 5,002: a certificate stating a correct figure in digits beside
+    words naming a different one, on its way to a bank (Main, 10 Dec 2026).
     """
     # unit=False leaves the currency name out where it stands beside the number, for a sentence that already names the
     # currency around the words: 5,001 prints «خمسة آلاف وجنيه واحد», not «خمسة آلاف جنيه وجنيه واحد» inside a
@@ -99,21 +110,23 @@ def _ar_counted(n, singular, dual, plural, accusative, unit=True):
     # because there it is the amount, not the unit of the sentence.
     if n <= 0:
         return ''
+    if not unit:
+        # No counted noun in the words at all: the sentence around them already names the currency.
+        return _ar(n)
     if n == 1:
-        return f'{singular} واحد' if unit else _ar(1)
+        return f'{singular} واحد'
     if n == 2:
-        return dual if unit else _ar(2)
+        return dual
     last2 = n % 100
     if 3 <= last2 <= 10:
-        return f'{_ar(n)} {plural}' if unit else _ar(n)
+        return f'{_ar(n)} {plural}'
     if 11 <= last2 <= 99:
-        return f'{_ar(n)} {accusative}' if unit else _ar(n)
+        return f'{_ar(n)} {accusative}'
     if last2 == 1:                           # 101, 401, 1,001: one number, so the noun is the accusative singular
-        return f'{_ar(n)} {accusative}' if unit else _ar(n)
+        return f'{_ar(n)} {accusative}'
     if last2 == 2:                           # 102, 202, 1,002: a two-pound tail is its own counted amount, the dual
-        return f'{_ar_counted(n - last2, singular, dual, plural, accusative, unit)} و' \
-               f'{_ar_counted(last2, singular, dual, plural, accusative)}'
-    return f'{_ar_construct(n)} {singular}' if unit else _ar_construct(n)
+        return f'{_ar(n - last2)} و{dual}'
+    return f'{_ar_construct(n)} {singular}'
 
 
 def currency_words(amount, unit=True):

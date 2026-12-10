@@ -7,6 +7,23 @@ submitted input value.
 """
 
 FIELD_LABELS_AR = {
+    # Keys that reached a page as their own name before they were listed here (Main, 10 Dec 2026).
+    "attendance_bonus": "مكافأة الحضور",
+    "performance_bonus": "مكافأة الأداء",
+    "occupancy_bonus": "مكافأة الإشغال",
+    "other_bonus": "مكافآت أخرى",
+    "birth_date": "تاريخ الميلاد",
+    "prior_insurance_years": "سنوات التأمين السابقة",
+    "insurance_years_entered_on": "تاريخ إدخال سنوات التأمين",
+    "insurance_years": "سنوات التأمين",
+    "overtime_amount": "قيمة الوقت الإضافي",
+    "leave_cash_amount": "قيمة بدل الإجازات",
+    "lateness_deduction": "خصم التأخير",
+    "absence_deduction": "خصم الغياب",
+    "insurance_share": "حصة التأمينات",
+    "other_deductions": "خصومات أخرى",
+    "staff_reward_amount": "المكافآت المالية",
+    "staff_sanction_amount": "الجزاءات المالية",
     "absence_days": "أيام الغياب",
     "action_id": "رقم الإجراء",
     "page": "رقم الصفحة",

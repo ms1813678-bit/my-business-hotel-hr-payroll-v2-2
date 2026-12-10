@@ -44,7 +44,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>الموظف
-          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }} ({{ e.basic_salary }})</option>{% endfor %}</select>
+          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }} ({{ e.basic_salary|fmt_money }})</option>{% endfor %}</select>
         </label>
         <label>تاريخ الطلب<span class="field-hint">{{ field_hint('advances','request_date') }}</span><input type="date" name="request_date" max="{{ today }}" required></label>
         <label>نوع السلفة

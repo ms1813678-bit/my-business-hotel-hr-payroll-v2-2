@@ -9,6 +9,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 
 from app.models import LeaveMonthClose, PayrollItem, PayrollPayment, PayrollRun
+from app.payroll_math import money_text
 
 
 def restore_loss_preview(db, *, copy_created_at) -> dict:
@@ -49,7 +50,7 @@ def restore_loss_preview(db, *, copy_created_at) -> dict:
         "closed_month": f"{closed.year:04d}-{closed.month:02d}" if closed is not None else None,
         "approved_run": ({"month": run.period_start.strftime("%Y-%m"), "employees": employees}
                          if run is not None else None),
-        "payment": ({"paid_on": payment.paid_at.date().isoformat(), "amount": f"{payment.amount:.2f}"}
+        "payment": ({"paid_on": payment.paid_at.date().isoformat(), "amount": money_text(payment.amount)}
                     if payment is not None else None),
         "anything_lost": bool(closed is not None or run is not None or payment is not None),
     }

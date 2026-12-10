@@ -874,8 +874,12 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # a payslip that spilled had no footer and no page number at all.
     from app.report_builder import _NumberedCanvas
     footer_text = f"{HOTEL_NAME}{_TITLE_SEP}{L('قسيمة راتب')}{_TITLE_SEP}{period}"
+    # The footer and the page number take the page's own font, not the Arabic/Latin one: a Chinese payslip printed
+    # «□□□» where its footer named the document and the page («工资条», «至», «第 1 页，共 1 页») while the Chinese
+    # body and the Chinese register footer printed correctly, so the font was there and this one call was not
+    # passing it (Main, 10 Dec 2026).
     document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
-                   canvasmaker=_NumberedCanvas.build(_pdf_font_name(), footer_text, language,
+                   canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
                                                      cell_ if language == "zh" else None))
     return output.getvalue()
 

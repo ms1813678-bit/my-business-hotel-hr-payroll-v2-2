@@ -23,8 +23,8 @@
 <label>اسم البنك بالعربية<input name="bank_ar" maxlength="80" required></label>
 <label>اسم البنك بالصينية والإنجليزية<input name="bank_zh" maxlength="80" required></label>
 <label>إجمالي الراتب في الشهادة<input type="number" name="salary" min="0" max="{{ max_salary }}" step="0.01" value="{{ values.salary }}" required></label>
-<label>الراتب بالحروف العربية<input name="salary_words_ar" value="{{ values.salary_words_ar }}" maxlength="220" required></label>
-<label>الراتب بالحروف الصينية<input name="salary_words_zh" value="{{ values.salary_words_zh }}" maxlength="150" required></label>
+<label>الراتب بالحروف العربية<input name="salary_words_ar" value="{{ values.salary_words_ar }}" maxlength="220" readonly aria-readonly="true"></label>
+<label>الراتب بالحروف الصينية<input name="salary_words_zh" value="{{ values.salary_words_zh }}" maxlength="150" readonly aria-readonly="true"></label>
 </div>
 <p>راجع المبلغ بالحروف بعد أي تعديل في إجمالي الراتب.</p>
 {% if difference %}<p class="notice error" role="alert">{{ difference }}</p>{% endif %}

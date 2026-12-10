@@ -131,7 +131,7 @@
   </article>
   {% endfor %}
   <h3>الصافي بعد إعادة الحساب</h3>
-  <dl class="ai-money-grid">{% for row in pending.old_values.calculated_items %}<div><dt><bdi data-no-translate>{{ row.employee_code }} · {{ row.employee_name }}</bdi></dt><dd><bdi>{{ row.net_pay }}</bdi></dd></div>{% endfor %}</dl>
+  <dl class="ai-money-grid">{% for row in pending.old_values.calculated_items %}<div><dt><bdi data-no-translate>{{ row.employee_code }} · {{ row.employee_name }}</bdi></dt><dd><bdi>{{ row.net_pay|fmt_money }}</bdi></dd></div>{% endfor %}</dl>
   {% else %}
     {% if pending.old_values %}<h3>البيانات الحالية قبل التنفيذ</h3><div class="table-wrap"><table><tbody>
     {% for key, value in pending.old_values.items() if key != 'source_digest' %}<tr><th>{{ 'الحالة' if key == 'status' else ('بداية الفترة' if key == 'period_start' else ('نهاية الفترة' if key == 'period_end' else (key | field_label))) }}</th><td dir="auto">{% if key == 'status' %}{{ value | status_label }}{% else %}<span data-no-translate>{{ value }}</span>{% endif %}</td></tr>{% endfor %}

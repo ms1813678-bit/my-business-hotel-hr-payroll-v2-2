@@ -96,11 +96,28 @@ def test_monthly_keeps_approved_history_excludes_unapproved_and_other_period(his
 
 @pytest.fixture
 def paragraphs(monkeypatch):
+    """Record every Paragraph the renderer builds, including the Arabic ones.
+
+    The patch used to be a plain function, and `app/reports.py:819` builds its right-to-left paragraph as a SUBCLASS of
+    `reportlab.platypus.Paragraph` the first time it needs one. With a function in place that subclass could not be
+    built (`TypeError: function() argument 'code' must be code`), so the Arabic page either crashed or passed only
+    because another test had already built the class in the same session: the result depended on test order. A
+    recording subclass keeps the seam and works cold (Main, 10 Dec 2026: a fixture that only passes in a batch is not
+    a passing fixture).
+    """
     import reportlab.platypus as p
+    import app.reports as reports
+    # app/reports builds its right-to-left paragraph class once and keeps it in a module global. Left over from an
+    # earlier test, that class is a subclass of THAT test's recording paragraph, so the Arabic text is recorded into a
+    # dead list and this test sees a page without it: the file passed alone and failed in a batch. Dropping the cache
+    # for the duration of the test makes the Arabic page record here.
+    monkeypatch.setattr(reports, '_RTL_PARAGRAPH_CLASS', None, raising=False)
     original=p.Paragraph;texts=[]
-    def record(text,*args,**kwargs):
-        texts.append(text);return original(text,*args,**kwargs)
-    monkeypatch.setattr(p,'Paragraph',record)
+    class RecordingParagraph(original):
+        def __init__(self,text,*args,**kwargs):
+            texts.append(text)
+            super().__init__(text,*args,**kwargs)
+    monkeypatch.setattr(p,'Paragraph',RecordingParagraph)
     return texts
 
 @pytest.mark.parametrize('language',['ar','en','zh'])
@@ -111,11 +128,18 @@ def test_approved_only_content_never_claims_zero_unresolved(history,paragraphs,l
     # Capture exact pre-shaping source text via the renderer's translation seam.
     from app.i18n import EN,ZH
     note={'ar':'هذا القسم يعرض المعتمد فقط ولا يقيس السجلات غير المحسومة.','en':EN['هذا القسم يعرض المعتمد فقط ولا يقيس السجلات غير المحسومة.'],'zh':ZH['هذا القسم يعرض المعتمد فقط ولا يقيس السجلات غير المحسومة.']}[language]
+    # `else: assert paragraphs` proved only that the list was not empty, so ar and zh were never checked. The note is
+    # translated, so every language has to carry its own wording; the English sentence is checked where it can appear.
+    # The Arabic page carries the note in the shaped form the PDF prints (reshape + bidi, app/reports.py:_pdf_cell), so
+    # the comparison for ar goes through the same shaper instead of the logical string. The old `assert paragraphs`
+    # could not tell either way.
+    from app.reports import _pdf_cell
+    expected = note if language != 'ar' else _pdf_cell(note)
+    joined=' '.join(paragraphs)
+    assert expected in joined, language
+    assert 'Unresolved days' not in joined
     if language=='en':
-        joined=' '.join(paragraphs)
-        assert note in joined and 'Unresolved days' not in joined
         assert 'Previous-month comparison is unavailable' in joined
-    else:assert paragraphs
 
 @pytest.mark.parametrize('option',[2,3,4,5,6,7,8,9])
 def test_requested_comparison_is_rendered_or_explicitly_unavailable(history,paragraphs,option):

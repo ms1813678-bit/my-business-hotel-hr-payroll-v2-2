@@ -2569,8 +2569,11 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                                     ("البند", "الشهر الحالي", "الشهر السابق", "التغير")]]
                 for label, current, previous, change, is_money in result.comparison["items"]:
                     comparison_rows.append([Paragraph(cell_(L(label)), cell_style),
-                                            Paragraph(cell_(_fmt_number(current) if is_money else _fmt_count(current)), cell_style),
-                                            Paragraph(cell_(_fmt_number(previous) if is_money else _fmt_count(previous)), cell_style),
+                                            # The report page prints money in whole pounds, the same rule the table
+                                            # above this block and the Excel follow; two decimals here made the same
+                                            # figure read two ways on one page (Main, 10 Dec 2026).
+                                            Paragraph(cell_(fmt_pounds(current) if is_money else _fmt_count(current)), cell_style),
+                                            Paragraph(cell_(fmt_pounds(previous) if is_money else _fmt_count(previous)), cell_style),
                                             Paragraph(cell_(change or "—"), cell_style)])
                 comparison_table = LongTable(comparison_rows, colWidths=[available_width * 0.25] * 4, hAlign=halign)
                 comparison_table.setStyle(TableStyle([
