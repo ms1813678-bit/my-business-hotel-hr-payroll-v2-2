@@ -50,3 +50,39 @@ def test_date_picker_shows_day_month_year_example_placeholder():
     assert "25/10/2026" in js
     assert "DD/MM/YYYY" in js
     assert "PLACEHOLDER_TEXT" in js
+
+
+# A stored timestamp printed raw is developer text: the departments page showed
+# `2026-12-10T05:02:28+02:00` next to "open the review" until this gate.
+# No exception is needed today. A name that ends in `_after` or `_at` but holds something else is
+# recorded here by file and expression with the reason it is not a timestamp; the second test below
+# fails when a recorded exception stops occurring, so the list cannot rot.
+_TIMESTAMP_EXCEPTIONS = {}
+
+
+def _raw_timestamp_prints():
+    """Every `{{ ... }}` that prints a stored `*_at` value without a formatting filter."""
+    import re
+    templates = Path(__file__).resolve().parents[1] / "app" / "templates"
+    found = []
+    for path in sorted(templates.glob("*.html")):
+        for match in re.finditer(r"\{\{(.+?)\}\}", path.read_text(encoding="utf-8"), re.S):
+            expression = " ".join(match.group(1).split())
+            if not re.search(r"\b\w+_at\b", expression):
+                continue
+            if re.search(r"\|\s*(fmt_dt|fmt_d|fmt_m)\b|strftime", expression):
+                continue
+            found.append((path.name, expression))
+    return found
+
+
+def test_no_template_prints_a_stored_timestamp_raw():
+    unexpected = [f"{name}: {expression}" for name, expression in _raw_timestamp_prints()
+                  if (name, expression) not in _TIMESTAMP_EXCEPTIONS]
+    assert unexpected == [], "raw timestamp on a screen: " + "; ".join(unexpected)
+
+
+def test_every_recorded_timestamp_exception_still_occurs():
+    raw = set(_raw_timestamp_prints())
+    for key, reason in _TIMESTAMP_EXCEPTIONS.items():
+        assert key in raw, f"recorded exception {key} ({reason}) no longer occurs; drop the exception"
