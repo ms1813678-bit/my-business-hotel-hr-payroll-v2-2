@@ -8,7 +8,7 @@
 <section class="notice">
   <h2>{{ data.label[0] }}</h2>
   {% if data.lines %}
-  <p><span>الدقائق المحتسبة</span>: <bdi>{{ data.minutes }}</bdi>{% if data.parts %}<span> (تأخير</span> <bdi>{{ data.parts.lateness }}</bdi> <span>· انصراف مبكر</span> <bdi>{{ data.parts.early_leave }}</bdi><span>)</span>{% endif %} · <span>الأيام المحتسبة</span>: <bdi>{{ data.days }}</bdi> · <span>مجموع السطور</span>: <bdi>{{ data.from_lines|fmt_money }}</bdi> <span>ج.م</span> · <span>المحفوظ في البند</span>: <bdi>{{ data.stored|fmt_money }}</bdi> <span>ج.م</span></p>
+  <p><span>الدقائق المحتسبة</span>: <bdi>{{ data.minutes }}</bdi> · <span>الأيام المحتسبة</span>: <bdi>{{ data.days }}</bdi> · <span>مجموع السطور</span>: <bdi>{{ data.from_lines|fmt_money }}</bdi> <span>ج.م</span> · <span>المحفوظ في البند</span>: <bdi>{{ data.stored|fmt_money }}</bdi> <span>ج.م</span></p>
   {% if data.difference %}<p><span>فرق التقريب</span>: <bdi>{{ data.difference|fmt_money }}</bdi> <span>ج.م</span> · <span>السطور بتقرّب كل يوم لوحده والمحرك بيقرّب الشهر كله، فالفرق بيظهر هنا بدل ما يتخفي.</span></p>{% endif %}
   <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الكمية</th><th>سعر اليوم</th><th>المبلغ</th></tr></thead><tbody>
   {% for line in data.lines %}<tr><td>{{ line.work_date|fmt_d }}</td><td><bdi>{{ line.quantity }}</bdi> {% if line.unit == 'minutes' %}<span>دقيقة</span>{% else %}<span>يوم</span>{% endif %}</td><td><bdi>{{ line.rate|fmt_money }}</bdi></td><td><bdi>{{ line.amount|fmt_money }}</bdi></td></tr>{% endfor %}

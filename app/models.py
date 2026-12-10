@@ -2137,6 +2137,11 @@ class EmployeeDebtPayment(Base):
     reference: Mapped[str | None] = mapped_column(String(200))
     recorded_by: Mapped[str] = mapped_column(String(80), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    # A payment recorded by mistake is reversed, never deleted: the row keeps its amount and method, says who reversed
+    # it and why, and stops counting towards what the debt has taken (Main, 10 Dec 2026).
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reversed_by: Mapped[str | None] = mapped_column(String(80))
+    reversal_reason: Mapped[str | None] = mapped_column(String(300))
 
 
 class SyncRefusedPush(Base):

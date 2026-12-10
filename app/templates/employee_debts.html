@@ -24,9 +24,15 @@
   <section class="notice">
     <h2>الدفعات المسجلة</h2>
     {% if payments %}
-    <div class="table-wrap"><table class="wide-table"><thead><tr><th>الموظف</th><th>التاريخ</th><th>المبلغ</th><th>طريقة السداد</th><th>المرجع</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="wide-table"><thead><tr><th>الموظف</th><th>التاريخ</th><th>المبلغ</th><th>طريقة السداد</th><th>المرجع</th><th>الإلغاء</th></tr></thead><tbody>
       {% for p in payments %}
-      <tr><td><bdi>{{ p.code }}</bdi></td><td><bdi>{{ p.at|fmt_dt }}</bdi></td><td>{{ p.amount|fmt_money }} <span>ج</span></td><td>{{ p.method|method_label }}</td><td><bdi>{{ p.reference or "—" }}</bdi></td></tr>
+      <tr><td><bdi>{{ p.code }}</bdi></td><td><bdi>{{ p.at|fmt_dt }}</bdi></td><td>{{ p.amount|fmt_money }} <span>ج</span></td><td>{{ p.method|method_label }}</td><td><bdi>{{ p.reference or "—" }}</bdi></td>
+        <td>{% if p.reversed %}<span>ملغاة</span> · <bdi>{{ p.reversal_reason }}</bdi>{% else %}
+          <form method="post" action="/employee-debts/payments/{{ p.id }}/reverse" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label>سبب الإلغاء<input name="reason" maxlength="300" required></label>
+            <button type="submit">إلغاء الدفعة</button>
+          </form>{% endif %}</td></tr>
       {% endfor %}
     </tbody></table></div>
     {% else %}<p class="muted">لا توجد دفعات مسجلة بعد.</p>{% endif %}

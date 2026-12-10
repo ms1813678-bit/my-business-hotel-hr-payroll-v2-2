@@ -3734,7 +3734,9 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
             })
         codes = {r["id"]: r["code"] for r in rows}
         pays = db.scalars(select(EmployeeDebtPayment).order_by(EmployeeDebtPayment.id.desc())).all()
-        payments = [{"code": codes.get(x.debt_id, ""), "at": x.recorded_at, "amount": Decimal(x.amount), "method": x.method, "reference": x.reference} for x in pays]
+        payments = [{"id": x.id, "code": codes.get(x.debt_id, ""), "at": x.recorded_at, "amount": Decimal(x.amount),
+                     "method": x.method, "reference": x.reference, "reversed": x.reversed_at is not None,
+                     "reversal_reason": x.reversal_reason} for x in pays]
         return templates.TemplateResponse(
             request=request,
             name="employee_debts.html",
@@ -3764,6 +3766,22 @@ def employee_debt_payment_route(
     except (ValueError, SQLAlchemyError, ArithmeticError):
         return RedirectResponse("/employee-debts?error=payment", status_code=303)
     return RedirectResponse("/employee-debts?done=1", status_code=303)
+
+
+@app.post("/employee-debts/payments/{payment_id}/reverse", dependencies=[Depends(csrf_protect)])
+def employee_debt_payment_reverse_route(
+    payment_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Reverse a payment recorded by mistake. Nothing is deleted, and the reason is audited."""
+    from app.employee_debts import reverse_debt_payment
+    try:
+        with SessionLocal.begin() as db:
+            reverse_debt_payment(db, payment_id, admin.username, reason=reason)
+    except (ValueError, SQLAlchemyError, ArithmeticError):
+        return RedirectResponse("/employee-debts?error=reverse", status_code=303)
+    return RedirectResponse("/employee-debts?done=reversed", status_code=303)
 
 
 @app.post("/payroll", dependencies=[Depends(csrf_protect)])
