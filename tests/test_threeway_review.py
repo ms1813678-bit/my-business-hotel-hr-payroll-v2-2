@@ -37,55 +37,59 @@ REVIEW_DAY = date(2026, 11, 3)
 # A label and its value written into one run of text read as one sentence ("Reason The schedule has a shift..."). The
 # shared element is templates/_label_value.html; these counts are the templates still doing it by hand on 10 Dec 2026
 # (Main's instruction: the fix is a rule, so the number may go down and never up).
-GLUED_LABEL = re.compile(r'<span>[^<>{}]{1,60}</span>(\s*:\s*|\s+)(<bdi|<strong|\{\{)')
-GLUED_TOTAL = 244
+#
+# The count measures the defect, not every span that happens to sit near a value (Main, 10 Dec 2026). Not counted:
+# a label that carries its own colon, which is the correct shape; a span in the middle of a sentence, where the words
+# before it are running text and not a block boundary; a span beside a form control, which is a radio or select label;
+# link text; anything longer than three words, which is prose with a value in it; and a span holding only punctuation.
+GLUED_LABEL = re.compile(r'(<span>[^<>{}]{1,60}</span>)(\s*:\s*|\s+)(<bdi|<strong|\{\{)')
+GLUED_OPEN_ANCHOR = re.compile(r'<a\b[^>]*>(?:(?!</a>).)*$', re.S)
+GLUED_TOTAL = 44
 GLUED_TEMPLATES = frozenset({
-    "accounts.html",
-    "advance_policy.html",
     "advances.html",
-    "ai.html",
     "attendance_import.html",
     "attendance_import_issues.html",
-    "attendance_months.html",
     "attendance_punch_review.html",
-    "attendance_reconcile.html",
     "attendance_review.html",
     "audit.html",
-    "backup.html",
     "dashboard.html",
     "employees.html",
-    "experience_certificate.html",
-    "forms_clearance.html",
     "leave.html",
-    "leave_annual_settlement.html",
     "leave_balance_explanation.html",
-    "leave_cash_out.html",
     "leave_departments.html",
-    "leave_month_close_preview.html",
-    "leave_month_earning.html",
-    "leave_month_review.html",
-    "leave_policies.html",
-    "leave_policy_impact.html",
     "leave_reconciliation_approval.html",
     "leave_reconciliation_editor.html",
     "leave_tier_recalc.html",
-    "overtime_day_preview.html",
     "overtime_day_review.html",
-    "pay_basis_preview.html",
-    "payroll_allowances.html",
     "payroll_run.html",
-    "payslip_receipt.html",
-    "report_view.html",
     "restore_preview.html",
-    "salary_certificate.html",
     "security_roster.html",
     "shift_day_review.html",
     "staff_actions.html",
-    "sync_now.html",
     "sync_refused.html",
-    "sync_repair_pending.html",
-    "threeway_review.html",
 })
+
+
+def _glued_pairs(html: str) -> list[str]:
+    """Label/value pairs written as one run of text, with the shapes that are not that defect left out."""
+    kept = []
+    for match in GLUED_LABEL.finditer(html):
+        label = re.sub(r'<[^>]+>', '', match.group(1)).strip()
+        separator = match.group(2)
+        if label.endswith(":") or label.endswith("：") or ":" in separator or "：" in separator:
+            continue
+        before = html[max(0, match.start() - 80):match.start()]
+        if re.sub(r'<[^>]+>', '', before).strip() and not before.rstrip().endswith(">"):
+            continue
+        if re.search(r'<input|<select', html[match.end():match.end() + 80]):
+            continue
+        if GLUED_OPEN_ANCHOR.search(html[:match.start()]):
+            continue
+        if len(label.split()) > 3 or len(label) > 24 or not re.search(r'[^\W\d_]', label):
+            continue
+        kept.append(match.group(0))
+    return kept
+
 
 EMPTY_DAY = date(2026, 11, 4)
 
@@ -535,7 +539,7 @@ def test_no_new_screen_glues_a_label_to_its_value():
 
     found = {}
     for template in Path("app/templates").rglob("*.html"):
-        count = len(GLUED_LABEL.findall(template.read_text(encoding="utf-8")))
+        count = len(_glued_pairs(template.read_text(encoding="utf-8")))
         if count:
             found[template.name] = count
     assert set(found) <= GLUED_TEMPLATES, f"new templates gluing a label to its value: {sorted(set(found) - GLUED_TEMPLATES)}"

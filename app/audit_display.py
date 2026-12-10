@@ -473,3 +473,21 @@ ACTION_LABELS.update({
     'create_on_deleted': 'إنشاء سجل يحمل مفتاح سجل محذوف',
     'unique_collision': 'قيمتان مختلفتان تحملان المعرّف الفريد نفسه',
 })
+
+
+# Values stored in a row that the owner reads as words: an advance is regular or in installments, a staff action is a
+# sanction or a reward. The codes never reach the screen or the answer text (Main, 10 Dec 2026).
+TYPE_LABELS_AR = {"regular": "عادي", "installment": "أقساط"}
+KIND_LABELS_AR = {"sanction": "جزاء", "reward": "مكافأة"}
+
+
+def code_label(labels: dict, code, language: str = "ar") -> str:
+    """One stored code as the owner reads it, in the request language; an unknown code stays as it is."""
+    from app.i18n import translate_text
+    if code is None or code == "":
+        return ""
+    return translate_text(labels.get(str(code), str(code)), language)
+
+
+def status_label(code, language: str = "ar") -> str:
+    return code_label(STATUS_LABELS_AR, code, language)

@@ -1,9 +1,10 @@
+import re
 from datetime import date, datetime
 from types import SimpleNamespace
 from decimal import Decimal
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
@@ -164,6 +165,17 @@ def test_advance_and_staff_action_reports(monkeypatch):
         assert queries.build_staff_actions_report("جزاءات MY-9999 2026-11")["items"] == []
     finally:
         engine.dispose()
+
+
+        # The answer is what the owner reads: a stored code never reaches it (Main, 10 Dec 2026).
+        for language in ("ar", "zh"):
+            advance_answer = queries.format_advance_report(adv, language)
+            staff_answer = queries.format_staff_actions(staff, language)
+            for code in ("installment", "approved", "sanction"):
+                assert code not in advance_answer, (language, code, advance_answer)
+                assert code not in staff_answer, (language, code, staff_answer)
+        assert "أقساط" in queries.format_advance_report(adv, "ar")
+        assert "جزاء" in queries.format_staff_actions(staff, "ar")
 
 
 def test_router_answers_without_model(monkeypatch):
@@ -418,3 +430,56 @@ def test_trilingual_parity_all_answer_types(monkeypatch):
                     assert marker not in answers[lang], f"{kind} {lang} leaks Arabic: {marker}"
     finally:
         engine.dispose()
+
+
+# Every stored code the answers can carry. The static audit reads the code the backend writes; it cannot see a value
+# that arrives from the database inside a sentence, which is how _REASONS and then the report answers slipped through
+# (Main, 10 Dec 2026). This reads the answer instead.
+STORED_CODES = (
+    "approved", "applied", "pending", "installment", "sanction", "reward", "active", "archived", "draft",
+    "rejected", "cancelled", "paid", "unpaid", "partially_paid", "scheduled", "open", "closed", "regular",
+    "needs_review", "ready_for_review", "under_review", "imported",
+)
+
+
+def _answers_with_a_code_in_them():
+    """One report per answer type, with a stored code in every field that can hold one."""
+    employee = {"items": [{"code": "MY-0001", "name": "منى عبد الرحمن سيد", "status": "active",
+                           "department": "المالية", "branch": "الفندق", "position": "محاسب",
+                           "hire_date": "2026-01-01", "basic_salary": "6000", "daily_hours": "8"}]}
+    payroll = {"month": "2026-11", "status": "approved", "pay_date": "2026-12-01", "selection": {"truncated": False},
+               "items": [{"code": "MY-0001", "name": "منى عبد الرحمن سيد", "base_salary": "6000", "bonuses": "0",
+                          "deductions": "0", "net_pay": "6000", "paid": "6000"}]}
+    advance = {"items": [{"id": 7, "code": "MY-0001", "name": "منى عبد الرحمن سيد", "amount": "1200",
+                          "type": "installment", "status": "approved", "remaining_installments": 2,
+                          "remaining_amount": "600"}]}
+    staff = {"month": "2026-11", "items": [{"id": 9, "code": "MY-0001", "name": "منى عبد الرحمن سيد",
+                                            "kind": "sanction", "title": "تأخير", "status": "applied",
+                                            "amount": "50"}]}
+    return {"employee": employee, "payroll": payroll, "advance": advance, "staff": staff}
+
+
+def test_no_stored_code_reaches_an_answer_in_any_language():
+    reports = _answers_with_a_code_in_them()
+    formatters = {
+        "employee": queries.format_employee_report,
+        "payroll": queries.format_payroll_report,
+        "advance": queries.format_advance_report,
+        "staff": queries.format_staff_actions,
+    }
+    for name, formatter in formatters.items():
+        for language in ("ar", "en", "zh"):
+            answer = formatter(reports[name], language)
+            for code in STORED_CODES:
+                # A code reaches the answer as a value after a label: "الحالة: approved", "status: approved".
+                assert not re.search(rf"[:：=]\s*{code}\b", answer), \
+                    f"{name}/{language} carries the stored code {code!r} as a value: {answer}"
+                if language != "en":
+                    # Arabic and Chinese answers carry no English word from this list at all.
+                    assert not re.search(rf"\b{code}\b", answer), \
+                        f"{name}/{language} carries the stored code {code!r}: {answer}"
+    # And the words are really there, so the checks above are not passing on an empty answer.
+    assert "نشط" in formatters["employee"](reports["employee"], "ar")
+    assert "أقساط" in formatters["advance"](reports["advance"], "ar")
+    assert "جزاء" in formatters["staff"](reports["staff"], "ar")
+    assert "معتمد" in formatters["payroll"](reports["payroll"], "ar")

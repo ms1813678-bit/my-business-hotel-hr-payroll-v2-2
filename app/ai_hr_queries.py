@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 
+from app.audit_display import KIND_LABELS_AR, TYPE_LABELS_AR, code_label, status_label
 from app.db import SessionLocal
 from app.leave_workflow import leave_balance
 from app.time_semantics import local_elapsed_minutes
@@ -496,7 +497,7 @@ def format_employee_report(report: dict[str, Any], language: str = "ar") -> str:
     not_set = _msg(language, "غير محدد", "Not set", "未设定")
     for item in report["items"]:
         lines.append(
-            f"{item['code']} — {item['name']} — {item['status']} — "
+            f"{item['code']} — {item['name']} — {status_label(item['status'], language)} — "
             f"{item['department'] or not_set} / {item['branch']} — {item['position']} — "
             + _msg(language,
                 f"تعيين {item['hire_date']} — أساسي {_money_text(item['basic_salary'])} جنيه — {item['daily_hours']} ساعة يوميًا",
@@ -561,9 +562,9 @@ def format_payroll_report(report: dict[str, Any], language: str = "ar") -> str:
             f"No payroll run created for {report['month']}.",
             f"{report['month']} 尚未创建工资批次。")
     lines = [_msg(language,
-        f"ملخص مسير الرواتب لشهر {report['month']} — الحالة: {report['status']} — موعد الصرف: {report['pay_date']}.",
-        f"Payroll run summary for {report['month']} — status: {report['status']} — pay date: {report['pay_date']}.",
-        f"{report['month']} 工资批次摘要 — 状态：{report['status']} — 发放日期：{report['pay_date']}。")]
+        f"ملخص مسير الرواتب لشهر {report['month']} — الحالة: {status_label(report['status'], language)} — موعد الصرف: {report['pay_date']}.",
+        f"Payroll run summary for {report['month']} — status: {status_label(report['status'], language)} — pay date: {report['pay_date']}.",
+        f"{report['month']} 工资批次摘要 — 状态：{status_label(report['status'], language)} — 发放日期：{report['pay_date']}。")]
     if report.get("note"):
         lines.append(_NOTE[language if language in _NOTE else "ar"][report["note"]])
     lines.extend(_selection_warning(report, language))
@@ -863,7 +864,7 @@ def format_attendance_analysis(report: dict[str, Any], language: str = "ar") -> 
     lines.append(_msg(language, "التفاصيل:", "Details:", "明细："))
     for index, item in enumerate(report["items"][:40], start=1):
         lines.append(
-            f"{index}) {item['employee_code']} — {item['employee_name']} — {item['work_date']} — {item['status']}"
+            f"{index}) {item['employee_code']} — {item['employee_name']} — {item['work_date']} — {status_label(item['status'], language)}"
         )
         for flag in item["notes"]:
             lines.append(f"   - {_format_attendance_flag(flag, language)}")
@@ -1012,9 +1013,9 @@ def format_advance_report(report: dict[str, Any], language: str = "ar") -> str:
     for item in report["items"]:
         lines.append(
             f"#{item['id']} — {item['code']} {item['name']} — " + _msg(language,
-                f"مبلغ {_money_text(item['amount'])} — نوع {item['type']} — حالة {item['status']} — أقساط متبقية {item['remaining_installments']} بقيمة {_money_text(item['remaining_amount'])}",
-                f"amount {_money_text(item['amount'])} — type {item['type']} — status {item['status']} — {item['remaining_installments']} remaining installments totaling {_money_text(item['remaining_amount'])}",
-                f"金额 {_money_text(item['amount'])} — 类型 {item['type']} — 状态 {item['status']} — 剩余 {item['remaining_installments']} 期，共 {_money_text(item['remaining_amount'])}")
+                f"مبلغ {_money_text(item['amount'])} — نوع {code_label(TYPE_LABELS_AR, item['type'], language)} — حالة {status_label(item['status'], language)} — أقساط متبقية {item['remaining_installments']} بقيمة {_money_text(item['remaining_amount'])}",
+                f"amount {_money_text(item['amount'])} — type {code_label(TYPE_LABELS_AR, item['type'], language)} — status {status_label(item['status'], language)} — {item['remaining_installments']} remaining installments totaling {_money_text(item['remaining_amount'])}",
+                f"金额 {_money_text(item['amount'])} — 类型 {code_label(TYPE_LABELS_AR, item['type'], language)} — 状态 {status_label(item['status'], language)} — 剩余 {item['remaining_installments']} 期，共 {_money_text(item['remaining_amount'])}")
         )
     lines.append(_msg(language, "المصدر: طلبات السلف وجداول أقساطها.",
                       "Source: advance requests and their installment schedules.", "来源：预支申请及其分期计划。"))
@@ -1083,8 +1084,8 @@ def format_staff_actions(report: dict[str, Any], language: str = "ar") -> str:
     for item in report["items"]:
         amount = _msg(language, f" — مبلغ {_money_text(item['amount'])}", f" — amount {_money_text(item['amount'])}", f" — 金额 {_money_text(item['amount'])}") if item["amount"] else ""
         lines.append(
-            f"#{item['id']} — {item['code']} {item['name']} — {item['kind']} — "
-            f"{item['title']} — {item['status']}{amount}"
+            f"#{item['id']} — {item['code']} {item['name']} — {code_label(KIND_LABELS_AR, item['kind'], language)} — "
+            f"{item['title']} — {status_label(item['status'], language)}{amount}"
         )
     lines.append(_msg(language, f"المصدر: سجل الجزاءات والمكافآت لشهر {report['month']}.",
                       f"Source: sanctions and rewards register for {report['month']}.",

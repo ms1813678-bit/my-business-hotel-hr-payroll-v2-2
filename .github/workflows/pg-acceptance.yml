@@ -5,10 +5,10 @@ name: PostgreSQL acceptance tests (env-gated)
 # scripts/run_pg_acceptance.sh creates one database per group. Synthetic data only.
 # Not a hotel install, not production activation, not acceptance by itself.
 
-# One live run per branch: a new push cancels the previous run on the same branch instead of queueing
-# another one behind it (Main, 5 Dec 2026).
+# The group carries the commit sha (Main, 10 Dec 2026): a branch-scoped group cancelled this run on every
+# new push, which is how the PostgreSQL run for dc7b0fe8 disappeared.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 on:

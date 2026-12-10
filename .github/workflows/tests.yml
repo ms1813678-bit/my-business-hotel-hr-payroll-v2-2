@@ -12,16 +12,22 @@ on:
 permissions:
   contents: read
 
-# One live run per branch: a new push cancels the previous run on the same branch instead of
-# queueing another one behind it (Main, 5 Dec 2026). Windows jobs sit on long timers, so a
-# branch with several queued runs would report results on stale commits.
+# The group carries the commit sha (Main, 10 Dec 2026). A branch-scoped group cancelled every Python run
+# in flight on each new push: no Python run finished after b53230c6. With the sha in the group, a new
+# push queues its own run instead of killing the one already going, and re-running the same commit still
+# cancels the previous attempt of that same commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
   test:
     name: Run pytest (Python 3.11)
+    # Python jobs queue behind each other instead of cancelling: a run takes 60 to 80 minutes, and a
+    # cancelled run reports nothing about the commit it was testing (Main, 10 Dec 2026).
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-pytest
+      cancel-in-progress: false
     # PostgreSQL 16 is available on this supported image and in its Noble apt repository.
     # ubuntu-latest moved to 26.04, whose default repository has no client-16.
     runs-on: ubuntu-24.04
@@ -102,6 +108,10 @@ jobs:
 
   windows:
     name: Windows runner compatibility (Python 3.11, shard ${{ matrix.shard }}/3)
+    # Windows shards sit on long timers, so a newer push supersedes the older shards (Main, 10 Dec 2026).
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-windows
+      cancel-in-progress: true
     runs-on: windows-latest
     # Three shards of whole sessions, balanced by the measured Linux map. A session owns one freshly migrated database,
     # so the split is by session, never by file (Main, 10 Dec 2026).
