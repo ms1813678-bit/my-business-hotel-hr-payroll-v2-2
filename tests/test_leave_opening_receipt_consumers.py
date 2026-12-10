@@ -233,13 +233,20 @@ def test_unverified_manual_opening_rows_are_unresolved_not_skipped(applied, monk
 def test_draft_without_full_identity_fails_closed(applied):
     db, e, args, before, after = applied
     ledger, openings = decisions(after, 'included_in_scenario')
-    # The identity the draft needs is the credential-write guard's session version, and it is a required
-    # keyword-only argument, so a draft without it cannot be built at all. `pytest.raises(Exception)` said none of
-    # that and would have accepted a typo in the test (review, 10 Dec 2026).
-    with pytest.raises(TypeError, match='session_version'):
-        draft_transition(db, reviewed_reconciliation_digest=after.reconciliation_digest,
-                         ledger_decisions=ledger, opening_decisions=openings,
-                         **{k: v for k, v in args.items() if k != 'session_version'})
+    # The identity the draft needs is the credential guard's actor, session, session version and restore epoch.
+    # It arrives as keywords, so a draft missing one is refused by the guard itself, not by the signature: dropping
+    # any of the four must stop the draft before a single target is built. The earlier version of this test expected
+    # a TypeError for a missing `session_version`, a signature the code does not have - it would have gone green on a
+    # planned refactor and never touched the guard (Main, 10 Dec 2026). `pytest.raises(Exception)` said less still.
+    # `expected_epoch` is a required keyword of the guard, so its absence is a TypeError; the other three arrive
+    # inside the identity keywords and are refused by the guard's own check.
+    refusals = {'actor_id': ValueError, 'session_id': ValueError, 'session_version': ValueError,
+                'expected_epoch': TypeError}
+    for missing, refusal in refusals.items():
+        with pytest.raises(refusal):
+            draft_transition(db, reviewed_reconciliation_digest=after.reconciliation_digest,
+                             ledger_decisions=ledger, opening_decisions=openings,
+                             **{k: v for k, v in args.items() if k != missing})
 
 
 def test_malformed_audit_amount_is_bounded_valueerror(applied, monkeypatch):

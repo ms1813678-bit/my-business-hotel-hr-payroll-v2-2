@@ -2,50 +2,50 @@
   "daily_digest": {
     "absence_deduction": "361.73",
     "carried_out_amount": "0.00",
-    "net_pay": "8167",
+    "net_pay": "8773",
     "overtime_amount": "87.65",
     "payslip_sha256": {
-      "ar": "a2403f2588768f1900632cb29c38e4e6c84c7200f95933f97153eea5510a079e",
-      "en": "ba3c08fbbf3d106d7083fba00c9e2506440fb11d0c77b2c45d8147c4fa043660",
-      "zh": "cb57e11757e07d0983fc176912df607ed1e05952a127b580b7a4d5868ba07b63"
+      "ar": "cb8b66f278397736420ae624f90bdefe9fd9dcfea8eaeedfd9744ff4b2fcd872",
+      "en": "31a9aa742af94e9344406b369f0b54d0613665010ffd29cd9f9a435c1dd04e78",
+      "zh": "f74e80cf6de6c11352c67228f9365e29bc3088fd69ddd952917b9b195d93810f"
     },
-    "report_earnings": "8839.46"
+    "report_earnings": "9446.24"
   },
   "deduction_shortfall": {
     "absence_deduction": "361.73",
-    "carried_out_amount": "10779.64",
+    "carried_out_amount": "10172.86",
     "net_pay": "0",
     "overtime_amount": "97.97",
     "payslip_sha256": {
-      "ar": "d1c082178ac3a9ebc89b4236ea771525566d1e873aaf0a6c3ea689326efbf23e",
-      "en": "213544c1f7aef6b6d58f1a6605ed039a24b20ef85098d798cb10beae0919ba3d",
-      "zh": "4f73fa2750293465ee0c8b2faa17e6ee5a55129dc5e72e80eb42107e6fb3f2b2"
+      "ar": "f624656f220b020e2655460355ac40a26e96e0abe6fcd3b851647d52b1160453",
+      "en": "07e806e506bf64e7b935915afa8f59449c330add6b609515ca75dbc19be941e0",
+      "zh": "52a0689feb14e21c5bebde1e69ea64c98b49af99e651b2820ae95a357cc2920f"
     },
-    "report_earnings": "8849.78"
+    "report_earnings": "9456.56"
   },
   "february": {
     "absence_deduction": "387.57",
     "carried_out_amount": "0.00",
-    "net_pay": "8151",
+    "net_pay": "8758",
     "overtime_amount": "97.97",
     "payslip_sha256": {
-      "ar": "350174f9a69becfd9af13c8a464effaeb76bba69aa152c6c6a2ecdf89ac42e66",
-      "en": "f022af06b95fefd7b45709b587c6246a412b92f93125ce564b48048afd19faed",
-      "zh": "6971006d5d100294a35946ac80390f1d4e428d000b2543ab274812238fa1dba8"
+      "ar": "0ae87973566ff5d9463e5ed6bf7439bb8677be363424666195e35a607eb108cc",
+      "en": "98c3d918d767a79a716a4dd5c57c8bb46f8bc00006ef254a7125dd99b3302d19",
+      "zh": "1e2e706d71bc84760a5b8b682d8e4fa323690eeacbc438c0c1c8b0d80b2141b8"
     },
-    "report_earnings": "8849.78"
+    "report_earnings": "9456.56"
   },
   "fractional": {
     "absence_deduction": "361.73",
     "carried_out_amount": "0.00",
-    "net_pay": "8177",
+    "net_pay": "8784",
     "overtime_amount": "97.97",
     "payslip_sha256": {
-      "ar": "e3f3064fbe748670a5bd062f599b11a49ac913d5d3fc171ad1e530755ff25dcc",
-      "en": "7a90c6ff21bcc6766b29683f6fbcc20327ef4dd9319fd0257eeb71f466c79ece",
-      "zh": "9d2d6eab026bdf3feae7b8467f45788968ace737df31ecbcacc837c3bf1d7854"
+      "ar": "31049cf3f90e6c1dccdba4480c30d8d1236713297072edf1e6cefd0101deffed",
+      "en": "5d6b9211393f7e382095d8e08b99669a647ef2c63a752fe568b571bb9924b4f9",
+      "zh": "a1c19026751db8040363fda316204734f9760ae970c83a09db3397c15f3248f9"
     },
-    "report_earnings": "8849.78"
+    "report_earnings": "9456.56"
   },
   "plain": {
     "absence_deduction": "0.00",
@@ -53,22 +53,22 @@
     "net_pay": "7235",
     "overtime_amount": "0.00",
     "payslip_sha256": {
-      "ar": "790451c0ae198ca0fd1f0054a0faea2b7336fe50f0d2f4dda1cb688c941529e1",
-      "en": "bdbe94c1c49ba35eb5c58e990846a7385cbf79696962207477a4c2f5b88866f9",
-      "zh": "701cc8b8276d59e6689fa5ed664c2c6888e04fc1d6450caec234a5616fe5c29c"
+      "ar": "474764d1b7698b9f34598bc75f86ce3eb00e7b18ae401fdc544916fe83315e39",
+      "en": "44b3e2564a7b1e704910b94c7c1e0d036b62a0cb1199f60b6a15a34f39717b69",
+      "zh": "24784987e3aed252d88aefa3a96810cf6072b7581640923b9ed7f7bb4fbce954"
     },
     "report_earnings": "7234.56"
   },
   "unapproved": {
     "absence_deduction": "361.73",
     "carried_out_amount": "0.00",
-    "net_pay": "8079",
+    "net_pay": "8686",
     "overtime_amount": "0.00",
     "payslip_sha256": {
-      "ar": "012555e972a341343a60889e880606fb4985696e0f2992818c3133251de76271",
-      "en": "fb8bc316c41926242ebe4e1a8576d69d52879b54b4241cda38721a9531519b30",
-      "zh": "cc652b93d91106b74012eda716265d094d714f88b2b92e27abff7d63b88bad10"
+      "ar": "6a0cc2b3431d758a7a8dfdfb35367a523a325daaee6a375e47b2ec5d702e01da",
+      "en": "e611926edd6542464a96f223bd62fa0704afad5b65a67788bdde1987d25f4e2e",
+      "zh": "69a02cd11927ae34b7e4a33ac0e3f5c68f0f5a57a3ad3ac395384ff706cb5ef0"
     },
-    "report_earnings": "8751.81"
+    "report_earnings": "9358.59"
   }
 }

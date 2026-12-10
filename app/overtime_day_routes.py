@@ -16,6 +16,7 @@ from app.overtime_day_award import (prepare_day_award,confirm_day_award,authorit
 from app.overtime_divisor import rate_divisor_for_item
 from app.payroll_math import money
 from app.refusal_messages import OVERTIME_SENTENCES, owner_message, sentence_for_code
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def overtime_day_router(templates):
@@ -71,6 +72,7 @@ def overtime_day_router(templates):
                 return render(request,admin,item,run,current_awards(db,item_id),error=bool(code),error_text=sentence_for_code(code, OVERTIME_SENTENCES),monthly=monthly,divisor=rate_divisor_for_item(db,item))
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض مراجعة الوقت الإضافي.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-days/review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:
             form=await request.form();expected={'csrf_token','work_date','manual_hours','reason','predecessor_id'}
@@ -87,6 +89,7 @@ def overtime_day_router(templates):
                 return render(request,admin,item,run,current_awards(db,item_id),review,divisor=divisor)
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:return failure(item_id,exc)
     @router.post('/payroll/items/{item_id}/overtime-days/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:
             form=await request.form();expected={'csrf_token','receipt_id','human_confirmed'}
@@ -99,6 +102,7 @@ def overtime_day_router(templates):
             return RedirectResponse(f'/payroll/items/{item_id}/overtime-days',status_code=303,headers={'Cache-Control':'no-store'})
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:return failure(item_id,exc)
     @router.post('/payroll/items/{item_id}/overtime-days/monthly',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def monthly(request:Request,item_id:int,admin:AdminAccount=Depends(require_payroll_access)):
         try:
             form=await request.form();expected={'csrf_token','expected_digest','human_confirmed'}

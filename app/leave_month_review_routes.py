@@ -25,6 +25,7 @@ from app.leave_synthetic_register import preview_synthetic_register,consume_synt
 from app.leave_return_register import preview_return_register,consume_return_register
 from app.fingerprint_bounded_parse import require_operational_parser_platform
 from app.fingerprint_bounded_parse import FingerprintPlatformUnavailable,PLATFORM_UNAVAILABLE_MESSAGE
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def month_value(value):
@@ -149,6 +150,7 @@ def monthly_review_router(templates):
                 return render(request,admin,**values,_close_preview=preview,_close_stage=close_stage)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc)
     @router.post('/leave/month-review/register-review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def prepare(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_register_available():
             raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})
@@ -176,6 +178,7 @@ def monthly_review_router(templates):
             return await run_in_threadpool(transaction)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc)
     @router.post('/leave/month-review/register-confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_register_available():
             raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})

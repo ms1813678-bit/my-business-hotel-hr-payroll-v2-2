@@ -66,3 +66,15 @@ def display_amount_text(text) -> str:
         return fmt_pounds(Decimal(raw))
     except (InvalidOperation, ValueError):
         return raw
+
+
+def period_range(start, end):
+    """A pay period as ONE isolated left-to-right run: `01/12/2026 – 31/12/2026`.
+
+    Two dates with an Arabic word between them are two LTR islands inside an RTL paragraph: the resolver reordered them
+    on the paper and, in the register, left the text layer reading end-then-start while the drawing flipped it back, so
+    copying or searching the PDF gave the wrong order (reviewer finding through Main, 10 Dec 2026). One isolated run
+    keeps the visual order, the text layer and every reader's copy the same, and no word inside it can swallow the text
+    that follows.
+    """
+    return f"\u202a{start.strftime('%d/%m/%Y')} – {end.strftime('%d/%m/%Y')}\u202c"

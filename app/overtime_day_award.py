@@ -11,7 +11,7 @@ from sqlalchemy import select,text,inspect
 from app.department_workbook_guard import bounded_workbook_operation
 from app.models import (AdminAccount,AdminSession,PayrollItem,PayrollRun,PayrollPayment,
     AttendanceDailyRecord,AttendanceImportBatch,LeaveMonthClose,OvertimeDayReviewReceipt,OvertimeDayAward,AuditLog)
-from app.restore_lock import acquire_credential_write_lock,read_restore_epoch
+from app.restore_lock import take_exclusive_credential_gate,read_restore_epoch
 from app.overtime_day_source import attendance_duration_diagnostic
 from app.payroll_math import overtime_amount
 
@@ -36,7 +36,7 @@ def authority(db,auth,*,read_only=False):
     if read_only:
         from app.restore_lock import acquire_authenticated_read_lock
         acquire_authenticated_read_lock(db)
-    else:acquire_credential_write_lock(db,expected_epoch=auth['expected_epoch'])
+    else:take_exclusive_credential_gate(db,expected_epoch=auth['expected_epoch'])
     actor=db.get(AdminAccount,auth['actor_id'],populate_existing=True);login=db.get(AdminSession,auth['session_id'],populate_existing=True)
     if (actor is None or login is None or login.admin_account_id!=actor.id or actor.role not in {'system_admin','finance'}
         or not actor.active or actor.must_change_password or actor.pending_credential_reset or actor.session_version!=auth['session_version']

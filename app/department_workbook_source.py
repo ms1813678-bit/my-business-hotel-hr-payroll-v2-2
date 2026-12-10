@@ -26,7 +26,7 @@ from app.models import (
     LeaveRegisterEntry,
     LeaveType,
 )
-from app.restore_lock import acquire_credential_write_lock
+from app.restore_lock import take_exclusive_credential_gate
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
     if (not isinstance(policy_digest, str) or len(policy_digest) != 64
             or any(c not in '0123456789abcdef' for c in policy_digest)):
         raise ValueError('Explicit policy digest required.')
-    acquire_credential_write_lock(db, expected_epoch=expected_epoch)
+    take_exclusive_credential_gate(db, expected_epoch=expected_epoch)
     db.execute(text('LOCK TABLE departments, employees, employee_service_periods, '
                     'leave_register_entries, leave_holidays, leave_month_close, '
                     'leave_balance_transactions, leave_types, employee_insurance_entries, absence_day_weights IN SHARE MODE'))

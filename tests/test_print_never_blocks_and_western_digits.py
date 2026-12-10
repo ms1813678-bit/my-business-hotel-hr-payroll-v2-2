@@ -122,7 +122,10 @@ def test_employee_card_is_one_page_and_names_the_changes_it_left_out(payroll):
     assert 1 <= printed <= 8, f"the card named {printed} of 12 changes"
 
 
-def test_salary_certificate_prints_the_arabic_name_when_the_latin_name_is_empty():
+def test_salary_certificate_spells_the_arabic_name_when_the_latin_name_is_empty():
+    """Main, 10 Dec 2026 2:06pm (after the printed-forms sweep): the Arabic block takes the Arabic name, the English and
+    Chinese blocks take the Latin one, and the hand-typed Latin box beats the generator. So an empty Latin box is spelled
+    from the Arabic name, never printed as Arabic on the English sheet (the old fallback this test used to pin)."""
     from app.salary_certificate_text import paragraphs
 
     values = dict(employee_name="سارة يوسف محمود", national_id="29001011234567", start_date="2025-01-01",
@@ -130,7 +133,36 @@ def test_salary_certificate_prints_the_arabic_name_when_the_latin_name_is_empty(
                   latin_name="", bank_ar="بنك المشرق", bank_zh="Mashreq Bank")
     ar, zh, en = paragraphs(values)
     english = " ".join(en)
-    assert "سارة يوسف محمود" in english          # the Arabic name takes the Latin name's place
-    assert "()" not in english                    # and is printed once, not twice
-    assert "سارة يوسف محمود" in " ".join(ar)      # the Arabic sheet is unchanged
-    assert "سارة يوسف محمود" in " ".join(zh)      # the pinned Arabic name on the Chinese sheet is untouched
+    assert "Sara Youssef Mahmoud" in english        # the generator spells the Arabic name for the English sheet
+    assert "سارة يوسف محمود" not in english          # the Arabic name never reaches the English sheet
+    assert "()" not in english                       # and the empty box is not printed as an empty bracket
+    assert "سارة يوسف محمود" in " ".join(ar)         # the Arabic sheet keeps the Arabic name
+    assert "Sara Youssef Mahmoud" in " ".join(zh)    # the Chinese sheet carries the Latin spelling too
+
+
+def test_a_name_with_nothing_to_spell_prints_as_it_stands():
+    """The same decision's third case: a name already in Latin letters has nothing to transliterate and is printed
+    unchanged, not dropped and not doubled."""
+    from app.salary_certificate_text import paragraphs
+
+    values = dict(employee_name="Sara Youssef Mahmoud", national_id="29001011234567", start_date="2025-01-01",
+                  date="2026-12-07", salary="7000", salary_words_ar="سبعة آلاف", salary_words_zh="七千",
+                  latin_name="", bank_ar="بنك المشرق", bank_zh="Mashreq Bank")
+    ar, zh, en = paragraphs(values)
+    assert "Sara Youssef Mahmoud" in " ".join(en)
+    assert "()" not in " ".join(en)
+
+
+def test_an_empty_name_refuses_with_a_translated_message():
+    """No name at all is the one thing a certificate cannot do without. The refusal names the field, and the sentence
+    exists in English and Chinese so the owner never reads Arabic on those screens."""
+    from app.i18n import EN, ZH
+    from app.salary_certificate_text import validate
+
+    values = dict(employee_name="", national_id="29001011234567", start_date="2025-01-01", date="2026-12-07",
+                  salary="7000", salary_words_ar="", salary_words_zh="", latin_name="", bank_ar="x", bank_zh="x")
+    with pytest.raises(ValueError) as refusal:
+        validate(values)
+    sentence = str(refusal.value)
+    assert "اسم الموظف" in sentence
+    assert sentence in EN and sentence in ZH, "the refusal must be translated, not Arabic on the English screen"

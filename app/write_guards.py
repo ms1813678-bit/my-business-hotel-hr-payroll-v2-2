@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.dependencies import ROLE_ASSISTANT, ROLE_FINANCE, ROLE_SYSTEM_ADMIN
 from app.models import AdminAccount, AdminSession
-from app.restore_lock import acquire_credential_write_lock
+from app.restore_lock import take_exclusive_credential_gate
 
 # The roles each gate accepts. Keep these in step with the route bundles in
 # app/dependencies.py: a screen opens under a bundle, its writes accept it.
@@ -26,7 +26,7 @@ def credential_write_guard(db, *, roles, actor_id, session_id, session_version, 
     with populate_existing so a restored or rewritten row cannot pass on stale
     identity-map values.
     """
-    acquire_credential_write_lock(db, expected_epoch=expected_epoch)
+    take_exclusive_credential_gate(db, expected_epoch=expected_epoch)
     account = db.scalar(
         select(AdminAccount).where(AdminAccount.id == actor_id).execution_options(populate_existing=True)
     )

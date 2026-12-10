@@ -109,6 +109,11 @@ jobs:
         # Mo's rule (30 Nov 2026): three languages, and every page pure in its own. It was checked by eye once and the
         # same defect came back with the next screen, so it fails the cycle instead.
         run: python scripts/i18n_audit.py --check
+      - name: Check every refusal, action label and sync reason has owner-facing wording
+        # The backend gate (`scripts/i18n_backend_audit.py`) existed and never ran: the cancellation work added five
+        # audit action codes with no label, and /settings/audit would have printed the bare code in all three languages
+        # on the hotel machine (found 10 Dec 2026 while checking the template gate). Same rule as the screen audit.
+        run: python scripts/i18n_backend_audit.py --check
       - name: Check no English or Chinese page renders Arabic
         # The static audit above reads templates and the translation layer rewrites HTML text nodes, so neither sees a
         # string built inside <script>: `/staff-actions` kept the Arabic word for "delete" on the English and Chinese
@@ -240,6 +245,11 @@ jobs:
         # The same gate the Linux job runs. It was only on Linux, so a missing catalog entry could reach the Windows
         # build - and the hotel machine - with every Windows job green.
         run: python scripts/i18n_audit.py --check
+      - name: Check every refusal, action label and sync reason has owner-facing wording
+        # The backend gate (`scripts/i18n_backend_audit.py`) existed and never ran: the cancellation work added five
+        # audit action codes with no label, and /settings/audit would have printed the bare code in all three languages
+        # on the hotel machine (found 10 Dec 2026 while checking the template gate). Same rule as the screen audit.
+        run: python scripts/i18n_backend_audit.py --check
       - name: Check no English or Chinese page renders Arabic
         # Renders the pages in en and zh and reads what the browser gets, on Windows too. Same reason as above.
         run: python scripts/i18n_runtime_gate.py --check

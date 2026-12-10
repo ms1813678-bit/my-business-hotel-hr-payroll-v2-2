@@ -17,6 +17,7 @@ from app.leave_manual_opening_groups import persist_manual_opening_group, read_m
 from app.models import AdminAccount, Employee, LeaveManualOpeningGroup, LeavePolicyVersion
 from app.leave_policy_store import OWNER_DEFAULT_POLICY, persist_policy_version, read_policy_version
 from app.leave_opening_source import review_opening_source, confirm_opening_source
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def manual_opening_router(templates):
@@ -110,6 +111,7 @@ def manual_opening_router(templates):
             raise HTTPException(status_code=404, detail='Not found') from exc
 
     @router.post('/leave/opening/review', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     def opening_review(request: Request, employee_id: int = Form(...),
                        effective_start: date = Form(...), annual: str = Form(...),
                        weekly: str = Form(...), holiday: str = Form(...), reason: str = Form(...),
@@ -138,6 +140,7 @@ def manual_opening_router(templates):
 
 
     @router.post('/leave/opening/policy-defaults', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     def initialize_policy(request: Request, group_id: str=Form(...),
                           admin: AdminAccount=Depends(require_staff_write)):
         try:
@@ -156,6 +159,7 @@ def manual_opening_router(templates):
             return RedirectResponse('/leave/opening?error=' + owner_message(exc)[0],status_code=303)
 
     @router.post('/leave/opening/confirm-source', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm_source(request: Request, group_id: str=Form(...),policy_id: str=Form(...),
                        source_sha256: str=Form(''), previous_id: str=Form(''),
                        operation_stage: str=Form('confirm_source'), selection_id: str=Form(''),

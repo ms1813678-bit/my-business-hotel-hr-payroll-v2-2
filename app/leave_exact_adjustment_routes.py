@@ -18,6 +18,7 @@ from app.leave_exact_amount import display_days
 from app.leave_exact_read import exact_ledger_balance
 from app.leave_policy_store import policy_read_guard
 from app.models import AdminAccount, Employee, LeaveType
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def adjustment_router(templates):
@@ -63,6 +64,7 @@ def adjustment_router(templates):
         except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/adjustment/{employee_id}/review':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -89,6 +91,7 @@ def adjustment_router(templates):
         except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/confirm', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/adjustment/{employee_id}/confirm':
             raise HTTPException(400, 'Canonical operation path required.')

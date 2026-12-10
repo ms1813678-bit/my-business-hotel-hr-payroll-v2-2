@@ -461,8 +461,10 @@ def _item_earnings(item: PayrollItem) -> Decimal:
         + item.overtime_amount
         + item.other_bonus
         + item.staff_reward_amount
-        # Leave cash is not salary (Mo, 8 Dec 2026, through Main): it is not in the net, so it is not in the earnings
-        # this figure adds up to.
+        # The cash-out is not salary but it is pay, and it is inside the net (rules item 1, Mo's explicit approval
+        # 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA), so an earnings figure that leaves it out cannot reach the net it
+        # is compared with.
+        + (item.leave_cash_amount or 0)
     )
 
 
@@ -957,8 +959,9 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
             (
                 item.attendance_bonus + item.performance_bonus + item.occupancy_bonus
                 + item.overtime_amount + item.other_bonus + item.staff_reward_amount
-                # Leave cash stays out of the earnings: it is not salary, it is in neither the gross nor the net, and
-                # inside this total the report's net came out 500 above the stored one (reviewer 3, 8 Dec 2026).
+                # The cash-out is inside the net (rules item 1, 28 Nov 2026), so it is inside the earnings this total
+                # adds up to as well; it keeps its own line in the summary below.
+                + (item.leave_cash_amount or 0)
                 + allowance_total(item)
                 for item in employee_items
             ),
@@ -1027,9 +1030,8 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         ("صافي الرواتب", f"{fmt_pounds(printed_net)} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
     ]
-    # Leave cash is not salary: it prints as its own line outside the net, the way the payslip and the register print
-    # it, so the report's net is the stored net and no reader has to subtract a figure that is not in it
-    # (reviewer 3, 8 Dec 2026).
+    # Its own line, as the payslip and the register print it, and it is inside the net the report shows above
+    # (rules item 1, 28 Nov 2026).
     if leave_cash_total:
         summary.append(("بدل رصيد الإجازات", f"{fmt_pounds(leave_cash_total)} ج.م"))
     # Decision 10: the excess a month could not deduct is shown as its own line, outside the net.
@@ -1740,7 +1742,7 @@ class _NumberedCanvas:
 
     @staticmethod
     def build(font_name: str, footer_text: str, language: str = "ar", cell_renderer=None, pages_sink=None,
-              footer_y_mm: float = 7):
+              footer_y_mm: float = 7, header_text: str | None = None, header_from_page: int = 2):
         from reportlab.lib.units import mm
         from reportlab.pdfgen import canvas as pdf_canvas
 
@@ -1764,6 +1766,20 @@ class _NumberedCanvas:
                 for page_index, state in enumerate(self._saved_pages, start=1):
                     self.__dict__.update(state)
                     self._pageNumber = page_index
+                    if header_text and page_index >= header_from_page:
+                        # A sheet that is read on its own has to name itself. The hotel, the document and the period
+                        # were printed in the body of page one only, so a second page arrived with no idea what it
+                        # was (reviewer, 10 Dec 2026, through Main). One place draws it: this canvas is shared by the
+                        # payslip, the payroll register, the employee card, the monthly report and the custom reports.
+                        from app.reports import _pdf_cell as header_cell
+
+                        header_y = self._pagesize[1] - 9 * mm
+                        self.setFont(font_name, 7.5)
+                        self.setFillGray(0.3)
+                        self.drawRightString(self._pagesize[0] - 10 * mm, header_y, header_cell(header_text))
+                        self.setStrokeGray(0.75)
+                        self.setLineWidth(0.4)
+                        self.line(10 * mm, header_y - 2.4 * mm, self._pagesize[0] - 10 * mm, header_y - 2.4 * mm)
                     footer_y = footer_y_mm * mm
                     self.setFont(font_name, 7)
                     self.setFillGray(0.35)
@@ -1988,7 +2004,9 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
     generated = result.generated_at.strftime("%d/%m/%Y %H:%M") if result.generated_at else ""
     footer_text = f"M.Y. Business Hotel{_TITLE_SEP}{_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
     from app.reports import build_document
-    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    header_text = f"M.Y. Business Hotel{_TITLE_SEP}{_bl_plain([_L_single('التقرير الشهري', l) for l in _BL.get()]) if _BL.get() else L('التقرير الشهري')}{_TITLE_SEP}{paper.get('comparison_period') or ''}"
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
+                                                                     header_text=header_text))
     return output.getvalue()
 
 
@@ -2812,7 +2830,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
     generated = datetime.now(CAIRO_TZ).strftime("%d/%m/%Y %H:%M")
     footer_text = f"M.Y. Business Hotel{_TITLE_SEP}{_bl_plain([_L_single('استُخرج في:', l) for l in _BL.get()]) if _BL.get() else L('استُخرج في:')} {generated}"
     from app.reports import build_document
-    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None))
+    header_text = f"M.Y. Business Hotel{_TITLE_SEP}{_bl_plain([_L_single('التقرير الشهري', l) for l in _BL.get()]) if _BL.get() else L('التقرير الشهري')}{_TITLE_SEP}{month_label_text}"
+    build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
+                                                                     header_text=header_text))
     return output.getvalue()
 
 

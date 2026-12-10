@@ -137,6 +137,10 @@ EARNING_COLUMNS = (
     ("staff_reward", "مكافآت الإجراءات", lambda i: i.staff_reward_amount),
     ("overtime", "قيمة الوقت الإضافي", lambda i: i.overtime_amount),
     ("allowances", "البدلات", lambda i: _allowances(i)),
+    # Its own named column, inside the earnings total: the cash-out is not salary but it is pay, added to the net in the
+    # month it is approved (rules item 1, Mo's explicit approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA). It used to
+    # sit outside the earnings group and outside the net, which printed a row whose own cells could not reach its net.
+    ("leave_cash", "بدل رصيد الإجازات", lambda i: i.leave_cash_amount),
 )
 # The amount getters read the effective line (payroll_workflow.deduction_line_amount), so a cancelled line
 # prints and totals at zero here exactly as it does on the payslip and in the net.
@@ -150,12 +154,9 @@ DEDUCTION_COLUMNS = (
     ("carried", "مرحّل من الشهر السابق", lambda i: deduction_line_amount(i, "carried_in_deduction")),
     ("other_ded", "خصومات أخرى", lambda i: deduction_line_amount(i, "other_deductions")),
 )
-# Leave cash is not salary (Mo, 8 Dec 2026, through Main). It keeps its own column, outside the earnings group and
-# outside the net column, so the earnings total stays the sum of the salary lines and every row still reads
-# earnings minus deductions equals the stored net.
-OUTSIDE_COLUMNS = (
-    ("leave_cash", "بدل رصيد الإجازات", lambda i: i.leave_cash_amount),
-)
+# Empty since the cash-out became an earning column (rules item 1, 28 Nov 2026). The loops that print this group stay,
+# so a future figure that belongs outside the earnings and the net has one place to be declared instead of six.
+OUTSIDE_COLUMNS = ()
 
 
 def _allowances(item) -> Decimal:
@@ -379,7 +380,8 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     width = page[0] - document.leftMargin - document.rightMargin
 
     month_text = L(f"{_AR_MONTHS[run.period_start.month - 1]} {run.period_start.year}")
-    period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
+    from app.print_amounts import period_range
+    period = period_range(run.period_start, run.period_end)
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
     # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (8 Dec 2026 decisions item 14 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — the total is the sum of the printed cells).
@@ -673,7 +675,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         # reach, so it was cut or the whole sheet was scaled down to fit (Main, 10 Dec 2026). The bottom margin is
         # 14 mm, so the footer still sits below the last table row.
         canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
-                                          footer_y_mm=11),
+                                          footer_y_mm=11, header_text=footer_text),
     )
     return output.getvalue()
 
@@ -718,7 +720,8 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     total_fill = PatternFill("solid", fgColor="FDF6E4")
 
     month_text = L(f"{_AR_MONTHS[run.period_start.month - 1]} {run.period_start.year}")
-    period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
+    from app.print_amounts import period_range
+    period = period_range(run.period_start, run.period_end)
 
     sheet.append([HOTEL_NAME])
     sheet["A1"].font = Font(bold=True, size=14)

@@ -19,6 +19,7 @@ from app.db import SessionLocal
 from app.dependencies import require_staff_write
 from app.leave_tier_recalc import RecalcRefused, compute_impact, create_batch, decide_employee, read_batch, reported
 from app.models import AdminAccount, Employee
+from app.restore_lock import takes_exclusive_credential_gate
 
 YEAR = 2026
 FAIL = 'تعذرت العملية. لم يتغير أي رصيد. راجع الجلسة وأعد المحاولة.'
@@ -92,6 +93,7 @@ def leave_tier_recalc_router(templates):
     root = '/leave/tier-recalc'
 
     @router.get(root)
+    @takes_exclusive_credential_gate
     async def preview(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         auth = identity(request, admin)
 
@@ -108,6 +110,7 @@ def leave_tier_recalc_router(templates):
         return render(request, admin, mode='preview', **values)
 
     @router.post(root + '/batches', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def create(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != root + '/batches':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -132,6 +135,7 @@ def leave_tier_recalc_router(templates):
         return RedirectResponse(f'{root}/batches/{batch_id}', status_code=303)
 
     @router.get(root + '/batches/{batch_id}')
+    @takes_exclusive_credential_gate
     async def batch(request: Request, batch_id: str, admin: AdminAccount = Depends(require_staff_write)):
         if HEX64.fullmatch(batch_id) is None:
             raise HTTPException(404, 'Not found.')
@@ -144,6 +148,7 @@ def leave_tier_recalc_router(templates):
         return render(request, admin, mode='batch', **values)
 
     @router.post(root + '/batches/{batch_id}/decide', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def decide(request: Request, batch_id: str, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'{root}/batches/{batch_id}/decide' or HEX64.fullmatch(batch_id) is None:
             raise HTTPException(400, 'Canonical operation path required.')

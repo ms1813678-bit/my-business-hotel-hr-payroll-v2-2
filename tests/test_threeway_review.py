@@ -80,6 +80,8 @@ GLUED_EXCEPTIONS = {
     ("employees.html", "حضور الشهر الحالي"): "tile: .employee-tiles .tile is a flex column, the label sits above its value",
     ("employees.html", "آخر صافي راتب"): "tile: .employee-tiles .tile is a flex column, the label sits above its value",
     ("employees.html", "سنوات الخدمة"): "tile: .employee-tiles .tile is a flex column, the label sits above its value",
+    ("leave.html", "الرصيد المتاح"): "prose: «الرصيد المتاح X يوم. الخصم أكبر من الرصيد المتاح…», a sentence with a value in it, not a label with a value",
+    ("payroll_run.html", "من مسير"): "prose: «مرحَّل من الشهر السابق X من مسير <month>», the sentence names the run the deduction came from",
 }
 GLUED_TOTAL = 4
 GLUED_TEMPLATES = frozenset({

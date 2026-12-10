@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.dependencies import require_payroll_access
 from app.models import AdminAccount, AdvancePolicyChange, Department
 from app.overtime_divisor import nine_hour_department_ids, save_departments, saved_department_ids
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def advance_policy_router(templates):
@@ -35,6 +36,7 @@ def advance_policy_router(templates):
             return response
 
     @router.post('/settings/advance-policy', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def save(request: Request, admin: AdminAccount = Depends(require_payroll_access)):
         form = await request.form()
         allowed = {'csrf_token', 'ordinary', 'exceptional', 'reason', 'expected_id'}

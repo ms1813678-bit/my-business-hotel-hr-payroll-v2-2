@@ -18,8 +18,8 @@ from app.models import (AuditLog,Employee,LeaveType,LeaveMonthEarning,LeaveRegis
 
 def consumption_guard(db, *, actor_id,session_id,session_version,expected_epoch,writing=True):
     from app.models import AdminAccount,AdminSession
-    from app.restore_lock import acquire_credential_write_lock,acquire_authenticated_read_lock,read_restore_epoch
-    if writing:acquire_credential_write_lock(db,expected_epoch=expected_epoch)
+    from app.restore_lock import take_exclusive_credential_gate,acquire_authenticated_read_lock,read_restore_epoch
+    if writing:take_exclusive_credential_gate(db,expected_epoch=expected_epoch)
     else:acquire_authenticated_read_lock(db)
     if read_restore_epoch(db)!=expected_epoch:raise ValueError('Restore epoch changed.')
     actor=db.get(AdminAccount,actor_id,populate_existing=True)

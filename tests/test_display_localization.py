@@ -58,6 +58,8 @@ def test_date_picker_shows_day_month_year_example_placeholder():
 # `2023-03-01` inside a sentence while every other date on the program reads `01/03/2023`.
 # A value inside a tag attribute (a date input's value/min, a link's query string) is machine-facing and stays raw:
 # that is the shape the browser and the server both need, and formatting it there breaks the form.
+# A name that carries one of these is a measure, not a date, whatever period word it also carries.
+_COUNT_PARTS = {"count", "counts", "days", "hours", "minutes", "number", "total", "rate", "percent"}
 _HELPER_KEY = re.compile(r"^field_hint\(")
 _URL_VALUE = re.compile(r"\|\s*urlencode\b")
 # Recorded exclusions, by kind, each with the reason it is not a date on a screen. The second test fails when a
@@ -66,8 +68,8 @@ _URL_VALUE = re.compile(r"\|\s*urlencode\b")
 # strftime with any format walk past the gate. Each place that is not a date is named
 # here by file and line, and the gate fails if one of them stops being flagged.
 _UNFORMATTED_BY_LINE = {
-    ("ai.html", 137): "a label choice over field keys, prints words",
-    ("ai.html", 140): "a label choice over field keys, prints words",
+    ("ai.html", 138): "a label choice over field keys, prints words",
+    ("ai.html", 141): "a label choice over field keys, prints words",
     ("leave.html", 78): "a leave year number, prints four digits",
     ("leave_carry_grant.html", 4): "a source year number, prints four digits",
     ("leave_carry_grant.html", 7): "a source and target year number, prints four digits",
@@ -111,7 +113,12 @@ def _raw_timestamp_prints():
             # so an expression that goes through either is not a raw date.
             formatted = re.search(r"\|\s*(fmt_dt|fmt_d|fmt_month|fmt_time|month_label)\b", expression)
             program_strftime = re.search(r"strftime\(\s*['\"](%H:%M|%d/%m/%Y %H:%M|%d/%m/%Y)['\"]\s*\)", expression)
-            date_name = re.search(r"\b\w+_(at|date|dates|on|start|end|time|from|to|day|month|year)\b", expression)
+            date_name = re.search(r"\b(\w+_(at|date|dates|on|start|end|time|from|to|day|month|year))\b", expression)
+            # A count inside a period is not a date: `days_in_month` matched on `_month` and was read as a stored
+            # month (Main, 10 Dec 2026: fix the matching, never add an allowlist entry). A name that carries a count
+            # word says what the figure IS - a number of days, a total - so the date rule does not reach it.
+            if date_name and set(date_name.group(1).lower().split("_")) & _COUNT_PARTS:
+                date_name = None
             if "isoformat()" in expression or (date_name and not (formatted or program_strftime)):
                 line = text.count("\n", 0, match.start()) + 1
                 if (path.name, line) in _UNFORMATTED_BY_LINE:

@@ -204,12 +204,17 @@ def test_unresolved_receipt_cannot_be_approved(history_context):
 
 
 def test_preview_gate_exemption_is_exact_and_transaction_bounded():
-    from app.restore_lock import restore_gate_exempt
+    # The exemption is declared on the route itself, not matched from a path list: the approval page and the approve
+    # action declare it, and nothing else answers for those paths.
+    from app.restore_lock import route_declares_exclusive_gate
     root='/leave/month-review/reconciliation-approval/'+'a'*64
-    assert restore_gate_exempt('GET',root)
-    assert restore_gate_exempt('POST','/leave/month-review/reconciliation-approve')
-    for method,path in [('POST',root),('GET',root+'/x'),('GET',root[:-1]),('GET','/leave/month-review/reconciliation-approve'),('POST','/leave/month-review/reconciliation-approve/x')]:
-        assert not restore_gate_exempt(method,path)
+    assert route_declares_exclusive_gate('GET',root)
+    assert route_declares_exclusive_gate('POST','/leave/month-review/reconciliation-approve')
+    # A path no route serves opens the gate (nothing declared it), and the read of the approve action with GET does
+    # too. Any receipt_id string that the route pattern accepts resolves to the approval page itself, which validates
+    # the id in its own body, so those are declared and take the gate rather than bypassing it.
+    for method,path in [('GET',root+'/x'),('GET','/leave/month-review/reconciliation-approve'),('POST','/leave/month-review/reconciliation-approve/x')]:
+        assert not route_declares_exclusive_gate(method,path)
 
 
 @pytest.mark.skipif(os.getenv('MANUAL_APPROVAL_LOCK')!='1',reason='Dedicated committed synthetic DB')

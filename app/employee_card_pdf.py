@@ -455,6 +455,8 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         canvas.restoreState()
 
     footer_text = f"{HOTEL_NAME} — {_L('استُخرج في:', language)} {generated_at.strftime('%d/%m/%Y %H:%M')}"
+    # The card is printed one page, but a card that grows past one page must still name itself on the later sheets.
+    header_text = f"{HOTEL_NAME} — {T('title')} — {employee.code}"
     from app.reports import build_document
 
     def render(log_limit, log_rows):
@@ -467,6 +469,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         build_document(
             doc, story_for(log_limit, log_rows), onFirstPage=frame, onLaterPages=frame,
             canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
+                                              header_text=header_text,
                                               pages_sink=sink),
         )
         return buffer.getvalue(), sink.get("pages", 1)

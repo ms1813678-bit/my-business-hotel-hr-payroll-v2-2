@@ -17,6 +17,7 @@ from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_exact_amount import display_days
 from app.leave_opening_rebind import review_opening_rebind, apply_opening_rebind
 from app.models import (AdminAccount, Employee, LeaveOpeningSelection)
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def opening_rebind_router(templates):
@@ -63,6 +64,7 @@ def opening_rebind_router(templates):
                 return render(request,admin.username,employee,old,current)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/opening-rebind/{employee_id}/review':raise HTTPException(400,'Canonical operation path required.')
         try:
@@ -83,6 +85,7 @@ def opening_rebind_router(templates):
             return await run_in_threadpool(transaction)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/opening-rebind/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
         try:

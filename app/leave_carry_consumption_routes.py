@@ -20,6 +20,7 @@ from app.leave_exact_amount import display_days
 from app.leave_carry_consumption import review_carry_consumption, record_carry_consumption
 from app.models import (AdminAccount, Employee, LeaveType, LeaveCarryAllocation,
     LeaveAnnualSettlement, LeaveMonthEarning, LeaveBalanceTransaction)
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def carry_consumption_router(templates):
@@ -96,6 +97,7 @@ def carry_consumption_router(templates):
                 return render(request,admin.username,employee,grants,usages)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request:Request,employee_id:int,admin:AdminAccount=Depends(require_attendance_write)):
         if request.scope['path']!=f'/leave/carry-consumption/{employee_id}/review':raise HTTPException(400,'Canonical operation path required.')
         try:
@@ -115,6 +117,7 @@ def carry_consumption_router(templates):
             return await run_in_threadpool(transaction)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/carry-consumption/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
         try:

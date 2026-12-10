@@ -24,6 +24,7 @@ from app.leave_policy_store import policy_read_guard
 from app.leave_annual_settlement_store import review_annual_settlement_apply, apply_annual_settlement
 from app.leave_source_month import completed_december_source
 from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection, PayrollItem, PayrollRun
+from app.restore_lock import takes_exclusive_credential_gate
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,7 @@ def annual_settlement_router(templates):
                 return render(request,admin.username,selection_id=selection_id,employee=employee,tier=tier,items=items)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request:Request,selection_id:str,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/annual-settlement/{selection_id}/review':
             raise HTTPException(400,'Canonical operation path required.')
@@ -111,6 +113,7 @@ def annual_settlement_router(templates):
             return await run_in_threadpool(transaction)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,selection_id:str,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/annual-settlement/{selection_id}/confirm':
             raise HTTPException(400,'Canonical operation path required.')

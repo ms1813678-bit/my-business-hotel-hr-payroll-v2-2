@@ -47,8 +47,7 @@ def test_approval_rechecks_with_same_basis(db):
     assert req.status == "approved"
 
 
-def test_installment_advance_is_capped_too(db):
-    """Mo, 10 Dec 2026, through Main: the cap is not the regular advance's alone."""
-    month_item(db, "0.00")
-    with pytest.raises(ValueError):
-        mk(db, "9000.00", kind="installment")
+# An installment advance (1-36 months) is deliberately outside the 25% cap and stays that way: rules item 4,
+# Mo's recorded decision 28 Nov 2026 16:32 «Installment advances (1-36 months, outside the 25% cap) stay».
+# A test here used to assert the opposite, from a general "do the right thing" answer rather than a recorded
+# decision (Main, 10 Dec 2026).

@@ -5,6 +5,7 @@ handed. This module reads what a person holding the paper sees: the Chinese amou
 the bilingual receipt signature and date, two receipt rows built the same way, and nothing that was removed (no
 payment date, no footer).
 """
+import re
 import shutil
 import subprocess
 import tempfile
@@ -50,15 +51,24 @@ def _arabic_payslip(factory) -> str:
     return _printed_text(pdf)
 
 
-def test_printed_payslip_carries_the_chinese_amount_in_words(factory):
+def test_printed_payslip_names_the_currency_in_the_amount_in_words(factory):
+    """The words line stands alone on the sheet, so the currency has to be inside it.
+
+    It printed «فقط ستة آلاف وسبعمائة لا غير» and «陆仟柒佰整»: no pound anywhere on a paper an employee hands to a bank
+    (Main's render of the real sheet, 10 Dec 2026). The English line already said "Only ... Egyptian Pounds".
+    """
     text = _arabic_payslip(factory)
     _run, item = load_run_item(factory)
-    # unit=False: the payslip line names no currency inside the words, the same rule the salary certificate follows
-    # (Main, 10 Dec 2026). Before this the receipt printed «... وجنيهان لا غير» while the certificate printed
-    # «... واثنان لا غير» for the same amount - two styles from one system on two sheets that both go to a bank.
-    words_zh = currency_words(item.net_pay, unit=False)[1]
-    # pdftotext may separate CJK glyphs with spaces; compare without whitespace.
-    assert words_zh in text.replace(" ", "").replace("\n", "")
+    words_ar, words_zh = currency_words(item.net_pay, unit=True)
+    squashed = text.replace(" ", "").replace("\n", "")
+    assert words_zh in squashed, 'the Chinese line must name the currency'
+    assert "جنيه" in text, 'the Arabic line must name the currency'
+    assert words_ar.split(" لا غير")[0].split(" و")[0] in unicodedata.normalize("NFKC", text).replace("\n", "")
+    # The English sheet is its own paper: its words line must name the currency too.
+    run, item = load_run_item(factory)
+    english = _printed_text(build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"),
+                                              datetime.now(timezone.utc), language="en"))
+    assert "Egyptian Pounds" in english
 
 
 def test_printed_payslip_signature_and_date_are_bilingual_and_built_alike(factory):
@@ -133,3 +143,69 @@ def test_an_english_payslip_carries_the_latin_name_of_an_employee_entered_in_ara
     text = _printed_text(pdf)
     assert transliterate("منى عبد الرحمن سيد") in text, text[:400]
     assert "منى" not in text
+
+
+def _period_dates(text):
+    """The two dates on the period line, in the order the paper shows them."""
+    found = [re.findall(r"\d{2}/\d{2}/\d{4}", line) for line in text.splitlines()]
+    found = [dates for dates in found if len(dates) == 2]
+    assert found, "no period line on the sheet"
+    # Every place the sheet prints the period, not only the first: the header and the footer disagreed with each other.
+    return found
+
+
+@pytest.mark.parametrize("language", ["ar", "zh", "en"])
+def test_the_printed_period_runs_from_the_older_date_to_the_newer(factory, language):
+    """The header read «الفترة: 30/11/2026 إلى 01/11/2026» while the footer of the same sheet read the other way.
+
+    The code was already start-then-end: the Arabic paragraph resolved the two date islands right-to-left and put the
+    newer date first on the paper (Main's render, 10 Dec 2026). A period a reader has to work out is a defect on a
+    paper an employee keeps.
+    """
+    from datetime import date
+
+    run, item = load_run_item(factory)
+    pdf = build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"),
+                            datetime.now(timezone.utc), language=language)
+    as_date = lambda value: date(*map(int, reversed(value.split("/"))))
+    for first, second in _period_dates(_printed_text(pdf)):
+        assert as_date(first) < as_date(second), f"{language}: the period printed {first} then {second}"
+
+
+def test_the_period_survives_the_arabic_direction_resolution(factory):
+    """The header is one Arabic paragraph: the two dates came out of the resolver in the opposite order.
+
+    Reading the paper left to right showed «الفترة: 30/11/2026 إلى 01/11/2026» while the footer of the same sheet showed
+    the other way (Main's render, 10 Dec 2026). pdftotext splits the broken header across lines, so the paper-level
+    check above cannot always see it; this one resolves the header exactly as the sheet does and reads the order back.
+    """
+    from app.payslip import period_range
+    from app.reports import _pdf_cell
+
+    run, _item = load_run_item(factory)
+    resolved = _pdf_cell(period_range(run), western=False)
+    dates = re.findall(r"\d{2}/\d{2}/\d{4}", resolved)
+    assert len(dates) == 2, resolved
+    assert dates[0] == run.period_start.strftime("%d/%m/%Y"), f"the header resolved as {dates}"
+    assert dates[1] == run.period_end.strftime("%d/%m/%Y"), f"the header resolved as {dates}"
+
+
+def test_the_register_period_reaches_the_text_layer_start_first(factory):
+    """The register printed the period as two dates around an Arabic word, and the PDF text layer read end-then-start.
+
+    The drawing flipped it back, so the paper looked right and every copy or search of the file gave the wrong order -
+    the shape that hides itself (reviewer finding through Main, 10 Dec 2026). One isolated run keeps both the same.
+    """
+    from inspect import getsource
+
+    from app import payroll_register
+    from app.print_amounts import period_range
+    from app.reports import _pdf_cell
+
+    run, _item = load_run_item(factory)
+    resolved = _pdf_cell(period_range(run.period_start, run.period_end), western=False)
+    dates = re.findall(r"\d{2}/\d{2}/\d{4}", resolved)
+    assert dates == [run.period_start.strftime("%d/%m/%Y"), run.period_end.strftime("%d/%m/%Y")], resolved
+    # The register builds its period through that helper: the two dates and an Arabic word between them was the defect.
+    assert getsource(payroll_register).count("period_range(run.period_start, run.period_end)") == 2
+    assert "%d/%m/%Y')} - {" not in getsource(payroll_register)

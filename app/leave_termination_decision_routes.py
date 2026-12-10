@@ -29,6 +29,7 @@ from app.leave_termination_decision import (MODES, deduction_amount, basis_for, 
     through_date_information)
 from app.leave_exact_amount import display_days
 from app.models import AdminAccount
+from app.restore_lock import takes_exclusive_credential_gate
 
 CHANGED = 'تغيرت القيم بعد المعاينة (القرار أو الأيام أو بند الراتب أو السبب). عاين من جديد قبل الحفظ.'
 BASIS = 'تغير أساس الراتب بعد المعاينة. عاين من جديد قبل الحفظ.'
@@ -104,6 +105,7 @@ def termination_decision_router(templates):
             token=token)
 
     @router.get(root)
+    @takes_exclusive_credential_gate
     def page(request: Request, selection_id: str, end_work_date: str | None = None,
              payroll_item_id: str | None = None, mode: str = 'none', days: str = '',
              admin: AdminAccount = Depends(require_staff_write)):
@@ -121,6 +123,7 @@ def termination_decision_router(templates):
             raise HTTPException(400, ERROR) from exc
 
     @router.post(root, dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def save(request: Request, selection_id: str,
                    admin: AdminAccount = Depends(require_staff_write)):
         if request.scope.get('path') != f'/leave/termination-decision/{selection_id}':

@@ -51,6 +51,7 @@ from app.models import (AdminAccount, AuditLog, Department, ScheduleExportCounte
                         ScheduleWeek)
 from app.open_month import today_cairo
 from app.schedule_models import WEEKLY_DEPARTMENT_NAMES, is_week_start, weekly_department_key
+from app.restore_lock import takes_exclusive_credential_gate
 
 # The two departments with a weekly Saturday-to-Friday schedule (Mo, 4 Dec 2026). English in every language.
 WEEKLY_DEPARTMENTS: tuple[str, ...] = ("Housekeeping", "Reception")
@@ -461,6 +462,7 @@ def router(templates):
     router = APIRouter()
 
     @router.get("/schedules", response_class=HTMLResponse)
+    @takes_exclusive_credential_gate
     def weeks(request: Request, month: str = "", db: Session = Depends(get_db),
               admin: AdminAccount = Depends(require_schedule_access)):
         _require_hr(request, db, admin)
@@ -481,6 +483,7 @@ def router(templates):
             error=request.query_params.get("error") in ("export", "return")))
 
     @router.post("/schedules/export", dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def export(request: Request, db: Session = Depends(get_db),
                      admin: AdminAccount = Depends(require_schedule_access)):
         _require_hr(request, db, admin)
@@ -508,6 +511,7 @@ def router(templates):
                                  % (_filename_part(department.name), week_start.isoformat())})
 
     @router.post("/schedules/security-export", dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def security_export(request: Request, db: Session = Depends(get_db),
                               admin: AdminAccount = Depends(require_schedule_access)):
         """The monthly Security sheet, empty, day 1 to the end of the month (Mo, 4 Dec 2026 18:20). Stores nothing."""
@@ -532,6 +536,7 @@ def router(templates):
                                  % target.strftime("%Y-%m")})
 
     @router.post("/schedules/return", dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def returned(request: Request, workbook: UploadFile = File(...), db: Session = Depends(get_db),
                        admin: AdminAccount = Depends(require_schedule_access)):
         _require_hr(request, db, admin)

@@ -6,7 +6,16 @@
   <div>
     <p class="eyebrow">M.Y. BUSINESS HOTEL</p>
     <h1>لوحة التحكم</h1>
+    {# The line follows the role that is reading it: telling the finance manager that these are "tasks requiring the HR
+       administrator's decision" hands them someone else's queue and leaves their own unnamed (reviewer's user journey,
+       10 Dec 2026, through Main). #}
+    {% if request.state.admin_role == 'system_admin' %}
     <p class="muted">نظرة سريعة على حالة العمل والمهام التي تحتاج قرار مسؤول الموارد البشرية.</p>
+    {% elif request.state.admin_role == 'finance' %}
+    <p class="muted">نظرة سريعة على حالة العمل والمهام التي تحتاج قرار مدير المالية.</p>
+    {% else %}
+    <p class="muted">نظرة سريعة على حالة العمل والمهام التي تحتاج قرارك.</p>
+    {% endif %}
   </div>
   <div class="header-actions">
     {% if request.state.admin_role == 'system_admin' %}<a class="button-link btn-soft" href="/ai">مساعد الذكاء الاصطناعي المحلي</a>{% endif %}
@@ -57,7 +66,9 @@
     <a class="metric-card" href="/employees?status=archived"><span>الموظفون السابقون</span><strong>{{ metrics.former_employees }}</strong><span class="metric-link">السجل الوظيفي ←</span></a>
     <a class="metric-card" href="/attendance/review"><span>حضور يحتاج مراجعة</span><strong>{{ metrics.attendance_review }}</strong><span class="metric-link">مراجعة الحضور ←</span></a>
     <a class="metric-card" href="/leave"><span>إجازات غير مؤكدة</span><strong>{{ metrics.leave_drafts }}</strong><span class="metric-link">فتح الإجازات ←</span></a>
-    <a class="metric-card" href="/advances"><span>سلف قيد الإجراء</span><strong>{{ metrics.advance_pending|fmt_money }}</strong><span class="metric-link">فتح السلف ←</span></a>
+    {# A count is not an amount: this card counts requests still waiting (Decision 23), and fmt_money printed it as
+   "1.00" / "1,234.00" on the owner's morning screen. Counts go through fmtcount, which the page's other counters use. #}
+    <a class="metric-card" href="/advances"><span>سلف قيد الإجراء</span><strong>{{ metrics.advance_pending|fmtcount }}</strong><span class="metric-link">فتح السلف ←</span></a>
     <a class="metric-card" href="/staff-actions"><span>جزاءات ومكافآت للمراجعة</span><strong>{{ metrics.staff_action_drafts }}</strong><span class="metric-link">فتح الإجراءات ←</span></a>
     <a class="metric-card" href="/payroll"><span>مسيرات رواتب مفتوحة</span><strong>{{ metrics.payroll_drafts }}</strong><span class="metric-link">فتح الرواتب ←</span></a>
   </div>
@@ -102,7 +113,9 @@
   <div class="action-grid">
     <a class="action-card" href="/attendance/import"><span>01</span><h3>استيراد الحضور والبصمة</h3><p>رفع الملفات الأصلية ومراجعة مشاكل الاستيراد.</p></a>
     <a class="action-card" href="/attendance/reconcile"><span>02</span><h3>مطابقة الحضور الشهرية</h3><p>مراجعة الفجوات والاستثناءات قبل الاعتماد.</p></a>
-    <a class="action-card" href="/payroll"><span>03</span><h3>مراجعة الرواتب</h3><p>معاينة المسير قبل الاعتماد والإغلاق.</p></a>
+    {# The list follows the role too: the payroll bundle is the HR manager and the finance manager (require_payroll_access
+       = require_staff_write), so the assistant manager is not handed a card that opens a screen they cannot save on. #}
+    {% if request.state.admin_role != 'assistant_manager' %}<a class="action-card" href="/payroll"><span>03</span><h3>مراجعة الرواتب</h3><p>معاينة المسير قبل الاعتماد والإغلاق.</p></a>{% endif %}
     {% if request.state.admin_role == 'system_admin' %}<a class="action-card" href="/settings/backup"><span>04</span><h3>النسخ الاحتياطي</h3><p>حماية البيانات والتحقق من النسخ.</p></a>{% endif %}
   </div>
 </section>

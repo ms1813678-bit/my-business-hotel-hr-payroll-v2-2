@@ -13,6 +13,7 @@ from app.leave_balance_explanation import explain_selected_balance
 from app.leave_opening_source import read_confirmed_opening_source
 from app.refusal_messages import owner_message
 from app.models import AdminAccount,Employee
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def balance_explanation_router(templates):
@@ -65,6 +66,7 @@ def balance_explanation_router(templates):
             with SessionLocal() as db:return render(db,request,admin,selection_id,month)
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض تفسير الرصيد. راجع المصدر الحالي والفترة والجلسة.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/leave/balance-explanation',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def preview(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         try:
             form=await request.form()

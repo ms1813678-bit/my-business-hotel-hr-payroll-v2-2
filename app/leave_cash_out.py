@@ -89,16 +89,26 @@ def parse_cash_days(value):
     raise ValueError('Exact cash days required (decimal or numerator/denominator).')
 
 
-def _locks(db, identity):
+def _locks(db, identity, employee_id=None):
+    """Serialize one employee's cash-out work, and nothing else.
+
+    The credential/restore gate still runs first, then a transaction-level advisory lock keyed by the employee. The
+    table locks this used to take (SHARE ROW EXCLUSIVE on leave_cash_outs and audit_logs) made one employee's cash-out
+    block every other employee's, and with the write gate's 3 s lock_timeout the second clerk got a busy answer for
+    work that did not even touch the same person (Main, 10 Dec 2026). Two operations on one employee still serialize;
+    two on different employees never meet.
+    """
     if db.get_bind().dialect.name != 'postgresql':
         raise ValueError('Leave cash-out requires migrated PostgreSQL.')
-    # Exclusive-first: the credential/restore gate (leave_write_guard) runs BEFORE any
-    # table lock below, matching the confirmed-source route pattern.
     actor = leave_write_guard(db, **identity)
-    db.execute(text('LOCK TABLE audit_logs,employees,leave_balance_transactions,leave_cash_outs,'
-                    'leave_types,payroll_items,payroll_runs IN SHARE ROW EXCLUSIVE MODE'))
-    db.execute(text('LOCK TABLE leave_records,leave_month_earnings IN SHARE MODE'))
+    _employee_lock(db, employee_id)
     return actor
+
+
+def _employee_lock(db, employee_id):
+    """Hold one employee's cash-out key for the rest of this transaction (transaction-level, so a rollback frees it)."""
+    key = 'leave_cash_out:all' if employee_id is None else f'leave_cash_out:{int(employee_id)}'
+    db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:key))'), {'key': key})
 
 
 def _verify_month_receipt(db, row):
@@ -351,7 +361,7 @@ def _basis(db, *, employee, payroll_item_id):
 
 
 def _derive(db, *, employee_id, leave_type_id, days, payroll_item_id, evaluated_on, identity, source_year=None):
-    actor = _locks(db, identity)
+    actor = _locks(db, identity, employee_id=employee_id)
     if type(employee_id) is not int or employee_id < 1 or type(leave_type_id) is not int or leave_type_id < 1:
         raise ValueError('Explicit employee and leave type required.')
     if type(evaluated_on) is not date or evaluated_on > datetime.now(CAIRO_TZ).date():
@@ -418,7 +428,7 @@ def apply_cash_out(db, *, operation_id, reviewed_digest, human_confirmed, reason
         raise ValueError('Explicit reviewed operation, confirmation and bounded reason required.')
     if set(identity) != set(IDENTITY_KEYS):
         raise ValueError('Full current identity required.')
-    actor = _locks(db, identity)
+    actor = _locks(db, identity, employee_id=employee_id)
     days_fraction = parse_cash_days(days)
     request = {'employee_id': employee_id, 'leave_type_id': leave_type_id,
                'days': canonical_amount(days_fraction), 'payroll_item_id': payroll_item_id,
@@ -490,8 +500,8 @@ def cancel_cash_out(db, *, operation_id, reason, **identity):
         raise ValueError('A bounded reason is required to reverse a cash-out.')
     if set(identity) != set(IDENTITY_KEYS):
         raise ValueError('Full current identity required.')
-    actor = _locks(db, identity)
     row = db.get(LeaveCashOut, operation_id, populate_existing=True)
+    actor = _locks(db, identity, employee_id=row.employee_id if row is not None else None)
     if row is None:
         raise ValueError('Cash-out receipt not found.')
     if row.cancelled_at is not None:

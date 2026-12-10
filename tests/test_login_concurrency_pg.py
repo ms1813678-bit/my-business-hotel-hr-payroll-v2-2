@@ -49,7 +49,7 @@ def test_actual_http_failures_serialize_before_auth_and_lock_once(pg_login,monke
     if existing_failures:
         with factory.begin() as db:db.add(SystemSetting(key=login_key('synthetic-admin'),value=json.dumps({'failed_attempts':existing_failures,'locked_until':None}),updated_by='test'))
     entered=threading.Event();release=threading.Event();second_gate=threading.Event();pids=[];guard=threading.Lock();calls=[]
-    original_auth=main.authenticate;original_gate=main.acquire_credential_write_lock
+    original_auth=main.authenticate;original_gate=main.take_exclusive_credential_gate
     def gate(db,*args,**kwargs):
         pid=db.scalar(text('SELECT pg_backend_pid()'))
         with guard:
@@ -61,7 +61,7 @@ def test_actual_http_failures_serialize_before_auth_and_lock_once(pg_login,monke
         if first:
             entered.set();assert release.wait(10),'first login release timed out'
         return original_auth(db,*args,**kwargs)
-    monkeypatch.setattr(main,'acquire_credential_write_lock',gate);monkeypatch.setattr(main,'authenticate',auth)
+    monkeypatch.setattr(main,'take_exclusive_credential_gate',gate);monkeypatch.setattr(main,'authenticate',auth)
     one,two=TestClient(main.app),TestClient(main.app)
     try:
         tokens=[_prepare(one),_prepare(two)]

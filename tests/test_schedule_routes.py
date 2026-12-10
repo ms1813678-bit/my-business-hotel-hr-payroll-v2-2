@@ -505,8 +505,17 @@ def test_a_real_parse_issue_shows_its_row_date_and_employee(schedule_client, mon
     monkeypatch.setattr(schedule_routes, "_parse_returned_week", lambda db, payload: Parsed([
         ReturnIssue("invalid_time", employee_id, date(2026, 12, 7), "الجدول", "D9", "raw")],
         week_start=date(2026, 12, 5)))
-    response = upload(client)
-    assert response.status_code == 200, response.text
-    assert "07/12/2026" in response.text, "the date the parser names, not a dash"
-    assert employee_code in response.text, "the employee code, not a dash"
-    assert ">9<" in response.text, "the sheet row the cell points at"
+    try:
+        response = upload(client)
+        assert response.status_code == 200, response.text
+        assert "07/12/2026" in response.text, "the date the parser names, not a dash"
+        assert employee_code in response.text, "the employee code, not a dash"
+        assert ">9<" in response.text, "the sheet row the cell points at"
+    finally:
+        # The employee goes before the fixture's teardown drops the department: left behind, the foreign key fails the
+        # teardown and every later test in the file runs against a database holding a synthetic employee (Windows
+        # shard 2/3, 10 Dec 2026).
+        with SessionLocal() as cleanup, cleanup.begin():
+            leftover = cleanup.get(Employee, employee_id)
+            if leftover is not None:
+                cleanup.delete(leftover)

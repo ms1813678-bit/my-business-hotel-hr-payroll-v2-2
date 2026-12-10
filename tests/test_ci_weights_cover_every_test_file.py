@@ -16,8 +16,13 @@ def _seconds():
 
 
 def test_every_test_file_has_a_measured_weight():
+    from scripts.run_ci_suite import CYCLE_FILES
+
     weights = _seconds()
-    files = sorted(str(path.relative_to(ROOT)) for path in (ROOT / "tests").glob("test_*.py"))
+    # as_posix(): str() of a relative path uses the platform separator, so on Windows every key came back as
+    # "tests\\test_x.py" and every file looked missing however right the weights were (Windows shard, 10 Dec 2026).
+    files = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "tests").glob("test_*.py")
+                   if path.relative_to(ROOT).as_posix() not in CYCLE_FILES)
     assert files, "no test files found"
     missing = [name for name in files if name not in weights]
     assert missing == [], (
@@ -29,3 +34,23 @@ def test_every_test_file_has_a_measured_weight():
 def test_every_weight_is_a_positive_whole_number_of_seconds():
     bad = {name: value for name, value in _seconds().items() if type(value) is not int or value <= 0}
     assert bad == {}, bad
+
+
+def test_the_map_carries_no_weight_for_a_file_that_no_longer_exists():
+    """A weight for a deleted file is dead weight, and dead weight hides the next real miss.
+
+    `tests/test_return_register_cycle.py` carries 3 seconds in the map although `scripts/run_ci_suite.py` runs it in its
+    own job and never plans it per file (reviewer on 4c2caace, 10 Dec 2026). The file is alive; the weight was the extra.
+    A map that is allowed to keep extras stops being evidence that every live file was measured.
+    """
+    from scripts.run_ci_suite import CYCLE_FILES
+
+    weights = _seconds()
+    files = {path.relative_to(ROOT).as_posix() for path in (ROOT / "tests").glob("test_*.py")}
+    # The cycle files run in their own job, so the per-file map carries no weight for them (scripts/run_ci_suite.py).
+    files -= CYCLE_FILES
+    extra = sorted(name for name in weights if name not in files)
+    assert extra == [], (
+        "these weights point at files that do not exist; delete them or the map stops matching the suite:\n"
+        + "\n".join(extra)
+    )

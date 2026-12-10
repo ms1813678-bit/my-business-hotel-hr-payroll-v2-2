@@ -1048,5 +1048,6 @@ def build_hr_pdf(
     from app.report_builder import _NumberedCanvas
     footer_text = f"{intro_title} — {intro_period}"
     build_document(document, story, canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
-                                                            cell if language == "zh" else None))
+                                                            cell if language == "zh" else None,
+                                                            header_text=footer_text))
     return output.getvalue()

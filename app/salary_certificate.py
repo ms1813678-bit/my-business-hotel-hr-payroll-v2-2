@@ -130,6 +130,8 @@ def certificate_source(db, employee_id):
     # The sheet prints the words without the currency name inside the parentheses (decision CERT-F), so the field
     # shows that same form: the screen used to fill it with «ألف ومائتا جنيه وجنيهان», a required field the cashier
     # could edit while the sheet recomputed the words from the figure and ignored the edit (Main, 10 Dec 2026).
+    # `unit=False` is asked for by name here: the certificate's own sentence already says «جنيه مصري فقط» / «埃及镑»,
+    # so the named form would print the currency twice (Main, 10 Dec 2026).
     ar, zh = currency_words(shown, unit=False)
     # A foreign employee has no national ID: the sheet prints the passport and names the line after it (Mo through
     # Main, 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under

@@ -55,7 +55,8 @@ def words_from_amount(salary):
     from app.salary_words import currency_words
 
     # No currency name inside the words: the sentence around them already says «جنيه مصري فقط» / "Egyptian Pounds" /
-    # «埃及镑», and printing it twice is the defect the review called CERT-F (Mo through Main, 9 Dec 2026).
+    # «埃及镑», and printing it twice is the defect the review called CERT-F (Mo through Main, 9 Dec 2026). `unit=False`
+    # is asked for by name because the complete form is the default (Main, 10 Dec 2026).
     return currency_words(printed_pounds(Decimal(salary)), unit=False)
 
 
@@ -63,9 +64,9 @@ def validate(values):
     result = {}
     for key in FIELDS:
         value = values.get(key, '')
-        # The Latin name is the one field that may be empty: printing never waits on it (Mo's decision through Main,
-        # 7 Dec 2026). The English sheet prints the Arabic name in its place, and the Arabic + Chinese sheet prints
-        # the Arabic name already.
+        # The Latin name is the one field that may be empty: printing never waits on it. The Arabic block prints the
+        # Arabic name; the English and Chinese blocks print the Latin one, spelled from the Arabic name when HR left
+        # the box empty, and a hand-typed Latin box wins over the spelling (Main, 10 Dec 2026 2:06pm).
         # The document kind is optional and defaults to the national ID, so every existing caller keeps working.
         # The two words fields are display only: the printed words are computed from the number, so an empty box must
         # never stop a certificate (review item CERT-2).

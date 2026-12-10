@@ -311,6 +311,13 @@ def printed_remaining(printed_net, paid_total):
     return max(printed_net - printed_pounds(paid_total), Decimal("0"))
 
 
+def period_range(run):
+    """The pay period as one isolated left-to-right run (see print_amounts.period_range for why)."""
+    from app.print_amounts import period_range as _range
+
+    return _range(run.period_start, run.period_end)
+
+
 def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False,
                       settled_by_debt: bool = False) -> bytes:
     """Render one employee's payroll item as an A4 portrait payslip.
@@ -408,8 +415,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     )
     available_width = A4[0] - document.leftMargin - document.rightMargin
 
-    period = ("." * 34 if blank
-              else f"{run.period_start.strftime('%d/%m/%Y')} {L('إلى')} {run.period_end.strftime('%d/%m/%Y')}")
+    period = ("." * 34 if blank else period_range(run))
     from app.print_layout import pdf_logo
 
     hotel_style = ParagraphStyle("PSHotel", parent=meta_style, fontName=_pdf_font_name(), fontSize=14, leading=18, textColor=colors.HexColor(INK))
@@ -512,6 +518,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     from app.allowance_catalog import total as allowance_total
     if allowance_total(item):
         earnings.append((L("البدلات"), zh_of("البدلات"), allowance_total(item)))
+    # Its own named line, inside the total: the cash-out is not salary but it is pay, added to the net in the month it
+    # is approved (rules item 1, Mo's explicit approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA). Printed under the net
+    # it read as a figure the employee was owed on top of it, and payment_totals() would not pay it.
+    if not _zero(item.leave_cash_amount):
+        earnings.append((L("بدل رصيد الإجازات"), zh_of("بدل رصيد الإجازات"), item.leave_cash_amount))
     gross = None if blank else printed_total([amount for _, _, amount in earnings])
 
     deduction_rows = deduction_entries(item, L, language, zh=(lambda text: _L(text, "zh")) if bilingual else None)
@@ -759,24 +770,6 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     story.append(Spacer(1, 4 * mm))
     story.append(net_table)
 
-    # Leave cash is not salary (Mo, 8 Dec 2026, through Main): its own line below the net, never inside it. The label
-    # is the one the app already uses for this amount, so no new wording is introduced here.
-    if Decimal(str(item.leave_cash_amount or 0)):
-        leave_line = LongTable(
-            [_row(Paragraph(_fmt(item.leave_cash_amount), net_value_style),
-                  line_label("بدل رصيد الإجازات", carried_label_style))],
-            colWidths=[available_width * 0.45, available_width * 0.55], hAlign="RIGHT" if rtl else "LEFT",
-        )
-        leave_line.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F3EDE0")),
-            ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(GOLD_DARK)),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-        ]))
-        story.append(Spacer(1, 2 * mm))
-        story.append(leave_line)
-
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
     paid_total, _stored_remaining, _payment_status = payment_totals
     # Mo, WhatsApp 6 Dec 2026 22:17–22:19: each printed total equals the sum of the printed lines. Paid prints in whole
@@ -810,7 +803,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         # 438ce82). Net never prints below zero: a shortfall is carried on its own line, and currency_words refuses a
         # negative amount.
         words_amount = printed_pounds(printed_net if printed_net is not None else Decimal("0"))
-        words_ar, words_zh = currency_words(words_amount, unit=False)
+        # The line below is the words themselves ("فقط ... لا غير" / the Chinese line), so the currency has to be
+        # inside them: without it the sheet read «فقط ستة آلاف وسبعمائة لا غير» (Main's render, 10 Dec 2026).
+        words_ar, words_zh = currency_words(words_amount, unit=True)
         if language == "ar":
             words_text = f"فقط {words_ar}"
         elif language == "zh":
@@ -880,7 +875,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # passing it (Main, 10 Dec 2026).
     document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
                    canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
-                                                     cell_ if language == "zh" else None, footer_y_mm=11))
+                                                     cell_ if language == "zh" else None, footer_y_mm=11,
+                                                     header_text=footer_text))
     return output.getvalue()
 
 
@@ -913,7 +909,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     sheet["A1"].font = Font(bold=True, size=14)
     sheet.append([L("قسيمة راتب")])
     sheet["A2"].font = Font(bold=True, size=12)
-    period = f"{run.period_start.strftime('%d/%m/%Y')} {L('إلى')} {run.period_end.strftime('%d/%m/%Y')}"
+    period = period_range(run)
     sheet.append([f"{L('الفترة:')} {period}"])
     sheet.append([])
 
@@ -967,6 +963,9 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
                          item.overtime_amount))
     if allowance_total(item):
         earnings.append((L("البدلات"), allowance_total(item)))
+    # Its own line inside the total, as the PDF prints it (rules item 1, 28 Nov 2026).
+    if not _zero(item.leave_cash_amount):
+        earnings.append((L("بدل رصيد الإجازات"), item.leave_cash_amount))
     gross = printed_total([amount for _, amount in earnings])
     deductions = deduction_lines(item, L, language)
     total_deductions = printed_total([amount for _, amount in deductions])
@@ -1005,10 +1004,6 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         cell.font = Font(bold=True, size=12)
         cell.fill = PatternFill("solid", fgColor="B79A5B")
     sheet.cell(row=sheet.max_row, column=2).number_format = money
-    # Leave cash is not salary (Mo, 8 Dec 2026, through Main): its own line below the net, never inside it.
-    if not _zero(item.leave_cash_amount):
-        sheet.append([L("بدل رصيد الإجازات"), float(printed_pounds(item.leave_cash_amount))])
-        sheet.cell(row=sheet.max_row, column=2).number_format = money
     paid_total, _stored_remaining, _payment_status = payment_totals
     # Same method as the PDF (final-review choices:41 — the net prints the amount actually paid (7 Dec 2026 11:30)): Remaining is the printed net minus the printed paid figure, never
     # the stored remainder, so the two versions of one payslip cannot print two different remainders.
@@ -1023,7 +1018,8 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # to be built from gross minus the printed lines, which is a different number whenever the lines cannot absorb the
     # rounding difference (reviewer3 H1 on 438ce82).
     words_amount = net
-    words_ar, words_zh = currency_words(words_amount, unit=False)
+    # Same line as the PDF: the words stand alone, so they name the currency (Main's render, 10 Dec 2026).
+    words_ar, words_zh = currency_words(words_amount, unit=True)
     if language == "ar":
         words_text = f"فقط {words_ar}"
     elif language == "zh":

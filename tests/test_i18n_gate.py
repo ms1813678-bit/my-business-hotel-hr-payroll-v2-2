@@ -41,3 +41,21 @@ def test_the_same_sentence_passes_once_the_catalog_carries_it(tmp_path, monkeypa
 def test_the_real_tree_has_no_screen_sentence_missing_a_translation():
     problems = audit_module.check(audit_module.audit())
     assert problems == [], "add the missing entry to app/i18n.py in both languages: " + repr(problems[:5])
+
+
+def test_an_entry_that_is_still_the_arabic_text_is_not_a_translation(tmp_path, monkeypatch):
+    """payroll_run.html's six carry-in sentences had a ZH entry that was the Arabic copied over, so the gate said
+    "every screen sentence has an entry" while a Chinese user read Arabic (review on 4c2caace, 10 Dec 2026). The
+    value has to be in the language the key claims, not just present."""
+    monkeypatch.setitem(i18n.EN, UNTRANSLATED, "A probe sentence")
+    monkeypatch.setitem(i18n.ZH, UNTRANSLATED, UNTRANSLATED)
+    problems = audit_module.check(audit_module.audit(_template(tmp_path)))
+    assert [(text, language) for text, _files, language in problems] == [(UNTRANSLATED, "zh-still-arabic")]
+    assert problems[0][1] == ["probe.html"]
+
+
+def test_an_english_entry_that_is_still_the_arabic_text_is_not_a_translation(tmp_path, monkeypatch):
+    monkeypatch.setitem(i18n.EN, UNTRANSLATED, UNTRANSLATED)
+    monkeypatch.setitem(i18n.ZH, UNTRANSLATED, "一个测试句子")
+    problems = audit_module.check(audit_module.audit(_template(tmp_path)))
+    assert [(text, language) for text, _files, language in problems] == [(UNTRANSLATED, "en-still-arabic")]
