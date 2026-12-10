@@ -37,7 +37,7 @@ EMPLOYEES = [
 def build(*, days=31, rows=None, counts=True, short_rows=(), header_days=None,
           extra_day_column=False, overrides=None, title='ديسمبر', second_sheet=False,
           style_last_day=(), total_row=False, code_header='كود', name_header='الاسم',
-          serial_column=False):
+          serial_column=False, extra_columns=0, day_labels=None):
     """A synthetic monthly grid: employee rows by day columns, count columns at the end."""
     rows = DEFAULT_ROWS if rows is None else rows
     overrides = overrides or {}
@@ -47,7 +47,7 @@ def build(*, days=31, rows=None, counts=True, short_rows=(), header_days=None,
     sheet.append(['M.Y. Business Hotel | حضور شهري'])
     sheet.append([])
     head = ['م'] if serial_column else []
-    head += [code_header, name_header, *(header_days or range(1, days + 1))]
+    head += [code_header, name_header, *(day_labels or header_days or range(1, days + 1))]
     if counts:
         head += ['W', 'A', 'S', 'U', 'H', 'اجمالي']
     if extra_day_column:
@@ -70,6 +70,8 @@ def build(*, days=31, rows=None, counts=True, short_rows=(), header_days=None,
                 sheet.cell(row_index, 2 + days + (1 if serial_column else 0)).fill = PatternFill('solid', fgColor='FFC0CB')
     if total_row:
         sheet.append(['الإجمالي'])
+    if extra_columns:
+        sheet.cell(1, sheet.max_column + extra_columns, 'ملاحظة')
     if second_sheet:
         other = workbook.create_sheet('نسخة')
         other.append(['كود', 'الاسم', *range(1, days + 1)])
@@ -320,3 +322,167 @@ def test_the_i18n_gate_reports_arabic_on_a_windows_console_instead_of_dying():
     assert b'reported' in done.stdout
     control = _run_gate("print('الموظف مش معروف في القاعدة')", {'PYTHONIOENCODING': 'cp1252'})
     assert control.returncode != 0 and b'UnicodeEncodeError' in control.stderr
+
+
+# ---- months that are not 31 days, a directory that repeats a person, and file bounds ---------------
+
+def test_a_28_day_month_reads_28_columns_and_28_days():
+    """February 2026 is in the 2026 data. A reader that only ever saw 31-day months would refuse it or read
+    a day too many, and either one is money."""
+    payload = build(days=28, rows=[('1', 'سامح', {1: 'W', 28: 'A'})])
+    evidence = read(payload, month=2)
+    result = resolve(payload, month=2)
+    assert len(evidence.day_columns) == 28 and len(evidence.count_columns) == 6
+    assert [day.work_date for day in result.rows[0].days][-1] == date(2026, 2, 28)
+    assert result.rows[0].worked_days == 26                  # 28 less W and A
+    assert result.rows[0].code_counts['A'] == 1 and result.rows[0].code_counts['W'] == 1
+
+
+def test_a_30_day_month_reads_30_columns_and_30_days():
+    payload = build(days=30, rows=[('1', 'سامح', {30: 'U'})])
+    result = resolve(payload, month=4)                        # April 2026
+    assert len(result.rows[0].days) == 30
+    assert result.rows[0].days[-1].work_date == date(2026, 4, 30)
+    assert result.rows[0].worked_days == 29
+
+
+def test_a_february_sheet_carrying_a_29th_day_column_is_refused():
+    """A leap-year sheet used for a common year: the column count is the month's, not a fixed number."""
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(build(days=29), month=2)
+    assert refusal.value.reason == 'day_column_count_mismatch'
+    assert refusal.value.details == {'found': 29, 'expected': 28, 'sheet': 'ديسمبر'}
+
+
+def test_the_month_length_rule_goes_red_when_february_is_read_as_31_days(monkeypatch):
+    payload = build(days=28)
+    assert len(read(payload, month=2).day_columns) == 28
+    _patch(monkeypatch, '_days_in_month', lambda year, month: 31)
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(payload, month=2)
+    assert refusal.value.reason == 'day_column_count_mismatch'
+
+
+def test_two_employees_sharing_a_code_in_the_directory_are_ambiguous_not_a_first_pick():
+    employees = [GridEmployee(1, '7', 'سامح', date(2025, 1, 1)),
+                 GridEmployee(2, '7', 'حسام', date(2025, 1, 1))]
+    result = resolve(build(rows=[('7', 'سامح', {})]), employees=employees)
+    assert result.rows[0].employee_id is None and result.rows[0].worked_days == 0
+    assert {day.reason for day in result.rows[0].days} == {'ambiguous_employee'}
+
+
+def test_two_employees_sharing_a_name_in_the_directory_are_ambiguous_not_a_first_pick():
+    employees = [GridEmployee(1, '1', 'محمد علي', date(2025, 1, 1)),
+                 GridEmployee(2, '2', 'محمد علي', date(2025, 1, 1))]
+    result = resolve(build(rows=[('', 'محمد علي', {})], code_header='ملاحظات'), employees=employees)
+    assert result.rows[0].employee_id is None and result.rows[0].worked_days == 0
+    assert {day.reason for day in result.rows[0].days} == {'ambiguous_employee'}
+
+
+def test_the_directory_ambiguity_rule_goes_red_when_the_first_candidate_is_taken(monkeypatch):
+    employees = [GridEmployee(1, '7', 'سامح', date(2025, 1, 1)),
+                 GridEmployee(2, '7', 'حسام', date(2025, 1, 1))]
+    payload = build(rows=[('7', 'سامح', {})])
+    assert resolve(payload, employees=employees).rows[0].worked_days == 0
+    _patch(monkeypatch, '_match_employee',
+           lambda row, by_code, by_name, row_codes: (by_code['7'][0], None, ()))
+    assert resolve(payload, employees=employees).rows[0].worked_days == 31
+
+
+def test_a_sheet_wider_than_the_column_limit_is_refused():
+    payload = build(days=31, rows=[('1', 'سامح', {})], extra_columns=130)
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(payload)
+    assert refusal.value.reason == 'file_bounds_exceeded'
+
+
+def test_a_sheet_over_the_cell_and_row_limits_is_refused(monkeypatch):
+    payload = build()
+    _patch(monkeypatch, 'MAX_CELLS', 20)
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(payload)
+    assert refusal.value.reason == 'file_bounds_exceeded'
+    monkeypatch.undo()
+    _patch(monkeypatch, 'MAX_ROWS', 3)
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(payload)
+    assert refusal.value.reason == 'file_bounds_exceeded'
+
+
+def test_the_file_bounds_rule_goes_red_when_the_limits_are_lifted(monkeypatch):
+    payload = build()
+    limits = {'MAX_CELLS': grid.MAX_CELLS, 'MAX_ROWS': grid.MAX_ROWS, 'MAX_COLUMNS': grid.MAX_COLUMNS}
+    for name in limits:
+        _patch(monkeypatch, name, 2)
+    with pytest.raises(MonthGridStructureError):
+        read(payload)
+    for name, value in limits.items():
+        monkeypatch.setattr(grid, name, value)
+    assert len(read(payload).rows) == 3
+
+
+# ---- the day strip starts at day 1, and a name that contradicts its code ---------------------------
+
+def test_a_day_header_that_starts_at_day_two_is_refused():
+    """Starting anywhere but day 1 shifts every date by a constant and still reads as a clean 31 columns, so
+    it is refused rather than read one column off."""
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(build(days=31, day_labels=range(2, 33)))
+    assert refusal.value.reason == 'day_header_not_found'
+
+
+def test_a_day_header_with_a_gap_in_the_middle_is_refused():
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(build(days=31, day_labels=[*range(1, 11), *range(12, 33)]))
+    assert refusal.value.reason == 'day_column_count_mismatch'
+
+
+def test_a_day_header_that_repeats_a_day_is_refused():
+    with pytest.raises(MonthGridStructureError) as refusal:
+        read(build(days=31, day_labels=[*range(1, 11), 10, *range(11, 32)]))
+    assert refusal.value.reason == 'day_column_count_mismatch'
+
+
+def _shifted_run(values):
+    """The failure mode the day-one rule exists for: a strip counted from whatever number it starts at."""
+    for index, value in enumerate(values):
+        number = grid._day_number(value)
+        if number is None:
+            continue
+        length = 1
+        while index + length < len(values) and \
+                grid._day_number(values[index + length]) == number + length:
+            length += 1
+        if length >= 2:
+            return index, length
+    return -1, 0
+
+
+def test_the_day_one_rule_goes_red_when_the_strip_is_counted_from_wherever_it_starts(monkeypatch):
+    """A header whose days run 2..32 would read as a clean 31-column month with every date one column off,
+    which is why the strip must start at day 1. Breaking that reads day 2's column as 1 December."""
+    payload = build(days=31, day_labels=range(2, 33))
+    with pytest.raises(MonthGridStructureError):
+        read(payload)
+    _patch(monkeypatch, '_day_run', _shifted_run)
+    evidence = read(payload)
+    result = resolve_month_grid(evidence, employees=EMPLOYEES)
+    assert len(evidence.day_columns) == 31
+    assert evidence.rows[0].day_values[0] == 'W'                  # the cell under the column headed 2
+    assert result.rows[0].days[0].work_date == date(2026, 12, 1)  # read as 1 December
+
+
+def test_a_name_that_contradicts_its_code_is_a_note_on_the_row():
+    rows = [('1', 'اسم تاني', {})]
+    result = resolve(build(rows=rows))
+    row = result.rows[0]
+    assert row.employee_id == 1 and row.issues == ('name_mismatch',)
+    assert 'name_mismatch' in ' '.join(result.issues)
+    assert row.worked_days == 31
+
+
+def test_the_name_match_rule_goes_red_when_the_comparison_is_removed(monkeypatch):
+    payload = build(rows=[('1', 'اسم تاني', {})])
+    assert resolve(payload).rows[0].issues == ('name_mismatch',)
+    _patch(monkeypatch, '_name_agrees', lambda employee, row: True)
+    assert resolve(payload).rows[0].issues == ()

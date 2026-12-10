@@ -8,6 +8,8 @@
 - Every reason the reader gives, and every reason it refuses a file, carries Arabic, English and Chinese in `app/attendance_grid_texts.py`, so the English and Chinese screens never show an Arabic sentence. A test checks each one against the catalog, so the gate is not the only guard.
 - The backend i18n gate printed the Arabic it found on a Windows console (cp1252) and died with `UnicodeEncodeError` while reporting, so the message never appeared. It now sets its own output to UTF-8, the workflow sets `PYTHONIOENCODING: utf-8` on that step, and a test runs the report on a cp1252 console with a control run that still dies without the fix.
 - The new test file carries its measured weight (1 s, three runs) in `scripts/ci_linux_seconds.json`, so the suite planner schedules it instead of refusing the run.
+- The reviewer's five mutation gaps are closed with tests that each go red when the rule they guard is broken: a 28-day February and a 30-day April read their own columns and refuse a stray 29th; two employees sharing a code, and two sharing a name, in the directory are `ambiguous_employee` rather than a first pick; a sheet past the row, column and cell limits is refused; a day strip that starts at day 2 is refused instead of shifting every date by one column; and a name that contradicts its code is a `name_mismatch` note on the row.
+- A row's single `1` in the code column is no longer mistaken for a day header: a strip needs two days in a row to count as one, and the longest strip in the sheet wins (found while closing the day-one gap, 10 Dec 2026).
 - Written by Instinct; CI to confirm, not acceptance.
 
 ## Batch twelve: a reformatted device cannot pair until the main device revokes it (9 Dec 2026)

@@ -208,11 +208,21 @@ def _sheet_rows(ws):
     return rows
 
 
+def _is_first_day(value):
+    """A day strip starts at day 1 and nowhere else.
+
+    A header whose days start at 2 still reads cleanly as 31 columns, and every day would then be read one
+    column to the left of its own date: a silent shift in dates rather than a refusal, which is worse, because
+    the file looks read and the money comes out wrong.
+    """
+    return _day_number(value) == 1
+
+
 def _day_run(values):
     """The longest run of day numbers 1,2,3… in one row: (start index, length). (-1, 0) when none."""
     best_start, best_length = -1, 0
     for index, value in enumerate(values):
-        if _day_number(value) != 1:
+        if not _is_first_day(value):
             continue
         length, cursor = 1, index + 1
         while cursor < len(values) and _day_number(values[cursor]) == length + 1:
@@ -281,9 +291,10 @@ def read_month_grid(payload, *, source_identity, year, month):
             for index, row in enumerate(rows[:HEADER_SCAN_ROWS]):
                 values = [cell.value for cell in row]
                 start, length = _day_run(values)
-                if length:
+                # A single 1 in a row is an employee code, not a day strip: the shortest month has 28 days,
+                # so anything shorter than two in a row is not a header (found 10 Dec 2026).
+                if length >= 2 and (found is None or length > found[2]):
                     found = (index, start, length)
-                    break
             if found is None:
                 continue
             header_index, day_start, length = found
@@ -367,6 +378,14 @@ def _day_code(value):
     return None, 'unknown_day_code'
 
 
+def _name_agrees(employee, row):
+    """The name the sheet writes beside the code. A mismatch is a note, not a refusal: the code is the strong
+    identifier, but the sheet saying one thing and the directory another is exactly what a reviewer must see."""
+    if not row.name_value or not employee.name:
+        return True
+    return normalize(row.name_value) == normalize(employee.name)
+
+
 def _match_employee(row, by_code, by_name, row_codes):
     """The one employee a sheet row names, or (None, reason, row issues). Exact codes first, then an exact
     name that only one employee carries; never a near match."""
@@ -386,7 +405,7 @@ def _match_employee(row, by_code, by_name, row_codes):
     employee = candidates[0]
     if row.code_value and row_codes.get(canonical_key(row.code_value), 0) > 1:
         return None, 'duplicate_employee_row', tuple(row_issues)
-    if row.name_value and employee.name and normalize(row.name_value) != normalize(employee.name):
+    if not _name_agrees(employee, row):
         row_issues.append('name_mismatch')
     return employee, None, tuple(row_issues)
 
