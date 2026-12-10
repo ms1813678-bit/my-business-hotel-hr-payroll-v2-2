@@ -267,12 +267,20 @@ def linux_chunks(files):
     """Minimax contiguous Linux-only planning weights, not a runtime guarantee.
 
     Current tracked inventory is the input, never the timing-map membership.
-    Unknown future files receive a conservative planning default, not omission.
+    A tracked file with no measured weight refuses the plan before distribution, rather than falling back to a
+    default that silently unbalances the sessions (review, 10 Dec 2026).
     The database/migration lifecycle remains outside process partitioning.
     """
     import json
     files=list(files)
     profile=json.loads(LINUX_TIMING_FILE.read_text())
+    root=Path(__file__).resolve().parents[1]
+    unweighted=[f for f in files if f not in profile['seconds'] and (root/f).is_file()]
+    if unweighted:
+        raise RuntimeError(
+            f'{LINUX_TIMING_FILE.name} has no measured weight for {len(unweighted)} tracked test file(s), so the '
+            f'plan cannot be balanced before distribution: {", ".join(unweighted)}. '
+            f'Measure each file and add its seconds to the map.')
     weights=[profile['seconds'].get(f,30) for f in files]
     if any(type(w) is not int or w<=0 for w in weights):
         raise RuntimeError('Positive integral Linux planning seconds required.')
@@ -283,12 +291,22 @@ def linux_chunks(files):
         raise RuntimeError('The per-session cap does not fit the Linux job ceiling.')
     prefix=[0]
     for w in weights:prefix.append(prefix[-1]+w)
-    best=[[float('inf')]*(len(files)+1) for _ in range(count+1)]
-    best[0][0]=0;previous={}
+    # Lexicographic: the smallest possible largest session first, then the largest possible smallest session. The
+    # second half matters because a split that ties on the largest session can still be lopsided, and the balance
+    # window is what tells a session with no room left from one that has room (review, 10 Dec 2026).
+    best=[[None]*(len(files)+1) for _ in range(count+1)]
+    best[0][0]=(0,float('inf'));previous={}
     for c in range(1,count+1):
         for j in range(c,len(files)+1):
-            value,i=min((max(best[c-1][i],prefix[j]-prefix[i]),i) for i in range(c-1,j))
-            best[c][j]=value;previous[c,j]=i
+            chosen=None;chosen_i=None
+            for i in range(c-1,j):
+                prev=best[c-1][i]
+                if prev is None:continue
+                segment=prefix[j]-prefix[i]
+                candidate=(max(prev[0],segment),min(prev[1],segment))
+                if chosen is None or (candidate[0],-candidate[1])<(chosen[0],-chosen[1]):
+                    chosen=candidate;chosen_i=i
+            best[c][j]=chosen;previous[c,j]=chosen_i
     groups=[];j=len(files)
     for c in range(count,0,-1):
         i=previous[c,j];groups.append(files[i:j]);j=i

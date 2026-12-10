@@ -696,3 +696,19 @@ def test_each_job_ci_group_carries_the_event_name_and_the_shard():
     windows_group = source.split('      group: ${{ github.workflow }}-${{ github.ref }}-windows-', 1)[1].split('\n', 1)[0]
     assert pytest_group == '${{ github.sha }}-${{ github.event_name }}'
     assert windows_group == '${{ matrix.shard }}-${{ github.sha }}-${{ github.event_name }}'
+
+
+def test_linux_plan_refuses_a_tracked_file_with_no_measured_weight(monkeypatch, tmp_path):
+    """Review, 10 Dec 2026: two tracked test files were missing from the map, took the 30 s default, and the plan
+    distributed itself lopsided instead of refusing before the sessions ran. A file that exists in the repo and has
+    no weight refuses the plan by name; a name that is not a repo file still gets the planning default."""
+    import json
+    import pytest
+    from scripts import run_ci_suite as runner
+    real='tests/test_ci_source_contract.py'
+    files=[real]+[f'tests/test_future_{i}.py' for i in range(35)]
+    thin=tmp_path/'ci_linux_seconds.json'
+    thin.write_text(json.dumps({'seconds':{f:5 for f in files if f!=real}}),encoding='utf-8')
+    monkeypatch.setattr(runner,'LINUX_TIMING_FILE',thin)
+    with pytest.raises(RuntimeError,match='no measured weight for 1 tracked test file'):
+        runner.linux_chunks(files)
