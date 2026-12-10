@@ -1738,6 +1738,7 @@ def ai_review(request: Request, token: str = Form(...),
 
 
 @app.post("/ai/approve", response_class=HTMLResponse, dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def ai_approve(
     request: Request,
     token: str = Form(...),
@@ -3177,6 +3178,7 @@ def create_leave_record(
 
 
 @app.post("/leave/records/{record_id}/confirm", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def confirm_leave_record(
     record_id: int,
     request: Request,
@@ -3912,7 +3914,9 @@ def payroll_run_page(
                 + Decimal(item.staff_reward_amount)
                 # It prints on its own line and it is inside the earnings and the net (rules item 1, Mo's explicit
                 # approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA), so this card reads earnings minus deductions
-                # equals the net it shows.
+                # equals the net it shows. The comment was here before the term was: a 42.86 cash-out printed a net of
+                # 3,643 above earnings of 3,600.00 (Main, 10 Dec 2026), so the term is the fix and the comment is not.
+                + Decimal(item.leave_cash_amount or 0)
             )
             from app.payroll_workflow import deduction_line_amounts
             # Cancelled lines read zero here, as they do on the payslip and in the net.

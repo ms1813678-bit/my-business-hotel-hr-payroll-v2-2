@@ -114,16 +114,18 @@ def test_decision_10_nothing_is_shown_when_no_amount_carries(pgapp):
     assert _pdf_text(c, f"/payroll/runs/{run_id}/register.pdf").strip()
 
 
-def test_leave_cash_is_a_line_outside_the_earnings_and_the_net_on_the_run_page(pgapp):
-    """The card printed earnings minus deductions above a net that no longer holds the cash-out.
+def test_the_card_earnings_hold_the_cash_and_read_across_to_the_net(pgapp):
+    """The run page's own card: earnings minus deductions equals the net it prints, with the cash inside both.
 
-    With the cash line inside the earnings, the drawn card read 9,500.00 earnings, 21.88 deductions and 8,978.12 net:
-    500 above the net with no line to explain the gap (reviewer 3 through Main, 8 Dec 2026). Leave cash is now its own
-    line outside both, the way the payslip and the register print it, and the card's own figures add up.
+    The earlier version of this test set `leave_cash_amount` and then read the stored `net_pay` without recomputing, so
+    it compared the page against a net that did not hold the cash and stayed green while the card left the cash out of
+    its earnings (Main, 10 Dec 2026: a test that compares a function with itself protects nothing). This one recomputes
+    the item first, so the net the page prints is the net the cash is in, and then adds up the figures as drawn.
     """
     import re
 
-    from app.models import PayrollItem
+    from app.models import PayrollItem, PayrollRun
+    from app.payroll_workflow import recompute_payroll_item
 
     c = pgapp
     _login(c)
@@ -135,6 +137,7 @@ def test_leave_cash_is_a_line_outside_the_earnings_and_the_net_on_the_run_page(p
     with c.factory() as db:
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == nov_id))
         item.leave_cash_amount = D("500.00")
+        recompute_payroll_item(item, db.get(PayrollRun, nov_id))
         stored_net = D(item.net_pay)
         db.commit()
 
@@ -150,6 +153,8 @@ def test_leave_cash_is_a_line_outside_the_earnings_and_the_net_on_the_run_page(p
     assert figures["بدل رصيد الإجازات"] == "500.00"
     assert money(figures["الصافي"]) == stored_net                       # the card's net is the stored net
     assert money(figures["المستحقات"]) - money(figures["الخصومات"]) == stored_net   # and it reads across
+    # And the cash is inside the earnings, not beside them: take it out and the card falls exactly 500 short.
+    assert money(figures["المستحقات"]) - money(figures["بدل رصيد الإجازات"]) - money(figures["الخصومات"]) == stored_net - D("500.00")
 
 
 def test_the_report_prints_the_stored_net_with_the_carry_beside_it(pgapp):

@@ -862,6 +862,11 @@
     "tests/test_termination_evidence_read_gate.py": 2,
     "tests/test_ci_weights_cover_every_test_file.py": 1,
     "tests/test_migration_0152_downgrade_pg.py": 4,
-    "tests/test_staff_action_reversal_after_capture.py": 2
+    "tests/test_staff_action_reversal_after_capture.py": 2,
+    "tests/test_payroll_write_guards_refuse_http.py": 3,
+    "tests/test_register_leave_cash_in_total.py": 3,
+    "tests/test_report_earnings_include_leave_cash.py": 2,
+    "tests/test_currency_words_default_names_the_unit.py": 1,
+    "tests/test_dashboard_cards_follow_the_role.py": 2
   }
 }

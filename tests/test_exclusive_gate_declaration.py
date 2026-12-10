@@ -72,6 +72,16 @@ def _handlers():
 
 
 def test_every_handler_that_takes_the_credential_lock_directly_declares_it():
+    """A name scan is the weak half of the guard: it misses a route that reaches the gate through a helper.
+
+    Following helper bodies transitively flagged two hundred handlers, because a helper named `page` or `save` in one
+    module is not the same function as its namesake in another (tried 10 Dec 2026, reverted). The strong half is the
+    request-time refusal below, plus the re-entrancy tests: a route that reaches the gate through any depth of helper
+    either declares it or is refused, and a declared route's nested calls are no-ops.
+    """
+    missing = [f"{f}:{line} {name}" for f, name, line, marked, calls in _handlers()
+               if not marked and calls & DIRECT_PRIMITIVES]
+    assert not missing, "route takes the exclusive credential lock without declaring it: " + ", ".join(missing)
     missing = [f"{f}:{line} {name}" for f, name, line, marked, calls in _handlers()
                if not marked and calls & DIRECT_PRIMITIVES]
     assert not missing, "route takes the exclusive credential lock without declaring it: " + ", ".join(missing)
@@ -188,3 +198,83 @@ def test_the_gate_is_taken_on_a_declared_route(monkeypatch):
     finally:
         reset_request_gate_declaration(token)
     assert calls == ["db-sentinel"]
+
+
+def test_a_second_acquisition_in_the_same_request_is_a_no_op(monkeypatch):
+    """The gate is re-entrant per request: the leave confirmation reaches it through five helpers, not one.
+
+    Each nested call used to ask for a lock the same request already held, so a route that reached the gate through a
+    helper answered 500 (Main, 10 Dec 2026). The declaration stays required - a route that never declared it is still
+    refused - and inside a declared request the second acquisition returns without taking the lock again.
+    """
+    import app.restore_lock as lock
+
+    taken = []
+    monkeypatch.setattr(lock, "_acquire_credential_write_lock", lambda db, expected_epoch=None: taken.append(db))
+    token = lock.set_request_gate_declaration(True)
+    try:
+        lock.take_exclusive_credential_gate(object())
+        lock.take_exclusive_credential_gate(object())
+        lock.take_exclusive_credential_gate(object())
+    finally:
+        lock.reset_request_gate_declaration(token)
+    assert len(taken) == 1, "the gate was taken more than once inside one request"
+
+
+def test_an_undeclared_route_is_still_refused_even_with_re_entrancy(monkeypatch):
+    """Re-entrancy must not swallow the declaration: the first call in an undeclared request still fails."""
+    import pytest
+
+    import app.restore_lock as lock
+
+    monkeypatch.setattr(lock, "_acquire_credential_write_lock", lambda db, expected_epoch=None: None)
+    token = lock.set_request_gate_declaration(False)
+    try:
+        with pytest.raises(RuntimeError, match="without declaring"):
+            lock.take_exclusive_credential_gate(object())
+    finally:
+        lock.reset_request_gate_declaration(token)
+
+
+def test_the_held_gate_does_not_leak_to_a_parallel_request(monkeypatch):
+    """The flag belongs to the request, not to the thread: a second request has to take the lock for real."""
+    import threading
+
+    import app.restore_lock as lock
+
+    taken = []
+    monkeypatch.setattr(lock, "_acquire_credential_write_lock", lambda db, expected_epoch=None: taken.append(db))
+    token = lock.set_request_gate_declaration(True)
+    try:
+        lock.take_exclusive_credential_gate(object())
+        assert len(taken) == 1
+
+        def parallel_request():
+            # A fresh request: the middleware sets the declaration (and clears the held flag) before the handler runs.
+            inner = lock.set_request_gate_declaration(True)
+            try:
+                lock.take_exclusive_credential_gate(object())
+            finally:
+                lock.reset_request_gate_declaration(inner)
+
+        worker = threading.Thread(target=parallel_request)
+        worker.start()
+        worker.join(timeout=10)
+        assert not worker.is_alive()
+    finally:
+        lock.reset_request_gate_declaration(token)
+    assert len(taken) == 2, "the parallel request reused the first request's gate instead of waiting for it"
+
+
+def test_the_five_deep_routes_declare_the_gate():
+    """The routes whose transaction reaches the gate through five to seven helpers, checked on the real app table."""
+    from app.restore_lock import route_declares_exclusive_gate
+
+    for method, path in (
+        ("POST", "/leave/records/7/confirm"),
+        ("POST", "/ai/approve"),
+        ("POST", "/attendance/shift-evidence/c/7/review"),
+        ("POST", "/attendance/shift-evidence/c/7/confirm"),
+        ("POST", "/leave/month-review/earning/c/7/confirm"),
+    ):
+        assert route_declares_exclusive_gate(method, path), f"{method} {path} reaches the gate without declaring it"

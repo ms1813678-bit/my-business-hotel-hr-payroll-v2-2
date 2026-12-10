@@ -46,5 +46,7 @@ def test_evidence_table_opening_earned_cash_into_net_once(monthly):
             pdf = build_payslip_pdf(run, item, payment_totals(db, item), datetime.now(timezone.utc), language=lang)
             open(os.path.join(os.environ["EVIDENCE_PAYSLIP_DIR"], f"payslip-{lang}.pdf"), "wb").write(pdf)
     assert receipt.cash_egp == Decimal("28.57") and item.leave_cash_amount == receipt.cash_egp
-    # Leave cash is its own line outside the net (Mo, 8 Dec 2026, through Main).
-    assert item.net_pay == net0
+    # The cash is inside the net (rules item 1, 26 Nov 2026: Mo's «موافق» 4:32:30 م,
+    # wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTUyNkZCRUMyODA0ODQ4RjkwMUM1QUY5MEI0NTI0MzcA), and the net rounds to the
+    # whole pound it is paid in (decision 12), so the stored net is the old net plus the cash, rounded.
+    assert item.net_pay == (net0 + receipt.cash_egp).quantize(Decimal("1"))

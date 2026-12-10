@@ -18,6 +18,7 @@ from app.csrf import csrf_protect,get_csrf_token
 from app.shift_day_store import read_saved_shift_days
 from app.shift_evidence_source import preview_configured_shift_evidence
 from app.fingerprint_bounded_parse import FingerprintPlatformUnavailable,PLATFORM_UNAVAILABLE_MESSAGE
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def production_attendance_available():
@@ -79,6 +80,7 @@ def shift_day_router(templates):
             return await run_in_threadpool(transaction)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:raise HTTPException(status_code=400,detail='Preview unavailable. Recheck selected source, day and current configuration.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/attendance/shift-evidence/{comparison_id}/{employee_id}/review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def prepare(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_attendance_available():raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})
         canonical_operational_path(request,comparison_id,employee_id,'review')
@@ -109,6 +111,7 @@ def shift_day_router(templates):
             raise HTTPException(status_code=400,detail='Database operation unavailable; no registration completed.',headers={'Cache-Control':'no-store'}) from exc
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:raise HTTPException(status_code=400,detail='Review unavailable. Recheck current month, service, source and selections.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/attendance/shift-evidence/{comparison_id}/{employee_id}/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if not enabled() and not production_attendance_available():raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'})
         canonical_operational_path(request,comparison_id,employee_id,'confirm')

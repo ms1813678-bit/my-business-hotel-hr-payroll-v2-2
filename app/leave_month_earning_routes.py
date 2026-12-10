@@ -33,6 +33,7 @@ from app.models import (
     Employee,
     LeaveOpeningSelection,
 )
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 # The sentence a hotel user reads for each refusal this page can raise. It used to answer every one of them with
@@ -145,6 +146,7 @@ def monthly_earning_router(templates):
             return await run_in_threadpool(transaction)
         except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc,getattr(request.state,'language','ar'))
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!=f'/leave/month-review/earning/{comparison_id}/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
         try:

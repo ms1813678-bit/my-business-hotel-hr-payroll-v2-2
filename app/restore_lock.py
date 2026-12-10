@@ -95,14 +95,21 @@ def _acquire_credential_write_lock(db, *, expected_epoch=_NO_EPOCH_CHECK) -> Non
 # holds the shared gate on another connection, so the request waits on itself and answers a busy error after the
 # three-second lock timeout on every retry. Failing here names the route instead.
 _REQUEST_DECLARATION: ContextVar[bool | None] = ContextVar("restore_gate_request_declared", default=None)
+# A request that has already taken the exclusive gate. The gate is re-entrant per request: the leave confirmation
+# reaches it through five helpers and the shift-evidence review through seven, and each nested call used to ask for a
+# lock the same request already held (Main, 10 Dec 2026). The ContextVar is the request's, not the thread's, so a
+# parallel request still waits for the first one to finish.
+_REQUEST_GATE_HELD: ContextVar[bool] = ContextVar("restore_gate_request_held", default=False)
 
 
 def set_request_gate_declaration(declared: bool):
     """Mark the request being served as declared (True) or not (False); returns the token to reset."""
+    _REQUEST_GATE_HELD.set(False)   # every request starts without the exclusive gate
     return _REQUEST_DECLARATION.set(declared)
 
 
 def reset_request_gate_declaration(token) -> None:
+    _REQUEST_GATE_HELD.set(False)
     _REQUEST_DECLARATION.reset(token)
 
 
@@ -113,12 +120,16 @@ def take_exclusive_credential_gate(db, *, expected_epoch=_NO_EPOCH_CHECK) -> Non
     exclusive request collide inside the same request. Outside an HTTP request (a script, a migration, a background
     job) there is no request to declare it, and the gate is taken as before.
     """
+    if _REQUEST_GATE_HELD.get():
+        # Re-entrant: this request already owns the exclusive gate, so a nested call must not queue behind itself.
+        return
     declared = _REQUEST_DECLARATION.get()
     if declared is False:
         raise RuntimeError(
             "This route takes the exclusive credential gate without declaring takes_exclusive_credential_gate on its "
             "handler, so it would wait on the restore gate it already holds. Declare it on the route.")
     _acquire_credential_write_lock(db, expected_epoch=expected_epoch)
+    _REQUEST_GATE_HELD.set(True)
 
 
 # Compatibility name for callers outside an HTTP request (scripts, migrations, tests that take the gate directly): it

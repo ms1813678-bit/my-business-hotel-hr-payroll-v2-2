@@ -315,13 +315,17 @@ def test_a_failed_review_record_is_a_page_and_the_run_does_not_change(pgapp, mon
         assert run.status == "draft" and run.approved_at is None
 
 
-def test_the_run_screen_shows_leave_cash_as_its_own_line(pgapp):
-    """Main, 8 Dec 2026 (item 7): the report and the calculation had tests, the run screen had none.
+def test_the_run_screen_shows_leave_cash_as_its_own_line_inside_the_net(pgapp):
+    """Rules item 1, 26 Nov 2026: Mo's «موافق» 4:32:30 م,
+    wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTUyNkZCRUMyODA0ODQ4RjkwMUM1QUY5MEI0NTI0MzcA.
 
-    Leave cash is not salary: it sits outside gross, deductions and net, and the screen shows it as its own line
-    and in its own total.
+    Main, 8 Dec 2026 (item 7): the report and the calculation had tests, the run screen had none. The cash is pay but
+    not salary: it keeps its own named line, and it is inside the gross and the net so the screen's own figures add up
+    (restored 10 Dec 2026). The earlier version of this test pinned the superseded rule of 8 Dec - it set the cash and
+    then asserted the net had not moved, so it would have failed the moment the field priced itself.
     """
-    from app.models import PayrollItem
+    from app.models import PayrollItem, PayrollRun
+    from app.payroll_workflow import recompute_payroll_item
 
     c = pgapp
     _login(c)
@@ -329,16 +333,16 @@ def test_the_run_screen_shows_leave_cash_as_its_own_line(pgapp):
     run_id, tok = _run(c, 2026, 11)
     with c.factory() as db:
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        net_before = D(item.net_pay)
         item.leave_cash_amount = D("500.00")
-        gross_before, net_before = item.base_salary, item.net_pay
+        recompute_payroll_item(item, db.get(PayrollRun, run_id))
+        priced_net = D(item.net_pay)
         db.commit()
 
     page = c.get(f"/payroll/runs/{run_id}").text
     assert "بدل رصيد الإجازات" in page
     assert "500" in page
-    with c.factory() as db:
-        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
-        assert (item.base_salary, item.net_pay) == (gross_before, net_before)   # outside gross and net
+    assert priced_net == net_before + D("500.00"), "the cash has to be inside the net, not beside it"
 
 
 def test_a_transfer_inside_an_approved_payroll_month_is_refused(pgapp):

@@ -680,9 +680,13 @@ def test_breakdown_explains_the_net_with_allowances_leave_cash_and_carried_in():
             item.allowances.append(
                 PayrollItemAllowance(kind="housing", amount=Decimal("200"), note="", created_by="admin", updated_by="admin")
             )
-            # Leave cash is not salary: it is outside the stored net and outside the earnings (Mo, 8 Dec 2026, through
-            # Main), so the net moves only by the catalog allowance and the carried-in deduction.
-            item.net_pay = item.net_pay + Decimal("200") - Decimal("100")
+            # The cash is pay but not salary, and it is inside the earnings and the net (rules item 1, 26 Nov 2026,
+            # Mo's «موافق» 4:32:30 م, wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTUyNkZCRUMyODA0ODQ4RjkwMUM1QUY5MEI0NTI0MzcA),
+            # so the net is priced the way the program prices it: recomputed, not adjusted by hand.
+            # The run is closed, so the program refuses to re-price it (a printed month is not recomputed); the cash,
+            # the catalog allowance and the carried-in deduction move the stored net here the way a fresh recompute
+            # would: the cash is inside the net (rules item 1, 26 Nov 2026).
+            item.net_pay = item.net_pay + Decimal("300") + Decimal("200") - Decimal("100")
             stored_net = Decimal(item.net_pay)
             db.commit()
             result = build_report(db, _november_selection())
@@ -691,8 +695,8 @@ def test_breakdown_explains_the_net_with_allowances_leave_cash_and_carried_in():
             labels = [label for label, _, _ in ahmed["breakdown"]]
             assert "بدلات الكتالوج" in labels
             assert "خصم مرحّل من الشهر السابق" in labels
-            # It is not a component of the net, and the report carries it as its own line outside the net instead.
-            assert "البدل النقدي للإجازات" not in labels and "بدل رصيد الإجازات" not in labels
+            # It is a component of the net and the breakdown prints it, so the printed components reach the printed net.
+            assert "بدل رصيد الإجازات" in labels
             # The report's net is the stored net, not earnings minus deductions recomputed without the leave cash.
             assert ahmed["pay_net"] == stored_net
             assert ("بدل رصيد الإجازات", "300 ج.م") in [(label, value) for label, value in result.summary]

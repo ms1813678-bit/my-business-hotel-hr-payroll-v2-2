@@ -806,6 +806,9 @@ PAYROLL_BREAKDOWN_DEFS = [
     ("overtime_amount", "الوقت الإضافي", False),
     ("other_bonus", "مكافآت أخرى", False),
     ("staff_reward_amount", "مكافأة مالية", False),
+    # The cash-out is inside the earnings and the net (rules item 1, 26 Nov 2026), so the breakdown has to show it:
+    # without the line, the components printed on the report added up to less than the net printed beside them.
+    ("leave_cash_amount", "بدل رصيد الإجازات", False),
     ("carried_in_deduction", "خصم مرحّل من الشهر السابق", True),
     ("absence_deduction", "خصم غياب", True),
     ("lateness_deduction", "خصم تأخير", True),
