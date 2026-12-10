@@ -41,7 +41,9 @@ REASON_LABELS_AR = {
     ClearanceReason.TERMINATION: "إنهاء خدمة",
     ClearanceReason.OTHER: "أخرى",
 }
-# PROVISIONAL Chinese labels, not in the owner's template.
+# The owner's clearance Word template (app/templates/forms/clearance.docx) carries these four terms verbatim, so they
+# are no longer provisional; tests/test_forms_chinese_labels_from_template.py reads the template and fails if one of
+# them drifts (Main, 10 Dec 2026: take the Chinese terms from the hotel template when it has them).
 REASON_LABELS_ZH = {
     ClearanceReason.RESIGNATION: "辞职",
     ClearanceReason.CONTRACT_END: "合同期满",
@@ -50,7 +52,7 @@ REASON_LABELS_ZH = {
 }
 SIGNATURES_AR = ("اسم الموظف المقر بما فيه", "توقيع الموظف",
                  "توقيع المدير المباشر لاعتماد تسليم جميع العهد", "توقيع الموارد البشرية")
-# PROVISIONAL.
+# Verbatim from the same template: 确认人姓名 / 员工签字 / 直属经理签字（确认交还全部物品）/ 人力资源部签字.
 SIGNATURES_ZH = ("确认人姓名", "员工签字", "直属经理签字（确认交还全部物品）", "人力资源部签字")
 
 
