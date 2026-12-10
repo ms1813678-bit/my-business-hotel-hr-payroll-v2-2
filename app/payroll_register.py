@@ -35,9 +35,72 @@ MUTED = "#B6AE98"
 HOTEL_NAME = "M.Y. Business Hotel"
 
 
+_XLSX_BODY_PT = 11.0     # the size the workbook's body cells are written at
+_XLSX_UNIT_PT = 5.25     # one Excel column-width unit is about 5.25 points at 96 dpi
+_METRIC_FONT: str | None = None
+
+
+def _metric_font() -> str:
+    """The font the pages are drawn with, registered once, so widths come from real glyph advances."""
+    global _METRIC_FONT
+    if _METRIC_FONT is None:
+        from pathlib import Path
+
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        name = "RegisterMetric"
+        if name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(
+                TTFont(name, str(Path(__file__).parent / "static/fonts/DroidSansFallbackFull.ttf"))
+            )
+        _METRIC_FONT = name
+    return _METRIC_FONT
+
+
+def _wrapped_lines(text: str, width_units: float) -> int:
+    """How many lines the cell really wraps to at this column width, word by word, in the drawn font.
+
+    The height used to come from the total width divided by the column width, which ignores where words break: the
+    Arabic «خصم تأخير/انصراف مبكر» measured as two lines and took three, so «مبكر» was drawn outside its box (Main,
+    10 Dec 2026). A word wider than the column breaks inside the word, so it counts as more than one line.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    usable = max(width_units - 0.7, 1) * _XLSX_UNIT_PT
+    font, size = _metric_font(), _XLSX_BODY_PT
+    space = stringWidth(" ", font, size)
+    lines, current = 1, 0.0
+    for word in str(text).split():
+        word_pt = stringWidth(word, font, size)
+        if word_pt > usable:
+            lines += math.ceil(word_pt / usable) - 1
+            current = word_pt % usable
+            continue
+        if current and current + space + word_pt > usable:
+            lines += 1
+            current = word_pt
+        else:
+            current = current + (space if current else 0) + word_pt
+    return lines
+
+
+def _column_width(label: str, minimum: float = 14.0) -> float:
+    """A column wide enough for the longest word of its own title, so a wrapped title never breaks inside a word."""
+    widest = max((_cell_units(word) for word in str(label).split()), default=0.0)
+    return max(minimum, round(widest + 1.0))
+
+
 def _cell_units(text: str) -> float:
-    """Column units a cell's text occupies: the wider of its character count and display_width."""
-    return max(display_width(text), len(text))
+    """Column units a cell's text occupies, measured from the drawn font's real advance widths.
+
+    Counting characters (Latin 1, Arabic 0.62, CJK 1.7) under-measured Arabic beside Latin: the English register's
+    employee cell ran past its column and drew over itself, and the wrapped line the estimate never counted had no row
+    height to sit in. stringWidth on the font the pages are drawn with replaces the estimate for every language.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    return stringWidth(str(text), _metric_font(), _XLSX_BODY_PT) / _XLSX_UNIT_PT
 
 # Register-only labels, authored in Arabic with their English and Chinese forms.
 TEXT = {
@@ -80,7 +143,7 @@ EARNING_COLUMNS = (
 # prints and totals at zero here exactly as it does on the payslip and in the net.
 DEDUCTION_COLUMNS = (
     ("absence", "خصم الغياب", lambda i: deduction_line_amount(i, "absence_deduction")),
-    ("lateness", "خصم تأخير/انصراف مبكر", lambda i: deduction_line_amount(i, "lateness_deduction")),
+    ("lateness", "تأخير / انصراف", lambda i: deduction_line_amount(i, "lateness_deduction")),
     ("insurance", "حصة التأمين", lambda i: deduction_line_amount(i, "insurance_share")),
     ("taxes", "الضرائب", lambda i: deduction_line_amount(i, "taxes")),
     ("advance", "خصم السلف", lambda i: deduction_line_amount(i, "advance_deduction")),
@@ -680,7 +743,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     broken = _gap_is_rounding_only(items, base_earn, base_ded)
     if broken:
         raise PayrollRegisterNotReadable(broken)
-    headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
+    headers = [T("employee"), L("القسم")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
     headers += [L(c[1]) for c in ded_cols]
     if has_ded:
         headers += [L("إجمالي الخصومات")]
@@ -708,7 +771,11 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         return printed_pounds(_dec(column(item)))
 
     def row_values(item):
-        values = [f"{item_employee_name(item, language)} · {item.employee_code_snapshot} · {item_department(item, language)}"]
+        # The name and the code on one line, the department in its own column: the overlap came from the Arabic
+        # department beside the Latin code inside one cell, and the department is not in that cell any more (Main,
+        # 10 Dec 2026). On the Arabic sheet the name leads, so the cell opens with the paragraph's own direction.
+        values = [f"{item_employee_name(item, language)} · {item.employee_code_snapshot}",
+                  item_department(item, language)]
         values += [float(printed_cell(item, c[2])) for c in earn_cols]
         values.append(float(printed_pounds(sum((printed_cell(item, c[2]) for c in earn_cols), Decimal(0)))))
         values += [float(printed_cell(item, c[2])) for c in ded_cols]
@@ -727,7 +794,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         for cell in sheet[sheet.max_row][1:]:
             cell.number_format = money
 
-    totals = [T("total")]
+    totals = [T("total"), ""]
     totals += [float(sum((printed_cell(i, c[2]) for i in items), Decimal(0))) for c in earn_cols]
     totals.append(float(totals_earn))
     totals += [float(sum((printed_cell(i, c[2]) for i in items), Decimal(0))) for c in ded_cols]
@@ -774,31 +841,44 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.merge_cells(start_row=sheet.max_row, start_column=2, end_row=sheet.max_row, end_column=4)
     sheet.cell(row=sheet.max_row, column=2).alignment = Alignment(horizontal=value_align)
 
-    sheet.row_dimensions[header_row].height = 34
-    # The employee column fits the longest "name · code · department" cell in this language
-    # instead of a fixed width that cut names.
+    # The employee column fits the longest "name · code" cell in this language instead of a fixed width that cut names.
     employee_width = max(
         _cell_units(T("employee")),
         *(_cell_units(row_values(item)[0]) for item in items),
     )
-    # The cell holds "name · code · department". Where that is wider than the column it wraps onto as many lines as
-    # it needs instead of being cut at the column edge or run into the salary column (only the
-    # name printed on AR page 79). The measure is the wider of the character count and display_width, because
-    # LibreOffice lays mixed Arabic/Latin text out at about one column unit per character: a 44-character Arabic
-    # cell in a 41-wide column overflowed and touched the figure beside it, though display_width read 39.
+    # Where the cell is still wider than the column it wraps onto as many lines as it needs instead of being cut at
+    # the column edge or run into the salary column (only the name printed on AR page 79). The width comes from the
+    # drawn font's real advances.
     column_width = min(round(employee_width) + 2, 46)
     sheet.column_dimensions["A"].width = column_width
-    per_line = max(column_width - 0.7, 1)
     for row_index in range(header_row + 1, sheet.max_row + 1):
         cell = sheet.cell(row=row_index, column=1)
         if not isinstance(cell.value, str):
             continue
-        units = _cell_units(cell.value)
-        if units > per_line:
-            cell.alignment = Alignment(wrap_text=True, vertical="top")
-            sheet.row_dimensions[row_index].height = 15 * math.ceil(units / per_line)
+        lines = sum(_wrapped_lines(part, column_width) for part in cell.value.split("\n"))
+        cell.alignment = Alignment(wrap_text=True, vertical="top", horizontal=value_align)
+        if lines > 1:
+            sheet.row_dimensions[row_index].height = 15 * lines
     for column in range(2, len(headers) + 1):
         sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14
+    # The department column holds a whole department name: at the figure width a name broke inside a word.
+    department_width = max(
+        _cell_units(L("القسم")),
+        *(_cell_units(item_department(item, language)) for item in items),
+    )
+    sheet.column_dimensions["B"].width = min(max(round(department_width) + 2, 14), 26)
+    # The header height follows the longest title wrapped at its own column's width, in this language. A fixed 34 cut
+    # the Arabic «خصم تأخير/انصراف مبكر» to three lines and dropped «مبكر», while English and Chinese fitted (Main,
+    # 10 Dec 2026). It is measured after the widths are set: the width is what decides how many lines a title needs.
+    header_lines = 1
+    for column in range(1, len(headers) + 1):
+        head_cell = sheet.cell(row=header_row, column=column)
+        label = head_cell.value if isinstance(head_cell.value, str) else ""
+        width = sheet.column_dimensions[head_cell.column_letter].width or 14
+        header_lines = max(header_lines, _wrapped_lines(label, width))
+    # 15 points a line cut the Arabic second line, so each line gets 18; and the row keeps one spare line, because a
+    # wrapped line in Arabic sits lower than the Latin line height the count assumes (Main, 10 Dec 2026).
+    sheet.row_dimensions[header_row].height = (header_lines + 1) * 18
     sheet.freeze_panes = sheet.cell(row=header_row + 1, column=2)
     from app.print_layout import place_xlsx_logo
     # Logo in A1 beside the hotel name. The Excel sheet flows over as many pages as the staff need (Main, 7 Dec 2026,
