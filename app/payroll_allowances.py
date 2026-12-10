@@ -61,17 +61,29 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
     # later month that already exists depends on that figure, so the edit is refused here instead of surfacing at
     # approval (Main, 8 Dec 2026).
     if Decimal(item.carried_out_amount or 0) > 0:
-        later_month = db.scalar(
-            select(PayrollItem.id)
+        later_month = db.execute(
+            select(PayrollItem.id, PayrollRun.status, PayrollRun.period_start)
             .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
             .where(PayrollItem.employee_id == item.employee_id, PayrollRun.period_start > run.period_start)
+            .order_by(PayrollRun.period_start)
             .limit(1)
-        )
+        ).first()
         if later_month is not None:
+            # The refusal used to say "edit the carry first", and no screen edits the carry: it is computed from this
+            # month's net. Name the step that exists instead (Main, 10 Dec 2026). A draft later month can be cancelled,
+            # which frees the edit; a committed one cannot, and then the truth is that the figure is already carried.
+            later_status = later_month.status
+            month_label = later_month.period_start.strftime('%Y-%m')
+            if later_status in {'draft', 'reopened'}:
+                raise AllowanceError(
+                    'allowance_carry_draft',
+                    'الشهر ده بيرحّل مبلغاً إلى شهر %s، وهو لسه مسودة. الغِ مسير الشهر اللاحق من صفحته '
+                    '(سبب مكتوب، ومفيش دفعات)، وبعدها عدّل البدلات، وبعدها اعمل مسير الشهر اللاحق تاني.'
+                    % month_label)
             raise AllowanceError(
-                'allowance_carry',
-                'لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، '
-                'أو عدّل الترحيل أولاً.')
+                'allowance_carry_committed',
+                'الشهر ده بيرحّل مبلغاً إلى شهر %s، والمسير اللاحق ده معتمد أو مقفول، فالمبلغ اترحّل خلاص '
+                'ومش بيتعدّل من هنا. اعتمد الشهر زي ما هو.' % month_label)
     rows = {r.kind: r for r in db.scalars(select(PayrollItemAllowance).where(PayrollItemAllowance.payroll_item_id == item.id))}
     before = {k: {'amount': str(v.amount), 'note': v.note} for k, v in rows.items()}
     for kind in KINDS:

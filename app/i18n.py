@@ -3754,6 +3754,9 @@ ZH.update({
     "بدون أجر": "无薪",
 })
 EN.update({
+    # The allowance refusal names the step that exists: cancelling a draft later month (Main, 10 Dec 2026).
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق لسه مسودة. الغِ مسير الشهر اللاحق من صفحته (سبب مكتوب، ومفيش دفعات)، وبعدها عدّل البدلات، وبعدها اعمل مسير الشهر اللاحق تاني.": "This month carries an amount into a later month that is still a draft. Cancel that later run from its page (a written reason, no payments), then edit the allowances, then create the later run again.",
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق معتمد أو مقفول. المبلغ اترحّل خلاص ومش بيتعدّل من هنا؛ اعتمد الشهر زي ما هو.": "This month carries an amount into a later month that is already approved or closed. That figure is committed and cannot be changed from here; approve this month as it stands.",
     # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
     "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "No employee is in service in the requested month, so there is no payroll run to create. Check the service periods and hire dates, then try again.",
     "إلغاء المسير": "Cancel the run",
@@ -3783,6 +3786,9 @@ EN.update({
     "سجلت الموارد البشرية أن الموظف اطلع على الإخطار.": "HR recorded that the employee viewed the notice.",
 })
 ZH.update({
+    # The allowance refusal names the step that exists: cancelling a draft later month (Main, 10 Dec 2026).
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق لسه مسودة. الغِ مسير الشهر اللاحق من صفحته (سبب مكتوب، ومفيش دفعات)، وبعدها عدّل البدلات، وبعدها اعمل مسير الشهر اللاحق تاني.": "本月将金额结转至仍为草稿的后续月份。请在该页面取消后续工资单（需填写书面原因且无付款记录），然后修改津贴，再重新生成后续月份的工资单。",
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق معتمد أو مقفول. المبلغ اترحّل خلاص ومش بيتعدّل من هنا؛ اعتمد الشهر زي ما هو.": "本月将金额结转至已批准或已关闭的后续月份。该金额已结转，无法在此修改；请按现状批准本月。",
     # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
     "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "所请求的月份没有在职员工，因此无法生成工资单。请检查服务期和入职日期后重试。",
     "إلغاء المسير": "取消工资单",
