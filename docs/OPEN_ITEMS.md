@@ -1010,3 +1010,18 @@ only then may it be checked for Arabic: a page that did not render is not a clea
 zero Arabic in both languages. The script `scripts/i18n_runtime_gate.py` is unchanged and still crawls the 28
 parameterless routes; the new file covers the gap where the suite runs, and a second run of the same pages as a script
 would add nothing.
+
+## Closed in code on c312aa6 (10 December 2026): the two unwired writers now say so in the tree
+
+- **`reopen_payroll_run` is settled as the explicit-comment route, not moved to the abandoned branch.** `app/payroll_workflow.py`
+  now carries a comment above the function: no way in from the app (Mo, 28 Nov 2026 17:32:23, «شيله»), the button and its
+  route were removed, a correction is a back-dated entry in the current month, and the function stays because the test
+  suite uses it to put a run into the reopened state. Nothing in `app/` calls it.
+- **`record_unpaid_accrual` is marked unwired on purpose, and the section it feeds only renders when a line exists.**
+  `app/unpaid_accruals.py` now says nothing calls the writer and no route, screen or button reaches it; payroll,
+  clearance and reports never write it. The month-review section therefore never appears while the writer is unwired,
+  which is the hiding the parent asked for on 9 Dec 2026, without a template change. It stays in the tree as information.
+- Still open: **`complete_incomplete_employee`** (C9e of 27 Nov 2026). `app/sync_incomplete.py` still holds the only
+  function that fills position, salary and daily hours and sets the record active, and no route reaches it in this head
+  either. This is the one of the three that is a missing feature, not a naming gap.
+- Not run here: pytest, the app, CI.
