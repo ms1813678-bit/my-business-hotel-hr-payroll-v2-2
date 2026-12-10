@@ -17,7 +17,10 @@ permissions:
 # push queues its own run instead of killing the one already going, and re-running the same commit still
 # cancels the previous attempt of that same commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  # Workflow level: no sha, so a new push cancels the run it supersedes instead of queueing a whole new set
+  # behind it. The sha and the shard belong on the jobs below, where they keep one job from cancelling its
+  # own siblings (Main, 10 Dec 2026).
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
