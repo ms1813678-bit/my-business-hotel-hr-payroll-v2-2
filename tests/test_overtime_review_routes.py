@@ -59,3 +59,27 @@ def test_new_ot_content_is_localized(ot_client, language):
 def test_ot_route_requires_authentication():
     with TestClient(main.app) as client:
         assert client.get('/overtime/review', follow_redirects=False).status_code in (303, 401, 403)
+
+
+def test_the_list_says_when_it_is_only_showing_the_newest_slice(ot_client, adjustment_store, monkeypatch):  # noqa: F811
+    """Review, 10 Dec 2026: the screen read 500 employees and 62 days with no notice, so a cut list read as a complete
+    one and a missing employee or day looked like there was nothing to show."""
+    client, employee_id = ot_client
+    engine, proposal, _kwargs = adjustment_store
+    with Session(engine) as db, db.begin():
+        db.add(AttendanceDailyRecord(employee_id=proposal.employee_id,
+            work_date=date(2026, 1, 3), worked_minutes=480, status='needs_review'))
+    with Session(engine) as db, db.begin():
+        from decimal import Decimal
+
+        from app.models import Employee
+        existing = db.get(Employee, proposal.employee_id)
+        db.add(Employee(code=f"{existing.code}-B", full_name="ثاني", department_id=existing.department_id,
+                        position="Attendant", hire_date=date(2020, 1, 1), basic_salary=Decimal(6000),
+                        daily_hours=Decimal(8)))
+    monkeypatch.setattr(overtime_review_routes, 'DAY_LIST_LIMIT', 1)
+    monkeypatch.setattr(overtime_review_routes, 'EMPLOYEE_LIST_LIMIT', 1)
+    listing = client.get('/overtime/review', params={'employee_id': employee_id})
+    assert listing.status_code == 200
+    assert 'المعروض أحدث 1 يومًا فقط' in listing.text
+    assert 'المعروض أول 1 موظف بالكود فقط' in listing.text
