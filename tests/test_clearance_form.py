@@ -363,3 +363,19 @@ def test_a_latin_name_is_generated_when_hr_typed_none():
     assert latin_name(SimpleNamespace(full_name="عبد الرحمن سيد", full_name_latin=None)) == "Abdelrahman Sayed"
     # Nothing to spell: the Arabic name is the only name there is.
     assert latin_name(SimpleNamespace(full_name="محمد", full_name_latin=None)) == "Mohamed"
+
+
+def test_the_four_print_paths_take_the_latin_name_from_one_place():
+    """Clearance, the salary certificate, the work-start receipt and a bilingual report all print a Latin name.
+
+    Four callers agreeing by accident is not one source: each must take it from latin_name(employee), and none may
+    read the stored column for printing (Main, 10 Dec 2026, 03:51).
+    """
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    for relative in ("app/forms_routes.py", "app/salary_certificate.py", "app/main.py", "app/report_builder.py"):
+        text = (root / relative).read_text(encoding="utf-8")
+        assert "from app.ar_translit import latin_name" in text, relative
+        assert "latin_name(employee)" in text, relative
+    for relative in ("app/salary_certificate.py", "app/report_builder.py"):
+        assert "full_name_latin" not in (root / relative).read_text(encoding="utf-8"), relative

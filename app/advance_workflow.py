@@ -184,7 +184,9 @@ def create_advance(
     try:
         amount = exact_amount(amount)
     except ValueError as exc:
-        raise AdvanceError("request_amount", str(exc)) from exc
+        # Its own code: the shared request_amount sentence talks about the date window and the cap, so an amount the
+        # columns cannot hold read as a sentence about something else (Main, 10 Dec 2026, 03:47).
+        raise AdvanceError("request_amount_invalid", str(exc)) from exc
     if not reason.strip():
         raise AdvanceError("request_amount", "Enter a positive amount and a reason.")
 

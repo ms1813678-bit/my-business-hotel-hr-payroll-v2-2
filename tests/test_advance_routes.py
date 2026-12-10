@@ -513,7 +513,23 @@ def test_an_amount_the_columns_cannot_hold_is_refused_with_a_code_not_a_failure_
     token = csrf(client.get("/advances"))
     response = submit_advance(client, token, amount=amount)
     assert response.status_code == 303
-    assert response.headers["location"] == "/advances?error=request_amount"
+    assert response.headers["location"] == "/advances?error=request_amount_invalid"
+
+
+def test_the_amount_sentence_names_the_amount_in_every_language(advance_client):
+    """The shared request_amount sentence talks about the date window and the cap, so an amount the columns cannot
+    hold read as a sentence about something else (Main, 10 Dec 2026, 03:47)."""
+    client = advance_client
+    login(client)
+    sentences = {
+        "ar": "أدخل المبلغ بالجنيه أكبر من صفر، بمنزلتين عشريتين على الأكثر (مثال: 100 أو 1500.50)",
+        "en": "enter the amount in pounds above zero, with at most two decimals (for example 100 or 1500.50)",
+        "zh": "请输入以埃镑计的金额，大于零、最多两位小数（例如 100 或 1500.50）",
+    }
+    for language, sentence in sentences.items():
+        client.cookies.set("my_hr_language", language)
+        page = client.get("/advances?error=request_amount_invalid").text
+        assert sentence in page, language
 
 
 def test_an_amount_with_one_decimal_is_completed_and_stored_as_money(advance_client):

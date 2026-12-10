@@ -22,11 +22,13 @@ def test_the_port_is_probed_before_env_is_written_and_before_any_database_call()
     first-occurrence positions measured the helper's position, not this order (Main, 10 Dec 2026, 03:47).
     """
     text = _text()
-    parsed = text.index("[int]::TryParse($DbPortInput")
-    flow = text[parsed:]
+    # From the moment the port is read as an answer, so a probe placed before the parse is inside the slice and fails.
+    flow = text[text.index('$DbPortInput = Read-Answer "port"'):]
+    parsed = flow.index("[int]::TryParse($DbPortInput")
     probe = flow.index("Test-PortListening -TargetHost")
     env_write = flow.index('[System.IO.File]::WriteAllText(')
     database = flow.index("scripts.initialize_database")
+    assert parsed < probe, "the port must be parsed before it is probed"
     assert probe < env_write, "the port probe must run before .env is written"
     assert probe < database, "the port probe must run before the database is touched"
     assert flow.index("Write-SetupFailure \"port\"") < env_write, "a dead port is named before .env is written"
