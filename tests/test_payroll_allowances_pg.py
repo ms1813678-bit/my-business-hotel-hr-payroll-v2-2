@@ -262,7 +262,10 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         # The Arabic certificate carries Arabic+Chinese, not the English block.
         assert 'Synthetic Employee' not in xml and 'This is to certify' not in xml
     with c.factory() as db:
-        issues=list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
+        # Scoped to this employee: the file shares one database, and a certificate issued by an earlier test is not
+        # this test's row (the two reverted pins now issue, which is what made this count read three).
+        issues=list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued',
+                                                     AuditLog.entity_id==str(employee_id))))
         assert len(issues)==2
     assert c.post('/forms/salary-certificate/issue',data={**data,'digest':'0'*64}).status_code==400
     # CERT-H on the route itself, not only in the validator (reviewer, 9 Dec 2026): a POST that never went through the
@@ -276,7 +279,10 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     # clerk typed, as it did at e7d08ac; the open question is in docs/OPEN_ITEMS.md (Main, 10 Dec 2026).
     assert over.status_code==200
     with c.factory() as db:
-        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==2
+        # Three: the print issue, the docx issue, and this one. It used to be refused for not being the month's own
+        # total; that refusal is reverted (docs/OPEN_ITEMS.md) and the sheet prints the typed figure, so the third
+        # issue is recorded like any other.
+        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==3
     # English UI: the certificate is English only, same letterhead (the payslip rule, 1 Dec 2026 01:13).
     c.get('/language/en', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
     r=c.post('/forms/salary-certificate/issue',data=data)

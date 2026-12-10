@@ -11,7 +11,7 @@
 <label>النسبة العادية (%)<input id="ordinary" name="ordinary" type="number" min="0.01" max="100" step="0.01" value="{{ ordinary }}" required aria-describedby="policy-help"></label>
 <label>الحد الأقصى الاستثنائي (%)<input id="exceptional" name="exceptional" type="number" min="0.01" max="100" step="0.01" value="{{ exceptional }}" required aria-describedby="policy-help"></label>
 <p id="policy-help">أكبر من صفر وحتى 100، بمنزلتين عشريتين كحد أقصى. الحد الاستثنائي لا يقل عن العادي. النسب من الراتب الأساسي فقط، والسلفة المقسطة خارج الحد.</p>
-<aside class="notice" aria-live="polite"><p><span>معاينة على أساسي 6000</span>: <span>العادية</span> <strong id="ordinary-preview">{{ '%.2f'|format(ordinary * 60) }}</strong> · <span>الاستثنائية</span> <strong id="exceptional-preview">{{ '%.2f'|format(exceptional * 60) }}</strong></p></aside>
+<aside class="notice" aria-live="polite"><p><span>معاينة على أساسي 6000</span>: <span>العادية</span> <strong id="ordinary-preview">{{ (ordinary * 60)|fmt_money }}</strong> · <span>الاستثنائية</span> <strong id="exceptional-preview">{{ (exceptional * 60)|fmt_money }}</strong></p></aside>
 <label>سبب التغيير (إلزامي)<textarea name="reason" maxlength="500" required></textarea></label>
 <button type="submit">حفظ النسب</button><button type="button" id="reset-policy">استرجاع الافتراضي 25/100</button>
 <p>زر الاسترجاع يملأ 25/100 فقط. اكتب السبب ثم احفظ لتطبيق التغيير.</p>

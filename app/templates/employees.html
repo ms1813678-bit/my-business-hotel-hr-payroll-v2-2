@@ -108,7 +108,7 @@
         {% if can_payroll %}
         <div class="tile">
           <span class="tile-label">آخر صافي راتب</span>
-          <strong class="tile-value">{% if tiles.net_pay is not none %}{{ '%0.2f'|format(tiles.net_pay|float) }} <small>ج.م</small>{% else %}—{% endif %}</strong>
+          <strong class="tile-value">{% if tiles.net_pay is not none %}{{ tiles.net_pay|fmt_money }} <small>ج.م</small>{% else %}—{% endif %}</strong>
           {% if tiles.draft_run_id %}<span class="badge badge-muted">مسودة (غير معتمد)</span>{% endif %}
         </div>
         {% endif %}

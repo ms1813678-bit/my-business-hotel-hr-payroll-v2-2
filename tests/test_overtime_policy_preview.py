@@ -12,13 +12,15 @@ def args():
         'attendance_date': date(2026,11,23),'attendance_extra_hours': Decimal(2)}
 
 
-@pytest.mark.parametrize('divisor,expected',[(8,Decimal(50)),(9,Decimal(400)/9)])
-def test_explicit_basic_only_divisor30_then_day_hours(divisor,expected):
+@pytest.mark.parametrize('divisor,expected,expected_amount',[(8,Decimal(50),Decimal('75.00')),(9,Decimal(400)/9,Decimal('66.67'))])
+def test_explicit_basic_only_divisor30_then_day_hours(divisor,expected,expected_amount):
     with localcontext() as context:
         context.prec=50
         result=preview_overtime_day(**(args()|{'rate_divisor_hours':divisor}))
         assert result.hourly_rate==Decimal(9000)/30/divisor  # basic only (Mo 29 Nov 2026 9:06:51 AM, "1")
-        assert result.amount_before_rounding==result.hourly_rate*2
+        # Re-pinned 10 Dec 2026: used to pin the 50-digit product hourly_rate*2 (66.666... for divisor 9); now pins the
+        # payroll's own money for the same hours, 9000*2/30/9 = 66.666... -> 66.67 (ORDER-1/2, Main 10 Dec 2026).
+        assert result.amount_before_rounding==expected_amount
         assert result.review_issue is None
 
 

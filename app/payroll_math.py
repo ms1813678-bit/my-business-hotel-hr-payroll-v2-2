@@ -62,11 +62,12 @@ def absence_deduction(
     return money(basic_salary * Decimal(absence_days) / Decimal(days_in_month))
 
 
-# NOT WIRED: nothing in app/ calls prorated_new_hire_salary (git grep, 9 Dec 2026). Its maths is left as it is
-# rather than half-fixed; whoever wires it gets the same multiply-first rule as absence_deduction above.
+# NOT WIRED: nothing in app/ calls prorated_new_hire_salary (git grep, 9 Dec 2026). Fixed to the multiply-first rule
+# anyway: dividing first cut the quotient at 28 digits, so an exact half-piastre landed at x.xx4999... and rounded down
+# in 3 of 3000 measured cases - the same trap ORDER-1 removed from absence_deduction (Main 10 Dec 2026).
 def prorated_new_hire_salary(basic_salary: Decimal, hire_date: date) -> Decimal:
     days_in_month = monthrange(hire_date.year, hire_date.month)[1]
     payable_days = days_in_month - hire_date.day + 1
     if basic_salary < 0:
         raise ValueError("Salary cannot be negative.")
-    return money(basic_salary / Decimal(days_in_month) * Decimal(payable_days))
+    return money(basic_salary * Decimal(payable_days) / Decimal(days_in_month))

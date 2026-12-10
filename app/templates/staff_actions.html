@@ -344,7 +344,7 @@
       <td>{{ "جزاء" if a.kind == "sanction" else "مكافأة" }}</td>
       <td>{{ category_labels.get(a.category, a.category) }}</td>
       <td>{% if a.title == "فرق سلفة مرحّل من مسير" %}<span>{{ a.title }}</span> <span>{{ (a.retroactive_for_month|fmt_m) if a.retroactive_for_month else "" }}</span>{% else %}{{ a.title }}{% endif %}</td>
-      <td>{% if a.is_financial %}{{ "%.2f"|format(a.amount) }} <span>ج</span>{% else %}—{% endif %}</td>
+      <td>{% if a.is_financial %}{{ a.amount|fmt_money }} <span>ج</span>{% else %}—{% endif %}</td>
       <td>{% if a.payroll_month %}{{ a.payroll_month|fmt_m }}{% if a.retroactive_for_month %}<br><span class="muted small">بأثر رجعي عن شهر</span> <span class="muted small">{{ a.retroactive_for_month|fmt_m }}</span>{% endif %}{% else %}—{% endif %}</td>
       <td>{{ a.status|status_label }}</td>
       <td>{{ a.acknowledgement_status|status_label }}</td>

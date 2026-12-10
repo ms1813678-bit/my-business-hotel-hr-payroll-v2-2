@@ -1,6 +1,7 @@
 """Salary advance workflow with monthly caps and next-payroll tracking."""
 from datetime import date
 from decimal import Decimal
+from app.payroll_math import money
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -105,13 +106,13 @@ def _recheck_cap_exception(db: Session, request: AdvanceRequest, month: date, ac
     when the request now fits under the plain cap the flag is cleared (audited), because the stored check requires over > 0."""
     basis = advance_cap_basis(db, request.employee_id, month, Decimal(request.salary_basis))
     ordinary_rate, exceptional_rate = request_rates(request)
-    cap = (basis * ordinary_rate).quantize(Decimal("0.01"))
-    limit = (basis * exceptional_rate).quantize(Decimal("0.01"))
+    cap = money(basis * ordinary_rate)
+    limit = money(basis * exceptional_rate)
     others = reserved_amount(db, request.employee_id, month, exclude_id=request.id)
     amount = Decimal(request.amount)
     if others + amount > limit:
         raise ValueError(message)
-    over = min(amount, others + amount - cap).quantize(Decimal("0.01"))
+    over = money(min(amount, others + amount - cap))
     if over <= 0:
         request.cap_exception = False
         request.cap_exception_over = None
@@ -215,7 +216,7 @@ def create_advance(
     payroll_month = payroll_month_for_advance(request_date)
     exception_over = None
     if advance_type == "regular":
-        cap = (advance_cap_basis(db, employee_id, payroll_month, salary) * (ordinary_percent / 100)).quantize(Decimal("0.01"))
+        cap = money(advance_cap_basis(db, employee_id, payroll_month, salary) * (ordinary_percent / 100))
         already_reserved = reserved_amount(db, employee_id, payroll_month)
         if already_reserved + amount > cap:
             if not cap_exception:
@@ -223,8 +224,8 @@ def create_advance(
                     f"Monthly advance limit is {cap}; already reserved: {already_reserved}."
                 )
             # Only this request's own share above the cap (an earlier exception already used up part of the room).
-            exception_over = min(amount, already_reserved + amount - cap).quantize(Decimal("0.01"))
-            limit = (advance_cap_basis(db, employee_id, payroll_month, salary) * (exceptional_percent / 100)).quantize(Decimal("0.01"))
+            exception_over = money(min(amount, already_reserved + amount - cap))
+            limit = money(advance_cap_basis(db, employee_id, payroll_month, salary) * (exceptional_percent / 100))
             if already_reserved + amount > limit:
                 raise CapExceptionError(
                     f"A cap exception cannot take the month's advances above {limit}; already reserved: {already_reserved}."
@@ -354,7 +355,7 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
     if request.advance_type == "regular" and request.cap_exception:
         _recheck_cap_exception(db, request, request.payroll_month, actor, "The monthly advance limit would be exceeded.")
     elif request.advance_type == "regular":
-        cap = (advance_cap_basis(db, request.employee_id, request.payroll_month, Decimal(request.salary_basis)) * request_rates(request)[0]).quantize(Decimal("0.01"))
+        cap = money(advance_cap_basis(db, request.employee_id, request.payroll_month, Decimal(request.salary_basis)) * request_rates(request)[0])
         already_reserved = reserved_amount(
             db, request.employee_id, request.payroll_month, exclude_id=request.id
         )
@@ -454,7 +455,7 @@ def mark_advance_paid(
     if first_month != request.payroll_month and request.advance_type == "regular" and request.cap_exception:
         _recheck_cap_exception(db, request, first_month, actor, "The monthly advance limit would be exceeded in the deduction month.")
     elif first_month != request.payroll_month and request.advance_type == "regular":
-        cap = (advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * request_rates(request)[0]).quantize(Decimal("0.01"))
+        cap = money(advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * request_rates(request)[0])
         if reserved_amount(db, request.employee_id, first_month, exclude_id=request.id) + Decimal(request.amount) > cap:
             raise AdvanceError("paid_cap", "The monthly advance limit would be exceeded in the deduction month.")
     previous_month = request.payroll_month

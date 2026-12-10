@@ -19,6 +19,19 @@ class CertificateRefused(ValueError):
     pass
 
 
+def basic_salary_within_ceiling(basic) -> None:
+    """Refuse a basic salary above the approved ceiling.
+
+    The ceiling is Mo's decision, not an inference: on 6 Dec 2026 he chose one million between one hundred thousand and
+    one million (/memory/knowledge/decisions/my-business-hotel-final-review-choices.md, third review of 6 Dec, wamid
+    ...QTVDNzc4OEU1MzhBMjU2RDE4REY3OTM1MkRFNDE1N0EA). The check lived inside the certificate number check that was
+    reverted; the ceiling keeps its source, so it stands on its own here (Main, 10 Dec 2026).
+    """
+    from app.employee_limits import MAX_BASIC_SALARY
+    if Decimal(str(basic)) > MAX_BASIC_SALARY:
+        raise CertificateRefused('الراتب الأساسي أكبر من الحد المسموح')
+
+
 def certificate_source(db, employee_id):
     """The salary a certificate prints, and the record of where every figure came from.
 

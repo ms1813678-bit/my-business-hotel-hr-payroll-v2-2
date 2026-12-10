@@ -26,7 +26,8 @@ def overtime_day_router(templates):
             ctx.prec=500
             # ROUND_HALF_UP through money(), the rounding the payroll itself stores (DISP-1, Main 9 Dec 2026):
             # format() rounds half to even, so a stored 12.13 overtime figure showed here as 12.12.
-            return format(money(Decimal(value)),'.2f')
+            # Thousands separators, like every amount printed on a screen (Main 10 Dec 2026).
+            return f"{money(Decimal(value)):,.2f}"
     templates.env.filters['daily_ot_display']=daily_display
     def hourly_rate(item,divisor):
         with localcontext() as ctx:

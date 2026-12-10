@@ -238,7 +238,7 @@ _RAW_CODES = {
     'security_department_not_configured': (
         'department', 'مفيش قسم أمن محدد في الإعدادات. اختار قسم الأمن من إعدادات الأقسام قبل ما تجهّز جدول الأمن.'),
     'security_department_must_have_at_least_two_active_employees': (
-        'employees', 'قسم الأمن لازم يكون فيه موظفين نشطين على الأقل. أكمل بيانات الموظفين أو راجع قسم الأمن.'),
+        'employees', 'قسم الأمن لازم يكون فيه موظفين نشطين، واثنين على الأقل. أكمل بيانات الموظفين أو راجع قسم الأمن.'),
     'security_employee_identifiers_are_ambiguous_for_excel_mapping': (
         'identity', 'فيه رقم أو كود موظف متكرر لأكثر من موظف في قسم الأمن، فمش ممكن نعرف اليوم بتاع مين. راجع أرقام الموظفين.'),
     'security_employee_identifiers_must_resolve_to_at_least_two_employees': (

@@ -19,7 +19,7 @@
   {% else %}
   <section class="notice">
     <h2>هل استلم الموظف الراتب؟</h2>
-    <p><span>المبلغ المتبقي</span>: <strong>{{ "%.2f"|format(due) }}</strong></p>
+    <p><span>المبلغ المتبقي</span>: <strong>{{ due|fmt_money }}</strong></p>
     <form method="post" action="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip/record" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>طريقة الاستلام

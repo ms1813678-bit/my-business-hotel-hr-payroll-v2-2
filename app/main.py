@@ -1,5 +1,6 @@
 import os
 from app.pay_basis_routes import pay_basis_router
+from app.payroll_math import money
 from app.attendance_reasons import attendance_reason, is_reason_text, reason_for, reason_text
 from app.employee_identifier_guard import fingerprint_clash
 from app.attendance_aliases import StrongAliasClash, build_aliases
@@ -3156,7 +3157,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 (Decimal(item.amount) for item in employee_requests),
                 Decimal("0.00"),
             )
-            cap = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100)).quantize(Decimal("0.01"))
+            cap = money(advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100))
             advance_summary[employee.id] = {
                 "latest": employee_requests[0] if employee_requests else None,
                 "total": total,
@@ -3169,7 +3170,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
             }
         for employee in employees:
             if advance_summary.get(employee.id) is None:
-                default_limit = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100)).quantize(Decimal("0.01"))
+                default_limit = money(advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100))
                 advance_summary[employee.id] = {
                     "latest": None,
                     "total": Decimal("0.00"),
