@@ -132,3 +132,41 @@ def test_every_recorded_exclusion_still_occurs():
     used = _raw_timestamp_prints()[1]
     missing = sorted(set(_RECORDED_EXCLUSIONS) - used)
     assert missing == [], f"recorded exclusions that no longer occur: {missing}"
+
+
+_DISPLAY_KEYWORDS = {"reason", "message", "detail", "note", "label", "summary", "text"}
+
+
+def test_no_isoformat_builds_display_text():
+    """`.isoformat()` may build a machine value, never a sentence a person reads.
+
+    A sentence assembled in Python with isoformat() reaches the screen through a template that has no
+    date in its expression, so the template gate cannot see it (Main, 10 Dec 2026). This walks the
+    program instead: an f-string that calls isoformat() and lands in a display keyword fails here.
+    """
+    import ast
+
+    root = Path(__file__).resolve().parents[1] / "app"
+    offenders = []
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        parents = {}
+        for node in ast.walk(tree):
+            for child in ast.iter_child_nodes(node):
+                parents[child] = node
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.JoinedStr):
+                continue
+            calls_isoformat = any(
+                isinstance(part, ast.FormattedValue)
+                and isinstance(part.value, ast.Call)
+                and getattr(part.value.func, "attr", "") == "isoformat"
+                for part in node.values
+            )
+            if not calls_isoformat:
+                continue
+            key = parents.get(node)
+            name = getattr(key, "arg", None) or getattr(key, "id", None)
+            if name in _DISPLAY_KEYWORDS:
+                offenders.append(f"{path.name}:{node.lineno} -> {name}")
+    assert offenders == [], "isoformat() building display text: " + "; ".join(offenders)
