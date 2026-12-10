@@ -2476,13 +2476,15 @@ def decide_deduction_line(db: Session, item: PayrollItem, *, kind: str, approve:
     capture_reviewed_figures(db, db.get(PayrollRun, item.payroll_run_id))
 
 
-# NO WAY IN FROM THE APP (Mo, 28 Nov 2026, 17:32:23 - "شيله", answering a question about the button): the reopen button
-# and its route were removed, and a closed or approved run stays closed; a correction is a back-dated entry in the current
-# month instead. This function stayed in the tree because the test suite uses it to put a run into the reopened state
-# (tests/test_g4_payroll_lifecycle_characterization.py and the payroll flow tests), so it is a state builder for tests,
-# not a feature with a missing screen. Nothing in app/ calls it: no route, no screen, no assistant action. Removing it
-# would delete that state from the tests too, which is a decision for Mo and not a cleanup - so it is marked here
-# instead of being moved away or silently deleted.
+# NO WAY IN FROM THE APP (decisions notebook, 2026-11-28 17:40 - the entry that records the owner's «شيله» at 17:32:23,
+# wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTU1RjA2QjFGMDBFQTAzMUQ0Q0IxNkNEMTgzNzM5MkUA, answering a question about the
+# button): the reopen button and its route were removed. This function stayed in the tree because the test suite uses it
+# to put a run into the reopened state (tests/test_g4_payroll_lifecycle_characterization.py and the payroll flow tests),
+# so it is a state builder for tests, not a feature with a missing screen. Nothing in app/ calls it: no route, no screen,
+# no assistant action. Whether a closed or approved run must also stay closed in the code is still open with the owner
+# (Main, 10 Dec 2026): what is recorded is the button's removal, not this function's fate. Removing it would delete that
+# state from the tests too, which is his call and not a cleanup - so it is marked here instead of being moved away or
+# silently deleted.
 def reopen_payroll_run(db: Session, run: PayrollRun, actor: str, reason: str) -> None:
     """Reopen a closed run. Unwired on purpose (see the comment above): tests call it, nothing in the app does."""
     if run.status != "closed":
