@@ -628,3 +628,35 @@ def test_an_unapplied_entry_leaves_the_locked_month_and_is_collected_next_month(
     _close_cleanly(db, december)
     assert action.payroll_applied_at is not None
     assert _audits(db, "payroll_carried_sanction_collected")
+
+
+def test_a_sanction_entered_after_a_reopen_cannot_vanish_into_a_paid_next_month(db):
+    """Main, 10 Dec 2026, from Grok's run on 0d52d2f2: the money must not disappear.
+
+    November is paid 5900 of its 6000, December opens on a carry of 0.00 and is paid too, November is reopened, and a
+    250 sanction is then approved in November, which leaves 150 carried out. The paid December item can never take that
+    150 - its carried_in_deduction was written once, when it was created - so the approval has to refuse rather than
+    close the month and lose the amount with no debt and no applied entry.
+    """
+    run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
+    item = _pay(db, run, "5900.00")                       # 100 of the 6000 left unpaid
+    _close_cleanly(db, run)
+    assert D(item.carried_out_amount) == D("0.00")        # nothing carried out when November closed
+    _month(db, DEC, date(2026, 12, 31), 2)
+    december = pw.create_payroll_run(db, year=2026, month=12, actor="hr")
+    dec_item = _item(db, december)
+    assert D(dec_item.carried_in_deduction) == D("0.00")
+    _pay(db, december, "5850.00")                         # December is paid as well
+    pw.reopen_payroll_run(db, run, "hr", "synthetic reopen")
+    action = StaffAction(employee_id=1, kind="sanction", category="synthetic", title="Synthetic sanction",
+                         is_financial=True, amount=D("250"), payroll_month=NOV, reason="synthetic",
+                         status="approved", created_by="t")
+    db.add(action)
+    db.flush()
+    assert pw.refresh_draft_for_month(db, NOV, "hr") == 1
+    assert D(item.carried_out_amount) == D("150.00")      # 150 has nowhere to go in the paid December item
+    # HR opens the month and approves it, as the screen does: the review records the figures it shows.
+    pw.capture_reviewed_figures(db, run, "hr")
+    with pytest.raises(ValueError, match="later month must be recreated"):
+        pw.approve_payroll_run(db, run, "hr")
+    assert action.payroll_applied_at is None, "nothing was collected, so the entry must not read as deducted"

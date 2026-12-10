@@ -2123,19 +2123,24 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None, before=Non
     changed = []
     for item in items:
         from app.overtime_day_award import item_has_payment
-        if item_has_payment(db, item.id):
-            continue  # Existing paid snapshot remains frozen.
-        if run.overtime_daily_required or item.overtime_daily_digest is not None:
-            from app.overtime_day_award import verify_monthly_snapshot
-            verify_monthly_snapshot(db, item)
-        _sync_leave_cash_amount(db, item)
-        before_figures = before.get(item.id) if before is not None else None
-        if before_figures is None:
-            before_figures = _item_figures(item)
-        recompute_payroll_item(item, run)
-        _record_decision_amounts(db, item, "system")
-        if _item_figures(item) != before_figures:
-            changed.append(item.employee_code_snapshot)
+        paid = item_has_payment(db, item.id)
+        if not paid:
+            if run.overtime_daily_required or item.overtime_daily_digest is not None:
+                from app.overtime_day_award import verify_monthly_snapshot
+                verify_monthly_snapshot(db, item)
+            _sync_leave_cash_amount(db, item)
+            before_figures = before.get(item.id) if before is not None else None
+            if before_figures is None:
+                before_figures = _item_figures(item)
+            recompute_payroll_item(item, run)
+            _record_decision_amounts(db, item, "system")
+            if _item_figures(item) != before_figures:
+                changed.append(item.employee_code_snapshot)
+        # The paid snapshot stays frozen - its figures are not recomputed above - but the carry out of it is still
+        # checked: a sanction or an entry approved after the month was reopened moves that figure, and a later month
+        # that already holds a payment can never take the difference. Skipping the check with the recompute let the
+        # amount leave the month with no debt, no applied entry and nothing on the next month's line
+        # (Main, 10 Dec 2026, from Grok's run on 0d52d2f2).
         later = _later_item(db, item, run)
         if later is not None and money(Decimal(later.carried_in_deduction or 0)) != money(Decimal(item.carried_out_amount or 0)):
             raise ValueError(
