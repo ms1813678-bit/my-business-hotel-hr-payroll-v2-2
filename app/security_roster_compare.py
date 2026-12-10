@@ -110,7 +110,11 @@ def compare_one_assignment(
         "actual_punches": [item.isoformat(sep=" ", timespec="minutes") for item in unique_relevant],
     }
 
-    if len(relevant) != len(set(relevant)):
+    # The duplicate check uses the same unit as the rest of the comparison. Punches are compared at minute precision,
+    # so two punches inside one minute are one clock-in recorded twice, not two punches; comparing the raw timestamps
+    # let that pair through unreported (review, 10 Dec 2026).
+    relevant_minutes = [_to_minute(punch) for punch in relevant]
+    if len(relevant_minutes) != len(set(relevant_minutes)):
         mismatches.append({
             **base,
             "mismatch_type": "duplicate_punches",

@@ -252,3 +252,26 @@ def test_a_night_shift_started_the_day_before_is_not_an_off_day_punch():
             assigned_employee_ids={99},
             other_shift_windows=windows[guard.id],
         ) == []
+
+
+def test_two_punches_in_the_same_minute_are_reported_as_duplicates():
+    """Review, 10 Dec 2026: the duplicate check compared raw timestamps while the module compares punches at minute
+    precision, so 08:00:10 and 08:00:50 passed as two distinct punches and the duplicate was never reported."""
+    result = compare_one_assignment(
+        employee_id=1,
+        employee_code="MY-0001",
+        employee_name="حارس 1",
+        work_date=date(2026, 11, 2),
+        shift_start=time(8, 0),
+        shift_end=time(20, 0),
+        shift_pattern_id=1,
+        fingerprint_punches=[
+            datetime(2026, 11, 2, 8, 0, 10),
+            datetime(2026, 11, 2, 8, 0, 50),
+            datetime(2026, 11, 2, 20, 0, 5),
+        ],
+    )
+    duplicate = [item for item in result["mismatches"] if item["mismatch_type"] == "duplicate_punches"]
+    assert duplicate, result["mismatches"]
+    # the two punches are still one clock-in in the reported evidence
+    assert duplicate[0]["actual_punches"].count("2026-11-02 08:00") == 1
