@@ -7247,6 +7247,8 @@ app.include_router(department_workflow_router(templates))
 app.include_router(policy_editor_router(templates))
 app.include_router(policy_impact_router(templates))
 app.include_router(balance_explanation_router(templates))
+from app.deduction_detail import deduction_router
+app.include_router(deduction_router(templates))
 app.include_router(pay_basis_router(templates))
 
 from app.shift_day_routes import shift_day_router

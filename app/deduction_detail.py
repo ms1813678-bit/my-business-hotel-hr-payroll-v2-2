@@ -1,0 +1,114 @@
+# ruff: noqa: B008
+"""Where a deduction on the payroll run came from: the minutes, the rate and the arithmetic.
+
+The financial manager opens the run, sees 21.88 beside an employee and has nowhere to press: the card links to the pay
+basis, the payslip, the Excel and the allowance table, and the edit panel shows the same figure in a bare number box.
+The minutes and the rate are stored (the item's late_minutes and one rate row per charged day), so the sheet can show
+the sum instead of asking for trust (Main, 10 Dec 2026: «المدير المالي بيسأل ليه ده ٢١٫٨٨ وملوش مكان يدوس فيه»).
+
+Read-only. Nothing here changes a figure, approves, or pays.
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.csrf import get_csrf_token
+from app.db import SessionLocal
+from app.dependencies import require_staff_write
+from app.models import AdminAccount, PayrollItem, PayrollItemDayRate, PayrollRun
+from app.payroll_math import money
+
+KIND_LABELS = {
+    "lateness": ("تأخير", "Lateness", "迟到"),
+    "early_leave": ("انصراف مبكر", "Early leave", "早退"),
+    "absence": ("غياب", "Absence", "缺勤"),
+}
+
+
+def deduction_lines(db, item: PayrollItem, *, days_in_month: int, daily_hours: Decimal) -> list[dict]:
+    """One line per charged day, with the rate in force on it and the money it produced.
+
+    The rate column holds the month's basic for that day, so a minute costs rate / (daily hours x 30 x 60) - the
+    divisor the payroll itself uses - while an absence day costs rate / the month's days. `quantity` is minutes for
+    lateness and early leave, days for absence.
+    """
+    rows = db.scalars(
+        select(PayrollItemDayRate).where(PayrollItemDayRate.payroll_item_id == item.id)
+        .order_by(PayrollItemDayRate.kind, PayrollItemDayRate.work_date)
+    ).all()
+    lines = []
+    for row in rows:
+        rate = Decimal(str(row.rate))
+        quantity = Decimal(str(row.quantity))
+        if row.kind == "absence":
+            amount = money(rate * quantity / Decimal(days_in_month)) if days_in_month else Decimal("0.00")
+            unit = "days"
+        else:
+            # The payroll prices a late minute over 30 days, not over the month's own length: the engine divides by
+            # daily hours x 30 x 60, so the page must use the same divisor or it explains a figure nobody charged.
+            divisor = Decimal(daily_hours) * Decimal(30) * Decimal(60) if daily_hours else Decimal(0)
+            amount = money(rate * quantity / divisor) if divisor else Decimal("0.00")
+            unit = "minutes"
+        lines.append({"work_date": row.work_date, "kind": row.kind, "quantity": quantity, "rate": rate,
+                      "amount": amount, "unit": unit})
+    return lines
+
+
+def deduction_router(templates):
+    router = APIRouter()
+
+    @router.get("/payroll/items/{item_id}/deduction-detail", response_class=HTMLResponse)
+    def page(request: Request, item_id: int, admin: AdminAccount = Depends(require_staff_write)):
+        try:
+            with SessionLocal() as db:
+                item = db.get(PayrollItem, item_id, populate_existing=True)
+                if item is None:
+                    raise ValueError("saved payroll item missing")
+                run = db.get(PayrollRun, item.payroll_run_id)
+                if run is None:
+                    raise ValueError("saved payroll run missing")
+                days_in_month = (run.period_end - run.period_start).days + 1
+                daily_hours = Decimal(str(item.daily_hours or 8))
+                lines = deduction_lines(db, item, days_in_month=days_in_month, daily_hours=daily_hours)
+                stored = {
+                    "lateness": money(Decimal(str(item.lateness_deduction or 0))),
+                    "early_leave": Decimal("0.00"),
+                    "absence": money(Decimal(str(item.absence_deduction or 0))),
+                }
+                shown = {}
+                for kind, values in KIND_LABELS.items():
+                    kind_lines = [line for line in lines if line["kind"] == kind]
+                    shown[kind] = {
+                        "label": values,
+                        "lines": kind_lines,
+                        "minutes": sum((line["quantity"] for line in kind_lines if line["unit"] == "minutes"), Decimal(0)),
+                        "days": sum((line["quantity"] for line in kind_lines if line["unit"] == "days"), Decimal(0)),
+                        "from_lines": sum((line["amount"] for line in kind_lines), Decimal(0)),
+                        "stored": stored.get(kind, Decimal("0.00")),
+                    }
+                context = {
+                    "admin": admin.username,
+                    "csrf_token": get_csrf_token(request),
+                    "item": item,
+                    "run": run,
+                    "days_in_month": days_in_month,
+                    "daily_hours": daily_hours,
+                    "minutes_rate": (Decimal(str(item.salary_basis)) / (Decimal(30) * daily_hours * 60))
+                    if daily_hours else Decimal(0),
+                    "kinds": shown,
+                    "late_minutes": item.late_minutes,
+                    "early_minutes": item.early_minutes,
+                }
+                response = templates.TemplateResponse(request=request, name="deduction_detail.html", context=context)
+                response.headers["Cache-Control"] = "no-store"
+                return response
+        except (ValueError, SQLAlchemyError) as exc:
+            raise HTTPException(status_code=404, detail="تعذر عرض تفصيل الخصم.",
+                                headers={"Cache-Control": "no-store"}) from exc
+
+    return router

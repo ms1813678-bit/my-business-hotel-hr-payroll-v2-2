@@ -110,7 +110,7 @@
         <dl class="payroll-card-figures">
           <div><dt>المستحقات</dt><dd><bdi>{{ f.gross|fmt_money }}</bdi></dd></div>
           <div><dt>البدلات</dt><dd><bdi>{{ f.allowances|fmt_money }}</bdi></dd></div>
-          <div><dt>الخصومات</dt><dd class="payroll-neg"><bdi>{{ f.deductions|fmt_money }}</bdi></dd></div>
+          <div><dt>الخصومات</dt><dd class="payroll-neg"><a href="/payroll/items/{{ item.id }}/deduction-detail"><bdi>{{ f.deductions|fmt_money }}</bdi></a></dd></div>
           {% if f.leave_cash %}<div><dt>بدل رصيد الإجازات</dt><dd><bdi>{{ f.leave_cash|fmt_money }}</bdi></dd></div>{% endif %}
           <div><dt>الصافي</dt><dd><strong><bdi>{{ item.net_pay|fmt_money }}</bdi></strong></dd></div>
           <div><dt>الصرف</dt><dd>
