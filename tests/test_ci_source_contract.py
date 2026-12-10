@@ -685,3 +685,14 @@ def test_the_synthetic_register_guard_lets_the_synthetic_name_through(monkeypatc
                                    employee_id=1, reviewed_digest='0' * 64, human_confirmed=True,
                                    reason='synthetic guard probe')
     assert 'synthetic register bridge disabled' not in str(caught.value)
+
+
+def test_each_job_ci_group_carries_the_event_name_and_the_shard():
+    """A push and a manual dispatch on the same sha must not share a group: the dispatch cancelled the push's
+    shards on cf5f1670 (measured 11:51:02-07 against 11:51:04; Main, 10 Dec 2026). The shard stays in the
+    windows group so the shards do not cancel each other, and no sha is dropped."""
+    source = WORKFLOW.read_text(encoding="utf-8")
+    pytest_group = source.split('      group: ${{ github.workflow }}-${{ github.ref }}-pytest-', 1)[1].split('\n', 1)[0]
+    windows_group = source.split('      group: ${{ github.workflow }}-${{ github.ref }}-windows-', 1)[1].split('\n', 1)[0]
+    assert pytest_group == '${{ github.sha }}-${{ github.event_name }}'
+    assert windows_group == '${{ matrix.shard }}-${{ github.sha }}-${{ github.event_name }}'
