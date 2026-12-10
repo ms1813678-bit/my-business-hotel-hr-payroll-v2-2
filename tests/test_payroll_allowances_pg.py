@@ -167,6 +167,25 @@ def test_certificate_refuses_when_neither_the_file_nor_a_closed_month_has_a_sala
         assert not list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued')))
 
 
+def test_a_closed_month_is_read_when_the_file_has_no_salary(pgapp):
+    """Mo, 10 Dec 2026, through Main: the certificate reads the closed month and falls back to the employee file
+    instead of refusing. With nothing on the file, the closed month's own salary basis is what it prints."""
+    from app.models import Employee, PayrollRun
+    c=pgapp;_,item_id,run_id=create(c)
+    with c.factory.begin() as db:
+        item=db.get(PayrollItem,item_id)
+        db.get(Employee,item.employee_id).basic_salary=D('0')
+        db.get(PayrollRun,run_id).status='closed'
+    with c.factory() as db:
+        employee_id=db.get(PayrollItem,item_id).employee_id
+        run_month=db.get(PayrollRun,run_id).period_start.isoformat()
+        source,_values=certificate_source(db,employee_id)
+    assert source['salary_source']=='last_closed_month'
+    assert source['basic_field']=='PayrollItem.salary_basis'
+    assert source['month']==run_month
+    assert D(source['basic'])==D('6000.00')
+
+
 def test_the_certificate_prints_the_salary_in_force_on_the_first_of_the_issued_month(pgapp):
     """It pinned CERT-1: the basic came from the last closed month, so a raise recorded after it did not reach the
     certificate. With the pre-CERT-1 source restored the basic is the employee file's salary as of the first day of
