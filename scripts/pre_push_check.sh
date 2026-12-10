@@ -80,14 +80,14 @@ rm -f "$pins_log"
 #    sides, so a route can answer 500 on PostgreSQL while every test that touches it is green. That is how the
 #    clearance 500 reached a pushed head (10 Dec 2026) and how the fingerprint decode sentence changed when lxml became
 #    a test dependency with nothing local noticing (11 Dec 2026). The list is scripts/prepush_pg_tests.txt; every run
-#    creates its own database from HOTEL_PREPUSH_PG_URL and drops it again.
+#    creates its own database from HOTEL_PREPUSH_PG_URL and drops it again. The variable is required: a run without a
+#    server fails instead of printing a note, because a check that quietly does nothing is worse than no check.
 if [ -z "${HOTEL_PREPUSH_PG_URL:-}" ]; then
-  echo "NOTE: the PostgreSQL acceptance tests were NOT run. Name a disposable server to run them, e.g."
+  # No opt-out: a step that prints a note and passes when its server is missing is the kind that let the clearance 500
+  # and the fingerprint decode sentence reach a pushed head. Every run prints "postgresql acceptance: N passed" or fails.
+  echo "FAIL: no PostgreSQL server was named, so the acceptance list could not run. Name a disposable server, e.g."
   echo "      HOTEL_PREPUSH_PG_URL=postgresql+psycopg://postgres@127.0.0.1:55432/postgres scripts/pre_push_check.sh"
-  if [ "${HOTEL_PREPUSH_PG_REQUIRED:-0}" = "1" ]; then
-    echo "FAIL: HOTEL_PREPUSH_PG_REQUIRED=1 and no PostgreSQL server was named."
-    status=1
-  fi
+  status=1
 else
   pg_log=$(mktemp)
   if ! PYTHONPATH="$(pwd)" APP_ENV=test SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" \
