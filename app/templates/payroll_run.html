@@ -11,7 +11,7 @@
   <section class="notice error">
     {% if error == "approve" %}تعذر اعتماد المسير. تأكد من اعتماد الحضور ووجود موظفين وبنود صحيحة.
     {% elif error == "approve_early" %}لا يمكن اعتماد الرواتب قبل انتهاء الشهر. يبدأ الاعتماد من اليوم الأول من الشهر التالي.
-    {% elif error == "missing_dept_files" %}<span>تعذر الاعتماد: ملفات الأقسام التالية غير مستوردة لهذا الشهر:</span> {{ missing_departments|join("، ") }} <span>يجب استيراد الملف قبل اعتماد الرواتب.</span> <a href="/leave/departments">ملفات الأقسام</a>
+    {% elif error == "missing_dept_files" %}<span>تعذر الاعتماد: ملفات الأقسام التالية غير مستوردة لهذا الشهر:</span> {{ missing_departments|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }} <span>يجب استيراد الملف قبل اعتماد الرواتب.</span> <a href="/leave/departments">ملفات الأقسام</a>
     {% elif error == "close" %}تعذر إغلاق المسير. يجب اعتماده أولًا.
     {% elif error == "advance_deduction_changed" %}تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.
     {% elif error == "item" %}تعذر تعديل بند الراتب. تأكد أن المسير في حالة مسودة أو معاد فتحه وأن الخصومات لا تتجاوز المستحق.
@@ -37,17 +37,17 @@
     <span id="review-unsaved-warning" hidden>لديك تعديلات غير محفوظة في بند الراتب. تأكيد المراجعة الآن سيتجاهلها ويراجع القيم المحفوظة فقط. احفظ التعديلات أولًا أو أكّد للمتابعة.</span>
   {% if allowance_gap_names %}
   <section class="notice">
-    <p><span>تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر:</span> {{ allowance_gap_names|join("، ") }}</p>
+    <p><span>تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر:</span> {{ allowance_gap_names|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }}</p>
   </section>
   {% endif %}
   {% if stale_codes %}
   <section class="notice error">
-    <p><span>تنبيه: تغيّرت بيانات الراتب أو ساعات العمل بعد تجهيز هذا الكشف للموظفين:</span> {{ stale_codes|join("، ") }}. <span>الكشف مبني على اللقطة القديمة. راجع بنودهم قبل الاعتماد.</span></p>
+    <p><span>تنبيه: تغيّرت بيانات الراتب أو ساعات العمل بعد تجهيز هذا الكشف للموظفين:</span> {{ stale_codes|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }}. <span>الكشف مبني على اللقطة القديمة. راجع بنودهم قبل الاعتماد.</span></p>
   </section>
   {% endif %}
   {% if missing_employees %}
   <section class="notice error">
-    <p><span>تنبيه: موظفون لهم فترة خدمة نشطة في هذا الشهر غير مشمولين في هذا المسير:</span> {{ missing_employees|join("، ") }}. <span>راجع إدراجهم قبل الاعتماد حتى لا تفوت مستحقاتهم.</span></p>
+    <p><span>تنبيه: موظفون لهم فترة خدمة نشطة في هذا الشهر غير مشمولين في هذا المسير:</span> {{ missing_employees|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }}. <span>راجع إدراجهم قبل الاعتماد حتى لا تفوت مستحقاتهم.</span></p>
   </section>
   {% endif %}
   <form method="post" action="/payroll/runs/{{ run.id }}/approve" class="inline-form">

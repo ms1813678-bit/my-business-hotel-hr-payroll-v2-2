@@ -138,7 +138,7 @@ _OPENING = {
     'Existing leave records for these categories; not treated as already reflected.': (
         'existing', 'فيه سجلات إجازات مسجّلة على الأرصدة دي، ومش بنعتبرها منعكسة. استخدم تعديل مُراجَع.'),
     'Complete A/W/H confirmed source required.': (
-        'source', 'المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوي، عمل، مرض) كاملة.'),
+        'source', 'المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوية، راحة أسبوعية، عطلة رسمية) كاملة.'),
     'Confirmed source must share employee, basis date and reason.': (
         'source', 'المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.'),
     'Manual opening must be finite and nonnegative.': ('value', 'الرصيد الافتتاحي لازم يكون رقم موجب.'),
