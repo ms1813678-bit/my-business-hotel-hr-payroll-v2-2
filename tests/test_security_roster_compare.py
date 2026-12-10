@@ -211,3 +211,44 @@ def test_punches_with_seconds_are_compared_at_minute_precision():
     )
     assert result["status"] == "matched"
     assert result["mismatches"] == []
+
+
+def test_a_night_shift_started_the_day_before_is_not_an_off_day_punch():
+    """Review, 10 Dec 2026: the report built the neighbouring windows from the next day only, so the morning exit of a
+    night shift that started the previous day was reported as a punch on an off day."""
+    from decimal import Decimal
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.db import Base
+    from app.models import Department, Employee, SecurityShiftAssignment, ShiftPattern
+    from app.security_roster_compare import neighbour_shift_windows
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        department = Department(name="Security", active=True)
+        db.add(department)
+        db.flush()
+        guard = Employee(code="SEC-9", full_name="حارس 9", department_id=department.id, position="Security",
+                         hire_date=date(2024, 1, 1), basic_salary=Decimal("5000"), daily_hours=Decimal("8"),
+                         status="active")
+        night = ShiftPattern(department_id=department.id, code="NIGHT", name="NIGHT", start_time=time(22, 0),
+                             end_time=time(6, 0), active=True)
+        db.add_all([guard, night])
+        db.flush()
+        db.add(SecurityShiftAssignment(employee_id=guard.id, work_date=date(2026, 11, 1),
+                                       shift_pattern_id=night.id, notes="approved"))
+        db.flush()
+        windows = neighbour_shift_windows(db, date(2026, 11, 2), [guard.id], {night.id: night})
+        assert guard.id in windows, "the previous day's approved night shift must be a neighbouring window"
+        assert detect_off_day_punches(
+            employee_id=guard.id,
+            employee_code=guard.code,
+            employee_name=guard.full_name,
+            work_date=date(2026, 11, 2),
+            fingerprint_punches=[datetime(2026, 11, 2, 5, 30)],
+            assigned_employee_ids={99},
+            other_shift_windows=windows[guard.id],
+        ) == []
