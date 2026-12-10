@@ -211,13 +211,16 @@ WINDOWS_SECONDS_8E1={
 }
 DEFAULT_SECONDS=2
 CHUNKS=12
-LINUX_CHUNKS=5
+LINUX_CHUNKS=6
 LINUX_TIMING_FILE=Path(__file__).with_name("ci_linux_seconds.json")
 # The per-session cap and the Linux job ceiling have to agree, or a session that hits the cap is killed by the
 # job instead of being reported by the suite. Run 47643395646 lost session 3 of 5 to the cap at 73% with every
-# test passing, and the 90-minute job had no room left to say so. Five sessions at the cap plus the checkout,
+# test passing, and the 90-minute job had no room left to say so. Six sessions at the cap plus the checkout,
 # setup, migration, init and teardown reserve is 9,600 s, which is the Linux job ceiling in tests.yml (160 min).
-SESSION_TIMEOUT=1800
+# Six sessions at 1,800 s would need 11,400 s, so the cap came down to 1,500 s instead of raising the ceiling. The
+# session count went up because 211 files on one database left rows that failed 22 later files, and one session per
+# six chunks keeps each database smaller (Main, 10 Dec 2026).
+SESSION_TIMEOUT=1500
 LINUX_JOB_CEILING=9600
 LINUX_RESERVE=600
 # A planned session must also fit the cap with headroom, so a slower runner day cannot turn the plan into a
