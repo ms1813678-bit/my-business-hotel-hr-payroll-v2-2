@@ -187,10 +187,16 @@ def test_a_month_with_a_raise_three_absences_and_five_late_days_end_to_end():
         english = printed("en")
         assert english.count("\f") == 1, "the payslip must stay on one page"
         assert ("Daily deduction detail" in english)
-        assert ("Absence Deduction: 05/10/2026 6,200 × 1 · 20/10/2026 8,000 × 1 · 21/10/2026 8,000 × 1"
-                in english), english
-        assert ("Late/Early Departure Deduction: 07/10/2026 6,200 × 10 · 19/10/2026 8,000 × 12"
-                " · 22/10/2026 8,000 × 20" in english), english
+        # The line now carries the divisor the engine priced the month with, so the arithmetic on the sheet can be
+        # checked by hand: 6,200 ÷ 31 × 1 = 200. Each day's rate, divisor and weight are asserted separately because
+        # the note wraps across lines and a wrapping change is not a figure change (10 Dec 2026; the numbers are the
+        # ones the engine produced and are not touched).
+        for token in ("05/10/2026 6,200 ÷ 31 × 1", "20/10/2026 8,000 ÷ 31 × 1", "21/10/2026 8,000 ÷ 31 × 1",
+                      "07/10/2026 6,200 × 10 ÷ (8 × 30 × 60)", "19/10/2026 8,000 × 12 ÷ (8 × 30 × 60)",
+                      "22/10/2026 8,000 × 20 ÷ (8 × 30 × 60)"):
+            assert token in english, (token, english)
+        assert "Absence Deduction:" in english and "= 716" in english, english
+        assert "Late/Early Departure Deduction:" in english and "= 22" in english, english
         arabic = printed("ar")
         assert arabic.count("\f") == 1, "the payslip must stay on one page"
         assert "تفصيل الخصم اليومي" in arabic

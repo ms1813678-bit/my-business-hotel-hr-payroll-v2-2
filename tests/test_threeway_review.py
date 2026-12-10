@@ -43,7 +43,18 @@ REVIEW_DAY = date(2026, 11, 3)
 # a label that carries its own colon, which is the correct shape; a span in the middle of a sentence, where the words
 # before it are running text and not a block boundary; a span beside a form control, which is a radio or select label;
 # link text; anything longer than three words, which is prose with a value in it; and a span holding only punctuation.
-GLUED_LABEL = re.compile(r'(<span>[^<>{}]{1,60}</span>)(\s*:\s*|\s+)(<bdi|<strong|\{\{)')
+# Any span, with or without attributes. It matched a bare <span> only, so a label that carried a class was invisible to
+# the scan: the connector on the punch-review screen was given a class and the screen lost its guard while the scan
+# reported nothing left (10 Dec 2026). A shape the guard cannot see is worse than no guard, because the next reader
+# trusts it.
+GLUED_LABEL = re.compile(r'(<span(?:\s[^<>]*)?>[^<>{}]{1,60}</span>)(\s*:\s*|\s+)(<bdi|<strong|\{\{)')
+SPAN_CLASS = re.compile(r'class="([^"]*)"')
+# A connector is a word between two figures - «الأيام التي تحتاج مراجعة: 5 من أصل 12» - and not a label with a value.
+# Named here, with its reason, instead of being skipped by the accident of an attribute. Every name in this map has to
+# occur in the tree, so the record cannot go stale and a class that stops being used fails the scan.
+CONNECTOR_CLASSES = {
+    "kv-connector": "a connector between two figures: «5 من أصل 12» is one count sentence, not a label with a value",
+}
 GLUED_OPEN_ANCHOR = re.compile(r'<a\b[^>]*>(?:(?!</a>).)*$', re.S)
 # Labels seen and accepted, with the reason each one is not a glued pair (the two count sentences
 # stay, but recorded by name so the next reader sees they were looked at, not missed). An entry that stops occurring
@@ -64,6 +75,11 @@ GLUED_EXCEPTIONS = {
     ("audit.html", "صفحة"): "count sentence: «صفحة 3 / 12»",
     ("leave_tier_recalc.html", "صار"): "prose: «كان X صار Y», a sentence with two values in it",
     ("restore_preview.html", "بمبلغ"): "prose connector: «آخر دفعة مسجلة ... بمبلغ X»",
+    # The employee tiles were never seen by the scan before it learned to read a span with a class (10 Dec 2026).
+    ("employees.html", "رصيد الإجازات"): "tile: .employee-tiles .tile is a flex column, the label sits above its value",
+    ("employees.html", "حضور الشهر الحالي"): "tile: .employee-tiles .tile is a flex column, the label sits above its value",
+    ("employees.html", "آخر صافي راتب"): "tile: .employee-tiles .tile is a flex column, the label sits above its value",
+    ("employees.html", "سنوات الخدمة"): "tile: .employee-tiles .tile is a flex column, the label sits above its value",
 }
 GLUED_TOTAL = 4
 GLUED_TEMPLATES = frozenset({
@@ -73,12 +89,23 @@ GLUED_TEMPLATES = frozenset({
     "restore_preview.html",
 })
 
-def _glued_pairs(html: str) -> list[tuple[str, str]]:
-    """Label/value pairs written as one run of text, with the shapes that are not that defect left out."""
+def _glued_pairs(html: str) -> tuple[list[tuple[str, str, str]], set[str]]:
+    """Label/value pairs written as one run of text, and the connector classes the scan passed over by name.
+
+    The second value is what keeps the connector record honest: a class that is named but no longer occurs anywhere is a
+    stale entry, and the caller fails on it.
+    """
     kept = []
+    connectors: set[str] = set()
     for match in GLUED_LABEL.finditer(html):
         label = re.sub(r'<[^>]+>', '', match.group(1)).strip()
         separator = match.group(2)
+        found = SPAN_CLASS.search(match.group(1))
+        classes = set(found.group(1).split()) if found else set()
+        named = classes & set(CONNECTOR_CLASSES)
+        if named:
+            connectors |= named
+            continue
         if label.endswith(":") or label.endswith("：") or ":" in separator or "：" in separator:
             continue
         before = html[max(0, match.start() - 80):match.start()]
@@ -90,8 +117,8 @@ def _glued_pairs(html: str) -> list[tuple[str, str]]:
             continue
         if len(label.split()) > 3 or len(label) > 24 or not re.search(r'[^\W\d_]', label):
             continue
-        kept.append((label, match.group(0)))
-    return kept
+        kept.append((label, match.group(0), " ".join(sorted(classes))))
+    return kept, connectors
 
 
 EMPTY_DAY = date(2026, 11, 4)
@@ -539,17 +566,35 @@ def test_the_reason_and_the_difference_are_a_label_and_a_value(client):
 def test_no_new_screen_glues_a_label_to_its_value():
     found = {}
     accepted = set()
+    connectors: set[str] = set()
     for template in Path("app/templates").rglob("*.html"):
-        pairs = _glued_pairs(template.read_text(encoding="utf-8"))
-        remaining = [text for label, text in pairs if (template.name, label) not in GLUED_EXCEPTIONS]
-        accepted |= {(template.name, label) for label, _ in pairs if (template.name, label) in GLUED_EXCEPTIONS}
+        pairs, seen = _glued_pairs(template.read_text(encoding="utf-8"))
+        connectors |= seen
+        remaining = [text for label, text, _ in pairs if (template.name, label) not in GLUED_EXCEPTIONS]
+        accepted |= {(template.name, label) for label, _, _ in pairs if (template.name, label) in GLUED_EXCEPTIONS}
         if remaining:
             found[template.name] = len(remaining)
+    assert connectors == set(CONNECTOR_CLASSES), (
+        "a named connector class no longer occurs, so the record is stale: "
+        f"{sorted(set(CONNECTOR_CLASSES) - connectors)}")
     assert accepted == set(GLUED_EXCEPTIONS), (
         "a recorded exception no longer occurs, so the record is stale: "
         f"{sorted(set(GLUED_EXCEPTIONS) - accepted)}")
     assert set(found) <= GLUED_TEMPLATES, f"new templates gluing a label to its value: {sorted(set(found) - GLUED_TEMPLATES)}"
     assert sum(found.values()) <= GLUED_TOTAL, f"{sum(found.values())} glued labels, was {GLUED_TOTAL}"
+
+
+def test_the_scan_sees_a_label_that_carries_a_class():
+    """The guard reads a span with attributes, not only a bare one: an attribute must not be a hiding place."""
+    pairs, _ = _glued_pairs('<p><span class="kv-label">السبب</span> <strong>5</strong></p>')
+    assert [label for label, _, _ in pairs] == ["السبب"]
+
+
+def test_a_named_connector_class_is_passed_over_and_counted():
+    pairs, connectors = _glued_pairs('<p><span>الأيام</span> <strong>5</strong> '
+                                     '<span class="kv-connector">من أصل</span> <strong>12</strong></p>')
+    assert [label for label, _, _ in pairs] == ["الأيام"], pairs
+    assert connectors == {"kv-connector"}
 
 
 @pytest.mark.parametrize("username", ["fin", "asst"])
@@ -619,3 +664,19 @@ def test_the_screen_is_pure_english_for_an_english_reader(client):
     assert "Open days" in page.text
     assert "Run the comparison" in page.text
     assert "مراجعة المصادر الثلاثة" not in page.text
+
+
+APP_CSS = Path(__file__).resolve().parents[1].joinpath("app", "static", "app.css")
+
+
+def test_every_named_connector_class_has_a_rule_in_the_stylesheet():
+    css = APP_CSS.read_text(encoding="utf-8")
+    missing = sorted(
+        name
+        for name in CONNECTOR_CLASSES
+        if not re.search(r"\." + re.escape(name) + r"(?![\w-])", css)
+    )
+    assert missing == [], (
+        "the gate passes over a connector class that no stylesheet defines, so the "
+        "element renders unstyled: " + ", ".join(missing)
+    )

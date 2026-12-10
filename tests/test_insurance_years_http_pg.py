@@ -28,6 +28,26 @@ def mounted():
         main.app.include_router(insurance_years_router(main.templates))
 
 
+@pytest.fixture(scope='module', autouse=True)
+def login_route_reads_this_database():
+    """The login route and this file must read the same database, whoever ran before them in the same process.
+
+    The 401 of 10 Dec 2026 came back with the account row present, the password verifying and the flag off, and with
+    `main.SessionLocal` bound to an in-memory SQLite database while this file's `app.db.SessionLocal` was the real one.
+    Some earlier file in the same pytest process replaced `main.SessionLocal` and did not put it back, so the route
+    looked up the account in a database that has no accounts. Restoring the binding here makes the file independent of
+    that, and the module-level note records what it had to correct, so the leak is named instead of silently absorbed.
+    """
+    import app.db as appdb
+
+    if main.SessionLocal is not appdb.SessionLocal:
+        leaked = _bind_name(main.SessionLocal)
+        main.SessionLocal = appdb.SessionLocal
+        print(f"main.SessionLocal was left pointing at {leaked!r} by an earlier file; the login route was rebound "
+              f"to {_bind_name(appdb.SessionLocal)!r} for this module")
+    yield
+
+
 def csrf(response):
     m = re.search(r'name="csrf_token" value="([^"]+)"', response.text)
     assert m, 'CSRF field missing'

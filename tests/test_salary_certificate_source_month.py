@@ -40,9 +40,20 @@ def test_the_month_is_written_the_way_the_page_writes_a_month():
         assert _source_month_label('2026-12-01T00:00:00', language) == expected
 
 
-def test_a_month_that_cannot_be_read_prints_nothing_rather_than_its_raw_value():
-    for value in (None, '', 'ديسمبر', '2026-13-01', 'not a date'):
-        assert _source_month_label(value, 'ar') == ''
+def test_a_month_that_cannot_be_read_is_refused_rather_than_printed_or_blanked():
+    """Main, 10 Dec 2026: a value that is not a month is refused, not answered with an empty cell.
+
+    This used to pin the blank: the filter returned "" for anything it could not read, which kept the raw ISO date off
+    the page but left a hole where a month belongs, and taught the guard to accept the name. The absence of a month
+    (`None`, `""`) still draws nothing, because that is a certificate with no source month and not a bad value.
+    """
+    import pytest
+
+    assert _source_month_label(None, 'ar') == ''
+    assert _source_month_label('', 'ar') == ''
+    for value in ('ديسمبر', '2026-13-01', 'not a date', Decimal('4400')):
+        with pytest.raises(ValueError):
+            _source_month_label(value, 'ar')
 
 
 @pytest.fixture()

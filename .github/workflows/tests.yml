@@ -12,12 +12,14 @@ on:
 permissions:
   contents: read
 
-# The branch group is back, without the sha, and these are the two measurements that decided it (Main, 10 Dec 2026).
-# With the sha in the group a new push queues its own whole run behind the one already going, so the newest head never
-# gets a run of its own: from c362436b to eb06584c no run started for the newest head at all, because the branch moved
-# faster than a run takes. Without the sha a push cancels the run it supersedes, which is why no Python run finished
-# after b53230c6 either. Neither line of YAML protects a run; the protection is the procedure - one push, then wait for
-# its verdict before touching the branch again.
+# The branch group is back, without the sha, and this is the measurement that decided it (Main, 10 Dec 2026). With the
+# sha in the group a new push queues its own whole run behind the one already going, so the newest head never gets a run
+# of its own: from c362436b to eb06584c no run started for the newest head at all, because the branch moved faster than
+# a run takes. Without the sha a push cancels the run it supersedes. Neither line of YAML protects a run; the protection
+# is the procedure - one push, then wait for its verdict before touching the branch again.
+# An earlier version of this comment also claimed no Python run finished after b53230c6, and that was wrong: c312aa64
+# came after it and its Linux job finished with a full result (shard 1 of run 148883855875, 33 failures). Do not put
+# that claim back without a log that shows it.
 concurrency:
   # Workflow level: no sha, so a new push cancels the run it supersedes instead of queueing a whole new set
   # behind it. The sha and the shard belong on the jobs below, where they keep one job from cancelling its

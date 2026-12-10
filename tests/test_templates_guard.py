@@ -6,7 +6,6 @@ pages a test happens to open would go red. These checks read every template in a
 import re
 from pathlib import Path
 
-import pytest
 
 TEMPLATES = sorted(Path(__file__).resolve().parents[1].joinpath("app", "templates").glob("*.html"))
 # Only expressions are scanned: CSS and text inside the markup also carry "|".
@@ -80,3 +79,23 @@ def test_no_amount_goes_through_float():
                 if "fmt_money" in expression and "|float" in expression:
                     offenders.append(f"{path.name}:{number}")
     assert offenders == [], f"a money figure converted to float before fmt_money: {offenders}"
+
+
+# A month filter prints a stored month. The field it reads has to be named as one: the filter refuses a money figure at
+# render time, on a 500 page, and that is protection at the wrong end of the run. `item.net_pay|fmt_month` injected into
+# a copy of the tree went through this file without a word before this rule existed (Main, 10 Dec 2026). The rule reads
+# the name on the left of the pipe, which is the only type information a template carries.
+MONTH_FILTERS = ("fmt_month", "month_label")
+MONTH_FIELD = re.compile(r"\b[a-z_]*(?:month|period)[a-z_]*\b")
+
+
+def test_a_month_filter_only_reads_a_field_named_as_a_month():
+    offenders = []
+    for path in TEMPLATES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for expression in EXPRESSION.findall(line):
+                for match in re.finditer(r"([^|{}]+?)\|\s*(fmt_month|month_label)\b", expression):
+                    source = match.group(1).strip().strip("()").strip()
+                    if not MONTH_FIELD.search(source):
+                        offenders.append(f"{path.name}:{number} |{match.group(2)} on {source!r}")
+    assert offenders == [], "a month filter on a field that is not named as a month: " + "; ".join(offenders)

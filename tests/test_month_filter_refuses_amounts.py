@@ -42,3 +42,35 @@ def test_the_certificate_month_reads_as_a_month_in_every_language():
     assert month_label("2026-12-01", "en") == "December 2026"
     assert month_label("2026-12-01", "zh") == "2026年12月"
     assert month_label("", "ar") == ""
+
+
+def test_the_certificate_month_refuses_what_is_not_a_month():
+    """A figure that is not a month is refused, not printed blank.
+
+    `month_label` used to answer "" for a Decimal, an int and any string it could not parse, so a page could print an
+    empty cell where a month belongs and the guard that was taught to trust this filter said nothing (Main, 10 Dec 2026).
+    """
+    import pytest
+
+    from app.month_labels import month_label
+
+    for value in (Decimal("4400"), 4400, "not a month", "2026-13-01"):
+        with pytest.raises(ValueError):
+            month_label(value, "ar")
+
+
+def test_a_stored_year_month_is_a_month():
+    """`2026-12` is how half the tables store a month; it printed as a month through fmt_month and as nothing here."""
+    from app.month_labels import month_label
+
+    assert month_label("2026-12", "ar") == "ديسمبر 2026"
+    assert month_label("2026-12", "en") == "December 2026"
+    assert month_label("2026-12", "zh") == "2026年12月"
+
+
+def test_no_month_at_all_still_prints_nothing():
+    """The absence of a month is not a bad value: a certificate with no source month draws nothing, as before."""
+    from app.month_labels import month_label
+
+    assert month_label(None, "ar") == ""
+    assert month_label("", "en") == ""

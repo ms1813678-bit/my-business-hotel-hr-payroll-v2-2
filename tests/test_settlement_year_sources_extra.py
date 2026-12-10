@@ -154,28 +154,82 @@ class SickLeaveYearSource(unittest.TestCase):
 
 
 def _load_recompute():
-    """STATIC-LOAD: compile the real recompute_payroll_item text from payroll_workflow.py
-    (module itself needs pydantic), with the real payroll_math helpers.
+    """STATIC-LOAD: compile the real recompute_payroll_item and every helper it calls from payroll_workflow.py.
 
-    The net is computed from payroll_workflow.deduction_line_amounts, so the real decision helpers are compiled
-    from the same source as well: a stub here would stop the pin from testing what the app actually runs."""
+    The net is computed from payroll_workflow.deduction_line_amounts, so the real decision helpers are compiled from
+    the same source as well: a stub here would stop the pin from testing what the app actually runs. MONEY_COLUMN_CEILING
+    and PayrollAmountCeilingError come from the same source too, so the ceiling refusal is really run.
+
+    The helper set is the transitive closure of the module-level names the function refers to, not a list kept by hand.
+    The list it replaced had to be extended by hand whenever a helper was added, so the day two more helpers were
+    introduced every test in this file died on a NameError inside the harness instead of testing the engine
+    (10 Dec 2026). A name the compiled text needs that is neither defined in the module nor supplied below now fails
+    with its own name.
+    """
+    import builtins
     import json
-    from app.payroll_math import absence_deduction, money, overtime_amount, overtime_hourly_rate
-    from app.print_amounts import printed_pounds
+
+    import app.payroll_workflow as workflow
+
     tree = ast.parse(_read('app/payroll_workflow.py'))
-    # MONEY_COLUMN_CEILING and PayrollAmountCeilingError are loaded from the same source, not stubbed: the real
-    # recompute_payroll_item refuses a figure above the column ceiling and the pin must run that refusal too.
-    wanted = ('DEDUCTION_LINES', 'DEDUCTION_LINE_COLUMNS', 'deduction_decisions', 'cancelled_deduction_columns',
-              'deduction_line_amounts', 'deduction_line_amount', 'overtime_divisor_hours',
-              'MONEY_COLUMN_CEILING', 'PayrollAmountCeilingError', 'recompute_payroll_item')
-    nodes = [n for n in tree.body
-             if getattr(n, 'name', None) in wanted
-             or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in wanted for t in n.targets))]
-    assert {getattr(n, 'name', None) or n.targets[0].id for n in nodes} == set(wanted), 'helper set changed'
-    ns = dict(PayrollItem=object, PayrollRun=object, Decimal=Decimal, absence_deduction=absence_deduction,
-              money=money, overtime_amount=overtime_amount, overtime_hourly_rate=overtime_hourly_rate, json=json,
-              printed_pounds=printed_pounds)
-    exec(compile(ast.Module(nodes, []), 'payroll_workflow.recompute_payroll_item', 'exec'), ns)
+    defined = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defined[node.name] = node
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    defined[target.id] = node
+    assert 'recompute_payroll_item' in defined, 'recompute_payroll_item is gone from payroll_workflow.py'
+
+    def loads(node):
+        return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+
+    def binds(node):
+        """Every name this text binds inside itself: parameters, assignments, loop and with targets, nested definitions,
+        imports and comprehension variables. A name that is only ever read is a global."""
+        bound = set()
+        for inner in ast.walk(node):
+            if isinstance(inner, ast.Name) and isinstance(inner.ctx, (ast.Store, ast.Del)):
+                bound.add(inner.id)
+            elif isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                bound.add(getattr(inner, 'name', None))
+                arguments = inner.args
+                every = list(arguments.args) + list(arguments.kwonlyargs)
+                every += list(getattr(arguments, 'posonlyargs', []))
+                for argument in every:
+                    bound.add(argument.arg)
+                if arguments.vararg:
+                    bound.add(arguments.vararg.arg)
+                if arguments.kwarg:
+                    bound.add(arguments.kwarg.arg)
+            elif isinstance(inner, ast.ClassDef):
+                bound.add(inner.name)
+            elif isinstance(inner, ast.ExceptHandler) and inner.name:
+                bound.add(inner.name)
+            elif isinstance(inner, (ast.Import, ast.ImportFrom)):
+                for alias in inner.names:
+                    bound.add(alias.asname or alias.name.split('.')[0])
+        bound.discard(None)
+        return bound
+
+    wanted, pending = set(), ['recompute_payroll_item']
+    while pending:
+        name = pending.pop()
+        if name in wanted or name not in defined:
+            continue
+        wanted.add(name)
+        pending.extend(loads(defined[name]) - wanted)
+    nodes = [defined[name] for name in sorted(wanted)]
+    ns = {name: getattr(workflow, name) for name in dir(workflow)}
+    ns.update(PayrollItem=object, PayrollRun=object, Decimal=Decimal, json=json)
+    needed = set()
+    for node in nodes:
+        needed |= loads(node) - binds(node)
+    missing = sorted(name for name in needed - set(ns) if not hasattr(builtins, name))
+    assert not missing, f'the compiled payroll text needs names this harness does not supply: {missing}'
+    module = ast.Module(nodes, [])
+    exec(compile(module, 'payroll_workflow.recompute_payroll_item', 'exec'), ns)
     return ns['recompute_payroll_item']
 
 

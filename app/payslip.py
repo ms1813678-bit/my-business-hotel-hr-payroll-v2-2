@@ -58,14 +58,17 @@ def advance_schedule(item):
     """The installment the advance deduction on this payslip is paying, or None when no schedule is linked.
 
     No schedule prints nothing extra: a plan invented on the sheet would be a promise the hotel never made. The
-    schedule is read from the rows payroll applied in this run, so the page shows what was actually taken.
+    schedule is read from the rows payroll applied in this run, so the page shows what was actually taken. An item
+    that is not a mapped row (a plain object a test builds, or one never added to a session) has no applied rows to
+    read, and asking the session about it raises instead of answering: the question is only put when there is an
+    instance to put it to, the same guard `_stored_day_rates` carries (10 Dec 2026).
     """
     from sqlalchemy import select
     from sqlalchemy.orm import object_session
 
     from app.models import AdvanceInstallment, AdvanceRequest
 
-    db = object_session(item)
+    db = object_session(item) if hasattr(item, "_sa_instance_state") else None
     if db is None or not getattr(item, "payroll_run_id", None):
         return None
     applied = db.scalars(

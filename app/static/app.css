@@ -1348,6 +1348,12 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .kv-pair .kv-label::after { content: ":"; }
 .kv-pair-tight { margin-inline-end: 0; }
 
+/* A connector between two figures - «5 من أصل 12» - is running text, not a field label: muted, with a hair of space on
+   each side, so the two numbers read as one sentence and the word never looks like the label beside it. The class is
+   also what the label/value scan reads to know this span is a connector, not a label with a value glued to it; see
+   CONNECTOR_CLASSES in tests/test_threeway_review.py. */
+.kv-connector { color: var(--text-muted); margin-inline: 2px; }
+
 /* The refused-changes screen: its actions belong under the table, not on the table's last line. */
 .refused-actions {
   display: flex;

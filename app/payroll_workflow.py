@@ -36,8 +36,8 @@ from app.lateness_permission_service import (  # noqa: F401 - the single-employe
     load_lateness_waivers,
     load_lateness_waivers_bulk,
 )
-from app.payroll_math import (absence_deduction, absence_deduction_for_days, money, overtime_amount,
-                              overtime_hourly_rate)
+from app.payroll_math import (absence_days_in_month, absence_deduction, absence_deduction_for_days, money,
+                              overtime_amount, overtime_hourly_rate)
 from app.lateness_rules import month_lateness_limits
 
 
@@ -731,20 +731,25 @@ def _absence_deduction_from_stored_rates(item, run) -> Decimal:
     refused instead of being recomputed into a figure nobody can defend.
     """
     rows = {key: row for key, row in _stored_day_rates(item).items() if key[0] == "absence"}
-    days_in_month = monthrange(run.period_start.year, run.period_start.month)[1]
+    days = Decimal(item.absence_days)
+    # Bounds first, and before anything is priced. A figure that cannot exist in the month is the reason HR can act
+    # on, and it is true whatever state the month is in. The stored-rate refusal below is the narrower case (a month
+    # that was already printed and carries no day rates) and it used to answer first, so the simulation reported
+    # "engine" for days that simply do not fit the month (10 Dec 2026).
+    days_in_month = absence_days_in_month(days, run.period_start.year, run.period_start.month)
     manual = bool(getattr(item, "absence_days_manual", False))
     if rows and not manual:
         priced = {day: row.rate * row.quantity for (_, day), row in rows.items()}
         return absence_deduction_for_days(priced, days_in_month)
     # Days HR typed as a number carry no dates, so there is nothing to price day by day: the single rate is the only
     # figure the record supports, and it is not a re-pricing.
-    if Decimal(item.absence_days) > 0 and not manual and getattr(run, "status", "draft") not in ("draft", "open"):
+    if days > 0 and not manual and getattr(run, "status", "draft") not in ("draft", "open"):
         raise ValueError(
-            f"Payroll item {item.id} carries {item.absence_days} absence day(s) with no stored day rates and its "
+            f"Payroll item {item.id} carries {days} absence day(s) with no stored day rates and its "
             "run is no longer open; the figure cannot be recomputed without re-pricing a month that was printed."
         )
     return absence_deduction(
-        Decimal(item.salary_basis), run.period_start.year, run.period_start.month, Decimal(item.absence_days)
+        Decimal(item.salary_basis), run.period_start.year, run.period_start.month, days
     )
 
 
