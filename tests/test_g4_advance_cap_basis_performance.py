@@ -47,7 +47,8 @@ def test_approval_rechecks_with_same_basis(db):
     assert req.status == "approved"
 
 
-def test_installment_advance_still_not_capped(db):
+def test_installment_advance_is_capped_too(db):
+    """Mo, 10 Dec 2026, through Main: the cap is not the regular advance's alone."""
     month_item(db, "0.00")
-    req = mk(db, "9000.00", kind="installment")
-    assert req.amount == D("9000.00")
+    with pytest.raises(ValueError):
+        mk(db, "9000.00", kind="installment")

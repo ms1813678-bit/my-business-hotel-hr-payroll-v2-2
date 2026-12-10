@@ -77,7 +77,7 @@ def test_pg_leave_decision_read_and_freshness_gate(db):
     assert prefill(db, 1, leave_fresh=False).reason == "leave_decision_stale"
     r = prefill(db, 1, leave_fresh=True)
     assert (r.status, r.net.net, r.leave.signed_amount) == ("complete", D("1652"), D("200"))   # exact 1451.61 + 200, stored whole
-    assert (r.paid_amount, r.received_declared, r.payment_source) == (None, False, "open")
+    assert (r.paid_amount, r.received_declared, r.payment_source) == (None, False, "payroll_run")
 
 
 def test_pg_latest_decision_wins(db):

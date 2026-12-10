@@ -3271,7 +3271,8 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 "regular_outstanding": regular_outstanding,
                 "installment_outstanding": installment_outstanding,
                 "limit": cap,
-                "available": max(Decimal("0.00"), cap - regular_outstanding),
+                # Mo, 10 Dec 2026: both kinds of advance are charged against the same month cap.
+                "available": max(Decimal("0.00"), cap - regular_outstanding - installment_outstanding),
             }
         for employee in employees:
             if advance_summary.get(employee.id) is None:

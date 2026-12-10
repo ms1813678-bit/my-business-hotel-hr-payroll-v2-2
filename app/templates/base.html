@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}نظام الموارد البشرية — M.Y. BUSINESS HOTEL{% endblock %}</title>
   <link rel="stylesheet" href="/static/vendor/flatpickr.min.css">
-  <link rel="icon" type="image/x-icon" href="/static/hony.ico">
+  <link rel="icon" type="image/x-icon" href="/static/hotel.ico">
   <link rel="stylesheet" href="/static/app.css">
   {% block head %}{% endblock %}
 </head>
@@ -22,7 +22,6 @@
           <div>
             <strong>M.Y. BUSINESS HOTEL</strong>
             <span class="brand-zh">M.Y. Business Hotel</span>
-            <img class="sidebar-product-logo" src="/static/hony-logo-light.svg" alt="HOnY">
           </div>
         </div>
       </div>
@@ -71,7 +70,7 @@
       <div class="app-lang-bar" style="display:flex;justify-content:flex-end;padding:6px 0">{% include "_header_language_picker.html" %}</div>
       <div class="theme-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       {% block content %}{% endblock %}
-      <footer>{% block footer %}<span class="dev-credit"><img class="dev-credit-logo" src="/static/hony-logo.svg" alt="HOnY">Developed by {{ credit_name(request) }} · 2027</span>{% endblock %}</footer>
+      <footer>{% block footer %}<span class="dev-credit"><img class="dev-credit-logo" src="/static/logo-badge.png" alt="M.Y. BUSINESS HOTEL">Developed by {{ credit_name(request) }} · 2027</span>{% endblock %}</footer>
     </main>
   </div>
   <script src="/static/vendor/flatpickr.min.js" defer></script>

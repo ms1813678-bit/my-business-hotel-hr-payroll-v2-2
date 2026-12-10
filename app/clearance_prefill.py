@@ -3,7 +3,8 @@
 Computes the CALCULATED dues for one employee and last work day from recorded sources. It writes
 nothing, pays nothing and excludes nobody from payroll. Four things stay separate:
   1. calculated dues (this module);
-  2. payment-source choice (payroll run or clearance cash): OPEN, not decided here;
+  2. payment source: the payroll run, decided by the owner on 10 Dec 2026 through Main - the leaver's last
+     month is the month's payroll run, never cash typed in the clearance sheet;
   3. recorded paid/received amounts: not recorded anywhere yet, so always None here;
   4. outstanding debt (advance larger than the dues).
 A payroll item, even approved or closed, is shown as status only. It is never proof of payment.
@@ -36,7 +37,9 @@ from app.payroll_workflow import (_active_day_set, _employee_snapshot_on_date, _
                                   deduction_line_amounts, employee_month_deductions)
 
 SETTLED_RUN_STATUSES = ('approved', 'closed')  # warning only: the end month is already in such a run
-PAYMENT_SOURCE_OPEN = 'open'  # payroll run vs clearance cash: not decided
+# Mo, 10 Dec 2026, through Main: the leaver's last month comes from the payroll run, not from cash in the
+# clearance sheet. The field stays so a reader sees which source the figures came from.
+PAYMENT_SOURCE = 'payroll_run'
 
 
 @dataclass(frozen=True)
@@ -61,7 +64,7 @@ class ClearancePrefill:
     # The same dues before they were rounded to whole pounds. The debt gate acts on this, so a shortfall smaller than
     # a pound still blocks instead of disappearing behind the printed figure (reviewer 3 through Main, 8 Dec 2026).
     exact_net: NetDues | None = None
-    payment_source: str = PAYMENT_SOURCE_OPEN
+    payment_source: str = PAYMENT_SOURCE
     recorded_open_debt: Decimal = Decimal('0.00')  # EmployeeDebt rows (created when the last run closed), net of recorded payments
     settlement_finalizable: bool = False           # employee_debts.settlement_can_finalize: no open recorded debt
     paid_amount: Decimal | None = None   # no recorded dues payment exists yet (debt payments are in employee_debts)

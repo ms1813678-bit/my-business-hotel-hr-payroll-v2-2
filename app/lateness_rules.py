@@ -7,7 +7,11 @@ Bands (Mo, 4 Dec 2026 01:00):
 - late arrival, 4-8 min: counts toward the counter; a full month allows 6 of them, scaled down for a
   month the employee worked only partly (see month_lateness_limits), and the P15 and P120 permissions sit
   on top of that allowance (Mo 15:48:33, answer 2).
-- late arrival, 9 min and over: deducted immediately, full minutes, and counts toward the counter.
+- late arrival, 9 min and over: deducted immediately, full minutes, and NOT counted toward the counter
+  (Mo, 10 Dec 2026, through Main: «الدقايق الزيادة متتحسبش في العدّاد»). His approved example holds: a
+  month at a counter of 8 that also carries a 9-minute late stays at 8, is not cancelled, and costs the
+  9 minutes only - 3.75 on a 6000 basic with an 8-hour day, not the whole month's lateness. This
+  supersedes the 4 Dec 2026 line that counted the 9+ late.
 - early departure, 1-6 min: never counted and never deducted.
 - early departure, over 6 min: deducted immediately, full minutes, and never counts toward the counter.
 - Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a month, arrival or
@@ -187,7 +191,12 @@ def evaluate_month(
                 deducted += m
                 charge(e.day, LATE, m)
                 continue
-            counted += 1
+            # A late of 9 minutes or more is deducted at once and does NOT move the counter (Mo, 10 Dec 2026,
+            # through Main: the extra minutes are not counted in the counter). Only a permission-covered late
+            # of that size still counts: the permission covers the event, and a covered late always counted
+            # (Mo 15:31), so the excess minutes are the only thing the counter ignores.
+            if covered:
+                counted += 1
             warning += 1
             if covered:
                 pending_lateness += free

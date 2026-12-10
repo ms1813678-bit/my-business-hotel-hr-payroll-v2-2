@@ -157,7 +157,20 @@ do, leaving it out keeps the screen to the employees who can be computed. This i
 
 ## Next batch, item 9: display only, no figure and no value changes (do it with items 3 and 7)
 
-Status: not started (11:56 PM).
+Status: done, measured on `0d52d2f2` (10 Dec 2026). What was already in the tree: 1 in `068a147f` (the separator follows
+the page language in all four joins of `payroll_run.html`) and 2 in the same batch and after it (`|fmt_money` on the
+simulation columns, `forms_clearance.html:17`, `leave_annual_settlement.html:6`, `leave_termination_decision.html:43,49`,
+`employees.html:74`). What this batch did: 4 (the term is «جدول الورديات» in the threeway paragraph as it already was in
+`base.html`, and `tests/test_i18n_page_purity.py::test_the_shift_schedule_term_is_written_one_way` fails on the old
+spelling) and 5 (the `app/digits.py` docstring now names the two exempt forms). Item 3 measured: the four pages the
+purity test covers carry no Arabic in en or zh, and the base chrome rides on all four.
+
+Settled 10 Dec 2026 (Main, 13:02), not changed: `/leave` in en and zh carries the Arabic leave-type names («سنوية»,
+«مرضية», «عارضة / طارئة», «عطلة رسمية», «راحة أسبوعية», «بدون أجر») inside the hidden `data-tr-kind="leave_type"` inputs
+of the translation editor. The visible page is pure English/Chinese. The standard was written wider than it meant (see
+the purity standard below), and hidden metadata that feeds the translation editor is not text that reaches the user. A
+later improvement, not before delivery: send the source term by id instead of by its Arabic text, which needs a lookup in
+the catalog and changes the editor's path.
 
 1. An Arabic comma on an English or Chinese page: `payroll_run.html:14, 40, 45, 50` join with `"، "` inside the Jinja
    expression, so the translator never sees it and "1001، 1002" comes out with an Arabic comma in en and zh. The
@@ -999,7 +1012,14 @@ What was measured instead: the strings the reviewer reported as Arabic in en/zh 
 translations (`جدول الورديات` -> `Shift schedule` / `排班表`, `مراجعة المصادر الثلاثة` -> `Three-source review` / `三来源审核`,
 and the rest), and a real logged-in en page renders the sidebar as
 `<a class="nav-link active" href="/schedules"><span class="dot"></span>Shift schedule</a>`, with the `/schedules` page in
-en holding no Arabic text node and no Arabic inside an attribute at all.
+en holding no Arabic text node and no Arabic in a visible attribute at all.
+
+**The purity standard, corrected 10 Dec 2026 (Main, 13:02).** "No Arabic in an attribute" was written wider than it
+meant, and the wider reading was wrong, not the code. What a page owes its language is the text that reaches the person:
+text nodes, `placeholder`, `label`, `title`, `aria-label` and error messages. It does not cover hidden metadata that
+feeds a tool, such as the translation editor's `data-tr-kind` inputs carrying the Arabic source term on `/leave`. Anyone
+tightening this rule later should keep that line where it is: a page that hides the Arabic source of a term is not a page
+that shows Arabic.
 
 **Closed 10 Dec 2026 in the suite, not in the gate.** `tests/test_i18n_page_purity.py` does what this section asked for
 and does it on every run: it builds the app on an in-memory database with a real `AdminSession` row and a signed session
@@ -1090,3 +1110,44 @@ One commit on 7d3a1f50, three test files, no product line. Read in the diff; not
 - Three Linux failures on 7d3a1f50 were test isolation, not the product: the two-first-pulls test counted every department change in the shared schema, the three-source adapter test asserted an absolute leave-register count of zero, and the discard-checkpoint walk stopped at migration `0086` because a device another file had paired left its state row behind. Each now measures its own rows, and the discard helper clears the foreign device states in the same disposable-database-guarded block.
 - No screen, sentence, figure or rule changed, so the guide and the CHANGELOG are untouched by this head.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## `f6313333`'s message describes a job-level split that does not exist (10 Dec 2026, record only)
+
+Status: not fixed on purpose. Main's decision, 10 Dec 12:55: the message stays as it is and the code stays as it is.
+
+The message of `f6313333` says the workflow group drops the sha while every job keeps it. The tree does not implement
+that split: `pg-acceptance.yml` and `extra-test-groups.yml` carry no `concurrency` key at all, and `tests.yml` has the
+workflow group `${{ github.workflow }}-${{ github.ref }}` with job-level groups on the `test` and `windows` jobs only.
+The current behaviour is the correct one.
+
+What is measured: with `github.sha` in the workflow group, from `c362436b` to `eb06584c` no run started for the newest
+head, because the branch moved faster than a run takes. The claim that no Python run finished after `b53230c6` was wrong,
+and `c312aa64` refutes it: its Linux job finished with a full result (33 failures). That correction is already in the
+comment at `tests.yml:20-22`.
+
+Why the message is not corrected and the workflow not changed: changing a workflow so it matches a written sentence is
+the same error as before, letting the code follow the docs instead of the docs follow the code. The wrong sentence stays
+in the history as the record of the mistake, and this entry is where the record is corrected.
+
+## The monthly attendance register: a 2026 import item, with its letter key settled (10 Dec 2026)
+
+Status: not built. Recorded here so the reader is built to the owner's file and not to a shape invented from the
+importer that exists today.
+
+The owner's real attendance file is one monthly sheet, "ATTENDANCE REGISTER — DEC 2026": a header row carrying the day
+numbers, an ID column and a name column, and one cell per employee per day holding a single letter or nothing. The
+totals sit in trailing columns, and the workbook also carries other month tabs and a dashboard. It is not a punch
+export, and the importer in the tree reads two shapes only (a program report of code/date/in/out, or a fingerprint
+report), so it refuses this file with `attendance_headers_not_found`.
+
+The letter key, in the owner's own words as relayed by Main on 10 Dec 2026 — «يوم شغل ومتجمعين في الاخر»: a blank cell
+is an ordinary working day and the letters are the exceptions only, with the totals gathered in the last columns of the
+sheet. The five letters as he listed them: `W` راحة أسبوعية (weekly rest), `A` سنوية (annual leave), `S` مرضي (sick
+leave), `U` غياب بدون أجر (unpaid absence), `H` رسمية (official leave). He does not write `P` at all, because a blank
+cell is already the attendance. The letters
+are leave-register codes, not attendance values, so they belong on the leave path. A blank day must therefore produce a
+day worked with no punch time, and the reader must not invent one. Any letter outside those five is refused with a clear
+error rather than interpreted, and identity is matched on the code exactly, never by name.
+
+Two consequences for whoever builds it: the reader needs a new day-worked-without-a-punch path in the attendance model
+(the owner's answer, not an inference), and the shape check has to accept a monthly grid instead of a punch header.

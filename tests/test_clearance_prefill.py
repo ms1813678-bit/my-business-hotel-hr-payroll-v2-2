@@ -52,7 +52,7 @@ def test_calendar_days_and_no_decision_is_incomplete_not_zero(db):
     r = prefill(db, 1)
     assert (r.days_in_month, r.days_worked, r.salary.amount) == (31, 15, D("1452"))        # exact 1451.61
     assert (r.status, r.reason, r.net) == ("incomplete", "leave_line_incomplete", None)
-    assert r.paid_amount is None and r.received_declared is False and r.payment_source == "open"
+    assert r.paid_amount is None and r.received_declared is False and r.payment_source == "payroll_run"
 
 
 def test_hired_mid_month_counts_from_service_start(db):

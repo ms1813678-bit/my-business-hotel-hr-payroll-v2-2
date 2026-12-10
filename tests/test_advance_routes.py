@@ -217,15 +217,19 @@ def test_advance_page_and_mutations_require_admin_and_csrf(advance_client):
     assert client.post("/advances/1/approve", data={}).status_code == 403
 
 
-def test_installment_advance_bypasses_25_percent_cap_and_creates_schedule(advance_client):
+def test_installment_advance_is_capped_and_creates_schedule(advance_client):
+    """Mo, 10 Dec 2026, through Main: an installment advance carries the same monthly cap as the regular one, so
+    the amount that used to pass uncapped is refused and one inside the cap still gets its schedule."""
     client = advance_client
     login(client)
     token = csrf(client.get("/advances"))
 
+    refused = submit_advance(client, token, amount="6000.00", advance_type="installment")
+    assert "error=" in refused.headers["location"]
     created = submit_advance(
-        client, token, amount="6000.00", advance_type="installment"
+        client, token, amount="1250.00", advance_type="installment"
     )
-    assert created.status_code == 303
+    assert created.headers["location"] == "/advances"
 
     with client.test_session_factory() as db:
         request = db.scalar(select(AdvanceRequest))
@@ -235,10 +239,10 @@ def test_installment_advance_bypasses_25_percent_cap_and_creates_schedule(advanc
 
     approved = client.post(
         f"/advances/{request_id}/approve",
-        data={"csrf_token": token, "installment_count": "6"},
+        data={"csrf_token": token, "installment_count": "5"},
         follow_redirects=False,
     )
-    assert approved.status_code == 303
+    assert approved.headers["location"] == "/advances"
 
     with client.test_session_factory() as db:
         request = db.get(AdvanceRequest, request_id)
@@ -248,11 +252,11 @@ def test_installment_advance_bypasses_25_percent_cap_and_creates_schedule(advanc
                 AdvanceInstallment.advance_request_id == request_id
             ).order_by(AdvanceInstallment.installment_number)
         ).scalars().all()
-        assert [row.amount for row in rows] == [Decimal("1000.00")] * 6
+        assert [row.amount for row in rows] == [Decimal("250.00")] * 5
         assert [row.payroll_month for row in rows] == [
             real_date(2026, 11, 1), real_date(2026, 12, 1),
             real_date(2027, 1, 1), real_date(2027, 2, 1),
-            real_date(2027, 3, 1), real_date(2027, 4, 1),
+            real_date(2027, 3, 1),
         ]
 
 
@@ -272,10 +276,11 @@ def test_advance_statuses_are_translated_to_arabic(advance_client):
     login(client)
     token = csrf(client.get("/advances"))
 
-    assert submit_advance(client, token, amount="1000.00").status_code == 303
-    assert submit_advance(client, token, amount="1500.00", advance_type="installment").status_code == 303
-    assert submit_advance(client, token, amount="2000.00", advance_type="installment").status_code == 303
-    assert submit_advance(client, token, amount="2500.00", advance_type="installment").status_code == 303
+    # one month's cap covers both kinds of advance (Mo, 10 Dec 2026), so the four requests share 1,250.00
+    for amount, kind in (("300.00", "regular"), ("300.00", "installment"),
+                         ("300.00", "installment"), ("300.00", "installment")):
+        created = submit_advance(client, token, amount=amount, advance_type=kind)
+        assert created.headers["location"] == "/advances"
 
     with client.test_session_factory() as db:
         request_ids = db.scalars(
@@ -328,10 +333,10 @@ def test_regular_advance_approval_forces_one_installment_even_when_forged(advanc
     client = advance_client
     login(client)
     token = csrf(client.get("/advances"))
-    assert submit_advance(client, token, amount="1250.00").status_code == 303
+    assert submit_advance(client, token, amount="1000.00").headers["location"] == "/advances"
     assert submit_advance(
-        client, token, amount="6000.00", advance_type="installment"
-    ).status_code == 303
+        client, token, amount="250.00", advance_type="installment"
+    ).headers["location"] == "/advances"
 
     page_before_approval = client.get("/advances")
     assert 'type="hidden" name="installment_count" value="1"' in page_before_approval.text
@@ -395,11 +400,11 @@ def test_duplicate_approval_rejection_and_payment_posts_do_not_duplicate_actions
     login(client)
     token = csrf(client.get("/advances"))
 
-    # Use installment advances so these requests do not consume the regular cap.
-    for amount in ("1000.00", "1100.00"):
+    # Two installments inside the month's shared cap (Mo, 10 Dec 2026: both kinds count against it).
+    for amount in ("600.00", "600.00"):
         assert submit_advance(
             client, token, amount=amount, advance_type="installment"
-        ).status_code == 303
+        ).headers["location"] == "/advances"
 
     with client.test_session_factory() as db:
         request_ids = db.scalars(
