@@ -230,7 +230,31 @@ _DEVICE = {
         'device_history',
         'غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي'),
 }
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE}
+# Nine codes raised in app/main.py reached the error page as the code itself in all three languages. Each sentence says
+# what the owner has to do next, in the tone of the tables above (Main, 10 Dec 2026).
+_RAW_CODES = {
+    'invalid_report_export': (
+        'report', 'تعذر حفظ التقرير: الصيغة المطلوبة مش Excel أو PDF، أو الملف فاضي. أعد توليد التقرير من الشاشة وحاول تاني.'),
+    'security_department_not_configured': (
+        'department', 'مفيش قسم أمن محدد في الإعدادات. حدد قسم الأمن من إعدادات الأقسام قبل تجهيز جدول الأمن.'),
+    'security_department_must_have_at_least_two_active_employees': (
+        'employees', 'قسم الأمن لازم يكون فيه موظفان نشطان على الأقل. أكمل بيانات الموظفين أو راجع قسم الأمن.'),
+    'security_employee_identifiers_are_ambiguous_for_excel_mapping': (
+        'identity', 'فيه رقم أو كود موظف متكرر لأكثر من موظف في قسم الأمن، فمش ممكن نعرف اليوم بتاع مين. راجع أرقام الموظفين.'),
+    'security_employee_identifiers_must_resolve_to_at_least_two_employees': (
+        'identity', 'أرقام موظفين قسم الأمن كلها بتوصل لنفس الموظف. راجع أرقام الموظفين في ملف الموظف.'),
+    'no_employee_identifiers_configured': (
+        'identity', 'مفيش أرقام موظفين مسجلة، فمش ممكن نربط ملف البصمة بالموظفين. سجّل كود الموظف أو رقم البصمة في ملف الموظف الأول.'),
+    'unsupported_attendance_source_type': (
+        'source', 'نوع ملف الحضور غير معروف. اختر تقرير البرنامج أو ملف البصمة.'),
+    'attendance_import_issue_not_found': (
+        'reference', 'المشكلة اللي بتحاول تحلها مش موجودة في دفعة الاستيراد دي. افتح دفعة الاستيراد من جديد.'),
+    'security_roster_day_not_ready_for_approval': (
+        'ready', 'اليوم ده مش جاهز للاعتماد: فيه تعارض أو بيانات ناقصة. راجع اليوم قبل ما تعتمده.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE,
+                  **_RAW_CODES}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
 POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
