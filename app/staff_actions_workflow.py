@@ -156,6 +156,14 @@ def create_staff_action(
     )
     db.add(item)
     db.flush()
+    if refund_days:
+        # The refunded days are part of the entry, not a hint: the duplicate check compares them, so a caller that
+        # passes them to a function that drops them leaves the refund-day half of that rule inert (review,
+        # 10 Dec 2026). One row per day, because a day cannot be refunded twice.
+        from app.models import RefundedAbsenceDay
+        for day in dict.fromkeys(refund_days):
+            db.add(RefundedAbsenceDay(employee_id=employee_id, work_date=day, staff_action_id=item.id))
+        db.flush()
     db.add(AuditLog(
         actor=actor,
         action=f"{kind}_created",
@@ -406,9 +414,4 @@ def create_attendance_adjustment(
         retroactive_for_override=attendance_month,
         refund_days=list(day_dates) if day_dates else None,
     )
-    if day_dates:
-        from app.models import RefundedAbsenceDay
-        for d in day_dates:
-            db.add(RefundedAbsenceDay(employee_id=employee_id, work_date=d, staff_action_id=action.id))
-        db.flush()
     return action
