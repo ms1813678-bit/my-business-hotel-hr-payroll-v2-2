@@ -9,6 +9,22 @@ from app.sync_refused_pushes import mark_reviewed, open_refused_pushes, record_r
 from tests.test_sync_stage4_push import Dev, env, push  # noqa: F401
 
 SECRET = "SECRETNAME-Zq9"
+
+
+@pytest.fixture(autouse=True)
+def _clean_refusal_records():
+    """Each case starts from an empty refusal log.
+
+    The cases in this file read the record table as a whole (`count(SyncRefusedPush.id)`), so a row left by another
+    case makes the next one pass or fail for the wrong reason. Cleaning before every case is what keeps a failure here
+    a statement about the code (Main, 10 Dec 2026).
+    """
+    from app.db import engine
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM sync_refused_push_rows"))
+        conn.execute(text("DELETE FROM sync_refused_pushes"))
+        conn.execute(text("DELETE FROM audit_logs WHERE action = 'sync_push_refused_after_restore'"))
+    yield
 MAIN_EPOCH = "1764331200-ab12cd"
 
 
