@@ -16,9 +16,9 @@ from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.employee_limits import MAX_BASIC_SALARY
 from app.print_amounts import fmt_pounds, printed_pounds
-from app.salary_certificate import certificate_number_check, certificate_source
+from app.salary_certificate import certificate_source
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
-                                         parse_amount, sheets, validate, word_document)
+                                         sheets, validate, word_document)
 
 
 # The review page states the difference in the interface language, from the server, before anything is issued
@@ -122,13 +122,6 @@ def certificate_router(templates):
                 source, initial = certificate_source(db, employee_id)
                 if str(form.get('digest', '')) != source['digest']:
                     raise ValueError('تغير مصدر البيانات. افتح المراجعة من جديد قبل الإصدار.')
-                # The number on the sheet is the month's own total and the letters are computed from it: a typed
-                # number that differs is refused by certificate_number_check, and typed words never reach the
-                # certificate. (6164b15e turned that refusal into a confirm-and-print step and attributed the change
-                # to a source that does not exist; this restores the refusal, Main 9 Dec 2026.)
-                values['salary'] = certificate_number_check(parse_amount(values['salary']), source)
-                values['salary_words_ar'] = initial['salary_words_ar']
-                values['salary_words_zh'] = initial['salary_words_zh']
                 language = language_of(getattr(request.state, 'language', None))
                 if output == 'docx':
                     response = Response(word_document(values, language), media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',

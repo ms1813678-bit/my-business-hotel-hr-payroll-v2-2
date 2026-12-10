@@ -884,15 +884,14 @@ def _fmt_number(value) -> str:
     PDF's comparison columns both point here, so this stays the amount formatter (reviewer, 9 Dec 2026)."""
     if value is None:
         return "—"
-    if isinstance(value, Decimal):
-        value = float(value)
-    if isinstance(value, float):
-        rounded = round(value, 2)
-        if rounded == int(rounded):
-            return f"{int(rounded):,}"
-        return f"{rounded:,.2f}"
-    if isinstance(value, int):
-        return f"{value:,}"
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        # round(float, 2) is half to even: 12.125 printed 12.12 while the ledger stores 12.13. Same money() as every
+        # screen and the payslip (Main, 10 Dec 2026: the same rule, a latent difference rather than a current one).
+        from app.payroll_math import money as _money
+        amount = _money(Decimal(str(value)))
+        if amount == amount.to_integral_value():
+            return f"{int(amount):,}"
+        return f"{amount:,.2f}"
     return str(value)
 
 

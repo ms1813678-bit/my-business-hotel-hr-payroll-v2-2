@@ -40,13 +40,13 @@
 <tr><td>الفترة</td><td><bdi>{{ basis.period_start }} — {{ basis.period_end }}</bdi></td></tr>
 <tr><td>حالة المسير</td><td><bdi>{{ basis.run_status|status_label }}</bdi></td></tr>
 <tr><td>الموظف</td><td><bdi>{{ basis.employee_code }}</bdi></td></tr>
-<tr><td>الراتب الأساسي</td><td><bdi>{{ basis.basic_salary }}</bdi></td></tr>
-<tr><td>مكافأة الأداء</td><td><bdi>{{ basis.performance_bonus }}</bdi></td></tr>
+<tr><td>الراتب الأساسي</td><td><bdi>{{ basis.basic_salary|fmt_money }}</bdi></td></tr>
+<tr><td>مكافأة الأداء</td><td><bdi>{{ basis.performance_bonus|fmt_money }}</bdi></td></tr>
 </tbody></table>{% endif %}</section>
 {% if last %}<section class="notice"><h2>آخر قرار مسجل</h2><table><tbody>
 <tr><td>الأيام المقررة</td><td><bdi>{{ last.display_days }}</bdi></td></tr>
-<tr><td>المبلغ للعلم</td><td>{% if last.information_amount is none %}غير متاح{% else %}<bdi>{{ last.information_amount }}</bdi>{% endif %}</td></tr>
-{% if last.entitlement_cancelled %}<tr><td>خصم الإجازة السنوية المأخوذة (للعلم، لا يغذي المستحقات)</td><td>{% if last.deduction_amount is none %}غير متاح{% else %}<bdi>{{ last.deduction_amount }}</bdi>{% endif %}</td></tr>{% endif %}
+<tr><td>المبلغ للعلم</td><td>{% if last.information_amount is none %}غير متاح{% else %}<bdi>{{ last.information_amount|fmt_money }}</bdi>{% endif %}</td></tr>
+{% if last.entitlement_cancelled %}<tr><td>خصم الإجازة السنوية المأخوذة (للعلم، لا يغذي المستحقات)</td><td>{% if last.deduction_amount is none %}غير متاح{% else %}<bdi>{{ last.deduction_amount|fmt_money }}</bdi>{% endif %}</td></tr>{% endif %}
 <tr><td>سجله</td><td><bdi>{{ last.recorded_by }}</bdi></td></tr>
 </tbody></table></section>{% endif %}
 {% endif %}

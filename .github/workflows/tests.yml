@@ -101,8 +101,14 @@ jobs:
         run: python -m scripts.run_ci_suite
 
   windows:
-    name: Windows runner compatibility (Python 3.11)
+    name: Windows runner compatibility (Python 3.11, shard ${{ matrix.shard }}/3)
     runs-on: windows-latest
+    # Three shards of whole sessions, balanced by the measured Linux map. A session owns one freshly migrated database,
+    # so the split is by session, never by file (Main, 10 Dec 2026).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # The suite takes 70 to 106 minutes depending on runner speed; 105 cancelled three runs in their last session.
     timeout-minutes: 180
     env:
@@ -221,11 +227,11 @@ jobs:
           $env:DATABASE_URL = $env:DATABASE_URL -replace '/hotel_test$', '/synthetic_cycle_probe'
           python -m scripts.initialize_database
           python -m pytest -v tests/test_return_register_cycle.py
-      - name: Run complete Windows test suite
+      - name: Run Windows test suite (shard ${{ matrix.shard }}/3)
         # faulthandler prints the stack of any test that runs longer than ten minutes, so a stall is named in the log.
         env:
           PYTEST_ADDOPTS: -o faulthandler_timeout=600
-        run: python -m scripts.run_ci_suite
+        run: python -m scripts.run_ci_suite --shard ${{ matrix.shard }}/3
       - name: Stop isolated Windows PostgreSQL cluster
         if: always()
         shell: pwsh

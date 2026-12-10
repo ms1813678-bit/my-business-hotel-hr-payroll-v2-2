@@ -92,8 +92,13 @@ def _validate(data: ClearanceFormData) -> None:
         raise ClearanceDataError("بيانات نموذج إخلاء الطرف ناقصة: " + "، ".join(missing))
     if data.reason is ClearanceReason.OTHER and not data.reason_other.strip():
         raise ClearanceDataError("سبب انتهاء الخدمة «أخرى» يحتاج نصًا توضيحيًا.")
-    too_long = [f"{label} (حده {limit} حرفًا)" for label, (attribute, limit) in _TEXT_FIELDS.items()
-                if len((getattr(data, attribute) or "").strip()) > limit]
+    # The two fields filled from the employee record are not on the screen: a clerk who sees "employee_name_latin" in a
+    # refusal has nothing to fix. They report the Arabic field the clerk does see (FORMS-4, Main 10 Dec 2026).
+    hidden_to_visible = {"employee_name_latin": "اسم الموظف", "job_title_zh": "المسمى الوظيفي"}
+    too_long = list(dict.fromkeys(
+        f"{hidden_to_visible.get(attribute, label)} (حده {limit} حرفًا)"
+        for label, (attribute, limit) in _TEXT_FIELDS.items()
+        if len((getattr(data, attribute) or "").strip()) > limit))
     if too_long:
         raise ClearanceDataError("هذه الحقول أطول من المسموح، والورقة لن تبقى في صفحة واحدة: " + "، ".join(too_long))
 

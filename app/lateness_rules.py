@@ -125,6 +125,10 @@ def evaluate_month(
     cancel_at: int = CANCEL_AT,
     tolerated_limit: int = TOLERATED_PER_MONTH,
 ) -> LatenessResult:
+    # The guards the old hourly_rate() carried: the formula now divides by daily_hours inline, so a zero divisor has to
+    # be a sentence a person can act on, not a ZeroDivisionError.
+    if basic_salary < 0 or daily_hours <= 0:
+        raise ValueError("Salary must be non-negative and daily hours must be positive.")
     if cancel_at < 1:
         raise ValueError("The cancel threshold must be at least one event.")
     if tolerated_limit < 1:

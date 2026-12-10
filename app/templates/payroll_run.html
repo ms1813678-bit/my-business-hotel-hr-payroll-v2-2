@@ -312,10 +312,10 @@
       <td>{{ row.employee_code }} — {{ row.employee_name }}</td>
       <td>{{ row.stored_value }}</td>
       <td>{{ row.hypothetical_value }}</td>
-      <td>{{ row.net_before }}</td>
+      <td>{{ row.net_before|fmt_money }}</td>
       {% if row.feasible %}
-      <td>{{ row.net_after }}</td>
-      <td>{{ row.net_delta }}</td>
+      <td>{{ row.net_after|fmt_money }}</td>
+      <td>{{ row.net_delta|fmt_money }}</td>
       <td>{{ row.carried_out_after }}</td>
       {% else %}
       {% if row.infeasible_reason == "absence_bounds" %}
@@ -330,10 +330,10 @@
     {% endfor %}
     <tr>
       <td><strong>الإجمالي</strong></td><td colspan="2"></td>
-      <td><strong>{{ simulation.total_net_before }}</strong></td>
+      <td><strong>{{ simulation.total_net_before|fmt_money }}</strong></td>
       {% if simulation.totals_complete %}
-      <td><strong>{{ simulation.total_net_after }}</strong></td>
-      <td><strong>{{ simulation.total_net_delta }}</strong></td>
+      <td><strong>{{ simulation.total_net_after|fmt_money }}</strong></td>
+      <td><strong>{{ simulation.total_net_delta|fmt_money }}</strong></td>
       <td></td>
       {% else %}
       <td colspan="3"><strong>غير مكتمل: توجد بنود غير ممكنة</strong></td>

@@ -165,32 +165,3 @@ def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
     over = str(MAX_BASIC_SALARY + 500)
     assert validate(dict(base, salary=over))['salary'] == over, "a legal basic plus allowances can exceed the ceiling"
     assert MAX_BASIC_SALARY == Decimal('1000000')
-
-
-def test_the_printed_number_is_the_month_total_and_the_ceiling_is_on_the_basic():
-    """It pinned the typed figure printing as typed (6164b15e). It pins the month's own total again: a typed number that
-    differs is refused, so the sheet and its words always agree. The approved ceiling is applied to the basic the
-    certificate reads, not to the total that includes allowances."""
-    from decimal import Decimal
-
-    from app.employee_limits import MAX_BASIC_SALARY
-    from app.salary_certificate import CertificateRefused, certificate_number_check
-
-    source = {'total': '8000', 'basic': '7000'}
-    assert certificate_number_check('8000.00', source) == '8000'
-    with pytest.raises(CertificateRefused) as refused:
-        certificate_number_check('5000', source)
-    assert 'لا يطابق' in str(refused.value)
-    # It pinned a total of 1,500,000 printing as typed. It pins the refusal for every number again: the ceiling is not
-    # what stops that total, the month's own total is, and only the employee's real basic is capped.
-    with pytest.raises(CertificateRefused) as refused:
-        certificate_number_check('1500000', source)
-    assert 'لا يطابق' in str(refused.value)
-    # A basic inside the ceiling with allowances pushing the total above it is a normal certificate.
-    above = {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY)}
-    assert certificate_number_check(str(MAX_BASIC_SALARY + 500), above) == above['total']
-    with pytest.raises(CertificateRefused) as refused:
-        certificate_number_check(str(MAX_BASIC_SALARY + 500),
-                                 {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY + 1)})
-    assert 'الحد المسموح' in str(refused.value)
-    assert Decimal('1') == Decimal('1.00')

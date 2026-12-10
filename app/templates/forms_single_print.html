@@ -89,7 +89,9 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
     var note = document.getElementById('one-sheet-refusal');
     var button = document.getElementById('sheet-print');
     if (note) note.hidden = false;
-    if (button) button.disabled = true;
+    /* A refused sheet offers no print action at all: a disabled button still sits there looking usable, and the
+       paper a click produced carried the refusal sentence and nothing else (Main, 10 Dec 2026). */
+    if (button) { button.disabled = true; button.hidden = true; }
     /* The paper must be empty too, not only the button disabled: the print stylesheet hides .sheet on a refused page. */
     document.body.classList.add('sheet-refused');
   }

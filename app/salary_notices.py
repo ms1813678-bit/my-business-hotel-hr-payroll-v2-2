@@ -36,10 +36,21 @@ def problem_message(db, emp, problem):
     return PROBLEM_MESSAGES[problem]
 
 
+def later_salary_change_date(db, emp):
+    """The newest effective date main already applied to this employee's salary, or None."""
+    if emp is None or emp.id is None:
+        return None
+    return db.scalar(select(func.max(EmployeeChange.effective_date)).where(
+        EmployeeChange.employee_id == emp.id, EmployeeChange.field_name == "basic_salary"))
+
+
 def problem_detail(db, emp, problem):
-    """The second line under a refusal when it names a value. No refusal names one now: the stale-date refusal that
-    used it is reverted (source: none, behaviour inherited from 5f7cd790^), and the callers still call this."""
-    return None
+    """The second line under a refusal when it names a value. Only the stale-date refusal does (Main, 10 Dec 2026:
+    naming the date the refusal is about is what lets the employee see the problem; the line comes back)."""
+    if problem != "date_older_than_later_change":
+        return None
+    later = later_salary_change_date(db, emp)
+    return None if later is None else "آخر تاريخ سريان: " + later.isoformat()
 
 
 def salary_change_problem(db, emp, new, reason, when):

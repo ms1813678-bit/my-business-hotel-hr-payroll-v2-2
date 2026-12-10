@@ -4,7 +4,8 @@
     "148fef50/Linux47585886103",
     "590a0650/Linux47643395646",
     "local wall measurement: tests/test_g8b_ai_page_helpers.py (renamed to tests/g8b_page_helpers.py, a helper pytest does not collect), tests/test_m1a.py, tests/test_session_expiry_answers.py",
-    "local wall measurement: tests/test_sync_status_sentences_not_codes.py (2 s, interpreter startup excluded)"
+    "local wall measurement: tests/test_sync_status_sentences_not_codes.py (2 s, interpreter startup excluded)",
+    "local wall measurement on 10 Dec 2026: tests/test_employee_basic_constraint.py (4.57 s), tests/test_screen_money_rounding.py (1.11 s), interpreter startup excluded"
   ],
   "seconds": {
     "tests/test_a1_department_asof.py": 8,
@@ -180,6 +181,7 @@
     "tests/test_display_localization.py": 1,
     "tests/test_edit_before_hire_refused.py": 1,
     "tests/test_edit_form_limits_and_position_zh.py": 2,
+    "tests/test_employee_basic_constraint.py": 5,
     "tests/test_employee_cairo_today.py": 1,
     "tests/test_employee_work_start_receipt.py": 3,
     "tests/test_employees_form_flow.py": 2,
@@ -640,6 +642,7 @@
     "tests/test_schedule_schema.py": 25,
     "tests/test_schedule_workbook.py": 9,
     "tests/test_schema_version_gate.py": 3,
+    "tests/test_screen_money_rounding.py": 2,
     "tests/test_security.py": 1,
     "tests/test_security_month_export_route.py": 1,
     "tests/test_security_month_workbook.py": 1,

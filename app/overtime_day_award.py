@@ -13,6 +13,7 @@ from app.models import (AdminAccount,AdminSession,PayrollItem,PayrollRun,Payroll
     AttendanceDailyRecord,AttendanceImportBatch,LeaveMonthClose,OvertimeDayReviewReceipt,OvertimeDayAward,AuditLog)
 from app.restore_lock import acquire_credential_write_lock,read_restore_epoch
 from app.overtime_day_source import attendance_duration_diagnostic
+from app.payroll_math import overtime_amount
 
 
 def scalar(v):
@@ -76,9 +77,9 @@ def derive(db,p,*,editable=True):
     hours=Decimal(p['manual_hours'])
     if hours>extra and not p['reason']:raise ValueError('Excess hours require explicit reason.')
     if not isinstance(item.salary_basis,Decimal) or not item.salary_basis.is_finite() or item.salary_basis<0:raise ValueError('Nonnegative stored pay basis required.')
-    with localcontext() as ctx:
-        ctx.prec=250
-        rate=item.salary_basis/Decimal(30)/Decimal(p['rate_divisor']);amount=rate*hours
+    # Multiply first, round once (ORDER-2): the rounded rate times the hours lost a piastre on an exact half, the same
+    # defect ORDER-1 fixed on the monthly path. overtime_amount owns the divisor check and the single rounding.
+    amount=overtime_amount(item.salary_basis,hours,Decimal(p['rate_divisor']))
     batches=[]
     for source_type,batch_id in (('program_report',row.program_import_batch_id),('fingerprint',row.fingerprint_import_batch_id)):
         if batch_id is None:continue

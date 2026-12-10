@@ -19,24 +19,6 @@ class CertificateRefused(ValueError):
     pass
 
 
-def certificate_number_check(submitted, source):
-    """The number on the sheet is the month's own total, and its letters are computed from that same number.
-
-    A typed number that differs from the approved total is refused, so the figure and its words can never disagree on
-    a sheet that goes to a bank. The approved ceiling is a limit on the employee's real basic salary, which is a
-    different check and also a refusal.
-
-    source: none - both refusals are inherited from before 6164b15e. That commit turned the first one into a
-    warning and credited a decision that no message or recorded decision item supports; nothing here is a new rule.
-    """
-    from app.employee_limits import MAX_BASIC_SALARY
-    if Decimal(str(submitted)) != Decimal(str(source['total'])):
-        raise CertificateRefused('الراتب المكتوب لا يطابق راتب الشهر المعتمد. أعد فتح المراجعة وأعد الإصدار.')
-    if Decimal(str(source['basic'])) > MAX_BASIC_SALARY:
-        raise CertificateRefused('الراتب الأساسي أكبر من الحد المسموح')
-    return source['total']
-
-
 def certificate_source(db, employee_id):
     """The salary a certificate prints, and the record of where every figure came from.
 

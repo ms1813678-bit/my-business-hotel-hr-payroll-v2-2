@@ -114,6 +114,18 @@ The test: a complete employee (service period, salary, leave decision with a fre
 zh), asserting the sheet renders once, carries one letterhead, prints in the posted language only, and that the audit
 row exists exactly once for a printed sheet and not at all for a refused one.
 
+## Note on LIM-1: the ceiling only measures the top
+
+`MONEY_COLUMN_CEILING` refuses a figure above what the money columns hold. There is no lower bound: a negative figure is
+only refused where its own rule refuses it, not by the ceiling check.
+
+## Question for Mo (not implemented): the salary certificate and the figure the clerk types
+
+The certificate prints the approved month's total. Should a typed figure that differs from that total be refused (the
+sheet does not print at all), or may the clerk issue the certificate with the figure they typed? The refusal came in with
+a comment that credited a decision no message or recorded item supports, so it is reverted and the question stays open
+(Main, 10 Dec 2026). Until Mo answers, the sheet prints what was typed, as it did before that change.
+
 ## Question for Mo (not implemented): which carry grant a day comes off
 
 A carried day is taken off the grant the person names on the screen. An automatic oldest-first order (FIFO) was built on

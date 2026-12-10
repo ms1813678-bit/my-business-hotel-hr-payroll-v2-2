@@ -304,6 +304,47 @@ def linux_chunks(files):
     return groups
 
 
+def requested_shard(argv):
+    """`--shard N/M`: run only session group N of M. Sessions, never files: a session owns one fresh database."""
+    if '--shard' not in argv:
+        return None
+    at=argv.index('--shard')
+    if at+1>=len(argv):
+        raise RuntimeError('--shard needs N/M.')
+    index,slash,total=argv[at+1].partition('/')
+    if not slash or not index.isdigit() or not total.isdigit():
+        raise RuntimeError('--shard needs N/M with whole numbers.')
+    index,total=int(index),int(total)
+    if total<1 or not 1<=index<=total:
+        raise RuntimeError('--shard needs 1 <= N <= M.')
+    return index,total
+
+
+def shard_sessions(sessions,index,total):
+    """Split whole sessions across M shards, balanced by planned weight, and keep shard `index`.
+
+    A session is the unit because it owns one freshly migrated database: splitting files across shards would put two
+    shards on the same rows. Balancing uses the same measured map as the session split, and an unknown file keeps the
+    conservative default rather than being dropped. Each shard's databases are prefixed so parallel jobs never collide.
+    """
+    import json
+    profile=json.loads(LINUX_TIMING_FILE.read_text())
+    weights=[sum(profile['seconds'].get(f,30) for f in subset) for _,_,_,subset,_ in sessions]
+    order=sorted(range(len(sessions)),key=lambda i:-weights[i])
+    loads=[0]*total
+    buckets=[[] for _ in range(total)]
+    for i in order:
+        lightest=min(range(total),key=lambda b:(loads[b],b))
+        buckets[lightest].append(i); loads[lightest]+=weights[i]
+    kept=[]
+    for i in sorted(buckets[index-1]):
+        database,name,number,subset,groups_total=sessions[i]
+        kept.append((f'shard{index}_{database}',name,number,subset,groups_total))
+    print(f'CI shard {index}/{total}: {len(kept)} of {len(sessions)} sessions, planned {loads[index-1]}s '
+          f'(all shards: {loads})',flush=True)
+    return kept
+
+
 def session_groups(files):
     # Windows retains its existing weights, chunk count and splitting algorithm.
     if len(files)<CHUNKS*10:return [files]
@@ -419,6 +460,9 @@ def main():
             # Inside a session, every workflow acceptance file gets a database of its own.
             for database,subset in database_runs(f'{name}_s{number}',group,workflow_files(root)):
                 sessions.append((database,name,number,subset,len(groups)))
+    shard=requested_shard(sys.argv[1:])
+    if shard:
+        sessions=shard_sessions(sessions,shard[0],shard[1])
     # Refuse collisions before doing any work or dropping anything.
     created=[]
     isolated_by_marker=sum(len(subset) for _,_,_,subset,_ in sessions if len(subset)==1)
