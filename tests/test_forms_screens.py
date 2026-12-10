@@ -562,7 +562,8 @@ def test_connected_print_and_word_refuse_when_the_dues_cannot_be_computed(forms_
     for path in ("/forms/clearance/print", "/forms/clearance/docx"):
         r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-        assert "تعذر التأكد من المستحقات والدين" in r.text and "<section class=\"sheet" not in r.text
+        # The refusal names the cause the prefill found, not a sentence about the dues (Main, 10 Dec 2026).
+        assert "يوجد قسط سلفة من شهر سابق لم يُخصم" in r.text and "<section class=\"sheet" not in r.text
 
 
 def test_connected_print_and_word_refuse_on_a_stale_leave_decision(forms_client, monkeypatch):
@@ -574,7 +575,7 @@ def test_connected_print_and_word_refuse_on_a_stale_leave_decision(forms_client,
     for path in ("/forms/clearance/print", "/forms/clearance/docx"):
         r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-        assert "تعذر التأكد من المستحقات والدين" in r.text and "<section class=\"sheet" not in r.text
+        assert "تغيرت بيانات قرار الإجازة بعد حفظه" in r.text and "<section class=\"sheet" not in r.text
 
 
 # ---- repayment plan: print unblocks when every open debt has a plan (Mo, 30 Nov 10:36 and 10:50) ----
@@ -648,7 +649,7 @@ def test_a_plan_does_not_unblock_incomplete_dues_or_a_shortfall_without_a_debt_r
     csrf, _ = _tok(forms_client)
     assert _plan(forms_client, csrf, debt_id).status_code == 303
     r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
-    assert "تعذر التأكد من المستحقات والدين" in r.text
+    assert "يوجد قسط سلفة من شهر سابق لم يُخصم" in r.text
 
 
 def test_computed_shortfall_without_a_debt_row_stays_blocked(forms_client, monkeypatch):
