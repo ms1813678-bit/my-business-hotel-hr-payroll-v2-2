@@ -404,7 +404,14 @@ def database_runs(name,group,isolated=frozenset()):
 # A database refusing a row because the same data is already there, from an earlier file in the same database. The marker
 # set is a fallback for the collision class the marker files cannot predict: a file that builds a payroll run through a
 # helper does not name PayrollRun, so it is not isolated up front and collides at run time (Main, 9 Dec 2026).
-COLLISION_MARKERS=('duplicate key value violates unique constraint','already exists','Existing opening receipt')
+# A file that leaves rows behind shows up in a later file as one of these, and running that file alone tells the two
+# apart: if it passes alone it was the rows, and if it fails alone it is its own defect. A foreign key that points at a
+# department another file removed, and a selection whose employee/department no longer matches, are the same shape as a
+# duplicate key - both were missing from this list, so the 22 files that failed on b53230c6 were never retried alone and
+# nothing in the log said whether they fail on their own (Main, 10 Dec 2026, read off the Linux log).
+COLLISION_MARKERS=('duplicate key value violates unique constraint','already exists','Existing opening receipt',
+    'ForeignKeyViolation','employees_department_id_fkey',
+    'Resolved employee/department selection no longer matches')
 
 
 def failed_files(output):
