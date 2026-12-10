@@ -95,4 +95,6 @@ def test_finance_and_assistant_roles_still_cannot_ask(pgapp, clean_memory, monke
     got = pgapp.get("/ai", follow_redirects=False)
     assert got.status_code in (302, 303, 307, 401, 403)
     post = pgapp.post("/ai", data={"question": q, "csrf_token": ""}, follow_redirects=False)
-    assert post.status_code in (302, 303, 307, 400, 401, 403) and "7777" not in post.text
+    # The screen prints money with a thousands separator, so the leak to look for is the printed shape; asserting the
+    # stored shape here could never fail (Main, 10 Dec 2026).
+    assert post.status_code in (302, 303, 307, 400, 401, 403) and "7,777" not in post.text

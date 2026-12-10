@@ -34,9 +34,24 @@ def csrf(response):
     return m.group(1)
 
 
+def _login_diagnosis(username):
+    """Why a sign-in could answer 401: the row, its flag, and whether the restore passphrase is armed."""
+    from sqlalchemy import text
+    from app.models import AdminAccount
+    from app.security import verify_password
+    with SessionLocal() as db:
+        rows = db.scalars(select(AdminAccount).where(AdminAccount.username == username)).all()
+        flag = db.execute(text("SELECT value FROM system_settings WHERE key = 'post_restore_passphrase_required'")).scalar()
+        return dict(rows=[(r.username, r.active) for r in rows],
+                    password_ok=bool(rows) and verify_password(PASSWORD, rows[0].password_hash),
+                    passphrase_flag=flag)
+
+
 def login(client, username):
-    assert client.post('/login', data=dict(csrf_token=csrf(client.get('/login')), username=username, password=PASSWORD),
-                       follow_redirects=False).status_code == 303
+    response = client.post('/login', data=dict(csrf_token=csrf(client.get('/login')), username=username, password=PASSWORD),
+                           follow_redirects=False)
+    # The body and the state behind it, so a red run on another runner says why instead of only 401 (Main, 10 Dec 2026).
+    assert response.status_code == 303, f'{response.status_code} {_login_diagnosis(username)} {response.text[:400]}'
 
 
 def seed(tag):

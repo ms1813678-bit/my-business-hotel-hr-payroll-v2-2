@@ -15,7 +15,11 @@ from tests.test_g8b_ai_page_languages_pg import clean_memory  # noqa: F401
 from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F401
 
 PW = "Role-Test-Password-123!"
-SALARY = "7777.00"
+# The stored figure and the printed one are two different strings: the record holds 7777.00, and the screen prints
+# money with a thousands separator. Asserting the stored shape against the page made the positive test fail and, worse,
+# made every "the salary is not in this response" assertion vacuous (Main, 10 Dec 2026).
+SALARY_STORED = "7777.00"
+SALARY = "7,777.00"
 
 
 def _login_as(c, user):
@@ -34,7 +38,7 @@ def _seed(pgapp, monkeypatch=None):
                                 display_name=name))
         dept = db.query(Department).first()
         db.add(Employee(code="MY-7001", full_name="Salary Target", department_id=dept.id, position="x",
-                        hire_date=date(2026, 1, 1), status="active", basic_salary=Decimal(SALARY),
+                        hire_date=date(2026, 1, 1), status="active", basic_salary=Decimal(SALARY_STORED),
                         daily_hours=Decimal(8)))
         for i in (1, 2):
             db.add(Employee(code=f"MY-800{i}", full_name=f"Incomplete Person{i}", department_id=dept.id,
