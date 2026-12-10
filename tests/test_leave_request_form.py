@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app import forms_requests
+from app.ar_translit import latin_name
 from app.models import Department, Employee, LeaveBalanceTransaction, LeaveRecord, LeaveType
 from tests.test_forms_screens import forms_client, login  # noqa: F401
 
@@ -185,7 +186,12 @@ def test_the_employee_block_follows_the_sheet_language_and_fills_the_department(
         fallback = forms_requests.prefill(no_latin, "2026-12-05", "en")
     assert latin["اسم الموظف"] == both_latin_name
     assert arabic["اسم الموظف"] == both_name
-    assert fallback["اسم الموظف"] == "موظف بلا لاتيني"          # no Latin name: the Arabic name, never blank
+    # No Latin spelling stored: the English sheet carries the generated one, never the Arabic name and never blank.
+    # Mo, 1 Dec 2026 12:59:16 (wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTVCOUY3NjYyNDY2NzQyQ0FCMjMzNzM1NjgyOTRCOUA):
+    # the name is entered in Arabic and the English is generated for the other two languages.
+    generated = fallback["اسم الموظف"]
+    assert generated == latin_name(no_latin), generated
+    assert generated and not ARABIC.search(generated), generated
     assert latin["القسم"] == dept_name and arabic["القسم"] == dept_name   # the department is no longer empty
 
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])

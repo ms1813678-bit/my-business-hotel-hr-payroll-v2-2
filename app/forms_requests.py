@@ -158,7 +158,9 @@ def prefill(employee, today: str, language: str = "ar") -> dict:
     """The employee block a filled form starts from; nothing is stored.
 
     The name, job title and department follow the sheet's language: the Arabic sheet shows the Arabic name, the English
-    and Chinese sheets the Latin name with the Arabic as the fallback (Main, 5 Dec 2026 18:50, from review of a0c3e1f).
+    and Chinese sheets the Latin spelling, generated when HR stored none (Mo, 1 Dec 2026 12:59:16,
+    wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTVCOUY3NjYyNDY2NzQyQ0FCMjMzNzM1NjgyOTRCOUA: the name is entered in Arabic and
+    the English is generated; `app.localized_names.employee_name` is the one function that decides).
     The department was printing empty on every filled form; it now comes from the employee's own department.
     """
     from app.localized_names import department_name, employee_name, employee_position
