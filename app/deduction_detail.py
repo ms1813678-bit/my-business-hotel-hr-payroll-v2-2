@@ -59,6 +59,49 @@ def deduction_lines(db, item: PayrollItem, *, days_in_month: int, daily_hours: D
     return lines
 
 
+# Lateness and early departure are charged into one stored figure (item.lateness_deduction), so the page shows them
+# as one block with one stored amount beside them: it used to print a hard 0.00 for early leave next to early-leave
+# lines that carried money, and a financial manager reads a zero as "nothing was charged" (Main, 10 Dec 2026).
+MERGED_LABEL = ("تأخير وانصراف مبكر", "Lateness and early leave", "迟到与早退")
+
+
+def deduction_blocks(item, lines) -> dict:
+    """The page's blocks: the merged lateness + early-departure block, then absence, each with its own difference.
+
+    `difference` is stored minus the sum of the printed lines. The lines round each day and the engine rounds the
+    month, so the two can differ by a piastre: that difference is shown as its own line instead of being hidden.
+    """
+    stored_lateness = money(Decimal(str(item.lateness_deduction or 0)))
+    stored_absence = money(Decimal(str(item.absence_deduction or 0)))
+    merged_lines = sorted((line for line in lines if line["kind"] in ("lateness", "early_leave")),
+                          key=lambda line: (line["work_date"], line["kind"]))
+    absence_lines = [line for line in lines if line["kind"] == "absence"]
+    merged = {
+        "label": MERGED_LABEL,
+        "lines": merged_lines,
+        "minutes": sum((line["quantity"] for line in merged_lines if line["unit"] == "minutes"), Decimal(0)),
+        "days": Decimal(0),
+        "parts": {
+            "lateness": sum((line["quantity"] for line in merged_lines if line["kind"] == "lateness"), Decimal(0)),
+            "early_leave": sum((line["quantity"] for line in merged_lines if line["kind"] == "early_leave"), Decimal(0)),
+        },
+        "from_lines": sum((line["amount"] for line in merged_lines), Decimal(0)),
+        "stored": stored_lateness,
+        "difference": stored_lateness - sum((line["amount"] for line in merged_lines), Decimal(0)),
+    }
+    absence = {
+        "label": KIND_LABELS["absence"],
+        "lines": absence_lines,
+        "minutes": Decimal(0),
+        "days": sum((line["quantity"] for line in absence_lines), Decimal(0)),
+        "parts": {},
+        "from_lines": sum((line["amount"] for line in absence_lines), Decimal(0)),
+        "stored": stored_absence,
+        "difference": stored_absence - sum((line["amount"] for line in absence_lines), Decimal(0)),
+    }
+    return {"lateness_and_early": merged, "absence": absence}
+
+
 def deduction_router(templates):
     router = APIRouter()
 
@@ -75,22 +118,7 @@ def deduction_router(templates):
                 days_in_month = (run.period_end - run.period_start).days + 1
                 daily_hours = Decimal(str(item.daily_hours or 8))
                 lines = deduction_lines(db, item, days_in_month=days_in_month, daily_hours=daily_hours)
-                stored = {
-                    "lateness": money(Decimal(str(item.lateness_deduction or 0))),
-                    "early_leave": Decimal("0.00"),
-                    "absence": money(Decimal(str(item.absence_deduction or 0))),
-                }
-                shown = {}
-                for kind, values in KIND_LABELS.items():
-                    kind_lines = [line for line in lines if line["kind"] == kind]
-                    shown[kind] = {
-                        "label": values,
-                        "lines": kind_lines,
-                        "minutes": sum((line["quantity"] for line in kind_lines if line["unit"] == "minutes"), Decimal(0)),
-                        "days": sum((line["quantity"] for line in kind_lines if line["unit"] == "days"), Decimal(0)),
-                        "from_lines": sum((line["amount"] for line in kind_lines), Decimal(0)),
-                        "stored": stored.get(kind, Decimal("0.00")),
-                    }
+                shown = deduction_blocks(item, lines)
                 context = {
                     "admin": admin.username,
                     "csrf_token": get_csrf_token(request),
