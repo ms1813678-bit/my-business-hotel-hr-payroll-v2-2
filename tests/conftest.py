@@ -37,14 +37,28 @@ def no_restored_database_flag_left_armed():
 
     from app.db import SessionLocal
 
-    try:
-        with SessionLocal.begin() as db:
-            db.execute(text("UPDATE system_settings SET value = '' WHERE key = 'post_restore_passphrase_required' "
-                            "AND value <> ''"))
-    except Exception:
-        # No migrated database behind this run (a test that builds its own schema): nothing to clear.
-        pass
+    def clear():
+        """Turn the passphrase requirement off, and never hide a failure to do it.
+
+        A swallowed error here would let the very 401 this exists to prevent happen again with nothing in the
+        output, which is worse than no fixture at all (Main, 10 Dec 2026).
+        """
+        from sqlalchemy.exc import OperationalError, ProgrammingError
+
+        try:
+            with SessionLocal.begin() as db:
+                db.execute(text("UPDATE system_settings SET value = '' "
+                                "WHERE key = 'post_restore_passphrase_required' AND value <> ''"))
+        except (ProgrammingError, OperationalError) as exc:
+            # A run with no migrated database behind it (a test that builds its own schema) has no flag to
+            # clear. Only that case is allowed through; anything else fails loudly.
+            if "does not exist" not in str(exc).lower() and "no such table" not in str(exc).lower():
+                raise
+
+    clear()
     yield
+    # And after, so a file that arms the flag cannot leave it armed for whatever runs next in any order.
+    clear()
 
 
 def _alembic_head() -> str:

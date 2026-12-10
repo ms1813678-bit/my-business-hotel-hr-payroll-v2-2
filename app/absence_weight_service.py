@@ -81,18 +81,36 @@ def _active_service_days(db: Session, employee_id: int, start: date, end: date) 
     return days
 
 
-def absence_days_for_period(db: Session, employee_id: int, start: date, end: date) -> Decimal:
-    """Sum of weights of U days inside the employee's active service days of the period.
-    U days before hire or after exit are not counted, because the prorated base already leaves them out.
-    Capped at the active days so the deduction stays valid."""
+def absence_day_weights(db: Session, employee_id: int, start: date, end: date) -> dict:
+    """The absent days inside the employee's active service days, each with the weight it is charged at.
+
+    A day weighs 2 when it is recorded as a heavy absence day and 1 otherwise. The weights are returned with
+    their dates because a salary that changes inside the month has a different price on each side of the
+    change, so payroll needs the days, not only their total.
+    """
     active = _active_service_days(db, employee_id, start, end)
     days = [d for d in db.scalars(select(LeaveRegisterEntry.work_date).where(
         LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.code == "U",
         LeaveRegisterEntry.work_date >= start, LeaveRegisterEntry.work_date <= end)).all() if d in active]
     if not days:
-        return Decimal("0")
+        return {}
     heavy = set(db.scalars(select(AbsenceDayWeight.work_date).where(
         AbsenceDayWeight.employee_id == employee_id,
         AbsenceDayWeight.work_date >= start, AbsenceDayWeight.work_date <= end)).all())
-    total = sum(2 if d in heavy else 1 for d in days)
-    return Decimal(min(total, len(active)))
+    weights = {d: (2 if d in heavy else 1) for d in sorted(days)}
+    # The cap keeps the deduction inside the month's active days, the same cap absence_days_for_period applies.
+    remaining = len(active)
+    capped = {}
+    for day in sorted(weights):
+        weight = min(weights[day], remaining)
+        if weight:
+            capped[day] = weight
+            remaining -= weight
+    return capped
+
+
+def absence_days_for_period(db: Session, employee_id: int, start: date, end: date) -> Decimal:
+    """Sum of weights of U days inside the employee's active service days of the period.
+    U days before hire or after exit are not counted, because the prorated base already leaves them out.
+    Capped at the active days so the deduction stays valid."""
+    return Decimal(sum(absence_day_weights(db, employee_id, start, end).values()))

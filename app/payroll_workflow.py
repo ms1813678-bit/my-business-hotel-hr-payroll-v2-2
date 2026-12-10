@@ -135,6 +135,23 @@ def _prorated_base_by_calendar_days(
     return money(total / Decimal(days_in_month))
 
 
+def _absence_rate_by_day(snapshot_basic: Decimal, basic_changes: list, day_weights: dict) -> dict:
+    """Each absent day priced at the basic salary in force on that day, times the day's weight.
+
+    A month whose basic salary changes has two prices; charging every absent day at one of them is wrong
+    whichever one is picked, so the days are priced where they fall.
+    """
+    ordered = sorted(basic_changes, key=lambda c: (c.effective_date, c.id))
+    priced = {}
+    for day, weight in day_weights.items():
+        rate = snapshot_basic
+        for change in ordered:
+            if change.effective_date <= day:
+                rate = _coerce_employee_history_value("basic_salary", change.new_value)
+        priced[day] = rate * Decimal(weight)
+    return priced
+
+
 def _coerce_employee_history_value(field_name: str, value):
     if value is None:
         return None

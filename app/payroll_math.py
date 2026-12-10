@@ -62,6 +62,25 @@ def overtime_amount(basic_salary: Decimal, hours: Decimal, divisor: Decimal) -> 
     return money(basic_salary * hours / (Decimal(30) * divisor))
 
 
+def absence_deduction_for_days(rate_by_day: dict, days_in_month: int) -> Decimal:
+    """Absence charged at the rate in force on each absent day, divided by the month's actual days.
+
+    A basic salary that changes inside the month has no single daily price: charging every absent day at one
+    of the two rates is wrong whichever one is chosen. Each absent day is priced at the rate in force on that
+    day, the weighted rates are summed exactly, and the sum is rounded once.
+    """
+    if days_in_month <= 0:
+        raise ValueError("days_in_month must be positive.")
+    total = Decimal("0")
+    for day, weighted_rate in rate_by_day.items():
+        if not isinstance(weighted_rate, Decimal) or not weighted_rate.is_finite():
+            raise ValueError("Finite Decimal rates required.")
+        if weighted_rate < 0:
+            raise ValueError("Absence rates cannot be negative.")
+        total += weighted_rate
+    return money(total / Decimal(days_in_month))
+
+
 def absence_deduction(
     basic_salary: Decimal, year: int, month: int, absence_days: Decimal
 ) -> Decimal:

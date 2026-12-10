@@ -16,6 +16,30 @@ from app.db import Base
 def sqlite_epoch_reader(monkeypatch):
     monkeypatch.setattr('app.recovery_login_proof.read_restore_epoch',lambda db: db.get(SystemSetting,'restore_epoch').value)
 
+
+@pytest.fixture(autouse=True)
+def _disarm_the_passphrase_flag_after_the_test():
+    """This file arms the post-restore passphrase requirement; it puts it back when the test ends.
+
+    The flag is what answers 401 on the login route until the backup passphrase is presented, so a file that
+    leaves it armed makes every later test in the same database sign in with the wrong answer (Main, 10 Dec 2026).
+    """
+    yield
+    from sqlalchemy import text
+    from sqlalchemy.exc import OperationalError, ProgrammingError
+
+    from app.db import SessionLocal
+
+    try:
+        with SessionLocal.begin() as db:
+            db.execute(text("UPDATE system_settings SET value = '' "
+                            "WHERE key = 'post_restore_passphrase_required' AND value <> ''"))
+    except (ProgrammingError, OperationalError) as exc:
+        # This file may run against its own in-memory schema, which has no settings table to clear.
+        if "does not exist" not in str(exc).lower() and "no such table" not in str(exc).lower():
+            raise
+
+
 def prepare(factory):
     with factory.begin() as db:
         set_passphrase(db,'synthetic-archive-phrase-A','synthetic')
