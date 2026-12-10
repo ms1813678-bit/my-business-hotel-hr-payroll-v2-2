@@ -1,3 +1,16 @@
+## Batch twenty on d40c6a9c: two money defects, and the vendor logo leaves the installer (10 Dec 2026)
+
+- A financial entry whose kind is neither a reward nor a sanction used to be priced on the sanction line by default,
+  so a row nobody classified took money off a pay. The month now stops with a message that names the kind.
+- A review record saved in the older list shape was read as an empty record, so every entry the reviewer had already
+  seen looked new and the approval refused a month nobody had changed after the screen. It is read as the highest
+  entry of each kind now, and the false refusal is gone.
+- The Start menu icon is the hotel's own, the vendor icon and its logo files are deleted from `app/static` so they no
+  longer ship with the installer or reach the hotel's laptop, and the setup logs are named `hotel-setup-*.log`.
+- Decision attributions in the code and the tests say a delegated decision of 10 Dec 2026 instead of putting words in
+  the owner's mouth.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch nineteen on a3369d7b: the late minutes stop feeding the counter, and the installment carries the cap (10 Dec 2026)
 
 - A late arrival of nine minutes or more is still deducted at once, and no longer counts toward the monthly counter.

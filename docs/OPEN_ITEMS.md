@@ -1173,3 +1173,19 @@ Eleven commits on 0d52d2f2, read in the diff. Nothing was run here.
   accepts a monthly grid does not exist yet.
 - Still open and unchanged by this head: the eight questions waiting on the owner, the review findings already listed
   in the earlier states, and the CI result. Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after d40c6a9c (10 December 2026)
+
+Two commits on a3369d7b, read in the diff. Nothing was run here.
+
+- Two money defects the reviewer found are fixed. A review record saved in the older list shape was read as empty, so
+  the approval refused a month nobody had changed after the screen; `_seen_marks` now reads the list as the highest
+  entry of each kind. A financial entry whose kind is neither reward nor sanction used to be priced on the sanction
+  line; `_staff_action_target` now stops the month with a message that names the kind.
+- The vendor logo is off the installer: the Start menu icon is `hotel.ico`, the five vendor logo files are deleted from
+  `app/static` so they no longer ship, the setup logs are `hotel-setup-*.log`, and `test_no_vendor_logo_survives.py`
+  refuses the name in any template, the installer or the setup script.
+- Seventeen decision attributions in code and tests now read "a delegated decision of 10 Dec 2026" instead of crediting
+  the owner with a decision he delegated. No decision changed.
+- Still open and unchanged by this head: the eight questions waiting on the owner, the review findings already listed,
+  and the CI result. Not run here: pytest, the app, CI. Nothing in this state is acceptance.
