@@ -497,7 +497,9 @@ def _advance(client, amount, month=(2026, 3)):
 
 def test_a_one_cent_debt_still_blocks_and_zero_net_does_not(forms_client, monkeypatch):
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    _advance(forms_client, "1451.62")                       # salary 1451.61: shortfall 0.01
+    # The dues print in whole pounds (1452 from an exact 1451.61) and the gate acts on what the sheet states, so
+    # one piastre over the printed figure is the smallest shortfall there is.
+    _advance(forms_client, "1452.01")                       # dues 1452: shortfall 0.01
     csrf, _ = _tok(forms_client)
     r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
     assert "المخالصة مفتوحة" in r.text
@@ -505,7 +507,7 @@ def test_a_one_cent_debt_still_blocks_and_zero_net_does_not(forms_client, monkey
 
 def test_zero_net_without_debt_prints(forms_client, monkeypatch):
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    _advance(forms_client, "1451.61")                       # net exactly 0.00
+    _advance(forms_client, "1452")                          # net exactly 0.00
     csrf, _ = _tok(forms_client)
     r = forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
     assert "المخالصة مفتوحة" not in r.text and r.status_code == 200 and "<section" in r.text
@@ -594,7 +596,7 @@ def _plan(client, csrf, debt_id, plan="cash_office", note="", employee_id="1"):
 def test_open_debt_blocks_until_a_plan_is_saved_then_print_and_word_open(forms_client, monkeypatch):
     from app.models import AuditLog, EmployeeDebt
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    _advance(forms_client, "2000")                           # shortfall 548.39
+    _advance(forms_client, "2000")                           # dues 1452: shortfall 548.00
     debt_id = _debt(forms_client, "550.00")                  # the debt row reaches the shortfall
     csrf, _ = _tok(forms_client)
     page = forms_client.get("/forms/clearance?employee_id=1").text
@@ -699,8 +701,8 @@ def test_unrelated_small_planned_debt_does_not_clear_a_large_shortfall(forms_cli
 
 def test_planned_debt_equal_to_the_shortfall_prints_and_is_not_double_counted(forms_client, monkeypatch):
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    _advance(forms_client, "2000")                           # shortfall 548.39 (2000 - 1451.61)
-    debt_id = _debt(forms_client, "548.39")
+    _advance(forms_client, "2000")                           # dues 1452: shortfall 548.00
+    debt_id = _debt(forms_client, "548.00")
     csrf, _ = _tok(forms_client)
     assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
     assert _plan(forms_client, csrf, debt_id).status_code == 303
@@ -711,8 +713,8 @@ def test_planned_debt_equal_to_the_shortfall_prints_and_is_not_double_counted(fo
 
 def test_planned_debt_one_cent_below_the_shortfall_stays_blocked(forms_client, monkeypatch):
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    _advance(forms_client, "2000")
-    debt_id = _debt(forms_client, "548.38")
+    _advance(forms_client, "2000")                           # dues 1452: shortfall 548.00
+    debt_id = _debt(forms_client, "547.99")                  # one piastre below the shortfall
     csrf, _ = _tok(forms_client)
     _plan(forms_client, csrf, debt_id)
     assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
@@ -739,7 +741,7 @@ def test_positive_net_with_an_open_debt_and_no_plan_prints(forms_client, monkeyp
 
 def test_one_cent_shortfall_with_an_open_unplanned_debt_blocks_then_a_plan_opens(forms_client, monkeypatch):
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    _advance(forms_client, "1451.62")                        # net -0.01
+    _advance(forms_client, "1452.01")                        # dues 1452: net -0.01
     debt_id = _debt(forms_client, "0.01")
     csrf, _ = _tok(forms_client)
     assert "حتى تحديد طريقة السداد" in forms_client.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf}).text
