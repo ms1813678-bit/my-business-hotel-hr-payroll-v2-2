@@ -11,8 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
-# Used to pin 0146_sync_conflict_snapshot; it pins 0147_employee_basic_nonnegative now that the batch adds it.
-HEAD = '0147_employee_basic_nonnegative'
+# Used to pin 0146_sync_conflict_snapshot; it pins 0148_payroll_item_day_rates now that the batch adds it. A new
+# migration updates this line in the same commit that adds it (Main, 10 Dec 2026: 0148 shipped with the old head
+# here and the whole migration group failed on the push).
+HEAD = '0148_payroll_item_day_rates'
 
 
 def script_directory():
