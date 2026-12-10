@@ -87,3 +87,23 @@ def test_invalid_date_evidence_cannot_make_employee_leave_look_clean():
     other=replace(fingerprint,issues=(MappingProxyType({**fingerprint.issues[0],'employee_id':2}),))
     clean=preview_department_fingerprint_review(department=department,fingerprint=other)
     assert clean.days[0].review_state=='explicit_leave_no_punch_required'
+
+
+def test_one_unreadable_row_is_counted_once_not_once_per_day(monkeypatch):
+    """Review, 10 Dec 2026: the bound added every unreadable row again for each day it touched, so ten bad rows in a
+    month of days looked like hundreds and a review was refused for a bound it never crossed."""
+    from hashlib import sha256
+
+    from app import department_fingerprint_review as module
+    from app.fingerprint_evidence import FingerprintEvidence
+    payload,manifest=make_sample()
+    wb=load_workbook(BytesIO(payload))
+    output=BytesIO();wb.save(output);wb.close()
+    department=inspect_department_return(output.getvalue(),manifest)
+    raw=b'synthetic-only'
+    issues=tuple({'reason':'missing_employee_data_row','employee_id':None,'work_date':None,'sheet':'Raw','row':i+2}
+                 for i in range(10))
+    fingerprint=FingerprintEvidence(sha256(raw).hexdigest(),raw,manifest.month_start,manifest.month_start,(),issues)
+    monkeypatch.setattr(module,'UNREADABLE_ROW_LIMIT',15)
+    result=module.preview_department_fingerprint_review(department=department,fingerprint=fingerprint)
+    assert len(result.days)==len(department.days)
