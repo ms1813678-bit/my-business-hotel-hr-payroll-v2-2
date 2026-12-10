@@ -32,6 +32,25 @@ DIFFERENCE_TEXT = {
 }
 
 
+def _source_month_label(value, language: str) -> str:
+    """The month the certificate read its figures from, as the page's own language writes a month.
+
+    `source['month']` is the ISO date the payroll row carries, so the filter printed it raw («2026-12-01» on every
+    language). It is turned into a date here, then written as «ديسمبر 2026» / «December 2026» / «2026年12月».
+    """
+    from datetime import date as _date
+
+    from app.report_builder import _AR_MONTHS, _L_single
+
+    try:
+        day = _date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return ""
+    if language == "zh":
+        return f"{day.year}年{day.month}月"
+    return f"{_L_single(_AR_MONTHS[day.month - 1], language)} {day.year}"
+
+
 def _difference_sentence(typed, source, language: str) -> str | None:
     """The sentence the review page shows when the typed figure is not the approved month's own total."""
     try:
@@ -79,6 +98,9 @@ def certificate_router(templates):
             response = templates.TemplateResponse(request=request, name='salary_certificate.html', context=dict(
                 employees=employees, selected=employee_id, source=source, values=values, error=error,
                 difference=difference,
+                # The page's own language, not the printed sheet's: `language_of` folds Chinese into the Arabic sheet.
+                source_month=_source_month_label(source.get('month'),
+                                                 getattr(request.state, 'language', 'ar')) if source else "",
                 # The field carries the month's own total and the server refuses any other number, so this is a
                 # stop for a typo, not a second ceiling: a total made of a legal basic plus allowances may sit above
                 # the basic-salary ceiling (CERT-2, Main, 9 Dec 2026).
