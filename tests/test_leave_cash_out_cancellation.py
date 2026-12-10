@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.leave_cash_out import cancel_cash_out
+from app.leave_exact_amount import ledger_amount
 from app.leave_termination_decision import cashout_status
 from app.leave_workflow import leave_balance
 from app.models import AuditLog, LeaveBalanceTransaction, LeaveCashOut, PayrollPayment
@@ -45,7 +46,18 @@ def test_reversing_a_cash_out_puts_the_days_back_and_keeps_the_debit(monthly):
     assert receipt.cancellation_reason == 'الخصم اتحسب على نوع الإجازة الغلط'
     assert receipt.ledger_id == result['ledger_id'], "the original debit stays where it was"
     credit = db.get(LeaveBalanceTransaction, receipt.reversal_ledger_id, populate_existing=True)
+    debit = db.get(LeaveBalanceTransaction, receipt.ledger_id, populate_existing=True)
+    # Not just "a row is linked": the exact opposite of the debit, on the same employee, leave type, earning year and
+    # release date. Anything else is a different movement wearing the right key.
+    assert credit.id != debit.id
     assert credit.source_operation_key == 'leave_cashout_reversal:' + 'd' * 64
+    assert credit.source_digest != debit.source_digest
+    assert ledger_amount(credit) == -ledger_amount(debit) == Fraction(3, 7)
+    assert (credit.employee_id, credit.leave_type_id) == (e.id, kinds['A'])
+    assert (credit.employee_id, credit.leave_type_id) == (debit.employee_id, debit.leave_type_id)
+    assert credit.earning_year == debit.earning_year
+    assert credit.released_on == debit.released_on == date(2026, 4, 2)
+    assert credit.created_by == debit.created_by
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction)) == ledger_before + 1
     audit = db.scalars(select(AuditLog).where(AuditLog.action == 'leave_cash_out_cancelled')).all()
     assert len(audit) == 1 and audit[0].reason == 'الخصم اتحسب على نوع الإجازة الغلط'
