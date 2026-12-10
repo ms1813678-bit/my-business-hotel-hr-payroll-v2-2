@@ -203,8 +203,10 @@ def cashout_status(db, employee_id, end=None):
         return Fraction(0), 0
     total = Fraction(0)
     failed = 0
+    # A reversed cash-out returns its days, so it must not eat the termination cap either. The counter credit puts the
+    # days back in the ledger; this keeps them out of the "already cashed out" total as well (Main, 10 Dec 2026).
     for row in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
-            LeaveCashOut.leave_type_id == annual.id)).all():
+            LeaveCashOut.leave_type_id == annual.id, LeaveCashOut.cancelled_at.is_(None))).all():
         if bounds[0] is not None and row.evaluated_on < bounds[0]:
             continue
         if bounds[1] is not None and row.evaluated_on >= bounds[1]:

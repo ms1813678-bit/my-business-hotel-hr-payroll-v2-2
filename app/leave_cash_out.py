@@ -57,6 +57,7 @@ from app.models import (
     LeaveBalanceTransaction,
     LeaveCashOut,
     PayrollPayment,
+    utcnow,
     LeaveMonthEarning,
     LeaveType,
     PayrollItem,
@@ -131,6 +132,8 @@ def _verify_cash_receipt(db, row):
             or Fraction(source['days']) != Fraction(row.days_canonical)
             or result['ledger'][0]['id'] != ledger.id or len(result['ledger']) != 1):
         raise ValueError('Cash-out ledger debit disagrees with its reviewed source days or date.')
+    if row.cancelled_at is not None:
+        _verify_cash_reversal(db, row, ledger)
     audit = db.scalars(select(AuditLog).where(AuditLog.action == 'leave_cash_out_applied',
         AuditLog.entity_type == 'leave_cash_out', AuditLog.entity_id == row.id)).all()
     if len(audit) != 1 or audit[0].new_value != row.result_json or audit[0].old_value != row.source_digest:
@@ -139,6 +142,32 @@ def _verify_cash_receipt(db, row):
         raise ValueError('Cash-out audit actor or reason disagrees with the ledger debit.')
     return result
 
+
+def _reversal_digest(row):
+    """One deterministic digest for the counter credit, rebuilt from the receipt alone."""
+    return digest({'reversal_of': row.id, 'days': row.days_canonical, 'receipt_digest': row.source_digest})
+
+
+def _verify_cash_reversal(db, row, debit):
+    """A cancelled receipt proves its own reversal: one counter credit that returns exactly the debited days.
+
+    The debit is never deleted or edited, so the ledger proof the other modules rely on still holds, and the receipt
+    still refuses any read that does not show the days back (Main, 10 Dec 2026).
+    """
+    credit = db.get(LeaveBalanceTransaction, row.reversal_ledger_id, populate_existing=True) \
+        if row.reversal_ledger_id is not None else None
+    key = f'leave_cashout_reversal:{row.id}'
+    if (credit is None or credit.source_operation_key != key or credit.source_digest != _reversal_digest(row)
+            or credit.employee_id != row.employee_id or credit.leave_type_id != row.leave_type_id
+            or credit.transaction_type != 'adjustment'
+            or as_fraction(ledger_amount(credit)) != -as_fraction(ledger_amount(debit))
+            or credit.earning_year != debit.earning_year or credit.released_on != debit.released_on):
+        raise ValueError('Cash-out reversal does not return exactly the debited days.')
+    audit = db.scalars(select(AuditLog).where(AuditLog.action == 'leave_cash_out_cancelled',
+        AuditLog.entity_type == 'leave_cash_out', AuditLog.entity_id == row.id)).all()
+    if len(audit) != 1 or audit[0].actor != credit.created_by or (audit[0].reason or '') != (credit.reason or ''):
+        raise ValueError('Cash-out reversal audit proof changed.')
+    return credit
 
 def verified_released_balance(db, *, employee_id, leave_type_id, identity):
     """Exact verified released balance for one pair, or raise. Held excluded.
@@ -424,3 +453,50 @@ def apply_cash_out(db, *, operation_id, reviewed_digest, human_confirmed, reason
                         old_value=source_digest, new_value=canonical(result), reason=reason.strip()))
         db.flush()
     return result
+
+
+def cancel_cash_out(db, *, operation_id, reason, **identity):
+    """Reverse a recorded cash-out: one counter credit, a reason, an audit row. The receipt is never deleted.
+
+    Caller owns the transaction, as with apply. Refuses a receipt that is already reversed, and refuses while the
+    payroll item carries a payment: the money has moved, so the payment is reversed first.
+    """
+    if db.new or db.dirty or db.deleted:
+        raise ValueError('Clean transaction required.')
+    if (not isinstance(operation_id, str) or HEX64.match(operation_id) is None
+            or not isinstance(reason, str) or not reason.strip() or len(reason) > 1000):
+        raise ValueError('A bounded reason is required to reverse a cash-out.')
+    if set(identity) != set(IDENTITY_KEYS):
+        raise ValueError('Full current identity required.')
+    actor = _locks(db, identity)
+    row = db.get(LeaveCashOut, operation_id, populate_existing=True)
+    if row is None:
+        raise ValueError('Cash-out receipt not found.')
+    if row.cancelled_at is not None:
+        raise ValueError('Cash-out already reversed.')
+    debit = db.get(LeaveBalanceTransaction, row.ledger_id, populate_existing=True)
+    if debit is None:
+        raise ValueError('Cash-out ledger debit is missing.')
+    _verify_cash_receipt(db, row)  # prove the debit before putting the days back
+    if db.scalar(select(func.count()).select_from(PayrollPayment).where(
+            PayrollPayment.payroll_item_id == row.payroll_item_id)):
+        raise ValueError('Reverse the payment first: this cash-out has already been paid.')
+    reason_text = reason.strip()
+    with db.begin_nested():
+        credit = LeaveBalanceTransaction(employee_id=row.employee_id, leave_type_id=row.leave_type_id,
+            transaction_type='adjustment', **storage_amount(-as_fraction(ledger_amount(debit))),
+            reason=reason_text, created_by=actor.username,
+            source_operation_key=f'leave_cashout_reversal:{row.id}', source_digest=_reversal_digest(row),
+            earning_year=debit.earning_year, released_on=debit.released_on)
+        db.add(credit)
+        db.flush()
+        row.cancelled_at = utcnow()
+        row.cancelled_by = actor.username
+        row.cancellation_reason = reason_text
+        row.reversal_ledger_id = credit.id
+        db.add(AuditLog(actor=actor.username, action='leave_cash_out_cancelled', entity_type='leave_cash_out',
+                        entity_id=row.id, old_value=row.source_digest,
+                        new_value=canonical({'reversal_ledger_id': credit.id, 'days': row.days_canonical}),
+                        reason=reason_text))
+        db.flush()
+    return {'receipt_id': row.id, 'reversal_ledger_id': credit.id, 'days': row.days_canonical}

@@ -1918,6 +1918,14 @@ class LeaveCashOut(Base):
     result_json: Mapped[str] = mapped_column(Text, nullable=False)
     result_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    # A cash-out that was recorded by mistake is reversed, never deleted: a counter credit puts the days back, and the
+    # receipt keeps saying what it was and who cancelled it (Main, 10 Dec 2026). The receipt is immutable except for
+    # these four columns, and the reversal row is the money.
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[str | None] = mapped_column(String(80))
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    reversal_ledger_id: Mapped[int | None] = mapped_column(
+        ForeignKey('leave_balance_transactions.id', ondelete='RESTRICT'))
 
 
 class LeaveAnnualSettlement(Base):
