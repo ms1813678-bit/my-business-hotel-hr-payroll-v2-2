@@ -38,6 +38,10 @@ NAMES.update({
     "هاله": "Hala", "نادية": "Nadia", "ناديه": "Nadia", "سامية": "Samia", "ساميه": "Samia", "فايزة": "Fayza",
     "فايزه": "Fayza", "سوزان": "Suzan", "ميرفت": "Mervat", "عبير": "Abeer", "صفاء": "Safaa", "غادة": "Ghada",
     "غاده": "Ghada", "نيفين": "Nevin", "انجي": "Engy", "بسمة": "Basma", "بسمه": "Basma", "رشا": "Rasha",
+    # Measured on the generator again (Main, 10 Dec 2026): the same name written with its proper spelling still fell
+    # through to the letter rules, so a certificate printed Marua, Ihia, Tah, Amana and Ataf. These are word
+    # corrections in the right direction, not a wider dictionary: a name that is not here still goes through the rules.
+    "مروة": "Marwa", "يحيى": "Yehia", "طه": "Taha", "امنة": "Amna", "امنه": "Amna", "آمنة": "Amna", "عاطف": "Atef",
     "سهام": "Seham", "منار": "Manar", "شيرين": "Sherine", "نرمين": "Nermin", "تامر": "Tamer", "مينا": "Mina",
     "بيشوي": "Bishoy", "جرجس": "Girgis", "مايكل": "Michael", "رامي": "Ramy", "باسم": "Bassem", "شعبان": "Shaban",
     "صابر": "Saber", "ايه": "Aya", "آية": "Aya", "اية": "Aya", "اسراء": "Esraa", "الاء": "Alaa", "هند": "Hend",

@@ -41,3 +41,20 @@ def test_a_stored_latin_name_always_beats_the_generator():
 def test_with_no_stored_spelling_the_generator_names_the_person():
     employee = SimpleNamespace(full_name="سعاد محمود", full_name_latin="")
     assert latin_name(employee) == "Souad Mahmoud"
+
+
+# The five the generator still spelled wrong with the name written properly (Main, 10 Dec 2026): Marua, Ihia, Tah,
+# Amana and Ataf printed on documents. Word corrections, not a wider dictionary.
+CORRECTED_TODAY = {
+    "مروة": "Marwa", "يحيى": "Yehia", "طه": "Taha", "آمنة": "Amna", "عاطف": "Atef",
+}
+
+
+@pytest.mark.parametrize("arabic,latin", sorted(CORRECTED_TODAY.items()))
+def test_the_corrected_spellings_hold(arabic, latin):
+    assert transliterate(arabic) == latin
+
+
+def test_the_corrections_reach_a_full_name():
+    assert transliterate("إسلام عاطف") == "Islam Atef"
+    assert transliterate("مروة يحيى") == "Marwa Yehia"
