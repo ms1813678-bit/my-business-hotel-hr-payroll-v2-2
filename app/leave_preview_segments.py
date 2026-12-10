@@ -62,7 +62,9 @@ def preview_month_segments(*, employee: dict, entries, month: date, policy: Leav
         disability=bool(row.get('disability_category')))   # absent in a version 1 source, which reads as no flag
     if check.unresolved_evidence:
         return PreviewSegments(None, 'unresolved_evidence:' + ','.join(check.unresolved_evidence))
+    # The split is built with the same insurance figure the check above resolved. It used to be rebuilt from
+    # (prior, current_insurance), so one row could be checked at one tier and split at another (review, 10 Dec 2026).
     return PreviewSegments(month_segments(policy=policy, hired=hired, born=born,
-        insured=insurance_years(prior, current_insurance), month=month, prior=prior, entered_on=entered_on, hold_before=hold,
+        insured=insured, month=month, prior=prior, entered_on=entered_on, hold_before=hold,
         # The preview resolved 45 above and then threw it away by rebuilding the runs without the flag (reviewer, 9 Dec 2026).
         disability=bool(row.get('disability_category'))), None)

@@ -118,8 +118,11 @@ def create_staff_action(
                 StaffAction.payroll_month == payroll_month,
                 StaffAction.reason == reason.strip(),
                 StaffAction.status.in_(("draft", "approved")),
-            ).limit(50)
+            )
         ))
+        # No cap on the candidate read: a `.limit(50)` meant that once fifty rows matched, the duplicate could sit
+        # outside the window and the same financial action passed and came off the pay twice (review, 10 Dec 2026).
+        # The query is narrow (same employee, kind, category, title, amount, month and reason), so the list is short.
         # The refunded days are part of what makes two entries the same entry: refunding a different
         # day of the same month at the same per-day money is a new entry, not a duplicate (money
         # review, 4 Dec 2026). HR must never have to reword a reason to get a second day back.
