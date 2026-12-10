@@ -25,6 +25,8 @@ def _below_thousand(n: int) -> str:
     if n >= 100:
         parts.append(_ONES[n // 100] + " hundred")
         n %= 100
+        if n:
+            parts.append("and")   # one hundred and one, the construction the hotel writes (Main, 10 Dec 2026)
     if n >= 20:
         parts.append(_TENS[n // 10] + (("-" + _ONES[n % 10]) if n % 10 else ""))
     elif n or not parts:

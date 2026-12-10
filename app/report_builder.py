@@ -1022,7 +1022,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         ("إجمالي المستحقات", f"{fmt_pounds(printed_earnings)} ج.م"),
         # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
         # this total, and the advances line right under it shows how much of it they are.
-        ("إجمالي الاستقطاعات", f"{fmt_pounds(printed_deductions)} ج.م"),
+        ("إجمالي الخصومات", f"{fmt_pounds(printed_deductions)} ج.م"),
         (FIELD_LABELS["pay_advances"], f"{fmt_pounds(printed_advances)} ج.م"),
         ("صافي الرواتب", f"{fmt_pounds(printed_net)} ج.م"),
         ("عدد الموظفين", totals_all["employees"]),
@@ -1075,7 +1075,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
                 # Both sides are printed figures: the current column is the sum of the printed lines, so the previous
                 # column has to be the same shape or one row shows two kinds of number.
                 ("المستحقات", printed_earnings, printed_pounds(previous["earnings"]), _pct_change(printed_earnings, previous["earnings"]), True),
-                ("الاستقطاعات", printed_deductions, printed_pounds(previous["deductions"]), _pct_change(printed_deductions, previous["deductions"]), True),
+                ("الخصومات", printed_deductions, printed_pounds(previous["deductions"]), _pct_change(printed_deductions, previous["deductions"]), True),
                 ("الصافي", printed_net, printed_pounds(previous["net"]), _pct_change(printed_net, previous["net"]), True),
                 ("الموظفون", totals_all["employees"], previous["employees"], _pct_change(Decimal(totals_all["employees"]), Decimal(previous["employees"])), False),
             ],

@@ -146,7 +146,8 @@ def _en_small(n):
         return _EN_ONES[n]
     if n < 100:
         return _EN_TENS[n // 10] + (' ' + _EN_ONES[n % 10] if n % 10 else '')
-    return _EN_ONES[n // 100] + ' Hundred' + (' ' + _en_small(n % 100) if n % 100 else '')
+    # British construction, the one the hotel writes on a cheque: One Hundred and One (Main, 10 Dec 2026).
+    return _EN_ONES[n // 100] + ' Hundred' + (' and ' + _en_small(n % 100) if n % 100 else '')
 
 
 def _en(n):

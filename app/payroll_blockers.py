@@ -36,6 +36,12 @@ class AbsenceDaysOverLimit(PayrollBlocked):
     code = "absence_over_limit"
 
 
+class AbsenceNotWholeDays(PayrollBlocked):
+    """A fractional absence figure, which the recorded rule does not allow: absence is whole days only."""
+
+    code = "absence_not_whole"
+
+
 # The owner approved both sentences in all three languages (Mo, 7 Dec 2026 through Main). They are built here, not in
 # the template, so a page carries one language only and no authored Arabic sits in a template waiting to be translated.
 _REFUSALS = {
@@ -46,6 +52,13 @@ _REFUSALS = {
                "Move the change to the first day of the month, or record it from the next month."),
         "zh": ("无法创建工资批次：{employee}（{emp_code}）的每日工时变更自 {date} 起生效。"
                "请将变更日期改为当月第一天，或从下个月开始记录该变更。"),
+    },
+    "absence_not_whole": {
+        "ar": ("لم تُحفظ أيام الغياب: الموظف {employee} لديه {entered} يومًا. أيام الغياب تُسجَّل بأيام كاملة فقط "
+               "بلا كسر، فأدخل عددًا صحيحًا."),
+        "en": ("Absence days were not saved: {employee} was given {entered} days. Absence is recorded in whole days "
+               "only, with no fraction; enter a whole number."),
+        "zh": ("未保存缺勤天数：{employee} 输入了 {entered} 天。缺勤只按整天记录，不能有小数，请输入整数天数。"),
     },
     "absence_over_limit": {
         "ar": ("لم تُحفظ أيام الغياب: الموظف {employee} لديه أيام غياب أكثر من أيام الشهر. هذا الشهر {limit} يومًا "
@@ -62,5 +75,5 @@ def refusal_message(error, params, language: str = "ar") -> str:
     texts = _REFUSALS.get(error or "")
     if not texts:
         return ""
-    values = {key: str(params.get(key) or "") for key in ("employee", "emp_code", "date", "limit")}
+    values = {key: str(params.get(key) or "") for key in ("employee", "emp_code", "date", "limit", "entered")}
     return texts.get(language, texts["ar"]).format(**values)

@@ -2,7 +2,8 @@
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from app.payroll_blockers import AbsenceDaysOverLimit, MidMonthHoursChange, PayrollBlocked
+from app.payroll_blockers import (AbsenceDaysOverLimit, AbsenceNotWholeDays, MidMonthHoursChange, PayrollBlocked,
+                                  refusal_message)
 
 
 def test_midmonth_hours_carries_its_reason_and_the_facts_the_sentence_prints():
@@ -23,10 +24,27 @@ def test_absence_over_limit_carries_the_month_limit():
     assert query["limit"] == ["31"]
 
 
+def test_absence_not_whole_carries_the_figure_that_was_typed():
+    exc = AbsenceNotWholeDays("blocked in the workflow", employee="محمد علي حسن", entered="1.5")
+    query = parse_qs(exc.query())
+    assert query["error"] == ["absence_not_whole"]
+    assert query["employee"] == ["محمد علي حسن"]
+    assert query["entered"] == ["1.5"]
+
+
 def test_both_codes_have_a_branch_on_the_page_that_shows_them():
     templates = Path("app/templates")
     assert 'error == "midmonth_hours"' in (templates / "payroll.html").read_text(encoding="utf-8")
     assert 'error == "absence_over_limit"' in (templates / "payroll_run.html").read_text(encoding="utf-8")
+    assert 'error == "absence_not_whole"' in (templates / "payroll_run.html").read_text(encoding="utf-8")
+
+
+def test_every_refusal_code_prints_its_own_sentence_in_all_three_languages():
+    for code, params in (("midmonth_hours", {"employee": "A", "emp_code": "E1", "date": "15/10/2026"}),
+                         ("absence_over_limit", {"employee": "A", "limit": "30"}),
+                         ("absence_not_whole", {"employee": "A", "entered": "1.5"})):
+        for language in ("ar", "en", "zh"):
+            assert refusal_message(code, params, language), (code, language)
 
 
 def test_the_generic_reason_code_is_never_sent():

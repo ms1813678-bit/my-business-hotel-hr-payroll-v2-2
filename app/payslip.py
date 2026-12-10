@@ -191,6 +191,20 @@ def _stored_net(item) -> Decimal:
     return Decimal(str(getattr(item, "net_pay", 0) or 0))
 
 
+class PayslipDoesNotAddUpError(RuntimeError):
+    """The printed lines do not reach the stored net by more than whole-pound rounding allows.
+
+    Main, 10 Dec 2026: a payslip is the page the employee holds, so a page whose lines do not sum to its own net is
+    refused instead of printed, and HR is told the record needs recomputation. A rounding difference inside the
+    allowance still prints its own line: that is sound arithmetic, not a fault. The figures travel on the error and
+    the screen words them, so the message itself carries no printed label.
+    """
+
+    def __init__(self, gross, net, gap):
+        self.gross, self.net, self.gap = gross, net, gap
+        super().__init__(f"payslip lines do not add up: lines {gross}, stored net {net}, gap {gap}")
+
+
 def printed_remaining(printed_net, paid_total):
     """Remaining as the payslip prints it: the printed net minus the printed paid figure, never below zero.
 
@@ -421,8 +435,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if not blank and gross is not None and total_deductions is not None and carried_out <= 0:
         rounding_gap = printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions)
         # Only a whole-pound rounding difference is absorbed: each printed row can be off by half a pound, so a larger
-        # gap is a disagreement between the stored net and the lines, not rounding, and it stays visible (Main 12:19).
-        if rounding_gap and abs(rounding_gap) <= Decimal(len(earnings) + len(deductions)) / 2:
+        # gap is a disagreement between the stored net and the lines, not rounding. Main, 10 Dec 2026: a rounding gap
+        # prints its line; anything bigger refuses the payslip, because a wrong page in an employee's hand cannot be
+        # taken back while an error message to HR is corrected in a minute.
+        allowance = Decimal(len(earnings) + len(deductions)) / 2
+        if rounding_gap and abs(rounding_gap) > allowance:
+            raise PayslipDoesNotAddUpError(gross, max(_stored_net(item), Decimal("0")), abs(rounding_gap))
+        if rounding_gap and abs(rounding_gap) <= allowance:
             gap_label = L("فرق التقريب")
             if rounding_gap > 0:
                 earnings.append((gap_label, zh_of("فرق التقريب"), rounding_gap))

@@ -264,8 +264,8 @@ def build_department_workbook(*, department: str, month_start: date,
             image = Image(approved_print_logo);ratio = image.width / image.height;image.height = 54;image.width = round(54 * ratio)
             ws.add_image(image, 'B1')
         ws.column_dimensions['A'].width = 13;ws.column_dimensions['B'].width = 28
-    _text(balances.cell(4, 1), '1 الأرصدة، للقراءة فقط. المستخدم والمتاح يتحدثان من التسجيل اليومي.')
-    _text(entry.cell(4, 1), '2 التسجيل اليومي. أدخل رمزاً واحداً. الخانة الفارغة غير مسجلة، وليست حضوراً.')
+    _text(balances.cell(4, 1), '1 الأرصدة، للقراءة فقط. المستخدم والمتاح يُحدَّثان من التسجيل اليومي.')
+    _text(entry.cell(4, 1), '2 التسجيل اليومي. أدخل رمزًا واحدًا. الخانة الفارغة غير مسجلة، وليست حضورًا.')
     balances.merge_cells('A5:A6');balances.merge_cells('B5:B6')
     _text(balances['A5'], 'الكود');_text(balances['B5'], 'الاسم')
     for col, label in [(3, 'سنوية'), (7, 'رسمية'), (11, 'راحة أسبوعية')]:

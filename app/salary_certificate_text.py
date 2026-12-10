@@ -80,7 +80,7 @@ def validate(values):
             # The refusal names the field: "review all the data" tells nobody what to fix.
             raise ValueError(f'أكمل حقل «{FIELD_NAMES.get(key, key)}» في الشهادة.')
         if len(value) > limits.get(key, 80) or any(ord(c) < 32 for c in value):
-            raise ValueError(f'حقل «{FIELD_NAMES.get(key, key)}» أطول من الحد المسموح أو يحتوي حرفا غير صالح.')
+            raise ValueError(f'حقل «{FIELD_NAMES.get(key, key)}» أطول من الحد المسموح أو يحتوي حرفًا غير صالح.')
         result[key] = value.strip()
     kind = (result.get('id_kind') or 'national').strip() or 'national'
     if kind not in ID_LABELS:
@@ -88,9 +88,9 @@ def validate(values):
     result['id_kind'] = kind
     if kind == 'passport':
         if re.fullmatch(r'[A-Za-z0-9]{5,20}', result['national_id']) is None:
-            raise ValueError('رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفا أو رقما.')
+            raise ValueError('رقم جواز السفر يجب أن يتكون من 5 إلى 20 حرفًا أو رقمًا.')
     elif re.fullmatch(r'[0-9]{14}', result['national_id']) is None:
-        raise ValueError('الرقم القومي يجب أن يتكون من 14 رقما.')
+        raise ValueError('الرقم القومي يجب أن يتكون من 14 رقمًا.')
     start, issued = (date.fromisoformat(result[k]) for k in ('start_date', 'date'))
     if start > issued:
         raise ValueError('تاريخ بداية الخدمة بعد تاريخ الشهادة.')

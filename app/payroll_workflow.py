@@ -1234,6 +1234,15 @@ def update_payroll_item(
             if normalized < 0:
                 raise ValueError("Payroll values cannot be negative.")
             if key == "absence_days":
+                # Absence is whole days only (the recorded rule is "no half-day absence"). A fraction used to be
+                # accepted here and priced by the recompute, so half a day of absence was deducted.
+                from app.payroll_blockers import AbsenceNotWholeDays
+                if normalized != normalized.to_integral_value():
+                    raise AbsenceNotWholeDays(
+                        f"Absence days {normalized} are not whole days.",
+                        employee=item.employee_name_snapshot,
+                        entered=normalized,
+                    )
                 # A figure the month cannot hold was stored here and refused later by the recompute, whose error the
                 # page swallowed into a generic message (reviewer3 PAYROLL-4, 7 Dec 2026).
                 from calendar import monthrange
@@ -2070,8 +2079,15 @@ def _refresh_item_absence_days(db: Session, items, run: PayrollRun) -> None:
     """
     if run.status not in {"draft", "reopened"}:
         return
+    from app.overtime_day_award import item_has_payment
+
     for item in items:
         if getattr(item, "absence_days_manual", False):
+            continue
+        if item_has_payment(db, item.id):
+            # A paid item's figures are frozen, its day rows with them: rewriting the rows alone would leave the
+            # payslip's day-detail note rebuilt from days the frozen deduction was never priced on, so the note could
+            # print 857 beside a deduction line of 900. Same guard as _refresh_item_lateness (Main, 10 Dec 2026).
             continue
         item.absence_days = absence_days_for_period(db, item.employee_id, run.period_start, run.period_end)
         _rewrite_absence_day_rates(db, item, run.period_start, run.period_end)
