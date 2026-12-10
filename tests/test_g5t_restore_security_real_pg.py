@@ -18,7 +18,12 @@ from app.recovery_login_proof import SETTING_KEY as PROOF_KEY
 
 pytestmark = pytest.mark.skipif(engine.dialect.name != "postgresql", reason="UNRAN: PostgreSQL required")
 NOW = datetime(2026, 11, 26, 9, 0, tzinfo=timezone.utc)
-TABLES = ("recovery_codes", "admin_sessions", "admin_accounts", "system_settings", "departments",
+# employees belongs in this list. Purging departments and leaving employees behind leaves rows that point at a
+# department that no longer exists, and every later fixture in the same session that copies a department from an
+# existing employee then fails to insert its own with a foreign key violation
+# (employees_department_id_fkey, twelve tests on b53230c6; Main, 10 Dec 2026). employees is listed before departments
+# so the rows that point at them go first, and the purge runs under session_replication_role = replica either way.
+TABLES = ("recovery_codes", "admin_sessions", "admin_accounts", "system_settings", "employees", "departments",
           "audit_logs", "backup_runs")
 PASS = "synthetic-passphrase-123"
 
