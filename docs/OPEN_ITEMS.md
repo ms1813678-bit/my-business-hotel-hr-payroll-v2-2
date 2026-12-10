@@ -33,7 +33,7 @@ refusal code, and a test over exactly these cases.
 
 Open question raised with it: an installment advance never passes a cap check at all, because the cap block runs only for
 `advance_type == "regular"` (`app/advance_workflow.py:217`) and `reserved_amount` counts regular advances only (`:74`).
-Nothing in the tree records why installments are exempt, so this waits on Main's decision.
+Nothing in the tree records why installments are exempt, so this waits on the coordinator's decision.
 
 ## Next batch, item 3: the 98 raw codes on the audit log and the sync conflict screen
 
@@ -59,7 +59,7 @@ What the work needs:
    any code that cannot be found.
 2. Arabic, English and Chinese for each, in the same voice. A code that does not fit one of the twelve gets a new
    family, recorded in a separate list.
-3. Send the table to Main for review BEFORE implementing anything.
+3. Send the table to the coordinator for review BEFORE implementing anything.
 4. Name any code that reaches the user somewhere other than the audit log and the sync conflict screen.
 
 
@@ -135,7 +135,7 @@ Until Mo answers, the sheet prints what was typed, as it did before that change.
 ## Question for Mo (not implemented): which carry grant a day comes off
 
 A carried day is taken off the grant the person names on the screen. An automatic oldest-first order (FIFO) was built on
-Main's direction on 9 Dec 2026 and has now been removed back to the older behaviour (the caller names the grant), because
+the coordinator's direction on 9 Dec 2026 and has now been removed back to the older behaviour (the caller names the grant), because
 no entry in the decision log supports it and the screen already lets the person choose. Question for Mo: should the
 program pick the oldest grant by itself, or does HR name the grant each time?
 
@@ -143,7 +143,7 @@ program pick the oldest grant by itself, or does HR name the grant each time?
 
 Saving a carry grant that the service refuses answers 400 with one generic sentence, «تعذر حفظ المنح. راجع مصدر السنة
 والمدة والجلسة؛ لا يوجد منح جديد محفوظ.», whatever the real reason was (`app/leave_carry_grant_routes.py`, `fail()`).
-The real reason now goes to the log with its type and text (Main, 10 Dec 2026 12:55 AM), so the hotel can be supported,
+The real reason now goes to the log with its type and text (10 Dec 2026 12:55 AM), so the hotel can be supported,
 but the person at the screen still cannot tell why. Showing the actual reason on screen is a screen change and Mo's
 decision, so nothing on screen changes until he answers: show the real reason, or keep the one sentence and read the log?
 
@@ -153,7 +153,7 @@ The month projection (`/leave/month-preview`) blocks the row and says the review
 register entries for the shown month (`app/leave_month_preview.py:73` -> the route's blocked row). The alternative is to
 leave that employee off the screen instead of blocking the row. Both are defensible: blocking tells HR there is work to
 do, leaving it out keeps the screen to the employees who can be computed. This is screen behaviour, so Mo decides
-(Main, 10 Dec 2026 12:31 AM: option (c) refused for now). Nothing in the code changes until he answers.
+(the coordinator, 10 Dec 2026 12:31 AM: option (c) refused for now). Nothing in the code changes until he answers.
 
 ## Next batch, item 9: display only, no figure and no value changes (do it with items 3 and 7)
 
@@ -169,14 +169,14 @@ Status: not started (11:56 PM).
    49`, `employees.html:74`. They take `|fmt_money` (or `fmtnum` for a figure with no fraction).
 3. Thirteen strings with no translation (not money): `threeway_review.html` 8, `sync_status.html` 3, `base.html` 2.
 4. One term written two ways: the same thing is «جدول الورديات» in `base.html` and «جدول الشيفت» in `threeway`. Unify
-   them; this is a wording fix Main has authorized.
+   them; this is a wording fix the coordinator has authorized.
 5. Description only: `digits.py`'s docstring says "every language, screen and report" while the code exempts
    `/forms/salary-certificate` and `/forms/clearance` (`DIGITS_UNCHANGED_PATHS`, `main.py:738`) by Mo's 1 Dec decision.
    The behaviour is right; the docstring gets corrected.
 
 ## Measured, not implemented: the empty cell (item 10) refuses five projection tests
 
-Main asked on 10 Dec 2026 to treat an empty cell on a service day like a missing row, so the same file in two shapes gives
+the coordinator asked on 10 Dec 2026 to treat an empty cell on a service day like a missing row, so the same file in two shapes gives
 one answer. Implemented as `not has_evidence(entries[day])` it refuses five tests in
 `tests/test_department_workbook_projection.py`, and the accrual moves: a fixture that lists all 31 days with a code (U)
 gives a weekly entitlement of 0.14 where the blank-cell fixture gave 4.43. So blanks are not being read as "worked" today;
@@ -203,7 +203,7 @@ merged string and the date comes from `format_arabic_date` with no language cond
 ## Next batch, item 12: the ten-year tier still counts the hotel's years only (second after the push)
 
 Status: not started (12:16 AM). Mo was told on 9 Dec 04:59 that the ten years now count previous
-service with another employer, not only the years at the hotel, after Main decided the earlier reading (hotel years only)
+service with another employer, not only the years at the hotel, after the coordinator decided the earlier reading (hotel years only)
 contradicts article 124 of law 14/2025, which says "with one employer or more". The code is still on the old reading.
 
 - `app/leave_tier_preview.py:59-67` computes `service_year - 1 >= 10`, i.e. the hotel's years; previous service is
@@ -544,7 +544,7 @@ Gaps found in code (reported, not changed):
 
 Status: decided, not built on the head. At 01:09:39 Mo was told they were returned for building.
 - 49 install id on backups (Mo «1» 00:44:44 after the question at 00:43:02): not in code. No install id in `app/backup_workflow.py`.
-- 50 propagate deletes (Mo «1» 00:46:04): built for the main side on 9 Dec 2026 (Main's order): a delete made on a
+- 50 propagate deletes (Mo «1» 00:46:04): built for the main side on 9 Dec 2026 (the coordinator's order): a delete made on a
   device is applied on main, journaled as a delete, and travels to the other devices, and a record main edited after
   the device's last sync goes to the conflicts list instead. `delete_not_supported_yet` no longer exists.
 - 52 SQLite: the question was withdrawn. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. the 01:09:39 message adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
@@ -603,31 +603,31 @@ Open: the one-sheet refusal sentence stays the approved generic «تعذر إك�
 
 Built: the backup banner carries Mo's own sentence again; the register prints A4 landscape over as many pages as the staff need, in Excel and PDF; every printed page carries the hotel, the sheet title, the period and page x of y; report PDFs measure their columns from their cells; every workbook sheet carries the logo, A4 and title rows and the hotel name as text; the employee card is refused when it would spill; the certificate is measured by the layout it prints; the one-sheet refusal and its button label are translated; the report preview builds in the page language; signing out deletes the language cookie; a leave type with no translation in the page's language prints the missing-translation marker and the type id. Read in the diffs of 2a4dc0a, 86455fa, b163073, 019852c, 9bfdb22, 1aa59b1, f18628b, 88c80d2, ad97933, 7275c54, ed2e2ca, 4e19a97, d25583d and 6e07515; pytest was not run here. CI was green on 6e07515 in all four groups, confirmed 7 December 2026.
 
-Decided 7 December 2026 (Mo, «موافق» 11:30:46, relayed through Main): the payroll register prints whole pounds in the PDF and the Excel file like every other printed document, and every printed total on it is the sum of the printed lines above it. The register's summary panel and its total row print the same figures (commit 8d97347, 7c624b9). The guide now describes the register's money format.
+Decided 7 December 2026 (Mo, «موافق» 11:30:46, relayed through the coordinator): the payroll register prints whole pounds in the PDF and the Excel file like every other printed document, and every printed total on it is the sum of the printed lines above it. The register's summary panel and its total row print the same figures (commit 8d97347, 7c624b9). The guide now describes the register's money format.
 
-Decided 7 December 2026 (Mo, «موافق» 11:30:46, relayed through Main): the custom report prints a 33mm name column, a 22mm department column and 7pt cell text (CUSTOM_PDF_CELL_FONT = 7.0, leading 7.8), with dash-only columns at 15mm and long headers on two lines (commit 12deab8). The guide names the three sizes.
+Decided 7 December 2026 (Mo, «موافق» 11:30:46, relayed through the coordinator): the custom report prints a 33mm name column, a 22mm department column and 7pt cell text (CUSTOM_PDF_CELL_FONT = 7.0, leading 7.8), with dash-only columns at 15mm and long headers on two lines (commit 12deab8). The guide names the three sizes.
 
 
 ## Batch 2 on 438ce82 and the batches above it (5790eaa..1159463), 8 December 2026
 
 Built, read in the diffs and not run:
 
-- Everything the program writes lives under `C:\HotelHR` (Mo, 22 Nov 2026 19:27, through Main 8 Dec 2026): the default backup folder is `C:\HotelHR\backups`, created and write-checked on first use, and a folder that cannot be written falls back to the per-user data folder with the shipped sentence on the backup page and in the dashboard alert list. The installer installs to `C:\HotelHR\program` with admin rights and creates `C:\HotelHR\backups`; the setup wizard offers Arabic through Inno Setup's official translation. The database directory is reported, not enforced: `database_data_directory()` asks the server for `SHOW data_directory` and `database_outside_hotel_folder()` raises the second warning, and nothing refuses to start. `docs/WINDOWS_INSTALL.md` says the data directory must be set to `C:\HotelHR\pgdata` at install time and that moving an existing cluster is a dump and restore.
-- Decision 11 compares the approval against the figures the run screen recorded, not a snapshot taken at approval: `payroll_review_figures` (migration `0128_review_figures`) holds one row per item, written on every path that saves figures for a screen and rewritten each time. The refusal fires only for an entry that arrived after the reviewer's screen; a run with no record at all compares nothing, is not refused, and the refresh records what it saves (Main ruled that path stands). Tests: a run with no record approves and leaves its record behind, and a reviewer who refreshed after a late entry approves without a refusal.
+- Everything the program writes lives under `C:\HotelHR` (Mo, 22 Nov 2026 19:27, through the coordinator 8 Dec 2026): the default backup folder is `C:\HotelHR\backups`, created and write-checked on first use, and a folder that cannot be written falls back to the per-user data folder with the shipped sentence on the backup page and in the dashboard alert list. The installer installs to `C:\HotelHR\program` with admin rights and creates `C:\HotelHR\backups`; the setup wizard offers Arabic through Inno Setup's official translation. The database directory is reported, not enforced: `database_data_directory()` asks the server for `SHOW data_directory` and `database_outside_hotel_folder()` raises the second warning, and nothing refuses to start. `docs/WINDOWS_INSTALL.md` says the data directory must be set to `C:\HotelHR\pgdata` at install time and that moving an existing cluster is a dump and restore.
+- Decision 11 compares the approval against the figures the run screen recorded, not a snapshot taken at approval: `payroll_review_figures` (migration `0128_review_figures`) holds one row per item, written on every path that saves figures for a screen and rewritten each time. The refusal fires only for an entry that arrived after the reviewer's screen; a run with no record at all compares nothing, is not refused, and the refresh records what it saves (the coordinator ruled that path stands). Tests: a run with no record approves and leaves its record behind, and a reviewer who refreshed after a late entry approves without a refusal.
 - Absence days: a draft or reopened run re-reads the days from the register's current weights, so a weight raised to 2 reaches the salary instead of staying at 1, and a figure HR typed is pinned by `absence_days_manual` (migration `0127_absence_days_manual`) the way `lateness_manual` pins a typed lateness deduction.
 - `set_passphrase` loads the key record strictly, so a damaged record no longer reads as none and generates a new data key over the old archives.
 - The silent install writes the same seven `.env` lines as the interactive one and refuses when `SESSION_SECRET` is missing or shorter than 32 characters; the install job in CI runs that branch.
-- Migration downgrades: the 27 bare passes (`0001` to `0033`) now raise `NotImplementedError` naming their own revision and pointing at the backup taken before it. Main ruled the real downgrades are not written: the way back is a restore, and `WINDOWS_INSTALL.md`, the user guide and the CHANGELOG say so.
+- Migration downgrades: the 27 bare passes (`0001` to `0033`) now raise `NotImplementedError` naming their own revision and pointing at the backup taken before it. The real downgrades are deliberately not written: the way back is a restore, and `WINDOWS_INSTALL.md`, the user guide and the CHANGELOG say so.
 - 42 of the 170 Arabic failure messages raised in code had no English or Chinese entry and now have both: `ai_agent.py` 21, `ai_gateway.py` 11, `payroll_allowances.py` 8, `bilingual_reports.py` 1, `forms_receipt.py` 1. Arabic is unchanged.
 - Export and deletion (5790eaa): the export copies every key record, canonical and preserved, and the deletion guard protects the newest backup file actually on disk instead of the newest success row, and names the pre-restore copy when that is the file in the way.
 
-Superseded, waiting for a push: Main changed the export rule after reviewer3 (local `545c6d3`, not pushed). The export no longer refuses when the current key does not open the archive, because that would block carrying an older backup on a flash drive that its own preserved record opens. It refuses `key_file_missing` only when the folder holds no key record file at all, and when the current key does not open the archive it exports and the page says the backup was made with an older key whose preserved key files are in the folder and may need the old passphrase. The user guide still states the `5790eaa` refusal, which is what `1159463` does; the export line and the two upgrade lines (the machine holding an old version is removed first, and the data and backups in `C:\HotelHR` stay in place, from the installer's `UsePreviousAppDir=no`) wait for that push.
+Superseded, waiting for a push: the coordinator changed the export rule after reviewer3 (local `545c6d3`, not pushed). The export no longer refuses when the current key does not open the archive, because that would block carrying an older backup on a flash drive that its own preserved record opens. It refuses `key_file_missing` only when the folder holds no key record file at all, and when the current key does not open the archive it exports and the page says the backup was made with an older key whose preserved key files are in the folder and may need the old passphrase. The user guide still states the `5790eaa` refusal, which is what `1159463` does; the export line and the two upgrade lines (the machine holding an old version is removed first, and the data and backups in `C:\HotelHR` stay in place, from the installer's `UsePreviousAppDir=no`) wait for that push.
 
 Open: Mo's wording for the remaining new backup refusal sentences is not decided, and nothing from them is written into the guide. The remaining 128 of the 170 Arabic failure messages still have no English or Chinese entry. The empty CHANGELOG heading «2026-11-25 - Local model JSON request contract by Instinct» is removed from the copy kept here; the code copy is the builder's.
 
 Batch three (`29f4517` to `0c65975`), 8 December 2026, supersedes the export line above and settles the run screen:
 
-- Export, on Main's corrected decision: the export copies every key record the restore path tries and refuses `key_file_missing` only when the folder holds no key record at all. A current key that does not open the archive no longer blocks the export; the page says the archive was made with an older key, its preserved key files travelled with it, and the old passphrase may be needed. `EncryptionRecordError` is caught before `ValueError` with its own code and sentence.
+- Export, on the coordinator's corrected decision: the export copies every key record the restore path tries and refuses `key_file_missing` only when the folder holds no key record at all. A current key that does not open the archive no longer blocks the export; the page says the archive was made with an older key, its preserved key files travelled with it, and the old passphrase may be needed. `EncryptionRecordError` is caught before `ValueError` with its own code and sentence.
 - Installer: `UsePreviousAppDir=no`, and `docs/WINDOWS_INSTALL.md` says a machine holding an older copy has it uninstalled first, the data and backups in `C:\HotelHR` stay, and a per-user to admin move needs the same. Uninstalling leaves the per-user backups where they are.
 - Decision 11 record: `payroll_review_figures` now holds the stored figures written in one pass for the whole run plus the entries that existed for the month (`0129_review_seen_entries`), because recomputing inside the save path zeroed HR's typed absence days, ran the lateness limits twice on create, and pushed the close statement count from 137 to 360 at twenty employees. An approval refuses a figure that moved before any linking, and a change caused by an entry approved after the record or by no entry at all; an entry already approved when the record was written does not refuse. A run with no record is not compared, is not refused, and the skip is written in the audit trail as `payroll_approval_without_review_record`.
 - The refusal path saves the refreshed figures and links the entries as approval would, and when the carry guard refuses to move a carried deduction it saves nothing instead of turning the refusal into an error page.
@@ -637,7 +637,7 @@ Open: Mo's wording for the new refusal sentences is still not decided. The remai
 
 ## Decisions of 8 December 2026 (Mo's «اعمل الصح») that the code does not carry yet
 
-Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:47-8:48, relayed by Main at 9:03:14. The notebook holds the item-by-item record with the code evidence; this is the work list on head `0c65975`.
+Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:47-8:48, relayed by the coordinator at 9:03:14. The notebook holds the item-by-item record with the code evidence; this is the work list on head `0c65975`.
 
 **Superseded in part on 9 December 2026.** Three of the bullets below were built after this list was written, and all three changed again on the head of 9 December: the salary certificate's source, the previous-service field, and the two leave flags. Read the bullets as the record of what was missing on `0c65975`; the current rule is in «State after 2ada13d».
 
@@ -646,7 +646,7 @@ Recorded from Mo's WhatsApp reply at 9:02:39 to the fifteen questions sent at 8:
   **Superseded 9 December 2026 — see «State after 2ada13d»:** the certificate prints the salary in force on the first day of the month it is issued in, from the salary history, then the last closed month, then the basic salary on the file.
 - Prior service at any employer as the basis of the ten years needs a new optional field; no such field exists, and the 30-day tier keys off hotel service plus the insurance counter.
   **Superseded 9 December 2026 — see «State after 2ada13d»:** the field exists since `d8e79d8` (`0130_previous_service`) and it does not add to the ten years, which are the hotel's own completed years only.
-- The 45-day category for persons with disability and the +7 days for hazardous or remote work need two optional flags, default off; neither exists in `app/`. The 45-day tier is an annual entitlement like 15/21/30, computed the same way and unrelated to the balance or cash payout; the year's balance is the annual entitlement minus what was used (Main corrected the question on 8 Dec 2026).
+- The 45-day category for persons with disability and the +7 days for hazardous or remote work need two optional flags, default off; neither exists in `app/`. The 45-day tier is an annual entitlement like 15/21/30, computed the same way and unrelated to the balance or cash payout; the year's balance is the annual entitlement minus what was used (the coordinator corrected the question on 8 Dec 2026).
   **Superseded 9 December 2026 — see «State after 2ada13d»:** both flags exist since `d8e79d8` (`0131`) and both entitlements are removed; the year carries 15, 21 or 30 days alone, and the two recorded facts change nothing.
 - The Article 125 warning before any cash payout or annual settlement (15 days actually taken, or 6 of them consecutive) does not exist in `app/`. It applies from the decision date, 8 December 2026, to any cash payout or annual settlement after it, including the 2026 settlement in January.
 - Leave cash must stay outside the salary: it is inside the gross and the net today (`leave_cash_amount` at `app/payroll_workflow.py:574`), though it prints as its own line.
@@ -734,7 +734,7 @@ Documented in the guide from the code on `d8e79d8`, each verified in the diff an
 - The salary certificate printing today's salary from the employee file with the last closed month as the fallback for the basic salary, and refusing only when neither source has one.
 - The certificate's shipped permission sentence «إصدار الشهادة متاح لمدير الموارد البشرية أو المدير المالي فقط.», matching `require_staff_write` (system_admin and finance). Mo's approved text named three roles; the shipped sentence names two because the HR manager is the system_admin role.
 
-Held back on Main's instruction of 8 December 2026 12:09, because a local batch is changing them and `d8e79d8` is not the delivery head:
+Held back on the coordinator's instruction of 8 December 2026 12:09, because a local batch is changing them and `d8e79d8` is not the delivery head:
 
 - Monthly overtime: the new rule adds the field «سبب تجاوز زيادة الحضور» on the run screen, and the approval and the payment refuse without it when the monthly overtime exceeds the recorded attendance increase day by day.
 - Leave cash outside the gross and the net: `d8e79d8` still counts it inside the gross, and the next batch moves it to its own line.
@@ -771,7 +771,7 @@ All three are still present on `d8e79d8`.
 
 167 commits on top of 225b2b6, and the docs branch merged into the delivery branch. Read in the diffs; nothing was run.
 
-- The program refuses to start on a database that is not at the code's migration head (`app/schema_version.py`): one sentence in Arabic and English saying the database needs an upgrade and to run `setup.ps1` or `initialize_database`, with its own sentences for a database that is not set up and one that cannot be reached. The check runs everywhere except an exact `APP_ENV=test`. This is the item Main asked me to leave open, and both guides now carry it.
+- The program refuses to start on a database that is not at the code's migration head (`app/schema_version.py`): one sentence in Arabic and English saying the database needs an upgrade and to run `setup.ps1` or `initialize_database`, with its own sentences for a database that is not set up and one that cannot be reached. The check runs everywhere except an exact `APP_ENV=test`. This is the item left open on request, and both guides now carry it.
 - A salary notice whose effective date is older than the last applied salary change is refused with «فيه تغيير راتب أحدث بالفعل. لو محتاج تعدّل تاريخ قديم، ده تصحيح مراجَع من شاشة الرواتب.» and a second line «آخر تاريخ سريان: <date>» (`app/salary_notices.py`, `problem_detail`).
 - A device that loses a conflicting edit now receives main's value on the next pull, so it converges on what main holds, and the conflict row stays pending on the decision screen (`_answer_with_main_value` in `app/sync_executor.py`).
 - An opening basis dated before the window is accepted and clipped to the window start instead of being refused, and the refusal for a missing register day names the opening date it needs.
@@ -883,7 +883,7 @@ Six commits on top of f834e50, all sync. Read in the diffs; nothing was run.
   `sync_device_tombstones` empty as well.
 - **Gap found while reading, not fixed:** the skipped-rows table on the sync status screen prints the refusal reason as a
   raw code (`record_deleted_on_main`, `parent_not_found`, `unsupported_row`, ...) with no label in any language, and the
-  new code has no label either. Small, but it is an owner-facing screen. Reported to Main, who has the builder fixing it
+  new code has no label either. Small, but it is an owner-facing screen. Reported to the coordinator, who has the builder fixing it
   and widening the language gate to render the screen with data.
 - **Pending, not a rule yet:** a change to the visibility definition (`visible_columns` / `marker_entities`) needs a
   device review. The builder is still working on it, so it is not written into the guide.
@@ -972,7 +972,7 @@ the guide was corrected, the code was not touched.
 ## An older salary sent from an offline device (open question, behaviour untouched)
 
 The salary-change screen used to refuse any change whose effective date was on or before the last applied effective
-date, same day included. That refusal cited Main as its source and no message ID could be found for it, so the
+date, same day included. That refusal cited the coordinator as its source and no message ID could be found for it, so the
 behaviour was reverted (commit message: `source: none - reverted, behaviour inherited from 2e2fec0d^`).
 
 What the revert means today: the older effective date is applied again, last writer wins. A salary change saved on a
