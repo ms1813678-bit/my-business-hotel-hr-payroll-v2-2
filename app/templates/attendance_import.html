@@ -73,7 +73,7 @@
       <h2>ملاحظات الملف</h2>
       <ul>
         {% for issue in issues %}
-        <li><span class="kv-pair"><span class="kv-label">ورقة</span><span class="kv-value">{{ issue.sheet or "غير محددة" }}</span></span> <span>—</span> <span class="kv-pair"><span class="kv-label">صف</span><span class="kv-value">{{ issue.row or "غير محدد" }}</span></span> <span>—</span> {{ issue_labels.get(issue.reason) or (issue.reason|reason_text) }}{% if issue.value %}: {{ issue.value }}{% endif %}</li>
+        <li><span class="kv-pair"><span class="kv-label">ورقة</span><span class="kv-value">{{ issue.sheet or "غير محددة" }}</span></span> <span>—</span> <span class="kv-pair"><span class="kv-label">صف</span><span class="kv-value">{{ issue.row or "غير محدد" }}</span></span> <span>—</span> {{ issue.reason|reason_text }}{% if issue.value %}: {{ issue.value }}{% endif %}</li>
         {% endfor %}
       </ul>
     </section>

@@ -377,3 +377,30 @@ def test_an_afternoon_text_cell_imports_as_the_afternoon():
         datetime(2026, 11, 1, 14, 30), datetime(2026, 11, 1, 23, 0)
     ]
     assert parsed["issues"] == []
+
+
+def test_import_issue_line_is_a_translated_sentence_not_a_local_arabic_dict():
+    """The issues list read from a dict of Arabic strings written inside the route (Main, 10 Dec 2026).
+
+    Only the Arabic page was readable: the English and Chinese pages showed the Arabic sentence next to
+    translated "Sheet" and "Row" labels. The line now goes through reason_text, which carries all three
+    languages for every issue code the importer emits.
+    """
+    import re
+    from starlette.requests import Request
+    from app.main import templates
+    from app.i18n import translate_html
+
+    def render(language):
+        request = Request({'type': 'http', 'method': 'GET', 'path': '/attendance/import', 'headers': [],
+                           'query_string': b'', 'session': {},
+                           'state': {'language': language, 'admin_role': 'system_admin'}})
+        return templates.env.get_template('attendance_import.html').render(
+            request=request, admin='render-admin', csrf_token='synthetic', error=None, batch=None,
+            issues=[{'sheet': 'Att.log report', 'row': 6, 'reason': 'invalid_time_value', 'value': '99:99'}])
+
+    assert 'وقت بصمة غير صالح: 99:99' in render('ar')
+    for language, expected in (('en', 'Invalid punch time: 99:99'), ('zh', '打卡时间无效: 99:99')):
+        out = translate_html(render(language), language)
+        assert expected in out, (language, expected)
+        assert not re.search('[\u0600-\u06ff]', out), re.findall('[\u0600-\u06ff][^<]*', out)
