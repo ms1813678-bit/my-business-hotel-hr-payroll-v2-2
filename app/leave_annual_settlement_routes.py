@@ -24,7 +24,7 @@ from app.leave_policy_store import policy_read_guard
 from app.leave_annual_settlement_store import review_annual_settlement_apply, apply_annual_settlement
 from app.leave_source_month import completed_december_source
 from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection, PayrollItem, PayrollRun
-from app.restore_lock import takes_exclusive_credential_gate
+from app.restore_lock import request_writes, takes_exclusive_credential_gate
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,8 @@ def annual_settlement_router(templates):
     def identity(request, admin):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),
             session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)
-    def source(db, selection_id, reviewed_on, auth, *, writing):
+    def source(db, selection_id, reviewed_on, auth, request):
+        writing = request_writes(request)
         (bounded_workbook_operation(leave_write_guard) if writing else policy_read_guard)(db,**auth)
         if re.fullmatch('[0-9a-f]{64}',selection_id) is None:
             raise ValueError('Canonical source selection required.')
@@ -83,7 +84,7 @@ def annual_settlement_router(templates):
     def page(request:Request,selection_id:str,admin:AdminAccount=Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
-                _,employee,tier,items=source(db,selection_id,None,identity(request,admin),writing=False)
+                _,employee,tier,items=source(db,selection_id,None,identity(request,admin),request)
                 return render(request,admin.username,selection_id=selection_id,employee=employee,tier=tier,items=items)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
@@ -103,7 +104,7 @@ def annual_settlement_router(templates):
             auth=identity(request,admin);actor=admin.username
             def transaction():
                 with SessionLocal() as db:
-                    selected,employee,tier,items=source(db,selection_id,reviewed_on,auth,writing=True)
+                    selected,employee,tier,items=source(db,selection_id,reviewed_on,auth,request)
                     result=review_annual_settlement_apply(db,source_selection=selected,full_annual_entitlement=None,
                         payroll_item_id=item,available_from=start,available_through=end,reason=values['reason'])
                     proof=signer.dumps(dict(selection_id=selection_id,values=values,digest=result['reviewed_digest'],
@@ -128,7 +129,7 @@ def annual_settlement_router(templates):
             values=proof['values']
             def transaction():
                 with SessionLocal() as db:
-                    selected,employee,tier,items=source(db,selection_id,date.fromisoformat(values['reviewed_on']),auth,writing=True)
+                    selected,employee,tier,items=source(db,selection_id,date.fromisoformat(values['reviewed_on']),auth,request)
                     result=apply_annual_settlement(db,operation_id=proof['operation_id'],reviewed_digest=proof['digest'],human_confirmed=True,
                         source_selection=selected,full_annual_entitlement=None,payroll_item_id=int(values['payroll_item_id']) if values['payroll_item_id'] else None,
                         available_from=date.fromisoformat(values['available_from']) if values['available_from'] else None,

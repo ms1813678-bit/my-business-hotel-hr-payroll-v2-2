@@ -257,7 +257,12 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     assert '示例银行' in r.text and 'بنك تجريبي' in r.text
     # Letterhead (Mo, 30 Nov 2026 00:04: hotel name and logo only) and the Arabic sheet is Arabic+Chinese only.
     assert 'M.Y. Business Hotel' in r.text and '/static/hotel-logo-transparent.png' in r.text
-    assert 'Synthetic Employee' not in r.text and 'This is to certify' not in r.text
+    # The Chinese block carries the Latin spelling with the Arabic name in brackets (Mo delegated the choice on
+    # 10 Dec 2026 9:01 pm - «انت اختار» - and Instinct chose option 2): the Latin spelling is generated from the Arabic and
+    # the generator gets it wrong, so the Arabic on the same line lets whoever prints the certificate catch it. The
+    # English sheet is still not printed.
+    assert 'Synthetic Employee (PG Employee)' in r.text
+    assert 'This is to certify' not in r.text
     # The interface language picks the toolbar word and the sheet, never the direction of an Arabic sheet
     # (Main, 5 Dec 2026 19:10). The blank route renders the same sheet and records no issue.
     assert '<html lang="ar" dir="rtl" data-no-translate data-fixed-direction>' in r.text and '>طباعة</button>' in r.text
@@ -279,7 +284,7 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         assert 'word/media/logo.png' in z.namelist()
         assert z.read('word/media/logo.png') == (Path(__file__).resolve().parents[1]/'app'/'static'/'hotel-logo-transparent.png').read_bytes()
         # The Arabic certificate carries Arabic+Chinese, not the English block.
-        assert 'Synthetic Employee' not in xml and 'This is to certify' not in xml
+        assert 'Synthetic Employee (PG Employee)' in xml and 'This is to certify' not in xml
     with c.factory() as db:
         # Scoped to this employee: the file shares one database, and a certificate issued by an earlier test is not
         # this test's row (the two reverted pins now issue, which is what made this count read three).

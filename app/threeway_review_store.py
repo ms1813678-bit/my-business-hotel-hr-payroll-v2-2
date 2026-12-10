@@ -253,6 +253,13 @@ def _list_day(db, *, record, payload, actor):
                                        status="needs_review", review_notes=_canonical(payload))
         db.add(record)
         db.flush()
+    if any(issue.get("code") == "schedule_off_or_leave_but_punched" for issue in payload.get("issues", [])):
+        # The schedule calls this day rest or leave and it carries punches. Payroll charges no lateness against it
+        # until HR reviews the day (Instinct, 10 Dec 2026).
+        record.schedule_source = "schedule_off_conflict"
+        if record.status != "approved":
+            record.status = "needs_review"
+        db.flush()
     audit = AuditLog(actor=actor, action=LISTED_ACTION, entity_type="attendance_daily_record",
                      entity_id=str(record.id), new_value=_canonical(payload), reason=LISTING_REASON)
     db.add(audit)

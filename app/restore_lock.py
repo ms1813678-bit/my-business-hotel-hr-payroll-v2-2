@@ -80,6 +80,11 @@ def _acquire_credential_write_lock(db, *, expected_epoch=_NO_EPOCH_CHECK) -> Non
     if bind.dialect.name != "postgresql":
         return
     db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": RESTORE_LOCK_KEY})
+    _refuse_stale_epoch(db, expected_epoch)
+
+
+def _refuse_stale_epoch(db, expected_epoch) -> None:
+    """Fail closed with 409 when a restore finalized under the identity this write was authenticated with."""
     if expected_epoch is not _NO_EPOCH_CHECK and read_restore_epoch(db) != expected_epoch:
         raise HTTPException(
             status_code=409,
@@ -104,6 +109,21 @@ _REQUEST_DECLARATION: ContextVar[bool | None] = ContextVar("restore_gate_request
 _GATE_TRANSACTION_KEY = "exclusive_credential_gate_transaction"
 
 
+def request_writes(request) -> bool:
+    """Whether the request being served writes, from its own method and nothing a handler writes by hand.
+
+    The leave routes passed `writing=True` as a keyword, so a POST route could quietly be switched to a read and no test
+    noticed (Instinct, 10 Dec 2026). The flag now comes from the request: POST, PUT, PATCH and DELETE write; GET, HEAD and
+    OPTIONS read; any other method is refused by name instead of guessed.
+    """
+    method = str(getattr(request, "method", "")).upper()
+    if method in ("POST", "PUT", "PATCH", "DELETE"):
+        return True
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    raise ValueError(f"A request with method {method!r} is neither a read nor a write the gate knows.")
+
+
 def set_request_gate_declaration(declared: bool):
     """Mark the request being served as declared (True) or not (False); returns the token to reset."""
     return _REQUEST_DECLARATION.set(declared)
@@ -123,7 +143,12 @@ def take_exclusive_credential_gate(db, *, expected_epoch=_NO_EPOCH_CHECK) -> Non
     transaction = db.get_transaction() if hasattr(db, "get_transaction") else None
     if transaction is not None and db.info.get(_GATE_TRANSACTION_KEY) is transaction:
         # Re-entrant: this transaction already holds the exclusive gate, so a nested call must not queue behind itself.
-        # Keyed on the transaction, so the record dies with the lock it describes.
+        # Keyed on the transaction, so the record dies with the lock it describes. The lock is already held, but the
+        # epoch is a separate question: a nested call that carries an expected epoch still has to match it, or a stale
+        # identity passes on the strength of an earlier call that carried a different one (the department workbook
+        # store's epoch refusal went silent this way, found by CI on 615f2ab8, 10 Dec 2026).
+        if expected_epoch is not _NO_EPOCH_CHECK and db.get_bind().dialect.name == "postgresql":
+            _refuse_stale_epoch(db, expected_epoch)
         return
     declared = _REQUEST_DECLARATION.get()
     if declared is False:

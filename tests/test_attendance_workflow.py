@@ -357,7 +357,7 @@ def test_monthly_reconciliation_refuses_duplicate_period_records(db_session):
     )
     db_session.add_all([program_batch, fingerprint_batch])
     db_session.flush()
-    db_session.add(AttendanceDailyRecord(
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=1, work_date=work_date, status="needs_review",
     ))
     db_session.flush()
@@ -596,7 +596,7 @@ def test_month_approval_requires_daily_approval_and_explicit_coverage(db_session
     )
     db_session.add(month)
     db_session.flush()
-    pending = AttendanceDailyRecord(
+    pending = AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=1, work_date=work_date, status="needs_review",
         program_import_batch_id=program.id,
         fingerprint_import_batch_id=fingerprint.id,
@@ -611,7 +611,7 @@ def test_month_approval_requires_daily_approval_and_explicit_coverage(db_session
     )
     db_session.add(other_employee)
     db_session.flush()
-    db_session.add(AttendanceDailyRecord(
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=other_employee.id, work_date=work_date, status="needs_review",
     ))
     db_session.add(pending)
@@ -669,11 +669,11 @@ def test_month_approval_refuses_a_pending_manual_row_whose_batch_ids_are_empty(d
     month = AttendanceMonth(period_start=work_date, period_end=work_date, program_import_batch_id=program.id,
         fingerprint_import_batch_id=fingerprint.id, status="under_review", created_by="hr-admin")
     db_session.add(month)
-    db_session.add(AttendanceDailyRecord(employee_id=1, work_date=work_date, status="approved",
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=1, work_date=work_date, status="approved",
         program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id,
         approved_by="hr-admin", approved_at=datetime(2026, 11, 2)))
     # what the evidence review writes: no batch ids, manual entry, awaiting review
-    pending = AttendanceDailyRecord(employee_id=2, work_date=work_date, status="needs_review",
+    pending = AttendanceDailyRecord(schedule_source="schedule", employee_id=2, work_date=work_date, status="needs_review",
         manual_entered_by="hr-admin", manual_entered_at=datetime(2026, 11, 2), manual_entry_reason="evidence")
     db_session.add(pending); db_session.flush()
     with pytest.raises(ValueError, match="attendance_month_has_unapproved_daily_records"):
@@ -745,7 +745,7 @@ def test_monthly_coverage_summary_surfaces_blank_employee_days_without_marking_a
             employee_id=employee.id, work_date=work_date,
             shift_pattern_id=pattern.id, notes="Approved security roster assignment",
         ))
-    db_session.add(AttendanceDailyRecord(
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=security_employees[1].id, work_date=work_date,
         status="ready_for_review", program_import_batch_id=program.id,
         fingerprint_import_batch_id=fingerprint.id,
@@ -1348,14 +1348,14 @@ def _excel_only_month(db_session, *, manual=False):
     month = AttendanceMonth(period_start=work_date, period_end=work_date, program_import_batch_id=program.id,
         fingerprint_import_batch_id=fingerprint.id, status="under_review", created_by="hr-admin")
     db_session.add(month)
-    db_session.add(AttendanceDailyRecord(employee_id=1, work_date=work_date, status="approved",
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=1, work_date=work_date, status="approved",
         program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id,
         approved_by="hr-admin", approved_at=datetime(2026, 11, 2)))
     if manual:
-        db_session.add(AttendanceDailyRecord(employee_id=2, work_date=work_date, status="needs_review",
+        db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=2, work_date=work_date, status="needs_review",
             manual_entered_by="hr-admin", manual_entered_at=datetime(2026, 11, 2), manual_entry_reason="e"))
     else:
-        db_session.add(AttendanceDailyRecord(employee_id=2, work_date=work_date, status="needs_review",
+        db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=2, work_date=work_date, status="needs_review",
             program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id))
     db_session.flush()
     return month
@@ -1413,7 +1413,7 @@ def test_item2_night_guard_out_punch_on_the_first_of_next_month_joins_the_progra
     assert fingerprint.period_start == date(2026, 11, 1) and month.period_end == date(2026, 11, 30)
 
 
-def test_item3_hr_approved_range_wins_over_shift_inferred_from_a_lone_punch(db_session):
+def test_item3_approval_confirms_the_times_and_never_rewrites_the_shift_because_one_punch_is_not_evidence(db_session):
     from app.models import ShiftPattern
     dept = db_session.scalar(select(Department))
     day = ShiftPattern(department_id=dept.id, code="D", name="Day", start_time=time(7, 0), end_time=time(15, 0),
@@ -1430,10 +1430,13 @@ def test_item3_hr_approved_range_wins_over_shift_inferred_from_a_lone_punch(db_s
     approved = approve_attendance_day(db_session, record_id=record.id, clock_in=datetime(2026, 11, 3, 7, 0),
                                       clock_out=datetime(2026, 11, 3, 15, 0), actor="hr-admin",
                                       reason="HR confirmed the day shift")
-    assert approved.shift_pattern_id == day.id
-    assert approved.scheduled_start_at == datetime(2026, 11, 3, 7, 0)
-    assert approved.scheduled_end_at == datetime(2026, 11, 3, 15, 0)
-    assert db_session.scalar(select(AuditLog).where(AuditLog.action == "attendance_day_shift_followed_approval"))
+    # HR's approval confirms the times; it is not a source for the shift, because a shift inferred from a single
+    # fingerprint punch is not evidence of a schedule (Instinct's order, 10 Dec 2026 - not Mo's decision). The day keeps
+    # the window it was listed with, and a window the punch suggested charges no lateness anyway.
+    assert approved.shift_pattern_id == eve.id
+    assert approved.scheduled_start_at == datetime(2026, 11, 3, 15, 0)
+    assert approved.scheduled_end_at == datetime(2026, 11, 3, 23, 0)
+    assert db_session.scalar(select(AuditLog).where(AuditLog.action == "attendance_day_shift_followed_approval")) is None
 
 
 def test_item2_last_day_night_shift_runs_through_reconcile_with_the_out_punch_on_the_first(db_session):

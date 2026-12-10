@@ -14,7 +14,7 @@ VERSIONS = ROOT / 'alembic' / 'versions'
 # Used to pin 0146_sync_conflict_snapshot; it pins 0149_sync_refused_any_reason now that the batch adds it. A new
 # migration updates this line in the same commit that adds it (0148 shipped with the old head
 # here and the whole migration group failed on the push).
-HEAD = '0154_payroll_carry_in'
+HEAD = '0155_attendance_shift_source'
 
 
 def script_directory():

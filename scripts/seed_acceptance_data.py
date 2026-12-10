@@ -106,19 +106,29 @@ def _ensure_birth_date_and_insurance(db, employee: Employee, admin: AdminAccount
     return written
 
 
-def _ensure_confirmed_opening(db, employee: Employee, admin: AdminAccount) -> bool:
+def _ensure_confirmed_opening(db, employee: Employee, admin: AdminAccount, basis: date) -> bool:
+    """One opening for this employee, on the single basis date the whole preview shares.
+
+    The preview refuses mixed effective dates ("One shared opening basis per preview required"), and the seed used to
+    give every employee their own hire date, so the second employee could never be confirmed.
+    """
     identity = _identity(db, admin)
     policy = persist_policy_version(
         db, policy=LeavePolicy(False, False, True, False, "calendar", "prorated", False, (90, 180)),
         reason="Acceptance seed: opening policy", **identity)
     group, _reviews = persist_manual_opening_group(
         db, employee_id=employee.id, balances={code: Decimal(0) for code in OPENING_CATEGORIES},
-        effective_start=employee.hire_date, reason="Acceptance seed: opening baseline", **identity)
+        effective_start=basis, reason="Acceptance seed: opening baseline", **identity)
     review = review_opening_source(db, group_id=group.id, policy_id=policy.id, **identity)
-    selected = confirm_opening_source(
-        db, group_id=group.id, policy_id=policy.id, expected_previous_id=None,
-        reviewed_source_sha256=review["source_sha256"], reason="Acceptance seed: confirm opening",
-        human_confirmed=True, **identity)
+    try:
+        selected = confirm_opening_source(
+            db, group_id=group.id, policy_id=policy.id, expected_previous_id=None,
+            reviewed_source_sha256=review["source_sha256"], reason="Acceptance seed: confirm opening",
+            human_confirmed=True, **identity)
+    except ValueError as refusal:
+        # The refusal says what changed but not who it happened to, and the seed walks every employee in one run:
+        # without the code and the name the operator cannot tell which record to review.
+        raise ValueError(f"{refusal} Employee {employee.code} - {employee.full_name}.") from refusal
     type_map = {code: db.scalar(select(LeaveType.id).where(LeaveType.code == host))
                 for code, host in OPENING_CATEGORIES.items()}
     applied = review_opening_apply(db, selection_id=selected.id, type_map=type_map, **identity)
@@ -129,8 +139,12 @@ def _ensure_confirmed_opening(db, employee: Employee, admin: AdminAccount) -> bo
 
 
 def _ensure_leave_register(db, employee: Employee, month_start: date) -> int:
-    """A day-by-day register from 1 January of the payroll year to the payroll month, weekdays marked working."""
-    first = date(month_start.year, 1, 1)
+    """A day-by-day register from the hire date to the payroll month, Fridays marked rest.
+
+    The register used to start on 1 January even for someone hired in June, which records days the employee was not
+    employed for.
+    """
+    first = max(date(month_start.year, 1, 1), employee.hire_date)
     last = month_start
     existing = db.scalar(select(LeaveRegisterEntry.id).where(
         LeaveRegisterEntry.employee_id == employee.id,
@@ -170,7 +184,7 @@ def seed(database_url: str, month_start: date, environ: dict | None = None, sett
                 summary["service_periods"] += 1
             summary["insurance_entries"] += _ensure_birth_date_and_insurance(db, employee, admin, month_start,
                                                                              settings)
-            if _ensure_confirmed_opening(db, employee, admin):
+            if _ensure_confirmed_opening(db, employee, admin, month_start):
                 summary["openings_confirmed"] += 1
             summary["leave_register_rows"] += _ensure_leave_register(db, employee, month_start)
         db.commit()

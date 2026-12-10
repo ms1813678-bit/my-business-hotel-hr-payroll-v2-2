@@ -355,7 +355,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     else:
         font_name = _pdf_font_name()
         cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
-    # The Arabic+Chinese payslip prints the Chinese line under each Arabic label (Mo's approved preview, 4 Dec 2026).
+    # The Arabic+Chinese payslip prints the Chinese line under each Arabic label. This is the PAYSLIP's own decision, not
+    # the reports' bilingual option (that one is 1 Dec 2026 12:51-13:41 and is refused for payroll documents in main.py):
+    # Mo, 4 Dec 2026 22:36 «Signature and date each on one line, both languages together» and 22:38 «The amount-in-words
+    # line gets a Chinese translation under the Arabic». Recorded in
+    # /memory/knowledge/decisions/my-business-hotel-payroll-documents-and-allowances.md under «إعادة تصميم القسيمة».
     bilingual = language == "ar"
     # The document's direction follows its language: the Arabic payslip is RTL, the English and
     # the Chinese ones are LTR. No blanket flip for every language.
@@ -379,28 +383,30 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         zh_net_style = ParagraphStyle("PSZhNet", parent=header_style, fontName=zh_font, fontSize=9.5, leading=12,
                                       alignment=TA_RIGHT)
 
+    # A bilingual pair is one line of print. The Arabic half and its Chinese half never separate across a page break:
+    # the pair used to split, leaving the Chinese half alone at the top of the next page (reviewer on 36ce4781, through
+    # Instinct, 10 Dec 2026), so the first half of a pair carries keepWithNext and the second one follows it.
+    keep_cell_style = ParagraphStyle("PSKeepCell", parent=cell_style, keepWithNext=True)
+    keep_meta_style = ParagraphStyle("PSKeepMeta", parent=meta_style, keepWithNext=True)
+    keep_title_style = ParagraphStyle("PSKeepTitle", parent=title_style, keepWithNext=True)
+
     def zh_of(text):
         """The Chinese line for a label, or None when the payslip is not the bilingual one."""
         return _L(text, "zh") if bilingual else None
 
     def label(ar_text, zh_text=None):
-        """A printed label: one line, or the Arabic line with its Chinese line under it."""
-        main = Paragraph(cell_(L(ar_text)), cell_style)
-        if not bilingual:
-            return main
-        zh = zh_text if zh_text is not None else _L(ar_text, "zh")
+        """A printed label: one line, or the Arabic line with its Chinese line under it, the two never separated."""
+        zh = (zh_text if zh_text is not None else _L(ar_text, "zh")) if bilingual else None
         if not zh or zh == ar_text:
-            return main
-        return [main, Paragraph(zh_cell(zh), zh_cell_style)]
+            return Paragraph(cell_(L(ar_text)), cell_style)
+        return [Paragraph(cell_(L(ar_text)), keep_cell_style), Paragraph(zh_cell(zh), zh_cell_style)]
 
     def head_label(ar_text):
-        main = Paragraph(cell_(L(ar_text)), header_style)
-        if not bilingual:
-            return main
-        zh = _L(ar_text, "zh")
+        zh = _L(ar_text, "zh") if bilingual else None
         if not zh or zh == ar_text:
-            return main
-        return [main, Paragraph(zh_cell(zh), zh_head_style)]
+            return Paragraph(cell_(L(ar_text)), header_style)
+        keep_header_style = ParagraphStyle("PSKeepHead", parent=header_style, keepWithNext=True)
+        return [Paragraph(cell_(L(ar_text)), keep_header_style), Paragraph(zh_cell(zh), zh_head_style)]
 
     output = BytesIO()
     document = SimpleDocTemplate(
@@ -439,7 +445,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         story = [hotel_para, Spacer(1, 1.5 * mm),
                  HRFlowable(width="100%", thickness=1.2, color=colors.HexColor(GOLD), spaceBefore=0, spaceAfter=3 * mm)]
     story += [
-        Paragraph(cell_(L("قسيمة راتب")), title_style),
+        Paragraph(cell_(L("قسيمة راتب")), keep_title_style if bilingual else title_style),
         *([Paragraph(zh_cell("工资条"), zh_title_style)] if bilingual else []),
         # Mo, 4 Dec 2026 22:41 (approved preview): the header carries the period and no pay-date line.
         Paragraph(cell_(f"{L('الفترة:')} {period}"), meta_style),
@@ -814,7 +820,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
             words_text = "Only " + currency_words_en(words_amount, unit=True)   # the line is the words themselves
     if words_text:
         story.append(Spacer(1, 1.5 * mm))
-        story.append(Paragraph(cell_(words_text), meta_style))
+        story.append(Paragraph(cell_(words_text), keep_meta_style if (bilingual and words_zh) else meta_style))
     if bilingual and words_zh:
         # The same amount in Chinese, under the Arabic line (Mo's approved preview).
         story.append(Paragraph(zh_cell(words_zh), zh_meta_style))
@@ -846,6 +852,11 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
                                 alignment=TA_LEFT)
     colon_style = ParagraphStyle("PSColon", parent=meta_style, fontName=_pdf_font_name(), fontSize=9, leading=12,
                                  alignment=TA_CENTER)
+    # The signature block is one thing to sign: its two lines stay on the same page, never one line at the bottom of a
+    # sheet and the date at the top of the next (reviewer on 36ce4781, through Instinct, 10 Dec 2026).
+    from reportlab.platypus import KeepTogether
+
+    signature_block = []
     for text_part in ("توقيع الموظف بالاستلام", "التاريخ"):
         name_cell = label(text_part)
         cells = [Paragraph(dots, dots_style), Paragraph(":", colon_style), name_cell]
@@ -856,8 +867,9 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         line_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
                                         ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                         ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-        story.append(line_table)
-        story.append(Spacer(1, 2 * mm))
+        signature_block.append(line_table)
+        signature_block.append(Spacer(1, 2 * mm))
+    story.append(KeepTogether(signature_block))
 
     def _cream_page(canvas, doc):
         canvas.saveState()

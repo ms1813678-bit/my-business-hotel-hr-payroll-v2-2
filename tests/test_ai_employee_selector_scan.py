@@ -190,7 +190,7 @@ def _seed_everything(factory, count):
                                employee_name_snapshot=e.full_name, department_name_snapshot="Reception",
                                position_snapshot="P", salary_basis=Decimal("1000"), base_salary=Decimal("1000"),
                                daily_hours=Decimal("8"), net_pay=Decimal("1000")))
-            db.add(AttendanceDailyRecord(employee_id=e.id, work_date=date(2026, 11, 2),
+            db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=e.id, work_date=date(2026, 11, 2),
                                          scheduled_start_at=datetime(2026, 11, 2, 9), scheduled_end_at=datetime(2026, 11, 2, 17),
                                          first_clock_in=datetime(2026, 11, 2, 9, 30), last_clock_out=None, status="needs_review"))
         db.commit()

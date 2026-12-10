@@ -14,7 +14,8 @@ D = datetime
 
 
 def row(work_date, scheduled, actual, minutes, status="approved"):
-    return SimpleNamespace(work_date=work_date, status=status, scheduled_start_at=scheduled[0], scheduled_end_at=scheduled[1],
+    return SimpleNamespace(work_date=work_date, status=status, schedule_source="schedule",
+                           scheduled_start_at=scheduled[0], scheduled_end_at=scheduled[1],
                            approved_clock_in=actual[0], approved_clock_out=actual[1], worked_minutes=minutes)
 
 

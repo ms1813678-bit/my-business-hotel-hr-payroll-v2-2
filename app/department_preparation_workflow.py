@@ -35,7 +35,7 @@ class ManualDepartmentPreparationExport:
 
 def _manual_department_projection(db, *, group_ids, department_id, month_start,
                                      policy, current_insurance_years, age_evaluation_dates,
-                                     **identity):
+                                     writing=False, **identity):
     """Exact persisted pending groups + fresh locked source to persisted export.
 
     Not a normal accepted balance export. No missing opening category is zero.
@@ -48,10 +48,17 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
         raise ValueError('Explicit unique bounded persisted group selection required.')
     if type(month_start) is not date or month_start.day!=1:
         raise ValueError('Explicit first-of-month target required.')
-    # HR and finance: the export and return files keep the HR-only gate at their own
-    # entry points; this projection is also read by the leave register, policy impact,
-    # balance explanation, reconciliation and termination screens (Mo, 3 Dec 2026 22:58:13).
-    leave_write_guard(db, **identity)  # Exclusive gate before group/source reads or writes.
+    # HR and finance: the export and return files keep the HR-only gate at their own entry points; this projection is
+    # also read by the leave register, policy impact, balance explanation, reconciliation and termination screens
+    # (Mo, 3 Dec 2026 22:58:13). So the gate follows the caller, as in the confirmed projection below and in
+    # leave_source_reconciliation: a READ takes the shared restore gate, and only a caller that goes on to write passes
+    # writing=True for the exclusive one. The exclusive gate inside a read the request already holds the shared gate for
+    # answered 500 on every clearance route in every language (Instinct, 10 Dec 2026).
+    if writing:
+        leave_write_guard(db, **identity)
+    else:
+        from app.leave_policy_store import policy_read_guard
+        policy_read_guard(db, **identity)
     reviews=[]
     for group_id in sorted(group_ids):
         reviews.extend(read_manual_opening_group(db, group_id=group_id, **identity))
@@ -99,7 +106,10 @@ def _opening_basis(reviews):
 
 @bounded_workbook_operation
 def prepare_manual_department_export(db, **selection):
-    projection, department = _manual_department_projection(db, **selection)
+    # A write entry point: it persists the export row, so the projection takes the exclusive gate. Spelled as a keyword
+    # so the gate audit and the writing-keyword pin can see it; a caller that also passes writing gets a TypeError
+    # rather than a silent weakening.
+    projection, department = _manual_department_projection(db, writing=True, **selection)
     payload,manifest=build_manual_opening_preview_workbook(projection=projection,
         department=department,month_start=selection['month_start'])
     identity={key:selection[key] for key in ('actor_id','session_id','session_version','expected_epoch')}
@@ -124,7 +134,8 @@ def prepare_department_return_fingerprint_review(db, *, export_id, payload,
     with db.begin_nested():
         projection, _department = _manual_department_projection(db, group_ids=group_ids,
             department_id=department_id,month_start=month_start,policy=policy,
-            current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates,**identity)
+            current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates,
+            writing=True,**identity)
         row=prepare_return(db,export_id=export_id,payload=payload,
             current_source_digest=projection.source_digest,**identity)
         export=db.get(DepartmentWorkbookExport,export_id)
@@ -183,7 +194,7 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
         policy,tier_overlay=earning_tier_policy(db,leave_year=month_start.year,opening_policy=policy,**identity)
     projection,department=_manual_department_projection(db,group_ids=tuple(groups),department_id=department_id,
         month_start=month_start,policy=policy,current_insurance_years=current_insurance_years,
-        age_evaluation_dates=age_evaluation_dates,**identity)
+        age_evaluation_dates=age_evaluation_dates,writing=writing,**identity)
     bound={'projection':projection.source_digest,'policy_id':policy_id,'confirmed_selections':sorted(confirmed)}
     if tier_overlay is not None:
         bound['tier_schedule']=tier_overlay

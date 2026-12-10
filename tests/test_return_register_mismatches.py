@@ -129,7 +129,7 @@ def test_existing_attendance_row_is_referenced_never_modified(history_context):
     ctx = setup_return_chain(history_context, returned_code=None, punches=False, consume_attendance=False)
     if unsupported_boundary(ctx): return
     db = ctx['db']; e = ctx['employee']
-    existing = AttendanceDailyRecord(employee_id=e.id, work_date=date(2026, 5, 31),
+    existing = AttendanceDailyRecord(schedule_source="schedule", employee_id=e.id, work_date=date(2026, 5, 31),
         status='needs_review', manual_entered_by='hr-admin',
         manual_entered_at=datetime(2026, 5, 31, 9), manual_entry_reason='earlier evidence')
     db.add(existing); db.flush()
@@ -166,10 +166,10 @@ def _month_with_mismatch_row(db, actor, department_id):
         program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id,
         status='under_review', created_by=actor)
     db.add(month)
-    db.add(AttendanceDailyRecord(employee_id=employees[0].id, work_date=work_date, status='approved',
+    db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=employees[0].id, work_date=work_date, status='approved',
         program_import_batch_id=program.id, fingerprint_import_batch_id=fingerprint.id,
         approved_by=actor, approved_at=datetime(2026, 5, 2)))
-    pending = AttendanceDailyRecord(employee_id=employees[1].id, work_date=work_date, status='needs_review',
+    pending = AttendanceDailyRecord(schedule_source="schedule", employee_id=employees[1].id, work_date=work_date, status='needs_review',
         review_notes=json.dumps({'source': MISMATCH_NOTE_SOURCE, 'kind': 'leave_with_punch',
             'comparison_id': 'c' * 64, 'code': 'A', 'sheet': 's', 'cell': 'A1', 'punches': []}))
     db.add(pending); db.flush()

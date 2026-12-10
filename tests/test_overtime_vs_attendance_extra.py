@@ -68,7 +68,7 @@ def _diag():
 
 
 def row(**kw):
-    base = dict(work_date=D, status='approved', scheduled_start_at=datetime(2026, 2, 2, 9),
+    base = dict(work_date=D, status='approved', schedule_source="schedule", scheduled_start_at=datetime(2026, 2, 2, 9),
                 scheduled_end_at=datetime(2026, 2, 2, 17), approved_clock_in=datetime(2026, 2, 2, 9),
                 approved_clock_out=datetime(2026, 2, 2, 19), worked_minutes=600)
     return SimpleNamespace(**(base | kw))

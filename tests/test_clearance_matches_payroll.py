@@ -43,7 +43,7 @@ def month():
     db.add(employee)
     db.flush()
     db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=START, end_date=None, start_reason="t"))
-    db.add(AttendanceDailyRecord(
+    db.add(AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=employee.id, work_date=LATE_DAY, status="approved",
         scheduled_start_at=datetime(2026, 10, 5, 8, 0), scheduled_end_at=datetime(2026, 10, 5, 16, 0),
         first_clock_in=datetime(2026, 10, 5, 8, 20), last_clock_out=datetime(2026, 10, 5, 16, 0),

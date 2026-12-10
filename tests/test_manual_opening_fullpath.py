@@ -777,7 +777,7 @@ def test_ot_day_real_main_no_award_or_source_write(monkeypatch):
         item=PayrollItem(payroll_run_id=run.id,employee_id=employee.id,employee_code_snapshot=employee.code,employee_name_snapshot='Synthetic standalone OT',department_name_snapshot='Synthetic',position_snapshot='Synthetic',salary_basis=Decimal(6000),base_salary=Decimal(3000),daily_hours=Decimal(8),performance_bonus=Decimal(3000),net_pay=Decimal(0))
         db.add(item);db.flush()
         item_id=item.id;run_id=item.payroll_run_id
-        row=AttendanceDailyRecord(employee_id=item.employee_id,work_date=date(2026,2,2),status='approved',scheduled_start_at=datetime(2026,2,2,9),scheduled_end_at=datetime(2026,2,2,17),approved_clock_in=datetime(2026,2,2,9),approved_clock_out=datetime(2026,2,2,19),worked_minutes=600)
+        row=AttendanceDailyRecord(schedule_source="schedule", employee_id=item.employee_id,work_date=date(2026,2,2),status='approved',scheduled_start_at=datetime(2026,2,2,9),scheduled_end_at=datetime(2026,2,2,17),approved_clock_in=datetime(2026,2,2,9),approved_clock_out=datetime(2026,2,2,19),worked_minutes=600)
         db.add(row);db.flush();row_id=row.id
     with TestClient(main.app) as client:
         url=f'/payroll/items/{item_id}/overtime-day-preview'

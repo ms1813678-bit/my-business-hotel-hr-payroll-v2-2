@@ -28,7 +28,8 @@ def item(**kw):
         overtime_daily_digest=None, other_bonus=D("100"), staff_reward_amount=D("300"),
         absence_days=D("2"), absence_deduction=D("0"), lateness_deduction=D("50"),
         insurance_share=D("300"), taxes=D("100"), other_deductions=D("25"),
-        advance_deduction=D("1500"), staff_sanction_amount=D("200"), net_pay=D("0"), carried_in_deduction=D("0"), carried_out_amount=D("0"))
+        advance_deduction=D("1500"), staff_sanction_amount=D("200"), net_pay=D("0"), carried_in_deduction=D("0"), carried_out_amount=D("0"),
+        leave_cash_amount=D("0"))
     base.update(kw)
     return NS(**base)
 

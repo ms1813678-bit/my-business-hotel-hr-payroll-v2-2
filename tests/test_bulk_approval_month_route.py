@@ -29,7 +29,7 @@ def _seed(client):
                 fingerprint_import_batch_id=batches[1].id, status="under_review", created_by="integration-admin")
             db.add(month)
             db.flush()
-            record = AttendanceDailyRecord(employee_id=employee.id, work_date=day,
+            record = AttendanceDailyRecord(schedule_source="schedule", employee_id=employee.id, work_date=day,
                 program_clock_in=datetime(day.year, day.month, day.day, 8, 0),
                 program_clock_out=datetime(day.year, day.month, day.day, 16, 0), status="ready_for_review",
                 program_import_batch_id=batches[0].id, fingerprint_import_batch_id=batches[1].id)

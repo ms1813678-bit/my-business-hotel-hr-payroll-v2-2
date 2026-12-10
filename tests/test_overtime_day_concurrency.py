@@ -29,7 +29,7 @@ def committed_day():
             emp=Employee(code='SYN-OT-RACE',full_name='Synthetic OT',department_id=dept.id,position='Synthetic',hire_date=date(2025,1,1),status='active',basic_salary=Decimal(6000),daily_hours=Decimal(8));db.add(emp);db.flush()
             run=PayrollRun(period_start=date(2026,2,1),period_end=date(2026,2,28),pay_date=date(2026,3,5),created_by='synthetic',status='draft');db.add(run);db.flush()
             item=PayrollItem(payroll_run_id=run.id,employee_id=emp.id,employee_code_snapshot=emp.code,employee_name_snapshot=emp.full_name,department_name_snapshot=dept.name,position_snapshot=emp.position,salary_basis=Decimal(6000),base_salary=Decimal(6000),daily_hours=Decimal(8));db.add(item);db.flush()
-            a=AttendanceDailyRecord(employee_id=emp.id,work_date=date(2026,2,2),status='approved',scheduled_start_at=datetime(2026,2,2,9),scheduled_end_at=datetime(2026,2,2,17),approved_clock_in=datetime(2026,2,2,9),approved_clock_out=datetime(2026,2,2,19),worked_minutes=600);db.add(a);db.flush()
+            a=AttendanceDailyRecord(schedule_source="schedule", employee_id=emp.id,work_date=date(2026,2,2),status='approved',scheduled_start_at=datetime(2026,2,2,9),scheduled_end_at=datetime(2026,2,2,17),approved_clock_in=datetime(2026,2,2,9),approved_clock_out=datetime(2026,2,2,19),worked_minutes=600);db.add(a);db.flush()
             auth=dict(actor_id=admin.id,session_id=login.id,session_version=admin.session_version,expected_epoch=None)
             item_id=item.id;attendance_id=a.id
         yield Session,auth,item_id,attendance_id

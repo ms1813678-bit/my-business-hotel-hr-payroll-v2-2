@@ -25,7 +25,7 @@ def _seed_extra(c):
         db.add(e2); db.flush()
         db.add(EmployeeServicePeriod(employee_id=e2.id, start_date=date(2026, 10, 15), end_date=None,
                                      start_reason="synthetic"))
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=e1.id, work_date=date(2026, 10, 5),
             scheduled_start_at=datetime(2026, 10, 5, 9, 0), scheduled_end_at=datetime(2026, 10, 5, 17, 0),
             approved_clock_in=datetime(2026, 10, 5, 9, 40), approved_clock_out=datetime(2026, 10, 5, 16, 45),

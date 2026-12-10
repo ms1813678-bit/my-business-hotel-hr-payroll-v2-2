@@ -39,6 +39,9 @@ def attendance_duration_diagnostic(row,work_date):
     if row.work_date!=work_date:raise ValueError('Exact same work date required.')
     issues=[]
     if row.status!='approved':issues.append('attendance_not_approved')
+    # A window the punch itself suggested is not a schedule: a surplus measured against it is measured against a
+    # guess, so the diagnostic says so instead of reporting a duration (Instinct, 10 Dec 2026).
+    if getattr(row,'schedule_source',None)!='schedule':issues.append('shift_not_scheduled')
     start,end=row.scheduled_start_at,row.scheduled_end_at
     clock_in,clock_out=row.approved_clock_in,row.approved_clock_out
     scheduled=None

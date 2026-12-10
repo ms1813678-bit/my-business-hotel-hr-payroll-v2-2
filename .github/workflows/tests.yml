@@ -166,7 +166,7 @@ jobs:
           $src = Join-Path $msys "ucrt64"
           $dst = Join-Path $env:RUNNER_TEMP "poppler-cjk"
           New-Item -ItemType Directory -Path (Join-Path $dst "bin"), (Join-Path $dst "share") -Force | Out-Null
-          Copy-Item -Path (Join-Path $src "bin\pdftotext.exe"), (Join-Path $src "bin\*.dll") -Destination (Join-Path $dst "bin")
+          Copy-Item -Path (Join-Path $src "bin\pdftotext.exe"), (Join-Path $src "bin\pdfinfo.exe"), (Join-Path $src "bin\*.dll") -Destination (Join-Path $dst "bin")
           Copy-Item -Path (Join-Path $src "share\poppler") -Destination (Join-Path $dst "share\poppler") -Recurse
           & (Join-Path $dst "bin\pdftotext.exe") -v
           Write-Host ("poppler-data present: {0}" -f (Test-Path (Join-Path $dst "share\poppler\cMap")))

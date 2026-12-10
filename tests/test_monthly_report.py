@@ -60,9 +60,9 @@ def _seed(db: Session):
                        salary_basis=Decimal("7000"), base_salary=Decimal("7000"),
                        daily_hours=Decimal("8"), net_pay=Decimal("7000")))
     for day in (1, 2, 3):
-        db.add(AttendanceDailyRecord(employee_id=emp1.id, work_date=date(2026, 10, day),
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp1.id, work_date=date(2026, 10, day),
                                      status="approved", worked_minutes=480))
-    db.add(AttendanceDailyRecord(employee_id=emp2.id, work_date=date(2026, 10, 1),
+    db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp2.id, work_date=date(2026, 10, 1),
                                  status="approved", worked_minutes=480))
     prev_run = PayrollRun(period_start=date(2026, 9, 1), period_end=date(2026, 9, 30),
                           pay_date=date(2026, 10, 1), status="approved", created_by="test")
@@ -288,9 +288,9 @@ def test_monthly_attendance_comparison_uses_calendar_month(db_session):
     # shift window (31/08-30/09 for a 31-day October) counts 31/08 attendance
     # in the previous period; the calendar month must not.
     emp1 = db_session.scalars(select(Employee).where(Employee.code == "MY-M1")).one()
-    db_session.add(AttendanceDailyRecord(employee_id=emp1.id, work_date=date(2026, 8, 31),
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp1.id, work_date=date(2026, 8, 31),
                                          status="approved", worked_minutes=480))
-    db_session.add(AttendanceDailyRecord(employee_id=emp1.id, work_date=date(2026, 9, 15),
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp1.id, work_date=date(2026, 9, 15),
                                          status="approved", worked_minutes=480))
     db_session.commit()
     selection = ReportSelection(
@@ -451,9 +451,9 @@ def test_approved_only_excludes_draft_payroll_and_unapproved_attendance(db_sessi
                                department_name_snapshot="قسم الفلترة", position_snapshot="أمن",
                                salary_basis=Decimal("5000"), base_salary=Decimal("5000"),
                                daily_hours=Decimal("8"), net_pay=Decimal("5000")))
-    db_session.add(AttendanceDailyRecord(employee_id=emp.id, work_date=date(2026, 7, 3),
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp.id, work_date=date(2026, 7, 3),
                                          status="approved", worked_minutes=480))
-    db_session.add(AttendanceDailyRecord(employee_id=emp.id, work_date=date(2026, 7, 4),
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp.id, work_date=date(2026, 7, 4),
                                          status="needs_review", worked_minutes=480))
     db_session.commit()
 

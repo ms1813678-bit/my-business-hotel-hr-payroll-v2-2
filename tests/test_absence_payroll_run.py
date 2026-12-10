@@ -105,7 +105,7 @@ def _raised_session():
                            fingerprint_import_batch_id=batches[1].id, status="approved", created_by="t",
                            approved_by="t", approved_at=datetime.utcnow(), approval_reason="t"))
     for day, minutes in LATE_DAYS.items():
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=1, work_date=date(2026, 10, day), status="approved",
             scheduled_start_at=datetime(2026, 10, day, 8, 0), scheduled_end_at=datetime(2026, 10, day, 16, 0),
             first_clock_in=datetime(2026, 10, day, 8, 0) + timedelta(minutes=minutes),

@@ -601,6 +601,10 @@ class AttendanceDailyRecord(Base):
             name="ck_attendance_daily_schedule_order",
         ),
         CheckConstraint("worked_minutes IS NULL OR worked_minutes >= 0", name="ck_attendance_daily_worked_minutes"),
+        CheckConstraint(
+            "schedule_source IS NULL OR schedule_source IN ('schedule', 'inferred', 'schedule_off_conflict')",
+            name="ck_attendance_daily_schedule_source",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(
@@ -619,6 +623,11 @@ class AttendanceDailyRecord(Base):
     )
     scheduled_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
     scheduled_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
+    # Where that window came from. "schedule" is a shift a schedule assigned; "inferred" is a shift the punch
+    # itself suggested; "schedule_off_conflict" is a day the schedule calls rest or leave that carries punches.
+    # Payroll charges lateness only against "schedule" (Instinct, 10 Dec 2026). NULL on rows written before the
+    # column existed, which keep the behaviour they were paid on.
+    schedule_source: Mapped[str | None] = mapped_column(String(24))
     program_clock_in: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
     program_clock_out: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
     approved_clock_in: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))

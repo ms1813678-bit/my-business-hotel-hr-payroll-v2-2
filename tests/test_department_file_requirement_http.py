@@ -53,7 +53,7 @@ def test_attendance_month_approval_route_blocks_and_names_department(payroll_cli
         month = db.scalar(select(AttendanceMonth))
         month.status = "under_review"
         month_id = month.id
-        db.add(AttendanceDailyRecord(employee_id=1, work_date=date(2026, 10, 1),
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=1, work_date=date(2026, 10, 1),
             program_import_batch_id=month.program_import_batch_id,
             fingerprint_import_batch_id=month.fingerprint_import_batch_id, status="approved"))
         for batch in db.scalars(select(AttendanceImportBatch)):

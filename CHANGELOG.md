@@ -1,3 +1,13 @@
+## Batch thirteen: lateness is charged only against a scheduled shift, and a payslip line never splits across pages (10 Dec 2026)
+
+- **Money-affecting behaviour change.** Lateness was measured against a shift the app had inferred from the same punch: a Reception punch at 09:00 matched the 07:00 shift (120 minutes is the matching window) and the day cost two hours for arriving at nine, 75.00 on a 9,000 basic, on every day of a month with no schedule at all. The window now comes from the shift schedule source, and payroll charges lateness only when a schedule assigned it. A window the punch suggested, a day the schedule calls rest or leave that carries punches, and a row with no recorded source all charge nothing and say why on the day.
+- HR's approval confirms the times; it no longer re-infers a shift from the approved punch. The assistant reads payroll's own rule, so the figure it gives HR is the figure payroll charges.
+- A month with open three-source review items warns on the payroll screen itself, before any attempt, and still asks for an acknowledgement instead of blocking.
+- The Chinese salary certificate names the employee in Latin with the Arabic name beside it, `Marwa Mohamed (مروة محمد)`, because the Latin spelling is generated from the Arabic and the generator gets it wrong. Mo delegated the choice on 10 Dec 2026 9:01 pm («انت اختار»); Instinct chose option 2.
+- A stale restore epoch is refused on every credential read and write, including a call nested inside a transaction that already took the exclusive gate. The gate stayed re-entrant (no deadlock), but it used to return before comparing the epoch, so a stale identity passed inside one transaction; the comparison now runs on that path too. One test that sent a broken container with a stale epoch was split in two, so the epoch refusal and the container refusal are each proved by itself.
+- On the bilingual payslip the Arabic line and its Chinese line stay on one page, and the signature and date lines stay together; a long sheet used to leave the Chinese half of the amount in words alone at the top of page 2.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## A blank day cell is a working day, and only inside a real cell of a known employee (10 Dec 2026)
 
 - The hotel's own monthly attendance sheet is now read as what it is: a grid of one employee per row and one column per day, one letter per cell (`W` weekly rest, `A` annual, `S` sick, `U` unpaid, `H` official holiday), and the counts gathered at the end. The owner settled the blank cell on 10 December: «يوم شغل ومتجمعين في الاخر» — a blank cell is a working day, and the letters are the exceptions.

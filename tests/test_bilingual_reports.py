@@ -25,7 +25,7 @@ def db():
         e = Employee(code="MY-1", full_name="سارة علي", full_name_latin="Sara Ali", department_id=d.id, position="Cook",
                      hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal("1"), daily_hours=Decimal("8"))
         s.add(e); s.flush()
-        s.add(AttendanceDailyRecord(employee_id=e.id, work_date=date(2026, 10, 1), status="approved", worked_minutes=480))
+        s.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=e.id, work_date=date(2026, 10, 1), status="approved", worked_minutes=480))
         s.commit()
         yield s
 

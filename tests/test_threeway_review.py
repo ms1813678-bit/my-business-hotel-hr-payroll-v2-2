@@ -159,7 +159,7 @@ def db():
 
 def _record(db, day, employee_id=None, *, first=(8, 2), last=(16, 5), status="needs_review", pattern=True):
     at = lambda hours, minutes: datetime(day.year, day.month, day.day, hours, minutes)
-    record = AttendanceDailyRecord(
+    record = AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=employee_id if employee_id is not None else db.cleaner_id, work_date=day, status=status,
         shift_pattern_id=db.pattern_id if pattern else None,
         scheduled_start_at=at(8, 0) if pattern else None, scheduled_end_at=at(16, 0) if pattern else None,
@@ -472,7 +472,7 @@ def client(monkeypatch):
         session.add(EmployeeServicePeriod(employee_id=employee.id, start_date=date(2024, 1, 1)))
         session.flush()
         employee_id = employee.id
-        session.add(AttendanceDailyRecord(
+        session.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=REVIEW_DAY, status="needs_review",
             first_clock_in=datetime(2026, 11, 3, 8, 2), last_clock_out=datetime(2026, 11, 3, 16, 5)))
         session.flush()

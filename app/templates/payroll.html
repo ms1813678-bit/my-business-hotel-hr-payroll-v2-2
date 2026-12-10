@@ -8,6 +8,13 @@
       <p class="muted">إدارة الرواتب · <span>{% if request.state.language == 'en' %}HR and Finance only{% elif request.state.language == 'zh' %}仅限人力资源和财务{% else %}HR والحسابات{% endif %}</span></p></div>
     <nav><a href="/">الرئيسية</a> · <a href="/employees">الموظفون</a> · <a href="/advances">السلف</a> · <a href="/employee-debts">مديونيات الموظفين</a></nav>
   </header>
+  {% if open_threeway_months %}
+  <section class="notice">
+    <h2>{% if request.state.language == 'en' %}Open three-source review items{% elif request.state.language == 'zh' %}三来源核对未完成{% else %}بنود مراجعة مصادر مفتوحة{% endif %}</h2>
+    <p>{% if request.state.language == 'en' %}This month has open source review items. You can create the run, but you must acknowledge that the three-source review is incomplete.{% elif request.state.language == 'zh' %}本月有待处理的来源核对项目。您仍可创建工资单，但必须确认三来源核对尚未完成。{% else %}توجد بنود مراجعة مصادر مفتوحة لهذا الشهر. يمكنك إنشاء المسير، لكن يجب الإقرار بأن المراجعة الثلاثية غير مكتملة.{% endif %}</p>
+    <p class="muted">{% for item in open_threeway_months %}{{ item.month }}/{{ item.year }} — {{ item.count }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  </section>
+  {% endif %}
   {% if error %}
   <section class="notice error">
     {% if error == "create" %}تعذر إنشاء مسير الرواتب. يجب اعتماد الحضور للشهر نفسه، ولا يجوز تكرار مسير الشهر.

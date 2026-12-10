@@ -154,13 +154,25 @@ def test_balance_bearing_export_hr_only(context, role):
         persist_export(db, manifest=manifest, payload=payload, source_digest='a'*64, **auth)
 
 
-def test_epoch_and_bad_container_refusals_are_value_errors(context):
+def test_a_stale_epoch_is_refused_before_the_payload_is_even_looked_at(context):
+    """The epoch check runs on its own, so the refusal does not depend on what the payload happens to contain.
+
+    This used to be one test that sent a broken container with a stale epoch and matched "epoch changed": it passed only
+    because the epoch guard runs first, so it would have stayed green if the guard had stopped running and the container
+    check had answered instead. Split in two (Instinct, 10 Dec 2026) so each refusal is proved by itself.
+    """
     db, _account, _session, auth, row, _payload = context
-    with pytest.raises(ValueError, match='epoch changed'):
-        prepare_return(db, export_id=row.id, payload=b'notzip', current_source_digest='a'*64,
-                       **{**auth, 'expected_epoch': 'wrong-synthetic-epoch'})
     before = count(db)
-    with pytest.raises(ValueError, match='container'):
+    with pytest.raises(ValueError, match='epoch changed'):
+        prepare_return(db, export_id=row.id, payload=_payload, current_source_digest='a'*64,
+                       **{**auth, 'expected_epoch': 'wrong-synthetic-epoch'})
+    assert count(db) == before
+
+
+def test_a_broken_container_is_refused_with_its_own_reason(context):
+    db, _account, _session, auth, row, _payload = context
+    before = count(db)
+    with pytest.raises(ValueError, match='Invalid workbook container'):
         prepare_return(db, export_id=row.id, payload=b'notzip', current_source_digest='a'*64, **auth)
     assert count(db) == before
 

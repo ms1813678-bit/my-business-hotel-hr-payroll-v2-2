@@ -54,7 +54,7 @@ def test_attendance_analysis_flags_late_and_missing(monkeypatch):
             )
             db.add(emp)
             db.flush()
-            db.add(AttendanceDailyRecord(
+            db.add(AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=emp.id,
                 work_date=date(2026, 11, 2),
                 scheduled_start_at=datetime(2026, 11, 2, 9, 0),
@@ -232,6 +232,8 @@ def test_employee_filter_detector_distinguishes_singular_from_plural():
 
 def _record(**kwargs):
     defaults = {column.name: None for column in AttendanceDailyRecord.__table__.columns}
+    # The rows these tests describe carry a shift a schedule assigned; a window the punch suggested charges nothing.
+    defaults["schedule_source"] = "schedule"
     defaults.update(kwargs)
     return SimpleNamespace(**defaults)
 
@@ -341,7 +343,7 @@ def _seed_full(db):
         employee_id=emp.id, leave_type_id=leave_type.id,
         transaction_type="opening", days_delta=Decimal("21"),
         reason="رصيد افتتاحي", created_by="test"))
-    db.add(AttendanceDailyRecord(
+    db.add(AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=emp.id, work_date=date(2026, 11, 2), status="approved",
         scheduled_start_at=datetime(2026, 11, 2, 9, 0),
         scheduled_end_at=datetime(2026, 11, 2, 17, 0),

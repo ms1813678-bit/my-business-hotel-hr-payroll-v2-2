@@ -157,3 +157,28 @@ def _without_header(monkeypatch, builder):
         return _build(builder)
     finally:
         monkeypatch.setattr(rb._NumberedCanvas, "build", staticmethod(original))
+
+
+@pytest.fixture()
+def monthly_pdf_zh():
+    engine, factory = _factory()
+    try:
+        with factory() as db:
+            pdf = rb.build_monthly_pdf(db, date(2026, 11, 1), {2}, language="zh")
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+    assert pdf.startswith(b"%PDF")
+    return pdf
+
+
+def test_every_page_of_the_chinese_report_names_the_hotel_and_the_month(monthly_pdf_zh):
+    """The header drew with _pdf_cell while the footer drew with the page's own renderer, so on the Chinese sheet the
+    header line came out as its title only: no hotel, no month (reviewer on 36ce4781, through Instinct, 10 Dec 2026)."""
+    pages = _page_count(monthly_pdf_zh)
+    assert pages >= 2
+    for page in range(2, pages + 1):
+        text = _page_text(monthly_pdf_zh, page)
+        assert HOTEL in text, f"page {page} of the Chinese report does not name the hotel: {text[:400]}"
+        assert "月度报表" in text, f"page {page} does not name the document: {text[:400]}"
+        assert "11/2026" in text, f"page {page} does not carry the month: {text[:400]}"

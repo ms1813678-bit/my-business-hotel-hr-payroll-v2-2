@@ -44,7 +44,7 @@ def _session(employees):
         db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=date(2026, 10, first_day),
                                      end_date=None, start_reason="t"))
         for day in range(first_day, first_day + lates):
-            db.add(AttendanceDailyRecord(
+            db.add(AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=employee.id, work_date=date(2026, 10, day), status="approved",
                 scheduled_start_at=datetime(2026, 10, day, 8, 0), scheduled_end_at=datetime(2026, 10, day, 16, 0),
                 first_clock_in=datetime(2026, 10, day, 8, 5), last_clock_out=datetime(2026, 10, day, 16, 0),

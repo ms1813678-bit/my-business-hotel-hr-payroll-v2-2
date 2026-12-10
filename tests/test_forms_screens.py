@@ -893,3 +893,25 @@ def test_a_sheet_that_fails_to_render_writes_no_printed_audit_row(forms_client, 
     with forms_client.factory() as db:
         assert db.query(AuditLog).filter_by(action="clearance_printed_with_difference").count() == 1
     assert len(_article_125_audits(forms_client)) == 1
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_clearance_screen_opens_for_a_leaver_with_a_decision(forms_client, monkeypatch, language):
+    """The screen is a READ: it must not ask for the exclusive credential gate it never declared (Instinct, 10 Dec 2026)."""
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    forms_client.cookies.set("my_hr_language", language)
+    response = forms_client.get("/forms/clearance?employee_id=1")
+    assert response.status_code == 200
+    assert "<form" in response.text
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_clearance_docx_comes_out_for_a_leaver_with_a_decision(forms_client, monkeypatch, language):
+    """The .docx route walks the same prefill chain, so the same read path has to answer a document, not an error."""
+    login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
+    csrf, _ = _tok(forms_client)
+    forms_client.cookies.set("my_hr_language", language)
+    response = forms_client.post("/forms/clearance/docx",
+                                 data={**GOOD, "employee_id": "1", "csrf_token": csrf, "confirm_amount": "1"})
+    assert response.status_code == 200, response.text[:400]
+    assert "wordprocessingml" in response.headers.get("content-type", ""), response.headers.get("content-type")

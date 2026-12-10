@@ -132,7 +132,7 @@ def test_approve_attendance_month_calls_the_block(db, monkeypatch):
     month = AttendanceMonth(period_start=START, period_end=END, program_import_batch_id=batches[0].id,
         fingerprint_import_batch_id=batches[1].id, status="under_review", created_by="a")
     db.add(month); db.flush()
-    db.add(AttendanceDailyRecord(employee_id=emp.id, work_date=START, program_import_batch_id=batches[0].id,
+    db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp.id, work_date=START, program_import_batch_id=batches[0].id,
         fingerprint_import_batch_id=batches[1].id, status="approved"))
     db.flush()
     with pytest.raises(MissingDepartmentFilesError):

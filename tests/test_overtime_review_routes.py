@@ -16,7 +16,7 @@ from tests.test_leave_precision_migration import precision_schema  # noqa: F401
 def ot_client(adjustment_store, monkeypatch):  # noqa: F811
     engine, proposal, _kwargs = adjustment_store
     with Session(engine) as db, db.begin():
-        db.add(AttendanceDailyRecord(employee_id=proposal.employee_id,
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=proposal.employee_id,
             work_date=date(2026, 1, 2), worked_minutes=600, status='needs_review'))
     monkeypatch.setattr(overtime_review_routes, 'SessionLocal', lambda: Session(engine))
     main.app.dependency_overrides[require_payroll_access] = lambda: SimpleNamespace(
@@ -67,7 +67,7 @@ def test_the_list_says_when_it_is_only_showing_the_newest_slice(ot_client, adjus
     client, employee_id = ot_client
     engine, proposal, _kwargs = adjustment_store
     with Session(engine) as db, db.begin():
-        db.add(AttendanceDailyRecord(employee_id=proposal.employee_id,
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=proposal.employee_id,
             work_date=date(2026, 1, 3), worked_minutes=480, status='needs_review'))
     with Session(engine) as db, db.begin():
         from decimal import Decimal

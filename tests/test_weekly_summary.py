@@ -37,16 +37,16 @@ def seeded(monkeypatch):
         leave_type = LeaveType(code="ANN", name_ar="سنوية", name_en="Annual", active=True)
         db.add(leave_type)
         db.flush()
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=today - timedelta(days=1),
             status="needs_review",
         ))
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=today - timedelta(days=2),
             status="approved",
         ))
         # outside the window: must not be counted
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=today - timedelta(days=30),
             status="needs_review",
         ))

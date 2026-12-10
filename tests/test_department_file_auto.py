@@ -71,7 +71,7 @@ def _prep(db, days):
 
 def _record(db, day, *, first=None, last=None, sched=(8, 16), status="needs_review", notes=None, batch=False):
     at = lambda h: datetime(day.year, day.month, day.day, h)  # noqa: E731
-    rec = AttendanceDailyRecord(employee_id=db.emp_id, work_date=day, status=status, review_notes=notes,
+    rec = AttendanceDailyRecord(schedule_source="schedule", employee_id=db.emp_id, work_date=day, status=status, review_notes=notes,
         scheduled_start_at=at(sched[0]) if sched else None, scheduled_end_at=at(sched[1]) if sched else None,
         first_clock_in=at(first[0]) + timedelta(minutes=first[1]) if first else None,
         last_clock_out=at(last[0]) + timedelta(minutes=last[1]) if last else None)
@@ -439,7 +439,7 @@ def _cairo_transition_days(year):
 
 
 def _punch_record(db, work_date, first, last, scheduled):
-    record = AttendanceDailyRecord(employee_id=db.emp_id, work_date=work_date, status="needs_review",
+    record = AttendanceDailyRecord(schedule_source="schedule", employee_id=db.emp_id, work_date=work_date, status="needs_review",
                                    scheduled_start_at=scheduled[0], scheduled_end_at=scheduled[1],
                                    first_clock_in=first, last_clock_out=last)
     db.add(record)

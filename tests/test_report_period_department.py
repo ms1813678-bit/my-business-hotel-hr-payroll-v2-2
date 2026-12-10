@@ -63,7 +63,7 @@ def test_employee_with_attendance_but_no_payroll_item_uses_the_current_departmen
         )
         db.add(extra)
         db.flush()
-        db.add(AttendanceDailyRecord(employee_id=extra.id, work_date=date(2026, 11, 2), worked_minutes=480, status="approved"))
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=extra.id, work_date=date(2026, 11, 2), worked_minutes=480, status="approved"))
         db.commit()
         groups = _department_names(build_report(db, _november_selection(report_type="attendance")))
     assert "MY-0009" in groups["قسم الأمن"]

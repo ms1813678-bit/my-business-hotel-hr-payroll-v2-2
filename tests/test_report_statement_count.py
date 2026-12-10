@@ -50,7 +50,7 @@ def _session(employees: int):
                                daily_hours=Decimal("8"), absence_days=Decimal("1"), absence_deduction=Decimal("206.67"),
                                net_pay=Decimal("5993.33")))
             for day in range(1, 29):
-                db.add(AttendanceDailyRecord(employee_id=index, work_date=date(2026, month, day),
+                db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=index, work_date=date(2026, month, day),
                                              status="approved", worked_minutes=480))
         db.add(LeaveRecord(employee_id=1 + (month % employees), leave_type_id=leave_type.id,
                            start_date=period_start, end_date=date(2026, month, 5), calendar_days=5,

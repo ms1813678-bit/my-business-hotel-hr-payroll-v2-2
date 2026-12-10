@@ -178,7 +178,7 @@ def test_distinct_day_does_not_stale_review(history_context):
     db,auth,item,run,a=make(history_context)
     row=prepare_day_award(db,**args(auth,item))
     from app.models import AttendanceDailyRecord
-    other=AttendanceDailyRecord(employee_id=item.employee_id,work_date=a.work_date+timedelta(days=1),status='approved',scheduled_start_at=a.scheduled_start_at+timedelta(days=1),scheduled_end_at=a.scheduled_end_at+timedelta(days=1),approved_clock_in=a.approved_clock_in+timedelta(days=1),approved_clock_out=a.approved_clock_out+timedelta(days=1),worked_minutes=a.worked_minutes)
+    other=AttendanceDailyRecord(schedule_source="schedule", employee_id=item.employee_id,work_date=a.work_date+timedelta(days=1),status='approved',scheduled_start_at=a.scheduled_start_at+timedelta(days=1),scheduled_end_at=a.scheduled_end_at+timedelta(days=1),approved_clock_in=a.approved_clock_in+timedelta(days=1),approved_clock_out=a.approved_clock_out+timedelta(days=1),worked_minutes=a.worked_minutes)
     db.add(other);db.flush()
     row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,rate_divisor=8))
     confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
@@ -225,7 +225,7 @@ def test_explicit_monthly_contract_preserves_daily_divisors_and_precision(histor
     from app.models import AttendanceDailyRecord
     db,auth,item,run,a=make(history_context)
     row=prepare_day_award(db,**args(auth,item,manual_hours=Decimal('0.123456'),rate_divisor=8));confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
-    other=AttendanceDailyRecord(employee_id=item.employee_id,work_date=a.work_date+timedelta(days=1),status='approved',scheduled_start_at=a.scheduled_start_at+timedelta(days=1),scheduled_end_at=a.scheduled_end_at+timedelta(days=1),approved_clock_in=a.approved_clock_in+timedelta(days=1),approved_clock_out=a.approved_clock_out+timedelta(days=1),worked_minutes=a.worked_minutes)
+    other=AttendanceDailyRecord(schedule_source="schedule", employee_id=item.employee_id,work_date=a.work_date+timedelta(days=1),status='approved',scheduled_start_at=a.scheduled_start_at+timedelta(days=1),scheduled_end_at=a.scheduled_end_at+timedelta(days=1),approved_clock_in=a.approved_clock_in+timedelta(days=1),approved_clock_out=a.approved_clock_out+timedelta(days=1),worked_minutes=a.worked_minutes)
     db.add(other);db.flush()
     row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,manual_hours=Decimal('0.123456'),rate_divisor=8));confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     with pytest.raises(ValueError,match='contract'):stage_monthly_totals(db,item.id,rounding_contract=None)

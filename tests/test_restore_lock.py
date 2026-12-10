@@ -2,6 +2,8 @@
 restore window plus every credential-mutating path stay wired to one key."""
 import inspect
 
+import pytest
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -56,11 +58,43 @@ def test_every_credential_write_path_takes_the_xact_lock():
     import app.main as main
 
     source = inspect.getsource(main)
-    sites = source.count("acquire_credential_write_lock(db")
-    # login, reauth clear/record, telegram save/link/confirm, change password
-    # (x2), create, deactivate, activate, end session, reset password,
-    # recovery codes, recovery.
-    assert sites >= 15
-    lock_source = inspect.getsource(restore_lock.acquire_credential_write_lock)
+    # No text count of call sites here: it broke on the rename (take_exclusive_credential_gate, 10 Dec 2026) and it
+    # guards less than it claims. Which routes reach the gate is pinned by name in tests/test_gate_audit_repo.py, so a
+    # route that stops reaching it fails there.
+    assert "take_exclusive_credential_gate(db" in source
+    lock_source = inspect.getsource(restore_lock._acquire_credential_write_lock)
+    assert restore_lock.acquire_credential_write_lock is restore_lock.take_exclusive_credential_gate
     assert "pg_advisory_xact_lock" in lock_source
     assert "RESTORE_LOCK_KEY" in lock_source
+
+
+def test_the_department_projection_takes_the_exclusive_gate_only_for_a_writer(monkeypatch):
+    """The gate follows the caller: a screen that only reads takes the shared restore gate, a writer takes the exclusive one.
+
+    `_manual_department_projection` took `leave_write_guard` unconditionally, so the clearance screen (a read, reached
+    through the confirmed projection from clearance_prefill) asked for the exclusive credential gate from inside a route
+    that never declared it and answered 500 on every route in every language (Instinct, 10 Dec 2026). The gate is now chosen
+    by the `writing` flag the caller passes, as in `leave_source_reconciliation` and the confirmed projection above it.
+    """
+    from datetime import date
+
+    from app import department_preparation_workflow as workflow
+    from app import leave_policy_store
+
+    calls = []
+    monkeypatch.setattr(workflow, "leave_write_guard", lambda db, **identity: calls.append("exclusive"))
+    monkeypatch.setattr(leave_policy_store, "policy_read_guard", lambda db, **identity: calls.append("shared"))
+    # The guard runs before any group is read, so an empty review set proves the guard choice without a database.
+    monkeypatch.setattr(workflow, "read_manual_opening_group", lambda db, group_id, **identity: [])
+    selection = dict(group_ids=("a" * 64,), department_id=1, month_start=date(2026, 3, 1), policy=None,
+                     current_insurance_years=(), age_evaluation_dates=(), actor_id=1, session_id=1,
+                     session_version=1, expected_epoch=0)
+
+    with pytest.raises(ValueError):
+        workflow._manual_department_projection(db=None, **selection)
+    assert calls == ["shared"]
+
+    calls.clear()
+    with pytest.raises(ValueError):
+        workflow._manual_department_projection(db=None, writing=True, **selection)
+    assert calls == ["exclusive"]

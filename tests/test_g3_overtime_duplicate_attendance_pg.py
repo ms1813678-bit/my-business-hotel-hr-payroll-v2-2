@@ -35,7 +35,7 @@ def test_duplicate_attendance_row_same_employee_day_rejected_by_db(history_conte
     assert n == 1
     with pytest.raises(IntegrityError):
         with db.begin_nested():
-            db.add(AttendanceDailyRecord(employee_id=first.employee_id, work_date=first.work_date, status='needs_review'))
+            db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=first.employee_id, work_date=first.work_date, status='needs_review'))
             db.flush()
     assert db.scalar(select(func.count()).select_from(AttendanceDailyRecord).where(
         AttendanceDailyRecord.employee_id == first.employee_id, AttendanceDailyRecord.work_date == first.work_date)) == 1

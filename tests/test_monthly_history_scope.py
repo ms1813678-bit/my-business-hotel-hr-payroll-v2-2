@@ -77,8 +77,8 @@ def test_monthly_keeps_approved_history_excludes_unapproved_and_other_period(his
     db.add(run);db.flush()
     employee=db.get(Employee,left)
     db.add(PayrollItem(payroll_run_id=run.id,employee_id=left,employee_name_snapshot=employee.full_name,employee_code_snapshot=employee.code,department_name_snapshot='Synthetic',position_snapshot='Synthetic',salary_basis=Decimal(999),base_salary=Decimal(999),daily_hours=Decimal(8),net_pay=Decimal(999)))
-    db.add(AttendanceDailyRecord(employee_id=left,work_date=date(2026,10,6),status='needs_review',worked_minutes=480))
-    db.add(AttendanceDailyRecord(employee_id=left,work_date=date(2026,9,6),status='approved',worked_minutes=480))
+    db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=left,work_date=date(2026,10,6),status='needs_review',worked_minutes=480))
+    db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=left,work_date=date(2026,9,6),status='approved',worked_minutes=480))
     db.commit()
     original=r.build_report;seen=[]
     def capture(db,selection,*a,**k):
@@ -123,7 +123,7 @@ def paragraphs(monkeypatch):
 @pytest.mark.parametrize('language',['ar','en','zh'])
 def test_approved_only_content_never_claims_zero_unresolved(history,paragraphs,language):
     db,active,left=history
-    db.add(AttendanceDailyRecord(employee_id=left,work_date=date(2026,10,6),status='needs_review',worked_minutes=480));db.commit()
+    db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=left,work_date=date(2026,10,6),status='needs_review',worked_minutes=480));db.commit()
     r.build_monthly_pdf(db,date(2026,10,1),{3,10},language=language)
     # Capture exact pre-shaping source text via the renderer's translation seam.
     from app.i18n import EN,ZH
@@ -204,7 +204,7 @@ def test_actual_migrated_pg_history_truth_comparison_and_readonly(monkeypatch):
         with engine.begin() as c:cfg.attributes['connection']=c;command.upgrade(cfg,'head')
         with Session(engine) as db:
             _,_,active,left=_seed(db);left.status='archived'
-            db.add(AttendanceDailyRecord(employee_id=left.id,work_date=date(2026,9,6),status='approved',worked_minutes=480));db.commit()
+            db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=left.id,work_date=date(2026,9,6),status='approved',worked_minutes=480));db.commit()
             original=r.build_report;seen=[]
             def capture(db,selection,*a,**k):
                 result=original(db,selection,*a,**k);seen.append(result);return result

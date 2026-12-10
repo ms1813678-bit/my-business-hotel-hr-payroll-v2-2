@@ -35,7 +35,7 @@ def day(db, d, late=0, early=0, status="approved"):
     start = datetime(2026, 11, d, 9, 0)
     end = datetime(2026, 11, d, 17, 0)
     emp = db.scalar(select(Employee))
-    rec = AttendanceDailyRecord(
+    rec = AttendanceDailyRecord(schedule_source="schedule", 
         employee_id=emp.id, work_date=date(2026, 11, d), scheduled_start_at=start, scheduled_end_at=end,
         approved_clock_in=datetime(2026, 11, d, 9, late), approved_clock_out=datetime(2026, 11, d, 16, 60 - early) if early else end,
         status=status)

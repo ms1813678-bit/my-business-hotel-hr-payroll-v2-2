@@ -335,7 +335,7 @@ def test_attendance_review_page_is_paginated(client):
         ).one()
         employee_id = employee.id
         for index in range(105):
-            db.add(AttendanceDailyRecord(
+            db.add(AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=employee_id,
                 work_date=date(2026, 11, 1) + timedelta(days=index),
                 status="needs_review",
@@ -2000,7 +2000,7 @@ def test_overnight_attendance_review_prefills_clock_out_on_next_date(client):
         )
         db.add(shift)
         db.flush()
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=date(2026, 11, 1),
             shift_pattern_id=shift.id,
             scheduled_start_at=datetime(2026, 11, 1, 23, 0),
@@ -2539,13 +2539,13 @@ def test_approve_all_matching_route_requires_csrf_and_approves_ready_only(client
             ))
             db.flush()
             employee = db.scalars(select(Employee).where(Employee.full_name == "Bulk Approve Employee")).one()
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=date(2026, 11, 10),
             program_clock_in=datetime(2026, 11, 10, 8, 0),
             program_clock_out=datetime(2026, 11, 10, 16, 0),
             status="ready_for_review",
         ))
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=date(2026, 11, 11),
             program_clock_in=datetime(2026, 11, 11, 8, 0),
             status="needs_review",
@@ -2664,13 +2664,13 @@ def test_bulk_count_excludes_incomplete_and_stale_token_refused(client):
 
     with SessionLocal.begin() as db:
         employee = _seed_bulk_employee(client, db, "MY-9992", "Bulk Scope Employee")
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=date(2026, 11, 12),
             program_clock_in=datetime(2026, 11, 12, 8, 0),
             program_clock_out=datetime(2026, 11, 12, 16, 0),
             status="ready_for_review",
         ))
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=date(2026, 11, 13),
             status="ready_for_review",  # no times at all: not approvable
         ))
@@ -2688,7 +2688,7 @@ def test_bulk_count_excludes_incomplete_and_stale_token_refused(client):
 
     # The ready set changes after the render: a new ready record appears.
     with SessionLocal.begin() as db:
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=emp_id, work_date=date(2026, 11, 14),
             program_clock_in=datetime(2026, 11, 14, 8, 0),
             program_clock_out=datetime(2026, 11, 14, 16, 0),
@@ -2741,7 +2741,7 @@ def test_bulk_approve_overnight_suggested_pair(client):
         )
         db.add(pattern)
         db.flush()
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=date(2026, 11, 15),
             scheduled_start_at=datetime(2026, 11, 15, 20, 0),
             scheduled_end_at=datetime(2026, 11, 16, 4, 0),
@@ -2899,7 +2899,7 @@ def test_bulk_token_refused_after_record_set_replacement(client):
 
     with SessionLocal.begin() as db:
         employee = _seed_bulk_employee(client, db, "MY-9994", "Bulk Replace Employee")
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=date(2026, 11, 16),
             program_clock_in=datetime(2026, 11, 16, 8, 0),
             program_clock_out=datetime(2026, 11, 16, 16, 0),
@@ -2922,11 +2922,11 @@ def test_bulk_token_refused_after_record_set_replacement(client):
         ))
         # Keep a permanent non-eligible row so the replacement cannot reuse
         # the old id (SQLite would otherwise hand out max(id)+1 again).
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=emp_id, work_date=date(2026, 11, 17), status="needs_review",
         ))
         db.flush()
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=emp_id, work_date=date(2026, 11, 16),
             program_clock_in=datetime(2026, 11, 16, 8, 0),
             program_clock_out=datetime(2026, 11, 16, 16, 0),

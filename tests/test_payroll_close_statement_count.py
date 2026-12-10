@@ -36,7 +36,7 @@ def _session(employees: int):
         s.add(EmployeeServicePeriod(employee_id=index, start_date=START, end_date=None, start_reason="t"))
         # A full approved month of attendance, so the lateness path runs for every employee.
         for day in range(1, 32):
-            s.add(AttendanceDailyRecord(employee_id=index, work_date=date(2026, 10, day), status="approved"))
+            s.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=index, work_date=date(2026, 10, day), status="approved"))
     batches = []
     for kind in ("program_report", "fingerprint"):
         batch = AttendanceImportBatch(source_type=kind, period_start=START, period_end=END, original_filename=kind,

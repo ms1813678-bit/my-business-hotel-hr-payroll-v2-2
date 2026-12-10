@@ -628,20 +628,26 @@ def _classify_attendance_row(record: AttendanceDailyRecord) -> list[tuple[str, o
     notes: list[tuple[str, object]] = []
     if record.status in {"needs_review", "ready_for_review"}:
         notes.append(("record_status", record.status))
-    # Late/early use payroll's exact rule: naive wall-clock subtraction on
-    # payroll's endpoint precedence (approved correction, then fingerprint,
-    # then program). Raw punches stay visible as separate evidence fields;
-    # these flags explain what payroll will actually charge.
+    # Late/early use payroll's exact rule, through payroll's own function: naive wall-clock subtraction on payroll's
+    # endpoint precedence (approved correction, then fingerprint, then program), and nothing at all unless a schedule
+    # assigned the shift. A window the punch itself suggested charges no lateness in payroll, so the assistant must not
+    # report minutes either: HR takes decisions on this number (Instinct, 10 Dec 2026). Raw punches stay visible as
+    # separate evidence fields.
+    from app.payroll_workflow import lateness_is_chargeable, record_late_early_minutes
+
+    chargeable = lateness_is_chargeable(record)
     actual_start = record.approved_clock_in or record.first_clock_in or record.program_clock_in
     actual_end = record.approved_clock_out or record.last_clock_out or record.program_clock_out
-    if record.scheduled_start_at and actual_start:
-        late = max(0, int((actual_start - record.scheduled_start_at).total_seconds() // 60))
+    if chargeable:
+        late, early = record_late_early_minutes(record)
         if late > 0:
             notes.append(("late_in", late))
-    if record.scheduled_end_at and actual_end:
-        early = max(0, int((record.scheduled_end_at - actual_end).total_seconds() // 60))
         if early > 0:
             notes.append(("early_out", early))
+    elif record.scheduled_start_at or record.scheduled_end_at:
+        # The day has a window but no scheduled shift behind it: say so, rather than print a minute figure payroll
+        # will not charge.
+        notes.append(("lateness_not_charged", record.schedule_source))
     if actual_start is None:
         notes.append(("no_clock_in", None))
     if actual_end is None:

@@ -178,6 +178,35 @@ def resolve_security_shift(employee_id: int, work_date: date, assignment: dict |
     }
 
 
+def _scheduled_shift(schedule_day) -> bool:
+    """True when the schedule names a shift for this day: not OFF, not a leave, and a start time."""
+    return bool(schedule_day.shift_start is not None
+                and not getattr(schedule_day, "is_off", False)
+                and not getattr(schedule_day, "leave_code", None))
+
+
+def _pattern_from_schedule(schedule_day, patterns: list[dict]) -> dict | None:
+    """The day's window from the schedule: its start, and the duration of the department shift with that start.
+
+    The schedule cell carries a start time only, so the end comes from the department pattern that starts at the same
+    minute. That lookup is keyed by the schedule, not by the punch, so it does not put the punch back in charge of
+    which shift the day was (Instinct, 10 Dec 2026).
+    """
+    start = schedule_day.shift_start
+    same_start = next((pattern for pattern in patterns if pattern.get("start_time") == start), None)
+    end = getattr(schedule_day, "shift_end", None) or (same_start or {}).get("end_time")
+    if end is None:
+        return None
+    return {
+        "id": (same_start or {}).get("id"),
+        "name": (same_start or {}).get("name") or f"{start.strftime('%H:%M')}",
+        "start_time": start,
+        "end_time": end,
+        "match_before_minutes": (same_start or {}).get("match_before_minutes"),
+        "match_after_minutes": (same_start or {}).get("match_after_minutes"),
+    }
+
+
 def build_monthly_reconciliation_proposals(
     *,
     employees: list[dict],
@@ -189,6 +218,7 @@ def build_monthly_reconciliation_proposals(
     security_assignments: list[dict],
     security_department_id: int,
     security_approved_dates: set[date],
+    schedule_facts: dict | None = None,
 ) -> list[dict]:
     """Build one review proposal per employee/work date without approving any day."""
     if period_end < period_start:
@@ -244,6 +274,8 @@ def build_monthly_reconciliation_proposals(
         non_security_unmatched_dates = set()
         matched_shift_windows = []
 
+        scheduled_from_schedule = False
+        shift_note = "source_missing"
         by_calendar_date = {}
         for punch in all_punches:
             by_calendar_date.setdefault(punch.date(), []).append(punch)
@@ -379,6 +411,17 @@ def build_monthly_reconciliation_proposals(
                     proposals.append({"employee_id": employee_id, "proposal": proposal})
                     continue
                 pattern = candidate.get("shift") if candidate else None
+                # The shift schedule is a source of its own: each cell carries the shift start, a leave name or OFF
+                # (app/schedule_workbook.py, app/threeway_adapter_schedule.py). When it names a shift for this day that
+                # is the window payroll measures, and the punch no longer decides which shift the employee worked
+                # (Instinct, 10 Dec 2026). A day it calls OFF or leave, or has no cell for, is not scheduled.
+                schedule_day = (schedule_facts or {}).get((employee_id, work_date))
+                # The reason a day is not scheduled differs: no cell at all is "source_missing", a punch that chose
+                # the shift is "shift_inferred_from_punch" (Instinct, 10 Dec 2026).
+                shift_note = "source_missing" if schedule_day is None else "shift_inferred_from_punch"
+                if schedule_day is not None and _scheduled_shift(schedule_day):
+                    pattern = _pattern_from_schedule(schedule_day, patterns)
+                    scheduled_from_schedule = pattern is not None
 
             if pattern is None:
                 previous_candidate = non_security_candidates.get(work_date - timedelta(days=1))
@@ -558,6 +601,14 @@ def build_monthly_reconciliation_proposals(
                 proposal["issues"] = sorted(set(proposal["issues"] + ["duplicate_program_events"]))
             if proposal["issues"]:
                 proposal["status"] = "needs_review"
+            # Where the window came from: a shift the schedule assigned, or one this punch suggested. Payroll
+            # charges lateness only against the first (Instinct, 10 Dec 2026).
+            proposal["schedule_source"] = (
+                ("schedule" if (security_assignment or scheduled_from_schedule) else "inferred")
+                if proposal.get("scheduled_start_at") else None
+            )
+            if proposal["schedule_source"] == "inferred":
+                proposal["shift_note"] = shift_note
             proposals.append({
                 "employee_id": employee_id,
                 "proposal": proposal,

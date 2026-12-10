@@ -58,7 +58,7 @@ def test_actual_encrypted_archive_preserves_ot_chain_monthly_and_rollback(tmp_pa
     with SessionLocal.begin() as db:
         run=PayrollRun(period_start=date(2026,2,1),period_end=date(2026,2,28),pay_date=date(2026,3,5),status='draft',created_by='synthetic');db.add(run);db.flush()
         item=PayrollItem(payroll_run_id=run.id,employee_id=employee_id,employee_code_snapshot='SYN-ARCHIVE',employee_name_snapshot='Synthetic',department_name_snapshot='Synthetic',position_snapshot='Synthetic',salary_basis=6000,base_salary=6000,daily_hours=8,performance_bonus=1000);db.add(item);db.flush();item_id=item.id
-        db.add(AttendanceDailyRecord(employee_id=employee_id,work_date=date(2026,2,2),status='approved',scheduled_start_at=datetime(2026,2,2,9),scheduled_end_at=datetime(2026,2,2,17),approved_clock_in=datetime(2026,2,2,9),approved_clock_out=datetime(2026,2,2,19),worked_minutes=600))
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=employee_id,work_date=date(2026,2,2),status='approved',scheduled_start_at=datetime(2026,2,2,9),scheduled_end_at=datetime(2026,2,2,17),approved_clock_in=datetime(2026,2,2,9),approved_clock_out=datetime(2026,2,2,19),worked_minutes=600))
     with SessionLocal() as db:
         common=db.scalar(select(AdminAccount).where(AdminAccount.username=='synthetic-common'))
         auth=dict(actor_id=common.id,session_id='synthetic-old-session',session_version=common.session_version,expected_epoch=None)

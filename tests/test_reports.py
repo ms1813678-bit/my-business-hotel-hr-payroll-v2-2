@@ -127,7 +127,7 @@ def test_hr_report_preserves_employee_and_payroll_history():
             )
             db.add_all([employee, leave_type])
             db.flush()
-            db.add(AttendanceDailyRecord(
+            db.add(AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=employee.id,
                 work_date=date(2026, 10, 5),
                 status="approved",
@@ -395,9 +395,9 @@ def test_all_modules_workbook_builds_a_partial_period_and_states_the_payroll_mon
             db.add(employee)
             db.flush()
             db.add_all([
-                AttendanceDailyRecord(employee_id=employee.id, work_date=date(2026, 10, 5),
+                AttendanceDailyRecord(schedule_source="schedule", employee_id=employee.id, work_date=date(2026, 10, 5),
                                       status="approved", worked_minutes=480),
-                AttendanceDailyRecord(employee_id=employee.id, work_date=date(2026, 10, 15),
+                AttendanceDailyRecord(schedule_source="schedule", employee_id=employee.id, work_date=date(2026, 10, 15),
                                       status="approved", worked_minutes=480),
             ])
             run = PayrollRun(period_start=date(2026, 10, 1), period_end=date(2026, 10, 31),
@@ -516,7 +516,7 @@ def test_a_count_prints_plain_and_money_keeps_its_separator():
             )
             db.add(employee)
             db.flush()
-            db.add(AttendanceDailyRecord(
+            db.add(AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=employee.id,
                 work_date=date(2026, 10, 5),
                 status="approved",

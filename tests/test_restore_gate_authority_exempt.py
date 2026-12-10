@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from app.restore_lock import restore_gate_exempt
+from app.restore_lock import restore_gate_exempt, route_declares_exclusive_gate
 
 APP = Path(__file__).resolve().parents[1] / "app"
 
@@ -55,4 +55,9 @@ def test_the_scan_finds_the_allowance_route():
 @pytest.mark.parametrize("method,path,where", _exclusive_lock_routes())
 def test_every_exclusive_lock_route_is_exempt_from_the_restore_gate(method, path, where):
     concrete = re.sub(r"\{[^}]+\}", "7", path)
-    assert restore_gate_exempt(method, concrete), f"{where} takes the exclusive lock but the gate holds a shared one"
+    # Since 10 Dec 2026 a route that takes the exclusive gate does not sit on a hand-kept exempt list: it declares
+    # takes_exclusive_credential_gate and the middleware reads that declaration (restore_gate_exempt's own docstring).
+    # This test used to ask only the list, so it failed four correctly declared routes. Either answer is a pass; neither
+    # is a fail, which is what a route waiting on its own shared gate looks like.
+    assert restore_gate_exempt(method, concrete) or route_declares_exclusive_gate(method, concrete), \
+        f"{where} takes the exclusive lock but the gate holds a shared one and the route does not declare it"

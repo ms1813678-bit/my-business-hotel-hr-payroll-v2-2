@@ -105,7 +105,8 @@ def pgclient(monkeypatch):
                             new_value=json.dumps({"operation_id": "8" * 64, "selection_id": selection.id,
                                                   "evidence_sha256": "9" * 64, "mode": "days", "days": "2",
                                                   "under_six_months": False, "entitlement_cancelled": False,
-                                                  "information_amount": "200.00", "information_valuation": "synthetic",
+                                                  "information_amount": "200.00",
+                                                  "information_valuation": "owner decision 29 Nov: decided days x basic salary only / 30, bonuses excluded from all dues and deductions",
                                                   "basis": None, "deduction_valuation": None})))
             db.commit()
 
@@ -154,4 +155,40 @@ def test_the_clearance_sheet_prints_for_a_leaver_with_a_decision_and_a_carried_m
     pgclient.cookies.set("my_hr_language", language)
     csrf = _csrf(pgclient.get("/forms"))
     response = pgclient.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert response.status_code == 200, response.text[:400]
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_clearance_docx_route_answers_the_page_instead_of_failing_on_the_gate(pgclient, language):
+    """The .docx route walks the same prefill chain as the screen and the printed sheet, so it failed with them.
+
+    WHAT THIS DOES NOT COVER: the .docx itself. This synthetic seed's saved decision cannot be fresh (its evidence digest
+    is not the one the chain recomputes), so the route answers its own named refusal as an HTML page with 200. The point
+    here is only that the route never answers the 500 the exclusive gate raised from inside the read (Instinct, 10 Dec 2026).
+    A real .docx coming out is covered in tests/test_forms_screens.py, where the saved decision is fresh.
+    """
+    _login(pgclient)
+    pgclient.cookies.set("my_hr_language", language)
+    csrf = _csrf(pgclient.get("/forms"))
+    response = pgclient.post("/forms/clearance/docx", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert response.status_code == 200, response.text[:400]
+    assert response.headers["content-type"].startswith("text/html")
+
+
+def test_a_clearance_read_never_reaches_for_the_exclusive_gate(pgclient, monkeypatch):
+    """The exact 500 the reviewer measured, at HTTP level, with the one seam the seed cannot supply.
+
+    A saved decision makes the screen re-check freshness, and that re-check walks the termination chain down into the
+    department projection. The synthetic seed's opening sources cannot be read, so the chain used to stop there and the
+    screen looked healthy; here `read_confirmed_opening_source` answers so the chain runs on to the projection, which is
+    where the exclusive gate was taken inside a read and answered 500 in every language (Instinct, 10 Dec 2026). With the
+    gate following the caller the same walk ends in the projection's own ValueError, which the freshness check treats as
+    "not fresh", and the screen renders.
+    """
+    from app import leave_opening_source
+
+    monkeypatch.setattr(leave_opening_source, "read_confirmed_opening_source",
+                        lambda db, selection_id, **identity: ([], object(), "d" * 64))
+    _login(pgclient)
+    response = pgclient.get("/forms/clearance?employee_id=1")
     assert response.status_code == 200, response.text[:400]

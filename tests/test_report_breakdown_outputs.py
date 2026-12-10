@@ -1,0 +1,144 @@
+"""The payroll report's breakdown, in the three shapes it comes out in: the screen, the PDF and the workbook.
+
+The same employee, one run, two lines with piastres on them: 1,312.50 of overtime and 100.50 of other bonus. Each line
+rounds up, so the printed lines come to a pound more than the printed net, and the report has to say so on its
+«فرق التقريب» line in all three outputs instead of printing the piastres on the screen and rounding them on paper
+(reviewer on 615f2ab8; the owner's rule is 6 Dec 2026: printed amounts carry no piastres).
+"""
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base
+from app.dependencies import get_current_admin
+from app.main import app
+from app.models import AdminAccount, Department, Employee, PayrollItem, PayrollRun
+from app.report_builder import PAYROLL_BREAKDOWN_DEFS, ReportSelection, build_custom_pdf, build_custom_workbook, build_report
+
+GAP = "فرق التقريب"
+NET = "صافي الراتب"
+PERIOD = {"report_type": "payroll", "period": "custom", "start_date": "2026-11-01", "end_date": "2026-11-30"}
+
+
+def _engine():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    with factory.begin() as db:
+        department = Department(name="قسم الاستقبال", active=True)
+        db.add(department)
+        db.flush()
+        employee = Employee(code="MY-0001", full_name="أحمد علي", department_id=department.id, position="استقبال",
+                            hire_date=date(2025, 5, 1), status="active", basic_salary=Decimal("6000"),
+                            daily_hours=Decimal("8"), nationality="egyptian", national_id="29001010101134")
+        db.add(employee)
+        db.flush()
+        run = PayrollRun(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30), pay_date=date(2026, 12, 5),
+                         status="approved", created_by="admin")
+        db.add(run)
+        db.flush()
+        # 6,000 + 1,200 + 1,312.50 + 100.50 - 350 - 150 = 8,113 exactly; the lines print 6,000 + 1,200 + 1,313 + 101 - 500.
+        db.add(PayrollItem(
+            payroll_run_id=run.id, employee_id=employee.id, employee_code_snapshot=employee.code,
+            employee_name_snapshot=employee.full_name, department_name_snapshot=department.name,
+            position_snapshot=employee.position, salary_basis=Decimal("6000"), base_salary=Decimal("6000"),
+            daily_hours=Decimal("8"), attendance_bonus=Decimal("1200"), overtime_hours=Decimal("3"),
+            overtime_amount=Decimal("1312.50"), other_bonus=Decimal("100.50"),
+            staff_sanction_amount=Decimal("350"), advance_deduction=Decimal("150"), net_pay=Decimal("8113"),
+        ))
+    return engine, factory
+
+
+@pytest.fixture()
+def seeded():
+    engine, factory = _engine()
+    yield factory
+    Base.metadata.drop_all(engine)
+    engine.dispose()
+
+
+def _selection():
+    return ReportSelection(period_choice="custom", start_date=date(2026, 11, 1), end_date=date(2026, 11, 30))
+
+
+def _ahmed(result):
+    return next(row for group in result.groups for row in group["rows"] if row["emp_code"] == "MY-0001")
+
+
+def test_the_preview_data_prints_whole_pounds_and_its_lines_read_across_to_the_net(seeded):
+    with seeded() as db:
+        result = build_report(db, _selection())
+    breakdown = _ahmed(result)["breakdown"]
+    values = dict((label, value) for label, value, _ in breakdown)
+    assert values["الوقت الإضافي"] == Decimal("1313")
+    assert values["مكافآت أخرى"] == Decimal("101")
+    assert values[GAP] == Decimal("-1")
+    assert values[NET] == Decimal("8113")
+    printed_lines = sum((-value if deduction else value for label, value, deduction in breakdown if label != NET), Decimal(0))
+    assert printed_lines == values[NET]
+
+
+def test_the_workbook_prints_the_gap_column_and_no_piastres(seeded):
+    with seeded() as db:
+        data = build_custom_workbook(db, _selection())
+    sheet = load_workbook(__import__("io").BytesIO(data), data_only=True)["تفصيل الحساب"]
+    header = [cell.value for cell in sheet[1]]
+    row = [cell.value for cell in sheet[2]]
+    cells = dict(zip(header, row))
+    assert cells[GAP] == -1
+    assert cells[NET] == 8113
+    money = [cells[label] for _, label, _ in PAYROLL_BREAKDOWN_DEFS]
+    assert all(value == int(value) for value in money), money
+
+
+def _pdf_text(data: bytes) -> str:
+    """The PDF's own text layer, read back with pdftotext (the same probe the wrapped-cell tests use)."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    if shutil.which("pdftotext") is None:
+        pytest.skip("pdftotext is needed to read the rendered PDF back")
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
+        handle.write(data)
+        handle.flush()
+        return subprocess.run(["pdftotext", handle.name, "-"], capture_output=True, text=True, check=True).stdout
+
+
+def test_the_pdf_prints_whole_pounds_and_the_gap_line_it_draws_reads_across_to_the_net(seeded):
+    from app.report_builder import report_paper_content
+
+    with seeded() as db:
+        result = build_report(db, _selection())
+        data = build_custom_pdf(db, _selection())
+    text = _pdf_text(data)
+    assert "1,313" in text
+    assert "8,113" in text
+    assert "1,312.50" not in text
+    assert "100.50" not in text
+    # The gap row the PDF draws is the paper's component row: -1, so the printed lines read across to 8,113.
+    components = dict((label, value) for label, value, _ in report_paper_content(result)["components_by_employee"][
+        _ahmed(result)["employee_id"]])
+    assert components[GAP] == Decimal("-1")
+    assert components[NET] == Decimal("8113")
+
+
+def test_the_screen_prints_the_gap_line_and_no_piastres(seeded, monkeypatch):
+    monkeypatch.setattr("app.main.SessionLocal", seeded)
+    app.dependency_overrides[get_current_admin] = lambda: AdminAccount(username="breakdown-admin", active=True)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/reports/view", params={**PERIOD, "fields": ["emp_name", "emp_code"]})
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    assert GAP in response.text
+    assert "1,313" in response.text
+    assert "1,312.50" not in response.text
+    assert "100.50" not in response.text

@@ -101,10 +101,10 @@ def test_missing_punch_flags_follow_payroll_precedence_including_approved_correc
     from app.ai_hr_queries import _classify_attendance_row
     from app.models import AttendanceDailyRecord
     day = datetime(2026, 11, 2, 9, 0)
-    only_approved = AttendanceDailyRecord(status='approved', approved_clock_in=day, approved_clock_out=day.replace(hour=17))
+    only_approved = AttendanceDailyRecord(schedule_source="schedule", status='approved', approved_clock_in=day, approved_clock_out=day.replace(hour=17))
     codes = [n[0] for n in _classify_attendance_row(only_approved)]
     assert 'no_clock_in' not in codes and 'no_clock_out' not in codes
-    nothing = AttendanceDailyRecord(status='needs_review')
+    nothing = AttendanceDailyRecord(schedule_source="schedule", status='needs_review')
     codes = [n[0] for n in _classify_attendance_row(nothing)]
     assert 'no_clock_in' in codes and 'no_clock_out' in codes
 

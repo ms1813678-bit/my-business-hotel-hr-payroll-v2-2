@@ -3714,11 +3714,27 @@ def payroll_page(request: Request, admin: AdminAccount = Depends(require_payroll
         runs = db.scalars(
             select(PayrollRun).order_by(PayrollRun.period_start.desc())
         ).all()
+        # Mo's decision (5 Dec 2026 09:37): a month with open three-source review items warns on the month itself and
+        # asks for an acknowledgement before payroll, without blocking. The warning used to appear only after HR tried
+        # to create the run, which is too late to be seen (Instinct, 10 Dec 2026).
+        from app.threeway_review_store import open_item_count
+        open_threeway_months = []
+        first_of_month = date.today().replace(day=1)
+        for back in range(0, 13):
+            month_index = (first_of_month.year * 12 + first_of_month.month - 1) - back
+            month_start = date(month_index // 12, month_index % 12 + 1, 1)
+            next_month = date(month_start.year + (month_start.month == 12), month_start.month % 12 + 1, 1)
+            month_end = next_month - timedelta(days=1)
+            open_items = open_item_count(db, month_start, month_end)
+            if open_items:
+                open_threeway_months.append({"year": month_start.year, "month": month_start.month,
+                                             "count": open_items})
         return templates.TemplateResponse(
             request=request,
             name="payroll.html",
             context={
                 "runs": runs,
+                "open_threeway_months": open_threeway_months,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
                 "blocker_message": refusal_message(

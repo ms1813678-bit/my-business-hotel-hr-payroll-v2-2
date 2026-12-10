@@ -29,7 +29,7 @@ def _seed(client):
         db.add(AttendanceMonth(period_start=date(2026, 11, 1), period_end=date(2026, 11, 1),
             program_import_batch_id=batches[0].id, fingerprint_import_batch_id=batches[1].id,
             status="under_review", created_by="integration-admin"))
-        db.add(AttendanceDailyRecord(employee_id=employee.id, work_date=date(2026, 11, 1),
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=employee.id, work_date=date(2026, 11, 1),
             program_import_batch_id=batches[0].id, fingerprint_import_batch_id=batches[1].id,
             status="needs_review", review_notes="dst_wall_clock_duration_uncertain"))
 

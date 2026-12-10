@@ -15,7 +15,7 @@ def args(auth,item):
 
 
 def attendance(db,item):
-    row=AttendanceDailyRecord(employee_id=item.employee_id,work_date=date(2026,2,2),status='approved',
+    row=AttendanceDailyRecord(schedule_source="schedule", employee_id=item.employee_id,work_date=date(2026,2,2),status='approved',
         scheduled_start_at=datetime(2026,2,2,9),scheduled_end_at=datetime(2026,2,2,17),
         approved_clock_in=datetime(2026,2,2,9),approved_clock_out=datetime(2026,2,2,19),worked_minutes=600)
     db.add(row);db.flush();return row

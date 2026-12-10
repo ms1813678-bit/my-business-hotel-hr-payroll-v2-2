@@ -92,7 +92,7 @@ def test_unsettled_attendance_and_unusual_deduction(monkeypatch):
             _item(db, prev_run, emp, lateness="50")
             run = _run(db, date(2026, 11, 1))
             item = _item(db, run, emp, lateness="400")
-            db.add(AttendanceDailyRecord(
+            db.add(AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=emp.id, work_date=date(2026, 11, 3), status="needs_review"))
             db.commit()
             item_id = item.id
@@ -216,7 +216,7 @@ def test_missing_attendance_distinguished_and_leave_excused(monkeypatch):
             # leave (excused), one with nothing (missing)
             for d in (2, 3, 4):
                 db.add(SecurityShiftAssignment(employee_id=emp.id, work_date=date(2026, 11, d), shift_pattern_id=pattern.id))
-            db.add(AttendanceDailyRecord(employee_id=emp.id, work_date=date(2026, 11, 2), status="approved"))
+            db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=emp.id, work_date=date(2026, 11, 2), status="approved"))
             lt = LeaveType(code="ANN", name_en="Annual", name_ar="سنوية", name_zh="年假")
             db.add(lt)
             db.flush()
@@ -310,7 +310,7 @@ def test_draft_runs_excluded_from_baseline_and_statuses_localized(monkeypatch):
             _item(db, approved_prev, emp, lateness="50")
             run = _run(db, date(2026, 11, 1))
             _item(db, run, emp, lateness="400")
-            db.add(AttendanceDailyRecord(
+            db.add(AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=emp.id, work_date=date(2026, 11, 3), status="needs_review"))
             db.commit()
         _patched(factory, monkeypatch)

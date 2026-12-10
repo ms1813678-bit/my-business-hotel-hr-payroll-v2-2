@@ -615,7 +615,7 @@ def test_concurrent_postgres_attendance_approval_allows_exactly_one_winner(postg
         )
         db.add(pattern)
         db.flush()
-        record = AttendanceDailyRecord(
+        record = AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee.id, work_date=work_date,
             shift_pattern_id=pattern.id,
             scheduled_start_at=datetime(2026, 11, 1, 8, 0),

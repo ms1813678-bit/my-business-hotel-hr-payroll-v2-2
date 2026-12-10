@@ -95,7 +95,7 @@ def test_freshness_and_request_refusals(review_context,change):
     elif change=='malformedalias':
         data=json.loads(source.review_json);data['alias_bindings']=[[]]
         source.review_json=json.dumps(data);source.review_sha256=sha256(source.review_json.encode()).hexdigest()
-    elif change=='existing':db.add(AttendanceDailyRecord(employee_id=args['employee_id'],work_date=args['work_date']))
+    elif change=='existing':db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=args['employee_id'],work_date=args['work_date']))
     db.flush()
     with pytest.raises(ValueError):prepare_evidence_review(db,**args)
     assert count(db,AttendanceDailyRecord)==before+(change=='existing')

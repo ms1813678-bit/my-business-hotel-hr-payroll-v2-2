@@ -108,7 +108,7 @@ def payroll_client(monkeypatch):
             approval_reason="Synthetic approved attendance",
         )
         db.add(month)
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=employee_id,
             work_date=date(2026, 10, 5),
             scheduled_start_at=datetime(2026, 10, 5, 9, 0),
@@ -691,3 +691,42 @@ def test_payroll_prorates_new_hire_by_actual_calendar_days(payroll_client):
         assert item is not None
         assert item.base_salary == Decimal("4645.16")
         assert item.employee_name_snapshot == "Synthetic Midmonth Employee"
+
+
+def test_the_month_screen_warns_about_open_review_items_before_any_attempt(payroll_client):
+    """Mo's decision (5 Dec 2026 09:37): the month warns on its own screen and asks for an acknowledgement.
+
+    The warning used to appear only after HR tried to create the run, which is too late for anyone to see it before
+    they start (Instinct, 10 Dec 2026). The acknowledgement still gates the run, and the run still goes through once HR
+    gives it.
+    """
+    from app.threeway_review_store import NOTE_SOURCE, _list_day
+
+    client = payroll_client
+    payload = {
+        "source": NOTE_SOURCE, "run_id": 1,
+        "period_start": "2026-10-01", "period_end": "2026-10-31",
+        "employee_id": client.test_employee_id, "work_date": "2026-10-07",
+        "sources_present": ["fingerprint", "schedule", "department"],
+        "issues": [{"code": "schedule_off_or_leave_but_punched", "sources": ["schedule", "fingerprint"],
+                    "difference": {"schedule": "OFF", "fingerprint": "09:00-17:00"}}],
+        "verdict_hash": "0" * 64,
+    }
+    with client.test_session_factory.begin() as db:
+        _list_day(db, record=None, payload=payload, actor="payroll-admin")
+
+    login(client)
+    page = client.get("/payroll")
+    # The sentence is Mo's own approved wording, printed before any attempt.
+    assert "توجد بنود مراجعة مصادر مفتوحة لهذا الشهر" in page.text
+
+    token = csrf(page)
+    refused = client.post("/payroll", data={"csrf_token": token, "year": "2026", "month": "10"},
+                          follow_redirects=False)
+    assert refused.status_code == 303
+    assert refused.headers["location"].startswith("/payroll?error=create_threeway")
+
+    acknowledgement = client.get(refused.headers["location"])
+    done = client.post("/payroll", data={"csrf_token": csrf(acknowledgement), "year": "2026", "month": "10",
+                                         "threeway_ack": "1"}, follow_redirects=False)
+    assert done.status_code == 303 and done.headers["location"].startswith("/payroll/runs/")

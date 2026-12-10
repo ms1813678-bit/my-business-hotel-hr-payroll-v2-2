@@ -25,7 +25,7 @@ from app.leave_carry_allocation_store import review_carry_allocation, record_car
 from app.leave_source_month import completed_december_source
 from app.leave_exact_amount import display_days
 from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection
-from app.restore_lock import takes_exclusive_credential_gate
+from app.restore_lock import request_writes, takes_exclusive_credential_gate
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,8 @@ def carry_grant_router(templates):
     def identity(request, admin):
         return dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
             session_version=request.session.get('admin_session_version'), expected_epoch=request.state.restore_epoch)
-    def source(db, selection_id, leave_type_id, reviewed_on, auth, *, writing):
+    def source(db, selection_id, leave_type_id, reviewed_on, auth, request):
+        writing = request_writes(request)
         (bounded_workbook_operation(leave_write_guard) if writing else policy_read_guard)(db, **auth)
         if re.fullmatch('[0-9a-f]{64}', selection_id) is None:
             raise ValueError('Canonical source selection required.')
@@ -122,7 +123,7 @@ def carry_grant_router(templates):
             def transaction():
                 with SessionLocal() as db:
                     selected, employee, kind = source(db, selection_id, leave_type_id, reviewed_on,
-                        auth, writing=True)
+                        auth, request)
                     result = review_carry_allocation(db, source_selection=selected,
                         available_from=start, available_through=end, reason=values['reason'])
                     proof = signer.dumps(dict(selection_id=selection_id, values=values,
@@ -160,7 +161,7 @@ def carry_grant_router(templates):
             def transaction():
                 with SessionLocal() as db:
                     selected, employee, kind = source(db, selection_id, leave_type_id, reviewed_on,
-                        auth, writing=True)
+                        auth, request)
                     result = record_carry_allocation(db, operation_id=proof['operation_id'],
                         reviewed_digest=proof['digest'], human_confirmed=True, source_selection=selected,
                         available_from=start, available_through=end, reason=values['reason'])

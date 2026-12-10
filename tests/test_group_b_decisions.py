@@ -89,7 +89,7 @@ def _month(db, statuses):
         fingerprint_import_batch_id=finger.id, status="under_review", created_by="hr")
     db.add(month)
     for employee_id, status in statuses.items():
-        db.add(AttendanceDailyRecord(employee_id=employee_id, work_date=day, status=status,
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=employee_id, work_date=day, status=status,
             program_import_batch_id=program.id, fingerprint_import_batch_id=finger.id,
             review_notes="Manager rejection: synthetic reason" if status == "rejected" else None))
     db.flush()
@@ -115,7 +115,7 @@ def test_a_pending_row_still_blocks_even_next_to_a_rejected_one(db):
 
 def test_a_rejected_manual_row_without_batch_ids_does_not_block(db):
     month = _month(db, {1: "approved"})
-    db.add(AttendanceDailyRecord(employee_id=2, work_date=date(2026, 11, 1), status="rejected",
+    db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=2, work_date=date(2026, 11, 1), status="rejected",
         manual_entered_by="hr", manual_entered_at=datetime(2026, 11, 2), manual_entry_reason="evidence"))
     db.flush()
     approve_attendance_month(db, month_id=month.id, actor="hr", reason="Reviewed", coverage_confirmed=True)

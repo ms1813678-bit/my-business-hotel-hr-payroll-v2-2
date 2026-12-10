@@ -28,7 +28,7 @@ def login_as(client, username):
 def seed(client):
     with client.test_session_factory() as db:
         emp = db.scalar(select(Employee))
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=emp.id, work_date=date(2026, 11, 3), scheduled_start_at=datetime(2026, 11, 3, 9, 0),
             scheduled_end_at=datetime(2026, 11, 3, 17, 0), approved_clock_in=datetime(2026, 11, 3, 9, 10),
             approved_clock_out=datetime(2026, 11, 3, 17, 0), status="approved"))

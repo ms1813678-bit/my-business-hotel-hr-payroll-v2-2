@@ -37,7 +37,7 @@ def seeded(monkeypatch):
                 daily_hours=Decimal("8.00"), status="active",
             ))
         db.flush()
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=1, work_date=today, status="needs_review"))
         db.commit()
     monkeypatch.setattr(queries, "SessionLocal", factory)
@@ -395,10 +395,10 @@ def test_late_drilldown_makes_undecidable_rows_visible(seeded):
         row = db.scalars(select(AttendanceDailyRecord)).one()
         row.scheduled_start_at = datetime(2026, 1, 1, 9, 0, 0)
         row.first_clock_in = datetime(2026, 1, 1, 9, 30, 0)
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=2, work_date=row.work_date, status="needs_review",
             scheduled_start_at=datetime(2026, 1, 1, 9, 0, 0)))
-        db.add(AttendanceDailyRecord(
+        db.add(AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=3, work_date=row.work_date, status="needs_review",
             first_clock_in=datetime(2026, 1, 1, 9, 10, 0)))
         db.commit()
@@ -455,7 +455,7 @@ def test_late_count_uses_payroll_clock_precedence_and_partial_coverage(seeded):
         db.query(AttendanceDailyRecord).delete()
         rows = []
         for emp_id, clock_kind in ((1, "approved"), (2, "program"), (3, None)):
-            row = AttendanceDailyRecord(
+            row = AttendanceDailyRecord(schedule_source="schedule", 
                 employee_id=emp_id, work_date=today_cairo(), status="approved",
                 scheduled_start_at=datetime(2026, 11, 22, 9, 0, 0))
             if clock_kind == "approved":
@@ -519,11 +519,11 @@ def test_sub_minute_drift_is_not_late(seeded):
     from datetime import datetime
     with seeded.begin() as db:
         db.query(AttendanceDailyRecord).delete()
-        drift = AttendanceDailyRecord(
+        drift = AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=1, work_date=today_cairo(), status="approved",
             scheduled_start_at=datetime(2026, 11, 22, 9, 0, 0),
             first_clock_in=datetime(2026, 11, 22, 9, 0, 30))
-        late = AttendanceDailyRecord(
+        late = AttendanceDailyRecord(schedule_source="schedule", 
             employee_id=2, work_date=today_cairo(), status="approved",
             scheduled_start_at=datetime(2026, 11, 22, 9, 0, 0),
             first_clock_in=datetime(2026, 11, 22, 9, 1, 0))

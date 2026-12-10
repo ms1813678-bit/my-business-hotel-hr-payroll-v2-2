@@ -22,7 +22,7 @@ from app.leave_exact_amount import display_days
 from app.leave_policy_store import policy_read_guard
 from app.leave_zero_decision import review_zero_decision, record_zero_decision
 from app.models import AdminAccount, Employee, LeaveType, LeaveMonthEarning
-from app.restore_lock import takes_exclusive_credential_gate
+from app.restore_lock import request_writes, takes_exclusive_credential_gate
 
 
 def zero_decision_router(templates):
@@ -34,7 +34,8 @@ def zero_decision_router(templates):
         return dict(actor_id=admin.id, session_id=request.session.get('admin_session_id'),
             session_version=request.session.get('admin_session_version'), expected_epoch=request.state.restore_epoch)
 
-    def options(db, employee_id, auth, *, writing):
+    def options(db, employee_id, auth, request):
+        writing = request_writes(request)
         (bounded_workbook_operation(leave_write_guard) if writing else policy_read_guard)(db, **auth)
         employee = db.get(Employee, employee_id, populate_existing=True)
         if employee is None:
@@ -52,8 +53,8 @@ def zero_decision_router(templates):
         choices = [dict(value=f'{k}:{y}', kind=kinds[k], year=y) for y in sorted(years, reverse=True) for k in sorted(kinds)]
         return employee, opening, years, kinds, choices
 
-    def selection(db, employee_id, values, auth, *, writing):
-        employee, opening, years, _kinds, choices = options(db, employee_id, auth, writing=writing)
+    def selection(db, employee_id, values, auth, request):
+        employee, opening, years, _kinds, choices = options(db, employee_id, auth, request)
         if not re.fullmatch('[0-9]{1,9}:[0-9]{4}', values['choice']) or values['choice'] not in {c['value'] for c in choices}:
             raise ValueError('Choose an actual completed-year weekly rest or holiday source.')
         type_id, year = (int(x) for x in values['choice'].split(':'))
@@ -85,7 +86,7 @@ def zero_decision_router(templates):
     def page(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         try:
             with SessionLocal() as db:
-                employee, _o, _y, _k, choices = options(db, employee_id, identity(request, admin), writing=False)
+                employee, _o, _y, _k, choices = options(db, employee_id, identity(request, admin), request)
                 return render(request, admin.username, employee, choices)
         except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
@@ -105,7 +106,7 @@ def zero_decision_router(templates):
 
             def transaction():
                 with SessionLocal() as db:
-                    employee, choices, selected = selection(db, employee_id, values, auth, writing=True)
+                    employee, choices, selected = selection(db, employee_id, values, auth, request)
                     result = review_zero_decision(db, source_selection=selected, reason=values['reason'])
                     proof = signer.dumps(dict(employee_id=employee_id, values=values, digest=result['reviewed_digest'],
                         operation_id=secrets.token_hex(32), identity=auth))
@@ -134,7 +135,7 @@ def zero_decision_router(templates):
 
             def transaction():
                 with SessionLocal() as db:
-                    employee, choices, selected = selection(db, employee_id, values, auth, writing=True)
+                    employee, choices, selected = selection(db, employee_id, values, auth, request)
                     result = record_zero_decision(db, operation_id=proof['operation_id'], reviewed_digest=proof['digest'],
                         human_confirmed=True, source_selection=selected, reason=values['reason'])
                     response = render(request, actor, employee, choices, saved=result, receipt_id=proof['operation_id'])
@@ -167,7 +168,7 @@ def zero_decision_router(templates):
                         raise ValueError('Receipt of this employee required.')
                     result = reverse_grant(db, kind='zero', receipt_id=receipt_id, operation_id=operation_id,
                         reason=reason, human_confirmed=True, **auth)
-                    employee, _opening, _years, _kinds, choices = options(db, employee_id, auth, writing=True)
+                    employee, _opening, _years, _kinds, choices = options(db, employee_id, auth, request)
                     response = render(request, actor, employee, choices, reversed=result)
                     db.commit()
                     return response

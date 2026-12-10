@@ -113,7 +113,7 @@ def _card_text(pdf):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "card.pdf"
         path.write_bytes(pdf)
-        out = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True, check=True)
+        out = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
     return unicodedata.normalize("NFKC", out.stdout)
 
 

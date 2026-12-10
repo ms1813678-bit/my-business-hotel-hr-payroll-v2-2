@@ -105,10 +105,10 @@ def _seed(db: Session):
         item(nov_run, mona, Decimal("5000"), Decimal("600"), Decimal("250"), Decimal("0")),
     ])
     db.add_all([
-        AttendanceDailyRecord(employee_id=ahmed.id, work_date=date(2026, 11, 1), worked_minutes=480, status="approved"),
-        AttendanceDailyRecord(employee_id=ahmed.id, work_date=date(2026, 11, 2), worked_minutes=470, status="approved"),
-        AttendanceDailyRecord(employee_id=ahmed.id, work_date=date(2026, 11, 3), status="needs_review"),
-        AttendanceDailyRecord(employee_id=sara.id, work_date=date(2026, 11, 1), worked_minutes=480, status="approved"),
+        AttendanceDailyRecord(schedule_source="schedule", employee_id=ahmed.id, work_date=date(2026, 11, 1), worked_minutes=480, status="approved"),
+        AttendanceDailyRecord(schedule_source="schedule", employee_id=ahmed.id, work_date=date(2026, 11, 2), worked_minutes=470, status="approved"),
+        AttendanceDailyRecord(schedule_source="schedule", employee_id=ahmed.id, work_date=date(2026, 11, 3), status="needs_review"),
+        AttendanceDailyRecord(schedule_source="schedule", employee_id=sara.id, work_date=date(2026, 11, 1), worked_minutes=480, status="approved"),
     ])
     db.add(AdvanceRequest(
         employee_id=ahmed.id, advance_type="regular", amount=Decimal("500"),

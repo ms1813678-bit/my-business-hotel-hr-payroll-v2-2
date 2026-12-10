@@ -33,7 +33,7 @@ from app.models import (
     Employee,
     LeaveOpeningSelection,
 )
-from app.restore_lock import takes_exclusive_credential_gate
+from app.restore_lock import request_writes, takes_exclusive_credential_gate
 
 
 # The sentence a hotel user reads for each refusal this page can raise. It used to answer every one of them with
@@ -87,8 +87,8 @@ def monthly_earning_router(templates):
     def identity(request,admin):
         return {'actor_id': admin.id,'session_id': request.session.get('admin_session_id'),
             'session_version': request.session.get('admin_session_version'),'expected_epoch': request.state.restore_epoch}
-    def source(db,comparison_id,employee_id,evaluated_on,auth,*,writing=False):
-        if writing:
+    def source(db,comparison_id,employee_id,evaluated_on,auth,request):
+        if request_writes(request):
             from app.department_workbook_guard import bounded_workbook_operation
             bounded_workbook_operation(leave_write_guard)(db,**auth)
         else:
@@ -124,7 +124,7 @@ def monthly_earning_router(templates):
         try:
             with SessionLocal() as db:
                 auth=identity(request,admin)
-                _selection,employee=source(db,comparison_id,employee_id,None,auth)
+                _selection,employee=source(db,comparison_id,employee_id,None,auth,request)
                 return render(request,admin.username,comparison_id=comparison_id,employee=employee)
         except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc,getattr(request.state,'language','ar'))
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
@@ -139,7 +139,7 @@ def monthly_earning_router(templates):
             auth=identity(request,admin);actor=admin.username
             def transaction():
                 with SessionLocal() as db:
-                    selection,employee=source(db,comparison_id,employee_id,evaluated,auth,writing=True)
+                    selection,employee=source(db,comparison_id,employee_id,evaluated,auth,request)
                     result=(review_month_earning if mode=='earning' else review_annual_release)(db,**selection)
                     proof=signer.dumps({'comparison_id': comparison_id,'employee_id': employee_id,'evaluated_on': evaluated.isoformat(),'reason': reason,
                         'mode': mode,'digest': result['reviewed_digest'],'operation_id': secrets.token_hex(32),'identity': auth})
@@ -169,7 +169,7 @@ def monthly_earning_router(templates):
                     logging.getLogger(__name__).exception(
                         "Marking due expired grants before month close failed; the close continues on the ledger as it stands.")
                 with SessionLocal() as db:
-                    selection,employee=source(db,comparison_id,employee_id,date.fromisoformat(proof['evaluated_on']),auth,writing=True)
+                    selection,employee=source(db,comparison_id,employee_id,date.fromisoformat(proof['evaluated_on']),auth,request)
                     result=(apply_month_earning if proof['mode']=='earning' else apply_annual_release)(db,operation_id=proof['operation_id'],
                         reviewed_digest=proof['digest'],human_confirmed=True,reason=proof['reason'],**selection)
                     response=render(request,actor,comparison_id=comparison_id,employee=employee,saved=result)

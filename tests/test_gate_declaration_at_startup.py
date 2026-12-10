@@ -58,7 +58,7 @@ def test_every_route_this_scan_can_see_is_declared_and_the_count_is_pinned():
     """The count is pinned so a route that stops being detected also fails here, not only a new undeclared one.
 
     This scan resolves a handler's own body and the helpers defined beside it, two levels deep: 37 routes. The CI
-    analyzer walks further (63 at this head, the same 63 declared), so this pin is the floor, not the whole guard - and
+    analyzer walks further (63 at this head, the same 63 declared; this scan fell from 37 to 28 when four leave route modules stopped typing `writing=True` and took the flag from the request, so the CI analyzer is now the main guard), so this pin is the floor, not the whole guard - and
     the deeper walk is not copied here because following imported helpers flagged a GET page that shares a helper with
     a write path (10 Dec 2026).
     """
@@ -77,4 +77,33 @@ def test_every_route_this_scan_can_see_is_declared_and_the_count_is_pinned():
         else:
             undeclared.append(f"{','.join(sorted(getattr(route, 'methods', ()) or ()))} {route.path}")
     assert undeclared == [], "routes reach the exclusive gate without declaring it: " + ", ".join(undeclared)
-    assert (reaching, declared) == (37, 37), f"the scan now sees {reaching} reaching and {declared} declared"
+    assert (reaching, declared) == (28, 28), f"the scan now sees {reaching} reaching and {declared} declared"
+
+
+def test_the_write_flag_comes_from_the_request_method_not_from_a_keyword():
+    """Instinct, 10 Dec 2026: `source(..., writing=True)` was typed by a person, so a POST route could be flipped to a read
+    and nothing failed. The flag now comes from the request itself."""
+    from types import SimpleNamespace
+
+    from app.restore_lock import request_writes
+
+    for method in ("POST", "put", "PATCH", "DELETE"):
+        assert request_writes(SimpleNamespace(method=method)) is True
+    for method in ("GET", "head", "OPTIONS"):
+        assert request_writes(SimpleNamespace(method=method)) is False
+    with pytest.raises(ValueError, match="neither a read nor a write"):
+        request_writes(SimpleNamespace(method="TRACE"))
+
+
+def test_the_leave_route_modules_no_longer_take_a_writing_keyword():
+    """The four route modules that typed `writing=True` by hand now pass the request. A source pin: weak by itself, and
+    the flip it forbids is also impossible by design because nothing there decides it any more."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "app"
+    for name in ("leave_annual_settlement_routes", "leave_carry_grant_routes",
+                 "leave_month_earning_routes", "leave_zero_decision_routes"):
+        source = (root / f"{name}.py").read_text(encoding="utf-8")
+        assert re.search(r"writing\s*=\s*(True|False)", source) is None, name
+        assert "request_writes(request)" in source, name

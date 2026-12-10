@@ -238,6 +238,7 @@ def persist_daily_attendance_proposal(
         fingerprint_import_batch_id=fingerprint_import_batch_id,
         scheduled_start_at=proposal.get("scheduled_start_at"),
         scheduled_end_at=proposal.get("scheduled_end_at"),
+        schedule_source=proposal.get("schedule_source"),
         program_clock_in=proposal.get("program_clock_in"),
         program_clock_out=proposal.get("program_clock_out"),
         first_clock_in=proposal.get("first_clock_in"),
@@ -246,6 +247,11 @@ def persist_daily_attendance_proposal(
         status=proposal["status"],
         review_notes="; ".join(proposal.get("issues", [])) or None,
     )
+    if record.schedule_source == "inferred":
+        # The window on this day came from the punch, not from a schedule, so payroll charges no lateness
+        # against it; the day carries the reason so HR sees why the minutes are not charged (Instinct, 10 Dec 2026).
+        record.review_notes = "; ".join(filter(None, [
+            record.review_notes, proposal.get("shift_note") or "shift_inferred_from_punch"]))
     db.add(record)
     db.flush()
     db.add(AuditLog(
@@ -582,6 +588,11 @@ def prepare_and_persist_monthly_reconciliation(
         elif punch.import_batch_id == fingerprint_batch_id:
             fingerprint_events.append(item)
 
+    # The shift schedule is a source of its own: its cells carry the shift start, a leave name or OFF per employee
+    # per day, and payroll measures lateness against it rather than against a shift guessed from the punch.
+    from app.threeway_adapter_schedule import facts_for_month
+    schedule_facts = facts_for_month(db, period_start, period_end)
+
     proposals = build_monthly_reconciliation_proposals(
         employees=[{
             "id": item.id, "department_id": item.department_id,
@@ -594,6 +605,7 @@ def prepare_and_persist_monthly_reconciliation(
         program_events=program_events,
         fingerprint_events=fingerprint_events,
         patterns_by_department=patterns_by_department,
+        schedule_facts=schedule_facts,
         security_assignments=security_assignment_data,
         security_department_id=security_department.id,
         security_approved_dates=security_approved_dates,
@@ -944,42 +956,6 @@ def approve_all_matching_attendance(db, *, actor: str, reason: str, scope_token:
     return {"approved": approved, "skipped": skipped}
 
 
-def _follow_approved_shift(db, record, clock_in: datetime, actor: str) -> None:
-    """HR's approved times win over a shift inferred from a lone fingerprint punch.
-
-    A non-security day was given the shift its first punch looked like. If HR approves times that fit another configured
-    shift, lateness and early leaving are measured against that shift, not the inferred one (otherwise payroll deducts
-    minutes HR just approved). Security days follow the approved roster and are never changed here.
-    """
-    from app.attendance_reconciliation import infer_non_security_shift, shift_window
-    if record.security_shift_assignment_id is not None:
-        return
-    current = db.get(ShiftPattern, record.shift_pattern_id) if record.shift_pattern_id else None
-    department_id = current.department_id if current is not None else db.scalar(
-        select(Employee.department_id).where(Employee.id == record.employee_id))
-    if department_id is None:
-        return
-    patterns = [{
-        "id": p.id, "name": p.name, "start_time": p.start_time, "end_time": p.end_time,
-        "match_before_minutes": p.match_before_minutes, "match_after_minutes": p.match_after_minutes,
-    } for p in db.scalars(select(ShiftPattern).where(
-        ShiftPattern.active.is_(True), ShiftPattern.department_id == department_id)).all()]
-    result = infer_non_security_shift(clock_in, patterns)
-    if result["status"] != "ready_for_review" or result["shift"].get("id") == record.shift_pattern_id:
-        return
-    start, end = shift_window(record.work_date, result["shift"])
-    old = (record.shift_pattern_id, record.scheduled_start_at, record.scheduled_end_at)
-    record.shift_pattern_id = result["shift"]["id"]
-    record.scheduled_start_at, record.scheduled_end_at = start, end
-    db.add(AuditLog(
-        actor=actor, action="attendance_day_shift_followed_approval",
-        entity_type="attendance_daily_record", entity_id=str(record.id),
-        old_value=f"shift={old[0]}; start={old[1]}; end={old[2]}",
-        new_value=f"shift={record.shift_pattern_id}; start={start}; end={end}",
-        reason="HR-approved times fit a different configured shift than the one inferred from the fingerprint",
-    ))
-
-
 def approve_attendance_day(
     db,
     *,
@@ -1017,7 +993,8 @@ def approve_attendance_day(
     )
     record.approved_clock_in = clock_in
     record.approved_clock_out = clock_out
-    _follow_approved_shift(db, record, clock_in, actor)
+    # HR's approval confirms the times; it is not a source for the shift. The day keeps the window it was listed
+    # with, and a window inferred from the punch charges no lateness anyway (Instinct, 10 Dec 2026).
     record.approved_by = actor
     record.approved_at = datetime.now(timezone.utc)
     record.status = "approved"

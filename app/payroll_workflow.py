@@ -217,8 +217,50 @@ def _employee_snapshot_on_date(
     return snapshot, changes
 
 
+def lateness_is_chargeable(record) -> bool:
+    """The one rule: lateness is charged only against a shift a schedule assigned.
+
+    "inferred" (a window the punch itself suggested), "schedule_off_conflict" (a day the schedule calls rest or leave
+    that carries punches) and NULL (a row from before the source existed) all charge nothing. Every reader that shows
+    a lateness figure calls this, so the assistant and payroll can never disagree (Instinct, 10 Dec 2026).
+    """
+    return getattr(record, "schedule_source", None) == "schedule"
+
+
+UNKNOWN_SHIFT_SOURCE_NOTE = "shift_source_unknown"
+
+
+def _note_unknown_shift_source(record) -> None:
+    """Leave the reason on a day whose window has no recorded source, so the minutes it lost stay visible."""
+    if getattr(record, "schedule_source", None) is not None or getattr(record, "scheduled_start_at", None) is None:
+        return
+    notes = getattr(record, "review_notes", None) or ""
+    if UNKNOWN_SHIFT_SOURCE_NOTE in notes:
+        return
+    try:
+        record.review_notes = "; ".join(filter(None, [notes, UNKNOWN_SHIFT_SOURCE_NOTE]))
+    except AttributeError:
+        return   # a plain object a test built: nothing to write the reason on
+    from sqlalchemy.orm import object_session
+
+    session = object_session(record) if hasattr(record, "_sa_instance_state") else None
+    if session is not None:
+        session.add(record)
+
+
 def record_late_early_minutes(record) -> tuple[int, int]:
-    """Whole minutes late at arrival and early at departure for one daily record (seconds dropped)."""
+    """Whole minutes late at arrival and early at departure for one daily record (seconds dropped).
+
+    Lateness is measured against a shift the schedule assigned. A window inferred from the punch itself is not a
+    schedule: charging it bills the employee for arriving at the hour the inference was derived from - a Reception
+    punch at 09:00 matches the 07:00 shift because 120 minutes is the matching window, so the day cost two hours for
+    arriving at nine (Instinct, 10 Dec 2026). A day the schedule calls rest or leave keeps its punches and takes no
+    lateness until HR reviews it. A row written before the column carries no source and keeps the behaviour it was
+    paid on.
+    """
+    if not lateness_is_chargeable(record):
+        _note_unknown_shift_source(record)
+        return 0, 0
     actual_start = record.approved_clock_in or record.first_clock_in or record.program_clock_in
     actual_end = record.approved_clock_out or record.last_clock_out or record.program_clock_out
     late = early = 0

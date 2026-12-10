@@ -817,25 +817,82 @@ PAYROLL_BREAKDOWN_DEFS = [
     ("other_deductions", "خصومات أخرى", True),
     ("advance_deduction", "خصم السلفة", True),
     ("staff_sanction_amount", "جزاء مالي", True),
+    # Whole-pound printing can leave the printed lines a pound or two off the printed net, and the payslip and the register
+    # say so on a line of its own. This is the same line, signed: positive adds to the lines, negative takes away.
+    ("rounding_gap", "فرق التقريب", False),
     ("net_pay", "صافي الراتب", False),
 ]
 
 
-def _payroll_breakdown(items: list[PayrollItem]) -> list[tuple[str, Decimal, bool]]:
-    """Sum every pay component across the period's runs for one employee."""
-    from app.allowance_catalog import total as allowance_total
+class ReportBreakdownDoesNotAddUp(RuntimeError):
+    """One employee's printed breakdown is more than whole-pound rounding away from the printed net.
 
-    rows = []
-    for key, label, is_deduction in PAYROLL_BREAKDOWN_DEFS:
-        if key == "catalog_allowances":
-            value = sum((allowance_total(item) for item in items), Decimal(0))
-        elif is_deduction:
-            from app.payroll_workflow import deduction_line_amount
-            value = sum((deduction_line_amount(item, key) for item in items), Decimal(0))
-        else:
-            value = _sum_items(items, key)
-        rows.append((label, value, is_deduction))
-    return rows
+    A deduction that never reached the net, or a net that disagrees with its own lines, would otherwise print under the
+    name «فرق التقريب» and read as rounding. The payslip and the register already refuse that (app/payslip.py,
+    app/payroll_register.py); the report refuses the same way instead of printing a document nobody can read across.
+    """
+
+
+def _line_amount(item, key: str, is_deduction: bool) -> Decimal:
+    """One breakdown line for one run, exactly as stored: the payslip's own line, not a recomputation."""
+    from app.allowance_catalog import total as allowance_total
+    from app.payroll_workflow import deduction_line_amount
+
+    if key == "catalog_allowances":
+        return allowance_total(item)
+    if is_deduction:
+        return deduction_line_amount(item, key)
+    return Decimal(getattr(item, key) or 0)
+
+
+def _breakdown_amounts(items: list[PayrollItem]) -> dict:
+    """{key: exact amount} summed over the period's runs, every definition but the gap row itself."""
+    return {key: sum((_line_amount(item, key, is_deduction) for item in items), Decimal(0))
+            for key, _label, is_deduction in PAYROLL_BREAKDOWN_DEFS if key != "rounding_gap"}
+
+
+def _lines_carrying_an_amount(amounts: dict) -> int:
+    """How many printed lines carry money: a zero line adds no rounding error, and the net is not a summand."""
+    return sum(1 for key, _label, _is_deduction in PAYROLL_BREAKDOWN_DEFS
+               if key not in ("rounding_gap", "net_pay") and amounts[key] != 0)
+
+
+def breakdown_rounding(amounts: dict, lines_carrying_an_amount: int, carried) -> tuple[Decimal, Decimal]:
+    """(gap, limit): the pounds whole-pound printing moves on one employee's breakdown, and the most rounding explains.
+
+    The gap is the register's own equation (`app.print_amounts.rounding_gap`), so the report's line and the register's
+    column are the same arithmetic and not two that happen to agree: earnings - deductions + carried + gap = printed net.
+
+    The limit is the payslip's: each line that prints with an amount can be off by half a pound, so it is half the number
+    of lines carrying an amount. The report adds the runs up exactly and rounds the totals once, so two runs whose lines
+    each round up can cancel in the total and the count is the total's own lines, not one count per run.
+    """
+    # The printed totals are the sums of the printed lines, not the exact sums rounded once: that is what the reader
+    # adds up on the page, and it is what the register passes too (app/payroll_register.py, _printed_earn).
+    earnings = printed_total(amounts[key] for key, _label, is_deduction in PAYROLL_BREAKDOWN_DEFS
+                             if not is_deduction and key not in ("rounding_gap", "net_pay"))
+    deductions = printed_total(amounts[key] for key, _label, is_deduction in PAYROLL_BREAKDOWN_DEFS if is_deduction)
+    gap = rounding_gap(amounts["net_pay"], earnings, deductions, carried)
+    return gap, Decimal(lines_carrying_an_amount) / 2
+
+
+def _payroll_breakdown(items: list[PayrollItem]) -> list[tuple[str, Decimal, bool]]:
+    """Sum every pay component across the period's runs for one employee, as it prints: whole pounds, line by line.
+
+    The screen's breakdown printed the piastres ("1,312.50") beside a printed total of 3,813, while the PDF and the
+    workbook rounded each line, so one report came out in two shapes and one of them broke the owner's rule that printed
+    amounts carry no piastres (6 Dec 2026; reviewer on 615f2ab8). The rounding now happens here, once, and every output
+    reads it; the difference it leaves is its own signed «فرق التقريب» line, the way the payslip and the register print it.
+    """
+    amounts = _breakdown_amounts(items)
+    carried = _sum_items(items, "carried_out_amount")
+    gap, limit = breakdown_rounding(amounts, _lines_carrying_an_amount(amounts), carried)
+    if abs(gap) > limit:
+        raise ReportBreakdownDoesNotAddUp(
+            f"breakdown is {gap} off the printed net for {getattr(items[0], 'employee_code_snapshot', '') or '?'}; "
+            f"whole-pound rounding explains at most {limit}")
+    return [(label, gap if key == "rounding_gap" else printed_pounds(amounts[key]), is_deduction)
+            for key, label, is_deduction in PAYROLL_BREAKDOWN_DEFS]
 
 
 def _ordered_columns(selection: ReportSelection, group_keys: list[str]) -> list[tuple[str, str, bool]]:
@@ -1774,12 +1831,28 @@ class _NumberedCanvas:
                         # were printed in the body of page one only, so a second page arrived with no idea what it
                         # was (reviewer, 10 Dec 2026, through Main). One place draws it: this canvas is shared by the
                         # payslip, the payroll register, the employee card, the monthly report and the custom reports.
-                        from app.reports import _pdf_cell as header_cell
-
                         header_y = self._pagesize[1] - 9 * mm
-                        self.setFont(font_name, 7.5)
                         self.setFillGray(0.3)
-                        self.drawRightString(self._pagesize[0] - 10 * mm, header_y, header_cell(header_text))
+                        if cell_renderer is None:
+                            from app.reports import _pdf_cell as header_cell
+
+                            self.setFont(font_name, 7.5)
+                            self.drawRightString(self._pagesize[0] - 10 * mm, header_y, header_cell(header_text))
+                        else:
+                            # The same renderer the footer below uses, so the header is drawn with the font the page
+                            # actually embeds. Drawn straight through _pdf_cell, the Chinese header printed its title
+                            # and lost the hotel name, the date and the month (reviewer on 36ce4781, through Instinct,
+                            # 10 Dec 2026): one line, two renderers, two results.
+                            from reportlab.lib.enums import TA_RIGHT
+                            from reportlab.lib.styles import ParagraphStyle
+
+                            from app.reports import _cell_paragraph as HeaderParagraph
+
+                            header_style = ParagraphStyle("pageHeader", fontName=font_name, fontSize=7.5, leading=9.5,
+                                                          alignment=TA_RIGHT)
+                            header_para = HeaderParagraph(cell_renderer(header_text), header_style)
+                            header_para.wrap(self._pagesize[0] - 20 * mm, 14 * mm)
+                            header_para.drawOn(self, 10 * mm, header_y - header_para.height + 2.2 * mm)
                         self.setStrokeGray(0.75)
                         self.setLineWidth(0.4)
                         self.line(10 * mm, header_y - 2.4 * mm, self._pagesize[0] - 10 * mm, header_y - 2.4 * mm)
