@@ -887,3 +887,21 @@ only then may it be checked for Arabic: a page that did not render is not a clea
 zero Arabic in both languages. The script `scripts/i18n_runtime_gate.py` is unchanged and still crawls the 28
 parameterless routes; the new file covers the gap where the suite runs, and a second run of the same pages as a script
 would add nothing.
+
+## `f6313333`'s message describes a job-level split that does not exist (10 Dec 2026, record only)
+
+Status: not fixed on purpose. Main's decision, 10 Dec 12:55: the message stays as it is and the code stays as it is.
+
+The message of `f6313333` says the workflow group drops the sha while every job keeps it. The tree does not implement
+that split: `pg-acceptance.yml` and `extra-test-groups.yml` carry no `concurrency` key at all, and `tests.yml` has the
+workflow group `${{ github.workflow }}-${{ github.ref }}` with job-level groups on the `test` and `windows` jobs only.
+The current behaviour is the correct one.
+
+What is measured: with `github.sha` in the workflow group, from `c362436b` to `eb06584c` no run started for the newest
+head, because the branch moved faster than a run takes. The claim that no Python run finished after `b53230c6` was wrong,
+and `c312aa64` refutes it: its Linux job finished with a full result (33 failures). That correction is already in the
+comment at `tests.yml:20-22`.
+
+Why the message is not corrected and the workflow not changed: changing a workflow so it matches a written sentence is
+the same error as before, letting the code follow the docs instead of the docs follow the code. The wrong sentence stays
+in the history as the record of the mistake, and this entry is where the record is corrected.
