@@ -261,8 +261,12 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                     files={**files,'fingerprint_workbook':(filename,payload)},follow_redirects=False)
                 assert rejected.status_code==303
                 malformed_reasons.append(rejected.headers['location'].split('reason=',1)[1])
-            # three the workbook reader refuses outright, two the decoder refuses: two different owner sentences
-            assert malformed_reasons==['original','original','original','decode','decode'], malformed_reasons
+            # One owner sentence for all five, and it must not depend on which XML library this machine has: openpyxl
+            # parses with lxml when it is installed and with ElementTree when it is not, and the decode boundary used to
+            # catch only lxml's error. Without lxml the first three answered "not the original copy"; with lxml they
+            # answer "unreadable", for the same corrupt part. The boundary now catches both, so a corrupt part is the
+            # unreadable sentence everywhere (Instinct, 11 Dec 2026).
+            assert malformed_reasons==['decode']*5, malformed_reasons
             comparison=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                 files={'department_workbook':('department.xlsx',exported.content),
                     'fingerprint_workbook':('fingerprint.xlsx',fingerprint)})

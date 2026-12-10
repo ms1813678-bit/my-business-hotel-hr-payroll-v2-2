@@ -10,6 +10,7 @@ import csv
 import math
 from io import BytesIO
 from pathlib import Path
+from xml.etree.ElementTree import ParseError
 import re
 import unicodedata
 
@@ -258,7 +259,6 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
             except BadZipFile:
                 pass  # openpyxl reports its own decode error for malformed workbooks
         from zipfile import BadZipFile
-        from xml.etree.ElementTree import ParseError
         from zlib import error as zlib_error
         from openpyxl.utils.exceptions import InvalidFileException
         try:
@@ -642,8 +642,11 @@ def parse_attendance_workbook(file_bytes: bytes, filename: str, source_type: str
     if preserve_duplicate_punches:
         try:
             sheets = _load_rows(bytes(file_bytes), filename, bounded=True)
-        except (OSError, AssertionError, *XML_SYNTAX_ERRORS) as exc:
-            # Decoder boundary only. Never hide errors in identity/join/storage.
+        except (OSError, AssertionError, ParseError, *XML_SYNTAX_ERRORS) as exc:
+            # Decoder boundary only. Never hide errors in identity/join/storage. ElementTree's ParseError belongs here
+            # beside lxml's: openpyxl parses with whichever is installed, so without this the same corrupt part was a
+            # decode refusal on a machine with lxml and an "not the original copy" refusal on one without it, and the
+            # fingerprint compare screen printed a different sentence for the same file (Instinct, 11 Dec 2026).
             raise ValueError('invalid_fingerprint_workbook_decode') from exc
     else:
         sheets = _load_rows(bytes(file_bytes), filename)
