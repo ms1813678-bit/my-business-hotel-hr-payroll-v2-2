@@ -1206,7 +1206,7 @@ a.rep-run:not(.btn-primary) { border: 1.5px solid var(--border-strong); color: v
   .login-shell { background: white !important; }
 }
 
-/* Selected sidebar 2 and first-group HOnY logo 2. */
+/* Selected sidebar 2 and first-group brand logo 2. */
 .sidebar-brand { text-align: center; padding: 12px 6px 20px; }
 .brand-row { flex-direction: column; gap: 10px; }
 .sidebar-brand .brand-logo { width: 92px; height: 92px; border-radius: 0; }

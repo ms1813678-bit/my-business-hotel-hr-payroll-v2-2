@@ -8,11 +8,13 @@ Bands (Mo, 4 Dec 2026 01:00):
   month the employee worked only partly (see month_lateness_limits), and the P15 and P120 permissions sit
   on top of that allowance (Mo 15:48:33, answer 2).
 - late arrival, 9 min and over: deducted immediately, full minutes, and NOT counted toward the counter
-  (a delegated decision of 10 Dec 2026: the extra minutes are not counted in the counter). The example that
-  decision approved holds: a
-  month at a counter of 8 that also carries a 9-minute late stays at 8, is not cancelled, and costs the
-  9 minutes only - 3.75 on a 6000 basic with an 8-hour day, not the whole month's lateness. This
-  supersedes the 4 Dec 2026 line that counted the 9+ late.
+  (a delegated decision of 10 Dec 2026: the extra minutes are not counted in the counter). This supersedes
+  the 4 Dec 2026 line that counted the 9+ late. A month at a counter of 8 that also carries a 9-minute late
+  stays at 8 and is not cancelled; what it costs is the minutes really over the allowance plus the 9
+  minutes. Measured on a 6000 basic with an 8-hour day, eight 5-minute lates and one 9-minute late charge
+  19 minutes, 7.92: the seventh and eighth tolerated lates are deducted once the counter reaches 8 (4.17),
+  and the 9-minute late is 3.75. An earlier version of this comment said the month cost the 9 minutes only,
+  and that was wrong about the engine (Main, 10 Dec 2026).
 - early departure, 1-6 min: never counted and never deducted.
 - early departure, over 6 min: deducted immediately, full minutes, and never counts toward the counter.
 - Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a month, arrival or

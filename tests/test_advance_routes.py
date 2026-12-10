@@ -217,24 +217,25 @@ def test_advance_page_and_mutations_require_admin_and_csrf(advance_client):
     assert client.post("/advances/1/approve", data={}).status_code == 403
 
 
-def test_installment_advance_is_capped_and_creates_schedule(advance_client):
-    """A delegated decision of 10 Dec 2026: an installment advance carries the same monthly cap as the regular one, so
-    the amount that used to pass uncapped is refused and one inside the cap still gets its schedule."""
+def test_an_installment_advance_is_outside_the_monthly_cap_and_creates_a_schedule(advance_client):
+    """Item 4 of the payroll rules the owner approved (26-28 Nov 2026, «موافق» on all twelve at 16:32): installment
+    advances of 1-36 months are outside the 25% cap. A change of 10 Dec 2026 that put them under the cap was withdrawn
+    by Main the same day after the decision log was checked, so a 6000 installment on a 5000 basic is created, and it
+    does not eat the month's regular room."""
     client = advance_client
     login(client)
     token = csrf(client.get("/advances"))
 
-    refused = submit_advance(client, token, amount="6000.00", advance_type="installment")
-    assert "error=" in refused.headers["location"]
-    created = submit_advance(
-        client, token, amount="1250.00", advance_type="installment"
-    )
+    created = submit_advance(client, token, amount="6000.00", advance_type="installment")
     assert created.headers["location"] == "/advances"
 
     with client.test_session_factory() as db:
         request = db.scalar(select(AdvanceRequest))
         assert request.advance_type == "installment"
         assert request.payroll_month == real_date(2026, 11, 1)
+        assert request.cap_exception is False
+        from app.advance_workflow import reserved_amount
+        assert reserved_amount(db, request.employee_id, request.payroll_month) == Decimal("0.00")
         request_id = request.id
 
     approved = client.post(
@@ -252,7 +253,7 @@ def test_installment_advance_is_capped_and_creates_schedule(advance_client):
                 AdvanceInstallment.advance_request_id == request_id
             ).order_by(AdvanceInstallment.installment_number)
         ).scalars().all()
-        assert [row.amount for row in rows] == [Decimal("250.00")] * 5
+        assert [row.amount for row in rows] == [Decimal("1200.00")] * 5
         assert [row.payroll_month for row in rows] == [
             real_date(2026, 11, 1), real_date(2026, 12, 1),
             real_date(2027, 1, 1), real_date(2027, 2, 1),
