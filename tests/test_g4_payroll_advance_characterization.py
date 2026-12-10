@@ -191,17 +191,16 @@ def test_idempotent_submission_key_returns_same_request(db):
                           reason="r", advance_type="regular", actor="hr", submission_key=k)
 
 
-def test_gap_installment_type_exists_and_is_not_capped(db):
-    """SEMANTIC GAP for owner: code still has an 'installment' advance type
-    (1..36 installments, no 25% cap). Recorded owner wording is only 'advance from
-    the month salary'. This pins the behavior; it does not claim policy."""
-    r = mk(db, "5000", kind="installment")         # > 25% of 6000, accepted
+def test_installment_type_exists_and_shares_the_cap(db):
+    """Closed by the owner on 10 Dec 2026 (through Main): an installment advance carries a cap like the regular
+    one, so the 25% of basic is a ceiling for both kinds and the schedule only splits what is allowed."""
+    r = mk(db, "1500", kind="installment")         # exactly 25% of 6000, accepted
     aw.approve_advance(db, r, "hr", installment_count=4)
     from sqlalchemy import select
     from app.models import AdvanceInstallment
     db.flush()
     rows = db.scalars(select(AdvanceInstallment).order_by(AdvanceInstallment.installment_number)).all()
-    assert [x.amount for x in rows] == [D("1250.00")] * 4
+    assert [x.amount for x in rows] == [D("375.00")] * 4
     assert [x.payroll_month for x in rows] == [date(2026, 11, 1), date(2026, 12, 1),
                                                date(2027, 1, 1), date(2027, 2, 1)]
 
