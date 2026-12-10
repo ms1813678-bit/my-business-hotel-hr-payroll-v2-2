@@ -187,7 +187,7 @@ def department_workflow_router(templates):
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
-            export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text,
+            export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text,export_basis=export_basis,
             compare_text=sentence_for_code(request.query_params.get('reason'), COMPARE_SENTENCES) if request.query_params.get('error')=='compare' else '',
             balance_text=sentence_for_code(request.query_params.get('reason'), BALANCE_SENTENCES) if request.query_params.get('error')=='balance' else ''))
 

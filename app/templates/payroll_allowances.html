@@ -13,7 +13,7 @@
 {% elif error == "allowance_locked" %}لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.
 {% elif error == "allowance_ceiling" %}إجمالي هذا الشهر أكبر من أقصى مبلغ يقبله البرنامج. راجع البدلات والراتب قبل الحفظ.
 {% elif error == "allowance_carry" %}لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً.
-{% elif error == "busy" %}النظام مشغول مؤقتًا، فلم يُحفظ أي تغيير. أعد المحاولة بعد لحظات.{% else %}تعذر حفظ البدلات. راجع المبالغ وحالة المسير ثم أعد المحاولة.{% endif %} لم يُحفظ أي تغيير.</p></section>{% endif %}
+{% elif error == "busy" %}النظام مشغول مؤقتًا، فلم يُحفظ أي تغيير. أعد المحاولة بعد لحظات.{% else %}تعذر حفظ البدلات. راجع المبالغ وحالة المسير ثم أعد المحاولة.{% endif %}</p><p>لم يُحفظ أي تغيير.</p></section>{% endif %}
 <section class="notice">
 <form method="post" action="/payroll/items/{{ item.id }}/allowances">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
