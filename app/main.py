@@ -3851,10 +3851,13 @@ def payroll_run_page(
                 )
             ).all()
             missing_ids = sorted({p.employee_id for p in active_periods} - item_employee_ids)
+            # The page's language decides the spelling, as it does in the row beside the alert: the raw `full_name`
+            # listed Arabic names on the English and Chinese pages (reviewer 3, 10 Dec 2026).
             for missing_id in missing_ids:
                 employee = db.get(Employee, missing_id)
                 if employee is not None:
-                    missing_employees.append(f"{employee.code} — {employee.full_name}")
+                    missing_employees.append(
+                        f"{employee.code} — {_name_label(employee, getattr(request.state, 'language', 'ar'))}")
         zero = money(Decimal("0.00"))
         totals = {
             "count": len(items),
