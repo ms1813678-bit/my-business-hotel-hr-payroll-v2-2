@@ -34,6 +34,15 @@ TRIPLES = (
     ('الخانة معادلة، والقارئ مش بينفّذ معادلات',
      'The cell is a formula, and the reader does not evaluate formulas.',
      '该单元格是公式，读取程序不执行公式。'),
+    # One reason for the whole sheet, when its rows do not reach the last day column.
+    (('الشيت مش واصل لآخر عمود يوم: الصفوف مش ممتدة أو مش محدّدة لآخر عمود، أو أعمدة '
+      'العدّ في آخر الشيت فاضية. مدّد الصفوف لآخر عمود يوم أو املأ أعمدة العدّ، وبعدها '
+      'استورد الملف تاني.'),
+     ('The sheet does not reach the last day column: the rows are not extended or filled '
+      'through the last day, or the count columns at the end of the sheet are empty. Extend '
+      'the rows to the last day column or fill the count columns, then import the file again.'),
+     ('表格没有延伸到最后一个日期列：各行未延伸到最后一个日期，或表格末尾的统计列为空。'
+      '请将各行延伸到最后一个日期列或填写统计列，然后重新导入该文件。')),
     # Why the whole file was refused.
     ('الشيت أكبر من الحد المسموح للصفوف أو الأعمدة',
      'The sheet is larger than the allowed number of rows or columns.',

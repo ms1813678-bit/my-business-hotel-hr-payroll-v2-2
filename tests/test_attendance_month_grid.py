@@ -287,7 +287,7 @@ def test_every_reason_and_refusal_sentence_has_arabic_english_and_chinese():
     screen, so each one carries all three, and the gate is not the only guard."""
     from app import i18n
     from app.attendance_grid_texts import TRIPLES
-    assert len(TRIPLES) == len(grid.REASONS) + 10          # every reason, and every refusal sentence
+    assert len(TRIPLES) == len(grid.REASONS) + 11          # every reason, every refusal, and the sheet diagnosis
     for arabic, english, chinese in TRIPLES:
         assert english.strip() and chinese.strip()
         assert i18n.EN.get(arabic) == english and i18n.ZH.get(arabic) == chinese
@@ -486,3 +486,45 @@ def test_the_name_match_rule_goes_red_when_the_comparison_is_removed(monkeypatch
     assert resolve(payload).rows[0].issues == ('name_mismatch',)
     _patch(monkeypatch, '_name_agrees', lambda employee, row: True)
     assert resolve(payload).rows[0].issues == ()
+
+
+# ---- one reason for the sheet, when the sheet is what is wrong -------------------------------------
+
+def test_a_sheet_whose_rows_stop_before_the_last_day_gives_one_reason_for_the_whole_sheet():
+    """The case the real file will hit first: count columns present but empty, no coloured cells, so no row
+    reaches the last day column. The rule is unchanged and no day becomes work, but the screen gets one
+    sentence about the sheet instead of thirty-one identical reasons for each employee."""
+    from app import i18n
+    result = resolve(build(counts=False))
+    diagnosis = result.diagnosis
+    assert diagnosis is not None
+    assert diagnosis.code == 'sheet_not_extended_to_last_day'
+    assert (diagnosis.incomplete_rows, diagnosis.total_rows) == (3, 3)
+    assert result.issues == ('sheet:sheet_not_extended_to_last_day',)      # one line, not one per day
+    assert i18n.EN[diagnosis.sentence].startswith('The sheet does not reach the last day column')
+    assert i18n.ZH[diagnosis.sentence]
+    assert result.importable is False
+    assert sum(row.worked_days for row in result.rows) == 0                 # the rule itself did not move
+
+
+def test_a_healthy_sheet_carries_no_sheet_diagnosis_and_is_importable():
+    result = resolve(build())
+    assert result.diagnosis is None
+    assert result.issues == ()
+    assert result.importable is True
+
+
+def test_the_sheet_diagnosis_goes_red_when_it_is_never_raised(monkeypatch):
+    payload = build(counts=False)
+    assert resolve(payload).diagnosis is not None
+    _patch(monkeypatch, '_sheet_diagnosis', lambda rows: None)
+    assert resolve(payload).diagnosis is None
+
+
+def test_the_sheet_diagnosis_goes_red_when_it_is_raised_on_a_healthy_sheet(monkeypatch):
+    payload = build()
+    assert resolve(payload).diagnosis is None
+    _patch(monkeypatch, '_sheet_diagnosis',
+           lambda rows: grid.SheetDiagnosis('sheet_not_extended_to_last_day', 'x', len(rows), len(rows)))
+    assert resolve(payload).diagnosis is not None
+    assert resolve(payload).importable is False

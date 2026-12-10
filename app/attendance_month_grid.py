@@ -158,11 +158,36 @@ class ResolvedEmployeeRow:
 
 
 @dataclass(frozen=True)
+class SheetDiagnosis:
+    """One reason for the whole sheet, instead of the same reason repeated on every day of every row.
+
+    The rule does not change: a day that is not evidence stays not evidence. What changes is what the screen
+    says. A sheet whose rows stop before the last day column produces thirty-one identical reasons per
+    employee, and the reader of that screen cannot tell the sheet's defect from the employee's month. One
+    sentence, with what to do about it, and a clear verdict that nothing is imported.
+    """
+
+    code: str
+    sentence: str
+    incomplete_rows: int
+    total_rows: int
+
+
+@dataclass(frozen=True)
 class MonthGridResolution:
     source_sha256: str
     sheet: str
     rows: tuple[ResolvedEmployeeRow, ...]
     issues: tuple[str, ...]
+    diagnosis: SheetDiagnosis | None = None
+
+    @property
+    def importable(self) -> bool:
+        """Nothing here may be imported while the sheet itself is the defect, or while any day is missing
+        evidence: the caller shows the reasons and HR fixes the file first."""
+        if self.diagnosis is not None:
+            return False
+        return all(not row.insufficient_days for row in self.rows)
 
 
 def _day_number(value):
@@ -378,6 +403,22 @@ def _day_code(value):
     return None, 'unknown_day_code'
 
 
+def _sheet_diagnosis(rows):
+    """The sheet's own defect, when almost every row is missing evidence for the same reason: its rows do
+    not reach the last day column, so the count columns at the end are empty or the rows were never
+    extended or coloured past the last day. Four rows in five is the threshold: below that the defect is a
+    row's, and the per-row reasons are the honest answer."""
+    total = len(rows)
+    incomplete = sum(1 for row in rows if row.days and all(day.reason == 'row_incomplete' for day in row.days))
+    if total < 2 or incomplete / total < 0.8:
+        return None
+    return SheetDiagnosis('sheet_not_extended_to_last_day',
+                          'الشيت مش واصل لآخر عمود يوم: الصفوف مش ممتدة أو مش محدّدة لآخر عمود، أو أعمدة '
+                          'العدّ في آخر الشيت فاضية. مدّد الصفوف لآخر عمود يوم أو املأ أعمدة العدّ، وبعدها '
+                          'استورد الملف تاني.',
+                          incomplete, total)
+
+
 def _name_agrees(employee, row):
     """The name the sheet writes beside the code. A mismatch is a note, not a refusal: the code is the strong
     identifier, but the sheet saying one thing and the directory another is exactly what a reviewer must see."""
@@ -465,4 +506,8 @@ def resolve_month_grid(evidence, *, employees):
             employee.employee_id if employee else None, row.code_value, row.name_value, row.sheet_row,
             tuple(days), tuple(row_issues)))
         issues.extend(f'{row.sheet_row}:{issue}' for issue in row_issues)
-    return MonthGridResolution(evidence.source_sha256, evidence.sheet, tuple(resolved), tuple(issues))
+    diagnosis = _sheet_diagnosis(tuple(resolved))
+    if diagnosis is not None:
+        issues.append(f'sheet:{diagnosis.code}')
+    return MonthGridResolution(evidence.source_sha256, evidence.sheet, tuple(resolved), tuple(issues),
+                               diagnosis)
