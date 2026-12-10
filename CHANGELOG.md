@@ -1,3 +1,12 @@
+## A blank day cell is a working day, and only inside a real cell of a known employee (10 Dec 2026)
+
+- The hotel's own monthly attendance sheet is now read as what it is: a grid of one employee per row and one column per day, one letter per cell (`W` weekly rest, `A` annual, `S` sick, `U` unpaid, `H` official holiday), and the counts gathered at the end. The owner settled the blank cell on 10 December: «يوم شغل ومتجمعين في الاخر» — a blank cell is a working day, and the letters are the exceptions.
+- The blank is a working day under one condition only: a real day cell, of an employee the directory knows, inside his service period. A row that stops before the last day column, a sheet with fewer day columns than the month, a column carrying on the day sequence past the month, an employee the directory does not know, a day before hiring or after the end of service, a letter outside the five, and a formula in a day cell are all missing evidence with a named reason, never work. The reader refuses a file it cannot read rather than guessing, because a blank turned into work in the wrong place pays every employee for days he did not work.
+- The reader is a new module beside the existing importers, not a change to them: the fingerprint importer, the twelve-month legacy reader and the department workbook keep their own rule that a blank is not recorded, because those are different files.
+- A coloured cell with no letter is a real cell, so the row it belongs to still reaches the last day and its blank stays a working day.
+- Twenty-two synthetic-workbook tests cover both directions, and five of them patch one rule away each and show the assertion above it stops holding, so no test here passes for a reason other than the rule it names. No real file is imported.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch twelve: a reformatted device cannot pair until the main device revokes it (9 Dec 2026)
 
 - The install guide now carries the four steps a wiped laptop needs, in the order that was verified step by step: revoke the old device on the main device, let the second device stop at its pending fingerprint, approve on the re-pairing page, then finish on the device. Before this, the only description lived in a code comment, so a reformatted laptop could only keep retrying and read a generic refusal.

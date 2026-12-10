@@ -1,0 +1,451 @@
+"""Read the hotel's own monthly attendance sheet: one letter per day, a blank day cell means worked.
+
+The owner settled the meaning of the blank cell on 10 Dec 2026 13:30 (through Main): «يوم شغل ومتجمعين في
+الاخر» — the blank cell is a working day, the letters are the exceptions (W weekly rest, A annual, S sick,
+U unpaid, H official holiday), and the counts are gathered at the end of the sheet.
+
+A blank is a working day under one condition only: it sits in a real day cell of a known employee inside his
+service period. Anything else — a row that stops before the last day column, a day column the sheet does not
+carry, a truncated sheet, an employee the directory does not know, a day outside his service — is missing
+evidence, never work. Guessing here pays every employee for days he did not work, so the reader refuses
+plainly instead.
+
+This module only reads. It does not match employees against the database, persist, evaluate formulas or
+change any attendance record. The fingerprint importer (`app.attendance_import.py`), the twelve-month legacy
+reader (`app.legacy_department_evidence.py`) and the department workbook (`app.department_workbook.py`) are
+untouched: their blank stays "not recorded", because those are different files.
+"""
+from __future__ import annotations
+
+from calendar import monthrange
+from dataclasses import dataclass
+from datetime import date, datetime
+from hashlib import sha256
+from io import BytesIO
+from zipfile import BadZipFile, ZipFile
+
+from openpyxl import load_workbook
+from openpyxl.cell.read_only import EmptyCell
+from openpyxl.utils import get_column_letter
+
+from app.attendance_import import canonical_key, normalize
+
+# One letter per day cell; the blank cell is the sixth state and is not a code.
+GRID_CODES = ('W', 'A', 'S', 'U', 'H')
+
+# A sheet often carries a serial column before the real code. The serial is only used when no column
+# names itself as the employee's identifier, so a row's identity never becomes its row number.
+CODE_HEADERS = {
+    'id', 'code', 'ac-no', 'ac no', 'ac-no.', 'ac no.', 'employee id', 'employee code', 'user id',
+    'pin', 'كود', 'رقم الموظف', 'كود الموظف',
+}
+SERIAL_HEADERS = {'no', 'no.', 'n', 'م', 'مسلسل', 'رقم'}
+NAME_HEADERS = {'name', 'employee name', 'employee', 'اسم', 'الاسم', 'اسم الموظف'}
+TOTAL_LABELS = {'total', 'totals', 'sum', 'الإجمالي', 'الاجمالي', 'المجموع', 'إجمالي', 'اجمالي'}
+
+# The owner's file limits, the same numbers every import path uses: 20,000 rows / 128 columns /
+# 300,000 cells / 5 MB (decision of 1 Dec 2026 20:51–20:53).
+MAX_BYTES = 5_000_000
+MAX_ROWS = 20_000
+MAX_COLUMNS = 128
+MAX_CELLS = 300_000
+HEADER_SCAN_ROWS = 40
+
+REASONS = {
+    'row_incomplete': 'الصف واقف قبل آخر عمود يوم، فالباقي مش دليل إنه فاضي',
+    'unknown_employee': 'الموظف مش معروف في القاعدة',
+    'ambiguous_employee': 'فيه أكتر من موظف بنفس الكود أو الاسم',
+    'missing_employee_code': 'الصف مفيهوش كود موظف',
+    'outside_service': 'اليوم بره فترة خدمة الموظف',
+    'duplicate_employee_row': 'الموظف مكرر في الشيت أكتر من مرة',
+    'unknown_day_code': 'الخانة فيها حاجة مش حرف من W/A/S/U/H',
+    'formula_in_day_cell': 'الخانة معادلة، والقارئ مش بينفّذ معادلات',
+}
+
+
+class MonthGridStructureError(ValueError):
+    """The file cannot say what its day cells are, so no blank in it can be a working day.
+
+    `reason` is the machine-readable cause; `details` carries the numbers the screen needs (how many day
+    columns were found, which columns claimed to be days) so the message names the defect instead of
+    saying "invalid file".
+    """
+
+    def __init__(self, reason, message, **details):
+        self.reason = reason
+        self.details = details
+        super().__init__(f'{reason}: {message}')
+
+
+@dataclass(frozen=True)
+class GridEmployee:
+    """One employee as the directory knows him. Dates are the service period the caller verified."""
+
+    employee_id: int
+    code: str | None
+    name: str | None
+    hire_date: date | None
+    end_work_date: date | None = None
+
+
+@dataclass(frozen=True)
+class SourceRow:
+    sheet_row: int
+    code_value: str | None
+    name_value: str | None
+    day_values: tuple[object, ...]
+    reaches_last_day: bool
+    last_present_column: int
+
+
+@dataclass(frozen=True)
+class MonthGridEvidence:
+    """What the file itself says. No identity matching, no blank read as work."""
+
+    source_identity: str
+    source_sha256: str
+    original_bytes: bytes
+    year: int
+    month: int
+    sheet: str
+    header_row: int
+    day_columns: tuple[int, ...]
+    code_column: int
+    name_column: int | None
+    count_columns: tuple[int, ...]
+    rows: tuple[SourceRow, ...]
+
+
+@dataclass(frozen=True)
+class DayOutcome:
+    employee_id: int | None
+    work_date: date
+    status: str  # 'code' | 'worked' | 'insufficient'
+    code: str | None
+    reason: str | None
+    coordinate: str
+    raw_value: str | None
+
+    @property
+    def is_work(self) -> bool:
+        return self.status == 'worked'
+
+
+@dataclass(frozen=True)
+class ResolvedEmployeeRow:
+    employee_id: int | None
+    source_code: str | None
+    source_name: str | None
+    sheet_row: int
+    days: tuple[DayOutcome, ...]
+    issues: tuple[str, ...]
+
+    @property
+    def worked_days(self) -> int:
+        return sum(1 for day in self.days if day.status == 'worked')
+
+    @property
+    def code_counts(self) -> dict:
+        counts = {code: 0 for code in GRID_CODES}
+        for day in self.days:
+            if day.status == 'code':
+                counts[day.code] += 1
+        return counts
+
+    @property
+    def insufficient_days(self) -> int:
+        return sum(1 for day in self.days if day.status == 'insufficient')
+
+
+@dataclass(frozen=True)
+class MonthGridResolution:
+    source_sha256: str
+    sheet: str
+    rows: tuple[ResolvedEmployeeRow, ...]
+    issues: tuple[str, ...]
+
+
+def _day_number(value):
+    """The day number a header cell carries, or None. Integers, integral floats and digit text only."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (datetime, date)):
+        return None
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and not value.is_integer():
+            return None
+        number = int(value)
+        return number if 1 <= number <= 60 else None
+    text = normalize(value)
+    if text.isdigit() and 1 <= len(text) <= 2:
+        number = int(text)
+        return number if 1 <= number <= 60 else None
+    return None
+
+
+def _text(value):
+    if value is None:
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = str(value).strip()
+    return text or None
+
+
+def _present(cell) -> bool:
+    """A cell the sheet really carries: it has a value, a style (the hotel colours its cells), or a
+    coordinate of its own. A gap in a read-only row is an EmptyCell and carries neither."""
+    return not isinstance(cell, EmptyCell)
+
+
+def _sheet_rows(ws):
+    rows = []
+    for index, row in enumerate(ws.iter_rows(), start=1):
+        if index > MAX_ROWS or len(row) > MAX_COLUMNS:
+            raise MonthGridStructureError(
+                'file_bounds_exceeded', 'الشيت أكبر من الحد المسموح (٢٠٬٠٠٠ صف / ١٢٨ عمود).')
+        rows.append(list(row))
+    return rows
+
+
+def _day_run(values):
+    """The longest run of day numbers 1,2,3… in one row: (start index, length). (-1, 0) when none."""
+    best_start, best_length = -1, 0
+    for index, value in enumerate(values):
+        if _day_number(value) != 1:
+            continue
+        length, cursor = 1, index + 1
+        while cursor < len(values) and _day_number(values[cursor]) == length + 1:
+            length += 1
+            cursor += 1
+        if length > best_length:
+            best_start, best_length = index, length
+    return best_start, best_length
+
+
+def _days_in_month(year, month):
+    """One place for the month's length, so a test can break the count rule and watch the refusal go."""
+    return monthrange(year, month)[1]
+
+
+def _row_carries_day_block(row):
+    """A row is complete only when it reaches the last day column: a row that stops earlier cannot say
+    whether its remaining days were blank or absent, so none of them is a working day."""
+    return row.reaches_last_day
+
+
+def _inside_service(employee, work_date):
+    """A day counts only inside the service period the caller verified for this employee."""
+    after_hire = not employee.hire_date or work_date >= employee.hire_date
+    before_end = not employee.end_work_date or work_date <= employee.end_work_date
+    return after_hire and before_end
+
+
+def _identity_columns(header, day_start):
+    labels = [normalize(header[index]) if index < len(header) else '' for index in range(day_start)]
+    code_column = next((index for index, label in enumerate(labels) if label in CODE_HEADERS), None)
+    if code_column is None:
+        code_column = next((index for index, label in enumerate(labels) if label in SERIAL_HEADERS), None)
+    name_column = next((index for index, label in enumerate(labels) if label in NAME_HEADERS), None)
+    return code_column, name_column
+
+
+def read_month_grid(payload, *, source_identity, year, month):
+    """Read the day grid of one month. Raises MonthGridStructureError when the file cannot say what its
+    day cells are; a blank then has no standing at all, so nothing is read as work."""
+    if not isinstance(payload, bytes) or not 1 <= len(payload) <= MAX_BYTES:
+        raise ValueError('Bounded original source bytes required.')
+    if not isinstance(source_identity, str) or not source_identity.strip() or len(source_identity) > 1000:
+        raise ValueError('Explicit bounded source identity required.')
+    if type(year) is not int or not 1900 <= year <= 9998:
+        raise ValueError('Explicit source year required.')
+    if type(month) is not int or not 1 <= month <= 12:
+        raise ValueError('Explicit source month required.')
+    days_in_month = _days_in_month(year, month)
+    try:
+        with ZipFile(BytesIO(payload)) as container:
+            members = container.infolist()
+            if len(members) > 3000 or sum(member.file_size for member in members) > 60_000_000:
+                raise MonthGridStructureError('file_bounds_exceeded', 'الشيت أكبر من الحد المسموح.')
+            names = [member.filename for member in members]
+            if len(set(names)) != len(names) or any('vbaproject' in name.lower() for name in names):
+                raise MonthGridStructureError('ambiguous_container', 'ملف فيه وحدات ماكرو أو أجزاء مكررة مرفوض.')
+        workbook = load_workbook(BytesIO(payload), read_only=True, data_only=False, keep_links=False)
+    except BadZipFile as exc:
+        raise MonthGridStructureError('invalid_container', 'الملف مش ملف إكسل صالح.') from exc
+    try:
+        candidates, closest = [], None
+        for worksheet in workbook.worksheets:
+            rows = _sheet_rows(worksheet)
+            found = None
+            for index, row in enumerate(rows[:HEADER_SCAN_ROWS]):
+                values = [cell.value for cell in row]
+                start, length = _day_run(values)
+                if length:
+                    found = (index, start, length)
+                    break
+            if found is None:
+                continue
+            header_index, day_start, length = found
+            if length == days_in_month:
+                candidates.append((worksheet.title, rows, header_index, day_start))
+            elif closest is None or length > closest[1]:
+                closest = (worksheet.title, length, days_in_month)
+        if not candidates:
+            if closest is not None:
+                raise MonthGridStructureError(
+                    'day_column_count_mismatch',
+                    f'الشيت فيه {closest[1]} عمود يوم والمتوقع {closest[2]} لشهر {month}/{year}.',
+                    found=closest[1], expected=closest[2], sheet=closest[0])
+            raise MonthGridStructureError(
+                'day_header_not_found', 'مفيش صف رأس فيه أرقام الأيام ١..عدد أيام الشهر.')
+        if len(candidates) > 1:
+            raise MonthGridStructureError(
+                'ambiguous_month_sheet',
+                'أكتر من شيت فيه نفس أعمدة الأيام: ' + ', '.join(name for name, *_ in candidates),
+                sheets=tuple(name for name, *_ in candidates))
+        sheet, rows, header_index, day_start = candidates[0]
+        header = [cell.value for cell in rows[header_index]]
+        code_column, name_column = _identity_columns(header, day_start)
+        # A sheet may carry only names. A unique exact name still identifies its employee, and the row is
+        # marked `missing_employee_code`; what cannot be identified at all is refused, never guessed.
+        if code_column is None and name_column is None:
+            raise MonthGridStructureError(
+                'identity_columns_not_found', 'مفيش عمود كود ولا عمود اسم في صف الرأس قبل أعمدة الأيام.')
+        last_day_column = day_start + days_in_month - 1
+        # A column that carries on the day sequence past the month's last day is a sheet built for a
+        # longer month, so its day columns do not line up with this month's dates: refused, not trimmed.
+        extra, expected_next = [], days_in_month + 1
+        for index in range(last_day_column + 1, len(header)):
+            if _day_number(header[index]) != expected_next:
+                continue
+            extra.append(get_column_letter(index + 1))
+            expected_next += 1
+        if extra:
+            raise MonthGridStructureError(
+                'extra_day_column',
+                'فيه عمود زيادة بيدّعي إنه يوم بعد آخر يوم في الشهر: ' + ', '.join(extra),
+                columns=tuple(extra))
+        source_rows, cell_count = [], 0
+        for offset, row in enumerate(rows[header_index + 1:], start=header_index + 2):
+            values = [cell.value for cell in row]
+            code_value = (_text(values[code_column])
+                          if code_column is not None and code_column < len(values) else None)
+            name_value = (_text(values[name_column])
+                          if name_column is not None and name_column < len(values) else None)
+            if code_value is None and name_value is None:
+                continue
+            if normalize(code_value) in TOTAL_LABELS or normalize(name_value) in TOTAL_LABELS:
+                break
+            present = [index for index, cell in enumerate(row) if _present(cell)]
+            last_present = present[-1] if present else -1
+            day_values = tuple(values[index] if index < len(values) else None
+                               for index in range(day_start, day_start + days_in_month))
+            cell_count += days_in_month
+            if cell_count > MAX_CELLS:
+                raise MonthGridStructureError(
+                    'file_bounds_exceeded', 'الشيت أكبر من الحد المسموح (٣٠٠٬٠٠٠ خانة).')
+            source_rows.append(SourceRow(offset, code_value, name_value, day_values,
+                                         last_present >= last_day_column, last_present))
+        if not source_rows:
+            raise MonthGridStructureError('no_employee_rows', 'مفيش صفوف موظفين تحت صف الأيام.')
+        count_columns = tuple(range(last_day_column + 1, len(header)))
+        return MonthGridEvidence(source_identity, sha256(payload).hexdigest(), payload, year, month, sheet,
+                                 header_index + 1, tuple(range(day_start, last_day_column + 1)),
+                                 code_column, name_column, count_columns, tuple(source_rows))
+    finally:
+        workbook.close()
+
+
+def _day_code(value):
+    """The letter a day cell holds, or (None, reason). A blank cell is not a code."""
+    if value is None:
+        return None, None
+    if isinstance(value, str) and not value.strip():
+        return None, None
+    text = normalize(value).upper()
+    if text in GRID_CODES:
+        return text, None
+    return None, 'unknown_day_code'
+
+
+def _match_employee(row, by_code, by_name, row_codes):
+    """The one employee a sheet row names, or (None, reason, row issues). Exact codes first, then an exact
+    name that only one employee carries; never a near match."""
+    row_issues = []
+    candidates = by_code.get(canonical_key(row.code_value), []) if row.code_value else []
+    if not row.code_value:
+        row_issues.append('missing_employee_code')
+    if len(candidates) > 1:
+        return None, 'ambiguous_employee', tuple(row_issues)
+    if not candidates:
+        named = by_name.get(normalize(row.name_value), []) if row.name_value else []
+        if len(named) > 1:
+            return None, 'ambiguous_employee', tuple(row_issues)
+        if not named:
+            return None, 'unknown_employee', tuple(row_issues)
+        candidates = named
+    employee = candidates[0]
+    if row.code_value and row_codes.get(canonical_key(row.code_value), 0) > 1:
+        return None, 'duplicate_employee_row', tuple(row_issues)
+    if row.name_value and employee.name and normalize(row.name_value) != normalize(employee.name):
+        row_issues.append('name_mismatch')
+    return employee, None, tuple(row_issues)
+
+
+def resolve_month_grid(evidence, *, employees):
+    """Give every employee every day of the month one of three outcomes: a letter, worked, or missing
+    evidence with its reason. Only a known employee inside his service period, in a row that carries the
+    whole day block, can have a blank read as a working day."""
+    if not isinstance(evidence, MonthGridEvidence):
+        raise TypeError('Preserved month grid evidence required.')
+    employees = list(employees)
+    by_code, by_name = {}, {}
+    for employee in employees:
+        if not isinstance(employee, GridEmployee):
+            raise TypeError('GridEmployee directory entries required.')
+        if employee.code:
+            by_code.setdefault(canonical_key(employee.code), []).append(employee)
+        if employee.name:
+            by_name.setdefault(normalize(employee.name), []).append(employee)
+    row_codes = {}
+    for row in evidence.rows:
+        if row.code_value:
+            row_codes.setdefault(canonical_key(row.code_value), 0)
+            row_codes[canonical_key(row.code_value)] += 1
+    resolved, issues = [], []
+    for row in evidence.rows:
+        employee, reason, row_issues = _match_employee(row, by_code, by_name, row_codes)
+        days = []
+        for offset, raw in enumerate(row.day_values):
+            column = evidence.day_columns[offset]
+            work_date = date(evidence.year, evidence.month, offset + 1)
+            coordinate = f'{get_column_letter(column + 1)}{row.sheet_row}'
+            code, code_reason = _day_code(raw)
+            raw_text = None if raw is None else str(raw)
+            if employee is None:
+                days.append(DayOutcome(None, work_date, 'insufficient', None, reason, coordinate, raw_text))
+                continue
+            if isinstance(raw, str) and raw.strip().startswith('='):
+                days.append(DayOutcome(employee.employee_id, work_date, 'insufficient', None,
+                                       'formula_in_day_cell', coordinate, raw_text))
+                continue
+            if code_reason is not None:
+                days.append(DayOutcome(employee.employee_id, work_date, 'insufficient', None,
+                                       code_reason, coordinate, raw_text))
+                continue
+            if not _row_carries_day_block(row):
+                days.append(DayOutcome(employee.employee_id, work_date, 'insufficient', None,
+                                       'row_incomplete', coordinate, raw_text))
+                continue
+            if not _inside_service(employee, work_date):
+                days.append(DayOutcome(employee.employee_id, work_date, 'insufficient', None,
+                                       'outside_service', coordinate, raw_text))
+                continue
+            status = 'code' if code else 'worked'
+            days.append(DayOutcome(employee.employee_id, work_date, status, code, None, coordinate, raw_text))
+        resolved.append(ResolvedEmployeeRow(
+            employee.employee_id if employee else None, row.code_value, row.name_value, row.sheet_row,
+            tuple(days), tuple(row_issues)))
+        issues.extend(f'{row.sheet_row}:{issue}' for issue in row_issues)
+    return MonthGridResolution(evidence.source_sha256, evidence.sheet, tuple(resolved), tuple(issues))
