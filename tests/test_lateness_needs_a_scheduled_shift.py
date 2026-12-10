@@ -179,7 +179,10 @@ def test_the_stored_day_carries_the_source_and_the_reason(session):
         actor="hr-admin")
     stored = db_session.get(AttendanceDailyRecord, record.id)
     assert stored.schedule_source == "inferred"
-    assert "shift_inferred_from_punch" in (stored.review_notes or "")
+    # No sentence is written on an ordinary day: the reason belongs on the three-source review item and the month
+    # warning, not on a row that only says "the punch chose this window" (Instinct, 10 Dec 2026, after Main withdrew
+    # the earlier instruction to write source_missing here).
+    assert stored.review_notes is None
     assert stored.status == "ready_for_review"
 
 

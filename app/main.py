@@ -3719,7 +3719,7 @@ def payroll_page(request: Request, admin: AdminAccount = Depends(require_payroll
         # to create the run, which is too late to be seen (Instinct, 10 Dec 2026).
         from app.threeway_review_store import open_item_count
         open_threeway_months = []
-        first_of_month = date.today().replace(day=1)
+        first_of_month = today_cairo().replace(day=1)
         for back in range(0, 13):
             month_index = (first_of_month.year * 12 + first_of_month.month - 1) - back
             month_start = date(month_index // 12, month_index % 12 + 1, 1)

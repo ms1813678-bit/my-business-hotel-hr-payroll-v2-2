@@ -97,14 +97,32 @@ def test_the_workbook_prints_the_gap_column_and_no_piastres(seeded):
     assert all(value == int(value) for value in money), money
 
 
+def _pdftotext_usable() -> bool:
+    """Whether this machine has a pdftotext that actually runs.
+
+    Absence is the only thing that may skip: on the Windows runner `pdftotext` is on PATH but exits 1 without a version,
+    so `which` finds a shim and the test fails on the tool rather than on the report. A real pdftotext that cannot read
+    a real PDF still fails the test, which is the point of reading the text layer back.
+    """
+    import shutil
+    import subprocess
+
+    if shutil.which("pdftotext") is None:
+        return False
+    try:
+        probe = subprocess.run(["pdftotext", "-v"], capture_output=True, text=True, check=False)
+    except OSError:
+        return False
+    return "pdftotext version" in (probe.stdout + probe.stderr)
+
+
 def _pdf_text(data: bytes) -> str:
     """The PDF's own text layer, read back with pdftotext (the same probe the wrapped-cell tests use)."""
-    import shutil
     import subprocess
     import tempfile
 
-    if shutil.which("pdftotext") is None:
-        pytest.skip("pdftotext is needed to read the rendered PDF back")
+    if not _pdftotext_usable():
+        pytest.skip("pdftotext is not installed (or not runnable) on this machine")
     with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
         handle.write(data)
         handle.flush()

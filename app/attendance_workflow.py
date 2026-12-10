@@ -247,11 +247,11 @@ def persist_daily_attendance_proposal(
         status=proposal["status"],
         review_notes="; ".join(proposal.get("issues", [])) or None,
     )
-    if record.schedule_source == "inferred":
-        # The window on this day came from the punch, not from a schedule, so payroll charges no lateness
-        # against it; the day carries the reason so HR sees why the minutes are not charged (Instinct, 10 Dec 2026).
-        record.review_notes = "; ".join(filter(None, [
-            record.review_notes, proposal.get("shift_note") or "shift_inferred_from_punch"]))
+    # No note is written for a day whose window was inferred from the punch. The rule still charges no lateness
+    # against it (payroll_workflow.lateness_is_chargeable), but a note on every such row would put a sentence on
+    # almost every day of the trial year and bury the days that need a person. The reason shows where it is acted on:
+    # the three-source review item (ISSUE_CODES) and the month warning on the payroll screen (Instinct, 10 Dec 2026,
+    # after Main withdrew the earlier instruction to write source_missing here).
     db.add(record)
     db.flush()
     db.add(AuditLog(

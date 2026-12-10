@@ -275,7 +275,6 @@ def build_monthly_reconciliation_proposals(
         matched_shift_windows = []
 
         scheduled_from_schedule = False
-        shift_note = "source_missing"
         by_calendar_date = {}
         for punch in all_punches:
             by_calendar_date.setdefault(punch.date(), []).append(punch)
@@ -416,9 +415,6 @@ def build_monthly_reconciliation_proposals(
                 # is the window payroll measures, and the punch no longer decides which shift the employee worked
                 # (Instinct, 10 Dec 2026). A day it calls OFF or leave, or has no cell for, is not scheduled.
                 schedule_day = (schedule_facts or {}).get((employee_id, work_date))
-                # The reason a day is not scheduled differs: no cell at all is "source_missing", a punch that chose
-                # the shift is "shift_inferred_from_punch" (Instinct, 10 Dec 2026).
-                shift_note = "source_missing" if schedule_day is None else "shift_inferred_from_punch"
                 if schedule_day is not None and _scheduled_shift(schedule_day):
                     pattern = _pattern_from_schedule(schedule_day, patterns)
                     scheduled_from_schedule = pattern is not None
@@ -607,8 +603,6 @@ def build_monthly_reconciliation_proposals(
                 ("schedule" if (security_assignment or scheduled_from_schedule) else "inferred")
                 if proposal.get("scheduled_start_at") else None
             )
-            if proposal["schedule_source"] == "inferred":
-                proposal["shift_note"] = shift_note
             proposals.append({
                 "employee_id": employee_id,
                 "proposal": proposal,
