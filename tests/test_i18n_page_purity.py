@@ -133,6 +133,20 @@ def test_page_is_pure_in_english_and_chinese(client, path, language):
     assert not leftover, f"{path} in {language} still carries {len(leftover)} Arabic characters: {''.join(leftover[:40])}"
 
 
+def test_the_shift_schedule_term_is_written_one_way(client):
+    """One screen, one spelling: the nav label and the threeway paragraph name the same thing with the same words.
+
+    OPEN_ITEMS item 9.4: `base.html` said «جدول الورديات» and `threeway_review.html` said «جدول الشيفت» for the same
+    screen. Measured on the rendered page rather than the template, because the paragraph is also a catalog key: a
+    translation still keyed on the old sentence would leave the page in Arabic in en and zh.
+    """
+    arabic = get(client, "/attendance/threeway-review", "ar")
+    assert "جدول الورديات" in arabic, "the threeway paragraph lost the unified term"
+    assert "جدول الشيفت" not in arabic, "the threeway paragraph is back to the second spelling of the same term"
+    nav = get(client, "/schedules", "ar")
+    assert "جدول الورديات" in nav, "the nav label changed its spelling: unify the two again"
+
+
 def test_audit_screen_prints_sentences_not_stored_codes(client):
     """A stored code whose action does not match the (action, reason) pair still has to reach the screen as a sentence.
 

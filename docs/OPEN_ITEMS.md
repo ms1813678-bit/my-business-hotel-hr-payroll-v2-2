@@ -157,7 +157,19 @@ do, leaving it out keeps the screen to the employees who can be computed. This i
 
 ## Next batch, item 9: display only, no figure and no value changes (do it with items 3 and 7)
 
-Status: not started (11:56 PM).
+Status: done, measured on `0d52d2f2` (10 Dec 2026). What was already in the tree: 1 in `068a147f` (the separator follows
+the page language in all four joins of `payroll_run.html`) and 2 in the same batch and after it (`|fmt_money` on the
+simulation columns, `forms_clearance.html:17`, `leave_annual_settlement.html:6`, `leave_termination_decision.html:43,49`,
+`employees.html:74`). What this batch did: 4 (the term is «جدول الورديات» in the threeway paragraph as it already was in
+`base.html`, and `tests/test_i18n_page_purity.py::test_the_shift_schedule_term_is_written_one_way` fails on the old
+spelling) and 5 (the `app/digits.py` docstring now names the two exempt forms). Item 3 measured: the four pages the
+purity test covers carry no Arabic in en or zh, and the base chrome rides on all four.
+
+Left open on purpose, needs Main: `/leave` in en and zh carries the Arabic leave-type names («سنوية», «مرضية»,
+«عارضة / طارئة», «عطلة رسمية», «راحة أسبوعية», «بدون أجر») inside the hidden `data-tr-kind="leave_type"` inputs of the
+translation editor. The visible text is pure English/Chinese; the Arabic sits in a value attribute that the editor posts.
+Under the "no Arabic inside an attribute" standard this is a leak, and under the editor's own need it is the source term.
+Not changed until that is settled.
 
 1. An Arabic comma on an English or Chinese page: `payroll_run.html:14, 40, 45, 50` join with `"، "` inside the Jinja
    expression, so the translator never sees it and "1001، 1002" comes out with an Arabic comma in en and zh. The
