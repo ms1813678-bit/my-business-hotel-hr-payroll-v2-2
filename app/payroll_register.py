@@ -413,7 +413,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     rows = [row_for(n, i) for n, i in enumerate(items, 1)]
     # Every printed total is the sum of the printed lines above it, never the exact sum rounded once: with whole
-    # pounds a column of 0.40 / 0.40 / 0.40 prints three dashes and used to total 1 (Mo, 5 Dec 2026; Main, 7 Dec 2026).
+    # pounds a column of 0.40 / 0.40 / 0.40 prints three dashes and used to total 1 (Mo, 6 Dec 2026 22:17-22:19, through Main; Main, 7 Dec 2026).
     total_row = [Paragraph("", num_style), Paragraph(cell_(T("total")), name_style)]
     total_row += [num(printed_total([_dec(g(i)) for i in items]), False) for g in earn_getters.values()]
     total_row += [num(printed_total([_printed_earn(i, earn_cols) for i in items]), False)]

@@ -181,7 +181,7 @@ def _net_of_deductions(db, emp, end, basic, salary, context, item):
 def printed_net_dues(salary: SalaryDueLine, leave: ClearanceLeaveLine, advance) -> NetDues:
     """The dues as the sheet states them: every line at whole pounds first, then the sum.
 
-    Rounding each line is what lets the printed sheet's lines add up to the total it states (Mo, 5 Dec 2026). Payroll
+    Rounding each line is what lets the printed sheet's lines add up to the total it states (Mo, 6 Dec 2026 22:17-22:19, through Main). Payroll
     rounds its net once instead, so the two figures can differ by a pound or two on the same month; that difference is
     expected and neither is adjusted to match the other.
     """
@@ -223,7 +223,7 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
     # follow, applied where the amount is kept. The settlement and payroll reach that whole pound by different routes,
     # so they are not the same figure:
     #   - here every line is taken to whole pounds first (the salary line, the leave line, the advance), then added up,
-    #     which is what the printed sheet needs: its lines add to the total it states (Mo, 5 Dec 2026);
+    #     which is what the printed sheet needs: its lines add to the total it states (Mo, 6 Dec 2026 22:17-22:19, through Main);
     #   - payroll rounds the net once, at the end (payroll_workflow.py: item.net_pay = printed_pounds(net)).
     # Half a pound on a line therefore moves the settlement by a pound while it moves the net by a pound too, but in a
     # different direction when the other lines are whole. Measured by Main on 10 Dec 2026: 33.7% of the cases
