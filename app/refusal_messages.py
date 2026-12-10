@@ -234,11 +234,11 @@ _DEVICE = {
 # what the owner has to do next, in the tone of the tables above (Main, 10 Dec 2026).
 _RAW_CODES = {
     'invalid_report_export': (
-        'report', 'تعذر حفظ التقرير: الصيغة المطلوبة مش Excel أو PDF، أو الملف فاضي. أعد توليد التقرير من الشاشة وحاول تاني.'),
+        'report', 'تعذر حفظ التقرير: الصيغة المطلوبة لازم تكون Excel أو PDF، أو إن الملف طالع فاضي. أعد توليد التقرير من الشاشة وحاول تاني.'),
     'security_department_not_configured': (
-        'department', 'مفيش قسم أمن محدد في الإعدادات. حدد قسم الأمن من إعدادات الأقسام قبل تجهيز جدول الأمن.'),
+        'department', 'مفيش قسم أمن محدد في الإعدادات. اختار قسم الأمن من إعدادات الأقسام قبل ما تجهّز جدول الأمن.'),
     'security_department_must_have_at_least_two_active_employees': (
-        'employees', 'قسم الأمن لازم يكون فيه موظفان نشطان على الأقل. أكمل بيانات الموظفين أو راجع قسم الأمن.'),
+        'employees', 'قسم الأمن لازم يكون فيه موظفين نشطين على الأقل. أكمل بيانات الموظفين أو راجع قسم الأمن.'),
     'security_employee_identifiers_are_ambiguous_for_excel_mapping': (
         'identity', 'فيه رقم أو كود موظف متكرر لأكثر من موظف في قسم الأمن، فمش ممكن نعرف اليوم بتاع مين. راجع أرقام الموظفين.'),
     'security_employee_identifiers_must_resolve_to_at_least_two_employees': (
@@ -246,9 +246,9 @@ _RAW_CODES = {
     'no_employee_identifiers_configured': (
         'identity', 'مفيش أرقام موظفين مسجلة، فمش ممكن نربط ملف البصمة بالموظفين. سجّل كود الموظف أو رقم البصمة في ملف الموظف الأول.'),
     'unsupported_attendance_source_type': (
-        'source', 'نوع ملف الحضور غير معروف. اختر تقرير البرنامج أو ملف البصمة.'),
+        'source', 'نوع ملف الحضور مش معروف. اختار تقرير البرنامج أو ملف البصمة.'),
     'attendance_import_issue_not_found': (
-        'reference', 'المشكلة اللي بتحاول تحلها مش موجودة في دفعة الاستيراد دي. افتح دفعة الاستيراد من جديد.'),
+        'reference', 'المشكلة اللي بتحاول تحلها مش موجودة في دفعة الاستيراد دي. افتح دفعة الاستيراد تاني.'),
     'security_roster_day_not_ready_for_approval': (
         'ready', 'اليوم ده مش جاهز للاعتماد: فيه تعارض أو بيانات ناقصة. راجع اليوم قبل ما تعتمده.'),
 }

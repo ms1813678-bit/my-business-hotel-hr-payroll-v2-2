@@ -215,6 +215,9 @@ jobs:
       - name: Early probe, return-register cycle tests alone (diagnostic, not a gate)
         # The item 4 Windows run once stopped logging after the last alphabetical tests and never printed why. This runs the
         # cycle file on its own first, with a stack dump if one test stalls, so a hang names its test.
+        # Shard 1 only: the probe is diagnostic and identical in every shard, and three copies cost ~20 minutes of the run
+        # (Main, 10 Dec 2026).
+        if: matrix.shard == 1
         shell: pwsh
         timeout-minutes: 15
         continue-on-error: true
