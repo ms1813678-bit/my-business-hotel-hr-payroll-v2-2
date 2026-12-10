@@ -25,7 +25,7 @@ def test_run_page_template_has_no_reopen_form():
 
 
 def test_no_route_or_module_can_put_a_closed_month_back():
-    """Item 7 of Mo's seven (10 Dec 2026, through Main): the capability is closed in the code too, not only by the
+    """Item 7 of the seven decisions (a delegated decision of 10 Dec 2026): the capability is closed in the code too, not only by the
     missing button. No route handler reaches the function that did it, no other module calls it, and the one place
     that still writes the status is that unwired function. Reading the status stays allowed: filters and labels name
     it, and nothing here forbids that."""

@@ -60,8 +60,8 @@ Source: "{#SourceRoot}\USER_GUIDE.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; Start menu only. The desktop icons (start and stop) are created by setup.ps1, so there is one set.
-Name: "{group}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.launcher"; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hony.ico"
-Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\windows\stop.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hony.ico"
+Name: "{group}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.launcher"; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hotel.ico"
+Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\windows\stop.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\app\static\hotel.ico"
 
 ; The configuration step is not a [Run] entry: Inno ignores the exit code there, so a setup.ps1 that died still
 ; closed the wizard with "Setup completed successfully". It runs from the [Code] section below.
@@ -156,7 +156,7 @@ begin
   begin
     if not Exec(ExpandConstant('{cmd}'),
                 '/c ""' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" ' + Parameters
-                + ' >> "' + ExpandConstant('{app}\hony-setup-console.log') + '" 2>&1"',
+                + ' >> "' + ExpandConstant('{app}\hotel-setup-console.log') + '" 2>&1"',
                 ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     begin
       FailInstall('The configuration step could not start, so the program is not configured. Run this installer again '

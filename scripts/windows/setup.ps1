@@ -11,7 +11,7 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 # against D:\a\_temp), so a log written to TEMP was never the one the workflow uploaded: the setup failed and its
 # log existed somewhere nobody read. Prefer RUNNER_TEMP when the runner sets it.
 $TranscriptDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
-$TranscriptPath = Join-Path $TranscriptDir 'hony-setup-ps.log'
+$TranscriptPath = Join-Path $TranscriptDir 'hotel-setup-ps.log'
 try { Start-Transcript -Path $TranscriptPath -Force | Out-Null } catch { }
 function Write-Stage($Name) { Write-Host ("stage: " + $Name) }
 # A silent install (CI, unattended) must never wait at a prompt: credentials come from
@@ -113,7 +113,7 @@ $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $ProjectRoot
 # A second copy beside the project, at a path that exists on the hotel device too: if setup fails there, the person
 # installing can send this file without hunting through the Windows temp folder.
-$ProjectTranscriptPath = Join-Path $ProjectRoot 'hony-setup-ps.log'
+$ProjectTranscriptPath = Join-Path $ProjectRoot 'hotel-setup-ps.log'
 function Copy-TranscriptBesideProject {
     try { Copy-Item -LiteralPath $TranscriptPath -Destination $ProjectTranscriptPath -Force -ErrorAction Stop } catch { }
 }

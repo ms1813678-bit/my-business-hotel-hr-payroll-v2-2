@@ -251,31 +251,40 @@ def test_a_reopened_run_refuses_the_approval_until_the_screen_shows_the_recomput
         assert db.get(PayrollRun, run_id).status == "approved"
 
 
-def test_an_old_list_shaped_review_row_does_not_break_the_approval(pgapp):
-    """RF-1 (8 Dec 2026): a review row written before the column became an object still lets the approval run.
+def test_an_old_list_shaped_review_row_is_read_as_the_entries_it_recorded(pgapp):
+    """Main, 10 Dec 2026 (Muse defect 1 on `payroll_workflow.py:1885`): the old list shape is not an empty record.
 
-    The seen-entry column was written as a JSON list by ec9bcd3 and as an object afterwards. Reading the list with
-    .items() raised an AttributeError the approval route does not catch, so an old row turned the approval into a 500
-    page instead of an approval or a refusal. The old shape is read as a record with no marks.
+    ec9bcd3 stored the entries themselves ("sa:12", "ai:7"), and reading that list as no marks made every entry the
+    reviewer had already seen look new. The scenario is the one the watermark exists for: the sanction was already on
+    file when the screen was recorded but not yet approved, so the approval links it and the figures move. With the
+    list read as the ids it names, that entry is not new and the month is approved; read as an empty record it is
+    refused as a change the reviewer never saw.
     """
-    from app.models import PayrollReviewFigure, PayrollRun
+    from app.models import Employee, PayrollReviewFigure, PayrollRun, StaffAction
 
     c = pgapp
     _login(c)
     _seed_month(c, date(2026, 11, 1), date(2026, 11, 30))
-    run_id, tok = _run(c, 2026, 11)
-
+    with c.factory.begin() as db:
+        employee_id = db.scalar(select(Employee.id).order_by(Employee.id))
+        action = StaffAction(employee_id=employee_id, kind="sanction", category="synthetic",
+                             title="Synthetic sanction", is_financial=True, amount=D("100"),
+                             payroll_month=date(2026, 11, 1), reason="synthetic", status="draft",
+                             created_by="t")
+        db.add(action)
+        db.flush()
+        action_id = action.id
+    run_id, tok = _run(c, 2026, 11)          # the screen records the figures while the sanction is still a draft
     with c.factory.begin() as db:
         rows = db.scalars(select(PayrollReviewFigure).where(PayrollReviewFigure.payroll_run_id == run_id)).all()
         assert rows, "the run screen records the figures this test rewrites"
         for row in rows:
-            row.seen_entries = '["sa:1"]'
-
+            row.seen_entries = f'["sa:{action_id}"]'      # the shape ec9bcd3 wrote
+        db.get(StaffAction, action_id).status = "approved"  # approved after the screen, as HR does
     response = c.post(f"/payroll/runs/{run_id}/approve", data={"csrf_token": tok}, follow_redirects=False)
-    assert response.status_code != 500, response.text[:400]
-    assert response.status_code in (303, 409), response.status_code
+    assert "error" not in response.headers["location"], response.headers["location"]
     with c.factory() as db:
-        assert db.get(PayrollRun, run_id).status in ("approved", "draft")
+        assert db.get(PayrollRun, run_id).status == "approved"
 
 
 def test_a_failed_review_record_is_a_page_and_the_run_does_not_change(pgapp, monkeypatch):

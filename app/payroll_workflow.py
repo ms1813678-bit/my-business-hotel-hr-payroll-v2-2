@@ -875,6 +875,22 @@ def _later_item(db: Session, item: PayrollItem, run: PayrollRun):
     )
 
 
+def _staff_action_target(action, rewards: dict, sanctions: dict) -> dict:
+    """The line a financial entry is priced on.
+
+    The table allows a reward and a sanction only, so any other kind is a row nobody classified. It used to fall to the
+    sanction line by default, which took money off a pay for an entry that was never decided to be a deduction
+    (Main, 10 Dec 2026, Muse defect 2 on :981). An unknown kind now stops the month by name.
+    """
+    if action.kind == "reward":
+        return rewards
+    if action.kind == "sanction":
+        return sanctions
+    raise ValueError(
+        f"بند مالي بنوع غير معروف ({action.kind}). راجع نوع البند قبل إنشاء المسير."
+    )
+
+
 def _open_threeway_review_items(db, start: date, end: date) -> int:
     """Unresolved three-source review items for the period (U10's store owns the definition).
 
@@ -978,7 +994,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
     rewards_by_employee: dict[int, Decimal] = {}
     sanctions_by_employee: dict[int, Decimal] = {}
     for action in staff_actions:
-        target = rewards_by_employee if action.kind == "reward" else sanctions_by_employee
+        target = _staff_action_target(action, rewards_by_employee, sanctions_by_employee)
         target[action.employee_id] = target.get(action.employee_id, Decimal("0.00")) + Decimal(action.amount)
 
     days_in_month = monthrange(year, month)[1]
@@ -1882,7 +1898,20 @@ def _seen_marks(keys) -> dict:
         body = json.loads(keys)
     except ValueError:
         return {}
-    return body if isinstance(body, dict) else {}
+    if isinstance(body, dict):
+        return body
+    if isinstance(body, list):
+        # ec9bcd3 stored the entries themselves ("sa:12", "ai:7"); the object shape stores the highest id of each
+        # kind. Read as an empty record, every entry the reviewer had already seen looked new, and the approval
+        # refused a month nobody had changed after the screen (Main, 10 Dec 2026, Muse defect 1 on :1885). The list
+        # adds up to the same watermark: the highest id of each kind it names.
+        marks: dict = {}
+        for key in body:
+            kind, _, ident = str(key).partition(":")
+            if kind and ident.isdigit():
+                marks[kind] = max(int(marks.get(kind, 0)), int(ident))
+        return marks
+    return {}
 
 
 class PayrollReviewRecordMissingError(ValueError):

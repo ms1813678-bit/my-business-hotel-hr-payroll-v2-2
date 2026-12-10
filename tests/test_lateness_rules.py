@@ -1,7 +1,7 @@
 """The monthly lateness ladder Mo confirmed on 4 Dec 2026 01:00, and the counters that hang off it.
 
 Bands: late 1-3 min ignored; late 4-8 min counted with six allowed per month; late 9+ deducted at once and
-NOT counted (Mo, 10 Dec 2026, through Main - it supersedes the 4 Dec 2026 line that counted it); early
+NOT counted (a delegated decision of 10 Dec 2026 - it supersedes the 4 Dec 2026 line that counted it); early
 departure 1-6 min ignored; early departure over 6 min deducted at once and never counted; the counter
 above 8 cancels every exception except the 1-3 minute lates; the warning is its own counter and never
 moves money.
@@ -52,8 +52,8 @@ def test_late_four_to_eight_minutes_counts_and_is_tolerated_six_times(minutes):
 
 
 def test_late_nine_minutes_and_over_is_deducted_at_once_and_never_counted():
-    """Mo, 10 Dec 2026, through Main: «الدقايق الزيادة متتحسبش في العدّاد» - the minutes are charged, the counter
-    does not move. This supersedes the 4 Dec 2026 line that counted the 9+ late."""
+    """A delegated decision of 10 Dec 2026: the minutes are charged, the counter does not move. This supersedes the
+    4 Dec 2026 line that counted the 9+ late."""
     for minutes in (9, 10, 45):
         r = run((1, LATE, minutes))
         assert r.deducted_minutes == minutes and r.counted_events == 0
@@ -88,7 +88,7 @@ def test_six_tolerated_lates_alone_never_cancel():
 
 def test_eight_counted_events_do_not_cancel_and_the_ninth_does():
     """The counter is fed by the tolerated band (the 7th-and-later lates included), never by a 9+ minute late
-    (Mo, 10 Dec 2026), so this month is built from 4-minute lates alone."""
+    (a delegated decision of 10 Dec 2026), so this month is built from 4-minute lates alone."""
     eight = [(d, LATE, 4) for d in range(1, 9)]     # six tolerated + two past the allowance = 8 counted
     r = run(*eight)
     assert r.counted_events == 8 and not r.cancelled and r.deducted_minutes == 2 * 4

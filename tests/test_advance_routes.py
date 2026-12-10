@@ -218,7 +218,7 @@ def test_advance_page_and_mutations_require_admin_and_csrf(advance_client):
 
 
 def test_installment_advance_is_capped_and_creates_schedule(advance_client):
-    """Mo, 10 Dec 2026, through Main: an installment advance carries the same monthly cap as the regular one, so
+    """A delegated decision of 10 Dec 2026: an installment advance carries the same monthly cap as the regular one, so
     the amount that used to pass uncapped is refused and one inside the cap still gets its schedule."""
     client = advance_client
     login(client)
@@ -276,7 +276,7 @@ def test_advance_statuses_are_translated_to_arabic(advance_client):
     login(client)
     token = csrf(client.get("/advances"))
 
-    # one month's cap covers both kinds of advance (Mo, 10 Dec 2026), so the four requests share 1,250.00
+    # one month's cap covers both kinds of advance (a delegated decision of 10 Dec 2026), so the four requests share 1,250.00
     for amount, kind in (("300.00", "regular"), ("300.00", "installment"),
                          ("300.00", "installment"), ("300.00", "installment")):
         created = submit_advance(client, token, amount=amount, advance_type=kind)
@@ -400,7 +400,7 @@ def test_duplicate_approval_rejection_and_payment_posts_do_not_duplicate_actions
     login(client)
     token = csrf(client.get("/advances"))
 
-    # Two installments inside the month's shared cap (Mo, 10 Dec 2026: both kinds count against it).
+    # Two installments inside the month's shared cap (a delegated decision of 10 Dec 2026: both kinds count against it).
     for amount in ("600.00", "600.00"):
         assert submit_advance(
             client, token, amount=amount, advance_type="installment"
