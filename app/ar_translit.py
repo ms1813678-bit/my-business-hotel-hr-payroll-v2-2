@@ -87,7 +87,9 @@ def _word(word: str) -> str:
             i += 1
             continue
         if c in "اأإآٱ":
-            out.append("a" if out else "a")
+            # An alef is "a" wherever it stands, at the start of the word too: the two branches here were identical,
+            # which read as if the start of a word were special (review, 10 Dec 2026).
+            out.append("a")
             prev_vowel = True
         elif c == "و":
             out.append("w" if (prev_vowel or not out) and not last else "u")

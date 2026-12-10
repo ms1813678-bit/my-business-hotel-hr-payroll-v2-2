@@ -34,6 +34,9 @@ PROOF_KEYS = {'version', 'employee_id', 'leave_type_id', 'source_year', 'base', 
 ALLOCATION_KEYS = {'kind', 'ledger_id', 'receipt_id', 'amount', 'annual_id', 'source_digest', 'result_digest'}
 _HEX = '[0-9a-f]{64}'
 PREFIX = {'cash': 'leave_cashout:', 'zero': 'leave_zero:', 'zero_reversal': 'leave_zero_reversal:'}
+# Longest prefix first: 'leave_zero:' is a prefix of 'leave_zero_reversal:', so trusting the dict order read every
+# reversal as a zero decision and the balance sheet printed a zeroed year that had been reversed (review, 10 Dec 2026).
+PREFIX_ORDER = tuple(sorted(PREFIX.items(), key=lambda item: len(item[1]), reverse=True))
 KNOWN_NON_ALLOCATION = ('month_earning:', 'month_correction:', 'month_adjustment:', 'leave_carry_expiry:')
 
 
@@ -50,7 +53,7 @@ def split_allocations(own):
         if entry is None:
             raise ValueError('Selected row is missing from the recorded rows.')
         key = entry[3] or ''
-        kind = next((k for k, prefix in PREFIX.items() if key.startswith(prefix)), None)
+        kind = next((k for k, prefix in PREFIX_ORDER if key.startswith(prefix)), None)
         if kind is None:
             if entry[2] in ('leave_use', 'leave_reversal'):
                 # The request's own row belongs to the year's net and is not an allocation to strip. It carries no

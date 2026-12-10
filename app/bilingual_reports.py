@@ -33,6 +33,7 @@ def _flatten_workbook(data: bytes) -> bytes:
     from openpyxl import load_workbook
     from app.reports import bl_resolve
     book = load_workbook(BytesIO(data))
+    used: set[str] = set()
     for sheet in book.worksheets:
         for row in sheet.iter_rows():
             for cell in row:
@@ -41,7 +42,16 @@ def _flatten_workbook(data: bytes) -> bytes:
         title = bl_resolve(sheet.title, " \u00b7 ") if "\ue000" in sheet.title else sheet.title
         for bad in "[]:*?/\\":
             title = title.replace(bad, " ")
-        sheet.title = title[:31]
+        # Two long titles cut to 31 characters landed on the same sheet name, and Excel refuses a duplicate (review,
+        # 10 Dec 2026). The suffix keeps every sheet distinct inside the 31 characters the format allows.
+        cut = title[:31]
+        n = 2
+        while cut in used:
+            suffix = f" ({n})"
+            cut = title[:31 - len(suffix)] + suffix
+            n += 1
+        used.add(cut)
+        sheet.title = cut
     out = BytesIO()
     book.save(out)
     return out.getvalue()

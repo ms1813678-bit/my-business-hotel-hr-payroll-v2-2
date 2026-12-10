@@ -10,8 +10,12 @@ ARABIC_NAME_RE = re.compile(r"^[\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0
 ENGLISH_TEXT_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9 &'.,()/-]*[A-Za-z0-9.)])?$")
 LATIN_NAME_RE = re.compile(r"^[A-Za-z](?:[A-Za-z .'-]*[A-Za-z.])?$")
 
-ARABIC_NAME_PATTERN = r"[\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671 ]+"
-ENGLISH_TEXT_PATTERN = r"[A-Za-z0-9][A-Za-z0-9 &'.,()/\-]*"
+# The form patterns are the same rule as the REs above, anchored at both ends: the old unanchored patterns accepted a
+# name with a space at either end, so the browser let through what the server then refused, or a stored name printed
+# with the stray space (review, 10 Dec 2026).
+ARABIC_NAME_PATTERN = (r"^[\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671]+"
+                       r"(?: [\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671]+)*$")
+ENGLISH_TEXT_PATTERN = r"^[A-Za-z0-9](?:[A-Za-z0-9 &'.,()/\-]*[A-Za-z0-9.)])?$"
 
 
 def arabic_name_ok(value: str) -> bool:

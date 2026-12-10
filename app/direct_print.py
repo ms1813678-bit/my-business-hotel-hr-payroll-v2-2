@@ -220,7 +220,14 @@ def send(token: str, printer: str, *, spool: Path = SPOOL_DIR, runner=default_ru
     if done.returncode != 0:
         raise PrintError("failed")
     meta_path = spool / (token + ".json")
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # The sheet is already in the tray, so an unreadable spool record must not lose the fact that it printed: the
+        # record is rebuilt from the job that was sent (review, 10 Dec 2026).
+        meta = {"name": job.get("name"), "kind": job.get("kind"), "printer": printer}
+    if not isinstance(meta, dict):
+        meta = {"name": job.get("name"), "kind": job.get("kind"), "printer": printer}
     meta["printed"] = now if now is not None else time.time()
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     return {"name": job["name"], "kind": job["kind"], "printer": printer}
