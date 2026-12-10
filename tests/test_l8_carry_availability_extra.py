@@ -29,5 +29,8 @@ def test_live_ledger_or_monthly_receipt_tamper_after_grant_refuses(prior_year, m
         'monthly_digest': "UPDATE leave_month_earnings SET result_digest=repeat('0',64) WHERE id=(SELECT id FROM leave_month_earnings ORDER BY month_start LIMIT 1)",
     }[mode]
     tamper(db, sql)
-    with pytest.raises(Exception):
+    # The refusal has to be a ValueError that says why; `pytest.raises(Exception)` accepted any failure at all
+    # (review, 10 Dec 2026).
+    with pytest.raises(ValueError) as caught:
         read(db, employee, kinds, identity)
+    assert str(caught.value).strip()
