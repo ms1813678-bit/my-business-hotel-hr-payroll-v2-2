@@ -37,7 +37,7 @@ EMPLOYEES = [
 def build(*, days=31, rows=None, counts=True, short_rows=(), header_days=None,
           extra_day_column=False, overrides=None, title='ديسمبر', second_sheet=False,
           style_last_day=(), total_row=False, code_header='كود', name_header='الاسم',
-          serial_column=False, extra_columns=0, day_labels=None):
+          serial_column=False, extra_columns=0, day_labels=None, style_days=True, holes=()):
     """A synthetic monthly grid: employee rows by day columns, count columns at the end."""
     rows = DEFAULT_ROWS if rows is None else rows
     overrides = overrides or {}
@@ -60,6 +60,14 @@ def build(*, days=31, rows=None, counts=True, short_rows=(), header_days=None,
         if code in short_rows:
             values = values[:7 + (1 if serial_column else 0)]
         sheet.append(values)
+        if style_days:
+            # The hotel colours its day cells, so a blank cell is a cell that is really there. A short row
+            # stays short: its cells past the cut are never written.
+            through = 5 if code in short_rows else days
+            for day in range(1, through + 1):
+                if (code, day) in set(holes):
+                    continue
+                sheet.cell(sheet.max_row, 2 + day).fill = PatternFill('solid', fgColor='DDEBF7')
         for (row_code, day), value in list(overrides.items()):
             if row_code == code:
                 sheet.cell(sheet.max_row, 2 + day, value)
@@ -114,11 +122,11 @@ def test_every_letter_comes_back_as_its_own_letter_and_never_as_work():
     assert samah.worked_days == 26
 
 
-def test_a_coloured_empty_cell_is_a_real_cell_so_its_blank_is_still_work():
-    """The hotel colours its day cells. A styled cell with no letter is present in the file, so the row
-    reaches the last day and the blank in it is a working day, not a missing column."""
-    coloured = resolve(build(counts=False, rows=[('1', 'سامح', {1: 'W'})], style_last_day=('1',)))
-    plain = resolve(build(counts=False, rows=[('1', 'سامح', {1: 'W'})]))
+def test_a_blank_cell_that_is_really_there_is_work_and_an_absent_cell_is_not():
+    """The hotel colours its day cells, so a coloured cell with no letter is a real blank cell and a working
+    day. A row whose cells were never written carries no evidence at all, and none of its days is work."""
+    coloured = resolve(build(rows=[('1', 'سامح', {1: 'W'})]))
+    plain = resolve(build(rows=[('1', 'سامح', {1: 'W'})], style_days=False))
     assert coloured.rows[0].worked_days == 30
     assert plain.rows[0].worked_days == 0
     assert {day.reason for day in plain.rows[0].days} == {'row_incomplete'}
@@ -496,7 +504,7 @@ def test_a_sheet_whose_rows_stop_before_the_last_day_gives_one_reason_for_the_wh
     reaches the last day column. The rule is unchanged and no day becomes work, but the screen gets one
     sentence about the sheet instead of thirty-one identical reasons for each employee."""
     from app import i18n
-    result = resolve(build(counts=False))
+    result = resolve(build(counts=False, style_days=False))
     diagnosis = result.diagnosis
     assert diagnosis is not None
     assert diagnosis.code == 'sheet_not_extended_to_last_day'
@@ -516,7 +524,7 @@ def test_a_healthy_sheet_carries_no_sheet_diagnosis_and_is_importable():
 
 
 def test_the_sheet_diagnosis_goes_red_when_it_is_never_raised(monkeypatch):
-    payload = build(counts=False)
+    payload = build(counts=False, style_days=False)
     assert resolve(payload).diagnosis is not None
     _patch(monkeypatch, '_sheet_diagnosis', lambda rows: None)
     assert resolve(payload).diagnosis is None
@@ -646,3 +654,50 @@ def test_a_letter_on_a_day_outside_service_is_a_review_not_a_settled_day():
     assert day.status == 'insufficient' and day.reason == 'outside_service_with_code'
     assert day.blocks_import is True
     assert result.importable is False
+
+
+# ---- a hole inside the row, and an employee with no hire date --------------------------------------
+
+def test_a_hole_in_the_middle_of_a_row_is_not_eleven_working_days():
+    """Days 10..20 never written, a letter at day 31: the row reached the last column and its hole used to
+    read as eleven working days. A cell the sheet does not carry is not a blank cell."""
+    payload = build(rows=[('1', 'سامح', {31: 'W'})], holes={('1', day) for day in range(10, 21)})
+    result = resolve(payload)
+    row = result.rows[0]
+    assert row.worked_days == 0
+    assert {day.reason for day in row.days} == {'row_incomplete'}
+    assert result.importable is False
+
+
+def test_the_row_rule_still_reads_a_contiguous_row_of_real_blank_cells_as_work():
+    payload = build(rows=[('1', 'سامح', {31: 'W'})])
+    result = resolve(payload)
+    assert result.rows[0].worked_days == 30
+    assert result.importable is True
+
+
+def test_the_hole_rule_goes_red_when_only_the_last_cell_is_checked(monkeypatch):
+    payload = build(rows=[('1', 'سامح', {31: 'W'})], holes={('1', day) for day in range(10, 21)})
+    assert resolve(payload).rows[0].worked_days == 0
+    _patch(monkeypatch, '_row_carries_day_block', lambda row: row.day_present[-1])
+    assert resolve(payload).rows[0].worked_days == 30
+
+
+def test_an_employee_without_a_hire_date_settles_no_day_and_blocks_the_import():
+    """No hire date in the register is missing evidence, not an employee inside service: nothing about his
+    month can be settled as work."""
+    employees = [GridEmployee(1, '1', 'سامح', None)]
+    result = resolve(build(rows=[('1', 'سامح', {1: 'A'})]), employees=employees)
+    row = result.rows[0]
+    assert row.worked_days == 0
+    assert {day.reason for day in row.days} == {'hire_date_unknown'}
+    assert result.importable is False
+
+
+def test_the_hire_date_rule_goes_red_when_an_unknown_hire_date_counts_as_inside_service(monkeypatch):
+    employees = [GridEmployee(1, '1', 'سامح', None)]
+    payload = build(rows=[('1', 'سامح', {1: 'A'})])
+    assert resolve(payload, employees=employees).importable is False
+    _patch(monkeypatch, '_hire_date_known', lambda employee: True)
+    assert resolve(payload, employees=employees).rows[0].worked_days == 30
+    assert resolve(payload, employees=employees).importable is True

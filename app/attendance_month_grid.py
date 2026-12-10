@@ -58,6 +58,7 @@ REASONS = {
     'missing_employee_code': 'الصف مفيهوش كود موظف',
     'outside_service': 'اليوم بره فترة خدمة الموظف',
     'outside_service_with_code': 'اليوم بره فترة خدمة الموظف وعليه حرف، فمحتاج مراجعة',
+    'hire_date_unknown': 'تاريخ تعيين الموظف مش موجود، فمينفعش نحدد أي يوم شغل',
     'duplicate_employee_row': 'الموظف مكرر في الشيت أكتر من مرة',
     'unknown_day_code': 'الخانة فيها حاجة مش حرف من W/A/S/U/H',
     'formula_in_day_cell': 'الخانة معادلة، والقارئ مش بينفّذ معادلات',
@@ -95,8 +96,8 @@ class SourceRow:
     code_value: str | None
     name_value: str | None
     day_values: tuple[object, ...]
-    reaches_last_day: bool
-    last_present_column: int
+    day_present: tuple[bool, ...]
+    carries_day_block: bool
 
 
 @dataclass(frozen=True)
@@ -135,7 +136,7 @@ class DayOutcome:
     def blocks_import(self) -> bool:
         """Only missing evidence blocks an import. A day outside the service period is resolved, not unknown:
         the hire and end dates come from the employee's register, so the day is known to be no work — and
-        blocking on it would make every month with a mid-month hire unimportable (11 Dec 2026)."""
+        blocking on it would make every month with a mid-month hire unimportable (10 Dec 2026)."""
         return self.status == 'insufficient'
 
 
@@ -286,9 +287,18 @@ def _days_in_month(year, month):
 
 
 def _row_carries_day_block(row):
-    """A row is complete only when it reaches the last day column: a row that stops earlier cannot say
-    whether its remaining days were blank or absent, so none of them is a working day."""
-    return row.reaches_last_day
+    """A row is complete only when every one of its day cells is really there.
+
+    Not just the last one: a row with a hole in the middle and a letter at the end reached the last column
+    and its hole read as eleven working days (review, 10 Dec 2026). A cell the sheet does not carry is not a
+    blank cell, and only a blank cell is a working day."""
+    return row.carries_day_block
+
+
+def _hire_date_known(employee):
+    """A hire date the register does not carry is missing evidence, not an employee inside service: without
+    it no day of the month can be settled as work (review, 10 Dec 2026)."""
+    return employee.hire_date is not None
 
 
 def _inside_service(employee, work_date):
@@ -393,8 +403,8 @@ def read_month_grid(payload, *, source_identity, year, month):
                 continue
             if normalize(code_value) in TOTAL_LABELS or normalize(name_value) in TOTAL_LABELS:
                 break
-            present = [index for index, cell in enumerate(row) if _present(cell)]
-            last_present = present[-1] if present else -1
+            day_columns_present = tuple(_present(row[column]) if column < len(row) else False
+                                        for column in range(day_start, day_start + days_in_month))
             day_values = tuple(values[index] if index < len(values) else None
                                for index in range(day_start, day_start + days_in_month))
             cell_count += days_in_month
@@ -402,7 +412,7 @@ def read_month_grid(payload, *, source_identity, year, month):
                 raise MonthGridStructureError(
                     'file_bounds_exceeded', 'الشيت أكبر من الحد المسموح لعدد الخانات')
             source_rows.append(SourceRow(offset, code_value, name_value, day_values,
-                                         last_present >= last_day_column, last_present))
+                                         day_columns_present, all(day_columns_present)))
         if not source_rows:
             raise MonthGridStructureError('no_employee_rows', 'مفيش صفوف موظفين تحت صف الأيام')
         count_columns = tuple(range(last_day_column + 1, len(header)))
@@ -531,10 +541,14 @@ def resolve_month_grid(evidence, *, employees):
                 days.append(DayOutcome(employee.employee_id, work_date, 'insufficient', None,
                                        'row_incomplete', coordinate, raw_text))
                 continue
+            if not _hire_date_known(employee):
+                days.append(DayOutcome(employee.employee_id, work_date, 'insufficient', None,
+                                       'hire_date_unknown', coordinate, raw_text))
+                continue
             if not _inside_service(employee, work_date):
                 # Known, not unknown: the register fixes the service period, so a blank day there is settled
                 # at no work and blocks nothing. A letter on a day he was not employed contradicts the
-                # register — that one is worth a review, so it blocks (11 Dec 2026).
+                # register — that one is worth a review, so it blocks (10 Dec 2026).
                 status = 'insufficient' if code else 'outside_service'
                 reason = 'outside_service_with_code' if code else 'outside_service'
                 days.append(DayOutcome(employee.employee_id, work_date, status, None, reason, coordinate,
