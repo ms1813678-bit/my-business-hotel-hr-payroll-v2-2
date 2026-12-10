@@ -104,6 +104,10 @@ def test_exemption_table_has_no_unknown_entries():
         ("POST", "/settings/accounts/recovery-codes"),
         ("POST", "/login/recover"),
         ("POST", "/settings/backup/restore"),
+        # The allowance save asks for the exclusive credential lock inside a request that already holds the gate's
+        # shared lock, so it waited on itself until the lock timeout and answered the driver's own token (P1, Main
+        # 10 Dec 2026, measured on a real server). Exempt like the certificate issue below.
+        ("POST", "/settings/advance-policy"),
         # The certificate issue takes overtime_day_award.authority's exclusive credential lock; without the
         # exemption the request waited on the gate's shared lock and answered 409 after the timeout.
         ("POST", "/forms/salary-certificate/issue"),
