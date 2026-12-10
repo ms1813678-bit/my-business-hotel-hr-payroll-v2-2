@@ -259,6 +259,14 @@ REASON_LABELS_AR = {
     ("payroll_item_identity_refreshed",
      "Position and department follow the employee up to approval, which freezes them (10 Dec 2026)."):
         "المسمى الوظيفي والقسم بيتابعوا الموظف لحد الاعتماد، وبيتجمّدوا ساعتها.",
+    # The sentence HR stored before 10 Dec 2026 named the coordinating agent in the date bracket. The writer stopped
+    # writing that text on 10 Dec, but every audit row written before then still carries it, and a stored reason with no
+    # entry here prints in English on the Arabic screen. Both spellings stay mapped to the same Arabic sentence.
+    # The older spelling is a stored VALUE, not a relay phrase in a comment: the stripper leaves string literals alone,
+    # so this key is the record of what the database holds, and dropping it is what would break the Arabic screen.
+    ("payroll_item_identity_refreshed",
+     "Position and department follow the employee up to approval, which freezes them (Main, 10 Dec 2026)."):
+        "المسمى الوظيفي والقسم بيتابعوا الموظف لحد الاعتماد، وبيتجمّدوا ساعتها.",
     ("payroll_run_closed", "Payroll period closed after approval."): "أُغلقت فترة الرواتب بعد الاعتماد.",
     ("payroll_run_created", "Created after approved attendance for the exact month."): "أُنشئ بعد حضور معتمد للشهر نفسه.",
     ("payroll_threeway_acknowledged", "HR administrator acknowledged the open three-source review items for this month before creating the run."): "أقر مسؤول الموارد البشرية ببنود مراجعة المصادر الثلاثة المفتوحة لهذا الشهر قبل إنشاء المسير.",

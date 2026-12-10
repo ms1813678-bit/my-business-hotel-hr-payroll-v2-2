@@ -61,6 +61,23 @@ def test_audit_reason_localizes_known_app_generated():
     assert reason_label("ai_command_expired", "انتهت صلاحية طلب الموافقة.", "en") == "The approval request expired."
 
 
+def test_a_reason_stored_before_the_wording_change_still_reads_arabic():
+    """The identity-refresh sentence named the coordinating agent until 10 Dec 2026, and rows written before that stay.
+
+    The translation map is keyed by the stored sentence, so changing the writer without keeping the old key printed
+    every earlier row in English on the Arabic audit screen. Both spellings answer with the same Arabic sentence.
+    """
+    from app.audit_display import reason_label
+
+    before = "Position and department follow the employee up to approval, which freezes them (Main, 10 Dec 2026)."
+    after = "Position and department follow the employee up to approval, which freezes them (10 Dec 2026)."
+    assert reason_label("payroll_item_identity_refreshed", before, "ar") == (
+        "المسمى الوظيفي والقسم بيتابعوا الموظف لحد الاعتماد، وبيتجمّدوا ساعتها.")
+    assert reason_label("payroll_item_identity_refreshed", before, "ar") == reason_label(
+        "payroll_item_identity_refreshed", after, "ar")
+    assert reason_label("payroll_item_identity_refreshed", before, "zh") != before
+
+
 def test_audit_reason_preserves_user_and_mismatched_reasons():
     from app.audit_display import reason_label
     assert reason_label("leave_cancelled", "Initial employee record created", "en") == "Initial employee record created"

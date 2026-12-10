@@ -49,6 +49,14 @@ def preview_earned_policy_impact(db,*,draft_id,reviewed_sha256,selection_ids,dep
     bounded accrued-day comparison, not a closed-month rewrite or balance commit.
     """
     if db.new or db.dirty or db.deleted:raise ValueError('Clean read-only transaction required.')
+    # This function writes nothing and rolls back, so it is a read. It still takes `leave_write_guard` here and passes
+    # `writing=True` to both projections below, and that is worth stating plainly: the guard accepts the two roles that
+    # can open the screen (`LEAVE_WRITE_ROLES` is the system administrator and Finance), so it refuses nobody who can
+    # get this far, and the exclusive credential gate it takes is the one this route already declares. The flag arrived
+    # in a37212a0, when the projections grew a `writing` parameter and this caller kept the write guard it had before
+    # the parameter existed; there is no documented reason for it beyond that, and the calls are left as they are
+    # because they are pinned by name in tests/test_gate_audit_repo.py. What used to refuse Finance here was the route's
+    # own role bundle, and that is fixed on the route (app/leave_policy_impact_routes.py, 10 Dec 2026).
     leave_write_guard(db,**identity)
     if type(selection_ids) is not tuple or not 1<=len(selection_ids)<=300 or len(set(selection_ids))!=len(selection_ids):
         raise ValueError('Explicit bounded unique selections required.')

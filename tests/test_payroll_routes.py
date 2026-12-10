@@ -732,12 +732,17 @@ def test_the_month_screen_warns_about_open_review_items_before_any_attempt(payro
     assert done.status_code == 303 and done.headers["location"].startswith("/payroll/runs/")
 
 
-def test_the_month_warning_reads_the_cairo_calendar_not_the_host_clock(payroll_client, monkeypatch):
+def test_the_month_warning_and_the_dashboard_chart_read_the_cairo_calendar_not_the_host_clock(payroll_client, monkeypatch):
     """Half past midnight in Cairo is still the previous evening in UTC, and the two disagree about which month it is.
 
     The window the warning scans is the last thirteen months counted from the Cairo first of the month. Frozen at
     00:30 Cairo on 1 January (23:30 UTC on 31 December), a host clock puts December 2025 inside that window and the
     Cairo clock leaves it out, so a review item from that month says which clock the screen read.
+
+    The dashboard's six-month charts count their months from the same clock (`app/main.py:1467`), and the two months
+    at the ends of the window say the same thing: the Cairo chart starts at 2026-08 and ends at 2027-01, the host
+    chart starts at 2026-07 and ends at 2026-12. Both screens are read here, so one frozen clock covers both places
+    that used to read `date.today()`.
     """
     from datetime import UTC
 
@@ -783,3 +788,11 @@ def test_the_month_warning_reads_the_cairo_calendar_not_the_host_clock(payroll_c
     assert "توجد بنود مراجعة مصادر مفتوحة" in page.text
     assert "1/2027" in page.text
     assert "12/2025" not in page.text
+
+    # The dashboard's six-month charts, which counted their months from the host clock until 10 Dec 2026. Each bar
+    # carries its month in the title attribute, so the window is readable without rendering the page.
+    dashboard = payroll_client.get("/")
+    assert dashboard.status_code == 200
+    assert 'title="2027-01:' in dashboard.text, "the chart counted its six months from the host clock, not Cairo"
+    assert 'title="2026-08:' in dashboard.text, "the chart's oldest month is not six months back from Cairo's"
+    assert 'title="2026-07:' not in dashboard.text

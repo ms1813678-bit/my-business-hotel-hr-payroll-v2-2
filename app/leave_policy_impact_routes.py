@@ -10,7 +10,7 @@ from sqlalchemy import select,func,and_
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_leave_policy_read, require_leave_policy_write
+from app.dependencies import require_leave_policy_read
 from app.leave_policy_edit import read_policy_edit
 from app.leave_policy_store import policy_read_guard
 from app.leave_policy_impact import preview_earned_policy_impact
@@ -84,7 +84,12 @@ def policy_impact_router(templates):
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض المعاينة. راجع مرجع المسودة والقسم والشهر وصلاحية الجلسة. قد تتجاوز المصادر حد المعاينة المحلية.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/leave/policies/impact',dependencies=[Depends(csrf_protect)])
     @takes_exclusive_credential_gate
-    async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
+    # A read, so it takes the read bundle: Finance may read the leave policy and may not change it (Mo, 4 Dec 2026
+    # 21:47), and this preview computes a comparison and rolls back without writing a row. It required the write
+    # bundle until 10 Dec 2026, which answered Finance 403 on a screen that changes nothing (measured: Finance GET
+    # 404 on a missing draft, POST 403 with the role sentence, while the system administrator's POST reached the
+    # handler). The confirm and the policy preview next door still require the write bundle: those write a draft.
+    async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_read)):
         try:
             form=await request.form()
             fixed={'csrf_token','draft_id','reviewed_sha256','department_id','month','selection_ids'}

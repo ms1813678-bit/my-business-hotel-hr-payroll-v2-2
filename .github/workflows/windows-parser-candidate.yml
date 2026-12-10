@@ -25,7 +25,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $root = 'verification/windows_parser_rev9'
           if ((Get-FileHash "$root/app/windows_job_isolation.py" -Algorithm SHA256).Hash.ToLower() -ne '1e6e48591a39a7265ede3714c656b75784125fc0068fc136c4658b7c0c3e58f1') { throw 'Candidate hash mismatch' }
-          if ((Get-FileHash "$root/test_candidate.py" -Algorithm SHA256).Hash.ToLower() -ne '79923229a4ff40096becbf8de9fdb317a4257a609c214130392d184515487b90') { throw 'Test hash mismatch' }
+          if ((Get-FileHash "$root/test_candidate.py" -Algorithm SHA256).Hash.ToLower() -ne '67296d05e77c1fad696c8abdf4f111022fe1ba3b6493df40e66de421dbee641e') { throw 'Test hash mismatch' }
       - name: Run bounded isolated candidate checks
         run: python verification/windows_parser_rev9/run_native.py
 

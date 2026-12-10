@@ -30,7 +30,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.6,<1"]
+# lxml is a test dependency, not a product one. openpyxl parses with lxml when it is installed and with ElementTree
+# when it is not, and the two raise different exception classes for a corrupt workbook part, so a decode boundary
+# that catches only ElementTree's ParseError answers 500 in production and looks fine in CI (Instinct, 10 Dec 2026).
+# Pinned here so the CI runs the path the hotel's machine runs.
+dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.6,<1", "lxml>=5,<7"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

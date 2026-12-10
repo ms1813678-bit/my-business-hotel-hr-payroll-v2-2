@@ -7,6 +7,9 @@
 #    find here than in a ninety-minute run, and several of those files carry debt from before the branch, so the check
 #    compares each file at the base with the same file now instead of asking whether the file is clean.
 # 3. The i18n gate, because an uncatalogued screen sentence kills the run in planning.
+# 4. The source pins. Two Windows jobs died in one push on 10 Dec 2026 because a pinned file changed and its pin did
+#    not: the product pin for `app/attendance_import.py` and the test-candidate hash in `windows-parser-candidate.yml`.
+#    A pin that nothing reads until CI reads it is a promise, so this reads it here.
 #
 # Usage: scripts/pre_push_check.sh [base-ref]        base-ref defaults to origin/ui-overhaul
 #        RUFF=/path/to/ruff to pick a specific ruff binary (default: ruff on PATH)
@@ -61,5 +64,17 @@ if [ -n "$changed" ]; then
   fi
 fi
 
-[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, i18n gate clean, no ruff error added)"
+# 4. The source pins: every file this batch changes that a manifest under verification/ or a workflow pins with a
+#    literal hash has to match its pin. Refreshed with `scripts/check_pins.py --write`; the pins are generated, not
+#    typed, and this is the check that says so.
+pins_log=$(mktemp)
+if ! "${PYTHON:-python3}" scripts/check_pins.py --check "$base" >"$pins_log" 2>&1; then
+  echo "FAIL: a pinned file changed without its pin, or a pin cannot be read. Its own output follows:"
+  sed 's/^/  /' "$pins_log"
+  echo "  (refresh with: ${PYTHON:-python3} scripts/check_pins.py --write $base)"
+  status=1
+fi
+rm -f "$pins_log"
+
+[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, i18n gate clean, no ruff error added, source pins match)"
 exit "$status"

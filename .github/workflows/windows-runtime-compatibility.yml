@@ -1,5 +1,9 @@
 name: Synthetic ordinary Windows parser compatibility
 on:
+  # A manual dispatch, because this job's own pins can go stale without the workflow file changing: on 10 Dec 2026
+  # three of them were refreshed in verification/windows_runtime_compatibility/SOURCE-SHA256.json and a push-only
+  # trigger would never have run the job that reads them.
+  workflow_dispatch:
   push:
     branches: [ui-overhaul]
     paths: [.github/workflows/windows-runtime-compatibility.yml]

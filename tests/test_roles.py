@@ -550,3 +550,32 @@ def test_finance_can_bulk_approve_attendance(three_clients):
         follow_redirects=False,
     )
     assert response.status_code in (200, 303), response.status_code
+
+
+def test_finance_reaches_the_read_only_policy_impact_preview(three_clients):
+    """The earned-impact preview computes a comparison and rolls back, so it is a read (measured 10 Dec 2026).
+
+    It required the policy WRITE bundle until 10 Dec 2026, which answered Finance 403 with the role sentence on a
+    screen that writes nothing: Finance may read the policy and may not change it (Mo, 4 Dec 2026 21:47). The admin's
+    POST reached the handler on the same form, so the refusal was the role bundle and not the request. The assistant
+    manager reads no leave policy at all and stays refused, which is why both roles are measured here.
+    """
+    admin, finance, assistant = three_clients
+    form = {
+        "draft_id": "0" * 32, "reviewed_sha256": "0" * 64, "department_id": "1", "month": "2026-02",
+        "selection_ids": "0" * 64,
+        "age_2026-01-01": "2026-01-01", "age_2026-02-01": "2026-02-01",
+    }
+    for client, expected in ((finance, 303), (admin, 303)):
+        response = client.post(
+            "/leave/policies/impact",
+            data={"csrf_token": csrf(client.get("/")), **form},
+            follow_redirects=False,
+        )
+        assert response.status_code == expected, response.text[:200]
+    refused = assistant.post(
+        "/leave/policies/impact",
+        data={"csrf_token": csrf(assistant.get("/")), **form},
+        follow_redirects=False,
+    )
+    assert refused.status_code == 403
