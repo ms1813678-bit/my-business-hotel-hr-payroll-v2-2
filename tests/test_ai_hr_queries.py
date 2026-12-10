@@ -362,7 +362,7 @@ PARITY_QUESTIONS = {
     "employee": {
         "ar": "بيانات الموظف MY-0007", "en": "employee details MY-0007", "zh": "员工详情 MY-0007",
         "markers": {"ar": "نتيجة البحث", "en": "Employee register search result", "zh": "员工登记查询结果"},
-        "shared": ["MY-0007", "7000"],
+        "shared": ["MY-0007", "7,000.00"],
     },
     "leave": {
         "ar": "رصيد إجازة MY-0007", "en": "leave balance MY-0007", "zh": "请假余额 MY-0007",

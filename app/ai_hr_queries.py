@@ -4,6 +4,7 @@ These helpers never write to the database. They answer structured questions abou
 attendance review, leave balances, advances/installments, and staff actions.
 """
 from __future__ import annotations
+from app.payroll_math import money_text as _money_text
 from app.leave_exact_amount import display_days
 
 import re
@@ -498,9 +499,9 @@ def format_employee_report(report: dict[str, Any], language: str = "ar") -> str:
             f"{item['code']} — {item['name']} — {item['status']} — "
             f"{item['department'] or not_set} / {item['branch']} — {item['position']} — "
             + _msg(language,
-                f"تعيين {item['hire_date']} — أساسي {item['basic_salary']} جنيه — {item['daily_hours']} ساعة يوميًا",
-                f"hired {item['hire_date']} — base {item['basic_salary']} EGP — {item['daily_hours']} h/day",
-                f"入职 {item['hire_date']} — 基本工资 {item['basic_salary']} 埃镑 — 每天 {item['daily_hours']} 小时")
+                f"تعيين {item['hire_date']} — أساسي {_money_text(item['basic_salary'])} جنيه — {item['daily_hours']} ساعة يوميًا",
+                f"hired {item['hire_date']} — base {_money_text(item['basic_salary'])} EGP — {item['daily_hours']} h/day",
+                f"入职 {item['hire_date']} — 基本工资 {_money_text(item['basic_salary'])} 埃镑 — 每天 {item['daily_hours']} 小时")
         )
     lines.append(_msg(language, "المصدر: جدول الموظفين المحلي.", "Source: local employees table.", "来源：本地员工表。"))
     return "\n".join(lines)
@@ -575,9 +576,9 @@ def format_payroll_report(report: dict[str, Any], language: str = "ar") -> str:
     for item in report["items"]:
         lines.append(
             f"{item['code']} — {item['name']} — " + _msg(language,
-                f"أساسي {item['base_salary']} — إضافات {item['bonuses']} — خصومات {item['deductions']} — صافي {item['net_pay']} — مدفوع {item['paid']}",
-                f"base {item['base_salary']} — additions {item['bonuses']} — deductions {item['deductions']} — net {item['net_pay']} — paid {item['paid']}",
-                f"基本 {item['base_salary']} — 加项 {item['bonuses']} — 扣款 {item['deductions']} — 实发 {item['net_pay']} — 已付 {item['paid']}")
+                f"أساسي {_money_text(item['base_salary'])} — إضافات {_money_text(item['bonuses'])} — خصومات {_money_text(item['deductions'])} — صافي {_money_text(item['net_pay'])} — مدفوع {_money_text(item['paid'])}",
+                f"base {_money_text(item['base_salary'])} — additions {_money_text(item['bonuses'])} — deductions {_money_text(item['deductions'])} — net {_money_text(item['net_pay'])} — paid {_money_text(item['paid'])}",
+                f"基本 {_money_text(item['base_salary'])} — 加项 {_money_text(item['bonuses'])} — 扣款 {_money_text(item['deductions'])} — 实发 {_money_text(item['net_pay'])} — 已付 {_money_text(item['paid'])}")
         )
     lines.append(_msg(language,
         f"المصدر: مسير رواتب {report['month']} وبنوده ومدفوعاته.",
@@ -1011,9 +1012,9 @@ def format_advance_report(report: dict[str, Any], language: str = "ar") -> str:
     for item in report["items"]:
         lines.append(
             f"#{item['id']} — {item['code']} {item['name']} — " + _msg(language,
-                f"مبلغ {item['amount']} — نوع {item['type']} — حالة {item['status']} — أقساط متبقية {item['remaining_installments']} بقيمة {item['remaining_amount']}",
-                f"amount {item['amount']} — type {item['type']} — status {item['status']} — {item['remaining_installments']} remaining installments totaling {item['remaining_amount']}",
-                f"金额 {item['amount']} — 类型 {item['type']} — 状态 {item['status']} — 剩余 {item['remaining_installments']} 期，共 {item['remaining_amount']}")
+                f"مبلغ {_money_text(item['amount'])} — نوع {item['type']} — حالة {item['status']} — أقساط متبقية {item['remaining_installments']} بقيمة {_money_text(item['remaining_amount'])}",
+                f"amount {_money_text(item['amount'])} — type {item['type']} — status {item['status']} — {item['remaining_installments']} remaining installments totaling {_money_text(item['remaining_amount'])}",
+                f"金额 {_money_text(item['amount'])} — 类型 {item['type']} — 状态 {item['status']} — 剩余 {item['remaining_installments']} 期，共 {_money_text(item['remaining_amount'])}")
         )
     lines.append(_msg(language, "المصدر: طلبات السلف وجداول أقساطها.",
                       "Source: advance requests and their installment schedules.", "来源：预支申请及其分期计划。"))
@@ -1080,7 +1081,7 @@ def format_staff_actions(report: dict[str, Any], language: str = "ar") -> str:
         lines.append(_msg(language, "لا توجد سجلات مطابقة.", "No matching records.", "没有匹配的记录。"))
         return "\n".join(lines)
     for item in report["items"]:
-        amount = _msg(language, f" — مبلغ {item['amount']}", f" — amount {item['amount']}", f" — 金额 {item['amount']}") if item["amount"] else ""
+        amount = _msg(language, f" — مبلغ {_money_text(item['amount'])}", f" — amount {_money_text(item['amount'])}", f" — 金额 {_money_text(item['amount'])}") if item["amount"] else ""
         lines.append(
             f"#{item['id']} — {item['code']} {item['name']} — {item['kind']} — "
             f"{item['title']} — {item['status']}{amount}"

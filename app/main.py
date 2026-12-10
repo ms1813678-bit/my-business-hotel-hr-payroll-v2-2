@@ -486,16 +486,8 @@ def _fmt_money(value):
     (DISP-1, Main 9 Dec 2026). Every screen showing money through this filter now agrees with the stored figure,
     including the advance ceiling card, which computes its own product in the template.
     """
-    if value is None:
-        return "—"
-    from decimal import Decimal as _Decimal, InvalidOperation, localcontext
-    from app.payroll_math import money as _money
-    try:
-        with localcontext() as _ctx:
-            _ctx.prec = 500
-            return f"{_money(_Decimal(str(value))):,.2f}"
-    except (InvalidOperation, ValueError, TypeError):
-        return str(value)
+    from app.payroll_math import money_text as _money_text
+    return _money_text(value)
 
 
 templates.env.filters["fmt_money"] = _fmt_money

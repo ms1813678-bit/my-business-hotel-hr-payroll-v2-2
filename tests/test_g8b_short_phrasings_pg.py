@@ -62,8 +62,10 @@ ARABIC = re.compile("[\u0600-\u06ff]")
 def test_answer_is_the_one_employee_and_pure_in_the_ui_language(pgapp, clean_memory, monkeypatch, lang, q):
     _seed(pgapp, monkeypatch)
     out = hq.answer_structured_hr_query(q, language=lang)
-    assert "MY-7001" in out and "7777.00" in out
-    assert "Other Person" not in out and "4444" not in out and "MY-7002" not in out
+    # The answer prints money the way the screens do (DISP-1). The old bare "4444" check could never match a
+    # formatted figure, so it passed whatever the answer said.
+    assert "MY-7001" in out and "7,777.00" in out
+    assert "Other Person" not in out and "4,444.00" not in out and "MY-7002" not in out
     if lang != "zh":
         assert not HAN.search(out), out
     if lang != "ar":

@@ -10,6 +10,23 @@ def money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def money_text(value) -> str:
+    """A money figure the owner reads: thousands separators, two decimals, rounded the way the ledger rounds.
+
+    One function for screens and for the written answers, so a figure reads the same in both (DISP-1). A missing
+    figure is an em dash, and a value that is not a number is passed through unchanged rather than crashing a page.
+    """
+    if value is None:
+        return "\u2014"
+    from decimal import InvalidOperation, localcontext
+    try:
+        with localcontext() as ctx:
+            ctx.prec = 500
+            return f"{money(Decimal(str(value))):,.2f}"
+    except (InvalidOperation, ValueError, TypeError):
+        return str(value)
+
+
 def hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal:
     if basic_salary < 0 or daily_hours <= 0:
         raise ValueError("Salary must be non-negative and daily hours must be positive.")
