@@ -503,3 +503,27 @@ def test_dashboard_and_advances_page_use_the_cairo_day_not_the_server_day(advanc
     login(client)
     assert client.get("/advances").status_code == 200
     assert client.get("/").status_code == 200
+
+
+@pytest.mark.parametrize("amount", ["10000000000", "1250.005", "0", "-5"])
+def test_an_amount_the_columns_cannot_hold_is_refused_with_a_code_not_a_failure_page(advance_client, amount):
+    """AMT-1: 10^10 used to reach Numeric(12, 2) and fail there; a third decimal was rounded by the column."""
+    client = advance_client
+    login(client)
+    token = csrf(client.get("/advances"))
+    response = submit_advance(client, token, amount=amount)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/advances?error=request_amount"
+
+
+def test_an_amount_with_one_decimal_is_completed_and_stored_as_money(advance_client):
+    """1000.5 is 1000.50, not a rounding surprise: the figure the cap compares is the figure the row holds."""
+    client = advance_client
+    login(client)
+    token = csrf(client.get("/advances"))
+    response = submit_advance(client, token, amount="1000.5")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/advances"
+    with client.test_session_factory() as db:
+        request = db.scalar(select(AdvanceRequest))
+        assert request.amount == Decimal("1000.50")

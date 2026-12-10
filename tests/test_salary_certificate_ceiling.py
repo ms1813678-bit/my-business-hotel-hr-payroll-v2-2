@@ -9,10 +9,10 @@ from decimal import Decimal
 import pytest
 
 from app.employee_limits import MAX_BASIC_SALARY
-from app.i18n import translate_text
+from app.i18n import EN, ZH
 from app.salary_certificate import CertificateRefused, basic_salary_within_ceiling, certificate_basic_ceiling
 
-ARABIC = 'الراتب الأساسي أكبر من الحد المسموح'
+ARABIC = 'الراتب الأساسي أكبر من الحد المسموح وهو مليون جنيه. راجع الراتب في ملف الموظف قبل إصدار الشهادة.'
 
 
 def test_the_ceiling_itself_is_allowed_and_a_piastre_above_it_is_not():
@@ -30,18 +30,17 @@ def test_a_two_million_record_is_refused():
 
 
 def test_the_refusal_is_said_in_the_language_of_the_page():
+    """The expected text is the catalog's own sentence for each language, compared exactly.
+
+    "Carries no Arabic letters" was the first version of this test and it passed on an empty string, on a raw code and
+    on "OK" (Main, 10 Dec 2026). A translation test proves the sentence, never the absence of one.
+    """
     source = dict(basic='2000000.00')
-    for language in ('ar', 'en', 'zh'):
+    for language, expected in (('ar', ARABIC), ('en', EN[ARABIC]), ('zh', ZH[ARABIC])):
+        assert expected, f"the catalog has no {language} entry for the ceiling sentence"
         with pytest.raises(CertificateRefused) as refusal:
             certificate_basic_ceiling(source, language)
-        sentence = str(refusal.value)
-        if language == 'ar':
-            assert ARABIC in sentence
-        else:
-            # A translated refusal carries no Arabic letters at all.
-            assert not any('\u0600' <= ch <= '\u06ff' for ch in sentence), sentence
-    assert 'one million pounds' in translate_text(
-        'الراتب الأساسي أكبر من الحد المسموح وهو مليون جنيه. راجع الراتب في ملف الموظف قبل إصدار الشهادة.', 'en')
+        assert str(refusal.value) == expected
 
 
 def test_a_record_at_the_ceiling_still_issues():

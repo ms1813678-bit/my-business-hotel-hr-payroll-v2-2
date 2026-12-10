@@ -2,6 +2,7 @@
 import calendar
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from app.money_input import exact_amount
 from app.payroll_math import money
 
 from sqlalchemy import select
@@ -100,9 +101,8 @@ def create_staff_action(
     if is_financial:
         if amount is None or payroll_month is None:
             raise ValueError("Financial actions need a positive amount and payroll month.")
-        amount = Decimal(str(amount)).quantize(Decimal("0.01"))
-        if amount <= 0:
-            raise ValueError("Financial action amount must be positive.")
+        # Same parse as the advance form: no silent rounding of a typed figure, and no amount the columns cannot hold.
+        amount = exact_amount(amount)
         if payroll_month.day != 1:
             raise ValueError("Payroll month must be entered as the first day of the month.")
         payroll_month, retroactive_for = place_month(db, payroll_month, today)

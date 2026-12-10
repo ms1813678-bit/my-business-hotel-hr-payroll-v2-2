@@ -398,7 +398,10 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # measures 591 s and the bound moves with it (65.7% of the cap); the balance ratio is 1.23 and 13 chunks stays refused.
     # 10 Dec 2026, the salary-certificate ceiling test: tests/test_salary_certificate_ceiling.py joins at a measured
     # 1 s, so the 12-chunk optimum measures 593 s and the bound moves with it (65.9% of the cap); 13 chunks stays refused.
-    assert max(weights)<=593 and max(weights)<=1.45*min(weights)
+    # 10 Dec 2026: the measured optimum is 593 s, and a bound set to the measurement exactly goes red the moment any
+    # file gains a second. The bound carries a margin now (620 s, 68.9% of the cap) and only moves when the margin is
+    # used up; 13 chunks stays refused. The balance ratio is 1.24, still under 1.45.
+    assert max(weights)<=620 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():

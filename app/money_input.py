@@ -1,0 +1,35 @@
+"""One parse for a money figure typed into a form.
+
+A form field typed as Decimal accepts 1e10, 100.005 and 3.999 alike. The database column is Numeric(12, 2), so an amount
+with more decimals used to be rounded by the database and a huge one overflowed into a generic failure page. Nothing
+typed is rounded or cut here: a figure with more than two decimals is refused, a figure with fewer is completed to two,
+and the ceiling is the widest amount the money words and the columns carry.
+"""
+from decimal import Decimal, InvalidOperation
+
+# Ten digits of pounds and two of piastres: the widest amount the words carry (forms_advance.amount_words_en refuses
+# anything above it) and the width of every money column.
+MAX_INPUT_AMOUNT = Decimal("9999999999.99")
+CENT = Decimal("0.01")
+
+
+def exact_amount(value) -> Decimal:
+    """Return the amount as money, or raise ValueError saying what is wrong with it.
+
+    Fewer than two decimals are completed (100.5 -> 100.50). More than two are refused rather than rounded, because
+    rounding a typed figure without telling the owner changes the money he asked for.
+    """
+    try:
+        amount = Decimal(str(value).strip())
+    except (InvalidOperation, ArithmeticError, ValueError):
+        raise ValueError("Enter the amount in numbers.") from None
+    if not amount.is_finite():
+        raise ValueError("Enter a finite amount.")
+    if amount != amount.quantize(CENT):
+        raise ValueError("Enter the amount with at most two decimals.")
+    amount = amount.quantize(CENT)
+    if amount <= 0:
+        raise ValueError("Enter a positive amount.")
+    if amount > MAX_INPUT_AMOUNT:
+        raise ValueError("The amount is above the largest amount the program accepts.")
+    return amount

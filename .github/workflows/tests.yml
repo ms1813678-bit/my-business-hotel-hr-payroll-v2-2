@@ -212,6 +212,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "CI database creation failed." }
       - name: Apply full Windows PostgreSQL migration chain
         run: python -m scripts.initialize_database
+      - name: Check every screen sentence has an English and a Chinese entry
+        # The same gate the Linux job runs. It was only on Linux, so a missing catalog entry could reach the Windows
+        # build - and the hotel machine - with every Windows job green (Main, 10 Dec 2026).
+        run: python scripts/i18n_audit.py --check
+      - name: Check no English or Chinese page renders Arabic
+        # Renders the pages in en and zh and reads what the browser gets, on Windows too. Same reason as above.
+        run: python scripts/i18n_runtime_gate.py --check
       - name: Early probe, return-register cycle tests alone (diagnostic, not a gate)
         # The item 4 Windows run once stopped logging after the last alphabetical tests and never printed why. This runs the
         # cycle file on its own first, with a stack dump if one test stalls, so a hang names its test.

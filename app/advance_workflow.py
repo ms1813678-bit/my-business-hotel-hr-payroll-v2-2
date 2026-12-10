@@ -1,6 +1,7 @@
 """Salary advance workflow with monthly caps and next-payroll tracking."""
 from datetime import date
 from decimal import Decimal
+from app.money_input import exact_amount
 from app.payroll_math import money
 
 from sqlalchemy import func, select
@@ -77,7 +78,9 @@ def reserved_amount(db: Session, employee_id: int, payroll_month: date, exclude_
     if exclude_id is not None:
         statement = statement.where(AdvanceRequest.id != exclude_id)
     value = db.scalar(statement)
-    return Decimal(str(value or 0)).quantize(Decimal("0.01"))
+    # Explicit half-up rather than the decimal context default: a stray extra digit must round the way the payroll
+    # rounds it, not half-to-even here (AMT-1, Main 10 Dec 2026).
+    return money(Decimal(str(value or 0)))
 
 
 def advance_cap_basis(db: Session, employee_id: int, payroll_month: date, basic_salary: Decimal) -> Decimal:
@@ -175,7 +178,14 @@ def create_advance(
         raise AdvanceError("request_month", "Advance requests must be recorded in the current month.")
     if advance_type not in {"regular", "installment"}:
         raise AdvanceError("request_type", "Invalid advance type.")
-    if amount <= 0 or not reason.strip():
+    # The typed figure is parsed once: more than two decimals is refused instead of rounded by the column, and a huge
+    # amount is refused with the amount code instead of overflowing Numeric(12, 2) into a failure page (AMT-1, Main
+    # 10 Dec 2026). The parsed amount is what the cap compares and what is stored.
+    try:
+        amount = exact_amount(amount)
+    except ValueError as exc:
+        raise AdvanceError("request_amount", str(exc)) from exc
+    if not reason.strip():
         raise AdvanceError("request_amount", "Enter a positive amount and a reason.")
 
     lock_policy(db)
