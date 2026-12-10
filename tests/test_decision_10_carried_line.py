@@ -140,7 +140,9 @@ def test_leave_cash_is_a_line_outside_the_earnings_and_the_net_on_the_run_page(p
 
     page = c.get(f"/payroll/runs/{nov_id}").text
     card = page[page.index("payroll-card-figures"):page.index("payroll-card-actions")]
-    figures = dict(re.findall(r"<dt>([^<]+)</dt><dd[^>]*>(?:<strong>)?<bdi>([^<]+)</bdi>", card))
+    # The deductions figure is a link to the deduction detail page (Main, 10 Dec 2026), so the value sits inside an
+    # anchor on that one row: the pattern accepts the wrapper instead of losing the row it has to add up.
+    figures = dict(re.findall(r"<dt>([^<]+)</dt><dd[^>]*>(?:<strong>)?(?:<a[^>]*>)?<bdi>([^<]+)</bdi>", card))
 
     def money(text):
         return D(text.replace(",", ""))
