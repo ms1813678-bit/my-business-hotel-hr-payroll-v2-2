@@ -428,7 +428,7 @@ if ($LASTEXITCODE -ne 0) {
 $Desktop = [Environment]::GetFolderPath("Desktop")
 $ShortcutPath = Join-Path $Desktop "M.Y. Business Hotel HR.lnk"
 $Shell = New-Object -ComObject WScript.Shell
-$Icon = Join-Path $ProjectRoot "app\static\hony.ico"
+$Icon = Join-Path $ProjectRoot "app\static\hotel.ico"
 # One desktop icon: the launcher (folder check, Arabic refusal, no console window).
 $Shortcut = $Shell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = $VenvPython.Replace("python.exe", "pythonw.exe")
