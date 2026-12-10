@@ -867,6 +867,8 @@
     "tests/test_register_leave_cash_in_total.py": 3,
     "tests/test_report_earnings_include_leave_cash.py": 2,
     "tests/test_currency_words_default_names_the_unit.py": 1,
-    "tests/test_dashboard_cards_follow_the_role.py": 2
+    "tests/test_dashboard_cards_follow_the_role.py": 2,
+    "tests/test_gate_audit_repo.py": 2,
+    "tests/test_gate_declaration_at_startup.py": 2
   }
 }

@@ -7570,3 +7570,11 @@ app.include_router(advance_policy_router(templates))
 
 from app.threeway_plugins import register_plugins
 register_plugins(app, templates)
+
+
+# Build-time gate declaration: a route that reaches the exclusive credential gate without declaring it must stop the
+# application from starting, not answer 500 to the first clerk who uses it (Main, 10 Dec 2026). This runs after every
+# router is included, so it sees the routes the app actually serves.
+from app.restore_lock import assert_gate_routes_declared
+
+assert_gate_routes_declared(app)

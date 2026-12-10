@@ -241,6 +241,80 @@ def _matched_endpoint(route, scope, depth: int = 0):
     return None
 
 
+# Names and shapes that mean a handler's transaction takes the exclusive gate. `writing=True` is how the leave
+# readers switch from the shared gate to the exclusive one, and it was the route the declaration scan missed: the
+# review form posted to a route that reached the gate through it and answered 500 (Main, 10 Dec 2026).
+_GATE_REACH_MARKERS = (
+    "take_exclusive_credential_gate",
+    "credential_write_guard",
+    "leave_write_guard",
+    "hr_write_guard",
+    "schedule_write_guard",
+    "writing=True",
+)
+
+
+def _walk_routes(routes, depth: int = 0):
+    for route in routes:
+        original = getattr(route, "original_router", None)
+        if original is not None and depth < 4:
+            yield from _walk_routes(getattr(original, "routes", ()) or (), depth + 1)
+        else:
+            yield route
+
+
+def _endpoint_reaches_gate(endpoint, depth: int = 2) -> bool:
+    """True when this handler's own code, or a helper defined beside it, reaches the exclusive credential gate."""
+    import ast
+    import inspect
+    import textwrap
+
+    try:
+        source = inspect.getsource(endpoint)
+    except (OSError, TypeError):
+        return False
+    if any(marker in source for marker in _GATE_REACH_MARKERS):
+        return True
+    if depth <= 0:
+        return False
+    module = inspect.getmodule(endpoint)
+    if module is None:
+        return False
+    # Resolve each name in the handler's own module globals, so a helper defined beside the handler is followed to its
+    # real body. Two levels deep and same-module only: following imported helpers and going deeper flagged a GET page
+    # that shares a helper with a write path (10 Dec 2026), and a guard that blocks startup on a false positive is its
+    # own outage. The deeper walk is the CI analyzer's job; this one refuses what it can prove.
+    names = {n.id for n in ast.walk(ast.parse(textwrap.dedent(source))) if isinstance(n, ast.Name)}
+    for name in names:
+        helper = getattr(module, name, None)
+        if callable(helper) and getattr(helper, "__module__", None) == module.__name__ \
+                and helper is not endpoint and _endpoint_reaches_gate(helper, depth - 1):
+            return True
+    return False
+
+
+def assert_gate_routes_declared(application) -> None:
+    """Refuse to start when a route reaches the exclusive credential gate without declaring it.
+
+    A request-time refusal is a production defect - the user sees a 500 - while the same finding at startup is a build
+    defect, caught before anyone uses the screen (Main, 10 Dec 2026). The scan reads each handler's own source and the
+    helpers defined beside it, which is what caught nothing until `writing=True` was named: the route reached the gate
+    through a keyword, not through a guard it called by name.
+    """
+    problems = []
+    for route in _walk_routes(getattr(application, "router", application).routes):
+        endpoint = getattr(route, "endpoint", None)
+        if endpoint is None or getattr(endpoint, EXCLUSIVE_GATE_ATTR, False):
+            continue
+        if _endpoint_reaches_gate(endpoint):
+            methods = ",".join(sorted(getattr(route, "methods", ()) or ()))
+            problems.append(f"{methods} {getattr(route, 'path', '?')} -> {getattr(endpoint, '__name__', '?')}")
+    if problems:
+        raise RuntimeError(
+            "These routes reach the exclusive credential gate without declaring takes_exclusive_credential_gate, so "
+            "they would answer 500 instead of waiting on their own lock: " + "; ".join(sorted(problems)))
+
+
 def route_takes_exclusive_gate(router, scope) -> bool:
     """True when the route this request matches declared the exclusive credential gate."""
     for route in getattr(router, "routes", ()) or ():

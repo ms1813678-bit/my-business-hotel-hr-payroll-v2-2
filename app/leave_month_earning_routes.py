@@ -128,6 +128,7 @@ def monthly_earning_router(templates):
                 return render(request,admin.username,comparison_id=comparison_id,employee=employee)
         except (ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc,getattr(request.state,'language','ar'))
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!=f'/leave/month-review/earning/{comparison_id}/{employee_id}/review':raise HTTPException(400,'Canonical operation path required.')
         try:

@@ -43,17 +43,24 @@ def test_real_http_exact_month_post_review_identity_csrf_and_locales(history_con
     assert not settings.leave_synthetic_transition_enabled and not main.app.dependency_overrides
     url=f'/leave/month-review/earning/{comparison.id}/{employee.id}'
     capture=Path(os.environ['MONTH_EARNING_CAPTURE_DIR']);capture.mkdir(parents=True,exist_ok=True)
-    with TestClient(main.app) as client:
+    # raise_server_exceptions=False, so a 500 answers as a 500 instead of a raised exception the test reports as an
+    # error somewhere else: the review route used to fail this way, through writing=True reaching the exclusive gate
+    # without a declaration (Main, 10 Dec 2026).
+    with TestClient(main.app, raise_server_exceptions=False) as client:
         client.cookies.set('my_hr_language',lang)
         assert client.get(url).status_code in (401,403)
         assert client.post('/login',data=dict(csrf_token=token(client.get('/login')),username=actor.username,password='Synthetic-Earning-Only-1500!'),follow_redirects=False).status_code==303
         page=client.get(url)
         assert page.status_code==200 and page.headers['cache-control']=='no-store'
         (capture/(lang+'-form.html')).write_text(page.text,encoding='utf-8')
+        # The screen's own form has to post here: the page's action is what the clerk clicks, not the URL this test
+        # builds (Main, 10 Dec 2026).
+        assert f'action="{url}/review"' in page.text, "the screen's own form does not post to the review route"
         data=dict(csrf_token=token(page),evaluated_on='2026-05-31',reason='Synthetic explicit monthly review',mode='earning')
         assert client.post(url+'/review',data={k:v for k,v in data.items() if k!='csrf_token'}).status_code==403
         assert client.post(url+'/review',data=data|{'extra':'1'}).status_code==400
         reviewed=client.post(url+'/review',data=data)
+        assert reviewed.status_code!=500, reviewed.text[:400]
         assert reviewed.status_code==200 and 'id="earning-review"' in reviewed.text
         (capture/(lang+'-review.html')).write_text(reviewed.text,encoding='utf-8')
         content=reviewed.text.split('<main class="content">',1)[1].split('<footer>',1)[0]
