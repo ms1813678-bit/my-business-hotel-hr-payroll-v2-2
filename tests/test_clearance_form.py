@@ -261,11 +261,13 @@ def test_every_long_field_at_seventy_characters_together_prints_one_page(tmp_pat
         pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
     from dataclasses import replace
 
-    fillers = {"employee_name": "الموظف ", "job_title": "موظف استقبال ", "job_title_zh": "员工",
-               "employee_name_latin": "Ahmed Sayed ", "reason_other": "انتقال إلى فرع آخر "}
+    # Unbroken text, the way a clerk fills a box: spaced words wrap differently and passed while the real input did not
+    # (Main, 10 Dec 2026, 02:45).
+    fillers = {"employee_name": "ا", "job_title": "ب", "job_title_zh": "员",
+               "employee_name_latin": "A", "reason_other": "ج"}
     data = dummy_clearance_data()
     for attribute, filler in fillers.items():
-        data = replace(data, **{attribute: (filler * 70)[:70]})
+        data = replace(data, **{attribute: filler * 70})
     data = replace(data, reason=ClearanceReason.OTHER)
     pages = _page_count(tmp_path, render_clearance_docx(data), "all_fields_70")
     assert pages == 1, f"every long field at 70 characters printed {pages} pages"

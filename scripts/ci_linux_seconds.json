@@ -185,6 +185,7 @@
     "tests/test_edit_form_limits_and_position_zh.py": 2,
     "tests/test_employee_basic_constraint.py": 5,
     "tests/test_employee_cairo_today.py": 1,
+    "tests/test_employee_status_values.py": 1,
     "tests/test_employee_work_start_receipt.py": 3,
     "tests/test_employees_form_flow.py": 2,
     "tests/test_end_to_end_acceptance.py": 1,

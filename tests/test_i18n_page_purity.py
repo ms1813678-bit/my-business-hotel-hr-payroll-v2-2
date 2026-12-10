@@ -188,5 +188,7 @@ def test_every_literal_template_sentence_translates_after_the_plugin_text_is_mer
                 translated = i18n.translate_html(f"<p>{node}</p>", language)
                 if ARABIC.search(translated):
                     leftovers.append(f"{path}: {language}: {node[:80]}")
-    assert checked > 200, f"the scan only found {checked} literal sentences: it is not reading the templates"
+    # Measured on this tree: 2793 literal Arabic nodes across app/templates/*.html. A drop to the hundreds means the
+    # scan stopped reading templates, not that the app got smaller.
+    assert checked > 2000, f"the scan only found {checked} literal sentences: it is not reading the templates"
     assert not leftovers, "template sentences with no catalog key:\n" + "\n".join(leftovers[:40])

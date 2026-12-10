@@ -403,6 +403,11 @@ def apply_op(db, op, as_decided=False):
         new = uids_to_refs(db, entity, {op.field: value})[column]
     else:
         _check_type(model, column, value, op.origin_counter)
+        if entity == "employees" and column == "status":
+            # The column has no CHECK, so the allowed values are enforced where a device's write arrives: a value no
+            # screen reads would leave the row in a state nothing understands (Main, 10 Dec 2026, 02:45).
+            from app.employee_status import check_employee_status
+            value = check_employee_status(value)
         new = value
     old = getattr(obj, column)
     bases = db.info.get(PLAN_BASES_KEY)
