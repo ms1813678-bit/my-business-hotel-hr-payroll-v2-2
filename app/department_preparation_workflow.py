@@ -135,7 +135,7 @@ def prepare_department_return_fingerprint_review(db, *, export_id, payload,
 
 @bounded_workbook_operation
 def _confirmed_department_projection(db, *, selection_ids, department_id,
-        month_start, current_insurance_years, age_evaluation_dates, apply_tier_schedule=True, **identity):
+        month_start, current_insurance_years, age_evaluation_dates, apply_tier_schedule=True, writing=False, **identity):
     """Consume exact current confirmed sources, not arbitrary pending selection.
 
     Still a planning workbook, not released/spendable balances or ledger rebasing.
@@ -160,7 +160,14 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
     # HR and finance: the department export and return keep the HR-only gate at their
     # own entry points; this projection is also read by the leave register, policy
     # impact and reconciliation screens, which finance opens (Mo, 3 Dec 2026 22:58:13).
-    leave_write_guard(db, **identity)
+    # The gate follows the caller: a projection READ takes the shared restore gate, and only a caller that goes on
+    # to write passes writing=True. The exclusive gate inside a read that the request already holds the shared gate
+    # for made the request wait on itself (clearance 500, Main 10 Dec 2026).
+    if writing:
+        leave_write_guard(db, **identity)
+    else:
+        from app.leave_policy_store import policy_read_guard
+        policy_read_guard(db, **identity)
     groups=[]; policy=None; policy_id=None; confirmed=[]
     for selection_id in selection_ids:
         _reviews, selected_policy, _digest=read_confirmed_opening_source(db,
@@ -188,7 +195,7 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
 
 @bounded_workbook_operation
 def prepare_confirmed_source_department_export(db, **selection):
-    projection,department=_confirmed_department_projection(db,**selection)
+    projection,department=_confirmed_department_projection(db,**selection,writing=True)
     payload,manifest=build_manual_opening_preview_workbook(projection=projection,
         department=department,month_start=selection['month_start'])
     identity={key:selection[key] for key in ('actor_id','session_id','session_version','expected_epoch')}

@@ -115,7 +115,8 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
         raise ValueError('Termination requires matching final recorded service end and no later/open period.')
     result=reconcile_selected_opening(db,selection_ids=(selection_id,),department_id=department_id,
         month_start=end_work_date.replace(day=1),current_insurance_years=current_insurance_years,
-        age_evaluation_dates=age_evaluation_dates,release_evaluated_on=release_evaluated_on,evidence_end=end_work_date,**identity)
+        age_evaluation_dates=age_evaluation_dates,release_evaluated_on=release_evaluated_on,evidence_end=end_work_date,
+        writing=writing,**identity)
     # Mo 4 Dec 2026 21:12 (through Main): when the hire date was reset on rehire, the current service period is computed
     # by itself like a new employee. Earlier periods are not this employment, so they add no scope question and their
     # cash-outs do not count (cashout_status is bounded by the period that ends on the final work day).
