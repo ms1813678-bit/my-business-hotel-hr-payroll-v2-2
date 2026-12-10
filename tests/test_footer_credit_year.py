@@ -2,7 +2,7 @@
 
 Mo, 21 Nov 2026 05:00-05:33 and 1 Dec 2026 19:41: the two names are his sons and alternate between pages ("keep as each
 page has it"); only the year moved to 2027. The old code alternated on every render through a counter, so one page
-changed its name when the owner refreshed it, and login.html carried a hardcoded name of its own (Main, 10 Dec 2026).
+changed its name when the owner refreshed it, and login.html carried a hardcoded name of its own.
 The page's own path decides now.
 """
 from pathlib import Path

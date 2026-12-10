@@ -1,7 +1,7 @@
 """The status values an employee row may carry, and the refusal for anything else.
 
 The column is a plain `String(20)` with no CHECK (`app/models.py:95`). A CHECK added to a live database would refuse rows
-that already exist, so the allowed values are enforced where they are written instead (Main, 10 Dec 2026, 02:45).
+that already exist, so the allowed values are enforced where they are written instead.
 
 Measured in the code: `active` (screens and the AI create path), `incomplete` (a device-created row not yet completed on
 main, `app/sync_apply_writer.py:51`), `archived` (service period closed, `app/ai_agent.py:569`). Nothing else is read

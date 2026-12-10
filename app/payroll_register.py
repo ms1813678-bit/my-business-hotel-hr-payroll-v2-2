@@ -35,9 +35,72 @@ MUTED = "#B6AE98"
 HOTEL_NAME = "M.Y. Business Hotel"
 
 
+_XLSX_BODY_PT = 11.0     # the size the workbook's body cells are written at
+_XLSX_UNIT_PT = 5.25     # one Excel column-width unit is about 5.25 points at 96 dpi
+_METRIC_FONT: str | None = None
+
+
+def _metric_font() -> str:
+    """The font the pages are drawn with, registered once, so widths come from real glyph advances."""
+    global _METRIC_FONT
+    if _METRIC_FONT is None:
+        from pathlib import Path
+
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        name = "RegisterMetric"
+        if name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(
+                TTFont(name, str(Path(__file__).parent / "static/fonts/DroidSansFallbackFull.ttf"))
+            )
+        _METRIC_FONT = name
+    return _METRIC_FONT
+
+
+def _wrapped_lines(text: str, width_units: float) -> int:
+    """How many lines the cell really wraps to at this column width, word by word, in the drawn font.
+
+    The height used to come from the total width divided by the column width, which ignores where words break: the
+    Arabic «خصم تأخير/انصراف مبكر» measured as two lines and took three, so «مبكر» was drawn outside its box (Main,
+    10 Dec 2026). A word wider than the column breaks inside the word, so it counts as more than one line.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    usable = max(width_units - 0.7, 1) * _XLSX_UNIT_PT
+    font, size = _metric_font(), _XLSX_BODY_PT
+    space = stringWidth(" ", font, size)
+    lines, current = 1, 0.0
+    for word in str(text).split():
+        word_pt = stringWidth(word, font, size)
+        if word_pt > usable:
+            lines += math.ceil(word_pt / usable) - 1
+            current = word_pt % usable
+            continue
+        if current and current + space + word_pt > usable:
+            lines += 1
+            current = word_pt
+        else:
+            current = current + (space if current else 0) + word_pt
+    return lines
+
+
+def _column_width(label: str, minimum: float = 14.0) -> float:
+    """A column wide enough for the longest word of its own title, so a wrapped title never breaks inside a word."""
+    widest = max((_cell_units(word) for word in str(label).split()), default=0.0)
+    return max(minimum, round(widest + 1.0))
+
+
 def _cell_units(text: str) -> float:
-    """Column units a cell's text occupies: the wider of its character count and display_width."""
-    return max(display_width(text), len(text))
+    """Column units a cell's text occupies, measured from the drawn font's real advance widths.
+
+    Counting characters (Latin 1, Arabic 0.62, CJK 1.7) under-measured Arabic beside Latin: the English register's
+    employee cell ran past its column and drew over itself, and the wrapped line the estimate never counted had no row
+    height to sit in. stringWidth on the font the pages are drawn with replaces the estimate for every language.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    return stringWidth(str(text), _metric_font(), _XLSX_BODY_PT) / _XLSX_UNIT_PT
 
 # Register-only labels, authored in Arabic with their English and Chinese forms.
 TEXT = {
@@ -80,7 +143,7 @@ EARNING_COLUMNS = (
 # prints and totals at zero here exactly as it does on the payslip and in the net.
 DEDUCTION_COLUMNS = (
     ("absence", "خصم الغياب", lambda i: deduction_line_amount(i, "absence_deduction")),
-    ("lateness", "خصم تأخير/انصراف مبكر", lambda i: deduction_line_amount(i, "lateness_deduction")),
+    ("lateness", "تأخير / انصراف", lambda i: deduction_line_amount(i, "lateness_deduction")),
     ("insurance", "حصة التأمين", lambda i: deduction_line_amount(i, "insurance_share")),
     ("taxes", "الضرائب", lambda i: deduction_line_amount(i, "taxes")),
     ("advance", "خصم السلف", lambda i: deduction_line_amount(i, "advance_deduction")),
@@ -109,9 +172,9 @@ def _dec(value) -> Decimal:
 def _net_column(item) -> Decimal:
     """The net the row prints: the stored net_pay, the same figure the payslip prints and the payment is checked against.
 
-    Main, 8 Dec 2026: the net column prints the stored net. It used to print the net before the amount carried to the
-    next month, so a carried row printed a figure that was neither stored nor paid. The carry keeps its own column
-    beside it, and what the month could not deduct is never inside the net.
+    It used to print the net before the amount carried to the next month, so a carried row printed a figure that was
+    neither stored nor paid (final-review choices:41 — the net prints the amount actually paid, 7 Dec 2026 11:30).
+    The carry keeps its own column beside it, and what the month could not deduct is never inside the net.
     """
     return _dec(item.net_pay)
 
@@ -130,7 +193,7 @@ class PayrollRegisterNotReadable(ValueError):
     """The register refuses to print a row whose stored net disagrees with its own printed lines.
 
     A payroll sheet is signed by three people, so printing it while it does not add up is worse than refusing it
-    (Main, 8 Dec 2026). The message is what the person reading the error page acts on.
+    The message is what the person reading the error page acts on.
     """
 
     def __init__(self, employees):
@@ -148,7 +211,7 @@ def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
     Each printed money line can be off by half a pound, so a difference up to half the number of lines is whole-pound
     rounding. Anything larger is a disagreement between the stored net and the row's own lines, and the payslip already
     refuses to absorb it (app/payslip.py, Main 12:19); the register must not print it under the name "فرق التقريب"
-    either, because a deduction that never reached the net would read as rounding (Main, 8 Dec 2026).
+    either, because a deduction that never reached the net would read as rounding (final-review choices:41 — the net prints the amount actually paid (7 Dec 2026 11:30)).
     """
     limit = Decimal(len(earn_cols) + len(ded_cols)) / 2
     return [(item.employee_name_snapshot or item.employee_code_snapshot) for item in items
@@ -158,7 +221,7 @@ def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
 def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
     """The pounds whole-pound printing moves, so every row reads across: earnings - deductions + carried + gap = net.
 
-    Main, 8 Dec 2026, from reviewer3: a row of 6,000.40 basic plus 100.30 attendance prints 6,000 and 100, so its
+    payroll rules:59 — totals equal the sum of the printed figures (5 Dec 2026 09:43; found by reviewer3): a row of 6,000.40 basic plus 100.30 attendance prints 6,000 and 100, so its
     earnings total prints 6,100, while the stored net it must show is 6,101. Without this column the net column stood
     a pound above the sum of its own row and the sheet could not be read across. The gap carries the rounding of every
     line plus the distance between the exact net and the stored net, and it prints only when a row needs it.
@@ -264,7 +327,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     idx = _LANG_INDEX.get(language, 0)
     # The columns are written in reading order for Arabic and reversed for drawing. English and Chinese read left to
     # right, so they draw the same list unreversed: the old sheet put the employee on the far right and the net on the
-    # far left in an English PDF (Main, 10 Dec 2026, 03:46).
+    # far left in an English PDF.
     rtl = language not in ("en", "zh")
 
     def T(key):
@@ -320,12 +383,12 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
-    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (8 Dec 2026 decisions item 14 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — the total is the sum of the printed cells).
     totals_earn = printed_total([_printed_earn(i, earn_cols) for i in items])
     totals_ded = printed_total([_printed_ded(i, ded_cols) for i in items])
     totals_net = printed_total([_net_column(i) for i in items])
 
-    # Header: the hotel name and the title block beside the logo, one row (Main, 7 Dec 2026: the logo used to sit
+    # Header: the hotel name and the title block beside the logo, one row (the logo used to sit
     # above the name here).
     logo = pdf_logo("LEFT", height_mm=13)
     head_cells = [
@@ -362,11 +425,109 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # Leave cash prints after the net, in its own column and outside both groups (Mo, 8 Dec 2026, through Main).
     if has_leave_cash:
         columns += [(c[0], L(c[1])) for c in OUTSIDE_COLUMNS]
-    # The date the money actually left, the same column the workbook carries (Main, 9 Dec 2026: the printed sheet must
+    # The date the money actually left, the same column the workbook carries (the printed sheet must
     # not drop information the workbook has). The header is the short approved label «تاريخ الصرف», so it fits the
     # column; the workbook keeps the longer «تاريخ الصرف الفعلي».
     columns += [("paid", L("تاريخ الصرف"))]
+
+    def rev(row):
+        return list(reversed(row)) if rtl else list(row)
+
     n_cols = len(columns)
+    paid_labels = _paid_dates(db, items)
+
+    # Column widths are measured, not shared out evenly: with eleven columns and up, an equal share was about 10 mm,
+    # narrower than a figure like 12,345.67 at 8pt, so a number broke across two lines and read as "12,34 / 5.67"
+    # (batch 50 item 4). Each figure column is measured on its own figures and on its own header: a
+    # column wide enough for 12,345.67 was not wide enough for the label above it, so the English page cut "Basic after
+    # proration" and the Chinese page split a word in half. A column is measured with its own total
+    # too, because the total row prints a sum under it and a sum is a digit wider than the figures above. The width is
+    # settled here, before any cell is built: a reportlab Paragraph keeps the font size it was created with, so
+    # shrinking a style after the rows exist changes the measurement and not the page.
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    def column_texts(getter):
+        return ([_money(_dec(getter(item))) for item in items]
+                + [_money(printed_total([_dec(getter(item)) for item in items]))])
+
+    figure_texts = []
+    for column in earn_cols:
+        figure_texts.append(column_texts(column[2]))
+    figure_texts.append([_money(_printed_earn(item, earn_cols)) for item in items] + [_money(totals_earn)])
+    for column in ded_cols:
+        figure_texts.append(column_texts(column[2]))
+    if has_ded:
+        figure_texts.append([_money(_printed_ded(item, ded_cols)) for item in items] + [_money(totals_ded)])
+    if has_carry:
+        figure_texts.append(column_texts(lambda item: item.carried_out_amount))
+    figure_texts.append([_money(_net_column(item)) for item in items] + [_money(totals_net)])
+    if has_leave_cash:
+        for column in OUTSIDE_COLUMNS:
+            figure_texts.append(column_texts(column[2]))
+    numeric_columns = n_cols - 3
+    assert len(figure_texts) == numeric_columns, (len(figure_texts), numeric_columns)
+
+    pad = 10  # room for the cell's own padding on both sides
+
+    def amount_widths():
+        """The width each figure column needs for its own figures. A zero prints a dash, narrower than any figure."""
+        return [max([stringWidth(text, arabic_font, num_style.fontSize) for text in column] or [0]) + pad
+                for column in figure_texts]
+
+    def label_widths(whole_label):
+        """The header's width in the font it is drawn in: the whole label, or the widest word it may break between."""
+        widths = []
+        for _key, label in columns[2:-1]:
+            words = [label] if whole_label else (label.split() or [label])
+            widths.append(max(stringWidth(word, font_name, sub_style.fontSize) for word in words) + pad)
+        return widths
+
+    narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
+    # The date column holds the whole header on one line, not its longest word: a header broken over two lines read
+    # "Payment" above "Date" in a sheet that goes to the general manager. The label is measured in
+    # the page's own language, because measuring the Arabic label in a Latin font measured nothing and left the
+    # English header unmeasured.
+    header_labels = list(paid_labels.values()) + [L("تاريخ الصرف")]
+    paid_w = max([stringWidth(text, font_name, sub_style.fontSize) for text in header_labels]
+                 + [stringWidth("—", arabic_font, num_style.fontSize)]) + 12
+    fixed = max(width * 0.16, 40 * mm)
+
+    def figure_room():
+        return width - paid_w - narrow - fixed
+
+    # The order of concessions, so nothing breaks while anything else can give: the whole label on one line; then the
+    # label breaking between its words; then the figures a point smaller, then the header type, each down to a floor a
+    # printed sheet is still read at; then the name column and the cell padding. A figure is never broken and never
+    # clipped, which is what the earlier equal share and the later proportional squeeze both did.
+    figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(True))]
+    if sum(figure_widths) > figure_room():
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    # Each side gives way only for its own reason: the figures shrink when the figures alone no longer fit, the header
+    # type when the labels alone no longer do. Shrinking the figures for a header problem made a wide sheet print its
+    # money a point smaller than it had to.
+    while sum(amount_widths()) > figure_room() and num_style.fontSize > 6.0:
+        num_style.fontSize = max(6.0, num_style.fontSize - 0.5)
+        num_style.leading = num_style.fontSize + 2.5
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    while sum(label_widths(False)) > figure_room() and sub_style.fontSize > 5.5:
+        sub_style.fontSize = max(5.5, sub_style.fontSize - 0.5)
+        sub_style.leading = sub_style.fontSize + 2.0
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    if sum(figure_widths) > figure_room():
+        fixed = 26 * mm
+    if sum(figure_widths) > figure_room():
+        pad = 6
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    if sum(figure_widths) > figure_room():
+        # A sheet carrying every column at once can still be wider than the page: the header gives up its word then,
+        # and the figure keeps its own width.
+        figure_widths = amount_widths()
+    room = figure_room()
+    spare = room - sum(figure_widths)
+    if spare > 0:
+        # What the figures and labels do not need is shared out, so the table still fills the page.
+        figure_widths = [w + spare / numeric_columns for w in figure_widths]
+    widths = rev([narrow, fixed] + figure_widths + [paid_w])
 
     def num(value, zero_dash=True):
         value = _dec(value)
@@ -375,8 +536,6 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if printed_pounds(value) == 0 and zero_dash:
             return Paragraph('<font color="%s">–</font>' % MUTED, num_style)
         return Paragraph(_money(value), num_style)
-
-    paid_labels = _paid_dates(db, items)
 
     def paid_label(item):
         return paid_labels.get(item.id, "—")
@@ -404,7 +563,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if has_carry:
             row += [num(item.carried_out_amount)]
         # The net is the sheet's most important figure: a zero net means the employee has nothing due, which is a
-        # figure, not a blank. Only the rounding gap keeps the dash (Main, 8 Dec 2026).
+        # figure, not a blank. Only the rounding gap keeps the dash (8 Dec 2026 decisions item 12 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — printed = stored = paid).
         row += [num(_net_column(item), False)]
         if has_leave_cash:
             row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
@@ -432,48 +591,8 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     group_row = [""] * n_cols
     label_row = [Paragraph(cell_(label), sub_style) for _, label in columns]
 
-    def rev(row):
-        return list(reversed(row)) if rtl else list(row)
-
     data = [rev(group_row), rev(label_row)] + [rev(r) for r in rows] + [rev(total_row)]
 
-    # Column widths are measured, not shared out evenly: with eleven columns and up, an equal share was about 10 mm,
-    # narrower than a figure like 12,345.67 at 8pt, so a number broke across two lines and read as "12,34 / 5.67"
-    # (Main, 7 Dec 2026, batch 50 item 4). The figures take the width they need, the name column takes what is left,
-    # and if even that does not fit, the figures print a point smaller rather than break.
-    from reportlab.pdfbase.pdfmetrics import stringWidth
-    amounts = [_money(_dec(getter(item))) for getter in list(earn_getters.values()) + list(ded_getters.values())
-               for item in items]
-    amounts += [_money(_net_column(item)) for item in items]
-    amounts += [_money(c[2](item)) for c in OUTSIDE_COLUMNS for item in items]
-    amounts += [_money(_dec(item.carried_out_amount)) for item in items]
-    amounts += [_money(totals_net), _money(totals_earn), _money(totals_ded)]
-    numeric_columns = n_cols - 3
-    need = max(stringWidth(text, arabic_font, num_style.fontSize) for text in amounts) + 10  # 3pt padding each side
-    narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
-    # The date column holds the whole header on one line, not its longest word: a header broken over two lines read
-    # "Payment" above "Date" in a sheet that goes to the general manager (Main, 10 Dec 2026). The column is measured
-    # on the full label in the font the header is drawn in, so a Chinese «支付日期» cannot measure narrower than it
-    # prints.
-    header_labels = list(paid_labels.values()) + ["تاريخ الصرف"]
-    paid_w = max([stringWidth(text, font_name, num_style.fontSize) for text in header_labels + ["—"]]) + 12
-    fixed = max(width * 0.16, 40 * mm)
-    room = width - paid_w - narrow - fixed
-    if room / numeric_columns < need:
-        # The figures need more room than is left: shrink them, not the name column, so the employee cell keeps
-        # printing the name above the code and the department on one line each.
-        scale = room / (numeric_columns * need)
-        num_style.fontSize = max(6.0, 8 * scale)
-        num_style.leading = num_style.fontSize + 2.5
-        need *= scale
-        room = width - paid_w - narrow - fixed
-    flexible = max(need, room / numeric_columns)
-    if flexible * numeric_columns > room:
-        # The font floor is reached: take the last millimetres from the name column rather than squeeze the table,
-        # which reportlab would do by shrinking every column at once.
-        fixed = max(26 * mm, width - paid_w - narrow - numeric_columns * need)
-        flexible = need
-    widths = rev([narrow, fixed] + [flexible] * numeric_columns + [paid_w])
     def span_cols(start, count):  # logical start index -> drawing indexes
         if not rtl:
             return start, start + count - 1
@@ -542,7 +661,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         canvas.rect(0, 0, page[0], page[1], stroke=0, fill=1)
         canvas.restoreState()
 
-    # Every page carries the hotel, the register title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
+    # Every page carries the hotel, the register title, the period and page x of y (batch 50 item 3):
     # past page one the sheet had only the column header.
     # The footer names the document in the page's own language, taken from the same three-language title the page
     # itself prints (T("title")). It used to call L('كشف الرواتب'), which has no English or Chinese entry, so the
@@ -568,7 +687,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     items = list(db.scalars(
         select(PayrollItem).where(PayrollItem.payroll_run_id == run.id).order_by(PayrollItem.employee_code_snapshot)
     ))
-    # REG-6 (Main, 8 Dec 2026): the sheet prints the date the money actually left, from the recorded payments, and an
+    # REG-6: the sheet prints the date the money actually left, from the recorded payments, and an
     # unpaid row prints a dash instead of the run's planned pay date. The run's pay date stays in the header.
     paid_by_item = _paid_dates(db, items)
 
@@ -589,7 +708,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.title = T("title")
     sheet.sheet_view.rightToLeft = language == "ar"
     value_align = "right" if language == "ar" else "left"
-    money = "#,##0"  # whole pounds, as the PDF prints them (Main, 7 Dec 2026)
+    money = "#,##0"  # whole pounds, as the PDF prints them (final-review choices:41 — the register prints whole pounds (7 Dec 2026 11:30)) 
     bold = Font(bold=True)
     head_fill = PatternFill("solid", fgColor="24415E")
     head_font = Font(bold=True, color="FFFFFF")
@@ -607,7 +726,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([])
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
-    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Main, 7 Dec 2026).
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (8 Dec 2026 decisions item 14 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — the total is the sum of the printed cells).
     totals_earn = printed_total([_printed_earn(i, earn_cols) for i in items])
     totals_ded = printed_total([_printed_ded(i, ded_cols) for i in items])
     totals_net = printed_total([_net_column(i) for i in items])
@@ -624,7 +743,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     broken = _gap_is_rounding_only(items, base_earn, base_ded)
     if broken:
         raise PayrollRegisterNotReadable(broken)
-    headers = [T("employee")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
+    headers = [T("employee"), L("القسم")] + [L(c[1]) for c in earn_cols] + [L("إجمالي المستحقات")]
     headers += [L(c[1]) for c in ded_cols]
     if has_ded:
         headers += [L("إجمالي الخصومات")]
@@ -652,7 +771,11 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         return printed_pounds(_dec(column(item)))
 
     def row_values(item):
-        values = [f"{item_employee_name(item, language)} · {item.employee_code_snapshot} · {item_department(item, language)}"]
+        # The name and the code on one line, the department in its own column: the overlap came from the Arabic
+        # department beside the Latin code inside one cell, and the department is not in that cell any more (Main,
+        # 10 Dec 2026). On the Arabic sheet the name leads, so the cell opens with the paragraph's own direction.
+        values = [f"{item_employee_name(item, language)} · {item.employee_code_snapshot}",
+                  item_department(item, language)]
         values += [float(printed_cell(item, c[2])) for c in earn_cols]
         values.append(float(printed_pounds(sum((printed_cell(item, c[2]) for c in earn_cols), Decimal(0)))))
         values += [float(printed_cell(item, c[2])) for c in ded_cols]
@@ -671,7 +794,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
         for cell in sheet[sheet.max_row][1:]:
             cell.number_format = money
 
-    totals = [T("total")]
+    totals = [T("total"), ""]
     totals += [float(sum((printed_cell(i, c[2]) for i in items), Decimal(0))) for c in earn_cols]
     totals.append(float(totals_earn))
     totals += [float(sum((printed_cell(i, c[2]) for i in items), Decimal(0))) for c in ded_cols]
@@ -696,7 +819,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     gap_names = employees_without_this_month_allowances(db, run, items)
     if gap_names:
         # Allowances are not carried automatically, so a month with none recorded must not look like a month of
-        # zeroes without anyone noticing (Main, 8 Dec 2026).
+        # zeroes without anyone noticing.
         sheet.append([T("allowance_gap")])
         _full_width(sheet, sheet.max_row)
         sheet.append(["، ".join(gap_names)])
@@ -718,31 +841,44 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.merge_cells(start_row=sheet.max_row, start_column=2, end_row=sheet.max_row, end_column=4)
     sheet.cell(row=sheet.max_row, column=2).alignment = Alignment(horizontal=value_align)
 
-    sheet.row_dimensions[header_row].height = 34
-    # The employee column fits the longest "name · code · department" cell in this language
-    # instead of a fixed width that cut names (Main, 5 Dec 2026).
+    # The employee column fits the longest "name · code" cell in this language instead of a fixed width that cut names.
     employee_width = max(
         _cell_units(T("employee")),
         *(_cell_units(row_values(item)[0]) for item in items),
     )
-    # The cell holds "name · code · department". Where that is wider than the column it wraps onto as many lines as
-    # it needs instead of being cut at the column edge or run into the salary column (Main, 7 Dec 2026: only the
-    # name printed on AR page 79). The measure is the wider of the character count and display_width, because
-    # LibreOffice lays mixed Arabic/Latin text out at about one column unit per character: a 44-character Arabic
-    # cell in a 41-wide column overflowed and touched the figure beside it, though display_width read 39.
+    # Where the cell is still wider than the column it wraps onto as many lines as it needs instead of being cut at
+    # the column edge or run into the salary column (only the name printed on AR page 79). The width comes from the
+    # drawn font's real advances.
     column_width = min(round(employee_width) + 2, 46)
     sheet.column_dimensions["A"].width = column_width
-    per_line = max(column_width - 0.7, 1)
     for row_index in range(header_row + 1, sheet.max_row + 1):
         cell = sheet.cell(row=row_index, column=1)
         if not isinstance(cell.value, str):
             continue
-        units = _cell_units(cell.value)
-        if units > per_line:
-            cell.alignment = Alignment(wrap_text=True, vertical="top")
-            sheet.row_dimensions[row_index].height = 15 * math.ceil(units / per_line)
+        lines = sum(_wrapped_lines(part, column_width) for part in cell.value.split("\n"))
+        cell.alignment = Alignment(wrap_text=True, vertical="top", horizontal=value_align)
+        if lines > 1:
+            sheet.row_dimensions[row_index].height = 15 * lines
     for column in range(2, len(headers) + 1):
         sheet.column_dimensions[sheet.cell(row=1, column=column).column_letter].width = 14
+    # The department column holds a whole department name: at the figure width a name broke inside a word.
+    department_width = max(
+        _cell_units(L("القسم")),
+        *(_cell_units(item_department(item, language)) for item in items),
+    )
+    sheet.column_dimensions["B"].width = min(max(round(department_width) + 2, 14), 26)
+    # The header height follows the longest title wrapped at its own column's width, in this language. A fixed 34 cut
+    # the Arabic «خصم تأخير/انصراف مبكر» to three lines and dropped «مبكر», while English and Chinese fitted (Main,
+    # 10 Dec 2026). It is measured after the widths are set: the width is what decides how many lines a title needs.
+    header_lines = 1
+    for column in range(1, len(headers) + 1):
+        head_cell = sheet.cell(row=header_row, column=column)
+        label = head_cell.value if isinstance(head_cell.value, str) else ""
+        width = sheet.column_dimensions[head_cell.column_letter].width or 14
+        header_lines = max(header_lines, _wrapped_lines(label, width))
+    # 15 points a line cut the Arabic second line, so each line gets 18; and the row keeps one spare line, because a
+    # wrapped line in Arabic sits lower than the Latin line height the count assumes (Main, 10 Dec 2026).
+    sheet.row_dimensions[header_row].height = (header_lines + 1) * 18
     sheet.freeze_panes = sheet.cell(row=header_row + 1, column=2)
     from app.print_layout import place_xlsx_logo
     # Logo in A1 beside the hotel name. The Excel sheet flows over as many pages as the staff need (Main, 7 Dec 2026,

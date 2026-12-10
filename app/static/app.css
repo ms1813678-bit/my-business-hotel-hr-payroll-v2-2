@@ -1234,6 +1234,11 @@ a.rep-run:not(.btn-primary) { border: 1.5px solid var(--border-strong); color: v
 .language-picker a { padding: 10px 14px; color: #475569; text-decoration: none; }
 .language-picker a.active { background: #faf3e3; color: #87661e; font-weight: bold; }
 .language-picker a:focus-visible, .language-picker summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* The header picker keeps its own row above the page instead of floating over it. Absolute positioning put it on top
+   of the page's first line: at 1280 the breadcrumb link was cut to «All Payro» and «كل المسيرات» to «كل الم», and at
+   390 the fixed menu button sat over the pill and cut «English» (reviewer 3, 10 Dec 2026). Only the header copy is
+   changed; the pre-auth picker keeps its absolute placement above the login shell. */
+.app-lang-bar .language-picker { position: static; top: auto; inset-inline-end: auto; z-index: auto; }
 @media (max-width: 700px) {
   .settings-grid { grid-template-columns: minmax(0,1fr); }
   .settings-row { flex-wrap: wrap; }
@@ -1327,7 +1332,7 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .six-month-balance { background: #fde2e2; }
 .six-month-star { color: var(--danger); font-weight: 700; }
 
-/* A label and its value are two elements, never one sentence (Main, 10 Dec 2026). The label sits on its own line in
+/* A label and its value are two elements, never one sentence. The label sits on its own line in
    small muted text and the value sits under it, so a screen reader and the owner both read the value as a value.
    Every "label: value" pair on a screen uses templates/_label_value.html, not a hand-written span. */
 .kv { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
@@ -1339,7 +1344,7 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .kv-pair .kv-label::after { content: ":"; }
 .kv-pair-tight { margin-inline-end: 0; }
 
-/* The refused-changes screen: its actions belong under the table, not on the table's last line (Main, 10 Dec 2026). */
+/* The refused-changes screen: its actions belong under the table, not on the table's last line. */
 .refused-actions {
   display: flex;
   flex-wrap: wrap;

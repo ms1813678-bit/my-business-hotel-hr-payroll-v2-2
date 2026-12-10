@@ -26,7 +26,7 @@ def exact_amount(value) -> Decimal:
     if not amount.is_finite():
         raise ValueError("Enter a finite amount.")
     # Sign and ceiling are checked before quantize: quantizing 1e30 raises InvalidOperation, which is an
-    # ArithmeticError and not a ValueError, so it escaped the route's handler as a 500 (Main, 10 Dec 2026).
+    # ArithmeticError and not a ValueError, so it escaped the route's handler as a 500.
     if amount <= 0:
         raise ValueError("Enter a positive amount.")
     if amount > MAX_INPUT_AMOUNT:

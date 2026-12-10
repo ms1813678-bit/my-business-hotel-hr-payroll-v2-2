@@ -33,6 +33,21 @@ from app.models import (
     PayrollPayment,
 )
 
+def _reply_name(name: str, language: str) -> str:
+    """An employee name spelled the way the reply's own language spells it.
+
+    Names are entered in Arabic and the English and Chinese pages carry the Latin spelling (Mo, 1 Dec 2026). These
+    replies are text, not a page, so they held the Arabic string and an English reply answered "MY-0001 — أحمد محمد
+    علي" while the same person's English payslip read "Ahmed Mohamed Ali". The spelling comes from
+    the same generator the documents use, so the reply and the sheet agree.
+    """
+    text = (name or "").strip()
+    if language not in ("en", "zh"):
+        return text
+    from app.ar_translit import transliterate
+    return transliterate(text) or text
+
+
 def _msg(language: str, ar: str, en: str, zh: str) -> str:
     return {"ar": ar, "en": en, "zh": zh}.get(language, ar)
 
@@ -497,7 +512,7 @@ def format_employee_report(report: dict[str, Any], language: str = "ar") -> str:
     not_set = _msg(language, "غير محدد", "Not set", "未设定")
     for item in report["items"]:
         lines.append(
-            f"{item['code']} — {item['name']} — {status_label(item['status'], language)} — "
+            f"{item['code']} — {_reply_name(item['name'], language)} — {status_label(item['status'], language)} — "
             f"{item['department'] or not_set} / {item['branch']} — {item['position']} — "
             + _msg(language,
                 f"تعيين {item['hire_date']} — أساسي {_money_text(item['basic_salary'])} جنيه — {item['daily_hours']} ساعة يوميًا",
@@ -576,7 +591,7 @@ def format_payroll_report(report: dict[str, Any], language: str = "ar") -> str:
         return "\n".join(lines)
     for item in report["items"]:
         lines.append(
-            f"{item['code']} — {item['name']} — " + _msg(language,
+            f"{item['code']} — {_reply_name(item['name'], language)} — " + _msg(language,
                 f"أساسي {_money_text(item['base_salary'])} — إضافات {_money_text(item['bonuses'])} — خصومات {_money_text(item['deductions'])} — صافي {_money_text(item['net_pay'])} — مدفوع {_money_text(item['paid'])}",
                 f"base {_money_text(item['base_salary'])} — additions {_money_text(item['bonuses'])} — deductions {_money_text(item['deductions'])} — net {_money_text(item['net_pay'])} — paid {_money_text(item['paid'])}",
                 f"基本 {_money_text(item['base_salary'])} — 加项 {_money_text(item['bonuses'])} — 扣款 {_money_text(item['deductions'])} — 实发 {_money_text(item['net_pay'])} — 已付 {_money_text(item['paid'])}")
@@ -826,7 +841,7 @@ def format_attendance_analysis(report: dict[str, Any], language: str = "ar") -> 
                     {"approved": "approved correction", "fingerprint": "fingerprint", "program": "schedule program"}[item["source"]],
                     {"approved": "已批准的修正", "fingerprint": "指纹打卡", "program": "排班系统"}[item["source"]])
                 lines.append(
-                    f"{index}) {item['employee_code']} — {item['employee_name']} — "
+                    f"{index}) {item['employee_code']} — {_reply_name(item['employee_name'], language)} — "
                     + _msg(language, f"تأخر {item['late_minutes']} دقيقة",
                            f"{item['late_minutes']} min late", f"迟到 {item['late_minutes']} 分钟")
                     + f" — {source_label}"
@@ -849,7 +864,8 @@ def format_attendance_analysis(report: dict[str, Any], language: str = "ar") -> 
                     "لا يوجد موعد مجدول" if item["gap"] == "no_schedule" else "لا توجد بصمة",
                     "no scheduled start" if item["gap"] == "no_schedule" else "no clock-in",
                     "无排班时间" if item["gap"] == "no_schedule" else "无打卡记录")
-                lines.append(f"   - {item['employee_code']} — {item['employee_name']} — {gap_label}")
+                lines.append(f"   - {item['employee_code']} — "
+                             f"{_reply_name(item['employee_name'], language)} — {gap_label}")
             if len(missing) > 10:
                 lines.append(_msg(language,
                     f"... و{len(missing) - 10} سجلًا إضافيًا غير قابل للحكم.",
@@ -934,9 +950,10 @@ def format_leave_balance(report: dict[str, Any], language: str = "ar") -> str:
     day_word = _msg(language, "يوم", "days", "天")
     day_word_one = _msg(language, "يوم", "day", "天")
     for emp in report["employees"]:
-        lines.append(_msg(language, f"الموظف {emp['code']} — {emp['name']}:",
-                          f"Employee {emp['code']} — {emp['name']}:",
-                          f"员工 {emp['code']} — {emp['name']}："))
+        shown_name = _reply_name(emp["name"], language)
+        lines.append(_msg(language, f"الموظف {emp['code']} — {shown_name}:",
+                          f"Employee {emp['code']} — {shown_name}:",
+                          f"员工 {emp['code']} — {shown_name}："))
         if not emp["balances"]:
             lines.append(_msg(language, "   لا توجد أنواع إجازة تتابع رصيدًا.",
                               "   No balance-tracking leave types.", "   没有跟踪余额的请假类型。"))
@@ -980,7 +997,7 @@ def build_advance_report(question: str) -> dict[str, Any]:
                     AdvanceInstallment.advance_request_id == request.id
                 ).order_by(AdvanceInstallment.installment_number)
             ).all()
-            # Main's decision, 9 Dec 2026: a reversed installment is not due. The reversal means the money was
+            # A reversed installment is not due. The reversal means the money was
             # given back, so counting it again would ask the employee to pay it twice.
             remaining = [
                 inst for inst in installments
@@ -1012,7 +1029,7 @@ def format_advance_report(report: dict[str, Any], language: str = "ar") -> str:
         return "\n".join(lines)
     for item in report["items"]:
         lines.append(
-            f"#{item['id']} — {item['code']} {item['name']} — " + _msg(language,
+            f"#{item['id']} — {item['code']} {_reply_name(item['name'], language)} — " + _msg(language,
                 f"مبلغ {_money_text(item['amount'])} — نوع {code_label(TYPE_LABELS_AR, item['type'], language)} — حالة {status_label(item['status'], language)} — أقساط متبقية {item['remaining_installments']} بقيمة {_money_text(item['remaining_amount'])}",
                 f"amount {_money_text(item['amount'])} — type {code_label(TYPE_LABELS_AR, item['type'], language)} — status {status_label(item['status'], language)} — {item['remaining_installments']} remaining installments totaling {_money_text(item['remaining_amount'])}",
                 f"金额 {_money_text(item['amount'])} — 类型 {code_label(TYPE_LABELS_AR, item['type'], language)} — 状态 {status_label(item['status'], language)} — 剩余 {item['remaining_installments']} 期，共 {_money_text(item['remaining_amount'])}")
@@ -1084,7 +1101,8 @@ def format_staff_actions(report: dict[str, Any], language: str = "ar") -> str:
     for item in report["items"]:
         amount = _msg(language, f" — مبلغ {_money_text(item['amount'])}", f" — amount {_money_text(item['amount'])}", f" — 金额 {_money_text(item['amount'])}") if item["amount"] else ""
         lines.append(
-            f"#{item['id']} — {item['code']} {item['name']} — {code_label(KIND_LABELS_AR, item['kind'], language)} — "
+            f"#{item['id']} — {item['code']} {_reply_name(item['name'], language)} — "
+            f"{code_label(KIND_LABELS_AR, item['kind'], language)} — "
             f"{item['title']} — {status_label(item['status'], language)}{amount}"
         )
     lines.append(_msg(language, f"المصدر: سجل الجزاءات والمكافآت لشهر {report['month']}.",

@@ -42,7 +42,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 .sign { display: flex; gap: 8mm; margin: 4mm 0 2mm; flex-wrap: wrap; }
 .sign .f { flex: 1 1 40%; }
 /* When the sheet does not fit one page the refusal note is shown and the print button is disabled, but the paper
-   still came out: the browser prints what is on the page whatever the script decided (FORMS-5, Main 9 Dec 2026).
+   still came out: the browser prints what is on the page whatever the script decided (FORMS-5).
    A refused sheet is now taken out of the printed page as well, so nothing goes on paper and the note says why. */
 @media print {
   .toolbar { display: none; }
@@ -74,7 +74,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 /* Keep the sheet on one page (Mo: the clearance form is one page). If the content is taller than the A4 area the
    page margins leave, the sheet is scaled down to 90% once. If it still does not fit at 90%, the sheet refuses to
    print and says so, the way the advance PDF and the certificate refuse, instead of printing a page 2 that carries
-   only the signature block (Main, 6 Dec 2026). */
+   only the signature block. */
 (function () {
   var MM = 96 / 25.4, PAGE_MM = 297, MARGIN_MM = 20;   /* @page margin 10mm top and bottom */
   function fits() {
@@ -90,7 +90,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
     var button = document.getElementById('sheet-print');
     if (note) note.hidden = false;
     /* A refused sheet offers no print action at all: a disabled button still sits there looking usable, and the
-       paper a click produced carried the refusal sentence and nothing else (Main, 10 Dec 2026). */
+       paper a click produced carried the refusal sentence and nothing else. */
     if (button) { button.disabled = true; button.hidden = true; }
     /* The paper must be empty too, not only the button disabled: the print stylesheet hides .sheet on a refused page. */
     document.body.classList.add('sheet-refused');

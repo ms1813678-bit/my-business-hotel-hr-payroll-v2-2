@@ -233,7 +233,7 @@ def detail_label(value: str, language: str) -> str:
 
 REASON_LABELS_AR = {
     # The three stored reason codes below reach the audit screen through this map. They printed raw in all three
-    # languages because they are written as `reason=` by helpers, which the old gate never scanned (Main, 10 Dec 2026).
+    # languages because they are written as `reason=` by helpers, which the old gate never scanned.
     ("sync_scope_changed", "permission_definition_changed"): "تغيّرت تعريفات الصلاحيات",
     ("sync_scope_refreshed", "full_refresh_requested"): "طُلب تحديث كامل للبيانات",
     ("sync_pull_main_value_overwrote_device", "main_is_reference"): "الجهاز الرئيسي هو المرجع، فحلّت قيمته محل قيمة الجهاز",
@@ -318,7 +318,7 @@ def reason_label(action: str, reason: str, language: str) -> str:
         return _translate_text(template_ar, language).format(**values)
     # A stored code whose action does not match the pair the map expects still reaches the screen as a code. The
     # screen has a label for it, so print the label: a row written by an older build is not a reason to show the
-    # manager a token (Main, 10 Dec 2026, 02:39). Only snake_case codes are touched; a typed note stays verbatim.
+    # manager a token. Only snake_case codes are touched; a typed note stays verbatim.
     if _STORED_CODE.match(reason.strip()):
         code_label_ar = ACTION_LABELS.get(reason.strip())
         if code_label_ar is not None:
@@ -357,11 +357,10 @@ def system_reason(value: str, language: str) -> str:
 
 # The audit action and sync conflict labels that had no Arabic label at all. One block because they share one reason:
 # a stored code reaches the audit screen through ACTION_LABELS, and a code with no label prints as the code itself
-# (Main, 9 Dec 2026).
 ACTION_LABELS.update({
     # The three sync reason codes below also live in REASON_LABELS_AR as the second half of an (action, reason)
     # pair. A row written by an older build, or by a path that stores a different action, missed that pair and
-    # printed the raw code in all three languages on /settings/audit (Main, 10 Dec 2026, 02:39).
+    # printed the raw code in all three languages on /settings/audit.
     'main_is_reference': 'الجهاز الرئيسي هو المرجع، فحلّت قيمته محل قيمة الجهاز',
     'permission_definition_changed': 'تغيّرت تعريفات الصلاحيات',
     'full_refresh_requested': 'طُلب تحديث كامل للبيانات',
@@ -476,7 +475,7 @@ ACTION_LABELS.update({
 
 
 # Values stored in a row that the owner reads as words: an advance is regular or in installments, a staff action is a
-# sanction or a reward. The codes never reach the screen or the answer text (Main, 10 Dec 2026).
+# sanction or a reward. The codes never reach the screen or the answer text.
 TYPE_LABELS_AR = {"regular": "عادي", "installment": "أقساط"}
 KIND_LABELS_AR = {"sanction": "جزاء", "reward": "مكافأة"}
 

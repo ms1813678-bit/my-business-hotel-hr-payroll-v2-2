@@ -19,7 +19,7 @@ def test_the_port_is_probed_before_env_is_written_and_before_any_database_call()
 
     The first `Test-PortListening` in the file is the definition of the helper and its use when an existing
     DATABASE_URL is read (line ~80), which is a different path from the port a person types. Comparing bare
-    first-occurrence positions measured the helper's position, not this order (Main, 10 Dec 2026, 03:47).
+    first-occurrence positions measured the helper's position, not this order.
     """
     text = _text()
     # From the moment the port is read as an answer, so a probe placed before the parse is inside the slice and fails.
@@ -47,7 +47,7 @@ def test_a_connection_failure_is_only_called_credentials_when_something_answered
 
     The first credentials failure in the file is the one inside the branch that matched an authentication error in
     the step's own output - correct there, and the server has already answered. When the port is known dead, the
-    port sentence has to come first (Main, 10 Dec 2026, 03:47).
+    port sentence has to come first.
     """
     text = _text()
     failure = text[text.index("scripts.initialize_database"):]

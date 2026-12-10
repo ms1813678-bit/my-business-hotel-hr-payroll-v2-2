@@ -23,14 +23,14 @@ utf8_read_guard.install()
 
 
 @pytest.fixture(autouse=True)
-def no_restored_database_flag_left_armed():
+def no_restored_database_flag_left_armed(request):
     """Start every test with the post-restore passphrase requirement off.
 
     A restore arms ``post_restore_passphrase_required`` and the login route then answers 401 until the backup
     passphrase is presented - correct for the product, and on the login screen the owner is told what to do. In the
     suite the flag outlives the file that armed it, and every later test in the same database that signs in gets 401
     instead of 303: test_insurance_years_http_pg::test_screen_roles_review_save_and_secondary failed that way on both
-    Linux and Windows (Main, 10 Dec 2026). Clearing it here closes the whole class at once instead of chasing the
+    Linux and Windows. Clearing it here closes the whole class at once instead of chasing the
     file that arms it, the same way the restore-security purge had to take its employees with it.
     """
     from sqlalchemy import text
@@ -41,7 +41,7 @@ def no_restored_database_flag_left_armed():
         """Turn the passphrase requirement off, and never hide a failure to do it.
 
         A swallowed error here would let the very 401 this exists to prevent happen again with nothing in the
-        output, which is worse than no fixture at all (Main, 10 Dec 2026).
+        output, which is worse than no fixture at all.
         """
         from sqlalchemy.exc import OperationalError, ProgrammingError
 
@@ -57,8 +57,12 @@ def no_restored_database_flag_left_armed():
 
     clear()
     yield
-    # And after, so a file that arms the flag cannot leave it armed for whatever runs next in any order.
-    clear()
+    # And after, so a file that arms the flag cannot leave it armed for whatever runs next in any order - except in a
+    # test that took the connection away on purpose. There the clear cannot run, and reporting that as an error would
+    # turn the test's own setup into a defect. The test says so with a marker; this fixture does not guess from the
+    # error, because guessing is what swallowing the error used to do.
+    if request.node.get_closest_marker("database_unavailable_by_design") is None:
+        clear()
 
 
 def _alembic_head() -> str:

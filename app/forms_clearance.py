@@ -66,7 +66,7 @@ class ClearanceFormData:
 # screen's 120 on one page is a layout change to a printed sheet, which needs a mockup for the owner first; until then
 # this guard stops a paste, and the sheet's own one-page refusal (forms_single_print.html) is what catches the rest.
 # The three long fields other than the names stop at 70: rendered here, all five long fields at 70 together stay on one
-# page, while the same five at 75 make two (Main, 10 Dec 2026, measured by rendering this template). The two name boxes
+# page, while the same five at 75 make two (measured by rendering this template). The two name boxes
 # keep the screen's 120 because each of them alone at 120 is one page.
 _TEXT_FIELDS = {
     "اسم الموظف": ("employee_name", 120),
@@ -96,7 +96,7 @@ def _validate(data: ClearanceFormData) -> None:
     if data.reason is ClearanceReason.OTHER and not data.reason_other.strip():
         raise ClearanceDataError("سبب انتهاء الخدمة «أخرى» يحتاج نصًا توضيحيًا.")
     # The two fields filled from the employee record are not on the screen: a clerk who sees "employee_name_latin" in a
-    # refusal has nothing to fix. They report the Arabic field the clerk does see (FORMS-4, Main 10 Dec 2026).
+    # refusal has nothing to fix. They report the Arabic field the clerk does see (FORMS-4).
     hidden_to_visible = {"employee_name_latin": "اسم الموظف", "job_title_zh": "المسمى الوظيفي"}
     too_long = list(dict.fromkeys(
         f"{hidden_to_visible.get(attribute, label)} (حده {limit} حرفًا)"
@@ -115,7 +115,7 @@ def clearance_values(data: ClearanceFormData) -> dict[str, str]:
         "employee_name": data.employee_name.strip(),
         "job_title": data.job_title.strip(),
         # A blank optional field leaves a neutral dash in the Chinese panel: falling back to the Arabic name or title
-        # put Arabic letters in front of a Chinese reader (Main, 7 Dec 2026, item Z2).
+        # put Arabic letters in front of a Chinese reader (item Z2).
         "employee_name_latin": data.employee_name_latin.strip() or "—",
         "job_title_zh": data.job_title_zh.strip() or "—",
         "national_id": data.national_id.strip(),
@@ -134,7 +134,7 @@ def clearance_values(data: ClearanceFormData) -> dict[str, str]:
 # clearance that came out two pages was handed to the employee without a word. LibreOffice is not on the hotel laptop,
 # so the guard cannot count pages: it holds the budget measured here by rendering this template. The two name boxes hold
 # 90 characters each together with the other three at their 70 and stay on one page; 100 in each name box makes two
-# pages even when the other three are empty, so the names and the rest carry separate budgets (Main, 10 Dec 2026).
+# pages even when the other three are empty, so the names and the rest carry separate budgets.
 NAME_CHARACTER_BUDGET = 180
 TEXT_CHARACTER_BUDGET = 210
 

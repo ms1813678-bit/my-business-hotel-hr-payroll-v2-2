@@ -348,7 +348,7 @@ def build_confirmation_preview(plan: dict[str, Any], *, session=None) -> dict[st
             target_status = {"approve_payroll_run": "approved", "close_payroll_run": "closed"}[action]
             new_values = {"status": target_status, "reason": _display_value(plan.get("reason"))}
             snapshot = {"action": action, "target": {"type": "payroll_run", "id": item.id}, "current": old}
-            risks.append("هذه عملية مالية مؤثرة. راجع كل بنود المسير والاستقطاعات والأقساط قبل التأكيد.")
+            risks.append("هذه عملية مالية مؤثرة. راجع كل بنود المسير والخصومات والأقساط قبل التأكيد.")
 
         else:
             new_values = {key: _display_value(value) for key, value in plan.items()

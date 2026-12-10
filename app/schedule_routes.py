@@ -42,7 +42,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.attendance_reasons import reason_text
+from app.attendance_reasons import attendance_reason
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_schedule_access
@@ -114,7 +114,7 @@ TEXT: dict[str, dict[str, str]] = {
         "مستلم": "Received",
         "الصف": "Row",
         "الخلية": "Cell",
-        # The screen's generic error label (Main, 6 Dec 2026: it was missing from both tables and stayed Arabic).
+        # The screen's generic error label (it was missing from both tables and stayed Arabic).
         "تعذر إكمال العملية.": "The operation could not be completed.",
     },
     "zh": {
@@ -239,7 +239,7 @@ def _registered_weeks(db: Session, departments: list[Department], week_starts: l
     return {(row.department_id, row.week_start): row.status for row in rows}
 
 
-# The month as the owner reads it, never the machine's "2026-12" (Main, 10 Dec 2026). Chinese puts the year first.
+# The month as the owner reads it, never the machine's "2026-12". Chinese puts the year first.
 _MONTH_NAMES: dict[str, tuple[str, ...]] = {
     "ar": ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
            "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"),
@@ -300,8 +300,11 @@ def _code_text(value: Any, language: str) -> str:
     code = str(value).strip()
     if not CODE_TOKEN.fullmatch(code):
         return DASH
-    shown = reason_text(code, language)
-    return UNKNOWN_ISSUE.get(language, UNKNOWN_ISSUE["ar"]) if shown == code else shown
+    # This page answers for its own codes. The attendance module's generic sentence tells the reader to download the
+    # week again and upload it, which is not what this screen says to do, and `reason_text` now returns that sentence
+    # for any code it does not know - so its answer can no longer be compared with the code to detect the miss.
+    shown = attendance_reason(ValueError(code), language)
+    return shown or UNKNOWN_ISSUE.get(language, UNKNOWN_ISSUE["ar"])
 
 
 def _issues(parsed: Any, language: str) -> list[dict[str, str]]:
@@ -458,7 +461,7 @@ def router(templates):
             _week_row(db, department_id=department.id, week_start=week_start, export_id=export_id,
                       actor=admin.username)
             # The export number is on the week row before the file is built, so no file can leave carrying a number the
-            # database never took (Main, 4 Dec 2026).
+            # database never took.
             db.flush()
             payload = _build_week_workbook(db, department_id=department.id, week_start=week_start,
                                            export_id=export_id)

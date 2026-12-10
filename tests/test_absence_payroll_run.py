@@ -65,7 +65,7 @@ def test_run_without_u_days_has_no_absence(db):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Main, 10 Dec 2026: one employee, a 31-day month, a raise effective the 16th, three absence days and five late days.
+# One employee, a 31-day month, a raise effective the 16th, three absence days and five late days.
 # The run is built start to finish, the figure has to be right, the recompute has to give the same figure, and the
 # printed payslip has to show the per-day basis behind the deduction.
 # ---------------------------------------------------------------------------------------------------------------------

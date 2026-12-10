@@ -15,7 +15,7 @@ from tests.test_department_workbook import make_sample
 
 
 # The tables these cases assert stay untouched. The database is shared with every other test in the session, so a
-# global zero measured rows another case left behind and failed without a defect (Main, 10 Dec 2026). Each case
+# global zero measured rows another case left behind and failed without a defect. Each case
 # compares against what it found when it started.
 BASE = {}
 BASELINE_MODELS = (AttendanceDailyRecord, AttendanceEvidenceReviewReceipt, AttendanceEvidenceConsumption,
@@ -141,7 +141,7 @@ def test_malformed_identity_controlled(review_context,field,value):
 def test_nonascii_reason_and_current_session_supported(review_context):
     db,actor,auth,source,export,receipt,pattern,args=review_context
     # Rolled back at the end: this case used to leave its receipt row in the shared test database, and the next run
-    # of test_closed_period_refuses_actual_rows then counted it and failed (Main, 10 Dec 2026). A test leaves the
+    # of test_closed_period_refuses_actual_rows then counted it and failed. A test leaves the
     # database as it found it.
     with db.begin_nested() as tx:
         old=db.get(AdminSession,auth['session_id']);db.delete(old);db.flush()
@@ -156,7 +156,7 @@ def test_nonascii_reason_and_current_session_supported(review_context):
 def test_closed_period_refuses_actual_rows(review_context,kind):
     db,actor,auth,source,export,receipt,pattern,args=review_context
     # Counted around the call, not against zero: the test database is shared with every other test in the session,
-    # so a receipt another test left behind made this case fail without a defect (Main, 10 Dec 2026). Its own rows
+    # so a receipt another test left behind made this case fail without a defect. Its own rows
     # are rolled back too.
     before=count(db,AttendanceEvidenceReviewReceipt)
     with db.begin_nested() as tx:

@@ -1,4 +1,4 @@
-"""Screens round money the way the ledger does: half up, never half to even (DISP-1, Main 9 Dec 2026).
+"""Screens round money the way the ledger does: half up, never half to even (DISP-1).
 
 `format(Decimal, '.2f')` rounds half to even, so a stored 12.13 overtime figure showed on screen as 12.12 and a
 stored 0.01 showed as 0.00. The two page filters and the shared money filter now go through app.payroll_math.money.

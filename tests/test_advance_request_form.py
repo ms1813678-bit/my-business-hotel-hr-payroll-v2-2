@@ -66,7 +66,7 @@ def test_the_printed_header_carries_the_hotel_name_once(language):
     ("1", "One Egyptian pound only"),
     ("21", "Twenty-one Egyptian pounds only"),
     ("100", "One hundred Egyptian pounds only"),
-    ("1250.50", "One thousand two hundred fifty Egyptian pounds and 50 piastres only"),
+    ("1250.50", "One thousand two hundred and fifty Egyptian pounds and 50 piastres only"),
     ("1000000", "One million Egyptian pounds only"),
     ("0.05", "Zero Egyptian pounds and 05 piastres only"),
 ])
@@ -139,7 +139,7 @@ def test_filled_english_sheet_has_english_words_and_regular_plan():
     # The words follow the figure printed beside them (Main, 7 Dec 2026, batch 50 item 1): 1,250.50 prints as 1,251,
     # so the words say fifty-one pounds and no piastres. This pin used to expect the stored amount in words beside a
     # rounded figure, which is the defect.
-    assert words == [("One thousand two hundred fifty-one Egyptian pounds only",)]
+    assert words == [("One thousand two hundred and fifty-one Egyptian pounds only",)]
 
 
 def test_unequal_installments_show_first_and_last():

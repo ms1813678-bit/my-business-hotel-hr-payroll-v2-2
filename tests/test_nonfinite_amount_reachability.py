@@ -1,6 +1,6 @@
 """On real PostgreSQL: a non-finite or huge advance amount stops in Python, not in the database.
 
-The rule, decided 10 Dec 2026 (Main): the refusal belongs to the layer that can say what is wrong in a sentence. A
+The rule, decided 10 Dec 2026: the refusal belongs to the layer that can say what is wrong in a sentence. A
 NumericValueOutOfRange from the column reaches the clerk as a failure page, so every one of these four is refused by
 exact_amount before the row is built, with the request_amount code the route already reports. This used to be a
 characterization of the old split (Infinity and 1E400 reached the database, NaN raised InvalidOperation); that split

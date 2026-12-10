@@ -19,6 +19,11 @@ def _prepare(client):
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
         for k, v in FIELDS.items():
             setattr(item, k, Decimal(v))
+        # A figure typed by hand is HR's own: the screen sets this flag when they type it, and a test that writes the
+        # column directly has to do the same or the lateness rows behind the rule re-derive it (payroll_workflow.py
+        # `_lateness_deduction_from_stored_rates`). The partial POST must still keep the figure.
+        item.lateness_manual = True
+        item.absence_days_manual = True
         item.note = "keep me"
         item_id = item.id
     return run_id, item_id

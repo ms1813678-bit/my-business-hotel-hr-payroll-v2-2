@@ -13,6 +13,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+# The launcher log carries Arabic, and a Windows console defaults to a legacy codepage: printing the tail raised
+# UnicodeEncodeError and killed the job before it could report why the server never answered. Force UTF-8 output.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 REPO = Path(__file__).resolve().parents[2]
 PYW = Path(sys.executable).with_name("pythonw.exe")
 failures = []
@@ -62,7 +68,14 @@ except subprocess.TimeoutExpired:
     observe("wrong folder", "did not exit in 20s (message box probably waiting); killed")
 core("nothing listening after wrong-folder refusal", health() is None)
 
-# 2. Right folder under pythonw (stdout/stderr are None): the server must come up.
+# 2. The app refuses to serve an un-migrated database (by design: «شغّل setup.ps1»), so the throwaway cluster is
+#    set up first. Without this the probe measured the refusal, not the launcher.
+setup = subprocess.run([sys.executable, str(REPO / "scripts" / "initialize_database.py")], cwd=str(REPO), env=env,
+                       capture_output=True, text=True)
+core("throwaway database initialised", setup.returncode == 0,
+     (setup.stderr or setup.stdout or "")[-400:].replace("\n", " | "))
+
+# 3. Right folder under pythonw (stdout/stderr are None): the server must come up.
 srv = subprocess.Popen([str(PYW), "-m", "app.launcher"], cwd=str(REPO), env=env)
 status = None
 end = time.monotonic() + 240

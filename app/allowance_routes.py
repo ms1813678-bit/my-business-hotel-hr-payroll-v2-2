@@ -52,7 +52,7 @@ def allowance_router(templates):
             # Each failure carries its own code, so the page can say which field to fix instead of one generic line.
             # Only an AllowanceError carries a code the page knows: a database failure carries the driver's own token
             # (a lock timeout arrived as 'e3q8'), which matched no branch, so the page told the clerk to check amounts
-            # that were fine (P1, Main 10 Dec 2026).
+            # that were fine (P1).
             # A database failure carries the driver's own token ('e3q8' was a lock timeout), which no branch matches;
             # it is the busy sentence. Everything else keeps its own code, the ceiling included.
             code = 'busy' if isinstance(exc, SQLAlchemyError) else (getattr(exc, 'code', None) or 'save')

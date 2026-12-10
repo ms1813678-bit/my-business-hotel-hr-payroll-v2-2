@@ -1,6 +1,6 @@
 """The installer prints what it wrote for sync, and a failing step explains itself.
 
-Two installer runs were spent chasing the wrong cause (Main, 9 Dec 2026): the sync value it wrote was refused at
+Two installer runs were spent chasing the wrong cause: the sync value it wrote was refused at
 startup and printed nowhere, and an initialize_database failure was followed by "the database username or password is
 wrong" even though the step had already printed its real reason.
 """
@@ -30,7 +30,7 @@ def test_a_failing_database_step_is_not_reported_as_a_credentials_problem():
     # another cause underneath it.
     # Measured by order inside the block, not by adjacency: the regex that expected these two lines to touch broke as
     # soon as a comment and the port check were written between them, which says nothing about the installer's
-    # behaviour (Main, 10 Dec 2026).
+    # behaviour.
     assert 'Write-Host ("initialize_database exit code: " + $DbExit)' in block, block[:600]
     own_output = block.index("if ($script:LastStepOutput")
     credentials = block.index('Write-SetupFailure "credentials"')

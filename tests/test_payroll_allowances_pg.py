@@ -270,13 +270,13 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     assert c.post('/forms/salary-certificate/issue',data={**data,'digest':'0'*64}).status_code==400
     # CERT-H on the route itself, not only in the validator (reviewer, 9 Dec 2026): a POST that never went through the
     # form's max attribute carried a two-million salary and came back 200 with the figure printed on the sheet.
-    # CERT-2 (Main, 9 Dec 2026): the sheet prints the month's own total, so a number typed into a request that never
+    # CERT-2: the sheet prints the month's own total, so a number typed into a request that never
     # went through the form is refused for not being that total. The approved ceiling is a basic-salary limit and is
     # checked on the basic the certificate reads, not on this total.
     over=c.post('/forms/salary-certificate/issue',data={**data,'salary':'2000000'},follow_redirects=False)
     # It pinned the refusal (a number that is not the month's own total refused before anything prints). That refusal
     # credited a decision no message or recorded item supports, so it is reverted and the sheet prints the figure the
-    # clerk typed, as it did at e7d08ac; the open question is in docs/OPEN_ITEMS.md (Main, 10 Dec 2026).
+    # clerk typed, as it did at e7d08ac; the open question is in docs/OPEN_ITEMS.md.
     assert over.status_code==200
     with c.factory() as db:
         # Three: the print issue, the docx issue, and this one. It used to be refused for not being the month's own
@@ -363,12 +363,13 @@ def test_database_constraints_downgrade_and_delete_audit(pgapp):
     ('2200', 'ألفان ومائتا جنيه لا غير'),
     ('2500', 'ألفان وخمسمائة جنيه لا غير'),
     ('2000500', 'مليونان وخمسمائة جنيه لا غير'),
-    # 101 and 1,002 say the currency once: the tail carries it and the head does not repeat it
-    ('101', 'مائة جنيه وجنيه واحد لا غير'),
-    ('201', 'مائتا جنيه وجنيه واحد لا غير'),
+    # a number whose last two digits are 01 is one number: 10 Dec 2026, the head-plus-one-pound-tail shape read as a
+    # legal clause while 6,391 printed «وواحد وتسعون جنيهًا», so 101, 201 and 1,001 join like every other number.
+    ('101', 'مائة وواحد جنيهًا لا غير'),
+    ('201', 'مائتان وواحد جنيهًا لا غير'),
     ('202', 'مائتا جنيه وجنيهان لا غير'),
     ('102', 'مائة جنيه وجنيهان لا غير'),
-    ('1001', 'ألف جنيه وجنيه واحد لا غير'),
+    ('1001', 'ألف وواحد جنيهًا لا غير'),
 ])
 def test_arabic_currency_words_follow_the_counted_noun(amount, expected):
     """Mo through Main, 8 Dec 2026: the words a bank reads must agree with the number they describe.
@@ -405,10 +406,10 @@ def test_certificate_english_words_describe_the_printed_figure():
     # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One" - and the words inside
     # the parenthesis no longer repeat the currency the sentence already names (CERT-F).
     assert '5,001 Egyptian Pounds (Five Thousand and One)' in english
-    # The Arabic words already followed the printed figure and still do. 9 Dec 2026: the noun now appears once, in
-    # the head carries its own noun and the tail adds the one pound, so 5,001 reads «خمسة آلاف جنيه وجنيه واحد»;
-    # on the certificate the parenthesis names no currency at all (CERT-F, 9 Dec 2026), so the head loses its «جنيه».
-    assert any('خمسة آلاف وجنيه واحد' in line for line in ar)
+    # The Arabic words already followed the printed figure and still do. 9 Dec 2026: on the certificate the
+    # parenthesis names no currency at all (CERT-F). 10 Dec 2026: 5,001 is one number, so it reads «خمسة آلاف وواحد»
+    # instead of the head plus a one-pound tail.
+    assert any('خمسة آلاف وواحد' in line for line in ar)
 
 
 def test_the_certificate_form_compares_the_amounts_it_prints():
@@ -537,4 +538,8 @@ def test_the_certificate_review_page_names_where_the_salary_came_from(pgapp):
     page = c.get(f'/forms/salary-certificate?employee_id={employee_id}')
     assert page.status_code == 200
     assert 'مصدر الراتب' in page.text, page.text[:400]
-    assert source['salary_source'] in page.text
+    # The page prints the sentence the owner reads, not the stored code: `_salary_source_label` maps salary_history to
+    # «من سجل الرواتب». The assertion below used to require the raw code, which an Arabic screen must never print.
+    from app.main import _salary_source_label
+    assert source['salary_source'] == 'salary_history'
+    assert _salary_source_label(source['salary_source']) in page.text

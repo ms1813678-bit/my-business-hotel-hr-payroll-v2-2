@@ -1,7 +1,7 @@
 """An employee row may only carry a status the app knows, and the refusal names the allowed ones.
 
 `Employee.status` is a plain String(20) with no CHECK (app/models.py:95). A CHECK on a live database would refuse rows
-that already exist, so the values are enforced in the write path instead (Main, 10 Dec 2026, 02:45). This test pins the
+that already exist, so the values are enforced in the write path instead. This test pins the
 list to the three values the code actually reads and pins the refusal sentence.
 """
 import pytest

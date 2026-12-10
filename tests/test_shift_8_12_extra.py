@@ -127,7 +127,7 @@ def test_matcher_uses_clock_in_only_never_the_shift_length():
 # ---------------------------------------------------------------- work date / reconciliation (pure)
 
 def test_work_date_for_punch_gives_the_started_shift_two_hours_past_twelve():
-    # Main, 9 Dec 2026: a punch more than twelve hours after a shift start belongs to the shift that started, with a
+    # A punch more than twelve hours after a shift start belongs to the shift that started, with a
     # two-hour margin, so the crossing boundary after the start is fourteen hours. Before the start it stays twelve.
     assert work_date_for_punch(datetime(2026, 11, 2, 8, 0), time(20, 0)) == date(2026, 11, 2)   # gap 720, before the start
     assert work_date_for_punch(datetime(2026, 11, 2, 7, 59), time(20, 0)) == date(2026, 11, 1)  # gap 721, before the start
@@ -331,7 +331,7 @@ def test_screen_offers_every_active_department_pattern_and_user_picks_explicitly
     assert 'work_date' in routes and 'windows' in routes
     html = (ROOT / 'app/templates/shift_day_review.html').read_text(encoding='utf-8')
     assert 'for pattern in patterns' in html and 'type="checkbox" name="windows"' in html
-    assert re.search(r'pattern\.start_time\s*}}\s*→\s*{{\s*pattern\.end_time', html)
+    assert re.search(r'pattern\.start_time\|fmt_time\s*}}\s*→\s*{{\s*pattern\.end_time\|fmt_time', html)
     assert 'match_before_minutes' in html   # margins are shown, hours of the shift are shown, length is not computed
 
 

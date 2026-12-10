@@ -116,7 +116,7 @@ def test_http_auth_csrf_roles_and_nothing_written(seeded):
 
 
 def test_summary_line_is_a_sentence_in_every_language(seeded):
-    """The count line read "2 day(s) need review out of 4" (Main, 10 Dec 2026).
+    """The count line read "2 day(s) need review out of 4".
 
     A parenthesised plural is a placeholder, not a sentence a hotel owner reads. The line now names the
     count and the total around two translated fragments, so no language has to carry an "(s)".

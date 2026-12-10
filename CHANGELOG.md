@@ -1,3 +1,31 @@
+## Batch seventeen on e16c561: the payslip prints the installment it is paying, and refuses when its lines do not reach the net (10 Dec 2026)
+
+- The advance deduction on a payslip carries the plan it is paying: «خصم السلف (قسط 1 من 3 — 500 من 1,500)». With no linked
+  schedule, or with two advances in one month, the deduction line prints alone.
+- A payslip whose printed lines are further from the stored net than half a pound per printed line does not print: the
+  screen says the record needs recomputing, in the page's language. A difference inside that allowance still prints its
+  «فرق التقريب» line.
+- A payslip whose linked installment schedule is more than a pound away from the advance deducted does not print either.
+- Absence is recorded in whole days only: a fractional figure is refused with its own sentence, naming the figure typed.
+  Rows that already hold a fraction stay as they are.
+- The per-day detail note under the payslip panels now carries the divisor each day was priced with and the note's own
+  result, so the arithmetic on the sheet reaches the figure beside it, and it prints as one left-to-right run inside the
+  Arabic line.
+- The Arabic amount in words puts every number ending in 01 on the accusative singular: 7,401 reads «سبعة آلاف وأربعمائة
+  وواحد جنيهًا لا غير». Two keeps its dual, and 6,391 is unchanged.
+- The payroll register measures each cell in the font it is drawn in, gives the department its own column in the Excel
+  sheet, and titles the lateness column «تأخير / انصراف» inside a «الخصومات» block.
+- The salary certificate's review page prints the source month in the page's language and translates «مصدر الراتب» with
+  its value.
+- A payroll refusal and the missing-employee alert name the employee in the page's language, the Latin spelling on the
+  English and Chinese pages.
+- The startup-failure messages and the general unexpected-error sentence say «مسؤول التشغيل» / "the operations
+  administrator". The backup-restore sentence the owner approved keeps his wording.
+- The language picker keeps its own row above the page instead of floating over the first line of content.
+- The five tests CI reported red on c312aa64 are fixed, and the CI concurrency group now carries the commit sha so a new
+  push no longer cancels the run before it.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch sixteen on 07df69c: a deletion travels, and a record main deleted can be brought back on purpose (9 Dec 2026)
 
 - A record deleted on the main device now disappears from the other devices at the next sync, and the device remembers

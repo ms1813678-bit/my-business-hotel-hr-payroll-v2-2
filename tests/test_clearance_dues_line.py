@@ -213,7 +213,7 @@ def test_consumption_refuses_a_hand_built_deduction_line_with_unknown_valuation(
 
 
 def test_settlement_sums_rounded_lines_where_payroll_rounds_the_net_once():
-    """A half pound on a line moves the settlement and the payroll net in different directions (Main, 10 Dec 2026).
+    """A half pound on a line moves the settlement and the payroll net in different directions.
 
     Base 1000.00 less a 100.50 leave line is 899.50. The settlement takes every line to whole pounds first (1000 and
     101) and states 899.00, so the sheet's own lines add up to the total it states (Mo, 5 Dec 2026). Payroll rounds

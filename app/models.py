@@ -66,16 +66,16 @@ class Employee(SyncUidMixin, Base):
     prior_insurance_years: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
     # Date HR entered the whole insurance years above; the years then grow by one per completed year (Mo, 30 Nov 2026 12:45:45 AM).
     insurance_years_entered_on: Mapped[date | None] = mapped_column(Date)
-    # Service completed outside the hotel before hiring, as HR records it (Main, 8 Dec 2026). Whole years plus the
+    # Service completed outside the hotel before hiring, as HR records it. Whole years plus the
     # date they were recorded; NULL means none recorded and changes no calculation. Since Main's 9 Dec 2026 decision
     # it does NOT count towards the ten years that qualify for the 30-day tier: those are the hotel's own completed
     # years only, and service elsewhere enters through prior_insurance_years and nothing else.
     previous_service_years: Mapped[int | None] = mapped_column(Integer)
     # Documentation only, on purpose: the years above are the whole number HR enters, and the hotel's own service
     # counter grows by itself from the hire date. This date is never added to that counter, counted from, or used to
-    # grow the previous years, so a reader must not treat it as a missing calculation (Main, 8 Dec 2026).
+    # grow the previous years, so a reader must not treat it as a missing calculation.
     previous_service_as_of: Mapped[date | None] = mapped_column(Date)
-    # Recorded facts only, and no longer part of any calculation (Main, 9 Dec 2026): the 45 days for the disability
+    # Recorded facts only, and no longer part of any calculation: the 45 days for the disability
     # category and the seven days for hazardous or remote work are removed from this version. The columns stay so
     # nothing recorded on the file is lost, and the employee form no longer asks for them.
     disability_category: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
@@ -336,7 +336,7 @@ class SyncConflict(Base):
     main_value: Mapped[str | None] = mapped_column(Text)
     # The device's full copy of the record, as JSON of encoded values, sent with the session. It is what an accepted
     # undelete rebuilds the record from: main deleted the row, so main has no values of its own to build it with
-    # (Main, 9 Dec 2026, decision (ج)). NULL means the device sent no snapshot, and the accept button stays closed.
+    # (decision (ج)). NULL means the device sent no snapshot, and the accept button stays closed.
     record_snapshot: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -770,7 +770,7 @@ class LeaveMonthNote(Base):
 class EmployeeUnpaidAccrual(Base):
     """A recorded leave amount owed to an employee and not paid yet: information, never a calculation.
 
-    Main's queue item 5 (8 Dec 2026): it is a fact for the owner to decide on, shown in the year review as a
+    queue item 5 (8 Dec 2026): it is a fact for the owner to decide on, shown in the year review as a
     «مستحق غير مصروف» line. Nothing pays it, nothing deducts it, and no balance, payroll run or clearance reads it
     as money: the row is written by hand and read as a note with numbers.
     """
@@ -842,7 +842,7 @@ class LeaveBalanceTransaction(Base):
             # A day of leave belongs to an earning year, so a request that crosses the year boundary writes one row per
             # year. Those two types carry an earning year with no source identity, because they are the hotel's own
             # money movement, not an imported row. Every other type keeps the full identity requirement below, so the
-            # provenance guarantee on imported and carried rows is unchanged (Main, 9 Dec 2026).
+            # provenance guarantee on imported and carried rows is unchanged.
             "((transaction_type IN ('leave_use', 'leave_reversal')) "
             "AND source_operation_key IS NULL AND source_digest IS NULL AND released_on IS NULL "
             "AND (earning_year IS NULL OR earning_year BETWEEN 1 AND 9999)) OR "
@@ -869,7 +869,7 @@ class LeaveBalanceTransaction(Base):
             name="ck_leave_ledger_exact_amount").ddl_if(dialect="postgresql"),
         # One row per request per type per earning year. A request that crosses the year boundary writes a row for
         # each year, and a row with no earning year (every imported, carried or opening row) keeps its own key through
-        # coalesce, exactly as the plain two-column unique did (Main, 9 Dec 2026). Postgres only: SQLite never showed
+        # coalesce, exactly as the plain two-column unique did. Postgres only: SQLite never showed
         # the old constraint blocking the second row, which is why the first version of this fix passed its tests.
         Index(
             "uq_leave_balance_transaction_record_year",
@@ -1322,7 +1322,7 @@ class PayrollItemDayRate(Base):
 
     A basic salary that changes inside the month has two daily prices, so a single stored salary_basis cannot
     reproduce the printed figure after a later raise. One row per charged day keeps the arithmetic reproducible
-    and lets the employee be shown the day and its price (Main, 10 Dec 2026).
+    and lets the employee be shown the day and its price.
     """
 
     __tablename__ = "payroll_item_day_rates"
@@ -2279,7 +2279,7 @@ class SystemPrincipal(Base):
     """A named, non-human identity a scheduled system action writes as.
 
     Days that have expired stop being balance when their window closes, so the exclusion is posted by
-    the system rather than by whoever opens a screen (Main, 9 Dec 2026). That write still needs an actor
+    the system rather than by whoever opens a screen. That write still needs an actor
     the audit can name. It is deliberately NOT an AdminAccount: admin_accounts carries a single-
     administrator constraint from the first migration, and a system action must never become a second
     full administrator or a way to sign in.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
 
+from calendar import monthrange
 from decimal import Decimal
 from io import BytesIO
 
@@ -32,6 +33,87 @@ def _count_unit(language, count, unit, dual):
 
 def _zero(value) -> bool:
     return value is None or float(value) == 0.0
+
+
+class PayslipAdvanceScheduleMismatch(RuntimeError):
+    """The installments scheduled for this run do not add up to the advance deducted on it.
+
+    A payslip prints the plan beside the figure, so the two have to be the same money. A whole pound of difference is
+    the most whole-pound rounding of one installment can produce; more than that is a disagreement between the
+    schedule and the deduction, and the page is not printed (Main, 10 Dec 2026).
+    """
+
+    def __init__(self, scheduled, deducted):
+        self.scheduled = scheduled
+        self.deducted = deducted
+        super().__init__(
+            f"Advance installments scheduled for this run add up to {scheduled}, the advance deducted is {deducted}."
+        )
+
+
+ADVANCE_PLAN = 'قسط {number} من {count} — {amount} من {principal}'
+
+
+def advance_schedule(item):
+    """The installment the advance deduction on this payslip is paying, or None when no schedule is linked.
+
+    No schedule prints nothing extra: a plan invented on the sheet would be a promise the hotel never made. The
+    schedule is read from the rows payroll applied in this run, so the page shows what was actually taken.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import object_session
+
+    from app.models import AdvanceInstallment, AdvanceRequest
+
+    db = object_session(item)
+    if db is None or not getattr(item, "payroll_run_id", None):
+        return None
+    applied = db.scalars(
+        select(AdvanceInstallment)
+        .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
+        .where(AdvanceRequest.employee_id == item.employee_id,
+               AdvanceInstallment.applied_payroll_run_id == item.payroll_run_id)
+        .order_by(AdvanceInstallment.installment_number)
+    ).all()
+    if not applied:
+        return None
+    request_id = applied[0].advance_request_id
+    if any(row.advance_request_id != request_id for row in applied):
+        # Two advances in one month: the numbering of one plan would misdescribe the other, so the sheet prints the
+        # deduction alone rather than a half-true plan.
+        return None
+    plan = db.scalars(
+        select(AdvanceInstallment).where(AdvanceInstallment.advance_request_id == request_id)
+        .order_by(AdvanceInstallment.installment_number)
+    ).all()
+    from app.forms_advance import printed_installments
+    principal = sum((Decimal(str(row.amount)) for row in plan), Decimal(0))
+    printed = printed_installments(tuple(Decimal(str(row.amount)) for row in plan), principal)
+    numbers = [row.installment_number for row in plan]
+    index = numbers.index(applied[0].installment_number) if applied[0].installment_number in numbers else 0
+    return {"amount": printed[index],
+            "principal": printed_pounds(principal), "number": applied[0].installment_number, "count": len(plan),
+            # The figure this payslip deducts is the installment applied in this run, so that is what the deduction
+            # has to match; the plan's total is context printed beside it.
+            "scheduled": printed[index]}
+
+
+def advance_plan_note(item, L, zh=None) -> str:
+    """The installment line printed beside the advance deduction, or '' when no schedule is linked.
+
+    Raises PayslipAdvanceScheduleMismatch when the schedule and the deduction are more than a pound apart.
+    """
+    schedule = advance_schedule(item)
+    if schedule is None:
+        return ""
+    deducted = printed_pounds(Decimal(str(getattr(item, "advance_deduction", 0) or 0)))
+    if abs(schedule["scheduled"] - deducted) > 1:
+        raise PayslipAdvanceScheduleMismatch(schedule["scheduled"], deducted)
+    def build(translate):
+        return translate(ADVANCE_PLAN).format(
+            number=schedule["number"], count=schedule["count"],
+            amount=fmt_pounds(schedule["amount"]), principal=fmt_pounds(schedule["principal"]))
+    return build(L), build(zh) if zh else None
 
 
 def deduction_entries(item, L, language: str = "ar", zh=None) -> list:
@@ -66,11 +148,20 @@ def deduction_entries(item, L, language: str = "ar", zh=None) -> list:
         ("حصة التأمين", "insurance_share"),
         ("الضرائب", "taxes"),
         ("خصومات أخرى", "other_deductions"),
-        ("خصم السلف", "advance_deduction"),
+        ("خصم السلف", "advance_deduction"),  # its plan, when one is linked, is added in the loop below
         ("خصم الجزاءات", "staff_sanction_amount"),
         ("مرحّل من الشهر السابق", "carried_in_deduction"),
     ]:
         if not _zero(getattr(item, column)) or column in cancelled:
+            if column == "advance_deduction":
+                plan = advance_plan_note(item, L, zh)
+                if plan:
+                    # The plan travels in the same cell as the label: a figure the employee can check against the
+                    # schedule the hotel signed, printed beside the amount taken this month (Main, 10 Dec 2026).
+                    entries.append({"label": f"{L(key)} ({plan[0]})",
+                                    "zh": (f"{zh(key)} ({plan[1]})" if zh and plan[1] else None),
+                                    "amount": effective[column]})
+                    continue
             add(key, effective[column], column=column)
     return entries
 
@@ -87,6 +178,11 @@ def deduction_day_detail(item) -> list:
     A month whose salary changed inside it has no single daily price, and the detail is where that becomes visible.
     An item with no stored rows (built before the day rates existed) returns nothing: the sheet prints no basis it
     cannot show rather than a rate that never applied to every day.
+
+    The rate here is the monthly basic in force on that day, not a day's price: the divisor that turns it into the
+    deduction is printed with every line, so a reader can redo the arithmetic on the sheet and reach the figure
+    beside it (Mo via Main, 10 Dec 2026 — no message id: the note printed "8,000 × 1" next to a deduction of 857,
+    which reads as 24,000).
     """
     from app.payroll_workflow import _stored_day_rates
 
@@ -95,6 +191,10 @@ def deduction_day_detail(item) -> list:
     if getattr(item, "lateness_manual", False):
         order.pop("lateness", None)
         order.pop("early_leave", None)
+    # The same for absence days HR typed as a number: those days carry no dates, the figure is not priced from the
+    # rows, and a basis the sheet did not use would be a false explanation of the amount beside it.
+    if getattr(item, "absence_days_manual", False):
+        order.pop("absence", None)
     detail = []
     for (kind, day), row in sorted(_stored_day_rates(item).items(),
                                    key=lambda kv: (kv[0][1], order.get(kv[0][0], 9))):
@@ -106,6 +206,68 @@ def deduction_day_detail(item) -> list:
     return detail
 
 
+def _detail_lines(head: str, terms: list, tail: str, font_name: str, size: float, width: float,
+                  latin_font: str | None = None) -> list:
+    """The per-day basis packed into printed lines that each fit, the label on the first and the result on the last.
+
+    The arithmetic is one left-to-right run inside an Arabic line, and a right-to-left paragraph that has to wrap an
+    over-long run puts its last part on the first line: the days printed newest first and the result landed before the
+    figures it belongs to. Each line is short enough to stay on one visual line, so the order is
+    the order printed.
+    """
+    import re
+
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    # A term that the packer thinks just fits can still be wrapped by the paragraph, so the line is kept short of
+    # the frame: the reshaped Arabic glyphs and the two fonts a Chinese line mixes both measure a little narrower here
+    # than they print.
+    limit = width * 0.90
+
+    def wide(text):
+        """The line's width in the fonts it is drawn in: a Chinese page draws its digits in the Latin font."""
+        if latin_font is None:
+            return stringWidth(text, font_name, size)
+        total = 0.0
+        for part in re.split(r"([\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+)", text):
+            if part:
+                total += stringWidth(part, font_name if re.fullmatch(
+                    r"[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+", part) else latin_font, size)
+        return total
+
+    lines, current = [], ""
+    for term in terms:
+        candidate = term if not current else f"{current} · {term}"
+        # The label is on the first line only, so only that line is measured with it.
+        lead = head if not lines else ""
+        if current and wide(lead + candidate) > limit:
+            lines.append(current)
+            current = term
+        else:
+            current = candidate
+    closing = f"{current} {tail}" if current else tail
+    lead = head if not lines else ""
+    if current and wide(lead + closing) > limit:
+        # The result stays on a line that carries a figure, so nobody reads it as the result of the line above.
+        terms_on_line = current.split(" · ")
+        if len(terms_on_line) > 1:
+            lines.append(" · ".join(terms_on_line[:-1]))
+            current = f"{terms_on_line[-1]} {tail}"
+        else:
+            lines.append(current)
+            current = tail
+    else:
+        current = closing
+    lines.append(current)
+    return [head + lines[0]] + lines[1:]
+
+
+def _rate_text(value) -> str:
+    """A stored monthly basic as the reader needs it to redo the division: its piastres only when it has any."""
+    text = f"{Decimal(str(value)):,.2f}"
+    return text[:-3] if text.endswith(".00") else text
+
+
 def _quantity_text(value: Decimal) -> str:
     """A weight as a person reads it: a whole number when it is whole, else the number itself."""
     value = Decimal(value)
@@ -115,16 +277,31 @@ def _quantity_text(value: Decimal) -> str:
 
 
 def _stored_net(item) -> Decimal:
-    """The net actually paid on this payslip: the stored net_pay (Main, 7 Dec 2026)."""
+    """The net actually paid on this payslip: the stored net_pay ."""
     return Decimal(str(getattr(item, "net_pay", 0) or 0))
+
+
+class PayslipDoesNotAddUpError(RuntimeError):
+    """The printed lines do not reach the stored net by more than whole-pound rounding allows.
+
+    Main, 10 Dec 2026: a payslip is the page the employee holds, so a page whose lines do not sum to its own net is
+    refused instead of printed, and HR is told the record needs recomputation. A rounding difference inside the
+    allowance still prints its own line: that is sound arithmetic, not a fault. The figures travel on the error and
+    the screen words them, so the message itself carries no printed label.
+    """
+
+    def __init__(self, gross, net, gap):
+        self.gross, self.net, self.gap = gross, net, gap
+        super().__init__(f"payslip lines do not add up: lines {gross}, stored net {net}, gap {gap}")
 
 
 def printed_remaining(printed_net, paid_total):
     """Remaining as the payslip prints it: the printed net minus the printed paid figure, never below zero.
 
     Mo, WhatsApp 6 Dec 2026 22:17–22:19: every printed total equals the sum of the printed lines, so the remaining figure
-    is derived from the printed net rather than from the stored net_pay (Main, 6 Dec 2026: the same sheet showed
-    Net 6,002 against Remaining 6,001). A blank sheet has no remaining line at all.
+    is derived from the printed net rather than from the stored net_pay (the same sheet showed Net 6,002 against
+    Remaining 6,001; final-review choices:41 — the net prints the amount actually paid, 7 Dec 2026 11:30). A blank
+    sheet has no remaining line at all.
     """
     if printed_net is None:
         return None
@@ -170,7 +347,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         cell_ = lambda value: _pdf_cell(value, western=False)  # payroll vocabulary: digits unchanged
     # The Arabic+Chinese payslip prints the Chinese line under each Arabic label (Mo's approved preview, 4 Dec 2026).
     bilingual = language == "ar"
-    # The document's direction follows its language (Main, 5 Dec 2026): the Arabic payslip is RTL, the English and
+    # The document's direction follows its language: the Arabic payslip is RTL, the English and
     # the Chinese ones are LTR. No blanket flip for every language.
     rtl = language == "ar"
     if bilingual:
@@ -234,7 +411,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     hotel_style = ParagraphStyle("PSHotel", parent=meta_style, fontName=_pdf_font_name(), fontSize=14, leading=18, textColor=colors.HexColor(INK))
     # Logo beside the hotel name, the way the clearance, the receipt, the cards and the report headers carry it
-    # (Main, 7 Dec 2026); it used to sit above the name.
+    #; it used to sit above the name.
     hotel_para = Paragraph(cell_(HOTEL_NAME), hotel_style)
     logo = pdf_logo("CENTER", height_mm=12)
     if logo:
@@ -268,7 +445,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         (label("القسم"), value_cell(item_department(item, language)), label("المسمى الوظيفي"), value_cell(item_position(item, language))),
     ]
     if rtl:
-        # The label sits at the right edge and its value to its left, as in the approved preview (Main, 5 Dec 2026).
+        # The label sits at the right edge and its value to its left, as in the approved preview.
         info_rows = [[value2, label2, value1, label1] for (label1, value1, label2, value2) in info_pairs]
         info_widths = [0.32, 0.18, 0.32, 0.18]
         shaded = [(1, 0), (1, -1), (3, 0), (3, -1)]
@@ -293,7 +470,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     def money_rows(pairs):
         """Rows in the document's direction: Arabic prints the amount to the left of the item, English and Chinese
-        print the item to the left of the amount (Main, 5 Dec 2026)."""
+        print the item to the left of the amount ."""
         rows = []
         for text, zh_text, amount in pairs:
             item_cell = Paragraph(cell_(text), cell_style)
@@ -348,8 +525,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if not blank and gross is not None and total_deductions is not None and carried_out <= 0:
         rounding_gap = printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions)
         # Only a whole-pound rounding difference is absorbed: each printed row can be off by half a pound, so a larger
-        # gap is a disagreement between the stored net and the lines, not rounding, and it stays visible (Main 12:19).
-        if rounding_gap and abs(rounding_gap) <= Decimal(len(earnings) + len(deductions)) / 2:
+        # gap is a disagreement between the stored net and the lines, not rounding. Main, 10 Dec 2026: a rounding gap
+        # prints its line; anything bigger refuses the payslip, because a wrong page in an employee's hand cannot be
+        # taken back while an error message to HR is corrected in a minute.
+        allowance = Decimal(len(earnings) + len(deductions)) / 2
+        if rounding_gap and abs(rounding_gap) > allowance:
+            raise PayslipDoesNotAddUpError(gross, max(_stored_net(item), Decimal("0")), abs(rounding_gap))
+        if rounding_gap and abs(rounding_gap) <= allowance:
             gap_label = L("فرق التقريب")
             if rounding_gap > 0:
                 earnings.append((gap_label, zh_of("فرق التقريب"), rounding_gap))
@@ -368,7 +550,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ded_body = [_row(Paragraph(cell_(_fmt(0)), amount_style), label("لا توجد خصومات"))]
     # Mo, 4 Dec 2026 22:41 (approved preview): the two tables are the same height. Both are padded to the same
     # number of rows with blank cells, never a zero that could read as an amount, and both totals sit at the
-    # bottom so the rows line up across the page (Main, 5 Dec 2026: unequal heights, thin empty lines).
+    # bottom so the rows line up across the page (unequal heights, thin empty lines).
     empty_row = [Paragraph(cell_(""), cell_style), Paragraph(cell_(""), cell_style)]
     body_rows = max(len(earn_body), len(ded_body))
     earn_body += [list(empty_row) for _ in range(body_rows - len(earn_body))]
@@ -381,17 +563,17 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     panel_width = (available_width - gap) / 2
 
     # Every body row is the same height in both panels, so the padding rows read as rows and the two
-    # panels line up row for row (Main, 5 Dec 2026: unequal heights, thin empty lines).
+    # panels line up row for row (unequal heights, thin empty lines).
     body_row_height = 9.5 * mm if bilingual else 8 * mm
     tall_row_height = 13 * mm if bilingual else 10 * mm
 
     # A bilingual label can wrap onto a second line while its Chinese paragraph is drawn in the same cell, so each
     # row is measured and the two panels share the tallest height for that row: nothing overlaps and the rows still
-    # line up across the page (Main, 6 Dec 2026: "خصم تأخير/انصراف مبكر" was printed over by its Chinese label).
+    # line up across the page ("خصم تأخير/انصراف مبكر" was printed over by its Chinese label).
     # The item column takes the wider share and the amount column the narrower one, in the document's own direction:
     # Arabic prints the amount on the left, so the item label must own the 62% share there too. With the shares the
     # wrong way round the Arabic label «الأساسي بعد التناسب» (119pt at 9.5) was squeezed into 93pt and wrapped to two
-    # lines (Main, 7 Dec 2026, item J). Row heights are still measured from the cells, so the rule is unchanged.
+    # lines (item J). Row heights are still measured from the cells, so the rule is unchanged.
     cell_widths = ([panel_width * 0.38, panel_width * 0.62] if rtl
                    else [panel_width * 0.62, panel_width * 0.38])
     cell_padding = 7  # the 3.5pt top and bottom padding set below
@@ -475,7 +657,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         if bilingual and _L(text, "zh") != text:
             return [para, Paragraph(zh_cell(_L(text, "zh")), zh_cell_style)]
         return para
-    # The per-day basis behind the absence and lateness lines (Main, 10 Dec 2026): the days the figure was priced
+    # The per-day basis behind the absence and lateness lines (leave-attendance rules:93 — daily rate = salary ÷ the month's actual days, 2 Dec 2026 00:09): the days the figure was priced
     # from, each with the rate in force on it and its weight. A month whose salary changed inside it prints the basis
     # it was charged on, instead of a single rate that never applied to the whole month. It prints as a compact note
     # under the two panels, one line per deduction, so the sheet stays the one page it has always been.
@@ -491,18 +673,52 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         grouped: dict = {}
         for row in day_detail:
             grouped.setdefault(row["label"], []).append(row)
+        # Every line carries its own divisor and the group's own result, so the note can be checked by hand: absence is
+        # the rate in force on the day divided by the month's real days, lateness is that rate times the minutes over
+        # (daily hours × 30 × 60). Both are the formulas the engine priced the month with, so the figure the reader
+        # reaches is the figure printed beside the line (leave-attendance rules:93 — daily rate = salary ÷ the month's actual days, 2 Dec 2026 00:09).
+        from app.payroll_math import absence_deduction_for_days, lateness_deduction_for_days
+
         for line_label_text, rows in grouped.items():
-            basis = " · ".join(
-                f"{row['day'].strftime('%d/%m/%Y')} {fmt_pounds(row['rate'])} × {_quantity_text(row['quantity'])}"
-                for row in rows
-            )
-            story.append(Paragraph(cell_(f"{L(line_label_text)}: {basis}"), detail_style))
+            if rows[0]["kind"] == "absence":
+                days_in_month = monthrange(rows[0]["day"].year, rows[0]["day"].month)[1]
+                basis = " · ".join(
+                    f"{row['day'].strftime('%d/%m/%Y')} {_rate_text(row['rate'])} ÷ {days_in_month} × "
+                    f"{_quantity_text(row['quantity'])}"
+                    for row in rows
+                )
+                line_total = absence_deduction_for_days(
+                    {row["day"]: row["rate"] * row["quantity"] for row in rows}, days_in_month)
+            else:
+                hours_text = _quantity_text(Decimal(str(item.daily_hours)))
+                basis = " · ".join(
+                    f"{row['day'].strftime('%d/%m/%Y')} {_rate_text(row['rate'])} × "
+                    f"{_quantity_text(row['quantity'])} ÷ ({hours_text} × 30 × 60)"
+                    for row in rows
+                )
+                line_total = lateness_deduction_for_days(
+                    {(row["day"], "early" if row["kind"] == "early_leave" else "late"):
+                     (row["rate"], int(row["quantity"])) for row in rows},
+                    Decimal(str(item.daily_hours)))
+            terms = basis.split(" · ")
+            head_text = f"{L(line_label_text)}: "
+            for index, text in enumerate(_detail_lines(head_text, terms, f"= {fmt_pounds(line_total)}",
+                                                       font_name, detail_style.fontSize, available_width,
+                                                       latin_font=arabic_font if language == "zh" else None)):
+                if rtl:
+                    # The label stays at the right of the line; the arithmetic is one left-to-right run beside it.
+                    # An LRE/PDF pair, not the newer isolates: the bidi library the PDF cells run through refuses the
+                    # isolate characters and the sheet stops printing.
+                    text = (head_text + "\u202a" + text[len(head_text):] + "\u202c" if index == 0
+                            else "\u202a" + text + "\u202c")
+                story.append(Paragraph(cell_(text), detail_style))
 
     # Net never prints below zero: the shortfall is carried on its own line (see the words below). A blank payslip
     # has no amounts at all (Mo's blank-printing decision, 5 Dec 2026), so the subtraction must not run on None
-    # (Main, 6 Dec 2026: it raised TypeError and the blank payslip could not print at all).
+    # (it raised TypeError and the blank payslip could not print at all).
     # The net printed is the stored net_pay - the amount that was actually paid - not a figure recomputed from the
-    # printed lines (Main, 7 Dec 2026: 6,002 on the payslip against 6,000.90 on the register and 6,001 on the card).
+    # printed lines (payroll rules:59 — totals equal the sum of the printed figures, 5 Dec 2026 09:43; final-review
+    # choices:39): 6,002 on the payslip against 6,000.90 on the register and 6,001 on the card.
     printed_net = None if blank else max(_stored_net(item), Decimal("0"))
     net_table = LongTable(
         [_row(Paragraph(_fmt(printed_net), net_value_style), net_label_cell)],
@@ -514,7 +730,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-        # The amount sits in its own framed cell, the same frame as the rows above (Main, 5 Dec 2026).
+        # The amount sits in its own framed cell, the same frame as the rows above.
         ("BACKGROUND", (net_value_column, 0), (net_value_column, 0), colors.white),
         ("BOX", (net_value_column, 0), (net_value_column, 0), 0.8, colors.HexColor(INK)),
     ]))
@@ -562,7 +778,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     paid_total, _stored_remaining, _payment_status = payment_totals
     # Mo, WhatsApp 6 Dec 2026 22:17–22:19: each printed total equals the sum of the printed lines. Paid prints in whole
     # pounds, and Remaining is the printed net minus that printed paid figure, never the stored net_pay, so the two
-    # figures on the same page cannot disagree by a pound (Main, 6 Dec 2026: Net 6,002 against Remaining 6,001).
+    # figures on the same page cannot disagree by a pound (final-review choices:39 — no piastres on any printed table,
+    # one figure under one name, 6 Dec 2026 22:17–22:19): Net 6,002 against Remaining 6,001.
     # The stored net_pay itself is not changed.
     paid_printed = printed_pounds(paid_total)
     remaining_printed = printed_remaining(printed_net, paid_total)
@@ -621,12 +838,12 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         date_text = "Date:"
     lines_cell = zh_cell if bilingual else cell_
     lines_style = zh_meta_style if bilingual else meta_style  # the mixed line needs the CJK font under the Arabic runs
-    # The direction follows the document language (Main, 5 Dec 2026). English and Chinese: the line starts at the left
+    # The direction follows the document language. English and Chinese: the line starts at the left
     # with the dots immediately after the text, one paragraph, and the dots use the Latin font so they print in the
     # Chinese document too. Arabic: the bidi pass reorders a mixed Arabic/Chinese run unpredictably, so the line is
     # built as fixed cells in the order the approved preview prints (dots, colon, Chinese, slash, Arabic at the right).
     # Signature and date rows: the label, then a colon, then the line, in the reading direction of the
-    # document, both rows built the same way and aligned the same (Main, 5 Dec 2026: the order was reversed).
+    # document, both rows built the same way and aligned the same (the order was reversed).
     dots_style = ParagraphStyle("PSDots", parent=meta_style, fontName=_pdf_font_name(), fontSize=9, leading=12,
                                 alignment=TA_LEFT)
     colon_style = ParagraphStyle("PSColon", parent=meta_style, fontName=_pdf_font_name(), fontSize=9, leading=12,
@@ -650,7 +867,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         canvas.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
         canvas.restoreState()
 
-    # Every page carries the hotel, the payslip title, the period and page x of y (Main, 7 Dec 2026, batch 50 item 3):
+    # Every page carries the hotel, the payslip title, the period and page x of y (batch 50 item 3):
     # a payslip that spilled had no footer and no page number at all.
     from app.report_builder import _NumberedCanvas
     footer_text = f"{HOTEL_NAME}{_TITLE_SEP}{L('قسيمة راتب')}{_TITLE_SEP}{period}"
@@ -780,7 +997,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.append([L("بدل رصيد الإجازات"), float(printed_pounds(item.leave_cash_amount))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
     paid_total, _stored_remaining, _payment_status = payment_totals
-    # Same method as the PDF (Main, 7 Dec 2026): Remaining is the printed net minus the printed paid figure, never
+    # Same method as the PDF (final-review choices:41 — the net prints the amount actually paid (7 Dec 2026 11:30)): Remaining is the printed net minus the printed paid figure, never
     # the stored remainder, so the two versions of one payslip cannot print two different remainders.
     paid_printed = printed_pounds(paid_total)
     remaining_printed = printed_remaining(net, paid_total)
@@ -819,14 +1036,14 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     sheet.column_dimensions["A"].width = 44
     sheet.column_dimensions["B"].width = 40
     # A wide value column kept every figure at its far edge, away from its label; values now sit on the label side
-    # (Main, 6 Dec 2026). Cells that set their own alignment keep it.
+    #Cells that set their own alignment keep it.
     value_alignment = Alignment(horizontal="right" if language == "ar" else "left", vertical="center")
     for row_cells in sheet.iter_rows(min_row=1, max_row=sheet.max_row, min_col=2, max_col=2):
         for value_cell in row_cells:
             if value_cell.value is not None and value_cell.alignment.horizontal is None:
                 value_cell.alignment = value_alignment
     from app.print_layout import place_xlsx_logo
-    # Logo in A1 beside the hotel name (Main, 5 Dec 2026); the payslip stays one portrait page as it was.
+    # Logo in A1 beside the hotel name; the payslip stays one portrait page as it was.
     place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", orientation="portrait")
     output = BytesIO()
     neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)

@@ -100,7 +100,7 @@ def test_manual_payment_refuses_a_future_paid_date(payroll_client):
 
 def test_a_payment_must_be_whole_pounds(payroll_client):
     """Every payroll figure prints whole pounds, so a payment with piastres is refused instead of rounded
-    (Main, 8 Dec 2026). The guard is in the domain function, so every caller is covered."""
+    The guard is in the domain function, so every caller is covered."""
     c = payroll_client; login(c)
     run_id, item_id = _closed_item(c)
     token = csrf(c.get(f"/payroll/runs/{run_id}"))
@@ -131,7 +131,7 @@ def test_a_payment_must_be_whole_pounds(payroll_client):
 ])
 def test_an_amount_that_cannot_be_a_payment_is_refused_not_crashed(payroll_client, amount, status, expected, message):
     """NaN raised InvalidOperation on the first comparison, infinity raised inside money(), and 0.004 stored 0.00 and
-    broke the column's amount > 0 check as an IntegrityError (Main, 10 Dec 2026, 03:41).
+    broke the column's amount > 0 check as an IntegrityError.
 
     Through the form, NaN and infinity never reach the domain: the form layer refuses the string (422). The guard in
     add_payroll_payment is what protects a caller that builds the Decimal itself, so both halves are checked here.
@@ -190,7 +190,7 @@ def test_a_correction_must_be_whole_pounds(payroll_client):
 
 def test_a_legacy_fractional_net_shows_a_readable_receipt_error(payroll_client):
     """A payroll row stored before the whole-pound rule can still carry piastres in net_pay. Recording its receipt
-    must show the same readable sentence instead of an error page, and must record no payment (Main, 8 Dec 2026)."""
+    must show the same readable sentence instead of an error page, and must record no payment ."""
     from app.models import utcnow
     c = payroll_client; login(c)
     run_id, item_id = _closed_item(c)

@@ -213,7 +213,7 @@ def test_printed_payroll_summary_ties_out_after_rounding():
                     - row["pay_advances"]) == row["pay_net"], row["emp_code"]
         summary = dict(result.summary)
         earnings = int(summary["إجمالي المستحقات"].split(" ")[0].replace(",", ""))
-        deductions = int(summary["إجمالي الاستقطاعات"].split(" ")[0].replace(",", ""))
+        deductions = int(summary["إجمالي الخصومات"].split(" ")[0].replace(",", ""))
         net = int(summary["صافي الرواتب"].split(" ")[0].replace(",", ""))
         assert earnings - deductions == net
         assert summary["عدد الموظفين"] == 3
@@ -233,7 +233,7 @@ def test_payroll_summary_and_comparison_like_for_like():
         # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
         # the deductions total, and the advances line right under it says how much of it they are. This
         # replaces the 5 Dec reading in which the summary left them out while the comparison counted them.
-        assert summary["إجمالي الاستقطاعات"] == "750 ج.م"
+        assert summary["إجمالي الخصومات"] == "750 ج.م"
         assert summary["السلف المخصومة"] == "150 ج.م"
         assert summary["صافي الرواتب"] == "21,050 ج.م"
         assert summary["عدد الموظفين"] == 3
@@ -242,7 +242,7 @@ def test_payroll_summary_and_comparison_like_for_like():
         assert 21_800 - 750 == 21_050
         current = {label: values[0] for label, *values in result.comparison["items"]}
         assert current["المستحقات"] == Decimal("21800")
-        assert current["الاستقطاعات"] == Decimal("750")
+        assert current["الخصومات"] == Decimal("750")
         assert current["الصافي"] == Decimal("21050")
         comparison = result.comparison
         assert comparison is not None
@@ -877,7 +877,7 @@ def test_comparison_rows_know_which_are_amounts_and_which_are_counts():
         Base.metadata.drop_all(engine)
         engine.dispose()
     payroll_flags = {row[0]: row[4] for row in payroll.comparison["items"]}
-    assert payroll_flags == {"المستحقات": True, "الاستقطاعات": True, "الصافي": True, "الموظفون": False}
+    assert payroll_flags == {"المستحقات": True, "الخصومات": True, "الصافي": True, "الموظفون": False}
     # The two formatters the rows now choose between.
     assert _fmt_count(Decimal("1235")) == "1235"
     assert _fmt_number(printed_pounds(Decimal("12345.67"))) == "12,346"

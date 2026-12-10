@@ -157,7 +157,7 @@ def _log_more_text(T, printed: int) -> str:
     """The approved "only the latest N" sentence in the grammatical form for the count printed.
 
     The ladder can settle on 1 or 2 rows, where "آخر 1 تغييرات" and "Latest 1 changes" are wrong; the wording is the
-    same approved sentence, only inflected (Main, 7 Dec 2026). Chinese takes the count unchanged at every value.
+    same approved sentence, only inflected. Chinese takes the count unchanged at every value.
     """
     if printed == 1:
         return T("log_more_one")
@@ -170,7 +170,7 @@ def _log_label(field_name: str, language: str) -> str:
     """The change log's field label, never a raw database column name.
 
     A field outside the known list printed its column name ("probation_end_date") on a document the employee reads
-    (Main, 7 Dec 2026, batch 50 item 17, L14). The app already names these fields on its audit screens, so that
+    (batch 50 item 17, L14). The app already names these fields on its audit screens, so that
     vocabulary is used first, in the sheet's language; only a field it does not name either is printed as words.
     """
     known = _LOG_FIELDS.get(field_name)
@@ -627,10 +627,10 @@ def build_employee_card_xlsx(db: Session, employee: Employee, generated_at, lang
     sheet.column_dimensions["C"].width = 22
     sheet.column_dimensions["D"].width = 22
     # The approval signature sits in E; without a width it took the default and clipped
-    # "Manager approval" / "اعتماد المدير" (Main, 5 Dec 2026).
+    # "Manager approval" / "اعتماد المدير".
     sheet.column_dimensions["E"].width = 22
     from app.print_layout import place_xlsx_logo
-    # Logo in A1 beside the hotel name (Main, 5 Dec 2026); the card keeps its portrait pages.
+    # Logo in A1 beside the hotel name; the card keeps its portrait pages.
     place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:1", orientation="portrait")
     output = BytesIO()
     neutralize_formula_cells(workbook)  # typed names/positions are text, never formulas (device sync can carry any text)

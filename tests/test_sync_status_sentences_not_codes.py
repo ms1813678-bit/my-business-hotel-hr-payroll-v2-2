@@ -1,6 +1,6 @@
 """The sync screen shows sentences, never refusal codes - in Arabic, English and Chinese, with rows on the page.
 
-Main, 9 Dec 2026. The gate rendered the page empty, so the skipped-rows table never showed a code and the gate passed
+The gate rendered the page empty, so the skipped-rows table never showed a code and the gate passed
 while the manager was reading `record_deleted_on_main` in all three languages. This renders the page with data and
 fails on any code.
 """
@@ -70,7 +70,7 @@ def one_changed_value(lst):  # noqa: F811
 
     The shared database may already carry overwritten values from other tests, and the screen counts every row it can
     see, so the fixture tops the count up to one (singular branch) or to three (plural branch) instead of assuming the
-    database holds exactly one (Main, 10 Dec 2026). The screen is not changed: its count is the database's count.
+    database holds exactly one. The screen is not changed: its count is the database's count.
     """
     before = len(app.router.routes)
     assert register_sync_routes(app, templates, enabled=True, role="main")
@@ -89,7 +89,7 @@ def one_changed_value(lst):  # noqa: F811
 
 
 def test_a_count_of_one_reads_as_one_value(one_changed_value):
-    """Main, 10 Dec 2026: the screen said "1 Values changed by the main device copy". The label follows the count, and a
+    """the screen said "1 Values changed by the main device copy". The label follows the count, and a
     count of three still reads as the plural, so the branch is wired to the number and not to the wording."""
     env, count = one_changed_value
     with TestClient(app) as c:

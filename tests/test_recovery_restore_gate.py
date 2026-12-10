@@ -66,7 +66,7 @@ def _disarm_the_passphrase_flag_after_the_test():
     """This file arms the post-restore passphrase requirement; it puts it back when the test ends.
 
     The flag is what answers 401 on the login route until the backup passphrase is presented, so a file that
-    leaves it armed makes every later test in the same database sign in with the wrong answer (Main, 10 Dec 2026).
+    leaves it armed makes every later test in the same database sign in with the wrong answer.
     """
     yield
     from sqlalchemy import text

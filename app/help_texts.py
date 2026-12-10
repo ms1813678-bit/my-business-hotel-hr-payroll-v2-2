@@ -271,7 +271,7 @@ PAGE_HELP.update({
                 "入职日期。休假计算从该日期起算。",
             ),
             "basic_salary": (
-                "الراتب الأساسي بالجنيه. عليه تُحسب الاستحقاقات والاستقطاعات.",
+                "الراتب الأساسي بالجنيه. عليه تُحسب الاستحقاقات والخصومات.",
                 "Basic salary in pounds. Entitlements and deductions are calculated on it.",
                 "基本工资（埃及镑）。各项应得款和扣款均按此计算。",
             ),

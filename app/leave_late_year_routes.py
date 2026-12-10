@@ -143,7 +143,7 @@ def late_year_router(templates):
                                 LeaveBalanceTransaction.employee_id == employee.id,
                                 LeaveBalanceTransaction.leave_type_id == annual.id)).all()
                             # Only rows this employee's own receipts prove may lower a year. A row that names an
-                            # earning year without a proof is not usage HR may be shown as a number (Main, 9 Dec 2026).
+                            # earning year without a proof is not usage HR may be shown as a number.
                             from app.leave_ledger_provenance import proven_ledger_ids
                             proven = proven_ledger_ids(db, employee.id, annual.id)
                             attributed = Fraction(0)

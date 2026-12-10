@@ -3059,7 +3059,7 @@ def test_correction_length_message_is_translated(client):
 
 
 def test_every_library_card_can_export_from_its_preview(client, monkeypatch, tmp_path):
-    """Main, 6 Dec 2026: the preview's export links carried no dates, so every card but comprehensive hit the
+    """the preview's export links carried no dates, so every card but comprehensive hit the
     validation page instead of exporting."""
     import re as _re
     monkeypatch.setattr("app.main.REPORTS_DIR", tmp_path)
@@ -3089,7 +3089,7 @@ def test_every_library_card_can_export_from_its_preview(client, monkeypatch, tmp
 
 
 def test_inverted_custom_range_lands_on_the_friendly_message(client):
-    """Main, 6 Dec 2026: an inverted range escaped resolve_period as a 500 and the message could never be reached."""
+    """an inverted range escaped resolve_period as a 500 and the message could never be reached."""
     assert login(client).status_code == 303
     response = client.get(
         "/reports",

@@ -17,7 +17,7 @@ from tests.test_g4_payroll_real_pg_flow import _csrf, _login, pgapp  # noqa: F40
 PW = "Role-Test-Password-123!"
 # The stored figure and the printed one are two different strings: the record holds 7777.00, and the screen prints
 # money with a thousands separator. Asserting the stored shape against the page made the positive test fail and, worse,
-# made every "the salary is not in this response" assertion vacuous (Main, 10 Dec 2026).
+# made every "the salary is not in this response" assertion vacuous.
 SALARY_STORED = "7777.00"
 SALARY = "7,777.00"
 

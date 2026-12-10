@@ -203,7 +203,7 @@ def test_simulation_route_renders_results_and_stays_read_only(monkeypatch):
             assert response.status_code == 200
             assert "محاكاة ماذا لو" in response.text
             # Money on screen is thousands-separated with two decimals (DISP-1); this row used to print 6650.00
-            # beside a fmt_money column in the same table (Main, 10 Dec 2026, 03:31).
+            # beside a fmt_money column in the same table.
             assert "6,650.00" in response.text  # 6150 + 500
             # Decision 15: the simulation shows what would carry to next month.
             carried = client.get(

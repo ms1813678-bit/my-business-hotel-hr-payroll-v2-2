@@ -1,7 +1,7 @@
 """The one place that says what the migration head is.
 
 Five migration tests each carried the head as its own literal, so adding `0128_review_figures` left all five asserting
-`0127_absence_days_manual` and none of them said so until the suite ran on a live database (Main, 8 Dec 2026). They
+`0127_absence_days_manual` and none of them said so until the suite ran on a live database. They
 read HEAD from here now, and tests/test_migration_logging.py fails the moment a migration file in
 alembic/versions/ is missing from the chain, so the next migration fails in one place instead of five.
 """
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / 'alembic' / 'versions'
 
 # Used to pin 0146_sync_conflict_snapshot; it pins 0148_payroll_item_day_rates now that the batch adds it. A new
-# migration updates this line in the same commit that adds it (Main, 10 Dec 2026: 0148 shipped with the old head
+# migration updates this line in the same commit that adds it (0148 shipped with the old head
 # here and the whole migration group failed on the push).
 HEAD = '0148_payroll_item_day_rates'
 

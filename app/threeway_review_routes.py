@@ -110,7 +110,7 @@ def _latin_employee_names(db, items, language):
 
     Mo, 1 Dec 2026: names are entered in Arabic and the Latin spelling appears in the English and Chinese pages; a
     name HR typed in Latin is never overwritten. app/ar_translit.latin_name is the one function that decides, so this
-    screen calls it instead of spelling a name its own way (Main, 10 Dec 2026).
+    screen calls it instead of spelling a name its own way.
     """
     if language not in ("en", "zh") or not items:
         return

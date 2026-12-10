@@ -405,7 +405,7 @@ def test_the_register_status_shows_in_the_page_language(schedule_client, monkeyp
 
 
 def test_the_month_is_read_as_a_month_not_as_a_machine_code(schedule_client, monkeypatch):
-    """Main, 10 Dec 2026: the Security tile printed the raw "2026-12" next to the export button. The owner reads a month
+    """the Security tile printed the raw "2026-12" next to the export button. The owner reads a month
     name in his own language and word order; the machine value stays in the form field and nowhere else."""
     client = schedule_client
     login(client)
@@ -474,7 +474,7 @@ def test_a_weekly_department_is_matched_by_either_name():
 
 
 def test_a_file_that_is_not_a_workbook_gets_the_unreadable_sentence_not_a_server_error(schedule_client):
-    """Main, 9 Dec 2026: a PDF or an empty "PK" came back as a 500 because BadZipFile is not a ValueError."""
+    """a PDF or an empty "PK" came back as a 500 because BadZipFile is not a ValueError."""
     client = schedule_client
     login(client)
     from app.attendance_reasons import reason_text

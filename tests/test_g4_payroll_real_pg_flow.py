@@ -89,7 +89,7 @@ def pgapp(monkeypatch):
         # The restore-read-gate middleware does not use SessionLocal: it opens its own psycopg connection from
         # settings.database_url. Pointing only SessionLocal at this database left the gate and the exclusive lock on two
         # different databases, so the shared lock and the upgrade could never meet and the suite was blind to the P1
-        # self-deadlock (Main, 10 Dec 2026).
+        # self-deadlock.
         from app import restore_lock
         monkeypatch.setattr(restore_lock, "settings",
                             restore_lock.settings.model_copy(update={"database_url": url}))

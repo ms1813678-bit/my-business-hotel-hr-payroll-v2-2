@@ -27,7 +27,7 @@ CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.S)
 TAG = re.compile(r"<[^>]+>")
 
 # The page's own heading in each language. A 200 is not proof that the page rendered: a redirect to the sign-in page, a
-# wrapper or an empty shell answers 200 too, and one of those was measured as "clean" before (Main, 10 Dec 2026).
+# wrapper or an empty shell answers 200 too, and one of those was measured as "clean" before.
 PAGES = {
     "/schedules": {"en": "Shift schedule", "zh": "排班表"},
     "/sync/status": {"en": "Sync status", "zh": "同步状态"},
@@ -134,7 +134,7 @@ def test_audit_screen_prints_sentences_not_stored_codes(client):
     """A stored code whose action does not match the (action, reason) pair still has to reach the screen as a sentence.
 
     These three rows are written with an action the reason map does not pair them with, which is the shape that put the
-    raw token in a table cell on /settings/audit in all three languages (Main, 10 Dec 2026, 02:39).
+    raw token in a table cell on /settings/audit in all three languages.
     """
     import app.main as main
     from app.models import AuditLog
@@ -162,7 +162,7 @@ def test_every_literal_template_sentence_translates_after_the_plugin_text_is_mer
     """Every Arabic text node that is a plain literal must be a catalog key, in every template.
 
     The catalog is not one file: each feature module carries its own TEXT and app/threeway_plugins.py merges it into
-    EN/ZH when the app starts, so a grep of app/i18n.py alone proves nothing (Main, 10 Dec 2026, 02:43). This scan
+    EN/ZH when the app starts, so a grep of app/i18n.py alone proves nothing. This scan
     merges the plugin text the same way and then reads the templates.
 
     Scope, deliberately: only nodes with no Jinja in them. A node that mixes a sentence with an injected value is the
@@ -205,7 +205,7 @@ def test_every_literal_template_sentence_translates_after_the_plugin_text_is_mer
 def test_no_template_prints_a_raw_employee_name():
     """Mo, 1 Dec 2026: names are entered in Arabic and the Latin spelling is what the English and Chinese pages print.
     A template asks for the spelling through the person_name filter; the only raw full_name left is HR's own input field
-    on the employees screen, where the Arabic name is what is being edited (Main, 10 Dec 2026)."""
+    on the employees screen, where the Arabic name is what is being edited ."""
     from pathlib import Path
 
     offenders = []

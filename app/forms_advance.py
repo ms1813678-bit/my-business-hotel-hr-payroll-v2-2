@@ -25,6 +25,8 @@ def _below_thousand(n: int) -> str:
     if n >= 100:
         parts.append(_ONES[n // 100] + " hundred")
         n %= 100
+        if n:
+            parts.append("and")   # one hundred and one, the construction the hotel writes (Main, 10 Dec 2026)
     if n >= 20:
         parts.append(_TENS[n // 10] + (("-" + _ONES[n % 10]) if n % 10 else ""))
     elif n or not parts:
@@ -99,7 +101,7 @@ def printed_installments(amounts: tuple[Decimal, ...], principal: Decimal | None
     """The installments as the form prints them: whole pounds, and the last one takes the rounding difference so
     the printed installments add up to the printed principal.
 
-    Mo, WhatsApp 6 Dec 2026 22:17–22:19: printed money carries no piastres. Main, 7 Dec 2026: a 333.34 / 333.33 / 333.33 plan printed
+    Mo, WhatsApp 6 Dec 2026 22:17–22:19: printed money carries no piastres. A 333.34 / 333.33 / 333.33 plan printed
     "333 / 333" and no longer reached the 1,000 the employee is borrowing, on the sheet he signs. Rounding each
     installment on its own is what breaks the sum, so the last one absorbs the difference instead. The stored
     installments are not changed.
@@ -134,7 +136,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         from app.salary_words import currency_words
         # The words follow the figure printed beside them. The sheet prints whole pounds (Mo, WhatsApp 6 Dec 2026 22:17–22:19), so the
         # words are read off that same whole amount: they used to come from the stored amount, and 1,000.50 printed
-        # 1,001 beside "and 50 piastres" (Main, 7 Dec 2026, batch 50 item 1).
+        # 1,001 beside "and 50 piastres" (batch 50 item 1).
         printed = printed_pounds(data.amount)
         if kind_ar:
             ar, zh = currency_words(printed)

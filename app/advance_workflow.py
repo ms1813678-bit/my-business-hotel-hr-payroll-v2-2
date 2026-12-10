@@ -45,7 +45,7 @@ class AdvanceError(ValueError):
     """A refusal that carries the code the route reports.
 
     The routes used to pick a message by matching the English text, so any wording change silently changed the page
-    (Main, 8 Dec 2026). The code travels with the refusal instead.
+    The code travels with the refusal instead.
     """
 
     def __init__(self, code, message):
@@ -79,7 +79,7 @@ def reserved_amount(db: Session, employee_id: int, payroll_month: date, exclude_
         statement = statement.where(AdvanceRequest.id != exclude_id)
     value = db.scalar(statement)
     # Explicit half-up rather than the decimal context default: a stray extra digit must round the way the payroll
-    # rounds it, not half-to-even here (AMT-1, Main 10 Dec 2026).
+    # rounds it, not half-to-even here (AMT-1).
     return money(Decimal(str(value or 0)))
 
 
@@ -185,7 +185,7 @@ def create_advance(
         amount = exact_amount(amount)
     except ValueError as exc:
         # Its own code: the shared request_amount sentence talks about the date window and the cap, so an amount the
-        # columns cannot hold read as a sentence about something else (Main, 10 Dec 2026, 03:47).
+        # columns cannot hold read as a sentence about something else.
         raise AdvanceError("request_amount_invalid", str(exc)) from exc
     if not reason.strip():
         raise AdvanceError("request_amount", "Enter a positive amount and a reason.")
@@ -483,7 +483,7 @@ def mark_advance_paid(
         db, actor=actor, action="advance_paid", request=request,
         old="approved", new="paid",
         # Dates in this sentence are read by the owner on /audit, so they print the way every other date on the
-        # program prints, not as ISO (Main, 10 Dec 2026).
+        # program prints, not as ISO.
         reason=(f"Payment confirmed by HR administrator; payment date entered by HR {paid_on:%d/%m/%Y} "
                 f"(HR's claim); first deduction month {first_month:%d/%m/%Y} "
                 f"(start delay {start_delay_months} month(s)) (request month "

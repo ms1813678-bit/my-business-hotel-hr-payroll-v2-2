@@ -518,7 +518,7 @@ def test_an_amount_the_columns_cannot_hold_is_refused_with_a_code_not_a_failure_
 
 def test_the_amount_sentence_names_the_amount_in_every_language(advance_client):
     """The shared request_amount sentence talks about the date window and the cap, so an amount the columns cannot
-    hold read as a sentence about something else (Main, 10 Dec 2026, 03:47)."""
+    hold read as a sentence about something else ."""
     client = advance_client
     login(client)
     sentences = {

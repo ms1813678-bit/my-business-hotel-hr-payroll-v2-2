@@ -50,7 +50,7 @@ def _login_diagnosis(username):
 def login(client, username):
     response = client.post('/login', data=dict(csrf_token=csrf(client.get('/login')), username=username, password=PASSWORD),
                            follow_redirects=False)
-    # The body and the state behind it, so a red run on another runner says why instead of only 401 (Main, 10 Dec 2026).
+    # The body and the state behind it, so a red run on another runner says why instead of only 401.
     assert response.status_code == 303, f'{response.status_code} {_login_diagnosis(username)} {response.text[:400]}'
 
 

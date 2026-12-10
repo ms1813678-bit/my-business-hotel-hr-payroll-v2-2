@@ -166,7 +166,7 @@ def test_finance_form_on_main_applies_at_once_and_on_a_device_only_saves_a_pendi
         _login(c, env.fin_user)
         with env.factory() as db:
             eid = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one().id
-        # Main, 9 Dec 2026: a notice on the same effective day as an applied change is refused, so the main edit here is
+        # A notice on the same effective day as an applied change is refused, so the main edit here is
         # dated two days back and the device's notice carries today.
         form = dict(employee_id=eid, new_salary="5300", effective_date=(today_cairo() - timedelta(days=2)).isoformat(),
                     reason="raise")

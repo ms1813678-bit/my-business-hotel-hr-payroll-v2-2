@@ -527,7 +527,7 @@ def known_reason_for_missing(departments, language: str) -> str:
     return base + ", ".join(departments)  # department names stay English in every language
 
 
-# A stored code that no map knows yet must never reach the owner as itself (Main, 10 Dec 2026): the screen shows a
+# A stored code that no map knows yet must never reach the owner as itself: the screen shows a
 # sentence and the code goes to the log. A sentence with spaces in it is already readable and stays as it is.
 UNMAPPED_CODE_TEXT = {
     "ar": "مشكلة في هذا السطر",

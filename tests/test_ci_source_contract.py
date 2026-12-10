@@ -74,7 +74,7 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     runner.main()
     pytest_runs=[c for c in commands if c[0][2:3]==['pytest']]
     inits=[c for c in commands if c[0][-1]=='scripts.initialize_database']
-    # One database per session (Main, 9 Dec 2026), and one of its own for every workflow acceptance file: those leave
+    # One database per session , and one of its own for every workflow acceptance file: those leave
     # rows the next file in the same database collides with (uq_payroll_runs_period_start). This used to pin two
     # databases and two initialisers, then one per session.
     plan=runner.assignments(WORKFLOW.parents[2])
@@ -102,7 +102,7 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
 
 def sessions_expected(runner):
     """How many databases the runner must create and drop: one per session, plus one of its own for every workflow
-    acceptance file inside it (Main, 9 Dec 2026)."""
+    acceptance file inside it ."""
     isolated=runner.workflow_files(WORKFLOW.parents[2])
     return sum(len(runner.database_runs(f's{number}',group,isolated))
                for _,files in runner.assignments(WORKFLOW.parents[2])
@@ -124,7 +124,7 @@ def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):
     def failure(*a,**k):raise subprocess.CalledProcessError(1,a[0])
     monkeypatch.setattr(runner.subprocess,'run',failure)
     with pytest.raises(subprocess.CalledProcessError):runner.main()
-    # One database per session, not one per shard (Main, 9 Dec 2026): sessions in one database polluted each other, so
+    # One database per session, not one per shard: sessions in one database polluted each other, so
     # every session now gets its own freshly migrated database and the runner drops exactly the ones it created.
     expected=sessions_expected(runner)
     assert expected>2 and sum('DROP DATABASE' in query for query in calls)==expected
@@ -267,7 +267,7 @@ def test_linux_plan_fits_the_session_cap_and_the_job_ceiling():
     # What protects the run is the margin a session has left, not how evenly the work is spread: a session that runs
     # past the cap is killed by the job, and one that sits at 70% of it has room to be reported instead. The balance
     # window moved from 1.05 to 1.10 when the plan went to six sessions: the measured map lands at 823-884 s a session,
-    # a 7.4% spread that a 1.05 window cannot hold, while every session keeps 41% of its cap in hand (Main, 10 Dec 2026).
+    # a 7.4% spread that a 1.05 window cannot hold, while every session keeps 41% of its cap in hand.
     assert max(planned)<=runner.SESSION_TIMEOUT*runner.LINUX_PLAN_HEADROOM
     assert max(planned)<=0.70*runner.SESSION_TIMEOUT
     assert max(planned)<=1.10*min(planned)
@@ -474,7 +474,7 @@ def test_a_failure_without_a_collision_marker_is_never_retried(monkeypatch):
 def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys, retry_codes, expect_raise, expect_retried):
     """A file that died because the same row was already there is re-run alone; one that fails alone stays red.
 
-    Main, 9 Dec 2026: the marker files cannot predict a file that builds a payroll run through a helper, so the fallback
+    the marker files cannot predict a file that builds a payroll run through a helper, so the fallback
     is by execution. A real failure must never be hidden by it.
     """
     from scripts import run_ci_suite as runner

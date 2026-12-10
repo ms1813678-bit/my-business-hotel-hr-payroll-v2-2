@@ -278,7 +278,7 @@ def test_monthly_xlsx_route_refuses_modifier_only_request(client):
 
 
 def test_blank_payslip_prints_in_every_language(factory):
-    """Main, 6 Dec 2026: the blank sheet (Mo's blank-printing decision, 5 Dec) raised TypeError and printed nothing."""
+    """the blank sheet (Mo's blank-printing decision, 5 Dec) raised TypeError and printed nothing."""
     run, item = load_run_item(factory)
     now = datetime.now(timezone.utc)
     for language in ("ar", "en", "zh"):
@@ -289,7 +289,7 @@ def test_blank_payslip_prints_in_every_language(factory):
 
 
 def test_remaining_is_the_printed_net_minus_the_printed_paid():
-    """Main, 6 Dec 2026: the sheet printed Net 6,002 against Remaining 6,001 because Remaining came from net_pay."""
+    """the sheet printed Net 6,002 against Remaining 6,001 because Remaining came from net_pay."""
     from app.payslip import printed_remaining
     from app.print_amounts import printed_total
 
@@ -304,7 +304,7 @@ def test_remaining_is_the_printed_net_minus_the_printed_paid():
     assert printed_remaining(None, Decimal("10")) is None
 
 def test_payslip_xlsx_paid_and_remaining_use_the_printed_method(factory):
-    """Batch 47 ADD 2 (Main, 7 Dec 2026): the Excel payslip printed the stored remainder while the PDF derived it,
+    """Batch 47 ADD 2: the Excel payslip printed the stored remainder while the PDF derived it,
     so one payslip could show two different remainders. Both now use printed_remaining."""
     from io import BytesIO
 

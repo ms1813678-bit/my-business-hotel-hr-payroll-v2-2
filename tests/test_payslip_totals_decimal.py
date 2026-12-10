@@ -35,6 +35,12 @@ def test_payslip_totals_add_up_to_the_printed_lines(factory, monkeypatch):
     item.overtime_amount = Decimal("0.60")
     item.other_deductions = Decimal("0.60")
     item.taxes = Decimal("0.60")
+    # The app stores the net as printed_pounds(gross - deductions); a fixture that sets the lines and keeps an older
+    # net is exactly the disagreement the payslip now refuses to print (Main, 10 Dec 2026).
+    from app.payroll_workflow import recompute_payroll_item
+
+    item.absence_days = Decimal("0")   # no day rows to price: the test is about the printed lines
+    recompute_payroll_item(item, run)
     printed = []
     real = payslip.fmt_pounds
     monkeypatch.setattr(payslip, "fmt_pounds", lambda v: (printed.append(real(v)), real(v))[1])
@@ -64,16 +70,21 @@ def test_a_rounding_pound_prints_as_its_own_line_so_the_page_adds_up(factory, mo
     assert printed.count("6,001") >= 2    # the earnings total and the net both read 6,001
 
 
-def test_the_rounding_line_does_not_absorb_a_larger_gap(factory, monkeypatch):
-    """Main, 7 Dec 2026 12:19: a real disagreement between the stored net and the lines stays visible."""
+def test_a_larger_gap_refuses_the_payslip_instead_of_printing_it(factory, monkeypatch):
+    """Main, 10 Dec 2026: a gap past the rounding allowance is a record that needs recomputation, not a page to print.
+
+    The rule replaces the earlier one (Main, 7 Dec 2026 12:19) that printed the page and left the disagreement visible
+    with no line: a wrong page in an employee's hand cannot be taken back, an error message to HR is fixed in a minute.
+    """
+    import pytest
+
     import app.payslip as payslip
     run, item = load_run_item(factory)
     item.taxes = Decimal("500.00")   # the stored net was never recomputed for it: a 500 pound disagreement
-    labels = []
-    real_L = payslip._L
-    monkeypatch.setattr(payslip, "_L", lambda text, language: (labels.append(text), real_L(text, language))[1])
-    payslip.build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"), datetime.now(timezone.utc))
-    assert "فرق التقريب" not in labels
+    with pytest.raises(payslip.PayslipDoesNotAddUpError) as refusal:
+        payslip.build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"), datetime.now(timezone.utc))
+    assert refusal.value.gap == Decimal("500")     # the figures travel on the error so the screen can word them
+    assert refusal.value.net < refusal.value.gross
 
 
 def test_the_rounding_line_wording_is_approved_in_three_languages():

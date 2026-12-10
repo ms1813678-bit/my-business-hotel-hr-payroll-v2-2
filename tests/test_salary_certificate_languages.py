@@ -93,7 +93,7 @@ def test_a_long_legal_name_can_be_certified():
 
 def test_every_sheet_writes_dates_the_same_way():
     """CERT-I, 9 Dec 2026: "Date: 09/12/2026" sat beside "since 01 / 01 / 2024" on the same English sheet.
-    Main, 9 Dec 2026: the Arabic sheet wrote "09 / 12 / 2026" while English wrote "09/12/2026"; one shape now, in
+    the Arabic sheet wrote "09 / 12 / 2026" while English wrote "09/12/2026"; one shape now, in
     all three languages, because the sheet goes to a bank."""
     english = " ".join(sheets(VALUES, "en")[0][1])
     assert "Date: 05/12/2026" in english
@@ -151,7 +151,7 @@ def test_the_form_asks_for_a_passport_when_the_employee_is_not_egyptian():
 
 
 def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
-    """CERT-2 (Main, 9 Dec 2026): the approved ceiling (employee_limits.py, Mo 6 Dec 2026) is a basic-salary limit, so a
+    """CERT-2: the approved ceiling (employee_limits.py, Mo 6 Dec 2026) is a basic-salary limit, so a
     total made of a legal basic plus allowances is not refused for sitting above it. What stops a forged request is
     the issue route's comparison of the submitted number with the month's own total."""
     from decimal import Decimal
@@ -171,7 +171,7 @@ def test_the_english_sheet_names_the_employee_in_latin_beside_the_arabic():
     """The certificate hard-coded latin_name='' so it printed the Arabic name inside an English sentence.
 
     With the Latin name supplied, the English sheet reads "Ahmed Mohamed Ali (أحمد محمد علي)" - the shape the text
-    module already had and nothing was feeding (Main, 10 Dec 2026, 03:48).
+    module already had and nothing was feeding.
     """
     from app.salary_certificate_text import paragraphs
     values = dict(employee_name="أحمد محمد علي", national_id="29001011234567", id_kind="national",

@@ -486,6 +486,41 @@ def test_missing_employee_alert_on_run_page(guard_client):
     assert "MY-TEST-GRD-0002" in page.text
 
 
+def test_missing_employee_alert_names_them_in_the_page_language(guard_client):
+    """The alert listed the raw Arabic name on the English and Chinese pages while the row beside it printed Latin."""
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    client.test_run_id = run_id
+    with client.test_session_factory() as db:
+        late_hire = Employee(
+            code="MY-TEST-GRD-0003",
+            full_name="مظفر تجريبي",
+            department_id=1,
+            position="Test Position",
+            hire_date=date(2026, 10, 5),
+            status="active",
+            basic_salary=Decimal("4000.00"),
+            daily_hours=Decimal("8"),
+        )
+        db.add(late_hire)
+        db.flush()
+        db.add(EmployeeServicePeriod(employee_id=late_hire.id, start_date=date(2026, 10, 5), end_date=None,
+                                     start_reason="Synthetic late hire"))
+        db.commit()
+
+    client.cookies.set("my_hr_language", "en")
+    english = client.get(f"/payroll/runs/{run_id}").text
+    alert = next(line for line in english.splitlines() if "not included in this payroll run" in line)
+    assert "MY-TEST-GRD-0003" in alert
+    assert "مظفر" not in alert
+    assert "Mazafar Tagariby" in alert
+
+    client.cookies.set("my_hr_language", "ar")
+    arabic = client.get(f"/payroll/runs/{run_id}").text
+    assert "MY-TEST-GRD-0003 — مظفر تجريبي" in arabic
+
+
 def test_unchanged_overtime_save_keeps_approval(guard_client):
     client = guard_client
     login(client)

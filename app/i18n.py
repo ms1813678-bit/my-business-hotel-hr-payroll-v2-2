@@ -438,6 +438,7 @@ EN = _Catalog('EN', {
 "مكافآت أخرى": "Other Bonuses",
 "أيام غياب معتمدة": "Approved Absence Days",
 "خصم تأخير/انصراف مبكر": "Late/Early Departure Deduction",
+"تأخير / انصراف": "Late/Early Departure Deduction",
 "حصة التأمين": "Insurance Contribution",
 "الضرائب": "Taxes",
 "خصومات أخرى": "Other Deductions",
@@ -842,7 +843,6 @@ EN = _Catalog('EN', {
 "موظف بدون راتب مسجل في الفترة:": "employees with no payroll recorded in the period:",
 "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "unreviewed attendance day(s) in the period, not counted as work days.",
 "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "attendance day(s) pending review; absence and lateness are counted from approved payroll runs only.",
-"إجمالي الاستقطاعات": "Total deductions",
 "صافي الرواتب": "Net pay",
 "عدد الموظفين": "Employees",
 "أيام الحضور المعتمدة": "Approved attendance days",
@@ -856,7 +856,6 @@ EN = _Catalog('EN', {
 "التغير": "Change",
 "التغير مثل بمثل": "Like-for-like change",
 "المستحقات": "Earnings",
-"الاستقطاعات": "Deductions",
 "المستمرون في الفترتين": "Continuing in both periods",
 "عدد المستمرين": "Continuing count",
 "صافي المستمرين — الفترة الحالية": "Continuing net — current period",
@@ -1029,10 +1028,10 @@ EN = _Catalog('EN', {
 "إغلاق مسير رواتب": "Payroll run closed",
 "إنشاء مسير رواتب": "Payroll run created",
 "إقرار مراجعة المصادر الثلاثة": "Three-source review acknowledged",
-# Article 124 of law 14/2025: under six months of service there is no annual-leave entitlement (Main, 9 Dec 2026).
+# Article 124 of law 14/2025: under six months of service there is no annual-leave entitlement.
 "لم تكتمل مدة الخدمة المطلوبة قانونًا لاستحقاق الإجازة السنوية": "The statutory minimum service for annual-leave entitlement is not complete.",
 # A leave-law flag on the employee file: the entitlement needs a manual confirmation before it is used
-# (Main, 9 Dec 2026, while the statutory review is open).
+# (while the statutory review is open).
 "استحقاق الإجازة لهذا الموظف يحتاج تأكيد يدوي قبل الاستخدام": "This employee's leave entitlement needs a manual confirmation before it is used.",
 # The salary certificate's neutral heading, its passport line and its two refusals (CERT-B/D, 9 Dec 2026).
 "بيان الراتب": "Salary statement",
@@ -1573,6 +1572,7 @@ ZH = _Catalog('ZH', {
 "مكافآت أخرى": "其他奖金",
 "أيام غياب معتمدة": "已批准缺勤天数",
 "خصم تأخير/انصراف مبكر": "迟到/早退扣款",
+"تأخير / انصراف": "迟到/早退扣款",
 "حصة التأمين": "保险缴款",
 "الضرائب": "税款",
 "خصومات أخرى": "其他扣款",
@@ -1977,7 +1977,6 @@ ZH = _Catalog('ZH', {
 "موظف بدون راتب مسجل في الفترة:": "名员工在本期无工资记录：",
 "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "天考勤未结算，未计入工作日。",
 "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "天考勤待审核；缺勤和迟到仅从已批准的工资表计算。",
-"إجمالي الاستقطاعات": "扣除总额",
 "صافي الرواتب": "净工资",
 "عدد الموظفين": "员工数",
 "أيام الحضور المعتمدة": "已批准出勤天数",
@@ -1991,7 +1990,6 @@ ZH = _Catalog('ZH', {
 "التغير": "变化",
 "التغير مثل بمثل": "同口径变化",
 "المستحقات": "应发",
-"الاستقطاعات": "扣除",
 "المستمرون في الفترتين": "两期延续员工",
 "عدد المستمرين": "延续人数",
 "صافي المستمرين — الفترة الحالية": "延续员工净额 — 本期",
@@ -2471,7 +2469,7 @@ ZH.update({
 })
 
 # EN/ZH for Arabic sentences that the app already prints; the Arabic is unchanged, only its translation is added
-# (Main, 6 Dec 2026: these were the leaks left on the friendly error page, the legacy leave import and the
+# (these were the leaks left on the friendly error page, the legacy leave import and the
 # duplicate-value handler).
 EN.update({
     "تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.":
@@ -2722,13 +2720,13 @@ EN.update({
     "موظف بدون راتب مسجل في الفترة:": "employees with no payroll recorded in the period:",
     "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "unreviewed attendance day(s) in the period, not counted as work days.",
     "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "attendance day(s) pending review; absence and lateness are counted from approved payroll runs only.",
-    "إجمالي المستحقات": "Total earnings", "إجمالي الاستقطاعات": "Total deductions",
+    "إجمالي المستحقات": "Total earnings",
     "صافي الرواتب": "Net pay", "الصافي": "Net", "عدد الموظفين": "Employees", "الموظفون": "Employees",
     "أيام الحضور المعتمدة": "Approved attendance days", "أيام غير محسومة": "Unsettled days",
     "إجمالي الأيام": "Total days", "إجمالي المبالغ": "Total amounts",
     "عدد الإجازات": "Leave requests", "عدد الإجراءات": "Staff actions", "عدد الطلبات": "Requests",
     "الفترة الحالية": "Current period", "التغير": "Change", "التغير مثل بمثل": "Like-for-like change",
-    "المستحقات": "Earnings", "الاستقطاعات": "Deductions",
+    "المستحقات": "Earnings",
     "المستمرون في الفترتين": "Continuing in both periods", "عدد المستمرين": "Continuing count",
     "صافي المستمرين — الفترة الحالية": "Continuing net — current period",
     "صافي المستمرين — الفترة السابقة": "Continuing net — previous period",
@@ -2788,13 +2786,13 @@ ZH.update({
     "موظف بدون راتب مسجل في الفترة:": "名员工在本期无工资记录：",
     "يوم حضور غير محسوم في الفترة لا يدخل في أيام العمل.": "天考勤未结算，未计入工作日。",
     "يوم حضور بانتظار المراجعة؛ أيام الغياب والتأخير تُحسب من مسيرات الرواتب المعتمدة فقط.": "天考勤待审核；缺勤和迟到仅从已批准的工资表计算。",
-    "إجمالي المستحقات": "应发总额", "إجمالي الاستقطاعات": "扣除总额",
+    "إجمالي المستحقات": "应发总额",
     "صافي الرواتب": "净工资", "الصافي": "净额", "عدد الموظفين": "员工数", "الموظفون": "员工",
     "أيام الحضور المعتمدة": "已批准出勤天数", "أيام غير محسومة": "未结算天数",
     "أيام الحضور": "出勤天数", "إجمالي الأيام": "总天数", "إجمالي المبالغ": "总金额",
     "عدد الإجازات": "请假次数", "عدد الإجراءات": "措施数量", "عدد الطلبات": "申请数量",
     "الفترة الحالية": "本期", "التغير": "变化", "التغير مثل بمثل": "同口径变化",
-    "المستحقات": "应发", "الاستقطاعات": "扣除",
+    "المستحقات": "应发",
     "المستمرون في الفترتين": "两期延续员工", "عدد المستمرين": "延续人数",
     "صافي المستمرين — الفترة الحالية": "延续员工净额 — 本期",
     "صافي المستمرين — الفترة السابقة": "延续员工净额 — 上期",
@@ -7008,7 +7006,7 @@ ZH.update({"تعذر تسجيل السلفة: أدخل المبلغ بالجني
 EN.update({"توقيع الموظف بالاستلام: ........................": "Employee Receipt Signature: ........................"})
 ZH.update({"توقيع الموظف بالاستلام: ........................": "员工签收签名：........................"})
 # The receipt row prints the bare label in a cell of its own, so the label needs the same two translations on its own
-# key. The wording is the approved one above, restored (Main, 6 Dec 2026: the Arabic label was printing in the English
+# key. The wording is the approved one above, restored (the Arabic label was printing in the English
 # and Chinese payslips, and the Chinese line was missing from the bilingual one).
 EN.update({"توقيع الموظف بالاستلام": "Employee Receipt Signature"})
 ZH.update({"توقيع الموظف بالاستلام": "员工签收签名"})
@@ -7056,6 +7054,15 @@ _REGISTER_FLOW = {
     "طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.": (
         "Payslip printing starts after the finance manager approves the payroll register.",
         "财务经理批准工资总表后方可打印工资条。"),
+    "القسيمة مش هتتطبع: السطور المطبوعة بتجمع {gross}، والصافي المخزَّن {net}، والفرق {gap}. ده مش فرق تقريب — السجل محتاج إعادة حساب قبل الطباعة.": (
+        "The payslip will not print: its printed lines add up to {gross}, the stored net is {net}, and the difference is {gap}. This is not rounding — the record needs recomputing before it is printed.",
+        "工资条不会打印：各行的合计为 {gross}，存储的净额为 {net}，差额为 {gap}。这不是四舍五入，打印前需要重新计算这条记录。"),
+    "قسط {number} من {count} — {amount} من {principal}": (
+        "installment {number} of {count} — {amount} of {principal}",
+        "第 {number} 期，共 {count} 期 — {amount}，总额 {principal}"),
+    "القسيمة مش هتتطبع: أقساط السلفة المجدولة لهذا المسير بتجمع {scheduled}، والمخصوم منها {deducted}. راجع جدول الأقساط أو السلفة قبل الطباعة.": (
+        "The payslip will not print: the advance installments scheduled for this run add up to {scheduled}, and the advance deducted is {deducted}. Check the installment schedule or the advance before printing.",
+        "工资条不会打印：本次工资批次计划的预支分期合计为 {scheduled}，而扣款为 {deducted}。打印前请核对分期计划或预支记录。"),
     "هل استلم الموظف الراتب؟": ("Did the employee receive the salary?", "员工是否已领取工资？"),
     "المبلغ المتبقي": ("Remaining amount", "剩余金额"),
     "طريقة الاستلام": ("Receipt method", "领取方式"),
@@ -7673,7 +7680,7 @@ def format_arabic_date(value):
     """`25 نوفمبر 2025` for a date, the way the Arabic pages print a date.
 
     Mo, 5 Dec 2026: Arabic wording in the right direction is accepted without going back to him, and an Arabic page that
-    prints 2025-11-25 in the middle of an Arabic sentence is a language fix, not a new rule (Main, 9 Dec 2026).
+    prints 2025-11-25 in the middle of an Arabic sentence is a language fix, not a new rule.
     Machine-facing text keeps the ISO form.
     """
     if value is None:
@@ -7812,14 +7819,14 @@ for _ar,_en,_zh in [
     ZH[_ar]=_zh
 
 for _ar,_en,_zh in [
-('حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.','Something unexpected went wrong. Try again, and if it keeps happening tell the system administrator.','发生了意外错误。请重试；如果反复出现，请联系系统管理员。'),
+('حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مسؤول التشغيل.','Something unexpected went wrong. Try again, and if it keeps happening tell the operations administrator.','发生了意外错误。请重试；如果反复出现，请联系运行管理员。'),
 ]:
     EN[_ar]=_en
     ZH[_ar]=_zh
 
 # The seven audit action labels that had Arabic only. They are written here as a block because they share one reason:
 # every stored action code reaches the audit screen through ACTION_LABELS, so a label without English and Chinese leaves
-# Arabic on the English and Chinese pages (Main, 9 Dec 2026).
+# Arabic on the English and Chinese pages.
 for _ar, _en, _zh in [
     ('إصدار شهادة خبرة', 'Experience certificate issued', '出具工作经验证明'),
     ('تسوية فرق تقريب في دفعة راتب', 'Rounding difference settled in a salary payment', '结清工资支付中的舍入差额'),
@@ -7832,7 +7839,7 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# The two refusals the owner can fix himself, worded instead of falling back to the generic line (Main, 9 Dec 2026).
+# The two refusals the owner can fix himself, worded instead of falling back to the generic line.
 for _ar, _en, _zh in [
     ('الموظف أو نوع الإجازة غير صحيح. اختر الموظف ونوع الإجازة من القوائم، ثم أعد المحاولة.',
      'The employee or the leave type is not correct. Choose both from the lists, then try again.',
@@ -7958,7 +7965,7 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# The five action labels corrected on review (Main, 9 Dec 2026): the label says what happened and what the owner
+# The five action labels corrected on review: the label says what happened and what the owner
 # must do next, and an action label starts with a verb.
 for _ar, _en, _zh in [
     ('قفل حسابات ظهرت بعد الاسترجاع — تُفتح يدوياً', 'Accounts that reappeared after the restore were locked and must be opened by hand', '恢复后出现的账户已锁定，需手动开启'),
@@ -8027,14 +8034,14 @@ for _ar, _en, _zh in [
     ('المصدر اتبدل. راجع الاختيار الحالي صراحةً قبل الحفظ.', 'The source was replaced. Review the current choice explicitly before saving.', '来源已被替换。请在保存前明确核对当前选择。'),
     # The sentence named (annual, work, sick); the code and the department workbook both use A/W/H, which are
     # annual leave, weekly rest and an official holiday, and no leave type called "work" exists in the system.
-    # The sentence was wrong, not the rule (Main, 10 Dec 2026, 02:43: correct the sentence, do not ask Mo).
+    # The sentence was wrong, not the rule (correct the sentence, do not ask Mo).
     ('المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوية، راحة أسبوعية، عطلة رسمية) كاملة.', 'The approved source must cover all three leave types (annual, weekly rest, official holiday) in full.',
      '批准的来源必须完整涵盖三种分类（年假、每周休息、法定假日）。'),
     ('المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.', 'The approved source must be for the same employee, the same basis date and the same reason.', '批准的来源必须属于同一员工、同一基准日期和同一原因。'),
     ('المصدر المعتمد مش مطابق لبصمته. أعد المراجعة.', 'The approved source does not match its fingerprint. Review it again.', '批准的来源与其指纹不一致。请重新审核。'),
     ('المصدر المعتمد مش من الحالة الحالية للنظام. أعد المراجعة بعد آخر استعادة.', "The approved source is not from the system's current state. Review again after the last restore.", '批准的来源并非系统当前状态。请在最近一次恢复后重新审核。'),
     ('المعاينة اللي بتوافق عليها مش النسخة الحالية. افتح المعاينة من جديد وراجعها.', 'The preview you are approving is not the current version. Open the preview again and review it.', '您要批准的预览不是当前版本。请重新打开预览并核对。'),
-    ('المعاينة مش اتعملت بسبب مشكلة في البيانات المحفوظة. أعد تحميل الصفحة، ولو تكرر راجع الأدمن.', 'The preview could not be built because of a problem in the saved data. Reload the page, and if it happens again check with the system administrator.', '由于已保存数据出现问题，预览未能生成。请重新加载页面，如再次出现请联系系统管理员。'),
+    ('المعاينة مش اتعملت بسبب مشكلة في البيانات المحفوظة. أعد تحميل الصفحة، ولو تكرر راجع الأدمن.', 'The preview could not be built because of a problem in the saved data. Reload the page, and if it happens again check with the system administrator.', '由于已保存数据出现问题，预览未能生成。请重新加载页面，如再次出现请联系运行管理员。'),
     ('المقارنة أكبر من الحد المسموح للمراجعة المحفوظة. راجع شهر أقصر أو قسم الملف.', 'The comparison is larger than the limit for a saved review. Use a shorter month or split the file by department.', '比对范围超过已保存审核的上限。请选择更短的月份或按部门拆分文件。'),
     ('الملف اللي رفعته مش نسخة أصلية من الملف اللي نزّلته. نزّل الملف من الشاشة تاني وارفعه زي ما هو.', 'The file you uploaded is not the original copy of the file you downloaded. Download it from the screen again and upload it unchanged.', '您上传的文件不是所下载文件的原始副本。请从页面重新下载，并按原样上传。'),
     ('الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.', 'The file cannot be read as a valid Excel file. Make sure it is the same file you downloaded, unchanged.', '该文件无法作为有效的 Excel 文件读取。请确认它与您下载的文件完全相同，未作修改。'),
@@ -8092,7 +8099,7 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# Main, 10 Dec 2026: the sync status tables headed a column of table names as "الجدول", which the catalog already
+# The sync status tables headed a column of table names as "الجدول", which the catalog already
 # translates for the shift schedule; and a count of one read "1 Rows waiting" / "1 Values changed".
 for _ar, _en, _zh in [
     ('اسم الجدول', 'Table name', '表名'),
@@ -8102,14 +8109,14 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# Main, 10 Dec 2026: the refused-changes screen showed a device with an empty table and nothing said so.
+# The refused-changes screen showed a device with an empty table and nothing said so.
 for _ar, _en, _zh in [
     ('مفيش تعديلات مرفوضة على هذا الجهاز.', 'No refused changes on this device.', '此设备没有被拒绝的修改。'),
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
 
-# Wording the backend holds as data, not as a template string (Main, 10 Dec 2026). A value with no entry here
+# Wording the backend holds as data, not as a template string. A value with no entry here
 # reaches the English and Chinese pages in Arabic: nothing raises it as a refusal and nothing lists it as a
 # code, so no other group in the i18n gate can see it. A feature module that merges its own TEXT (schedules,
 # three-way review) already covers its labels there and needs nothing here.
@@ -8122,10 +8129,10 @@ for _ar, _en, _zh in [
     ('البنك (عربي)', 'Bank (Arabic)', '银行（阿拉伯语）'),
     ('البنك (صيني)', 'Bank (Chinese)', '银行（中文）'),
     ('نوع رقم الهوية', 'ID type', '证件类型'),
-    ('تعذّر التعرف على مجلد البرنامج. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The program folder could not be identified. Startup was stopped. Contact the system administrator.', '无法识别程序文件夹。已停止启动。请联系系统管理员。'),
+    ('تعذّر التعرف على مجلد البرنامج. لم يبدأ التشغيل. اتصل بمسؤول التشغيل.', 'The program folder could not be identified. Startup was stopped. Contact the operations administrator.', '无法识别程序文件夹。已停止启动。请联系运行管理员。'),
     ('البرنامج اتفتح من فولدر غلط. لم يبدأ التشغيل حتى لا يقرأ إعدادات أو قاعدة بيانات غير مقصودة. افتحه من أيقونة البرنامج أو من فولدر البرنامج نفسه.', 'The program was started from the wrong folder. Startup was stopped so it cannot read settings or a database it was not meant to. Open it from the program icon or from the program folder itself.', '程序从错误的文件夹启动。已停止启动，以免读取非预期的设置或数据库。请从程序图标或程序文件夹启动。'),
-    ('ملف الإعدادات غير موجود في فولدر البرنامج. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The settings file is missing from the program folder. Startup was stopped. Contact the system administrator.', '程序文件夹中缺少设置文件。已停止启动。请联系系统管理员。'),
-    ('مكان ملف الإعدادات في فولدر البرنامج ليس ملفًا. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The settings location in the program folder is not a file. Startup was stopped. Contact the system administrator.', '程序文件夹中的设置位置不是文件。已停止启动。请联系系统管理员。'),
+    ('ملف الإعدادات غير موجود في فولدر البرنامج. لم يبدأ التشغيل. اتصل بمسؤول التشغيل.', 'The settings file is missing from the program folder. Startup was stopped. Contact the operations administrator.', '程序文件夹中缺少设置文件。已停止启动。请联系运行管理员。'),
+    ('مكان ملف الإعدادات في فولدر البرنامج ليس ملفًا. لم يبدأ التشغيل. اتصل بمسؤول التشغيل.', 'The settings location in the program folder is not a file. Startup was stopped. Contact the operations administrator.', '程序文件夹中的设置位置不是文件。已停止启动。请联系运行管理员。'),
     ('المنحة دي مالها تاريخ نهاية مسجّل، فمش ممكن نحسب انتهاءها. سجّل تاريخ النهاية الأول وارجع للاستبعاد.', 'This grant has no recorded end date, so its expiry cannot be calculated. Record the end date first, then come back to the exclusion.', '该额度没有记录结束日期，无法计算到期。请先记录结束日期，再返回排除。'),
     ('فيه استعمال في سجل الحضور لسه مش متخصّص لمنحة. خصّصه من شاشة التخصيص الأول، وبعدين ارجع للاستبعاد.', 'Some attendance usage is not yet allocated to a grant. Allocate it from the allocation screen first, then come back to the exclusion.', '出勤记录中仍有使用未分配到额度。请先在分配页面完成分配，再返回排除。'),
     ('شهور الخدمة والاستعمال لحد تاريخ انتهاء المنحة مش كاملة. كمّلها الأول وبعدين ارجع للاستبعاد.', "The service and usage months up to the grant's end date are not complete. Complete them first, then come back to the exclusion.", '截至额度结束日期的服务与使用月份尚不完整。请先补全，再返回排除。'),

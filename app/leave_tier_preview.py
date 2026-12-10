@@ -18,7 +18,7 @@ def annual_entitlement_days(*, tier: int) -> int:
     15 days in the first year, 21 from the second, 30 after ten completed years with one employer or more (or past
     fifty), and 45 for persons with disabilities and dwarfs. The 45 is a category of its own, not an addition to the
     30. The seven days for hazardous, harmful or remote work are not automatic: decree 49/2026 lists the sectors and
-    hotels are not among them (Main, 9 Dec 2026), so the flag on the record changes nothing here.
+    hotels are not among them , so the flag on the record changes nothing here.
     """
     if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30, 45):
         raise ValueError('Annual tier must be 15, 21, 30 or 45 days.')
@@ -40,7 +40,6 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     years of service in the hotel, and service with another employer reaches the tier through the insurance-years
     counter, which is its own route. The parameter stays in the signature because every caller supplies it, and it is
     deliberately not used here; `day_tier`, which earns the month, never counted it either, and the two must agree
-    (Main, 9 Dec 2026).
 
     disability is the employee's recorded leave-law flag: article 124 gives persons with disabilities and dwarfs 45
     days as a category of its own, so it wins over every other category rather than adding to it.
@@ -61,10 +60,10 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     # service_year counts the year in progress, so the hotel's own completed years is service_year - 1. Service with
     # another employer is not added here: Mo decided the ten years are ten years in the hotel, and that service reaches
     # the tier through the insurance-years counter instead. `day_tier` never counted it, and this used to, so the
-    # workbook printed one tier while the month was earned from another (Main, 9 Dec 2026).
+    # workbook printed one tier while the month was earned from another.
     # Source: /memory/knowledge/decisions/my-business-hotel-leave-attendance-rules.md, "Tiers (15 / 21 / 30 days)",
     # the 30-day bullet (line 27): voice 00:43 and 01:26 of 30 Nov 2026, reconfirmed Dec 1, 2026 19:31. A comment that
-    # attributes a rule to a person carries its source (Main, 10 Dec 2026, 03:10).
+    # attributes a rule to a person carries its source.
     if disability:
         return AnnualTierPreview(45, ())
     if service_year - 1 >= 10:

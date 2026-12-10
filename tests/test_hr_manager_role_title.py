@@ -1,9 +1,9 @@
 """The role shown as "system admin" (مدير النظام) is displayed as "HR manager" everywhere (display text only).
 
 Internal role codes, database values and audit action codes are unchanged.
-The boot-failure messages (launcher, launch_guard, launcher_text) keep the
-old wording on purpose: they mean the technical person who installs the
-program, not the HR manager. Standard library only, no database.
+The boot-failure messages (launcher, launch_guard, launcher_text) name the
+person who runs the program «مسؤول التشغيل» / "operations administrator": the
+role title is wrong there too, so the wording changed with the title. Standard library only, no database.
 """
 from __future__ import annotations
 
@@ -14,20 +14,15 @@ from app import dependencies, i18n
 ROOT = Path(__file__).resolve().parents[1]
 OLD_AR = "مدير النظام"
 NEW_AR = "مدير الموارد البشرية"
-# Technical-support wording, intentionally unchanged.
+# One file only: a code comment quoting an old note verbatim.
 ALLOWED_OLD = {
-    "app/launcher.py", "app/launch_guard.py", "app/launcher_text.py",
     "app/leave_policy_effective.py",  # code comment quoting an old note
-    # technical failure message: the reader is told to call the technician who installed the system, not the HR manager role
-    "app/refusal_messages.py",
 }
 # Mo's approved restore sentence (wording batch line 14, his "1" at 16:26 on 3 Dec 2026)
 # uses the old title for the technical administrator stored in the backup; allow it verbatim.
 APPROVED_RESTORE_SENTENCE = "عند الاستعادة على جهاز جديد سجّل الدخول ببيانات مدير النظام المحفوظة في النسخة."
-# technical failure message: the reader is told to call the technician who installed the system, not the HR manager role
-TECHNICAL_FAILURE_SENTENCE = "حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام."
 ALLOWED_OLD_SNIPPETS = {
-    "app/i18n.py": [APPROVED_RESTORE_SENTENCE, TECHNICAL_FAILURE_SENTENCE],
+    "app/i18n.py": [APPROVED_RESTORE_SENTENCE],
     "app/templates/backup.html": [APPROVED_RESTORE_SENTENCE],
     "tests/test_backup_routes.py": [APPROVED_RESTORE_SENTENCE],
 }

@@ -13,13 +13,13 @@ from pathlib import Path
 # One spelling of the hotel name, in every language and on every printed sheet (Mo's rule).
 HOTEL_NAME = "M.Y. Business Hotel"
 # The separator between the hotel name, the report name and the period: a middot, not an em dash, because
-# beside an Arabic word the dash sits at mid-height and reads as a stroke through it (Main, 7 Dec 2026).
+# beside an Arabic word the dash sits at mid-height and reads as a stroke through it.
 # Non-breaking spaces on both sides: a plain space between a Latin run and an Arabic run is absorbed by the
 # text direction, which left the dot tight against "Hotel".
 TITLE_SEPARATOR = "\u00a0\u00b7\u00a0"
 # The same separator where the hotel name meets an Arabic title in a workbook. LibreOffice drops the space on the
 # Latin side of that boundary, so the workbook carries a second space there; the printed gap is the same and
-# the dot never ends up tight against "Hotel" (Main, 7 Dec 2026).
+# the dot never ends up tight against "Hotel".
 XLSX_HOTEL_SEPARATOR = "\u2003\u00b7\u2003"
 
 PRINT_LOGO_URL: str | None = "/static/hotel-logo-transparent.png"
@@ -61,7 +61,7 @@ def template_logo_url() -> str | None:
     """The logo URL for an HTML print template: the approved URL while the slot is set and the file exists.
 
     The certificate routes used to write the URL as a literal, which ignored the logo switch and pointed the page at a
-    file that may not be there (Main, 7 Dec 2026, batch 50 item 7). A template must print no image at all for None.
+    file that may not be there (batch 50 item 7). A template must print no image at all for None.
     """
     return print_logo_url() if logo_file_path() is not None else None
 
@@ -138,7 +138,7 @@ def wrapped_lines(text, usable: float) -> int:
 
 
 # A hotel prints A4 with ordinary margins. openpyxl defaults to Letter and to margins wide enough to waste a third of
-# the sheet, and no Excel path set either (Main, 7 Dec 2026, batch 50 item 8).
+# the sheet, and no Excel path set either (batch 50 item 8).
 XLSX_MARGIN_IN = 0.4
 XLSX_TOP_BOTTOM_IN = 0.5
 XLSX_HEADER_FOOTER_IN = 0.2
@@ -158,7 +158,7 @@ def _fit_to_one_page_wide(sheet, repeat_rows: str, orientation: str = "landscape
     """One page wide, with the title rows on every page, and as many pages tall as the rows need.
 
     Nothing is fitted onto a single page tall: the register squeezed 23 columns onto one sheet at about 26 percent,
-    roughly 3pt (Main, 7 Dec 2026, batch 50 item 8). One page wide is what keeps a wide table readable; the height
+    roughly 3pt (batch 50 item 8). One page wide is what keeps a wide table readable; the height
     is whatever the rows take. ``orientation`` is "landscape" for the wide report tables and "portrait" for the
     single-column documents (payslip, employee card).
     """
@@ -183,7 +183,7 @@ def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4",
     in_table = title_row_logo and XLSX_LOGO_MODE == "in_table" and last_col >= 2
     logo = xlsx_logo(XLSX_TITLE_LOGO_HEIGHT_PX if in_table else 48)
     rtl = bool(sheet.sheet_view.rightToLeft)
-    # Page setup belongs to the sheet, not to the picture (PRINT-1, Main 9 Dec 2026). It used to return early when
+    # Page setup belongs to the sheet, not to the picture (PRINT-1). It used to return early when
     # there was no logo file, so every Excel report without a logo printed on Letter with the default margins, no
     # repeated header rows and no print area. The print area, the fit-to-one-page-wide setting and the title rows are
     # now set either way; only the image is skipped.

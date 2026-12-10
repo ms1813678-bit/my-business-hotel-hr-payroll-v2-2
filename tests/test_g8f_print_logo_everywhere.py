@@ -28,7 +28,7 @@ LOGO_URL = "/static/hotel-logo-transparent.png"
 # 18:56): the drawing alone sinks into the dark band. The certificates keep LOGO_URL.
 BAND_LOGO_URL = "/static/hotel-logo-print-approved.png"
 
-# The clearance sheet is refused without a linked employee (F-O2, Main 9 Dec 2026): the gate cannot check dues or debt,
+# The clearance sheet is refused without a linked employee (F-O2): the gate cannot check dues or debt,
 # so nothing prints. These cases link one, otherwise the page comes back as the form carrying the refusal and the file
 # would pass without ever rendering a sheet.
 CLEARANCE = {**GOOD, "employee_id": "1"}

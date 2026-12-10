@@ -81,13 +81,13 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
             length = len(str(value or ""))
             if index < len(widths) and length > widths[index]:
                 widths[index] = length
-            # One number format in the printed reports (Main, 7 Dec 2026, item O): a bare 6000 reads as a different
+            # One number format in the printed reports (item O): a bare 6000 reads as a different
             # product from the register's 6,000, hours print as whole numbers, and a half piastre keeps both decimals
             # (item T). This is the same rule the PDF applies through _fmt_number, so the sheet and the page agree.
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 number_format = "#,##0" if float(value).is_integer() else "#,##0.00"
                 sheet.cell(row=sheet.max_row, column=index + 1).number_format = number_format
-            # A date prints the same way in the workbook and on the page (Main, 7 Dec 2026): the sheet showed
+            # A date prints the same way in the workbook and on the page: the sheet showed
             # 2024-03-01 while the PDF of the same sheet showed 01/03/2024.
             elif isinstance(value, datetime):
                 sheet.cell(row=sheet.max_row, column=index + 1).number_format = "DD/MM/YYYY HH:MM"
@@ -95,7 +95,7 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
                 sheet.cell(row=sheet.max_row, column=index + 1).number_format = "DD/MM/YYYY"
             if isinstance(value, str) and length > 20:
                 # A long name, department, reason or note: it wraps inside its column instead of running over the
-                # cell beside it (Main, 7 Dec 2026: the name rode over the employee code).
+                # cell beside it (the name rode over the employee code).
                 overflows.append((sheet.max_row, index + 1))
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{sheet.max_row}"
@@ -141,7 +141,7 @@ def build_hr_workbook(
     workbook.remove(workbook.active)
 
     from app.i18n import translate_text
-    # Names, job titles and departments follow the sheet's language (Main, 7 Dec 2026): the all-modules file printed
+    # Names, job titles and departments follow the sheet's language: the all-modules file printed
     # every employee's Arabic name and title in the English and Chinese versions, which breaks the rule that each page
     # is in its own language. The Chinese payslip's Arabic name is a fixed exception and is not this file.
     from app.localized_names import department_name as _local_department
@@ -792,7 +792,7 @@ def build_document(document, story, **kwargs):
 
     A flowable that cannot fit even an empty page (a table cell taller than the page, an Arabic paragraph that moves
     whole instead of splitting) makes reportlab raise LayoutError. Left alone it escaped the report routes as a 500,
-    which is not an answer the clerk can act on (Main, 7 Dec 2026). It becomes the approved generic refusal instead,
+    which is not an answer the clerk can act on. It becomes the approved generic refusal instead,
     the same sentence the one-sheet forms already use, so nothing new is worded here.
     """
     from reportlab.platypus.doctemplate import LayoutError
@@ -864,7 +864,7 @@ def _report_column_widths(rows, col_count: int, available: float, font_name: str
     """Column widths for the report PDF, measured from the cells instead of shared out evenly.
 
     A payroll sheet carries 28 columns: an equal share of an A4 landscape page is 14.1 mm, narrower than a name, so a
-    name split mid-word (Main, 7 Dec 2026, batch 50 item 15). Each column gets at least the width of its longest
+    name split mid-word (batch 50 item 15). Each column gets at least the width of its longest
     single word, so nothing splits inside a word, and the rest is shared in proportion to how much more each column
     wants. Values are read as text: the widths are a layout decision, never a figure.
     """
@@ -932,7 +932,7 @@ def build_hr_pdf(
         cell = _pdf_cell
     workbook = load_workbook(BytesIO(build_hr_workbook(db, start_date, end_date, employee_id=employee_id, language=language)), read_only=True, data_only=True)
     output = BytesIO()
-    page_size = landscape(A4)  # A4 everywhere; a hotel prints A4 (Main, 7 Dec 2026)
+    page_size = landscape(A4)  # A4 everywhere; a hotel prints A4 
     document = SimpleDocTemplate(
         output,
         pagesize=page_size,
@@ -978,18 +978,18 @@ def build_hr_pdf(
 
     def _print_cell(value, is_money):
         """A date column prints a date: the workbook holds a datetime and str() gave "2024-01-01 00:00:00"."""
-        # A yes/no column prints a word, not True/False (Main, 7 Dec 2026, batch 50 item 3).
+        # A yes/no column prints a word, not True/False (batch 50 item 3).
         if isinstance(value, bool):
             return {"en": "Yes" if value else "No",
                     "zh": "是" if value else "否",
                     "ar": "نعم" if value else "لا"}[language]
-        # dd/mm/yyyy, as the register and the payslip print (Main, 7 Dec 2026, item O): the ISO date made the report
+        # dd/mm/yyyy, as the register and the payslip print (item O): the ISO date made the report
         # read as a third product.
         if isinstance(value, datetime):
             return value.date().strftime("%d/%m/%Y")
         if isinstance(value, date):
             return value.strftime("%d/%m/%Y")
-        # Thousands separators and whole hours, as the register and the payslip print them (Main, 7 Dec 2026, item O),
+        # Thousands separators and whole hours, as the register and the payslip print them (item O),
         # for money only: a count or a number of years printed "1,234" beside figures that were money, and the
         # separator made a headcount read as an amount (reviewer, 9 Dec 2026, REP-2).
         if isinstance(value, (int, float)) and not isinstance(value, bool):

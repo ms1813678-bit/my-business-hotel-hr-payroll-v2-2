@@ -69,7 +69,7 @@ def _register(deduction=None, carry=None):
     if deduction is not None or carry is not None:
         # The row must read across: the carried amount is a deduction deferred to next month, so it stays in the net.
         # A stored net that ignores a recorded deduction is an unexplained difference, and the register refuses to
-        # print it as rounding (Main, 8 Dec 2026).
+        # print it as rounding.
         item.net_pay = (Decimal("7000") - Decimal(deduction or "0") + Decimal(carry or "0")).quantize(Decimal("1"))
     db.commit()
     return db, run, item
@@ -146,7 +146,7 @@ def test_one_employee_with_a_deduction_and_a_carry_brings_both_columns_back(lang
     row = rows[header_index + 1]
     assert float(row[headers.index(ded_label)]) == 250.0, row
     assert float(row[headers.index(carry_label)]) == 120.0, row
-    # The net column prints the stored net_pay, not the net before the carry (Main, 8 Dec 2026).
+    # The net column prints the stored net_pay, not the net before the carry.
     assert float(row[headers.index(net_label)]) == 6870.0, row
 
     from app.payroll_register import build_payroll_register_pdf
@@ -197,7 +197,7 @@ def _whole(value) -> Decimal:
 
 
 def test_register_prints_the_rounding_gap_as_a_line_inside_the_earnings():
-    """reviewer3's case (Main, 8 Dec 2026): 6,000.40 + 100.30 prints 6,000 and 100, so the row needs a rounding line.
+    """reviewer3's case: 6,000.40 + 100.30 prints 6,000 and 100, so the row needs a rounding line.
 
     The printed earnings come to 6,100 while the stored net the row must show is 6,101, so the pound prints as its own
     line inside the earnings group, the way the payslip prints it (review of 8 Dec 2026, item 8): the printed lines sum
@@ -326,7 +326,7 @@ def test_a_shortfall_row_prints_its_carry_once_and_no_rounding_gap():
 
 
 def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_as_rounding():
-    """Main, 8 Dec 2026: the rounding column may only hold whole-pound rounding, less than half the row's lines.
+    """the rounding column may only hold whole-pound rounding, less than half the row's lines.
 
     The refused row printed 7,000 earnings, a 250 absence deduction, 120 carried and a 130 "rounding" gap, so a
     deduction of 250 never reached the net and the sheet still read as if it added up. A gap larger than half the
@@ -448,7 +448,7 @@ def test_the_printed_register_carries_the_workbook_notes(language):
 
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])
 def test_the_printed_register_carries_the_pay_date_column(language):
-    """REG-B (Main, 9 Dec 2026): the printed sheet must not drop a column the workbook carries.
+    """REG-B: the printed sheet must not drop a column the workbook carries.
 
     The header is the short approved label, allowed to break over two lines; an unpaid row prints a dash rather than
     the run's planned pay date.
@@ -464,7 +464,7 @@ def test_the_printed_register_carries_the_pay_date_column(language):
 
 def test_english_and_chinese_read_left_to_right_and_arabic_stays_right_to_left():
     """The column list is written for Arabic and reversed for drawing; en/zh used to draw it reversed too, so an
-    English register put the employee on the far right and the net on the far left (Main, 10 Dec 2026, 03:46)."""
+    English register put the employee on the far right and the net on the far left ."""
     from app.payroll_register import build_payroll_register_pdf
     orders = {
         "en": ("Employee", "Basic after proration", "Total earnings", "Net Due", "Payment"),
