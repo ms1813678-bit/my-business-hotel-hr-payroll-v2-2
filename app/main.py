@@ -191,6 +191,8 @@ from app.payroll_workflow import (
     add_payroll_payment,
     correct_payroll_payment,
     approve_payroll_run,
+    cancel_payroll_run,
+    PayrollRunCancelRefused,
     AdvanceDeductionsChangedError,
     close_payroll_run,
     create_payroll_run,
@@ -3785,6 +3787,7 @@ def create_payroll_run_route(
     except ValueError as exc:
         text = str(exc)
         reason = ("create_exists" if "already exists" in text
+                  else "create_no_employees" if "No employee is in service" in text
                   else "create_unapproved" if "fully approved" in text
                   else "create_threeway" if "must be acknowledged" in text
                   else "create_earlier_open" if "earlier payroll run" in text else "create")
@@ -4468,6 +4471,30 @@ def absence_leave_review_route(
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=item", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
+
+
+@app.post("/payroll/runs/{run_id}/cancel", dependencies=[Depends(csrf_protect)])
+def cancel_payroll_run_route(
+    run_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Cancel a draft run so its month is free again. Nothing is deleted and the reason is audited."""
+    try:
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            run = db.scalar(
+                select(PayrollRun).where(PayrollRun.id == run_id).with_for_update()
+            )
+            if run is None:
+                return RedirectResponse("/payroll?error=run", status_code=303)
+            cancel_payroll_run(db, run, admin.username, reason=reason)
+    except PayrollRunCancelRefused:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=cancel_refused", status_code=303)
+    except (ValueError, SQLAlchemyError):
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=cancel", status_code=303)
+    return RedirectResponse("/payroll", status_code=303)
 
 
 @app.post("/payroll/runs/{run_id}/close", dependencies=[Depends(csrf_protect)])

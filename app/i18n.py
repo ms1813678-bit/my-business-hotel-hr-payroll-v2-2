@@ -3754,6 +3754,12 @@ ZH.update({
     "بدون أجر": "无薪",
 })
 EN.update({
+    # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
+    "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "No employee is in service in the requested month, so there is no payroll run to create. Check the service periods and hire dates, then try again.",
+    "إلغاء المسير": "Cancel the run",
+    "الإلغاء بيسيب الشهر فاضي تاني من غير ما يمسح أي سجل، وبيتسجل بسببه في سجل المراجعة. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف.": "Cancelling frees the month again without deleting any record, and the reason is written to the audit trail. If payments are recorded, correct them first on the employee's payments panel.",
+    "تعذر إلغاء المسير: مطلوب سبب مكتوب، والمسودة بس هي اللي تتلغي. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف، وبعدها اتلغي المسير.": "The run could not be cancelled: a written reason is required and only a draft can be cancelled. If payments are recorded, correct them first on the employee's payments panel, then cancel the run.",
+    "تعذر إلغاء المسير. مفيش حاجة اتغيّرت.": "The run could not be cancelled. Nothing was changed.",
     # Refusals raised by the termination and monthly-earning pages: authored in Arabic, localized when shown.
     "الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.": "Employee %s: an attendance code on %s falls after the end of service, or on a day outside the service period. Remove the code from that day or correct the service period, then show the evidence again.",
     "مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.": "There is no saved monthly earning for employee %s on the selected source, so the termination evidence cannot be shown. Calculate the monthly earning for this employee on that source, then show the evidence again.",
@@ -3777,6 +3783,12 @@ EN.update({
     "سجلت الموارد البشرية أن الموظف اطلع على الإخطار.": "HR recorded that the employee viewed the notice.",
 })
 ZH.update({
+    # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
+    "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "所请求的月份没有在职员工，因此无法生成工资单。请检查服务期和入职日期后重试。",
+    "إلغاء المسير": "取消工资单",
+    "الإلغاء بيسيب الشهر فاضي تاني من غير ما يمسح أي سجل، وبيتسجل بسببه في سجل المراجعة. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف.": "取消后该月份重新为空，且不删除任何记录，原因会写入审计记录。若已有付款记录，请先在员工付款面板中更正。",
+    "تعذر إلغاء المسير: مطلوب سبب مكتوب، والمسودة بس هي اللي تتلغي. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف، وبعدها اتلغي المسير.": "无法取消工资单：必须填写书面原因，且只有草稿可以取消。若已有付款记录，请先在员工付款面板中更正，然后取消工资单。",
+    "تعذر إلغاء المسير. مفيش حاجة اتغيّرت.": "无法取消工资单。未作任何更改。",
     # Refusals raised by the termination and monthly-earning pages: authored in Arabic, localized when shown.
     "الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.": "员工 %s：%s 的考勤代码在服务结束之后，或落在服务期之外的一天。请删除该日的代码或更正服务期，然后重新显示证明。",
     "مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.": "所选来源中没有员工 %s 的已保存月度应计，因此无法显示离职证明。请先按该来源计算该员工的月度应计，然后重新显示证明。",

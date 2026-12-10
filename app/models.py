@@ -1190,7 +1190,7 @@ class PayrollRun(Base):
         UniqueConstraint("period_start", name="uq_payroll_runs_period_start"),
         CheckConstraint("period_end >= period_start", name="ck_payroll_runs_period"),
         CheckConstraint(
-            "status IN ('draft', 'approved', 'closed', 'reopened')",
+            "status IN ('draft', 'approved', 'closed', 'reopened', 'cancelled')",
             name="ck_payroll_runs_status",
         ),
     )

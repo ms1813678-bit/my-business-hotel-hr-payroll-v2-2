@@ -928,14 +928,16 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
     if open_review_items > 0 and not threeway_acknowledged:
         raise ValueError("Open three-way review items for this month must be acknowledged before payroll.")
     existing = db.scalar(
-        select(PayrollRun.id).where(PayrollRun.period_start == start)
+        select(PayrollRun.id).where(PayrollRun.period_start == start, PayrollRun.status != "cancelled")
     )
     if existing is not None:
         raise ValueError("A payroll run already exists for this month.")
     # A later month cannot be
     # created while an earlier month's run is still open (draft, approved or reopened).
     earlier_open = db.scalar(
-        select(PayrollRun.id).where(PayrollRun.period_start < start, PayrollRun.status != "closed").limit(1)
+        select(PayrollRun.id).where(
+            PayrollRun.period_start < start, PayrollRun.status.notin_(("closed", "cancelled"))
+        ).limit(1)
     )
     if earlier_open is not None:
         raise ValueError("An earlier payroll run is still open; close it before creating a later month.")
@@ -949,6 +951,12 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
     periods_by_employee: dict[int, list[EmployeeServicePeriod]] = {}
     for period in service_periods:
         periods_by_employee.setdefault(period.employee_id, []).append(period)
+
+    if not periods_by_employee:
+        # Refused before the run row is created, so nothing is written at all (Main, 10 Dec 2026).
+        raise NoEmployeeInServiceError(
+            'No employee is in service in %04d-%02d, so there is no payroll run to create.' % (year, month)
+        )
 
     run = PayrollRun(
         overtime_daily_required=True,
@@ -1167,6 +1175,16 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             )
         included_employee_ids.add(employee_id)
         recompute_payroll_item(payroll_item, run)
+
+    if not included_employee_ids:
+        # A run with no items is a trap. It can be created, but approval refuses it ("a payroll run without employee
+        # items cannot be approved"), close needs an approved run, nothing deletes a run, and the later-month guard
+        # then refuses every month after it: the hotel would need a database to get out, which its laptop forbids.
+        # Refusing at the door is the fix; cancel_payroll_run below is the way out of a run already created (Main,
+        # 10 Dec 2026).
+        raise NoEmployeeInServiceError(
+            'No employee is in service in %04d-%02d, so there is no payroll run to create.' % (year, month)
+        )
 
     # Reserve only the source records actually included in this run snapshot.
     # A later-paid advance or later-approved staff action must not be consumed
@@ -2243,6 +2261,49 @@ def refresh_identity_snapshots(db: Session, run: PayrollRun, *, actor: str) -> l
         ))
         changed.append(item.employee_code_snapshot)
     return changed
+
+
+class NoEmployeeInServiceError(ValueError):
+    """A payroll run for a month with nobody in service: refused before anything is written."""
+
+
+class PayrollRunCancelRefused(ValueError):
+    """A draft run that carries payments cannot be cancelled; the refusal names the step that exists."""
+
+
+def cancel_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str) -> None:
+    """Cancel a draft run so the month is free again, with a written reason in the audit trail.
+
+    Nothing is deleted: the run keeps its rows and its status says what happened. A run that carries payments cannot be
+    cancelled, because the money would then belong to a month that no longer exists - that refusal names the payment
+    correction the app already has. Only a draft can be cancelled: a reopened run's payments sit in the closed run it
+    came from, and cancelling it would strand them.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise PayrollRunCancelRefused("A written reason is required to cancel a payroll run.")
+    if run.status != "draft":
+        raise PayrollRunCancelRefused(
+            "Only a draft payroll run can be cancelled; this run is %s." % run.status
+        )
+    payments = db.scalar(
+        select(func.count()).select_from(PayrollPayment).join(
+            PayrollItem, PayrollItem.id == PayrollPayment.payroll_item_id
+        ).where(PayrollItem.payroll_run_id == run.id)
+    )
+    if payments:
+        # The real exit, named: the payment is corrected on the item's payments panel, and once no payment is left the
+        # run can be cancelled. Saying "cancel it later" without that step is what left HR with no way out.
+        raise PayrollRunCancelRefused(
+            "This run carries %d recorded payment(s). Correct or remove each payment on the employee's payments "
+            "panel first, then cancel the run." % payments
+        )
+    old = run.status
+    run.status = "cancelled"
+    _audit(
+        db, actor=actor, action="payroll_run_cancelled", entity_type="payroll_run",
+        entity_id=str(run.id), old_value=old, new_value="cancelled", reason=reason,
+    )
 
 
 def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None, *,

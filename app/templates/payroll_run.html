@@ -14,6 +14,8 @@
     {% elif error == "approve_early" %}لا يمكن اعتماد الرواتب قبل انتهاء الشهر. يبدأ الاعتماد من اليوم الأول من الشهر التالي.
     {% elif error == "missing_dept_files" %}<span>تعذر الاعتماد: ملفات الأقسام التالية غير مستوردة لهذا الشهر:</span> {{ missing_departments|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }} <span>يجب استيراد الملف قبل اعتماد الرواتب.</span> <a href="/leave/departments">ملفات الأقسام</a>
     {% elif error == "close" %}تعذر إغلاق المسير. يجب اعتماده أولًا.
+    {% elif error == "cancel_refused" %}تعذر إلغاء المسير: مطلوب سبب مكتوب، والمسودة بس هي اللي تتلغي. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف، وبعدها اتلغي المسير.
+    {% elif error == "cancel" %}تعذر إلغاء المسير. مفيش حاجة اتغيّرت.
     {% elif error == "advance_deduction_changed" %}تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.
     {% elif error == "item" %}تعذر تعديل بند الراتب. تأكد أن المسير في حالة مسودة أو معاد فتحه وأن الخصومات لا تتجاوز المستحق.
     {% elif error == "absence_over_limit" %}{{ blocker_message }}
@@ -56,6 +58,16 @@
       {% if monthly_overtime_reason_needed %}<label>سبب تجاوز زيادة الحضور<span class="field-hint">مثال: اشتغل يوم 12 فبراير 8 ساعات زيادة بموافقة المدير، والساعات مسجلة شهريًا.</span><textarea name="reason" maxlength="2000" required></textarea></label>{% endif %}
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">اعتماد المسير</button>
     </form>
+    {% endif %}
+    {% if run.status == "draft" %}
+    <details>
+      <summary>إلغاء المسير</summary>
+      <p>الإلغاء بيسيب الشهر فاضي تاني من غير ما يمسح أي سجل، وبيتسجل بسببه في سجل المراجعة. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف.</p>
+      <form method="post" action="/payroll/runs/{{ run.id }}/cancel" class="inline-form">
+        <label>سبب الإلغاء<input name="reason" maxlength="500" required></label>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">إلغاء المسير</button>
+      </form>
+    </details>
     {% endif %}
     {% if run.status == "approved" %}
     <form method="post" action="/payroll/runs/{{ run.id }}/close" class="inline-form">
