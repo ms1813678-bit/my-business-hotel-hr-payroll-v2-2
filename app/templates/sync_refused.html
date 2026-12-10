@@ -13,15 +13,19 @@
     <tbody>
     {% for line in item.lines %}
     <tr><td dir="ltr">{{ line.n }}</td><td><span>{{ line.kind }}</span>{% if line.name %}: {{ line.name }}{% endif %}{% if line.new %} (<span>جديد</span>){% endif %}</td><td>{{ line.field }}</td><td><span>لم يُدخل</span></td></tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">مفيش تعديلات مرفوضة على هذا الجهاز.</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
   {% if item.more %}<p class="muted"><span>تعديلات أخرى غير معروضة</span>: <strong dir="ltr">{{ item.more }}</strong></p>{% endif %}
-  <form method="post" action="/sync/refused/{{ item.id }}/reviewed" class="inline-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="btn-primary">تم إدخالها يدويا</button>
-  </form>
-  <p><a class="btn-primary" href="/sync/devices/replace/{{ item.device_id }}">ربط جهاز جديد مكانه</a></p>
+  <div class="refused-actions">
+    <form method="post" action="/sync/refused/{{ item.id }}/reviewed" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-primary">تم إدخالها يدويا</button>
+    </form>
+    <a class="btn-primary" href="/sync/devices/replace/{{ item.device_id }}">ربط جهاز جديد مكانه</a>
+  </div>
   <p class="muted">الجهاز نفسه لا يعمل بعد الآن بهذا الرقم. الحل: رقم جهاز جديد ورمز ربط جديد، ويبدأ من نسخة من الرئيسي.</p>
 </section>
 {% endfor %}

@@ -8093,3 +8093,10 @@ for _ar, _en, _zh in [
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
+
+# Main, 10 Dec 2026: the refused-changes screen showed a device with an empty table and nothing said so.
+for _ar, _en, _zh in [
+    ('مفيش تعديلات مرفوضة على هذا الجهاز.', 'No refused changes on this device.', '此设备没有被拒绝的修改。'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh

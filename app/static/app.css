@@ -1337,3 +1337,12 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .kv-inline .kv-label::after { content: ":"; }
 .kv-pair { display: inline-flex; align-items: baseline; gap: 4px; margin-inline-end: 14px; }
 .kv-pair .kv-label::after { content: ":"; }
+
+/* The refused-changes screen: its actions belong under the table, not on the table's last line (Main, 10 Dec 2026). */
+.refused-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+}
