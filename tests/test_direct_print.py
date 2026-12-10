@@ -193,3 +193,12 @@ def test_printer_names_with_a_quote_are_never_offered_or_accepted(tmp_path):
         with pytest.raises(dp.PrintError) as e:
             dp.send(token, bad, spool=tmp_path, runner=Runner(), windows=True)
         assert e.value.code == "printer"
+
+
+def test_a_job_staged_by_one_account_is_invisible_to_another(tmp_path):
+    """Review, 10 Dec 2026: the staged-print read had no account check, so one administrator could print or cancel a
+    job another administrator had staged. The default still ignores the account for the print worker itself."""
+    token = dp.stage(PDF, "register.pdf", spool=tmp_path, admin_id=7)
+    assert dp.load(token, spool=tmp_path, admin_id=7) is not None
+    assert dp.load(token, spool=tmp_path, admin_id=8) is None, "another account never loads this job"
+    assert dp.load(token, spool=tmp_path) is not None, "the worker's own read is not tied to an account"
